@@ -2,6 +2,9 @@ import { defineConfig } from "@playwright/test";
 
 const chromium = process.env.KINO_CHROMIUM;
 const launch = chromium ? { executablePath: chromium } : {};
+// Another port lets two checkouts be tested at the same time.
+const port = process.env.KINO_PORT ?? "4173";
+const address = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "apps/web/tests",
@@ -10,10 +13,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: "http://localhost:4173", channel: "chromium" },
+  use: { baseURL: address, channel: "chromium" },
   webServer: {
-    command: "pnpm exec vite preview apps/web --port 4173 --strictPort",
-    url: "http://localhost:4173",
+    command: `pnpm exec vite preview apps/web --port ${port} --strictPort`,
+    url: address,
     reuseExistingServer: false,
     // Killed the hard way, Vite leaves a lock behind and the next run does not start.
     gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
