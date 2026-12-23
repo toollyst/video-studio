@@ -1,16 +1,17 @@
 use std::collections::BTreeSet;
 
 use kino_document::{
-    Along, Change, Field, Layer, LayerId, Motion, Place, PlacementId, Point, PointId, SceneId,
-    Step, Take, TakeId,
+    Along, Change, Field, FilmId, Layer, LayerId, Motion, Place, PlacementId, Point, PointId,
+    SceneId, Shot, Step, Take, TakeId,
 };
-use kino_math::{FLICKS_PER_SECOND, Time};
+use kino_evaluate::{FilmFrames, place_in_path, rests, scene_time, time_in_shot};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
 use super::placement::{POSITION, not_fixed};
 use crate::about::define;
 use crate::args::missing;
 use crate::envelope::Refusal;
-use crate::work::{Done, Work, tidy};
+use crate::work::{Done, Work, there, tidy};
 
 /// The points of a path in a layer.
 fn points(layer: &Layer) -> &[Point] {
@@ -61,7 +62,9 @@ define! {
         /// What moves.
         placement: PlacementId,
         /// The moment of the scene.
-        t: Time,
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
         /// Where it is then, in meters.
         p: [f64; 3],
         /// Needed when nothing moves it yet.
@@ -72,6 +75,18 @@ define! {
         point: Option<PointId> = new,
         /// Needed when the path begins earlier with this.
         start: Option<PointId> = new,
+    }
+
+    /// Gives a point of a path a name.
+    Command "motion.setPointName" => set_point_name, Edit, Quick,
+        ["지점 이름", "Name a point of a path"],
+    SetPointName {
+        /// What moves.
+        placement: PlacementId,
+        /// The point.
+        point: PointId,
+        /// What it is called from now on. An empty text takes the name away.
+        name: String,
     }
 
     /// Takes away everything that moves something. It stands still from now on.
@@ -99,32 +114,61 @@ fn clear(work: &mut Work, Clear { placement: id, p }: Clear) -> Done {
 struct Ask {
     scene: SceneId,
     id: PlacementId,
-    t: Time,
     p: [f64; 3],
-    /// Where the shot on screen begins.
-    start: Time,
+    when: When,
     take: Option<TakeId>,
     layer: Option<LayerId>,
     point: Option<PointId>,
     first: Option<PointId>,
 }
 
+/// A moment of the scene, and what counts as the same one: all from the one to the other.
+struct When {
+    t: Time,
+    same: [Time; 2],
+    /// Where the shot on screen begins.
+    start: Time,
+}
+
+impl When {
+    fn is(&self, t: Time) -> bool {
+        (self.same[0]..=self.same[1]).contains(&t)
+    }
+}
+
+/// Less than a millisecond apart is the same moment for everybody.
+const BRIEF: i64 = FLICKS_PER_SECOND / 1000 - 1;
+
+fn earlier(a: Time, b: Time) -> bool {
+    a.flicks().saturating_add(BRIEF) < b.flicks()
+}
+
+fn around(t: [Time; 2], by: i64) -> [Time; 2] {
+    let [from, to] = t.map(Time::flicks);
+    [from.saturating_sub(by), to.saturating_add(by)].map(Time::from_flicks)
+}
+
+/// A point has a time already, and is moved, or it is a new one. Whatever stood still when the
+/// shot on screen began still stands there then, so that no shot before it looks different.
 fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     let id = args.placement;
-    let (start, near) = seen(work);
     let ask = Ask {
         scene: work.placement(id)?.0,
         id,
-        t: args.t,
         p: tidy(args.p),
-        start,
+        when: match (args.film_t, args.t) {
+            (Some(film), None) => when_in_film(work, film)?,
+            (None, Some(t)) => when_in_scene(work, t)?,
+            (None, None) => return Err(missing("t")),
+            _ => return Err(Refusal::bad("either \"t\" or \"T\" says when, not both")),
+        },
         take: args.take,
         layer: args.layer,
         point: args.point,
         first: args.start,
     };
-    let (t, at) = (ask.t, Place::Motion(ask.scene, id));
-    let same = |a: Time, b: Time| a.flicks().abs_diff(b.flicks()) <= near;
+    let (when, at) = (&ask.when, Place::Motion(ask.scene, id));
+    let (t, start) = (when.t, when.start);
 
     let motion = work.project.motions.get(&(ask.scene, id));
     let mut new = New::of(motion);
@@ -132,33 +176,52 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     let there = motion
         .zip(spot)
         .map_or(&[][..], |(it, spot)| spot.there(it));
-    let timed = || {
-        let all = there.iter().enumerate();
-        all.filter_map(|(index, point)| Some((index, point.t?, point.p)))
-    };
-    let Some((spot, (_, earliest, from))) = spot.zip(timed().next()) else {
-        if same(t, start) {
+    let timed = there.iter().enumerate();
+    let timed: Vec<_> = timed
+        .filter_map(|(index, point)| Some((index, point.t?, point.p)))
+        .collect();
+    let Some(spot) = spot.filter(|_| !timed.is_empty()) else {
+        if when.is(start) {
             return work.set(Place::Placement(ask.scene, id), &POSITION, &ask.p);
         }
         return begin(work, &ask, new);
     };
-    let nearest = timed().min_by_key(|(_, is, _)| is.flicks().abs_diff(t.flicks()));
-    if let Some((index, ..)) = nearest.filter(|(_, is, _)| same(*is, t)) {
+    let nearest = (0..timed.len()).min_by_key(|i| timed[*i].1.flicks().abs_diff(t.flicks()));
+    let nearest = nearest.filter(|i| when.is(timed[*i].1));
+    let mut points = Vec::new();
+    if nearest.is_none() {
+        let index = place_in_path(there, t);
+        points.push((index, new.point("point", ask.point, t, ask.p)?));
+    }
+    // Where it stood when the shot began, if it did and that would be another place now.
+    let earlier_than = |t: Time| timed.iter().take_while(|one| earlier(one.1, t)).count();
+    let next = earlier_than(start);
+    let stood = match (next.checked_sub(1).map(|i| timed[i]), timed.get(next)) {
+        (_, Some((_, first, _))) if !earlier(start, *first) => None,
+        (None, Some((index, _, p))) if nearest.is_none() => Some((*index, *p)),
+        (Some((index, _, p)), None) if nearest.is_none() => Some((index + 1, p)),
+        (Some((index, _, p)), Some((later, ..))) if rests(there, index, *later) => {
+            Some((index + 1, p))
+        }
+        _ => None,
+    };
+    let beside = nearest.map_or(earlier_than(t) == next, |i| i == next || i + 1 == next);
+    if let Some((index, p)) = stood.filter(|_| beside && !when.is(start)) {
+        // Of a scene that runs backwards one sees the new place before that.
+        let index = points
+            .first()
+            .map_or(index, |(new, _)| if start < t { index } else { *new });
+        points.push((index, new.point("start", ask.first, start, p)?));
+    }
+    kino_math::sort_by(&mut points, |a, b| a.1.t.cmp(&b.1.t));
+    if let Some(moved) = nearest {
         let mut path = spot.points().to_vec();
-        path.extend([Step::At(index), Step::Field("p")]);
+        path.extend([Step::At(timed[moved].0), Step::Field("p")]);
         work.set(at, &path, &ask.p)?;
-        return widen(work, &ask, spot.take);
     }
-    let mut points = vec![new.point("point", ask.point, t, ask.p)?];
-    if t < earliest && start < earliest && !same(start, t) && !same(start, earliest) {
-        // It stood where the path began. It still does, until it goes to the new point.
-        points.push(new.point("start", ask.first, start, from)?);
-        kino_math::sort_by(&mut points, |a, b| a.t.cmp(&b.t));
-    }
-    let next = timed().find(|(_, is, _)| *is > t);
-    let index = next.map_or(there.len(), |(index, ..)| index);
-    for (point, index) in points.into_iter().zip(index..) {
+    for (before, (index, point)) in points.into_iter().enumerate() {
         let (path, is) = (spot.points().into(), point.write());
+        let index = index + before;
         work.change(Change::Insert {
             at,
             path,
@@ -169,14 +232,37 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     widen(work, &ask, spot.take)
 }
 
+fn set_point_name(work: &mut Work, args: SetPointName) -> Done {
+    let SetPointName {
+        placement: id,
+        point,
+        name,
+    } = args;
+    let scene = work.placement(id)?.0;
+    let motion = work.project.motions.get(&(scene, id));
+    let found = motion.and_then(|motion| {
+        let spot = Spot::of(motion)?;
+        let index = spot.there(motion).iter().position(|one| one.id == point)?;
+        Some((spot, index))
+    });
+    let (spot, index) = there(found, "point", point)?;
+    let mut path = spot.points().to_vec();
+    path.extend([Step::At(index), Step::Field("name")]);
+    let (at, to) = (
+        Place::Motion(scene, id),
+        (!name.is_empty()).then(|| name.write()),
+    );
+    work.change(Change::Set { at, path, to })
+}
+
 /// Makes a path of two points, because one alone does not move anything: where it was when
 /// the shot began, and the new one.
 fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
     let placement = &work.placement(ask.id)?.1;
     let from = *placement.at.p.fixed().ok_or_else(not_fixed)?;
     let mut both = [
-        new.point("start", ask.first, ask.start, from)?,
-        new.point("point", ask.point, ask.t, ask.p)?,
+        new.point("start", ask.first, ask.when.start, from)?,
+        new.point("point", ask.point, ask.when.t, ask.p)?,
     ];
     if both[1].t < both[0].t {
         both.swap(0, 1);
@@ -188,7 +274,7 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
         .zip(spot)
         .map_or(&[][..], |(it, spot)| spot.there(it));
     let [early, late] = both;
-    let range = [early.t, late.t].map(|t| t.unwrap_or(ask.t));
+    let range = [early.t, late.t].map(|t| t.unwrap_or(ask.when.t));
     let ends = (vec![early], vec![late]);
     let points = [ends.0, there.to_vec(), ends.1].concat();
     if let Some(spot) = spot.filter(|spot| spot.layer.is_some()) {
@@ -237,18 +323,48 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
     work.create(at, &motion)
 }
 
-/// Where the shot on screen begins in its scene, and how far apart two moments may be to
-/// count as the same: half a frame, or less than a millisecond when no shot is on screen.
-fn seen(work: &Work) -> (Time, u64) {
-    let shot = work.seen.and_then(|id| work.project.shots.get(&id));
-    let Some((film, shot)) = shot else {
-        return (Time::default(), FLICKS_PER_SECOND as u64 / 1000 - 1);
+fn seen<'a>(work: &'a Work) -> Option<&'a (FilmId, Shot)> {
+    work.project.shots.get(&work.seen?)
+}
+
+/// The moment `t` of a scene. Half a frame before and after it is the same when a shot is on
+/// screen.
+fn when_in_scene(work: &Work, t: Time) -> Done<When> {
+    let Some((film, shot)) = seen(work) else {
+        let (same, start) = (around([t; 2], BRIEF), Time::default());
+        return Ok(When { t, same, start });
     };
-    let start = shot.time.first().and_then(|span| span.t);
-    let film = work.project.films.get(film);
-    let [frames, seconds] = film.map_or([24, 1], |film| film.fps);
-    let half = FLICKS_PER_SECOND as u64 * u64::from(seconds) / (2 * u64::from(frames));
-    (start.unwrap_or_default(), half)
+    let [frames, seconds] = work
+        .project
+        .films
+        .get(film)
+        .map_or([24, 1], |film| film.fps);
+    let rate = FrameRate::new(frames, seconds);
+    let rate = rate.ok_or_else(|| Refusal::bad("a film cannot have 0 frames per second"))?;
+    Ok(When {
+        t,
+        same: around([t; 2], rate.share(0.5).flicks()),
+        start: scene_time(shot, Time::default()),
+    })
+}
+
+/// The moment `film` of a film, as the shot on screen shows it, also where another shot is by
+/// then. The same is what one would see in this frame: that is little of the scene when it runs
+/// slowly, and nothing when it stands still.
+fn when_in_film(work: &Work, film: Time) -> Done<When> {
+    let why = || Refusal::bad("\"T\" is a moment of a film").fix("say in \"seenShot\" which shot");
+    let (id, shot) = seen(work).ok_or_else(why)?;
+    let frames = FilmFrames::of(work.project, *id).map_err(Refusal::bad)?;
+    let first = frames.shots.iter().find(|one| Some(one.shot) == work.seen);
+    let first = first.ok_or_else(|| Refusal::bad("this shot is not in its film now"))?;
+    let k = frames.rate.nearest_frame(film).saturating_sub(first.first);
+    let at = |k, shutter| scene_time(shot, time_in_shot(frames.rate, k, shutter));
+    let (a, t, b) = (at(k, -0.5), at(k, 0.0), at(k, 0.5));
+    Ok(When {
+        t,
+        same: around([a.min(b).min(t), a.max(b).max(t)], BRIEF),
+        start: scene_time(shot, Time::default()),
+    })
 }
 
 /// The take that counts, and the uppermost layer in it that was made by hand.

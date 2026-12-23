@@ -11,8 +11,10 @@ type InsideProps = {
   scene: string | undefined;
   /** An entity that is not spoken of. */
   quiet: string | undefined;
-  chosen: string;
-  choose: (id: string) => void;
+  /** The ids of what is chosen. */
+  all: string[];
+  /** `more` puts it to the others, or takes it away from them. */
+  choose: (id: string, more: boolean) => void;
 };
 type Props = InsideProps & {
   run: (command: Command) => Promise<boolean>;
@@ -23,7 +25,7 @@ type Props = InsideProps & {
 const DAY: Color = [137 / 255, 170 / 255, 203 / 255];
 
 /** What is in the scene that is on screen, and which scenes there are. */
-export function Scene({ outline, scene, quiet, chosen, choose, run, children }: Props) {
+export function Scene({ outline, scene, quiet, all, choose, run, children }: Props) {
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -40,14 +42,7 @@ export function Scene({ outline, scene, quiet, chosen, choose, run, children }: 
         />
       )}
       {/* A new list for every scene: React is slow to put thousands of rows into an old one. */}
-      <Inside
-        key={scene}
-        outline={outline}
-        scene={scene}
-        quiet={quiet}
-        chosen={chosen}
-        choose={choose}
-      />
+      <Inside key={scene} outline={outline} scene={scene} quiet={quiet} all={all} choose={choose} />
       {now && (
         <ColorField
           // Not the key of the list beside it, or that one would never be taken away.
@@ -80,7 +75,7 @@ export function Scene({ outline, scene, quiet, chosen, choose, run, children }: 
 }
 
 /** There can be thousands, so they are only gone through when something about them is new. */
-const Inside = memo(function Inside({ outline, scene, quiet, chosen, choose }: InsideProps) {
+const Inside = memo(function Inside({ outline, scene, quiet, all, choose }: InsideProps) {
   return (
     <ul aria-label="In this scene">
       {outline.placements
@@ -90,8 +85,8 @@ const Inside = memo(function Inside({ outline, scene, quiet, chosen, choose }: I
             <button
               type="button"
               data-do="view.choose"
-              aria-pressed={id === chosen}
-              onClick={() => choose(id)}
+              aria-pressed={all.includes(id)}
+              onClick={({ ctrlKey, metaKey }) => choose(id, ctrlKey || metaKey)}
             >
               {placementName(outline, id)}
               {byId(outline.entities, entity)?.kind === "camera" && " (camera)"}

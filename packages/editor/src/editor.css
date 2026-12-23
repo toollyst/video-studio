@@ -104,7 +104,9 @@ main [data-panel="view"] > div {
   container-type: size;
 }
 /* Its own number of points follows from this, and never the other way round. */
-main [data-panel="view"] canvas {
+main [data-panel="view"] canvas,
+main [data-panel="view"] > div > svg {
+  grid-area: 1 / 1;
   --wide: min(100cqw, 100cqh * var(--width) / var(--height));
   --high: calc(var(--wide) * var(--height) / var(--width));
   display: block;
@@ -113,6 +115,11 @@ main [data-panel="view"] canvas {
   /* In the middle, but never in between two points of the screen. */
   margin-top: round(down, (100cqh - var(--high)) / 2, 1px);
   margin-left: round(down, (100cqw - var(--wide)) / 2, 1px);
+}
+main [data-panel="view"] > div > svg {
+  /* Over the picture, wherever it is among them. What is pressed is the picture. */
+  z-index: 1;
+  pointer-events: none;
 }
 main [data-panel="view"] footer {
   box-sizing: border-box;

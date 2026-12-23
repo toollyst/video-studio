@@ -33,6 +33,8 @@ function press(keys: string, platform = "Linux", target: object = new HTMLElemen
 test("a key means the same on every keyboard", () => {
   for (const [keys, platform, does] of [
     ["Digit1 1", "Linux", "cutTo1"],
+    ["Shift+KeyP P", "Linux", "here"],
+    ["KeyP p", "Linux", undefined],
     ["Digit2 é", "Win32", "cutTo2"],
     ["Alt+Digit9 9", "Linux", "setCamera9"],
     ["Alt+Digit1 ¡", "MacIntel", "setCamera1"],

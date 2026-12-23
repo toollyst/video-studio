@@ -14,6 +14,7 @@ mod scene;
 #[cfg(test)]
 mod tests;
 mod time_map;
+mod way;
 
 pub use color::base_color;
 pub use film::{
@@ -21,3 +22,4 @@ pub use film::{
 };
 pub use scene::{SceneMoment, Shape, Through, Whereabouts, evaluate_scene, kind_of, whereabouts};
 pub use time_map::{scene_time, spans, speed};
+pub use way::{goes_somewhere, place_in_path, rests, way_of};

@@ -93,7 +93,7 @@ fn a_frame_of_a_film_is_its_shot_seen_by_its_camera() {
     let (last, said) = frame(&mut engine, &files, 59);
     assert_eq!(
         said.trim_end(),
-        r#"{"shot":"sh_01kdvdna0pe00800000000000p","k":59,"t":1734600000,"scene":"sc_01kdvdna02e008000000000002","nothing":null,"leftOut":[],"camera":{"p":[0,2.2,14],"q":[0,0,0,1],"lens":35,"sensor":[36,20.25]}}"#
+        r#"{"shot":"sh_01kdvdna0pe00800000000000p","k":59,"t":1734600000,"still":false,"scene":"sc_01kdvdna02e008000000000002","nothing":null,"leftOut":[],"camera":{"p":[0,2.2,14],"q":[0,0,0,1],"lens":35,"sensor":[36,20.25],"right":[0.5142857142857143,0,0],"up":[0,0.2892857142857143,0],"back":[0,0,1]}}"#
     );
     let (first, said) = frame(&mut engine, &files, 60);
     let begin = r#"{"shot":"sh_01kdvdna0qe00800000000000q","k":0,"t":1764000000,"#;

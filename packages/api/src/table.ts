@@ -322,12 +322,22 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\"}",
   },
   {
+    name: "motion.path", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "움직이는 길", en: "The path of something" },
+    help: "The points where things have to be and when, and the way through them.",
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true, help: "What moves." },
+    ],
+    example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
     name: "motion.setPointAt", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 순간에 여기", en: "At this moment it is here" },
     help: "Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
       { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it is then, in meters." },
       { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
       { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
@@ -335,6 +345,17 @@ export const TABLE = [
       { name: "start", is: "a new pt_…", needed: false, help: "Needed when the path begins earlier with this." },
     ],
     example: "{\"placement\":\"pl_…\",\"t\":705600000,\"p\":[1,1,1],\"take\":\"tk_…\",\"layer\":\"ly_…\",\"point\":\"pt_…\",\"start\":\"pt_…\"}",
+  },
+  {
+    name: "motion.setPointName", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "지점 이름", en: "Name a point of a path" },
+    help: "Gives a point of a path a name.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
+      { name: "point", is: "pt_…", needed: true, help: "The point." },
+      { name: "name", is: "a text", needed: true, help: "What it is called from now on. An empty text takes the name away." },
+    ],
+    example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"name\":\"A\"}",
   },
   {
     name: "picture.save", kind: "app", permission: "export", cost: "long", cancel: false,
@@ -676,6 +697,16 @@ export const TABLE = [
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000}",
   },
   {
+    name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "무엇 위에 있나", en: "What something stands on" },
+    help: "The place on which something stands. `null` when it hangs in the air.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What stands there." },
+      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+    ],
+    example: "{\"placement\":\"pl_…\",\"t\":705600000}",
+  },
+  {
     name: "view.back", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "보던 곳으로", en: "Back to where you were" },
     help: "Goes back to what was seen before somebody looked around.",
@@ -721,6 +752,22 @@ export const TABLE = [
     example: "{\"x\":40}",
   },
   {
+    name: "view.pick", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "그림에서 짚기", en: "What is at a point of the picture" },
+    help: "What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.",
+    args: [
+      { name: "film", is: "fi_…", needed: false, help: "The film." },
+      { name: "n", is: "a whole number", needed: false, help: "The number of its frame. The first one is 0." },
+      { name: "scene", is: "sc_…", needed: false, help: "Or the scene." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
+      { name: "camera", is: "pl_…", needed: false, help: "The camera in the scene that it is seen through." },
+      { name: "view", is: "{ p, q, lens, sensor }", needed: false, help: "Or from where it is seen." },
+      { name: "point", is: "a list of 2, each a number", needed: true, help: "From (0, 0) at the top left to (1, 1)." },
+      { name: "aspect", is: "a number", needed: true, help: "The width of the picture divided by its height." },
+    ],
+    example: "{\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
+  },
+  {
     name: "view.scene", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "씬이나 영화 보기", en: "Look at a scene" },
     help: "Looks at a scene, or at a film.",
@@ -750,7 +797,8 @@ export const TABLE = [
     title: { ko: "어디에 있나", en: "Where something is" },
     help: "Where something in a scene is at a moment, which way it faces and how fast it is.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What stands in the scene." },
+      { name: "placement", is: "pl_…", needed: false, help: "What stands in the scene." },
+      { name: "placements", is: "a list, each pl_…", needed: false, help: "Instead of `placement` several at once." },
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
     ],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",

@@ -11,7 +11,7 @@ use kino_math::{Mat3, Quat, Time, subtract, unit};
 use crate::color::{color, grey, sends_back};
 use crate::facing::{self, Axes, apply};
 use crate::path::Path;
-use crate::progress::progress;
+use crate::way::{by_hand, is_whole, walk};
 
 /// A scene at one moment.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -364,37 +364,22 @@ struct Moves<'a> {
     path: Path,
     s: f64,
     speed: f64,
+    /// Nothing before the path begins. Then it is still turned as it stands.
     along: Option<&'a Along>,
 }
 
 /// `None` when nothing moves it: a path without any moment does not.
 fn moves(motion: &Motion, time: Time) -> Result<Option<Moves<'_>>, String> {
-    let (Some(take), Some(layer)) = motion.hand_layer() else {
+    let Some((layer, points)) = by_hand(motion).filter(|(_, all)| !all.is_empty()) else {
         return Ok(None);
     };
-    let layer = &motion.takes[take].layers[layer];
-    let path = layer.position.as_ref().and_then(|p| p.path.as_ref());
-    let Some(points) = path.map(|path| &path.points).filter(|all| !all.is_empty()) else {
+    is_whole(layer)?;
+    let Some((_, path, (s, speed))) = walk(points, time) else {
         return Ok(None);
     };
-    if layer.mode != "over" {
-        return Err("its path is added to another motion, which is not calculated yet".into());
-    }
-    let path = Path::through(&points.iter().map(|point| point.p).collect::<Vec<_>>());
-    let mut stops: Vec<(Time, f64)> = Vec::new();
-    for (point, far) in points.iter().zip(&path.stops) {
-        // One that is not later than the one before it only bends the path.
-        if let Some(t) = point.t
-            && stops.last().is_none_or(|(last, _)| t > *last)
-        {
-            stops.push((t, *far));
-        }
-    }
-    if stops.is_empty() {
-        return Ok(None);
-    }
-    let (s, speed) = progress(&stops, time);
+    let first = points.iter().find_map(|point| point.t);
     let along = layer.facing.as_ref().and_then(|f| f.along.as_ref());
+    let along = along.filter(|_| first <= Some(time));
     Ok(Some(Moves {
         path,
         s,

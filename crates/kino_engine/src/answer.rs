@@ -33,12 +33,9 @@ pub fn answer(
         let film = film_of(&envelope);
         let count = |project: &Project| FilmFrames::of(project, film?).ok();
         let before = count(project);
-        let places = drag.run(project, history, envelope)?;
+        let changed = drag.run(project, history, envelope, changed)?;
         let mut all = vec![
-            (
-                "changed".into(),
-                drag.look(project, |it, _| changed(it, &places)),
-            ),
+            ("changed".into(), changed),
             ("undo".into(), Is::Bool(history.done().len() > 0).into()),
             ("redo".into(), Is::Bool(history.undone().len() > 0).into()),
         ];

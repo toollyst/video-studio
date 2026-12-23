@@ -6,7 +6,7 @@ use kino_document::{
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
-use crate::random::{Dice, some_command};
+use crate::random::{Dice, envelope, some_command};
 use crate::*;
 
 const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
@@ -47,7 +47,7 @@ impl World {
     }
 
     pub fn run(&mut self, name: &str, args: &str) -> Result<Vec<Place>, Refusal> {
-        let text = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#);
+        let text = envelope(&self.project, name, args);
         self.history.run(&mut self.project, Envelope::read(&text)?)
     }
 

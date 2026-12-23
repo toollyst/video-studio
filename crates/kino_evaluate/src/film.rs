@@ -119,6 +119,8 @@ pub struct FilmMoment {
     pub k: i64,
     /// The moment of the scene.
     pub t: Time,
+    /// Whether the scene stands still here: the frame before or after it is the same moment.
+    pub still: bool,
     /// Why there is only grey, when that is so.
     pub nothing: Option<String>,
     /// The scene that is seen. `None` when there is only a colour.
@@ -151,7 +153,11 @@ pub fn evaluate_shot(
     shutter: f64,
 ) -> Option<FilmMoment> {
     let (_, shot) = project.shots.get(&id)?;
-    let t = scene_time(shot, time_in_shot(rate, k, shutter));
+    let at = |k| scene_time(shot, time_in_shot(rate, k, shutter));
+    let t = at(k);
+    let still = [k.saturating_sub(1), k.saturating_add(1)]
+        .map(at)
+        .contains(&t);
     let (nothing, scene, at) = match shows(project, shot, t) {
         Ok((scene, at)) => (None, scene, at),
         Err(why) => (Some(why), None, only(grey())),
@@ -160,6 +166,7 @@ pub fn evaluate_shot(
         shot: id,
         k,
         t,
+        still,
         nothing,
         scene,
         at,

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Name } from "../bridge/messages.ts";
 import { entered } from "../keys.ts";
@@ -50,6 +50,8 @@ const PIXEL = 0.01;
 /** The name of a number. Dragging it to the side changes the number. */
 function Handle({ name, begin }: { name: string; begin: () => Slide }) {
   const held = useRef<{ slide: Slide; from: number }>(undefined);
+  // When the name goes away, nobody can let go of it any more.
+  useEffect(() => () => void held.current?.slide.cancel(), []);
   const end = (how: "commit" | "cancel") => () => {
     held.current?.slide[how]();
     held.current = undefined;

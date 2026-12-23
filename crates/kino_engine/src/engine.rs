@@ -260,6 +260,12 @@ impl Engine {
         screen.size()
     }
 
+    /// The width of what is on screen divided by its height.
+    fn aspect(&self) -> f64 {
+        let size = self.screen.as_ref().map_or([16, 9], |it| it.screen.size());
+        f64::from(size[0]) / f64::from(size[1])
+    }
+
     /// Shows the picture at `time`. Does nothing without a screen.
     ///
     /// # Errors
@@ -297,7 +303,7 @@ impl Engine {
     ) -> Result<String, GpuError> {
         let all = self.moment(scene, through.into(), time);
         self.show_frame(&all.moment)?;
-        Ok(seen(&all))
+        Ok(seen(&all, self.aspect()))
     }
 
     /// The same picture in ordinary memory.
@@ -327,7 +333,7 @@ impl Engine {
         if let Some(is) = &is {
             self.show_frame(&is.at.moment)?;
         }
-        Ok(line(&shown(is.as_ref())))
+        Ok(line(&shown(is.as_ref(), self.aspect())))
     }
 
     /// The frame `n` of a film, with everything it needs on the card.

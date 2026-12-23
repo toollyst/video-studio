@@ -1,16 +1,17 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
-use kino_commands::others::{FramesOf, WhereIs};
+use kino_commands::others::{FramesOf, PathOf, Pick, Under, WhereIs};
 use kino_commands::{Args, History, Refusal};
 use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
-use kino_evaluate::whereabouts;
+use kino_evaluate::{Through, evaluate_scene, way_of, whereabouts};
 use kino_math::Time;
 use kino_session::Play;
 
 use crate::answer::{line, refused};
 use crate::engine::play;
 use crate::film;
-use crate::outline::{object, outline, text};
+use crate::outline::{object, or_nothing, outline, text};
+use crate::pick::{answer_pick, under};
 
 /// What is not in a picture because it could not be calculated, and why.
 pub type LeftOut = Vec<(PlacementId, String)>;
@@ -33,6 +34,19 @@ pub struct Around<'a> {
 /// {"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}
 /// {"refused":{"code":"unknownId", "say":"there is no placement pl_…"}}
 ///
+/// {"name":"where", "args":{"placements":["pl_…","pl_…"], "t":1411200000}}
+/// {"all":[{"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}, {"refused":{}}]}
+///
+/// {"name":"motion.path", "args":{"placements":["pl_…"]}}
+/// {"paths":[{"points":[{"id":"pt_…", "name":"Crossing", "p":[0,0.7,2], "t":1411200000}],
+///            "line":[[-10,0.7,0],[-9.4,0.7,0.1]]}]}
+///
+/// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
+/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}}
+///
+/// {"name":"under", "args":{"placement":"pl_…", "t":1411200000}}
+/// {"at":[0,0,2]}
+///
 /// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
 ///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
@@ -40,6 +54,13 @@ pub struct Around<'a> {
 /// {"name":"engine.card"}
 /// {"name":"…", "side":8192}
 /// ```
+///
+/// Several placements are answered in the order they came, and one that cannot be is
+/// `refused` in its place. `line` is the way through the points, and a point without a `t` only
+/// bends it. What is seen at a point of a picture comes the nearest first, with where the
+/// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
+/// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. `under` is about the place on
+/// which something stands, and has `null` when it hangs in the air.
 ///
 /// `side` is how many points a picture can have on its longer side. The answer to
 /// `project.outline` is in `outline.rs`, that to `play.state` in `engine/play.rs`, and
@@ -51,7 +72,22 @@ pub fn ask(project: &Project, around: &Around, question: &str) -> String {
 fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Refusal> {
     let (name, args) = read(question)?;
     match name.as_str() {
-        "where" => answer_where(project, &WhereIs::read(args)?),
+        "where" => answer_where(project, WhereIs::read(args)?),
+        "motion.path" => {
+            let ids = PathOf::read(args)?.placements;
+            Ok(object([(
+                "paths",
+                for_each(project, ids, |id| path(project, id)),
+            )]))
+        }
+        "view.pick" => answer_pick(project, Pick::read(args)?),
+        "under" => {
+            let Under { placement: id, t } = Under::read(args)?;
+            there(project, id)?;
+            let scene = project.placements[&id].0;
+            let is = evaluate_scene(project, scene, Through::Camera(None), t);
+            Ok(object([("at", under(&is, id).write())]))
+        }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
         "history.list" | "history.size" => around.history.ask(&name, args),
         "project.outline" => {
@@ -68,8 +104,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(object([("name", text(name)), ("side", side.write())]))
         }
         _ => {
-            let there = "where, film.frames, history.list, history.size, project.outline, \
-                         play.state, engine.card";
+            let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
+                         project.outline, play.state, engine.card";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -86,13 +122,51 @@ pub fn read(text: &str) -> Result<(String, Args), Refusal> {
     Ok((name, args))
 }
 
-fn answer_where(project: &Project, args: &WhereIs) -> Result<Json, Refusal> {
-    let (id, time) = (args.placement, args.t);
-    if !project.placements.contains_key(&id) {
-        return Err(Refusal::unknown(format!("there is no placement {id}")));
+fn answer_where(project: &Project, args: WhereIs) -> Result<Json, Refusal> {
+    let where_one = |id| {
+        let [p, facing, speed] = place(project, id, args.t)?;
+        Ok(object([("p", p), ("facing", facing), ("speed", speed)]))
+    };
+    match (args.placement, args.placements) {
+        (Some(id), None) => there(project, id).and_then(|()| where_one(id).map_err(Refusal::bad)),
+        (None, Some(all)) => Ok(object([("all", for_each(project, all, where_one))])),
+        (None, None) => Err(Refusal::bad("\"placement\" is missing")),
+        _ => Err(Refusal::bad(
+            "either \"placement\" or \"placements\", not both",
+        )),
     }
-    let [p, facing, speed] = place(project, id, time).map_err(Refusal::bad)?;
-    Ok(object([("p", p), ("facing", facing), ("speed", speed)]))
+}
+
+fn there(project: &Project, id: PlacementId) -> Result<(), Refusal> {
+    let there = project.placements.contains_key(&id).then_some(());
+    there.ok_or_else(|| Refusal::unknown(format!("there is no placement {id}")))
+}
+
+/// The answers for these placements in their order, or why there is none.
+fn for_each(
+    project: &Project,
+    ids: Vec<PlacementId>,
+    answer: impl Fn(PlacementId) -> Result<Json, String>,
+) -> Json {
+    let one = |id| there(project, id).and_then(|()| answer(id).map_err(Refusal::bad));
+    let all = ids.into_iter().map(|id| one(id).unwrap_or_else(refused));
+    Is::List(all.collect()).into()
+}
+
+fn path(project: &Project, id: PlacementId) -> Result<Json, String> {
+    let (points, line) = way_of(project, id)?;
+    let points = points.iter().map(|point| {
+        object([
+            ("id", text(point.id)),
+            ("name", or_nothing(point.name.as_ref())),
+            ("p", point.p.write()),
+            ("t", point.t.write()),
+        ])
+    });
+    Ok(object([
+        ("points", Is::List(points.collect()).into()),
+        ("line", line.write()),
+    ]))
 }
 
 fn place(project: &Project, id: PlacementId, time: Time) -> Result<[Json; 3], String> {
@@ -300,7 +374,7 @@ mod tests {
                 r#"badValue","say":"there is no question \"why\""#,
             ),
             (
-                r#"{"name":"where"}"#.into(),
+                where_(r#""t":0"#),
                 r#"badValue","say":"\"placement\" is missing"#,
             ),
             (

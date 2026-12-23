@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use kino_document::{EntityId, Project};
+use kino_document::{EntityId, PointId, Project};
 use kino_math::FLICKS_PER_SECOND;
 
 use super::{About, Shape, about, names};
@@ -100,6 +100,10 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
             "pl" => one_of(&project.placements, dice)?,
             "fi" => one_of(&project.films, dice)?,
             "sh" => one_of(&project.shots, dice)?,
+            "pt" => match dice.pick(&points(project)) {
+                Some(point) => format!("\"{point}\""),
+                None => dice.id(kind),
+            },
             _ => dice.id(kind),
         },
         Shape::Row(count, of) => list(of, *count, dice)?,
@@ -127,6 +131,24 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
             format!("[{}]", some.collect::<Vec<_>>().join(","))
         }
     })
+}
+
+/// Every point of every path.
+fn points(project: &Project) -> Vec<PointId> {
+    let takes = project.motions.values().flat_map(|motion| &motion.takes);
+    let layers = takes.flat_map(|take| &take.layers);
+    let paths = layers.filter_map(|layer| layer.position.as_ref()?.path.as_ref());
+    let points = paths.flat_map(|path| &path.points);
+    points.map(|point| point.id).collect()
+}
+
+/// The whole command as one line. What is about a moment of a film needs a shot on screen.
+pub fn envelope(project: &Project, name: &str, args: &str) -> String {
+    let shot = project.shots.keys().next();
+    let shot = shot.filter(|_| args.contains(r#""T":"#));
+    let seen = shot.map(|id| format!(r#","seenShot":"{id}""#));
+    let seen = seen.unwrap_or_default();
+    format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"{seen}}}"#)
 }
 
 fn one_of<K: ToString, V>(all: &BTreeMap<K, V>, dice: &mut Dice) -> Option<String> {

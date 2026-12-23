@@ -100,6 +100,13 @@ impl Path {
         }
     }
 
+    /// Puts the way from the first corner on to the end of `line`, 16 pieces for every bend.
+    pub fn draw(&self, line: &mut Vec<[f64; 3]>) {
+        for bend in &self.bends {
+            line.extend((1..=16).map(|i| bend.place(f64::from(i) / 16.0)));
+        }
+    }
+
     /// Which way the path goes after `s` metres. Its length means nothing, and it has none
     /// where the path turns back on the spot.
     pub fn way(&self, s: f64) -> [f64; 3] {

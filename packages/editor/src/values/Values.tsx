@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import type { Drag } from "../bridge/drag.ts";
-import type { Command, Look, Outline, Point } from "../bridge/messages.ts";
+import type { Command, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 import { Made } from "./Made.tsx";
+import { Points } from "./Points.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Angles, Size } from "./Turned.tsx";
 
@@ -19,6 +20,8 @@ type ValuesProps = Does & {
   undoThis: () => void;
   /** Where things are at the time that is on screen. */
   where: Look["where"];
+  /** The paths of what is chosen and moves. */
+  paths: Partial<Record<string, Path>>;
   /** Why the last command was not done. */
   refused: string | undefined;
   children: ReactNode;
@@ -26,7 +29,7 @@ type ValuesProps = Does & {
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { outline, run, drag, chosen, choose, undoThis, where, refused, children } = props;
+  const { outline, run, drag, chosen, choose, undoThis, where, paths, refused, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const undo = (
@@ -68,6 +71,9 @@ export function Values(props: ValuesProps) {
                 <Size placement={placement} run={run} />
               )}
               <Now id={placement.id} is={where[placement.id]} />
+              {placement.moves && (
+                <Points placement={placement.id} path={paths[placement.id]} run={run} />
+              )}
             </div>
           ))}
           {undo}

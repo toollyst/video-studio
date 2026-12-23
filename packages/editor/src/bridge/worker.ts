@@ -6,6 +6,7 @@ import { type Film, makePictures, makeVideo, ZIP } from "./export.ts";
 import type {
   Alone,
   Answer,
+  Answers,
   Ask,
   Exported,
   Exporting,
@@ -293,11 +294,11 @@ function playOn(now: number): void {
 }
 
 function where(engine: Engine, placements: string[], t: number): Look["where"] {
-  const all = placements.map((placement) => {
-    const question = { name: "where", args: { placement, t } };
-    return [placement, JSON.parse(engine.ask(JSON.stringify(question)))];
-  });
-  return Object.fromEntries(all);
+  if (placements.length === 0) return {};
+  // Once for all of them, because a drag that goes on is done again for every question.
+  const question = { name: "where", args: { placements, t } };
+  const said: Answers["where"] = JSON.parse(engine.ask(JSON.stringify(question)));
+  return "all" in said ? Object.fromEntries(said.all.map((one, at) => [placements[at], one])) : {};
 }
 
 const whatOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

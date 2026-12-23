@@ -56,7 +56,7 @@ impl Engine {
             self.play.stop();
             return Err(gone);
         }
-        let look = shown(is.as_ref());
+        let look = shown(is.as_ref(), self.aspect());
         Ok(Some(line(&state(&self.play, Some(look)))))
     }
 

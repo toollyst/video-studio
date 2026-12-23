@@ -1,6 +1,15 @@
-/** What a key can stand for. Those after the first line are for a film that is looked at. */
+/** What a key can stand for. From `play` on they are for a film that is looked at. */
 export type Does =
-  "undo" | "redo" | "undoThis" | "play" | "split" | "tool" | "delete" | "cutTo" | "setCamera";
+  | "undo"
+  | "redo"
+  | "undoThis"
+  | "here"
+  | "play"
+  | "split"
+  | "tool"
+  | "delete"
+  | "cutTo"
+  | "setCamera";
 
 /** `camera` is its number, from 1 to 9. */
 export type Pressed = { does: Does; camera?: number };
@@ -38,6 +47,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     if (command) return { does: "split" };
     return alone ? { does: "tool" } : undefined;
   }
+  if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "here" };
   return alone && (key === "Delete" || key === "Backspace") ? { does: "delete" } : undefined;
 }
 

@@ -9,6 +9,7 @@ import type {
   Point,
   QuestionName,
   Refused,
+  Sight,
   Turn,
   Where,
 } from "@kopfkino/api";
@@ -26,20 +27,26 @@ export type {
   FilmFrames,
   Name,
   Outline,
+  Path,
+  Picked,
   PlayState,
   Point,
   QuestionName,
   Recount,
   Refused,
+  Sight,
   Steps,
   Turn,
+  Where,
 } from "@kopfkino/api";
 
 /** What is in the open project, one list for every kind of record. */
 export type Lists = Omit<Outline, "name" | "shotNumbers" | "notices">;
 
 /** What to do with the project, by name: `entity.rename`, `history.undo`. */
-export type Command = Call<CommandName | HistoryName | DragName> & { seenShot?: string };
+export type Command = Call<CommandName | HistoryName | DragName> & {
+  seenShot?: string | undefined;
+};
 
 /** From where something is seen. `q` is turned as a camera is, `lens` and `sensor` in millimeters. */
 export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, height: number] };
@@ -62,7 +69,7 @@ export type View = {
  */
 export type Look = {
   leftOut: { placement: string; say: string }[];
-  camera: Eye | null;
+  camera: Sight | null;
   where: Record<string, Where | Refused>;
 };
 
@@ -71,12 +78,14 @@ export type FilmView = { film: string; n: number; placements: string[] };
 
 /**
  * The frame is picture `k` of `shot`, at the moment `t` of its scene. `scene` is `null` when
- * there is only a color, and `nothing` says why there is only grey.
+ * there is only a color, and `nothing` says why there is only grey. `still` is whether the frame
+ * before or after it shows the same moment.
  */
 export type FilmLook = Look & {
   shot: string;
   k: number;
   t: number;
+  still: boolean;
   scene: string | null;
   nothing: string | null;
 };

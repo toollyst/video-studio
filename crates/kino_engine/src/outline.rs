@@ -3,7 +3,7 @@ use kino_document::{
     Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value, srgb,
 };
 
-use kino_evaluate::{base_color, kind_of};
+use kino_evaluate::{base_color, goes_somewhere, kind_of};
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
@@ -25,7 +25,7 @@ use kino_evaluate::{base_color, kind_of};
 ///
 /// `scene`, `camera` and `label` are `null` when there is none. So are the position `p`, the
 /// direction `q` and the size `s` when they change with time or are calculated. `moves` says
-/// whether there is a motion. `sky` is `day`, `color`, or `null` when the scene does not say or
+/// whether there is a point with a moment on its path. `sky` is `day`, `color`, or `null` when the scene does not say or
 /// only a newer version knows it.
 ///
 /// `body` has all its measures, also the usual ones that stand in no file. The others are
@@ -187,7 +187,8 @@ fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
 
 fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Placement) -> Json {
     let At { p, q, s, .. } = &placement.at;
-    let moves = project.motions.contains_key(&(scene, id));
+    let motion = project.motions.get(&(scene, id));
+    let moves = motion.is_some_and(goes_somewhere);
     object([
         ("id", text(id)),
         ("order", text(placement.order.as_str())),

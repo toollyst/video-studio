@@ -41,6 +41,11 @@ export function chosenIn(
   return { entity, placements: outline.placements.filter((one) => entity && one.entity === id) };
 }
 
+/** All that stands for these ids, each once and in this order. */
+export function placementsOf(outline: Outline | undefined, ids: string[]): Placement[] {
+  return [...new Set(ids.flatMap((id) => chosenIn(outline, id).placements))];
+}
+
 /** What to call the next one of a kind: the first free number, counted from 1. */
 export function nextName(kind: string, names: string[]): string {
   const taken = new Set(names);

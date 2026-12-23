@@ -7,8 +7,11 @@ mod answer;
 mod ask;
 mod engine;
 mod film;
+#[cfg(test)]
+mod here_tests;
 mod info;
 mod outline;
+mod pick;
 mod same_everywhere;
 mod sample;
 mod set;

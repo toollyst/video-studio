@@ -2,12 +2,13 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{FilmId, Json, PlacementId};
+use kino_document::{FilmId, Json, PlacementId, SceneId, View};
 use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CARD, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PLAY_STATE, PLAYS, REFUSED, STEPS, WHERE,
+    CARD, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
+    REFUSED, STEPS, UNDER, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -58,10 +59,50 @@ define! {
     DragCancel {}
 
     /// Where something in a scene is at a moment, which way it faces and how fast it is.
-    Question "where" -> Either(&[WHERE, REFUSED]), See, Quick,
+    Question "where" -> Either(&[WHERE, PLACES, REFUSED]), See, Quick,
         ["어디에 있나", "Where something is"],
     WhereIs {
         /// What stands in the scene.
+        placement: Option<PlacementId> => ["\"pl_…\""],
+        /// Instead of `placement` several at once.
+        placements: Option<Vec<PlacementId>>,
+        /// The moment of the scene.
+        t: Time,
+    }
+
+    /// The points where things have to be and when, and the way through them.
+    Question "motion.path" -> PATHS, See, Quick, ["움직이는 길", "The path of something"],
+    PathOf {
+        /// What moves.
+        placements: Vec<PlacementId>,
+    }
+
+    /// What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.
+    Question "view.pick" -> Either(&[PICKED, REFUSED]), See, Quick,
+        ["그림에서 짚기", "What is at a point of the picture"],
+    Pick {
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// From (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.7778"],
+    }
+
+    /// The place on which something stands. `null` when it hangs in the air.
+    Question "under" -> UNDER, See, Quick, ["무엇 위에 있나", "What something stands on"],
+    Under {
+        /// What stands there.
         placement: PlacementId,
         /// The moment of the scene.
         t: Time,

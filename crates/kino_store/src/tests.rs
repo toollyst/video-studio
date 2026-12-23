@@ -5,7 +5,7 @@ use kino_commands::{About, Args, Envelope, History, Shape, about, names, run_tex
 use kino_document::{Files, Is, Project};
 
 pub use self::random::Dice;
-use self::random::some_command;
+use self::random::{envelope, some_command};
 use crate::cut::Computer;
 use crate::disk::{Disk, Listing, Result};
 use crate::journal::{JOURNAL, NEW, line};
@@ -51,8 +51,11 @@ impl<D: Disk> Life<D> {
     }
 
     fn run(&mut self, name: &str, args: &str) -> Result<()> {
-        let said = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me","when":7}}"#);
-        let said = Envelope::read(&said).unwrap();
+        let said = Envelope::read(&envelope(&self.project, name, args)).unwrap();
+        let said = Envelope {
+            when: Some(7),
+            ..said
+        };
         if self
             .history
             .run(&mut self.project, said)

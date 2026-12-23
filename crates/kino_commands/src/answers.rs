@@ -179,7 +179,7 @@ const PLACEMENT: Shape = named!["PlacementRow":
     q: OrNull(&TURN),
     /// How many times bigger it is.
     s: OrNull(&POINT),
-    /// Whether it has a motion.
+    /// Whether a path takes it from moment to moment.
     moves: Yes,
     pinned: Yes,
 ];
@@ -192,6 +192,56 @@ pub(crate) const WHERE: Shape = named!["Where":
     /// In meters per second.
     speed: Number,
 ];
+
+/// In the order in which they were asked for.
+pub(crate) const PLACES: Shape = Group(group![all: List(&Either(&[WHERE, REFUSED]))]);
+
+/// In the order in which they were asked for.
+pub(crate) const PATHS: Shape = Either(&[
+    Group(group![paths: List(&Either(&[PATH, REFUSED]))]),
+    REFUSED,
+]);
+
+const PATH: Shape = named!["Path":
+    points: List(&Group(group![
+        id: Text,
+        name: OrNull(&Text),
+        p: POINT,
+        /// The moment of the scene. Without one a point only bends the way.
+        t: OrNull(&Whole),
+    ])),
+    /// The way through the points.
+    line: List(&POINT),
+];
+
+pub(crate) const PICKED: Shape = named!["Picked":
+    /// The nearest first, with the place where the picture shows it.
+    hits: List(&Group(group![placement: Text, at: POINT])),
+    /// The moment of the scene.
+    t: Whole,
+    /// `null` when nothing is seen.
+    camera: OrNull(&SIGHT),
+];
+
+/// A point (x, y) of the picture, from (0, 0) at the top left to (1, 1), lies in the direction
+/// right · (2x − 1) + up · (1 − 2y) − back.
+const SIGHT: Shape = named!["Sight":
+    p: POINT,
+    /// Turned as a camera is.
+    q: TURN,
+    /// In millimeters.
+    lens: Number,
+    /// In millimeters.
+    sensor: PAIR,
+    /// From the middle of the picture to its right edge.
+    right: POINT,
+    /// From the middle of the picture to its upper edge.
+    up: POINT,
+    /// Against the direction in which it looks.
+    back: POINT,
+];
+
+pub(crate) const UNDER: Shape = Either(&[Group(group![at: OrNull(&POINT)]), REFUSED]);
 
 pub(crate) const FILM_FRAMES: Shape = named!["FilmFrames":
     /// So many frames in so many seconds.

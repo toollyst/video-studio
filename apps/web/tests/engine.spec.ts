@@ -204,6 +204,9 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
     }).toPass({ timeout: 10_000 });
 
   await page.getByRole("button", { name: "Box (prop)" }).click();
+  // Its path lies over the picture, and in no picture that is compared.
+  await expect(page.locator("[data-path]")).toHaveCount(1);
+  await page.addStyleTag({ content: "[data-panel=view] svg { visibility: hidden }" });
   await expect(now).toHaveText(
     /^now: -10\.00, 0\.70, 0\.00 m · facing 0\.98, 0\.00, .* 0\.00 m\/s$/,
   );
@@ -389,6 +392,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await blocks.last().click();
   await expect(frame).toHaveValue("60");
   await picture(begins, true);
+  await page.addStyleTag({ content: "[data-panel=view] svg { visibility: hidden }" });
   await page.getByRole("button", { name: "Box (prop)" }).click();
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
   await expect(now).toContainText("now: 3.07, 0.70, 1.23 m");

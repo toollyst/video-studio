@@ -137,6 +137,7 @@ fn how_many_pictures_a_film_has_in_a_second_changes_nothing() {
         include_str!("path.rs"),
         include_str!("progress.rs"),
         include_str!("scene.rs"),
+        include_str!("way.rs"),
     ];
     for word in ["fps", "FrameRate", "std::time", "\nstatic ", "random"] {
         assert!(!code.iter().any(|text| text.contains(word)), "{word}");
@@ -169,7 +170,6 @@ fn it_is_where_one_calculates_by_hand() {
     let points = [([0.0; 3], Some(0.0)), ([4.0, 0.0, 0.0], Some(2.0))];
     world.moves(BOX, &points, Some(Along::default()));
     for (t, x, speed) in [
-        (-1.0, 0.0, 0.0),
         (0.0, 0.0, 0.0),
         (1.0, 2.0, 3.0),
         (2.0, 4.0, 0.0),
@@ -182,6 +182,12 @@ fn it_is_where_one_calculates_by_hand() {
         );
         assert!(near(is.facing, [1.0, 0.0, 0.0]), "{is:?}");
     }
+    // Before it goes anywhere, it looks where it looked without a path.
+    let is = world.ask(BOX, -1.0);
+    assert!(
+        near(is.p, [0.0; 3]) && near(is.facing, [0.0, 0.0, 1.0]),
+        "{is:?}"
+    );
 }
 
 #[test]
@@ -239,7 +245,7 @@ fn it_looks_where_it_goes() {
     ] {
         for number in [BOX, CAMERA] {
             for forward in [z, [1.0, 0.0, 0.0]] {
-                let all = looks(number, &uphill, along.clone(), forward, &[-1., 5., 99.]);
+                let all = looks(number, &uphill, along.clone(), forward, &[0., 5., 99.]);
                 assert!(all.iter().all(|is| near(*is, expected)), "{all:?}");
             }
         }

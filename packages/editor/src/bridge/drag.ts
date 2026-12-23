@@ -13,11 +13,16 @@ export type Drag = {
 /**
  * Starts to drag the command with this name. `run` says whether it was done and never fails.
  * A hand is faster than the engine: of what comes during an answer only the newest is sent.
+ * The shot that is on screen now counts until the end.
  */
-export function drag(run: (command: Command) => Promise<boolean>, name: string): Drag {
+export function drag(
+  run: (command: Command) => Promise<boolean>,
+  name: string,
+  seenShot?: string,
+): Drag {
   let newest: object | undefined;
   let over = false;
-  let last: Promise<unknown> = run({ name: "drag.begin", args: { name } });
+  let last: Promise<unknown> = run({ name: "drag.begin", args: { name }, seenShot });
 
   async function end(how: () => Promise<unknown>) {
     if (over) return;

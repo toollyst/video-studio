@@ -44,12 +44,17 @@ pub fn frames_of(project: &Project, id: FilmId) -> Result<(&Film, FilmFrames), R
 /// colour, and `nothing` says why there is only grey. Outside of the film all of it is `null`.
 ///
 /// ```json
-/// {"shot":"sh_…", "k":0, "t":1764000000, "scene":"sc_…", "nothing":null, "leftOut":[],
-///  "camera":{"p":[0,1.6,8], "q":[0,0,0,1], "lens":35, "sensor":[36,20.25]}}
+/// {"shot":"sh_…", "k":0, "t":1764000000, "still":false, "scene":"sc_…", "nothing":null,
+///  "leftOut":[],
+///  "camera":{"p":[0,1.6,8], "q":[0,0,0,1], "lens":35, "sensor":[36,20.25],
+///            "right":[0.514,0,0], "up":[0,0.289,0], "back":[0,0,1]}}
 /// ```
 ///
-/// `camera` is from where it is seen, and `null` when nothing is.
-pub fn shown(is: Option<&FilmMoment>) -> Json {
+/// `still` is whether the frame before or after it shows the same moment. `camera` is from
+/// where it is seen, and `null` when nothing is. A point (x, y) of the picture, from (0, 0) at
+/// the top left to (1, 1), lies in the direction right · (2x − 1) + up · (1 − 2y) − back. For
+/// that, `aspect` is the width of the picture divided by its height.
+pub fn shown(is: Option<&FilmMoment>, aspect: f64) -> Json {
     let Some(is) = is else {
         return Is::Nothing.into();
     };
@@ -57,26 +62,34 @@ pub fn shown(is: Option<&FilmMoment>) -> Json {
         ("shot", text(is.shot)),
         ("k", is.k.write()),
         ("t", is.t.write()),
+        ("still", Is::Bool(is.still).into()),
         ("scene", or_nothing(is.scene)),
         ("nothing", or_nothing(is.nothing.as_ref())),
         ("leftOut", left_out_rows(&is.at.left_out)),
-        ("camera", camera(&is.at)),
+        ("camera", camera(&is.at, aspect)),
     ])
 }
 
 /// The same for a scene, which only has `leftOut` and `camera`.
-pub fn seen(is: &SceneMoment) -> String {
+pub fn seen(is: &SceneMoment, aspect: f64) -> String {
     let left_out = left_out_rows(&is.left_out);
-    line(&object([("leftOut", left_out), ("camera", camera(is))]))
+    line(&object([
+        ("leftOut", left_out),
+        ("camera", camera(is, aspect)),
+    ]))
 }
 
-fn camera(is: &SceneMoment) -> Json {
-    is.camera.as_ref().map_or(Is::Nothing.into(), |view| {
+pub fn camera(is: &SceneMoment, aspect: f64) -> Json {
+    let both = is.camera.as_ref().zip(is.moment.camera.sides(aspect));
+    both.map_or(Is::Nothing.into(), |(view, [right, up, back])| {
         object([
             ("p", view.p.write()),
             ("q", view.q.write()),
             ("lens", view.lens.write()),
             ("sensor", view.sensor.write()),
+            ("right", right.write()),
+            ("up", up.write()),
+            ("back", back.write()),
         ])
     })
 }

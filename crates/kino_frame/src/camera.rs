@@ -72,6 +72,16 @@ impl Camera {
         unit([0, 1, 2].map(|i| right[i] * x + up[i] * y - back[i]))
     }
 
+    /// Its right, up and back, with lengths that already know the lens: the direction of a point
+    /// (x, y) is right · (2x − 1) + up · (1 − 2y) − back. So nobody else has to know how a lens
+    /// works.
+    #[must_use]
+    pub fn sides(&self, aspect: f64) -> Option<[[f64; 3]; 3]> {
+        let [right, up, back] = self.axes()?;
+        let [sx, sy] = self.scale(aspect);
+        Some([right.map(|x| x / sx), up.map(|x| x / sy), back])
+    }
+
     /// The point of the picture where `at` is seen. It can lie outside the picture. `None`
     /// when `at` is behind the camera or too near.
     #[must_use]
@@ -168,6 +178,11 @@ mod tests {
                 let back = camera.point(add(at, way), aspect).unwrap();
                 prop_assert!((back[0] - point[0]).abs() < 1e-6, "{back:?} {point:?}");
                 prop_assert!((back[1] - point[1]).abs() < 1e-6, "{back:?} {point:?}");
+                let ([right, up, behind], ray) =
+                    (camera.sides(aspect).unwrap(), camera.ray(point, aspect).unwrap());
+                let (x, y) = (2.0 * point[0] - 1.0, 1.0 - 2.0 * point[1]);
+                let same = unit([0, 1, 2].map(|i| right[i] * x + up[i] * y - behind[i])).unwrap();
+                prop_assert!(kino_math::length(subtract(same, ray)) < 1e-12);
             }
         }
     }

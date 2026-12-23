@@ -28,13 +28,16 @@ export function floorIn({ p, q }: Eye): { place: Point; far: number } | undefine
   return { place: [p[0] + far * forward[0], 0, p[2] + far * forward[2]], far };
 }
 
+/** Only what makes a view, and nothing that follows from it. */
+export const eyeOf = ({ p, q, lens, sensor }: Eye): Eye => ({ p, q, lens, sensor });
+
 /** From here on it goes around what is in the middle now. */
 export function around(eye: Eye): Around {
   const floor = floorIn(eye);
   const far = floor?.far ?? 5;
   const forward = forwardOf(eye.q);
   const ahead = eye.p.map((x, i) => x + far * (forward[i] ?? 0)) as Point;
-  return { eye, middle: floor?.place ?? ahead, far };
+  return { eye: eyeOf(eye), middle: floor?.place ?? ahead, far };
 }
 
 /** After the hand went so many points of the screen to the right and down. */

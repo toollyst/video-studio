@@ -17,6 +17,13 @@ export function startOf(n: number, [frames, seconds]: Rate): number {
   return Number((all + rate - 1n) / rate);
 }
 
+/** Frame `n` as people write it: hours, minutes, seconds and frames. None is left out. */
+export function timecode(n: number, [frames, seconds]: Rate): string {
+  const rate = Math.max(1, Math.round(frames / seconds));
+  const all = [n / rate / 3600, (n / rate / 60) % 60, (n / rate) % 60, n % rate];
+  return all.map((part) => String(Math.floor(part)).padStart(2, "0")).join(":");
+}
+
 /** The frame that begins nearest to a moment, and of two equally near ones the later. */
 export function nearestFrame(flicks: number, rate: Rate): number {
   return Math.round(flicks / oneFrame(rate));

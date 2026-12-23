@@ -30,6 +30,7 @@ export default defineConfig({
         "engine",
         "export",
         "make",
+        "move",
         "names",
         "new-project",
         "play",

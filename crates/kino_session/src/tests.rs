@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_commands::{About, Code, Envelope, History, Kind, Refusal, Shape, about, names, run_file};
@@ -9,9 +10,14 @@ use crate::Drag;
 #[allow(dead_code)]
 #[path = "../../kino_commands/src/random.rs"]
 pub mod random;
-use random::{Dice, some_args};
+use random::{Dice, envelope, some_args};
 
 const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
+
+thread_local! {
+    /// How often a command was run just to look at what it does.
+    pub static RAN: Cell<usize> = const { Cell::new(0) };
+}
 
 struct World {
     project: Project,
@@ -30,10 +36,12 @@ impl World {
     }
 
     fn run(&mut self, name: &str, args: &str) -> Result<BTreeSet<Place>, Refusal> {
-        let text = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#);
+        let text = envelope(&self.project, name, args);
         let envelope = Envelope::read(&text)?;
         self.drag
-            .run(&mut self.project, &mut self.history, envelope)
+            .run(&mut self.project, &mut self.history, envelope, |_, all| {
+                all.clone()
+            })
     }
 
     fn steps(&self) -> (usize, usize) {
@@ -202,8 +210,19 @@ fn a_drag_is_one_step_or_none() {
         assert_eq!(begin.unwrap_err().code, Code::BadValue);
     }
 
-    // The same as the last place in one command.
+    // One step is one look, however much is in it.
+    let many = format!(r#"{{"name":"placement.move","args":{}}},"#, to(1.0)).repeat(1000);
+    let many = many.trim_end_matches(',');
+    world.run("drag.begin", r#"{"name":"batch"}"#).unwrap();
+    RAN.set(0);
+    let update = format!(r#"{{"args":{{"name":"Move","commands":[{many}]}}}}"#);
+    assert!(world.run("drag.update", &update).is_err(), "it is gone");
     world.project = Project::open(&before).unwrap().0;
+    assert_eq!(world.run("drag.update", &update).unwrap().len(), 2);
+    assert_eq!(RAN.get(), 2);
+    assert_eq!(world.run("drag.cancel", "{}").unwrap().len(), 2);
+
+    // The same as the last place in one command.
     drag(&mut world);
     world.run("drag.commit", "{}").unwrap();
     assert_eq!(world.steps(), (steps.0 + 1, 0));

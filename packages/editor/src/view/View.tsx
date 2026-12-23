@@ -1,13 +1,23 @@
-import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useRef } from "react";
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Look, Outline, Size } from "../bridge/messages.ts";
+import type { Look, Outline, Path, Size } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
+import type { Moving, Touched, Turn } from "../move/hand.ts";
+import type { Spot } from "../move/plane.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
-import { useValue } from "../use.ts";
+import { useSteady, useValue } from "../use.ts";
 import { type Around, nearer, turned } from "./around.ts";
 import { measure, points } from "./measure.ts";
+import { Overlay } from "./Overlay.tsx";
 
 type Props = {
   /** Starts an engine that draws on this canvas. Gives back how to stop that. */
@@ -23,12 +33,44 @@ type Props = {
   lookAround: (change: (from: Around) => Around) => void;
   /** Goes back to what was seen before that, while one does. */
   back: (() => void) | undefined;
+  /** Finds out what a press meets. It is its turn until it is done. */
+  touch: (spot: Spot, aspect: number) => { turn: Turn; touched: Promise<Touched | undefined> };
+  /** It was only pressed. `more` is for adding to what is chosen. */
+  press: (touched: Touched | undefined, more: boolean) => void;
+  /** Begins to move what is chosen, when that is what was touched. */
+  grab: (touched: Touched, whole: boolean, turn: Turn) => Moving | undefined;
+  /** Whether the next press says where something has to be. */
+  placing: boolean;
+  /** The paths to show. */
+  paths: Path[];
+};
+
+/** Nearer than this many points of the screen it is a press and no way. */
+const PRESS = 3;
+
+/** A hand on the picture. Until the engine says what it touched, only its last place counts. */
+type Hand = {
+  at: Spot;
+  /** Up to where the way was gone already. */
+  gone: Spot;
+  up: boolean;
+  /** Whether nothing comes from it any more. */
+  over: boolean;
+  more: boolean;
+  whole: boolean;
+  turn: Turn;
+  touched?: Touched | undefined;
+  known: boolean;
+  does?: Moving | "around";
+  spot: (at: Spot) => Spot;
 };
 
 /** What is filmed, as big as it fits, and what to look at. It is there in every room. */
 export function View(props: Props) {
   const { start, turn, engine, outline, seen, look, show, lookAround, back } = props;
-  const hand = useRef<[x: number, y: number]>(undefined);
+  const { touch, press, grab, placing, paths } = props;
+  const hand = useRef<Hand>(undefined);
+  const [said, setSaid] = useState<{ spot: Spot; text: string }>();
   const place = useRef<HTMLDivElement>(null);
   const { film, films, scene, cameras, camera } = seen;
   const size = useValue(engine?.size);
@@ -43,6 +85,7 @@ export function View(props: Props) {
     [canvas.width, canvas.height] = points(canvas);
     const stop = begin(canvas);
     return () => {
+      letGo.current();
       stop();
       canvas.remove();
     };
@@ -59,23 +102,77 @@ export function View(props: Props) {
     if (canvas && size) canvas.dataset.size = size.join("x");
   }, [size]);
 
+  const go = useSteady((is: Hand) => {
+    if (is.over || !is.known) return;
+    const [right, down] = [is.at[0] - is.gone[0], is.at[1] - is.gone[1]];
+    if (!is.does && Math.hypot(right, down) > PRESS) {
+      is.does = (is.touched && grab(is.touched, is.whole, is.turn)) ?? "around";
+      // Looking around is no command, and nobody has to wait for it.
+      if (is.does === "around") is.turn.done();
+    }
+    if (is.does === "around") {
+      is.gone = is.at;
+      lookAround((from) => turned(from, right, down));
+    } else if (is.does) {
+      const spot = is.spot(is.at);
+      is.does.to(spot);
+      setSaid({ spot, text: is.does.says });
+    }
+    if (!is.up) return;
+    leave(is);
+    if (typeof is.does === "object") is.does.commit();
+    else {
+      if (!is.does) press(is.touched, is.more);
+      is.turn.done();
+    }
+  });
+  const leave = (is: Hand) => {
+    is.over = true;
+    if (hand.current === is) hand.current = undefined;
+    setSaid(undefined);
+  };
   const down = (event: PointerEvent) => {
-    if (event.button !== 0) return;
+    const box = event.currentTarget.querySelector("canvas")?.getBoundingClientRect();
+    if (event.button !== 0 || (hand.current && !hand.current.up) || !box) return;
     // Then the hand may leave the picture.
     event.currentTarget.setPointerCapture(event.pointerId);
-    hand.current = [event.clientX, event.clientY];
+    const at: Spot = [event.clientX, event.clientY];
+    const more = event.ctrlKey || event.metaKey;
+    const spot = ([x, y]: Spot): Spot => [(x - box.x) / box.width, (y - box.y) / box.height];
+    const { turn, touched } = touch(spot(at), box.width / box.height);
+    const now = { at, gone: at, up: false, over: false, known: false };
+    const is: Hand = { ...now, more, whole: event.shiftKey, turn, spot };
+    hand.current = is;
+    const known = (touched?: Touched) => {
+      Object.assign(is, { touched, known: true });
+      go(is);
+    };
+    touched.then(known, () => known());
   };
-  const move = ({ clientX, clientY }: PointerEvent) => {
-    if (!hand.current) return;
-    const [x, y] = hand.current;
-    hand.current = [clientX, clientY];
-    lookAround((from) => turned(from, clientX - x, clientY - y));
+  const move = (up: boolean) => (event: PointerEvent) => {
+    const is = hand.current;
+    if (!is || is.up) return;
+    Object.assign(is, { at: [event.clientX, event.clientY], up });
+    go(is);
   };
-  const up = () => {
-    hand.current = undefined;
+  /** As if it had never touched anything. */
+  const cancel = () => {
+    const is = hand.current;
+    if (!is) return;
+    leave(is);
+    if (typeof is.does === "object") is.does.cancel();
+    else is.turn.done();
   };
+  const letGo = useRef(cancel);
+  useEffect(() => {
+    const pressed = ({ key }: KeyboardEvent) => {
+      if (key === "Escape" && hand.current?.does !== "around") letGo.current();
+    };
+    window.addEventListener("keydown", pressed);
+    return () => window.removeEventListener("keydown", pressed);
+  }, []);
 
-  const [width, height] = shape((film ?? outline?.films[0])?.size);
+  const wide = shape((film ?? outline?.films[0])?.size);
   return (
     <Panel is="view" label="Picture">
       <div
@@ -83,18 +180,20 @@ export function View(props: Props) {
         data-do="view.look"
         style={
           {
-            "--width": width,
-            "--height": height,
+            "--width": wide[0],
+            "--height": wide[1],
             touchAction: "none",
-            cursor: "grab",
+            cursor: placing ? "crosshair" : "grab",
           } as CSSProperties
         }
         onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
+        onPointerMove={move(false)}
+        onPointerUp={move(true)}
+        onPointerCancel={cancel}
         onWheel={({ deltaY }) => lookAround((from) => nearer(from, deltaY))}
-      />
+      >
+        <Overlay sight={look.camera} size={wide} paths={paths} hand={said} />
+      </div>
       <footer>
         {outline && (film || scene) && (
           <Choice

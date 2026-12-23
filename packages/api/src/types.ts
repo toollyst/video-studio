@@ -11,6 +11,7 @@ export type CommandName =
   | "film.setFormat"
   | "motion.clear"
   | "motion.setPointAt"
+  | "motion.setPointName"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -52,8 +53,11 @@ export type QuestionName =
   | "film.frames"
   | "history.list"
   | "history.size"
+  | "motion.path"
   | "play.state"
   | "project.outline"
+  | "under"
+  | "view.pick"
   | "where";
 
 export type AppName =
@@ -275,12 +279,19 @@ export type Args = {
     /** Where it stands, in meters. Without it where it stood before. */
     p?: [number, number, number] | null | undefined;
   };
+  /** The points where things have to be and when, and the way through them. */
+  "motion.path": {
+    /** What moves. */
+    placements: string[];
+  };
   /** Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began. */
   "motion.setPointAt": {
     /** What moves. */
     placement: string;
     /** The moment of the scene. */
-    t: number;
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
     /** Where it is then, in meters. */
     p: [number, number, number];
     /** Needed when nothing moves it yet. */
@@ -291,6 +302,15 @@ export type Args = {
     point?: string | null | undefined;
     /** Needed when the path begins earlier with this. */
     start?: string | null | undefined;
+  };
+  /** Gives a point of a path a name. */
+  "motion.setPointName": {
+    /** What moves. */
+    placement: string;
+    /** The point. */
+    point: string;
+    /** What it is called from now on. An empty text takes the name away. */
+    name: string;
   };
   /** Makes the picture on screen into a file. */
   "picture.save": Record<string, never>;
@@ -523,6 +543,13 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
+  /** The place on which something stands. `null` when it hangs in the air. */
+  "under": {
+    /** What stands there. */
+    placement: string;
+    /** The moment of the scene. */
+    t: number;
+  };
   /** Goes back to what was seen before somebody looked around. */
   "view.back": Record<string, never>;
   /** Looks through a camera of the scene. */
@@ -549,6 +576,34 @@ export type Args = {
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
   };
+  /** What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`. */
+  "view.pick": {
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+    } | null | undefined;
+    /** From (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+  };
   /** Looks at a scene, or at a film. */
   "view.scene": {
     /** The scene or the film. An empty text is the first film. */
@@ -564,7 +619,9 @@ export type Args = {
   /** Where something in a scene is at a moment, which way it faces and how fast it is. */
   "where": {
     /** What stands in the scene. */
-    placement: string;
+    placement?: string | null | undefined;
+    /** Instead of `placement` several at once. */
+    placements?: string[] | null | undefined;
     /** The moment of the scene. */
     t: number;
   };
@@ -617,7 +674,11 @@ export type Answers = {
   "jobs.show": Record<string, never> | Refused;
   "layout.resize": Record<string, never> | Refused;
   "motion.clear": Done | Refused;
+  "motion.path": {
+    paths: (Path | Refused)[];
+  } | Refused;
   "motion.setPointAt": Done | Refused;
+  "motion.setPointName": Done | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
@@ -653,15 +714,21 @@ export type Answers = {
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
   "shot.split": Done | Refused;
+  "under": {
+    at: Point | null;
+  } | Refused;
   "view.back": Record<string, never> | Refused;
   "view.camera": Record<string, never> | Refused;
   "view.choose": Record<string, never> | Refused;
   "view.frame": Record<string, never> | Refused;
   "view.look": Record<string, never> | Refused;
+  "view.pick": Picked | Refused;
   "view.scene": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;
   "view.tool": Record<string, never> | Refused;
-  "where": Where | Refused;
+  "where": Where | {
+    all: (Where | Refused)[];
+  } | Refused;
 };
 
 export type Body = {
@@ -800,6 +867,30 @@ export type Outline = {
   }[];
 };
 
+export type Path = {
+  points: {
+    id: string;
+    name: string | null;
+    p: Point;
+    /** The moment of the scene. Without one a point only bends the way. */
+    t: number | null;
+  }[];
+  /** The way through the points. */
+  line: Point[];
+};
+
+export type Picked = {
+  /** The nearest first, with the place where the picture shows it. */
+  hits: {
+    placement: string;
+    at: Point;
+  }[];
+  /** The moment of the scene. */
+  t: number;
+  /** `null` when nothing is seen. */
+  camera: Sight | null;
+};
+
 export type PlacementRow = {
   id: string;
   order: string;
@@ -813,7 +904,7 @@ export type PlacementRow = {
   q: Turn | null;
   /** How many times bigger it is. */
   s: Point | null;
-  /** Whether it has a motion. */
+  /** Whether a path takes it from moment to moment. */
   moves: boolean;
   pinned: boolean;
 };
@@ -886,6 +977,22 @@ export type ShotRow = {
   note: string;
   /** Whether it is left out of the film. It keeps its place. */
   off: boolean;
+};
+
+export type Sight = {
+  p: Point;
+  /** Turned as a camera is. */
+  q: Turn;
+  /** In millimeters. */
+  lens: number;
+  /** In millimeters. */
+  sensor: [number, number];
+  /** From the middle of the picture to its right edge. */
+  right: Point;
+  /** From the middle of the picture to its upper edge. */
+  up: Point;
+  /** Against the direction in which it looks. */
+  back: Point;
 };
 
 export type Steps = {

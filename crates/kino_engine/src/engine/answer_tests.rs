@@ -4,16 +4,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use kino_commands::{About, Kind, Shape, about, names};
+use kino_commands::{About, Kind, Shape, about};
 use kino_document::{Files, Is, Json};
 
 use super::*;
 
-// The tests here need only a part of it.
-#[allow(dead_code)]
-#[path = "../../../kino_commands/src/random.rs"]
-mod random;
-use random::{Dice, some_args};
+use crate::here_tests::random::{Dice, some_args};
 
 const MOVE: &str = r#"{"args":{"placement":"PL","p":[1,2,3]}}"#;
 

@@ -276,6 +276,8 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   };
   const box = await canvas(page).boundingBox();
   const [x, y] = [(box?.x ?? 0) + 400, (box?.y ?? 0) + 200];
+  // What is chosen would be moved, and a press alone chooses.
+  await camera.first().click();
   for (const [right, down, wheel, wanted] of [
     [0, 0, 0, 2696],
     [60, 40, 0, 4310],
@@ -292,7 +294,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
     [-170, 60, 0, 9113],
   ] as const) {
     await page.mouse.move(x, y);
-    await page.mouse.down();
+    if (right) await page.mouse.down();
     await page.mouse.move(x + right, y + down, { steps: 3 });
     await page.mouse.up();
     await page.mouse.wheel(0, wheel);
