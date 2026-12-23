@@ -6,14 +6,16 @@
 mod answer;
 mod ask;
 mod engine;
+mod film;
 mod outline;
 mod same_everywhere;
 mod sample;
 
 pub use ask::{LeftOut, left_out, where_is};
 pub use engine::Engine;
+pub use film::film_table;
 pub use kino_commands::{Ran, Wrong, run_file};
-pub use kino_document::{Files, PlacementId, Project, Remark, SceneId};
+pub use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId};
 pub use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};

@@ -12,9 +12,10 @@ use crate::{run::Outcome, wasm};
 /// Compressed, in thousands of bytes.
 // Reading and writing every record of a project took 80 of these, drawing a scene of shapes 18,
 // changing any record by commands and taking that back 47, going through what was done, taking
-// back one thing alone and dragging 24, working out where everything is at a moment 12.
-const ENGINE_KB: usize = 270;
-const EVERYTHING_KB: usize = 350;
+// back one thing alone and dragging 24, working out where everything is at a moment 12, the
+// frames of a film 10.
+const ENGINE_KB: usize = 280;
+const EVERYTHING_KB: usize = 360;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

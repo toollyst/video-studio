@@ -12,12 +12,25 @@ export type Lists = {
   scenes: (Row & { name: string; number: string })[];
   films: (Row & { name: string })[];
   /** `length` is in flicks. */
-  shots: (Row & { film: string; number: string; kind: string; length: number })[];
+  shots: (Row & {
+    film: string;
+    number: string;
+    kind: string;
+    scene: string | null;
+    camera: string | null;
+    length: number;
+  })[];
   /**
-   * An entity in a scene. `p` is in meters, and `null` when it changes with time or is
-   * calculated. `moves` is whether it has a motion.
+   * An entity in a scene. `label` is its own name there, when it has one. `p` is in meters, and
+   * `null` when it changes with time or is calculated. `moves` is whether it has a motion.
    */
-  placements: (Row & { scene: string; entity: string; p: Point | null; moves: boolean })[];
+  placements: (Row & {
+    scene: string;
+    entity: string;
+    label: string | null;
+    p: Point | null;
+    moves: boolean;
+  })[];
 };
 
 export type Outline = Lists & {
@@ -87,6 +100,32 @@ export type Look = {
   where: Record<string, Where | Refused>;
 };
 
+/**
+ * How the frames of a film are spread over its shots, one after another. `first` is the number
+ * of the first frame of a shot. One that is too short has 0 frames. Times are in flicks.
+ */
+export type FilmFrames = {
+  fps: [frames: number, seconds: number];
+  length: number;
+  frames: number;
+  shots: { shot: string; start: number; first: number; frames: number }[];
+};
+
+/** What to look at: frame `n` of a film, and where these placements are then. */
+export type FilmView = { film: string; n: number; placements: string[] };
+
+/**
+ * The frame is picture `k` of `shot`, at the moment `t` of its scene. `scene` is `null` when
+ * there is only a color, and `nothing` says why there is only grey.
+ */
+export type FilmLook = Look & {
+  shot: string;
+  k: number;
+  t: number;
+  scene: string | null;
+  nothing: string | null;
+};
+
 /** What the editor asks of the engine. */
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
@@ -94,6 +133,7 @@ export type Ask =
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
   | ({ do: "look" } & View)
+  | ({ do: "lookFilm" } & FilmView)
   | { do: "show"; flicks: number }
   | { do: "showSample"; flicks: number };
 

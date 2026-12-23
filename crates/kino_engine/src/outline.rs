@@ -13,13 +13,15 @@ use crate::answer::line;
 ///  "locations":[{"id":"", "order":"", "name":""}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":""}],
 ///  "films":[{"id":"", "order":"", "name":""}],
-///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "length":0}],
-///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "p":[0,0,0], "moves":false}],
+///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
+///            "length":0}],
+///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
+///                 "moves":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}]}
 /// ```
 ///
-/// `p` is `null` when it changes with time or is calculated; `moves` says whether there is a
-/// motion.
+/// `scene`, `camera` and `label` are `null` when there is none, and `p` when it changes with
+/// time or is calculated; `moves` says whether there is a motion.
 pub fn outline(project: &Project, remarks: &[Remark]) -> String {
     let entities = project.entities.iter();
     let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
@@ -133,6 +135,8 @@ fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
         ("film", text(film)),
         ("number", text(&shot.number)),
         ("kind", text(&shot.kind)),
+        ("scene", or_nothing(shot.scene)),
+        ("camera", or_nothing(shot.camera)),
         ("length", number(shot.length.flicks())),
     ])
 }
@@ -145,6 +149,7 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("order", text(placement.order.as_str())),
         ("scene", text(scene)),
         ("entity", text(placement.entity)),
+        ("label", or_nothing(placement.label.as_ref())),
         ("p", p.map_or(Is::Nothing.into(), Field::write)),
         ("moves", Is::Bool(moves).into()),
     ])
@@ -162,6 +167,10 @@ pub fn object<const N: usize>(fields: [(&str, Json); N]) -> Json {
 
 pub fn text(text: impl ToString) -> Json {
     Is::Text(text.to_string()).into()
+}
+
+pub fn or_nothing(it: Option<impl ToString>) -> Json {
+    it.map_or_else(|| Is::Nothing.into(), text)
 }
 
 fn number(number: impl ToString) -> Json {

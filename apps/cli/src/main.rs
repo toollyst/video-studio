@@ -3,10 +3,11 @@
 mod folder;
 
 use std::ffi::OsString;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use kino_engine::{FLICKS_PER_SECOND, Time, run_file, where_is};
+use kino_engine::{FLICKS_PER_SECOND, Time, film_table, run_file, where_is};
 
 const HELP: &str = "\
 kino <command>
@@ -20,6 +21,11 @@ kino <command>
         is: one line of JSON for each, in metres and metres per second.
         <what> is the id of a placement, its label, or the name of its entity.
         <time> is seconds, such as 2.5s, or a whole number of flicks.
+
+  frames <project folder> [<film>]
+        a table of every frame of a film: its number, its shot, which picture of the shot it
+        is, and the moment of the scene in flicks and in seconds.
+        <film> is the id of a film or its name. Without it, it is the first one.
 
 It ends with 0 when all is done, with 1 when something in the project or in the commands is
 wrong, and with 2 when it was called the wrong way or a file cannot be read or written.
@@ -61,6 +67,15 @@ fn main() -> ExitCode {
                 "usage: kino ask <project folder> where <what> <time> [<time> ...]".into(),
             )),
         },
+        Some("frames") => match &args[1..] {
+            [project, film @ ..] if !project.is_empty() && film.len() < 2 => {
+                let film = film.first().map(|film| film.to_string_lossy());
+                frames(Path::new(project), film.as_deref())
+            }
+            _ => Err(Stop::Unable(
+                "usage: kino frames <project folder> [<film>]".into(),
+            )),
+        },
         Some(other) => Err(Stop::Unable(format!(
             "there is no command \"{other}\". See: kino --help"
         ))),
@@ -100,6 +115,21 @@ fn ask(project: &Path, what: &str, times: &[OsString]) -> Result<(), Stop> {
     let lines = where_is(&files, what, &times)
         .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
     print!("{lines}");
+    Ok(())
+}
+
+fn frames(project: &Path, film: Option<&str>) -> Result<(), Stop> {
+    let files = folder::read(project).map_err(Stop::Unable)?;
+    let (table, note) = film_table(&files, film)
+        .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
+    match std::io::stdout().write_all(table.as_bytes()) {
+        // Whoever reads it has seen enough, as `head` does.
+        Err(e) if e.kind() == ErrorKind::BrokenPipe => {}
+        written => written.map_err(|e| Stop::Unable(format!("the table: {e}")))?,
+    }
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
     Ok(())
 }
 

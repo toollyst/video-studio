@@ -1,6 +1,6 @@
 use kino_commands::History;
-use kino_document::{Files, PlacementId, Project, Remark, SceneId};
-use kino_evaluate::{Shape, evaluate_scene};
+use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId};
+use kino_evaluate::{FilmFrames, SceneMoment, Shape, evaluate_film, evaluate_scene};
 use kino_frame::{MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
 use kino_math::{FLICKS_PER_SECOND, Time};
@@ -10,6 +10,7 @@ use kino_session::Drag;
 
 use crate::answer::answer;
 use crate::ask::{LeftOut, ask};
+use crate::film::shown;
 use crate::outline::outline;
 use crate::sample::daylight;
 
@@ -185,7 +186,49 @@ impl Engine {
         Ok((picture, left_out))
     }
 
-    /// Calculates a moment and gets what it needs onto the card.
+    /// Shows the frame `n` of a film and says what that is, as JSON: see `film.rs`. Outside of
+    /// the film it shows nothing and says `null`. Does nothing without a screen.
+    ///
+    /// # Errors
+    /// When the screen is gone for good.
+    pub fn show_film(&mut self, film: FilmId, n: i64) -> Result<String, GpuError> {
+        let (moment, said) = self.film_moment(film, n);
+        if let Some(moment) = moment {
+            self.show_frame(&moment)?;
+        }
+        Ok(said)
+    }
+
+    /// The same picture in ordinary memory. `None` outside of the film.
+    ///
+    /// # Errors
+    /// When the card fails on the way.
+    pub async fn picture_of_film(
+        &mut self,
+        film: FilmId,
+        n: i64,
+        width: u32,
+        height: u32,
+    ) -> Result<(Option<Picture>, String), GpuError> {
+        let (moment, said) = self.film_moment(film, n);
+        let Some(moment) = moment else {
+            return Ok((None, said));
+        };
+        let (picture, _) = self.picture_of(&moment, width, height).await?;
+        Ok((Some(picture), said))
+    }
+
+    fn film_moment(&mut self, film: FilmId, n: i64) -> (Option<Moment>, String) {
+        let is = self.drag.look(&mut self.project, |project, _| {
+            let frames = FilmFrames::of(project, film).ok()?;
+            evaluate_film(project, &frames, n, 0.0)
+        });
+        let said = shown(is.as_ref());
+        // What is only a colour has no lights either, and has to stay that colour.
+        let moment = is.map(|is| self.ready(is.at, is.scene.is_some()));
+        (moment, said)
+    }
+
     fn moment(
         &mut self,
         scene: SceneId,
@@ -195,15 +238,21 @@ impl Engine {
         let mut all = self.drag.look(&mut self.project, |project, _| {
             evaluate_scene(project, scene, camera, time)
         });
+        let left_out = std::mem::take(&mut all.left_out);
+        (self.ready(all, true), left_out)
+    }
+
+    /// Gets what a moment needs onto the card, and lights a scene that has no light.
+    fn ready(&mut self, mut all: SceneMoment, is_scene: bool) -> Moment {
         for (key, shape) in all.shapes {
             if !self.meshes.has(key) {
                 self.put_mesh(key, &mesh(shape));
             }
         }
-        if all.moment.lights.is_empty() {
+        if is_scene && all.moment.lights.is_empty() {
             daylight(&mut all.moment);
         }
-        (all.moment, all.left_out)
+        all.moment
     }
 
     /// Gets a shape onto the card, for all moments that name its key. Does nothing and gives

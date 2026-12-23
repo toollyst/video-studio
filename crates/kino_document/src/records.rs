@@ -75,11 +75,12 @@ record! {
         last_shot_auto as "lastShotAuto": bool = false,
         retired_numbers as "retiredNumbers": BTreeSet<String> = BTreeSet::new(),
     }
+    /// A `live` shot shows its scene. What any other kind shows is in `content`.
     Shot {
         id: ShotId, order: Order, number: String, origin: Option<Origin> = None, kind: String,
         scene: Option<SceneId> = None, camera: Option<PlacementId> = None, length: Time,
         time: Vec<Span> = vec![Span { t: Some(Time::default()), ..Span::default() }],
-        skip: Time = Time::default(),
+        skip: Time = Time::default(), content: Json = empty(),
     }
     /// The shot this one was copied from, or cut off from at a moment of that shot.
     Origin { shot: ShotId, at: Option<Time> = None, }

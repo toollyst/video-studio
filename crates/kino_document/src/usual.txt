@@ -57,7 +57,7 @@
 }
 === films/fi_00000000000000000000000001/shots.jsonl
 {"format":"shots/1"}
-{"id":"sh_00000000000000000000000001","order":"a0","number":"1","origin":null,"kind":"live","scene":null,"camera":null,"length":1,"time":[{"u":0,"t":0}],"skip":0}
+{"id":"sh_00000000000000000000000001","order":"a0","number":"1","origin":null,"kind":"live","scene":null,"camera":null,"length":1,"time":[{"u":0,"t":0}],"skip":0,"content":{}}
 {"id":"sh_00000000000000000000000002","order":"a1","number":"2","origin":{"shot":"sh_00000000000000000000000001","at":null},"kind":"live","length":1,"time":[{"u":0,"len":null,"rate":[1,1],"to":null,"t":null}]}
 --->
 {"format":"shots/1"}

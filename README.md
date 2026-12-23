@@ -7,7 +7,7 @@
 *Kopfkino* is German for the movie that plays in your mind (*Kopf*, head + *Kino*, cinema).
 This project is an open-source tool for getting that movie out, from the first idea to the finished video, in one place.
 
-> **Status: just started.** The skeleton stands: boxes, balls and planes are drawn in the light of one sun through one camera, the same picture in the browser and on the desktop. A project folder can be opened: its scene is drawn at any moment you pick, with things and cameras moving along their paths, and its entities, scenes and shots are listed. So far only plain grey shapes are shown. An entity can be renamed and moved there, and that can be undone: step by step, by going through a list of what was done, or one thing alone; it is not saved yet. On the desktop a text file of commands can make a whole project (`cargo run -p kino_cli -- run <folder> <file>`). There is nothing to make videos with yet.
+> **Status: just started.** The skeleton stands: boxes, balls and planes are drawn in the light of one sun through one camera, the same picture in the browser and on the desktop. A project folder can be opened: its film can be gone through frame by frame, from shot to shot, and its scenes are drawn at any moment you pick, with things and cameras moving along their paths, and its entities, scenes and shots are listed. So far only plain grey shapes are shown. An entity can be renamed and moved there, and that can be undone: step by step, by going through a list of what was done, or one thing alone; it is not saved yet. On the desktop a text file of commands can make a whole project (`cargo run -p kino_cli -- run <folder> <file>`). There is nothing to make videos with yet.
 
 ## How it will work
 

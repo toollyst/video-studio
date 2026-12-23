@@ -1,0 +1,483 @@
+//! Which picture of which shot a frame of a film is.
+//!
+//! A shot counts its pictures from its own beginning. So whatever happens to the shots before
+//! it, its pictures stay the same.
+
+use kino_document::{Body, FilmId, Is, Json, Project, SceneId, Shot, ShotId};
+use kino_frame::Moment;
+use kino_math::{FrameRate, Time, pow};
+
+use crate::scene::{SceneMoment, evaluate_scene};
+use crate::time_map::scene_time;
+
+/// How the frames of a film are spread over its shots.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilmFrames {
+    /// How many frames there are in a second.
+    pub rate: FrameRate,
+    /// How long all shots are together.
+    pub length: Time,
+    /// How many frames all shots have together.
+    pub frames: i64,
+    /// The shots, one after another.
+    pub shots: Vec<ShotFrames>,
+}
+
+/// The frames of one shot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShotFrames {
+    /// Which shot.
+    pub shot: ShotId,
+    /// Where in the film it begins.
+    pub start: Time,
+    /// The number of its first frame in the film. The film begins with 0.
+    pub first: i64,
+    /// How many it has. A shot that is shorter than a frame can have none.
+    pub frames: i64,
+}
+
+impl FilmFrames {
+    /// Every shot begins at the frame that is nearest to where it begins in time.
+    ///
+    /// # Errors
+    /// When there is no such film or it has no frame rate.
+    pub fn of(project: &Project, film: FilmId) -> Result<Self, String> {
+        let all = project.films.get(&film);
+        let [frames, seconds] = all.ok_or_else(|| format!("there is no film {film}"))?.fps;
+        let rate = FrameRate::new(frames, seconds);
+        let rate = rate.ok_or("a film cannot have 0 frames per second")?;
+
+        let shots = project.shots.iter();
+        let shots = shots.filter(|(_, (belongs_to, _))| *belongs_to == film);
+        let mut row: Vec<(&ShotId, &Shot)> = shots.map(|(id, (_, shot))| (id, shot)).collect();
+        // They come by id, and equal ones stay that way.
+        row.sort_by_key(|(_, shot)| &shot.order);
+        let mut start = 0_i64;
+        let shots = row.into_iter().map(|(id, shot)| {
+            let begins = Time::from_flicks(start);
+            start = start.saturating_add(shot.length.flicks().max(0));
+            let first = rate.nearest_frame(begins);
+            ShotFrames {
+                shot: *id,
+                start: begins,
+                first,
+                frames: rate.nearest_frame(Time::from_flicks(start)) - first,
+            }
+        });
+        let shots = shots.collect();
+        let length = Time::from_flicks(start);
+        Ok(Self {
+            rate,
+            length,
+            frames: rate.nearest_frame(length),
+            shots,
+        })
+    }
+
+    /// The shot that frame `n` belongs to, and which of its pictures that is. `None` outside of
+    /// the film.
+    #[must_use]
+    pub fn at(&self, n: i64) -> Option<(&ShotFrames, i64)> {
+        if !(0..self.frames).contains(&n) {
+            return None;
+        }
+        // Of shots that begin with the same frame only the last one has any.
+        let after = self.shots.partition_point(|shot| shot.first <= n);
+        let shot = self.shots.get(after.checked_sub(1)?)?;
+        Some((shot, n - shot.first))
+    }
+
+    /// The shots that are too short to have a frame.
+    pub fn unseen(&self) -> impl Iterator<Item = ShotId> {
+        let none = self.shots.iter().filter(|shot| shot.frames == 0);
+        none.map(|shot| shot.shot)
+    }
+
+    /// Every frame of the film, one after another: its number, its shot, and which picture of
+    /// that shot it is.
+    pub fn each(&self) -> impl Iterator<Item = (i64, ShotId, i64)> {
+        let shots = self.shots.iter();
+        shots.flat_map(|shot| (0..shot.frames).map(|k| (shot.first + k, shot.shot, k)))
+    }
+}
+
+/// The moment of picture `k`, counted from where its shot begins. `shutter` is how far the
+/// shutter has come: 0 where the frame begins, 1 where the next one does.
+#[must_use]
+pub fn time_in_shot(rate: FrameRate, k: i64, shutter: f64) -> Time {
+    let start = rate.start_of(k).flicks();
+    Time::from_flicks(start.saturating_add(rate.share(shutter).flicks()))
+}
+
+/// What a frame of a film shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilmMoment {
+    /// The shot it belongs to.
+    pub shot: ShotId,
+    /// Which picture of the shot it is.
+    pub k: i64,
+    /// The moment of the scene.
+    pub t: Time,
+    /// Why there is only grey, when that is so.
+    pub nothing: Option<String>,
+    /// The scene that is seen. `None` when there is only a colour.
+    pub scene: Option<SceneId>,
+    /// What is to be drawn.
+    pub at: SceneMoment,
+}
+
+/// The frame `n` of a film. `None` outside of the film, or when `frames` is no longer how the
+/// film is. For `shutter` see [`time_in_shot`]: it never reaches into another shot.
+#[must_use]
+pub fn evaluate_film(
+    project: &Project,
+    frames: &FilmFrames,
+    n: i64,
+    shutter: f64,
+) -> Option<FilmMoment> {
+    let (ShotFrames { shot: id, .. }, k) = frames.at(n)?;
+    let (_, shot) = project.shots.get(id)?;
+    let t = scene_time(shot, time_in_shot(frames.rate, k, shutter));
+    let (nothing, scene, at) = match shows(project, shot, t) {
+        Ok((scene, at)) => (None, scene, at),
+        Err(why) => (Some(why), None, only([0.5; 3])),
+    };
+    Some(FilmMoment {
+        shot: *id,
+        k,
+        t,
+        nothing,
+        scene,
+        at,
+    })
+}
+
+/// The scene of a shot that shows one, when it is there.
+#[must_use]
+pub fn scene_of(project: &Project, shot: &Shot) -> Option<SceneId> {
+    let scene = shot.scene.filter(|_| shot.kind == "live");
+    scene.filter(|scene| project.scenes.contains_key(scene))
+}
+
+/// What a shot shows at the moment `t` of its scene, or why it cannot be shown.
+fn shows(
+    project: &Project,
+    shot: &Shot,
+    t: Time,
+) -> Result<(Option<SceneId>, SceneMoment), String> {
+    match shot.kind.as_str() {
+        "live" => {}
+        "blank" => return Ok((None, only(color(&shot.content)?))),
+        kind => return Err(format!("shots of the kind \"{kind}\" cannot be shown yet")),
+    }
+    let camera = shot.camera.ok_or("this shot has no camera")?;
+    if shot.scene.is_none() {
+        return Err("this shot has no scene".into());
+    }
+    let scene = scene_of(project, shot).ok_or("the scene of this shot is not there")?;
+    let placement = project.placements.get(&camera);
+    let (stands_in, placement) = placement.ok_or("the camera of this shot is not there")?;
+    if *stands_in != scene {
+        return Err("the camera of this shot is in another scene".into());
+    }
+    let entity = project.entities.get(&placement.entity);
+    if !entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
+        return Err("the camera of this shot is not a camera".into());
+    }
+    let at = evaluate_scene(project, scene, Some(camera), t);
+    Ok((Some(scene), at))
+}
+
+/// The colour of a blank shot as a screen gets it: 0 is dark, 1 is full. Without one, black.
+fn color(content: &Json) -> Result<[f64; 3], String> {
+    let field = |json: &Json, name: &str| match &json.is {
+        Is::Object(all) => Ok(all
+            .iter()
+            .find(|(is, _)| is == name)
+            .map(|(_, x)| x.clone())),
+        _ => Err("this color cannot be read"),
+    };
+    let Some(color) = field(content, "color")? else {
+        return Ok([0.0; 3]);
+    };
+    let space = field(&color, "space")?;
+    let v = field(&color, "v")?.and_then(|v| v.to().ok());
+    v.filter(|_| space.is_some_and(|space| space.is.text() == Some("srgb")))
+        .ok_or_else(|| "this color cannot be read".into())
+}
+
+/// One colour and nothing else.
+fn only(color: [f64; 3]) -> SceneMoment {
+    // The curve of sRGB, from what a screen gets to how much light that is.
+    let light = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        if x <= 0.040_45 {
+            x / 12.92
+        } else {
+            pow((x + 0.055) / 1.055, 2.4)
+        }
+    };
+    let moment = Moment {
+        background: color.map(|x| light(x) as f32),
+        ..Moment::default()
+    };
+    SceneMoment {
+        moment,
+        ..SceneMoment::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kino_commands::run_file;
+    use kino_document::{Files, Film, Order, Speed};
+    use kino_math::FLICKS_PER_SECOND;
+
+    use super::*;
+    use crate::tests::{Dice, TWO_SHOTS};
+    use crate::time_map::tests::any_shot;
+
+    const RATES: [[u32; 2]; 3] = [[24, 1], [30000, 1001], [60, 1]];
+
+    fn rate([frames, seconds]: [u32; 2]) -> FrameRate {
+        FrameRate::new(frames, seconds).unwrap()
+    }
+
+    /// The only film of a project, with these shots in this order.
+    fn film(fps: [u32; 2], shots: impl IntoIterator<Item = Shot>) -> Project {
+        let mut project = Project::default();
+        let film = Film {
+            fps,
+            ..Film::default()
+        };
+        project.films.insert(film.id, film);
+        let mut order = None;
+        for (number, mut shot) in shots.into_iter().enumerate() {
+            // The ids run the other way, so that only the order counts.
+            shot.id = ShotId::new(1_000_000 - number as u64, [0; 10]);
+            shot.kind = "live".into();
+            order = Order::between(order.as_ref(), None);
+            shot.order = order.clone().unwrap();
+            project.shots.insert(shot.id, (FilmId::default(), shot));
+        }
+        project
+    }
+
+    fn frames(project: &Project) -> FilmFrames {
+        FilmFrames::of(project, FilmId::default()).unwrap()
+    }
+
+    /// 1842 shots of 1 to 110 frames at 24 frames per second.
+    fn long_film() -> Project {
+        let mut dice = Dice(1);
+        let shots = (0..1842).map(|_| {
+            let length = rate([24, 1]).start_of(1 + dice.below(110) as i64);
+            any_shot(&mut dice, length.flicks())
+        });
+        film([24, 1], shots.collect::<Vec<_>>())
+    }
+
+    /// For every shot, how many frames it has and one number made of all its pictures.
+    fn pictures(project: &Project) -> Vec<(i64, u64)> {
+        let frames = frames(project);
+        let mut all = vec![(0, 0xcbf2_9ce4_8422_2325); frames.shots.len()];
+        let mut shot = 0;
+        for (n, id, k) in frames.each() {
+            let is = evaluate_film(project, &frames, n, 0.0).unwrap();
+            assert_eq!((is.shot, is.k), (id, k));
+            while frames.shots[shot].shot != id {
+                shot += 1;
+            }
+            let (count, sum) = &mut all[shot];
+            *count += 1;
+            for byte in [k, is.t.flicks()].into_iter().flat_map(i64::to_le_bytes) {
+                *sum = (*sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn a_change_to_one_shot_leaves_the_pictures_of_all_others() {
+        let mut project = long_film();
+        for fps in [[24, 1], [30, 1]] {
+            project.films.values_mut().next().unwrap().fps = fps;
+            let before = pictures(&project);
+            let fifth = frames(&project).shots[4].shot;
+            let shot = &mut project.shots.get_mut(&fifth).unwrap().1;
+            let longer = shot.length.flicks() + rate(fps).start_of(7).flicks();
+            shot.length = Time::from_flicks(longer);
+            shot.time[0].rate = Speed(1, 2 + fps[0]);
+            let after = pictures(&project);
+            let other = before.iter().zip(&after).enumerate();
+            let other: Vec<_> = other.filter(|(_, (a, b))| a != b).map(|(i, _)| i).collect();
+            assert_eq!((before.len(), other), (1842, vec![4]));
+            assert_eq!(after[4].0, before[4].0 + 7);
+        }
+    }
+
+    #[test]
+    fn the_frames_of_the_shots_are_those_of_the_film() {
+        let mut project = long_film();
+        for fps in RATES {
+            project.films.values_mut().next().unwrap().fps = fps;
+            let all = frames(&project);
+            let sum: i64 = all.shots.iter().map(|shot| shot.frames).sum();
+            assert_eq!(sum, all.frames);
+            assert_eq!(rate(fps).nearest_frame(all.length), all.frames);
+            assert!(all.each().map(|(n, ..)| n).eq(0..all.frames));
+            assert_eq!((all.at(-1), all.at(all.frames)), (None, None));
+            // Never more than one away from its length, counted in fractions.
+            let one = i128::from(FLICKS_PER_SECOND) * i128::from(fps[1]);
+            for shot in &all.shots {
+                let length = project.shots[&shot.shot].1.length.flicks();
+                let exact = i128::from(length) * i128::from(fps[0]);
+                assert!((i128::from(shot.frames) * one - exact).abs() <= one);
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_frame_of_a_shot_is_its_own_at_another_rate_too() {
+        let five = Time::from_flicks(5 * FLICKS_PER_SECOND);
+        for length in 1..=110 {
+            let shot = |length: Time, t: Time| {
+                let mut shot = Shot {
+                    length,
+                    ..Shot::default()
+                };
+                shot.time[0].t = Some(t);
+                shot
+            };
+            let first = shot(rate([24, 1]).start_of(length), Time::default());
+            let second = shot(rate([30, 1]).start_of(30), five);
+            let project = film([30, 1], [first, second]);
+            let all = frames(&project);
+            let at = |n: i64| evaluate_film(&project, &all, n, 0.0).unwrap();
+            let [one, two] = all.shots[..] else { panic!() };
+            let begins = at(two.first);
+            assert_eq!((begins.shot, begins.k, begins.t), (two.shot, 0, five));
+            let before = at(two.first - 1);
+            assert_eq!((before.shot, before.k), (one.shot, one.frames - 1));
+        }
+    }
+
+    #[test]
+    fn a_shot_can_be_too_short_to_be_seen() {
+        let lengths = [10, 1, 1, 1, 10, 0, -5, 10].map(|frames| Shot {
+            length: rate([60, 1]).start_of(frames),
+            ..Shot::default()
+        });
+        let all = frames(&film([24, 1], lengths));
+        let counts: Vec<_> = all.shots.iter().map(|shot| shot.frames).collect();
+        assert_eq!(counts, [4, 0, 1, 0, 4, 0, 0, 4]);
+        assert_eq!((all.frames, all.each().count()), (13, 13));
+        let unseen: Vec<_> = all.unseen().collect();
+        assert_eq!(unseen, [1, 3, 5, 6].map(|i| all.shots[i].shot));
+        for n in 0..all.frames {
+            assert!(!unseen.contains(&all.at(n).unwrap().0.shot));
+        }
+
+        let none = frames(&film([24, 1], []));
+        assert_eq!((none.frames, none.at(0)), (0, None));
+        let zero = FilmFrames::of(&film([24, 0], []), FilmId::default());
+        assert_eq!(zero.unwrap_err(), "a film cannot have 0 frames per second");
+        assert!(FilmFrames::of(&Project::default(), FilmId::default()).is_err());
+    }
+
+    #[test]
+    fn a_shot_shows_its_scene_or_a_color() {
+        let files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
+        let mut project = Project::open(&files).unwrap().0;
+        let film = *project.films.keys().next().unwrap();
+        let scene = *project.scenes.keys().next().unwrap();
+        let camera = project.shots.values().next().unwrap().1.camera.unwrap();
+        let ball = *project.placements.keys().nth(2).unwrap();
+        // The same camera once more, in a second scene.
+        let other_scene = SceneId::new(1, [1; 10]);
+        let other_camera = kino_document::PlacementId::new(1, [1; 10]);
+        let copy = project.scenes[&scene].clone();
+        project.scenes.insert(other_scene, copy);
+        let copy = project.placements[&camera].1.clone();
+        project.placements.insert(other_camera, (other_scene, copy));
+
+        let look = |change: &dyn Fn(&mut Shot)| {
+            let mut project = project.clone();
+            let shot = &mut project.shots.values_mut().next().unwrap().1;
+            change(shot);
+            let frames = FilmFrames::of(&project, film).unwrap();
+            evaluate_film(&project, &frames, 30, 0.0).unwrap()
+        };
+        let live = look(&|_| ());
+        let t = Time::from_flicks(30 * FLICKS_PER_SECOND / 24);
+        assert_eq!((live.t, live.scene, &live.nothing), (t, Some(scene), &None));
+        assert_eq!(live.at, evaluate_scene(&project, scene, Some(camera), t));
+
+        let blank = |content: &'static str| {
+            move |shot: &mut Shot| {
+                shot.kind = "blank".into();
+                shot.content = Json::read(content, 1).unwrap();
+            }
+        };
+        let unread = "this color cannot be read";
+        let half = pow((0.5 + 0.055) / 1.055, 2.4) as f32;
+        let grey = [half; 3];
+        type Case<'a> = (&'a dyn Fn(&mut Shot), &'a str, [f32; 3]);
+        let cases: [Case; 12] = [
+            (&|shot| shot.camera = None, "this shot has no camera", grey),
+            (&|shot| shot.scene = None, "this shot has no scene", grey),
+            (
+                &|shot| shot.scene = Some(SceneId::default()),
+                "the scene of this shot is not there",
+                grey,
+            ),
+            (
+                &|shot| shot.camera = Some(Default::default()),
+                "the camera of this shot is not there",
+                grey,
+            ),
+            (
+                &|shot| shot.camera = Some(other_camera),
+                "the camera of this shot is in another scene",
+                grey,
+            ),
+            (
+                &|shot| shot.camera = Some(ball),
+                "the camera of this shot is not a camera",
+                grey,
+            ),
+            (
+                &|shot| shot.kind = "panels".into(),
+                "shots of the kind \"panels\" cannot be shown yet",
+                grey,
+            ),
+            (
+                &blank(r#"{"color":{"space":"srgb","v":[0.5,-1,7]}}"#),
+                "",
+                [half, 0.0, 1.0],
+            ),
+            (&blank("{}"), "", [0.0; 3]),
+            (
+                &blank(r#"{"color":{"space":"acescg","v":[0.5,0,0]}}"#),
+                unread,
+                grey,
+            ),
+            (&blank(r#"{"color":{"v":[0.5,0,0]}}"#), unread, grey),
+            (
+                &blank(r#"{"color":{"space":"srgb","v":[0.5,0]}}"#),
+                unread,
+                grey,
+            ),
+        ];
+        for (change, nothing, color) in cases {
+            let is = look(change);
+            assert_eq!(is.nothing.as_deref().unwrap_or(""), nothing);
+            assert_eq!(
+                (is.scene, is.at.moment.background),
+                (None, color),
+                "{nothing}"
+            );
+            assert_eq!((is.t, is.at.moment.things.len()), (t, 0));
+        }
+    }
+}

@@ -1,14 +1,19 @@
-//! A project, a scene and a time in, and what is where at that moment out.
+//! A project, a scene and a time in, and what is where at that moment out. A frame of a film
+//! is one of its shots at one moment of the scene of that shot.
 //!
-//! Only the time decides. Nothing here remembers the picture before, looks at a clock, or knows
-//! how many pictures a second has. Every number comes from adding, multiplying, dividing and
-//! square roots in a fixed order, so it has the same bits on every system.
+//! Only the time decides. Nothing here remembers the picture before or looks at a clock, and
+//! no scene knows how many pictures a second has. Every number comes from adding, multiplying,
+//! dividing and square roots in a fixed order, so it has the same bits on every system.
 
 mod facing;
+mod film;
 mod path;
 mod progress;
 mod scene;
 #[cfg(test)]
 mod tests;
+mod time_map;
 
+pub use film::{FilmFrames, FilmMoment, ShotFrames, evaluate_film, scene_of, time_in_shot};
 pub use scene::{SceneMoment, Shape, Whereabouts, evaluate_scene, whereabouts};
+pub use time_map::scene_time;

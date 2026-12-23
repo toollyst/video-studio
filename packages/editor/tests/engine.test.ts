@@ -44,6 +44,17 @@ test("whoever drags the time gets the numbers of the last one", async () => {
   expect(asks).toEqual([1, 5].map((flicks) => ({ do: "look", ...view, flicks })));
 });
 
+test("whoever drags through a film gets the first and the last frame", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const view = { film: "fi_1", placements: [] };
+  const looks = [1, 2, 3, 4, 5].map((n) => engine.lookFilm({ ...view, n }));
+  await answer({ ok: true, value: '{"shot":"sh_1"}' });
+  await answer({ ok: true, value: "null" });
+  expect(await Promise.all(looks)).toEqual([{ shot: "sh_1" }, ...Array(4).fill(undefined)]);
+  expect(asks).toEqual([1, 5].map((n) => ({ do: "lookFilm", ...view, n })));
+});
+
 test("a failed picture does not block the next one", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);

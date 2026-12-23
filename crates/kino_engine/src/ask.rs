@@ -6,6 +6,7 @@ use kino_evaluate::whereabouts;
 use kino_math::Time;
 
 use crate::answer::{line, refused};
+use crate::film;
 use crate::outline::{object, text};
 
 /// What is not in a picture because it could not be calculated, and why.
@@ -18,6 +19,10 @@ pub type LeftOut = Vec<(PlacementId, String)>;
 /// {"name":"where", "args":{"placement":"pl_…", "t":1411200000}}
 /// {"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}
 /// {"refused":{"code":"unknownId", "say":"there is no placement pl_…"}}
+///
+/// {"name":"film.frames", "args":{"film":"fi_…"}}
+/// {"fps":[24,1], "length":1764000000, "frames":60,
+///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
 /// ```
 ///
 /// `kino_commands::History::ask` has those about what was done.
@@ -32,14 +37,18 @@ fn answer(project: &Project, history: &History, question: &str) -> Result<Json, 
     let mut args = Args::new(args.unwrap_or_else(|| Is::Object(Vec::new()).into()))?;
     all.end()?;
     match name.as_str() {
-        "where" => {}
-        "history.list" | "history.size" => return history.ask(&name, args),
+        "where" => answer_where(project, &mut args),
+        "film.frames" => film::answer_frames(project, &mut args),
+        "history.list" | "history.size" => history.ask(&name, args),
         _ => {
-            let there = "where, history.list, history.size";
+            let there = "where, film.frames, history.list, history.size";
             let why = format!("there is no question \"{name}\", only {there}");
-            return Err(Refusal::bad(why));
+            Err(Refusal::bad(why))
         }
     }
+}
+
+fn answer_where(project: &Project, args: &mut Args) -> Result<Json, Refusal> {
     let (id, time) = (args.take("placement")?, args.take("t")?);
     args.end()?;
     if !project.placements.contains_key(&id) {
@@ -84,9 +93,14 @@ fn find(project: &Project, which: &str) -> Result<PlacementId, String> {
         placement.label.as_deref() == Some(which)
             || project.entities.get(&placement.entity).is_some_and(name)
     });
-    let all: Vec<PlacementId> = all.map(|(id, _)| *id).collect();
+    let all = all.map(|(id, _)| *id).collect();
+    the_only(all, which, "nothing in a scene is called")
+}
+
+/// The one that is called `which`. `none` begins what is said when there is none.
+pub fn the_only<T: Copy + ToString>(all: Vec<T>, which: &str, none: &str) -> Result<T, String> {
     match all[..] {
-        [] => Err(format!("nothing in a scene is called \"{which}\"")),
+        [] => Err(format!("{none} \"{which}\"")),
         [id] => Ok(id),
         _ => {
             let all: Vec<String> = all.iter().map(ToString::to_string).collect();
@@ -99,10 +113,14 @@ fn find(project: &Project, which: &str) -> Result<PlacementId, String> {
 /// `[{"placement":"pl_…", "say":"its lens …"}]`
 #[must_use]
 pub fn left_out(all: &LeftOut) -> String {
+    line(&left_out_rows(all))
+}
+
+pub fn left_out_rows(all: &LeftOut) -> Json {
     let all = all
         .iter()
         .map(|(id, say)| object([("placement", text(id)), ("say", text(say))]));
-    line(&Is::List(all.collect()).into())
+    Is::List(all.collect()).into()
 }
 
 #[cfg(test)]
@@ -166,6 +184,37 @@ mod tests {
             let is = ask(&project, &History::default(), &question);
             assert!(is.starts_with(r#"{"p":[3,4,5],"facing":["#), "{is}");
         }
+    }
+
+    #[test]
+    fn the_frames_of_a_film_can_be_asked_for() {
+        let mut project = two_shots();
+        let film = *project.films.keys().next().unwrap();
+        let ask_for = |film| format!(r#"{{"name":"film.frames","args":{{"film":"{film}"}}}}"#);
+        let expected = concat!(
+            r#"{"fps":[24,1],"length":2822400000,"frames":96,"shots":["#,
+            r#"{"shot":"sh_01kdvdna0pe00800000000000p","start":0,"first":0,"frames":60},"#,
+            r#"{"shot":"sh_01kdvdna0qe00800000000000q","start":1764000000,"first":60,"frames":36}]}"#,
+        );
+        assert_eq!(
+            ask(&project, &History::default(), &ask_for(film)).trim_end(),
+            expected
+        );
+        let said = ask(
+            &project,
+            &History::default(),
+            &ask_for(kino_document::FilmId::default()),
+        );
+        assert!(
+            said.contains(r#""unknownId","say":"there is no film fi_0"#),
+            "{said}"
+        );
+        project.films.values_mut().next().unwrap().fps = [0, 1];
+        let said = ask(&project, &History::default(), &ask_for(film));
+        assert!(
+            said.contains(r#""badValue","say":"a film cannot have 0 frames"#),
+            "{said}"
+        );
     }
 
     #[test]

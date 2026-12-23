@@ -3,6 +3,9 @@ import type {
   Ask,
   Command,
   Done,
+  FilmFrames,
+  FilmLook,
+  FilmView,
   Look,
   Lost,
   Outline,
@@ -78,6 +81,12 @@ export class Engine {
     return JSON.parse(await this.#ask({ do: "ask", question }));
   }
 
+  /** Which frames of a film belong to which shot. */
+  async film(film: string): Promise<FilmFrames | Refused> {
+    const question = JSON.stringify({ name: "film.frames", args: { film } });
+    return JSON.parse(await this.#ask({ do: "ask", question }));
+  }
+
   /**
    * Shows a scene and says where some of what is in it is, both at the same time. When asked
    * faster than the engine can draw, the times in between are left out and give nothing, and
@@ -86,6 +95,12 @@ export class Engine {
   async look(view: View): Promise<Look | undefined> {
     const looked = await this.#showNewest({ do: "look", ...view });
     return looked === undefined ? undefined : JSON.parse(looked);
+  }
+
+  /** The same for a frame of a film. Gives nothing when the film has no such frame either. */
+  async lookFilm(view: FilmView): Promise<FilmLook | undefined> {
+    const looked = await this.#showNewest({ do: "lookFilm", ...view });
+    return looked === undefined ? undefined : (JSON.parse(looked) ?? undefined);
   }
 
   /** The same for the test card, without any numbers. */

@@ -1,5 +1,5 @@
 import init, { Engine, Files } from "../../wasm/kino.js";
-import type { Answer, Ask, Look, Lost, View } from "./messages.ts";
+import type { Answer, Ask, FilmLook, FilmView, Look, Lost, View } from "./messages.ts";
 
 let engine: Engine | undefined;
 
@@ -19,8 +19,9 @@ async function handle(ask: Ask): Promise<string> {
     return engine.outline();
   }
   if (ask.do === "run") return engine.run(ask.command);
-  if (ask.do === "look") return look(engine, ask);
   if (ask.do === "ask") return engine.ask(ask.question);
+  if (ask.do === "look") return look(engine, ask);
+  if (ask.do === "lookFilm") return lookFilm(engine, ask);
   if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
   return "";
@@ -29,11 +30,21 @@ async function handle(ask: Ask): Promise<string> {
 /** The picture and the numbers of the same moment. */
 function look(engine: Engine, { scene, camera, flicks, placements }: View): string {
   const leftOut = JSON.parse(engine.showScene(scene, camera, flicks));
-  const where = placements.map((placement) => {
-    const question = { name: "where", args: { placement, t: flicks } };
+  return JSON.stringify({ leftOut, where: where(engine, placements, flicks) } satisfies Look);
+}
+
+function lookFilm(engine: Engine, { film, n, placements }: FilmView): string {
+  const shown: Omit<FilmLook, "where"> | null = JSON.parse(engine.showFilm(film, n));
+  if (!shown) return "null";
+  return JSON.stringify({ ...shown, where: where(engine, placements, shown.t) } satisfies FilmLook);
+}
+
+function where(engine: Engine, placements: string[], t: number): Look["where"] {
+  const all = placements.map((placement) => {
+    const question = { name: "where", args: { placement, t } };
     return [placement, JSON.parse(engine.ask(JSON.stringify(question)))];
   });
-  return JSON.stringify({ leftOut, where: Object.fromEntries(where) } satisfies Look);
+  return Object.fromEntries(all);
 }
 
 // One after another, so that answers come back in the order of the asks.

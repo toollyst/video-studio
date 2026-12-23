@@ -58,7 +58,8 @@
 === films/fi_00000000000000000000000001/shots.jsonl
 {"format":"shots/1","sorted":true}
 {"id":"sh_00000000000000000000000001","order":"a0","number":"001-0010","origin":{"shot":"sh_00000000000000000000000009","at":-5},"kind":"live","scene":"sc_00000000000000000000000001","camera":"pl_00000000000000000000000002","length":1764000000,"time":[{"u":0,"len":10,"rate":[1,2],"to":[-1,1],"t":3}],"skip":7}
-{"id":"sh_00000000000000000000000002","order":"a1","number":"","kind":"blank","length":1}
+{"id":"sh_00000000000000000000000002","order":"a1","number":"","kind":"blank","length":1,"content":{"color":{"space":"srgb","v":[0.5,0,0]}}}
+{"id":"sh_00000000000000000000000003","order":"a2","number":"","kind":"panels","length":1,"content":{"rows":2,"at":[1.0,null]}}
 {"id":"xx_1", "of a kind": "nobody knows"}
 === locations/lo_00000000000000000000000001/location.json
 {

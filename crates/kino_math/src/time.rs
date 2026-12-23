@@ -71,6 +71,23 @@ impl FrameRate {
             .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
     }
 
+    /// The frame that starts nearest to `time`, and of two equally near ones the later.
+    #[must_use]
+    pub fn nearest_frame(self, time: Time) -> i64 {
+        let twice = 2 * i128::from(time.0) * i128::from(self.frames.get());
+        let flicks = self.flicks_in_all_seconds();
+        (twice + flicks)
+            .div_euclid(2 * flicks)
+            .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+    }
+
+    /// How long this share of a frame is, to the nearest flick.
+    #[must_use]
+    pub fn share(self, share: f64) -> Time {
+        let frame = self.flicks_in_all_seconds() as f64 / f64::from(self.frames.get());
+        Time((share * frame + 0.5).floor() as i64)
+    }
+
     fn flicks_in_all_seconds(self) -> i128 {
         i128::from(FLICKS_PER_SECOND) * i128::from(self.seconds.get())
     }
@@ -115,6 +132,26 @@ mod tests {
         assert_eq!(Time::from_flicks(-FLICKS_PER_SECOND).phase(ten), 0.9);
         assert_eq!(ten.phase(ten), 0.0);
         assert_eq!(ten.phase(Time::default()), 0.0);
+    }
+
+    #[test]
+    fn half_way_between_two_frames_the_later_one_is_nearest() {
+        let film = FrameRate::new(24, 1).unwrap();
+        let frame = FLICKS_PER_SECOND / 24;
+        for (flicks, nearest) in [
+            (0, 0),
+            (frame / 2 - 1, 0),
+            (frame / 2, 1),
+            (frame + 1, 1),
+            (-frame / 2, 0),
+            (-frame / 2 - 1, -1),
+        ] {
+            assert_eq!(film.nearest_frame(Time(flicks)), nearest, "{flicks}");
+        }
+        assert_eq!(film.share(-0.5), Time(-frame / 2));
+        let fast = FrameRate::new(u32::MAX, 1).unwrap();
+        assert_eq!(fast.nearest_frame(Time(i64::MAX)), i64::MAX);
+        assert_eq!(fast.nearest_frame(Time(i64::MIN)), i64::MIN);
     }
 
     proptest! {

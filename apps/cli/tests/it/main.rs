@@ -199,3 +199,71 @@ fn it_says_where_something_is() {
     }
     assert_eq!(ask(&folder.join("nowhere"), &["Box", "0s"]).0, 1);
 }
+
+#[test]
+fn it_lists_every_frame_of_a_film() {
+    let folder = fresh("frames");
+    let project = root().join("tests/projects/two-shots");
+    let frames = |project: &Path, film: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .args([Path::new("frames"), project])
+            .args(film)
+            .output()
+            .unwrap();
+        let [table, said] = [out.stdout, out.stderr].map(|text| String::from_utf8(text).unwrap());
+        (out.status.code().unwrap(), table, said)
+    };
+    let (number, table, said) = frames(&project, &[]);
+    assert_eq!((number, said.as_str()), (0, ""));
+    let lines: Vec<_> = table.lines().collect();
+    assert_eq!(lines.len(), 97);
+    assert_eq!(lines[0], "frame\tshot\tk\tflicks\tseconds");
+    assert_eq!(lines[1], "0\t001-0010\t0\t0\t0.000000");
+    assert_eq!(lines[60], "59\t001-0010\t59\t1734600000\t2.458333");
+    assert_eq!(lines[61], "60\t001-0020\t0\t1764000000\t2.500000");
+    assert_eq!(lines[96], "95\t001-0020\t35\t2793000000\t3.958333");
+    let id = "fi_01kdvdna01e008000000000001";
+    for film in ["Film", id] {
+        assert_eq!(frames(&project, &[film]), (0, table.clone(), String::new()));
+    }
+
+    // Another film before it, one more of the same name, and in it a shot of a tenth of a frame.
+    let new = folder.join("new");
+    let more = folder.join("more.txt");
+    let first = root().join("tests/commands/two-shots.txt");
+    fs::write(&more, "film.create {\"name\":\"Film\"}\n").unwrap();
+    assert_eq!((run(&new, &first).0, run(&new, &more).0), (0, 0));
+    let (number, table, said) = frames(&new, &["Film"]);
+    assert_eq!((number, table.as_str()), (1, ""));
+    assert!(
+        said.contains(id) && said.matches("fi_").count() == 2,
+        "{said}"
+    );
+    let shots = new.join("films").join(id).join("shots.jsonl");
+    let shot = |id, length, rest: &str| {
+        format!(
+            "{{\"id\":\"sh_0000000000000000000000000{id}\",\"order\":\"a0\",\"number\":\"{id}\",\"length\":{length},{rest}}}\n"
+        )
+    };
+    let live = r#""kind":"live","scene":"sc_01kdvdna02e008000000000002""#;
+    let text = [
+        "{\"format\":\"shots/1\"}\n".into(),
+        shot(1, 29_400_000, live),
+        shot(2, 2_940_000, live),
+        shot(3, 29_400_000, r#""kind":"blank""#),
+        shot(4, 0, live),
+    ];
+    fs::write(&shots, text.concat()).unwrap();
+    let (number, table, said) = frames(&new, &[id]);
+    assert_eq!(number, 0);
+    assert!(
+        table.ends_with("seconds\n0\t1\t0\t0\t0.000000\n1\t3\t0\t-\t-\n"),
+        "{table}"
+    );
+    assert_eq!(said, "not seen at 24 frames per second: 2, 4\n");
+
+    assert_eq!(frames(&project, &["Films"]).0, 1);
+    assert_eq!(frames(&folder.join("nowhere"), &[]).0, 1);
+    assert_eq!(frames(&project, &["Film", "Film"]).0, 2);
+    assert_eq!(kino(&[Path::new("frames")]).0, 2);
+}

@@ -12,7 +12,7 @@ use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, dot, length, subtract, unit}
 
 use crate::{SceneMoment, Shape, Whereabouts, evaluate_scene, whereabouts};
 
-const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
+pub const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
 
 /// Numbers that jump around and are the same every time.
 pub struct Dice(pub u64);

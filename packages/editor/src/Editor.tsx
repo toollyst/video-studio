@@ -2,9 +2,10 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
-import type { Command, Look, Outline } from "./bridge/messages.ts";
+import type { Command, FilmFrames, FilmLook, Look, Outline } from "./bridge/messages.ts";
 import { apply } from "./bridge/outline.ts";
 import { flicks } from "./bridge/time.ts";
+import { FilmBar } from "./FilmBar.tsx";
 import { History } from "./History.tsx";
 import { shortcut } from "./keys.ts";
 import { Lists } from "./Lists.tsx";
@@ -12,6 +13,9 @@ import { Lists } from "./Lists.tsx";
 const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
 
 const NOTHING: Look = { leftOut: [], where: {} };
+
+/** A project, together with how the frames of its films are spread over their shots. */
+type Shown = { outline: Outline; films: Map<string, FilmFrames> };
 
 /** A bare page that proves the engine runs. The real editor replaces it. */
 export function Editor() {
@@ -27,10 +31,16 @@ export function Editor() {
   const [can, setCan] = useState({ undo: false, redo: false });
   const [changes, setChanges] = useState(0);
   const [chosen, setChosen] = useState("");
-  const [view, setView] = useState({ scene: "", camera: "" });
-  const [look, setLook] = useState(NOTHING);
-  const { scene, cameras, camera } = seen(outline, view);
+  const [view, setView] = useState({ show: "", camera: "" });
+  const [frame, setFrame] = useState(0);
+  const [shown, setShown] = useState<Shown>();
+  const [look, setLook] = useState<Look | FilmLook>(NOTHING);
+  const { films, film, frames, scene, cameras, camera } = seen(shown, view);
+  const n = Math.min(frame, (frames?.frames ?? 1) - 1);
   const held = useRef<Drag>(undefined);
+  /** Which change was the last to be asked about, and to be answered. */
+  const asked = useRef(0);
+  const known = useRef(0);
 
   useEffect(() => {
     // A canvas can be handed to a worker only once, so every start gets a new one.
@@ -67,11 +77,38 @@ export function Editor() {
     };
   }, []);
 
-  // Whatever changes, the picture and the numbers follow together.
+  const fail = useCallback((error: Error) => {
+    setMessage(error.message);
+    setState("failed");
+  }, []);
+
+  // Any change can move the frames of a film. What is shown waits until they are known.
   useEffect(() => {
     if (state !== "ready" || !outline) return;
-    const placements = outline.placements.filter(({ entity }) => entity === chosen);
+    const turn = ++asked.current;
+    const ask = async ({ id }: { id: string }) => [id, await engine.current?.film(id)] as const;
+    Promise.all(outline.films.map(ask)).then((all) => {
+      const films = new Map<string, FilmFrames>();
+      for (const [id, film] of all) if (film && "shots" in film) films.set(id, film);
+      // During a drag the next change is there before the answer, which still counts then.
+      if (turn < known.current) return;
+      known.current = turn;
+      setShown({ outline, films });
+    }, fail);
+  }, [state, outline, fail]);
+
+  // Whatever changes, the picture and the numbers follow together.
+  useEffect(() => {
+    if (state !== "ready" || !shown) return;
+    const placements = shown.outline.placements.filter(({ entity }) => entity === chosen);
     const show = async () => {
+      if (film) {
+        return engine.current?.lookFilm({
+          film: film.id,
+          n,
+          placements: placements.map(({ id }) => id),
+        });
+      }
       if (!scene) {
         await engine.current?.showSample(flicks(seconds));
         return NOTHING;
@@ -83,14 +120,8 @@ export function Editor() {
         placements: placements.map(({ id }) => id),
       });
     };
-    show().then(
-      (seen) => seen && setLook(seen),
-      (error: Error) => {
-        setMessage(error.message);
-        setState("failed");
-      },
-    );
-  }, [state, outline, chosen, scene, camera, seconds]);
+    show().then((seen) => seen && setLook(seen), fail);
+  }, [state, shown, chosen, film, n, scene, camera, seconds, fail]);
 
   async function openFolder(input: HTMLInputElement) {
     const chosen = [...(input.files ?? [])];
@@ -175,6 +206,11 @@ export function Editor() {
   }, []);
 
   const ready = state === "ready";
+  // Things in another scene than that of the shot are nowhere at this moment.
+  const shot = "shot" in look && outline?.shots.find(({ id }) => id === look.shot);
+  const near = ([id]: [string, unknown]) =>
+    !shot || outline?.placements.find((one) => one.id === id)?.scene === shot.scene;
+  const where = Object.fromEntries(Object.entries(look.where).filter(near));
   return (
     <main data-state={state}>
       <p role="status">{ready ? outline?.name : message}</p>
@@ -198,55 +234,75 @@ export function Editor() {
         Changes are not saved yet.
       </p>
       <div ref={place} />
-      <label>
-        Time{" "}
-        <input
-          type="range"
-          min={0}
-          max={10}
-          step={0.01}
-          value={seconds}
+      {shown && film && frames ? (
+        <FilmBar
+          outline={shown.outline}
+          frames={frames}
+          n={n}
+          look={look}
+          go={setFrame}
           disabled={!ready}
-          onChange={(event) => setSeconds(event.target.valueAsNumber)}
         />
-      </label>{" "}
-      <input
-        type="number"
-        step={0.01}
-        aria-label="Seconds"
-        data-do="view.time"
-        value={typed ?? seconds}
-        disabled={!ready}
-        onChange={({ target }) => {
-          setTyped(target.value);
-          if (Number.isFinite(target.valueAsNumber)) setSeconds(target.valueAsNumber);
-        }}
-        onBlur={() => setTyped(undefined)}
-      />{" "}
-      s
-      {scene && (
+      ) : (
+        <>
+          <label>
+            Time{" "}
+            <input
+              type="range"
+              min={0}
+              max={10}
+              step={0.01}
+              value={seconds}
+              disabled={!ready}
+              onChange={(event) => setSeconds(event.target.valueAsNumber)}
+            />
+          </label>{" "}
+          <input
+            type="number"
+            step={0.01}
+            aria-label="Seconds"
+            data-do="view.time"
+            value={typed ?? seconds}
+            disabled={!ready}
+            onChange={({ target }) => {
+              setTyped(target.value);
+              if (Number.isFinite(target.valueAsNumber)) setSeconds(target.valueAsNumber);
+            }}
+            onBlur={() => setTyped(undefined)}
+          />{" "}
+          s
+        </>
+      )}
+      {shown && (film || scene) && (
         <p>
           <Choice
-            label="Scene"
+            label="Show"
             does="view.scene"
-            value={scene.id}
-            options={outline?.scenes.map(({ id, number, name }) => [id, `${number} ${name}`])}
-            choose={(id) => setView({ scene: id, camera: "" })}
+            value={film?.id ?? scene?.id ?? ""}
+            options={[
+              ...films.map(({ id, name }): [string, string] => [id, name]),
+              ...shown.outline.scenes.map(({ id, number, name }): [string, string] => [
+                id,
+                `${number} ${name}`,
+              ]),
+            ]}
+            choose={(id) => setView({ show: id, camera: "" })}
           />{" "}
-          {camera ? (
-            <Choice
-              label="Camera"
-              does="view.camera"
-              value={camera.id}
-              options={cameras.map(({ id, entity }) => [id, nameOf(outline, entity)])}
-              choose={(id) => setView({ scene: scene.id, camera: id })}
-            />
-          ) : (
-            "This scene has no camera"
-          )}
+          {scene &&
+            (camera ? (
+              <Choice
+                label="Camera"
+                does="view.camera"
+                value={camera.id}
+                options={cameras.map(({ id, entity }) => [id, nameOf(outline, entity)])}
+                choose={(id) => setView({ show: scene.id, camera: id })}
+              />
+            ) : (
+              "This scene has no camera"
+            ))}
         </p>
       )}
-      {scene &&
+      {(film || scene) &&
         look.leftOut.map(({ placement, say }) => (
           <p key={placement + say}>
             Not shown yet:{" "}
@@ -271,7 +327,7 @@ export function Editor() {
           outline={outline}
           chosen={chosen}
           choose={setChosen}
-          where={look.where}
+          where={where}
           undoThis={undoThis}
           drag={startDrag}
           run={run}
@@ -283,16 +339,22 @@ export function Editor() {
   );
 }
 
-/** The scene and the camera that were chosen, or the first ones when those are not there. */
-function seen(outline: Outline | undefined, view: { scene: string; camera: string }) {
-  const scenes = outline?.scenes ?? [];
-  const scene = scenes.find(({ id }) => id === view.scene) ?? scenes[0];
-  const kinds = new Map(outline?.entities.map(({ id, kind }) => [id, kind]));
-  const cameras = (outline?.placements ?? []).filter(
+/**
+ * The film that was chosen, or the scene and its camera. When it is not there, the first film
+ * that has a frame, and without any the first scene.
+ */
+function seen(shown: Shown | undefined, view: { show: string; camera: string }) {
+  const { scenes = [], entities = [], placements = [] } = shown?.outline ?? {};
+  const films = shown?.outline.films.filter(({ id }) => shown.films.get(id)?.frames) ?? [];
+  let scene = scenes.find(({ id }) => id === view.show);
+  const film = scene ? undefined : (films.find(({ id }) => id === view.show) ?? films[0]);
+  if (!film) scene ??= scenes[0];
+  const kinds = new Map(entities.map(({ id, kind }) => [id, kind]));
+  const cameras = placements.filter(
     (one) => one.scene === scene?.id && kinds.get(one.entity) === "camera",
   );
   const camera = cameras.find(({ id }) => id === view.camera) ?? cameras[0];
-  return { scene, cameras, camera };
+  return { films, film, frames: film && shown?.films.get(film.id), scene, cameras, camera };
 }
 
 function nameOf(outline: Outline | undefined, entity: string | undefined): string {
