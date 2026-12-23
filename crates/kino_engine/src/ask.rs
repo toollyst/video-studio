@@ -4,8 +4,10 @@ use kino_commands::{Args, History, Refusal};
 use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
 use kino_evaluate::whereabouts;
 use kino_math::Time;
+use kino_session::Play;
 
 use crate::answer::{line, refused};
+use crate::engine::play;
 use crate::film;
 use crate::outline::{object, outline, text};
 
@@ -19,6 +21,7 @@ pub struct Around<'a> {
     pub remarks: &'a [Remark],
     /// The name of the graphics card and the longest side of a picture.
     pub card: &'a dyn Fn() -> (String, u32),
+    pub play: &'a Play,
 }
 
 /// Answers a question. Lengths are in metres, `facing` has length 1, `speed` is in metres per
@@ -38,17 +41,14 @@ pub struct Around<'a> {
 /// ```
 ///
 /// `side` is how many points a picture can have on its longer side. The answer to
-/// `project.outline` is in `outline.rs`, and `kino_commands::History::ask` has those about what was done.
+/// `project.outline` is in `outline.rs`, that to `play.state` in `engine/play.rs`, and
+/// `kino_commands::History::ask` has those about what was done.
 pub fn ask(project: &Project, around: &Around, question: &str) -> String {
     line(&answer(project, around, question).unwrap_or_else(refused))
 }
 
 fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Refusal> {
-    let mut all = Args::new(Json::read(question, 1)?)?;
-    let name: String = all.take("name")?;
-    let args = all.raw("args");
-    let mut args = Args::new(args.unwrap_or_else(|| Is::Object(Vec::new()).into()))?;
-    all.end()?;
+    let (name, mut args) = read(question)?;
     match name.as_str() {
         "where" => answer_where(project, &mut args),
         "film.frames" => film::answer_frames(project, &mut args),
@@ -57,6 +57,10 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             args.end()?;
             Ok(outline(project, around.remarks))
         }
+        "play.state" => {
+            args.end()?;
+            Ok(play::state(around.play, None))
+        }
         "engine.card" => {
             args.end()?;
             let (name, side) = (around.card)();
@@ -64,11 +68,21 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, film.frames, history.list, history.size, project.outline, \
-                         engine.card";
+                         play.state, engine.card";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
     }
+}
+
+/// The name in `{"name":"…", "args":{}}`, and what comes with it.
+pub fn read(text: &str) -> Result<(String, Args), Refusal> {
+    let mut all = Args::new(Json::read(text, 1)?)?;
+    let name = all.take("name")?;
+    let args = all.raw("args");
+    let args = Args::new(args.unwrap_or_else(|| Is::Object(Vec::new()).into()))?;
+    all.end()?;
+    Ok((name, args))
 }
 
 fn answer_where(project: &Project, args: &mut Args) -> Result<Json, Refusal> {
@@ -163,6 +177,7 @@ mod tests {
             history,
             remarks: &[],
             card: &|| ("card".into(), 8192),
+            play: &Play::default(),
         };
         super::ask(project, &around, question)
     }

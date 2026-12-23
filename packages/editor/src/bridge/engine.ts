@@ -11,6 +11,8 @@ import type {
   Lost,
   Outline,
   Picture,
+  Played,
+  PlayState,
   ProjectFile,
   Refused,
   Saved,
@@ -28,7 +30,7 @@ type Next = Waiting & { ask: Picture; leave: () => void };
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
-  onmessage: ((event: MessageEvent<Answer | Lost | Saved>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost | Saved | Played>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
@@ -39,6 +41,8 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
 export class Engine {
   /** Called when the engine stops by itself and has to be started again. */
   onlost: (why: string) => void = () => {};
+  /** Called with every new frame of a film that plays, and whenever how it plays changes. */
+  onplay: (now: PlayState & Partial<Played>) => void = () => {};
 
   /** What another engine has to be given to get to the same project. */
   readonly past = new Past();
@@ -69,6 +73,7 @@ export class Engine {
         this.#saving.value = data.saving;
         return;
       }
+      if ("at" in data) return this.onplay(data);
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
       if (data.size) this.#size.value = data.size;
@@ -187,6 +192,17 @@ export class Engine {
 
   #askAgain(): void {
     for (const answer of this.#answers.values()) answer.askAgain();
+  }
+
+  /** Plays a film, goes to a moment of it, in flicks, or stops it. Nothing in it changes. */
+  async play(name: "play.toggle", args: { film: string }): Promise<PlayState | Refused>;
+  async play(name: "play.seek", args: { film: string; t: number }): Promise<PlayState | Refused>;
+  async play(name: "play.stop"): Promise<PlayState | Refused>;
+  async play(name: string, args?: object): Promise<PlayState | Refused> {
+    const command = JSON.stringify({ name, args });
+    const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
+    if ("at" in said) this.onplay(said);
+    return said;
   }
 
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */

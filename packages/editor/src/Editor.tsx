@@ -1,10 +1,18 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
-import type { Command, FilmLook, Look, Outline, Recount } from "./bridge/messages.ts";
+import type {
+  Command,
+  FilmLook,
+  Look,
+  Outline,
+  Played,
+  PlayState,
+  Recount,
+} from "./bridge/messages.ts";
 import type { Past } from "./bridge/past.ts";
-import { flicks } from "./bridge/time.ts";
+import { flicks, startOf } from "./bridge/time.ts";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import { shortcut } from "./keys.ts";
@@ -47,6 +55,11 @@ export function Editor() {
   const [time, setTime] = useState(BEGINNING);
   const [room, setRoom] = useState<Room>("place");
   const [show, setShow] = useState({ show: "", camera: "" });
+  const [playing, setPlaying] = useState(false);
+  /** How many frames were left out since it began to play. */
+  const [missed, setMissed] = useState(0);
+  /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
+  const going = useRef(0);
 
   const [state, setState] = useState<"starting" | "ready" | "failed">("starting");
   const [turn, setTurn] = useState(0);
@@ -78,6 +91,7 @@ export function Editor() {
       running.current = undefined;
       held.current = undefined;
       setTrouble({ why, restart: true });
+      setPlaying(false);
       setState("failed");
     };
     (async () => {
@@ -110,12 +124,21 @@ export function Editor() {
   // Whatever changes, the picture and the numbers follow together.
   const { film, n, scene, camera, waiting } = seen;
   const [filmId, sceneId, cameraId] = [film?.id, scene?.id, camera?.id];
+  // A film that plays shows its frames by itself. Only what else is new has to be asked for.
+  const still = playing ? undefined : n;
+  const rate = seen.frames?.fps;
+  const head = useEffectEvent(() => ({ n, t: rate ? startOf(n, rate) : 0 }));
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
     const placements = chosenIn(outline, chosen).placements.map(({ id }) => id);
     const at = flicks(time.seconds);
     const draw = async () => {
-      if (filmId) return engine.lookFilm({ film: filmId, n, placements });
+      if (filmId) {
+        const { n, t } = head();
+        // When this fails, the picture does too.
+        if (still !== undefined) engine.play("play.seek", { film: filmId, t }).catch(() => {});
+        return engine.lookFilm({ film: filmId, n, placements });
+      }
       if (sceneId) return engine.look({ scene: sceneId, camera: cameraId, flicks: at, placements });
       await engine.showSample(at);
       return NOTHING;
@@ -124,18 +147,55 @@ export function Editor() {
       if (running.current === engine) setTrouble({ why: error.message, restart: true });
     };
     draw().then((seen) => seen && setLook(seen), fail);
-  }, [ready, engine, outline, waiting, chosen, filmId, n, sceneId, cameraId, time.seconds]);
+  }, [ready, engine, outline, waiting, chosen, filmId, still, sceneId, cameraId, time.seconds]);
 
-  const refuse = (error: unknown) => {
+  const hear = useEffectEvent((now: PlayState & Partial<Played>) => {
+    // As long as nothing plays, the time is what somebody made it.
+    if ((playing || now.playing) && now.film === filmId && rate && going.current === 0) {
+      setTime((old) => ({ ...old, moment: startOf(now.at, rate) }));
+    }
+    setPlaying(now.playing);
+    setMissed(now.missed);
+    if (now.look) setLook(now.look);
+    if (now.why) setTrouble({ why: now.why, restart: true });
+  });
+  useEffect(() => {
+    if (engine) engine.onplay = (now) => hear(now);
+  }, [engine]);
+
+  const refuse = useCallback((error: unknown) => {
     // When the engine stopped, the page says so already.
     if (!running.current) return;
     const why = error instanceof Error ? error.message : String(error);
     setTrouble({ why, restart: false });
-  };
+  }, []);
+
+  function toggle() {
+    if (!ready || !filmId) return;
+    const said = running.current?.play("play.toggle", { film: filmId });
+    said?.then((said) => "refused" in said && refuse(said.refused.say), refuse);
+  }
+
+  /** What is not looked at does not play. */
+  function stop() {
+    running.current?.play("play.stop").catch(() => {});
+  }
+
+  function go(to: Partial<Time>) {
+    setTime((old) => ({ ...old, ...to }));
+    const engine = running.current;
+    if (!playing || !engine || !filmId || to.moment === undefined) return;
+    going.current++;
+    const there = () => {
+      going.current--;
+    };
+    engine.play("play.seek", { film: filmId, t: to.moment }).then(there, there);
+  }
 
   /** Opens another project. Nothing that was done is lost before somebody said so. */
   async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | undefined>) {
     setTrouble(undefined);
+    stop();
     try {
       if (!running.current) return;
       let opened = await how(running.current, false);
@@ -174,24 +234,27 @@ export function Editor() {
   }
 
   /** Everything that changes the project goes through here. Says whether it was done. */
-  async function run(command: Command): Promise<boolean> {
-    try {
-      const said = await running.current?.run(command);
-      if (!said) return false;
-      if ("refused" in said) {
-        const { say, fix } = said.refused;
-        refuse(fix ? `${say} (${fix})` : say);
+  const run = useCallback(
+    async (command: Command): Promise<boolean> => {
+      try {
+        const said = await running.current?.run(command);
+        if (!said) return false;
+        if ("refused" in said) {
+          const { say, fix } = said.refused;
+          refuse(fix ? `${say} (${fix})` : say);
+          return false;
+        }
+        // This one only follows a refusal, or a key that has nothing to do with one.
+        if (command.name !== "drag.cancel") setTrouble(undefined);
+        setRecount(said.frames);
+        return true;
+      } catch (error) {
+        refuse(error);
         return false;
       }
-      // This one only follows a refusal, or a key that has nothing to do with one.
-      if (command.name !== "drag.cancel") setTrouble(undefined);
-      setRecount(said.frames);
-      return true;
-    } catch (error) {
-      refuse(error);
-      return false;
-    }
-  }
+    },
+    [refuse],
+  );
 
   function startDrag(name: string): Drag {
     const started = drag(run, name);
@@ -211,6 +274,12 @@ export function Editor() {
     run({ name: "history.undoThis", args: { records } });
   }
 
+  /** What a key does here. A film plays whatever was clicked last, but letters stay letters. */
+  function keyOf(event: KeyboardEvent) {
+    const does = shortcut(event);
+    return does === "play" && !(ready && filmId) ? undefined : does;
+  }
+
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (held.current) {
       if (event.key !== "Escape") return;
@@ -218,16 +287,34 @@ export function Editor() {
       held.current = undefined;
       return;
     }
-    const does = shortcut(event);
+    const does = keyOf(event);
     if (!does) return;
     event.preventDefault();
-    if (does === "undoThis") undoThis();
+    if (does === "play") {
+      if (!event.repeat) toggle();
+    } else if (does === "undoThis") undoThis();
     else run({ name: `history.${does}` });
   });
+  const release = useEffectEvent((event: KeyboardEvent) => {
+    // This is when a button would be pressed.
+    if (keyOf(event) === "play") event.preventDefault();
+  });
+  const hide = useEffectEvent(() => {
+    // A hidden page gets no pictures, and all of them would count as missed.
+    if (document.hidden) stop();
+  });
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => press(event);
-    window.addEventListener("keydown", listen);
-    return () => window.removeEventListener("keydown", listen);
+    const down = (event: KeyboardEvent) => press(event);
+    const up = (event: KeyboardEvent) => release(event);
+    const hidden = () => hide();
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      document.removeEventListener("visibilitychange", hidden);
+    };
   }, []);
 
   // Things in another scene than that of the shot are nowhere at this moment.
@@ -296,7 +383,10 @@ export function Editor() {
           outline={outline}
           seen={seen}
           look={look}
-          show={setShow}
+          show={(to) => {
+            stop();
+            setShow(to);
+          }}
         />
         {right && <Edge of="right" sizes={sizes} change={setSizes} />}
         {right && (
@@ -335,7 +425,10 @@ export function Editor() {
               seen={seen}
               look={look}
               seconds={time.seconds}
-              go={(to) => setTime((old) => ({ ...old, ...to }))}
+              go={go}
+              playing={playing}
+              missed={missed}
+              toggle={toggle}
               disabled={!ready}
             >
               {settings && (

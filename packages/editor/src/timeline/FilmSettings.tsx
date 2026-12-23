@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
@@ -56,8 +57,12 @@ type Props = {
   run: (command: Command) => Promise<boolean>;
 };
 
-/** Size, ratio and rate of a film, and how many frames that gives its shots. */
-export function FilmSettings({ film, shots, frames, recount, run }: Props) {
+/**
+ * Size, ratio and rate of a film, and how many frames that gives its shots. There can be
+ * thousands of those, and the time that passes changes nothing here.
+ */
+export const FilmSettings = memo(function FilmSettings(props: Props) {
+  const { film, shots, frames, recount, run } = props;
   const set = (what: object) => run({ name: "film.setFormat", args: { film: film.id, ...what } });
   const does = "film.setFormat";
   const pair = (text: string) => text.split("/").map(Number);
@@ -136,4 +141,4 @@ export function FilmSettings({ film, shots, frames, recount, run }: Props) {
       </table>
     </fieldset>
   );
-}
+});

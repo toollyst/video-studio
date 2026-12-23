@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import type { FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, startOf } from "../bridge/time.ts";
 import { Panel } from "../Panel.tsx";
@@ -17,12 +17,16 @@ type Props = {
   look: Look | FilmLook;
   seconds: number;
   go: (to: Partial<Time>) => void;
+  playing: boolean;
+  missed: number;
+  /** Plays the film, or stops it. */
+  toggle: () => void;
   disabled: boolean;
   children: ReactNode;
 };
 
 export function Timeline(props: Props) {
-  const { outline, seen, look, seconds, go, disabled, children } = props;
+  const { outline, seen, look, seconds, go, playing, missed, toggle, disabled, children } = props;
   const { frames, n, waiting } = seen;
   return (
     <Panel is="timeline" label="Timeline">
@@ -33,12 +37,25 @@ export function Timeline(props: Props) {
           n={n}
           look={look}
           go={(n) => go({ moment: startOf(n, frames.fps) })}
+          playing={playing}
+          missed={missed}
+          toggle={toggle}
           disabled={disabled}
         />
       )}
       {!frames && !waiting && (
         <Seconds seconds={seconds} go={(seconds) => go({ seconds })} disabled={disabled} />
       )}
+      <Shots outline={outline} />
+      {children}
+    </Panel>
+  );
+}
+
+/** There can be thousands, and the time that passes changes nothing about them. */
+const Shots = memo(function Shots({ outline }: { outline: Outline }) {
+  return (
+    <>
       <h2>Shots</h2>
       <ul aria-label="Shots">
         {outline.films
@@ -49,10 +66,9 @@ export function Timeline(props: Props) {
             </li>
           ))}
       </ul>
-      {children}
-    </Panel>
+    </>
   );
-}
+});
 
 type SecondsProps = { seconds: number; go: (seconds: number) => void; disabled: boolean };
 

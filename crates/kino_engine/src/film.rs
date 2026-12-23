@@ -9,7 +9,6 @@ use kino_document::{
 use kino_evaluate::{FilmFrames, FilmMoment, scene_of, scene_time, time_in_shot};
 use kino_math::Time;
 
-use crate::answer::line;
 use crate::ask::{is_called, left_out_rows, the_only};
 use crate::info::rate;
 use crate::outline::{object, or_nothing, text};
@@ -18,9 +17,7 @@ use crate::outline::{object, or_nothing, text};
 pub fn answer_frames(project: &Project, args: &mut Args) -> Result<Json, Refusal> {
     let id = args.take("film")?;
     args.end()?;
-    let film = project.films.get(&id);
-    let film = film.ok_or_else(|| Refusal::unknown(format!("there is no film {id}")))?;
-    let all = FilmFrames::of(project, id).map_err(Refusal::bad)?;
+    let (film, all) = frames_of(project, id)?;
     let shots = all.shots.iter().map(|shot| {
         object([
             ("shot", text(shot.shot)),
@@ -37,24 +34,31 @@ pub fn answer_frames(project: &Project, args: &mut Args) -> Result<Json, Refusal
     ]))
 }
 
+/// A film and its frames.
+pub fn frames_of(project: &Project, id: FilmId) -> Result<(&Film, FilmFrames), Refusal> {
+    let film = project.films.get(&id);
+    let film = film.ok_or_else(|| Refusal::unknown(format!("there is no film {id}")))?;
+    Ok((film, FilmFrames::of(project, id).map_err(Refusal::bad)?))
+}
+
 /// What is on screen. `t` is the moment of the scene, `scene` is `null` when there is only a
 /// colour, and `nothing` says why there is only grey. Outside of the film all of it is `null`.
 ///
 /// ```json
 /// {"shot":"sh_…", "k":0, "t":1764000000, "scene":"sc_…", "nothing":null, "leftOut":[]}
 /// ```
-pub fn shown(is: Option<&FilmMoment>) -> String {
+pub fn shown(is: Option<&FilmMoment>) -> Json {
     let Some(is) = is else {
-        return line(&Is::Nothing.into());
+        return Is::Nothing.into();
     };
-    line(&object([
+    object([
         ("shot", text(is.shot)),
         ("k", is.k.write()),
         ("t", is.t.write()),
         ("scene", or_nothing(is.scene)),
         ("nothing", or_nothing(is.nothing.as_ref())),
         ("leftOut", left_out_rows(&is.at.left_out)),
-    ]))
+    ])
 }
 
 /// The first film of a project.

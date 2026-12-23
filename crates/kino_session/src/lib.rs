@@ -2,7 +2,11 @@
 //! history.
 
 mod drag;
+mod play;
+#[cfg(test)]
+mod play_tests;
 #[cfg(test)]
 mod tests;
 
 pub use drag::Drag;
+pub use play::{Play, Tick};

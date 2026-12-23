@@ -9,9 +9,11 @@ type Rate = [frames: number, seconds: number];
 
 const oneFrame = ([frames, seconds]: Rate) => (FLICKS_PER_SECOND * seconds) / frames;
 
-/** The moment frame `n` begins, in flicks. */
-export function startOf(n: number, rate: Rate): number {
-  return n * oneFrame(rate);
+/** The first whole flick of frame `n`, exactly the one that the engine counts. */
+export function startOf(n: number, [frames, seconds]: Rate): number {
+  // The products are bigger than what an ordinary number holds.
+  const [all, rate] = [BigInt(n) * BigInt(FLICKS_PER_SECOND) * BigInt(seconds), BigInt(frames)];
+  return Number((all + rate - 1n) / rate);
 }
 
 /** The frame that begins nearest to a moment, and of two equally near ones the later. */

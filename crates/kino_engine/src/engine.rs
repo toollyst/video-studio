@@ -8,13 +8,15 @@ use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
 use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
-use kino_session::Drag;
+use kino_session::{Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
-use crate::answer::answer;
+use crate::answer::{answer, line};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::shown;
 use crate::sample::daylight;
+
+pub mod play;
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
@@ -24,6 +26,7 @@ pub struct Engine {
     project: Project,
     history: History,
     drag: Drag,
+    play: Play,
     remarks: Vec<Remark>,
     /// Where it is kept, when it was opened for that.
     store: Option<Store<Memory>>,
@@ -50,6 +53,7 @@ impl Engine {
             project: Project::default(),
             history: History::default(),
             drag: Drag::default(),
+            play: Play::default(),
             remarks: Vec::new(),
             store: None,
             gpu: Gpu::open().await?,
@@ -78,6 +82,7 @@ impl Engine {
             project: Project::default(),
             history: History::default(),
             drag: Drag::default(),
+            play: Play::default(),
             remarks: Vec::new(),
             store: None,
             gpu,
@@ -95,6 +100,7 @@ impl Engine {
         (self.project, self.remarks) = Project::open(files)?;
         self.history = History::default();
         self.drag = Drag::default();
+        self.play = Play::default();
         self.store = None;
         Ok(())
     }
@@ -150,6 +156,7 @@ impl Engine {
             self.remarks.push(say("project.json".into(), why));
         }
         self.drag = Drag::default();
+        self.play = Play::default();
         self.store = Some(store);
         Ok(true)
     }
@@ -195,6 +202,7 @@ impl Engine {
             history: &self.history,
             remarks: &self.remarks,
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
+            play: &self.play,
         };
         self.drag.look(&mut self.project, |project, _| {
             ask(project, &around, question)
@@ -296,16 +304,22 @@ impl Engine {
     /// # Errors
     /// When the screen is gone for good.
     pub fn show_film(&mut self, film: FilmId, n: i64) -> Result<String, GpuError> {
+        let is = self.film_moment(film, n);
+        if let Some(is) = &is {
+            self.show_frame(&is.at.moment)?;
+        }
+        Ok(line(&shown(is.as_ref())))
+    }
+
+    /// The frame `n` of a film, with everything it needs on the card.
+    fn film_moment(&mut self, film: FilmId, n: i64) -> Option<FilmMoment> {
         let mut is = self.drag.look(&mut self.project, |project, _| {
             let frames = FilmFrames::of(project, film).ok()?;
             evaluate_film(project, &frames, n, 0.0)
-        });
-        if let Some(is) = &mut is {
-            // What is only a colour has no lights either, and has to stay that colour.
-            self.ready(&mut is.at, is.scene.is_some());
-            self.show_frame(&is.at.moment)?;
-        }
-        Ok(shown(is.as_ref()))
+        })?;
+        // What is only a colour has no lights either, and has to stay that colour.
+        self.ready(&mut is.at, is.scene.is_some());
+        Some(is)
     }
 
     /// The same picture in ordinary memory, and what it shows. With a `camera`, which should

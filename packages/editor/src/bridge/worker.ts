@@ -7,7 +7,10 @@ import type {
   FilmView,
   Look,
   Lost,
+  Played,
+  PlayState,
   ProjectFile,
+  Refused,
   Saved,
   Saving,
   Size,
@@ -25,6 +28,12 @@ let disk: FolderDisk | undefined;
 let rest: ReturnType<typeof setTimeout> | undefined;
 /** The size that was wanted last, which can be more than what the card can do. */
 let wanted = "";
+/** What plays, as the engine said it last. */
+let playing: PlayState | undefined;
+/** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
+let waiting = false;
+/** The placements that somebody wants to know the place of. */
+let near: string[] = [];
 
 async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
   if (ask.do === "start") {
@@ -41,6 +50,7 @@ async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
     const files = filesOf(ask.files);
     engine.open(files);
     files.free();
+    playing = undefined;
     disk = undefined;
     say({ state: "none" });
     return { value: engine.ask(OUTLINE) };
@@ -49,6 +59,7 @@ async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
     await leave(engine);
     const next = new FolderDisk(ask.folder, say);
     if (!engine.openToSave(filesOf(await next.read()), ask.lose)) return { value: "null" };
+    playing = undefined;
     disk = next;
     const writes = engine.takeWrites() as Write[];
     if (writes.length === 0) say({ state: "saved" });
@@ -63,6 +74,13 @@ async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
     return { value: answer };
   }
   if (ask.do === "ask") return { value: engine.ask(ask.question) };
+  if (ask.do === "play") {
+    const value = engine.play(ask.command);
+    const said: PlayState | Refused = JSON.parse(value);
+    if ("at" in said) playing = said;
+    wait();
+    return { value };
+  }
 
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
   const size = resize(engine, ask.size);
@@ -112,9 +130,40 @@ function look(engine: Engine, { scene, camera, flicks, placements }: View): stri
 }
 
 function lookFilm(engine: Engine, { film, n, placements }: FilmView): string {
-  const shown: Omit<FilmLook, "where"> | null = JSON.parse(engine.showFilm(film, n));
-  if (!shown) return "null";
-  return JSON.stringify({ ...shown, where: where(engine, placements, shown.t) } satisfies FilmLook);
+  near = placements;
+  // Whoever asks cannot know how far it has come.
+  const at = playing?.playing && playing.film === film ? playing.at : n;
+  return JSON.stringify(placed(engine, JSON.parse(engine.showFilm(film, at))));
+}
+
+function placed(engine: Engine, look: Omit<FilmLook, "where"> | null): FilmLook | null {
+  return look && { ...look, where: where(engine, near, look.t) };
+}
+
+/** Goes on with the film at the next picture of the screen, as long as it plays. */
+function wait(): void {
+  if (waiting || !playing?.playing) return;
+  waiting = true;
+  requestAnimationFrame(playOn);
+}
+
+function playOn(now: number): void {
+  waiting = false;
+  if (!engine || !playing?.playing) return;
+  try {
+    const text = engine.playOn(now);
+    if (text) {
+      const { look, ...said }: PlayState & { look: FilmLook | null } = JSON.parse(text);
+      playing = said;
+      self.postMessage({ ...said, look: placed(engine, look) } satisfies Played);
+    }
+  } catch (error) {
+    const said = { ...playing, playing: false };
+    playing = said;
+    const why = whatOf(error);
+    self.postMessage(isBroken(error) ? { broken: why } : { ...said, look: null, why });
+  }
+  wait();
 }
 
 function where(engine: Engine, placements: string[], t: number): Look["where"] {
@@ -125,6 +174,11 @@ function where(engine: Engine, placements: string[], t: number): Look["where"] {
   return Object.fromEntries(all);
 }
 
+const whatOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The engine stopped in the middle of something. What it left behind can be anything. */
+const isBroken = (error: unknown) => error instanceof WebAssembly.RuntimeError;
+
 // One after another, so that answers come back in the order of the asks.
 let last = Promise.resolve();
 self.onmessage = (event: MessageEvent<Ask>) => {
@@ -133,10 +187,8 @@ self.onmessage = (event: MessageEvent<Ask>) => {
     try {
       answer = { ok: true, ...(await handle(event.data)) };
     } catch (error) {
-      const why = error instanceof Error ? error.message : String(error);
-      // The engine stopped in the middle of something. What it left behind can be anything.
-      const broken = error instanceof WebAssembly.RuntimeError;
-      answer = broken ? { broken: why } : { ok: false, why };
+      const why = whatOf(error);
+      answer = isBroken(error) ? { broken: why } : { ok: false, why };
     }
     self.postMessage(answer);
   });

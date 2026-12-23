@@ -153,10 +153,23 @@ export type FilmLook = Look & {
   nothing: string | null;
 };
 
+/**
+ * Which film plays or was gone through last, and the number of the frame it is at. `missed` is
+ * how many frames had to be left out since it began to play.
+ */
+export type PlayState = { film: string | null; at: number; playing: boolean; missed: number };
+
+/**
+ * Said by itself while a film plays, whenever another frame is on screen, and when it stops.
+ * `look` is `null` when nothing new is on screen, and `why` says what went wrong.
+ */
+export type Played = PlayState & { look: FilmLook | null; why?: string };
+
 /** The questions that can be asked by name, and what the answers are. */
 export type Answers = {
   "project.outline": Outline;
   "film.frames": FilmFrames | Refused;
+  "play.state": PlayState;
   "history.list": Steps;
   /** `side` is how many points a picture can have on its longer side. */
   "engine.card": { name: string; side: number };
@@ -181,6 +194,7 @@ export type Ask =
   | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
+  | { do: "play"; command: string }
   | Picture;
 
 /**

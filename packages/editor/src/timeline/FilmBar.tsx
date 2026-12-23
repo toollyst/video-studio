@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { placementName, quietCamera } from "../names.ts";
 
@@ -9,22 +9,40 @@ type FilmBarProps = {
   n: number;
   look: Look | FilmLook;
   go: (n: number) => void;
+  playing: boolean;
+  /** How many frames there was no time for. */
+  missed: number;
+  toggle: () => void;
   disabled: boolean;
 };
 
 /** The time of a film in frames, with a block for every shot below it. */
-export function FilmBar({ outline, frames, n, look, go, disabled }: FilmBarProps) {
-  /** What stands in the box for the frame while it is typed, as long as that frame is wanted. */
+export function FilmBar(props: FilmBarProps) {
+  const { outline, frames, n, look, go, playing, missed, toggle, disabled } = props;
+  /** What was typed in the box for the frame since somebody is in there. */
   const [typed, setTyped] = useState<{ text: string; n: number }>();
+  // A film that plays does not write over it. One that stands does when it goes elsewhere.
+  const kept = typed && (playing || typed.n === n) ? typed.text : undefined;
+  const box = useRef<HTMLInputElement>(null);
+  // Another number loses what was selected, and what is typed next would be added to it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the other number is when
+  useLayoutEffect(() => {
+    if (kept === undefined && document.activeElement === box.current) box.current?.select();
+  }, [kept, n]);
   const [perSecond, seconds] = frames.fps;
   const last = frames.frames - 1;
   const shots = new Map(outline.shots.map((shot) => [shot.id, shot]));
   const now = "shot" in look ? shots.get(look.shot) : undefined;
   return (
     <fieldset disabled={disabled}>
+      <button type="button" data-do="play.toggle" aria-pressed={playing} onClick={toggle}>
+        {playing ? "Stop" : "Play"}
+      </button>{" "}
+      {missed > 0 && <span data-missed>Missed frames {missed}</span>}
       <input
         type="range"
         aria-label="Time"
+        data-do="play.seek"
         min={0}
         max={last}
         value={n}
@@ -60,16 +78,20 @@ export function FilmBar({ outline, frames, n, look, go, disabled }: FilmBarProps
       </div>
       Frame{" "}
       <input
+        ref={box}
         type="number"
         aria-label="Frame"
         data-do="view.frame"
-        value={typed?.n === n ? typed.text : n}
-        onChange={({ target }) => {
-          const wanted = Math.round(target.valueAsNumber);
+        value={kept ?? n}
+        // Unlike a change, this also comes when the number that just ran by is typed.
+        onInput={({ currentTarget: { value, valueAsNumber } }) => {
+          const wanted = Math.round(valueAsNumber);
           const to = Number.isFinite(wanted) ? Math.min(Math.max(wanted, 0), last) : n;
-          setTyped({ text: target.value, n: to });
+          setTyped({ text: value, n: to });
           if (Number.isFinite(wanted)) go(to);
         }}
+        // There is no place for the caret in a number that runs.
+        onClick={({ currentTarget }) => playing && kept === undefined && currentTarget.select()}
         onBlur={() => setTyped(undefined)}
       />{" "}
       {((n * seconds) / perSecond).toFixed(2)} s

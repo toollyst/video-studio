@@ -137,6 +137,22 @@ impl Engine {
         Ok(self.engine.show_film(film, n as i64)?)
     }
 
+    /// See `kino_engine::Engine::play`.
+    pub fn play(&mut self, command: &str) -> String {
+        self.engine.play(command)
+    }
+
+    /// See `kino_engine::Engine::play_on`. The clock counts milliseconds.
+    ///
+    /// # Errors
+    /// When the screen is gone.
+    #[wasm_bindgen(js_name = playOn)]
+    pub fn play_on(&mut self, now: f64) -> Result<Option<String>, JsError> {
+        let flicks = now * kino_engine::FLICKS_PER_SECOND as f64 / 1000.0;
+        let now = Time::from_flicks(flicks.round() as i64);
+        Ok(self.engine.play_on(now)?)
+    }
+
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.
     ///
     /// # Errors

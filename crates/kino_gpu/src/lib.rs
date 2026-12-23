@@ -7,6 +7,8 @@ mod later;
 mod picture;
 
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use later::Later;
 pub use picture::Picture;
@@ -108,6 +110,7 @@ fn instance() -> wgpu::Instance {
 pub struct Screen {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
+    unfinished: Arc<AtomicU32>,
 }
 
 impl Screen {
@@ -122,7 +125,11 @@ impl Screen {
             .ok_or_else(|| GpuError::NoScreen("the card cannot draw here".into()))?;
         config.format = config.format.remove_srgb_suffix();
         surface.configure(&gpu.device, &config);
-        Ok(Self { surface, config })
+        Ok(Self {
+            surface,
+            config,
+            unfinished: Arc::default(),
+        })
     }
 
     /// How a point of the picture is stored.
@@ -142,6 +149,16 @@ impl Screen {
     pub fn resize(&mut self, gpu: &Gpu, [width, height]: [u32; 2]) {
         (self.config.width, self.config.height) = (width, height);
         self.surface.configure(&gpu.device, &self.config);
+    }
+
+    /// How many of the pictures that were shown the card has not finished yet. Whoever draws
+    /// faster than the card can keep up with is seen later and later.
+    #[must_use]
+    pub fn unfinished(&self, gpu: &Gpu) -> u32 {
+        // A browser tells by itself what is finished. Everywhere else somebody has to ask. When
+        // that fails the card is lost, and that is told in another way.
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        self.unfinished.load(Ordering::Relaxed)
     }
 
     /// Shows what `draw` draws. Skips this once when the screen is not ready for a picture.
@@ -164,6 +181,11 @@ impl Screen {
             other => return Err(GpuError::NoScreen(format!("{other:?}"))),
         };
         draw(&texture.texture.create_view(&Default::default()));
+        self.unfinished.fetch_add(1, Ordering::Relaxed);
+        let unfinished = Arc::clone(&self.unfinished);
+        gpu.queue.on_submitted_work_done(move || {
+            unfinished.fetch_sub(1, Ordering::Relaxed);
+        });
         gpu.queue.present(texture);
         Ok(())
     }

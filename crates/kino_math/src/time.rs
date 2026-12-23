@@ -121,6 +121,24 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_starts_where_the_editor_thinks_it_does() {
+        // The same numbers are in packages/editor/tests/engine.test.ts.
+        for (frames, seconds, starts) in [
+            (24, 1, [0, 29_400_000, 382_229_400_000, 29_400_000_000_000]),
+            (
+                30_000,
+                1001,
+                [0, 23_543_520, 306_089_303_520, 23_543_520_000_000],
+            ),
+            (11, 1, [0, 64_145_455, 833_955_054_546, 64_145_454_545_455]),
+        ] {
+            let rate = FrameRate::new(frames, seconds).unwrap();
+            let is = [0, 1, 13_001, 1_000_000].map(|n| rate.start_of(n).flicks());
+            assert_eq!(is, starts, "{frames}/{seconds}");
+        }
+    }
+
+    #[test]
     fn a_rate_of_zero_is_refused() {
         assert_eq!(FrameRate::new(0, 1), None);
         assert_eq!(FrameRate::new(24, 0), None);

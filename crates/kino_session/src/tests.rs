@@ -6,7 +6,7 @@ use kino_document::{Files, Place, Project};
 use crate::Drag;
 
 #[path = "../../kino_commands/src/random.rs"]
-mod random;
+pub mod random;
 use random::{Dice, some_command};
 
 const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");

@@ -1,0 +1,229 @@
+//! Films that play by a clock made by hand. Nothing is shown on a screen here, but what would
+//! be is calculated.
+
+use kino_commands::run_file;
+use kino_document::Files;
+use kino_math::FLICKS_PER_SECOND;
+
+use super::*;
+
+const TWO_SHOTS: &str = include_str!("../../../../tests/commands/two-shots.txt");
+const FILM: &str = "fi_01kdvdna01e008000000000001";
+const SCENE: &str = "sc_01kdvdna02e008000000000002";
+const CAMERA: &str = "pl_01kdvdna0ce00800000000000c";
+const BALL: &str = "pl_01kdvdna0be00800000000000b";
+
+/// Two shots of five seconds, in which a box always moves.
+fn ten_seconds() -> Files {
+    let text = TWO_SHOTS
+        .replace(r#""t":2822400000"#, r#""t":7056000000"#)
+        .replace(r#""length":1764000000"#, r#""length":3528000000"#)
+        .replace(r#""length":1058400000"#, r#""length":3528000000"#);
+    run_file(&Files::new(), &text).unwrap().files
+}
+
+/// `None` where there is no graphics card. CI does not allow that.
+fn engine() -> Option<Engine> {
+    match pollster::block_on(Engine::without_screen()) {
+        Ok(mut engine) => {
+            engine.open(&ten_seconds()).unwrap();
+            Some(engine)
+        }
+        Err(GpuError::NoCard(_)) if std::env::var_os("KINO_GPU").is_none() => None,
+        Err(e) => panic!("{e}"),
+    }
+}
+
+fn film() -> FilmId {
+    FilmId::parse(FILM).unwrap()
+}
+
+fn thousandths(of_a_second: i64) -> Time {
+    Time::from_flicks(of_a_second * FLICKS_PER_SECOND / 1000)
+}
+
+fn play(engine: &mut Engine, name: &str, rest: &str) -> String {
+    let args = format!(r#""film":"{FILM}"{rest}"#);
+    let said = engine.play(&format!(r#"{{"name":"{name}","args":{{{args}}}}}"#));
+    said.trim_end().into()
+}
+
+fn run(engine: &mut Engine, name: &str, args: &str) {
+    let said = engine.run(&format!(
+        r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#
+    ));
+    assert!(said.starts_with(r#"{"changed""#), "{said}");
+}
+
+fn state(engine: &mut Engine) -> String {
+    let said = engine.ask(r#"{"name":"play.state"}"#);
+    said.trim_end().into()
+}
+
+fn is(at: i64, playing: bool, missed: i64) -> String {
+    format!(r#"{{"film":"{FILM}","at":{at},"playing":{playing},"missed":{missed}}}"#)
+}
+
+#[test]
+fn a_film_that_plays_shows_the_same_as_each_frame_alone() {
+    let (Some(mut engine), Some(mut other)) = (engine(), engine()) else {
+        return;
+    };
+    assert_eq!(play(&mut engine, "play.toggle", ""), is(0, true, 0));
+    // Numbers are written so that no two different ones look the same.
+    let text = |moment: &FilmMoment| format!("{:?}", moment.at.moment);
+    let mut shown = Vec::new();
+    for n in 0..=600 {
+        let now = Time::from_flicks(n * FLICKS_PER_SECOND / 60);
+        if let Some(Played(Some(moment))) = engine.next_moment(now, 0) {
+            shown.push(text(&moment));
+        }
+    }
+    assert_eq!(state(&mut engine), is(239, false, 0));
+    assert_eq!(shown.len(), 240);
+    for n in (0..240).rev() {
+        let alone = other.film_moment(film(), n as i64).unwrap();
+        assert!(shown[n] == text(&alone), "frame {n}");
+        assert!(n == 0 || shown[n] != shown[n - 1], "frame {n}");
+    }
+}
+
+#[test]
+fn a_card_that_cannot_keep_up_gets_no_more_to_do() {
+    let Some(mut engine) = engine() else { return };
+    play(&mut engine, "play.toggle", "");
+    assert!(engine.next_moment(thousandths(0), 1).is_some());
+    for n in 1..=6 {
+        assert!(engine.next_moment(thousandths(n * 100), 2).is_none());
+        assert_eq!(state(&mut engine), is(0, true, 0));
+    }
+    let Played(moment) = engine.next_moment(thousandths(700), 0).unwrap();
+    assert_eq!(moment.unwrap().k, 16);
+    assert_eq!(state(&mut engine), is(16, true, 15));
+}
+
+#[test]
+fn what_is_done_and_what_is_said_are_the_same() {
+    let Some(mut engine) = engine() else { return };
+    let nothing = r#"{"film":null,"at":0,"playing":false,"missed":0}"#;
+    assert_eq!(state(&mut engine), nothing);
+    assert_eq!(engine.play(r#"{"name":"play.stop"}"#).trim_end(), nothing);
+    assert_eq!(engine.play_on(thousandths(0)), Ok(None));
+
+    // Any moment of a frame is that frame, and those outside are the first and the last one.
+    let frame = FLICKS_PER_SECOND / 24;
+    for (t, at) in [
+        (30 * frame, 30),
+        (31 * frame - 1, 30),
+        (-1, 0),
+        (i64::MAX, 239),
+    ] {
+        let said = play(&mut engine, "play.seek", &format!(r#","t":{t}"#));
+        assert_eq!(
+            (said, state(&mut engine)),
+            (is(at, false, 0), is(at, false, 0))
+        );
+    }
+    // It is at the last frame, so it begins again.
+    assert_eq!(play(&mut engine, "play.toggle", ""), is(0, true, 0));
+    let said = engine.play_on(thousandths(0)).unwrap().unwrap();
+    let begin = is(0, true, 0).replace(
+        '}',
+        r#","look":{"shot":"sh_01kdvdna0pe00800000000000p","k":0,"#,
+    );
+    assert!(said.starts_with(&begin), "{said}");
+    assert_eq!(engine.play_on(thousandths(1)), Ok(None));
+    engine.play_on(thousandths(3000)).unwrap().unwrap();
+    assert_eq!(state(&mut engine), is(72, true, 71));
+    let second = format!(r#","t":{FLICKS_PER_SECOND}"#);
+    assert_eq!(play(&mut engine, "play.seek", &second), is(24, true, 71));
+    engine.play_on(thousandths(3100)).unwrap().unwrap();
+
+    // What is refused changes nothing.
+    let none = FilmId::default();
+    for (command, expected) in [
+        (
+            format!(r#"{{"name":"play.toggle","args":{{"film":"{none}"}}}}"#),
+            r#"unknownId","say":"there is no film"#,
+        ),
+        (
+            format!(r#"{{"name":"play.seek","args":{{"film":"{FILM}","t":1.5}}}}"#),
+            r#"badValue","say":"\"t\" should be"#,
+        ),
+        (
+            format!(r#"{{"name":"play.seek","args":{{"film":"{FILM}"}}}}"#),
+            r#"badValue","say":"\"t\" is missing"#,
+        ),
+        (
+            format!(r#"{{"name":"play.toggle","args":{{"film":"{FILM}","t":0}}}}"#),
+            r#"badValue","say":"\"t\" is not known"#,
+        ),
+        (
+            r#"{"name":"play.stop","args":{"film":1}}"#.into(),
+            r#"badValue","say":"\"film\" is not known"#,
+        ),
+        (
+            r#"{"name":"play.back"}"#.into(),
+            r#"badValue","say":"there is no \"play.back\""#,
+        ),
+        ("play".into(), r#"badValue","say":"expected value"#),
+    ] {
+        let said = engine.play(&command);
+        let begin = r#"{"refused":{"code":""#.to_string() + expected;
+        assert!(said.starts_with(&begin), "{said}");
+        assert_eq!(state(&mut engine), is(24, true, 71));
+    }
+    assert_eq!(play(&mut engine, "play.toggle", ""), is(24, false, 71));
+
+    // A film without a shot has nothing to play.
+    let text = TWO_SHOTS
+        .lines()
+        .filter(|line| !line.starts_with("shot.add"));
+    let text: String = text.map(|line| format!("{line}\n")).collect();
+    engine
+        .open(&run_file(&Files::new(), &text).unwrap().files)
+        .unwrap();
+    let said = play(&mut engine, "play.toggle", "");
+    assert_eq!(
+        said,
+        r#"{"refused":{"code":"badValue","say":"the film has no frame"}}"#
+    );
+    assert_eq!(state(&mut engine), nothing);
+}
+
+#[test]
+fn a_film_that_is_changed_plays_on() {
+    let Some(mut engine) = engine() else { return };
+    // Five more seconds, which are taken back later.
+    let shot = format!(
+        r#"{{"id":"sh_00000000000000000000000009","film":"{FILM}","scene":"{SCENE}","camera":"{CAMERA}","length":3528000000}}"#
+    );
+    run(&mut engine, "shot.add", &shot);
+    play(&mut engine, "play.toggle", "");
+    let ball_at = |engine: &mut Engine, now: i64| {
+        let Played(moment) = engine.next_moment(thousandths(now), 0).unwrap();
+        moment.unwrap().at.moment.things[2].place.at
+    };
+    assert_eq!(ball_at(&mut engine, 0), [3.0, 1.0, -4.0]);
+    let there = format!(r#"{{"placement":"{BALL}","p":[5,1,2]}}"#);
+    run(&mut engine, "placement.move", &there);
+    assert_eq!(ball_at(&mut engine, 50), [5.0, 1.0, 2.0]);
+    run(&mut engine, "history.undo", "{}");
+    assert_eq!(ball_at(&mut engine, 100), [3.0, 1.0, -4.0]);
+
+    // The end of the film goes away while it is there. Only the two commands are steps.
+    ball_at(&mut engine, 12_000);
+    assert_eq!(state(&mut engine), is(288, true, 285));
+    run(&mut engine, "history.undo", "{}");
+    let Played(moment) = engine.next_moment(thousandths(12_100), 0).unwrap();
+    assert_eq!(moment.unwrap().k, 119);
+    assert_eq!(state(&mut engine), is(239, false, 285));
+    let said = engine.ask(r#"{"name":"history.list"}"#);
+    assert_eq!(said.matches(r#""step""#).count(), 2, "{said}");
+
+    // Another project begins at its beginning, and nothing plays.
+    play(&mut engine, "play.toggle", "");
+    engine.open(&ten_seconds()).unwrap();
+    let nothing = r#"{"film":null,"at":0,"playing":false,"missed":0}"#;
+    assert_eq!(state(&mut engine), nothing);
+}

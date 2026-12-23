@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
+import type { PlayState } from "../src/bridge/messages.ts";
+import { startOf } from "../src/bridge/time.ts";
 import { line } from "./line.ts";
 
 test("times that come too fast are left out, the newest is always shown", async () => {
@@ -141,4 +143,40 @@ test("an engine that broke down is gone, and one that says no is not", async () 
   await open;
   expect(said).toEqual(["the engine stopped: unreachable"]);
   await expect(engine.show(1)).rejects.toThrow("unreachable");
+});
+
+test("what a film that plays says is nobody's answer", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const heard: PlayState[] = [];
+  engine.onplay = (now) => heard.push(now);
+  const toggled = engine.play("play.toggle", { film: "fi_1" });
+  const card = engine.ask("engine.card");
+  expect(asks).toEqual([
+    { do: "play", command: '{"name":"play.toggle","args":{"film":"fi_1"}}' },
+    { do: "ask", question: '{"name":"engine.card"}' },
+  ]);
+  const at = (at: number) => ({ film: "fi_1", at, playing: true, missed: 0 });
+  await answer({ ok: true, value: JSON.stringify(at(0)) });
+  const played = { ...at(1), look: null };
+  worker.onmessage?.({ data: played } as MessageEvent);
+  await answer({ ok: true, value: '{"name":"n","side":8192}' });
+  expect(await toggled).toEqual(at(0));
+  expect(await card).toEqual({ name: "n", side: 8192 });
+  expect(heard).toEqual([at(0), played]);
+
+  // One that is refused changes nothing, so there is nothing to hear.
+  const refused = { refused: { code: "unknownId", say: "no" } };
+  const no = engine.play("play.stop");
+  await answer({ ok: true, value: JSON.stringify(refused) });
+  expect(await no).toEqual(refused);
+  expect(heard).toHaveLength(2);
+});
+
+test("a frame starts where the engine says it does", () => {
+  // The same numbers are in crates/kino_math/src/time.rs.
+  const starts = (rate: [number, number]) => [0, 1, 13_001, 1_000_000].map((n) => startOf(n, rate));
+  expect(starts([24, 1])).toEqual([0, 29_400_000, 382_229_400_000, 29_400_000_000_000]);
+  expect(starts([30_000, 1001])).toEqual([0, 23_543_520, 306_089_303_520, 23_543_520_000_000]);
+  expect(starts([11, 1])).toEqual([0, 64_145_455, 833_955_054_546, 64_145_454_545_455]);
 });

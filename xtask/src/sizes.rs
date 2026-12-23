@@ -14,10 +14,10 @@ use crate::{run::Outcome, wasm};
 // changing any record by commands and taking that back 47, going through what was done, taking
 // back one thing alone and dragging 24, working out where everything is at a moment 12, the
 // frames of a film 10, new projects, sets and a sun 21, keeping a project in a folder and
-// finding it again after a crash 43. The panels of the editor, watching what the engine answers
-// and starting it again took 5 of the rest.
-const ENGINE_KB: usize = 337;
-const EVERYTHING_KB: usize = 429;
+// finding it again after a crash 43, playing a film 3. The panels of the editor, watching what
+// the engine answers and starting it again took 5 of the rest, and playing 2.
+const ENGINE_KB: usize = 340;
+const EVERYTHING_KB: usize = 434;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

@@ -1,0 +1,183 @@
+use kino_document::FilmId;
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
+
+use crate::tests::random::Dice;
+use crate::{Play, Tick};
+
+const FILM_24: (u32, u32) = (24, 1);
+
+fn id(n: u64) -> FilmId {
+    FilmId::new(n, [0; 10])
+}
+
+fn rate((frames, seconds): (u32, u32)) -> FrameRate {
+    FrameRate::new(frames, seconds).unwrap()
+}
+
+fn seconds(seconds: f64) -> Time {
+    Time::from_flicks((seconds * FLICKS_PER_SECOND as f64).round() as i64)
+}
+
+/// A film that plays, and the frames it shows.
+struct Shown {
+    play: Play,
+    frames: i64,
+    shown: Vec<i64>,
+}
+
+impl Shown {
+    fn new(film: (u32, u32), frames: i64) -> Self {
+        let mut play = Play::default();
+        play.toggle(id(1), rate(film), frames);
+        Self {
+            play,
+            frames,
+            shown: Vec::new(),
+        }
+    }
+
+    fn tick(&mut self, film: (u32, u32), now: Time) -> Option<Tick> {
+        let tick = self.play.tick(rate(film), self.frames, now);
+        self.shown.extend(tick.and_then(|tick| tick.show));
+        tick
+    }
+
+    /// Looks at the clock until it stops, and says how often.
+    fn until_it_ends(&mut self, film: (u32, u32), clock: impl Fn(u32) -> Time) -> u32 {
+        for n in 0.. {
+            self.tick(film, clock(n));
+            if !self.play.playing() {
+                return n;
+            }
+        }
+        unreachable!()
+    }
+}
+
+#[test]
+fn every_frame_of_a_film_comes_once() {
+    let mut film = Shown::new(FILM_24, 240);
+    let last = film.until_it_ends(FILM_24, |n| seconds(f64::from(n) / 60.0));
+    assert_eq!(film.shown, (0..240).collect::<Vec<_>>());
+    assert_eq!((last, film.play.missed()), (600, 0));
+    assert_eq!(film.play.frame(), 239);
+    assert_eq!(film.tick(FILM_24, seconds(11.0)), None);
+}
+
+#[test]
+fn a_clock_that_trembles_makes_no_frame_missing() {
+    let screen = (60, 1);
+    let tv = (60_000, 1001);
+    for (film, screen, missed) in [
+        (FILM_24, screen, 0),
+        ((25, 1), screen, 0),
+        ((30_000, 1001), screen, 0),
+        ((50, 1), screen, 0),
+        (tv, screen, 0),
+        ((60, 1), screen, 0),
+        ((60, 1), tv, 7),
+    ] {
+        let all = rate(film).frame_at(seconds(120.0));
+        let mut dice = Dice(1);
+        let trembling: Vec<Time> = (0..8000)
+            .map(|n| {
+                let off = dice.below(4001) as f64 / 1e6 - 0.002;
+                let begins = rate(screen).start_of(n).flicks();
+                Time::from_flicks(begins + seconds(off).flicks())
+            })
+            .collect();
+        let mut is = Shown::new(film, all);
+        is.until_it_ends(film, |n| trembling[n as usize]);
+        assert_eq!(is.play.missed(), missed, "{film:?} on {screen:?}");
+        assert!(is.shown.is_sorted_by(|a, b| a < b), "{film:?}");
+        assert_eq!(is.shown.len() as i64 + missed, all, "{film:?}");
+    }
+}
+
+#[test]
+fn whoever_is_slow_leaves_frames_out_and_stays_on_time() {
+    let mut film = Shown::new(FILM_24, 240);
+    for n in 0..=100 {
+        let passed = f64::from(n) / 10.0;
+        film.tick(FILM_24, seconds(5.0 + passed));
+        if film.play.playing() {
+            let off = film.play.frame() as f64 - passed * 24.0;
+            assert!(off.abs() <= 1.0, "{passed} s: {off}");
+        }
+    }
+    assert!(!film.play.playing());
+    assert_eq!((film.shown.len(), film.play.missed()), (101, 139));
+    assert_eq!(film.shown.last(), Some(&239));
+}
+
+#[test]
+fn it_stops_and_goes_on_where_it_is() {
+    let is = |play: &Play| (play.film(), play.frame(), play.missed(), play.playing());
+    let mut play = Play::default();
+    assert_eq!(is(&play), (None, 0, 0, false));
+    play.stop();
+    assert_eq!(play.tick(rate(FILM_24), 96, seconds(1.0)), None);
+
+    // It begins where somebody went to, and with the first look at the clock.
+    play.seek(id(1), 30);
+    assert_eq!(is(&play), (Some(id(1)), 30, 0, false));
+    play.toggle(id(1), rate(FILM_24), 96);
+    let at = |play: &mut Play, now: f64| play.tick(rate(FILM_24), 96, seconds(now));
+    let show = |frame| Some(Tick { show: Some(frame) });
+    assert_eq!(at(&mut play, 100.0), show(30));
+    assert_eq!(at(&mut play, 100.0), None);
+    assert_eq!(at(&mut play, 100.5), show(42));
+    assert_eq!(is(&play), (Some(id(1)), 42, 11, true));
+
+    // From there somebody goes back, which leaves nothing out.
+    play.seek(id(1), 24);
+    assert_eq!(is(&play), (Some(id(1)), 24, 11, true));
+    assert_eq!(at(&mut play, 103.0), show(24));
+    assert_eq!(at(&mut play, 103.0 + 1.0 / 24.0), show(25));
+
+    // At another rate it goes on at the same moment, where nothing was missed.
+    let tick = play.tick(rate((48, 1)), 192, seconds(103.1));
+    assert_eq!((tick, play.missed()), (show(50), 11));
+    let tick = play.tick(rate((48, 1)), 192, seconds(103.1 + 1.0 / 48.0));
+    assert_eq!((tick, play.missed()), (show(51), 11));
+
+    // What was missed is there until it begins again.
+    play.toggle(id(1), rate(FILM_24), 96);
+    play.stop();
+    assert_eq!(is(&play), (Some(id(1)), 51, 11, false));
+    play.toggle(id(1), rate(FILM_24), 96);
+    assert_eq!(is(&play), (Some(id(1)), 51, 0, true));
+
+    // Another film begins at its beginning, also when this one plays.
+    play.toggle(id(2), rate(FILM_24), 96);
+    assert_eq!(is(&play), (Some(id(2)), 0, 0, true));
+    play.seek(id(1), 7);
+    assert_eq!(is(&play), (Some(id(1)), 7, 0, false));
+
+    // At the end, and behind it when the film got shorter, it begins again.
+    for head in [95, 200] {
+        play.seek(id(1), head);
+        play.toggle(id(1), rate(FILM_24), 96);
+        assert_eq!(is(&play), (Some(id(1)), 0, 0, true));
+        play.stop();
+    }
+}
+
+#[test]
+fn a_film_that_got_shorter_ends_with_the_last_frame_it_has() {
+    let mut film = Shown::new(FILM_24, 96);
+    for now in [0.0, 1.0, 3.0] {
+        film.tick(FILM_24, seconds(now));
+    }
+    assert_eq!((film.play.frame(), film.play.missed()), (72, 70));
+    film.frames = 60;
+    let tick = film.tick(FILM_24, seconds(3.1));
+    assert_eq!(tick, Some(Tick { show: Some(59) }));
+    assert_eq!((film.play.missed(), film.play.playing()), (70, false));
+
+    // When the last frame was there already, it only stops.
+    let mut film = Shown::new(FILM_24, 1);
+    let ticks = [0.0, 0.02, 0.05].map(|now| film.tick(FILM_24, seconds(now)));
+    let first = Some(Tick { show: Some(0) });
+    assert_eq!(ticks, [first, None, Some(Tick { show: None })]);
+}
