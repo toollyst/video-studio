@@ -165,6 +165,19 @@ test("what was done without a folder moves into one, and is only lost on purpose
   await expect(saved).toHaveText("Saved");
 });
 
+test("a new project can still get a set after it moved into a folder", async ({ page }) => {
+  await chooses(page, "new");
+  await page.goto("/");
+  await page.getByRole("button", { name: "New: 3D" }).click();
+  const choose = page.getByRole("group", { name: "Choose a set" });
+  await expect(choose).toBeVisible();
+  await page.getByRole("button", { name: "Open a folder" }).click();
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  await choose.getByRole("button", { name: "Blocks" }).click();
+  await expect(page.getByRole("list", { name: "Entities" }).getByRole("listitem")).toHaveCount(10);
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+});
+
 test("a browser that cannot write to a folder does not promise to", async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, { showDirectoryPicker: undefined }));
   await page.goto("/");

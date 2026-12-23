@@ -196,7 +196,8 @@ export function Editor() {
       setOutline(opened);
       setCan({ undo: at > 0, redo: steps.some(({ done }) => !done) });
       setRecount(undefined);
-      setMade([]);
+      // They are still there when the same project only moved into a folder.
+      setMade((ids) => ids.filter((id) => opened.placements.some((one) => one.id === id)));
       setView({ show: "", camera: "" });
       setMoment(0);
       setChanges((count) => count + 1);
