@@ -255,7 +255,6 @@ test("two thousand shots stand still while the film plays", async ({ page }, inf
   );
   await play.click();
   await expect.poll(() => frameOf(page), { timeout: 30_000 }).toBeGreaterThan(5);
-  const from = await frameOf(page);
   await page.evaluate(() => {
     const changed: string[] = [];
     const observer = new MutationObserver((all) => {
@@ -275,6 +274,8 @@ test("two thousand shots stand still while the film plays", async ({ page }, inf
     }
     Object.assign(window, { changed });
   });
+  // Read once it is being watched. A busy machine leaves out many frames in between.
+  const from = await frameOf(page);
   await expect.poll(() => frameOf(page), { timeout: 30_000 }).toBeGreaterThan(from + 60);
   const changed = await page.evaluate(() => (window as never as { changed: string[] }).changed);
   expect(new Set(changed)).toEqual(new Set(["head"]));
