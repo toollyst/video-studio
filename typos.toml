@@ -1,2 +1,6 @@
 [files]
 extend-exclude = ["LICENSE-*", "*.ko.md", "pnpm-lock.yaml", "tests/projects/"]
+
+[default.extend-words]
+# The name of a box in every MP4 file.
+trak = "trak"

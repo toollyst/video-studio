@@ -1,0 +1,141 @@
+//! `kino video`.
+
+use std::fs::{self, File};
+use std::io::Cursor;
+use std::path::Path;
+
+use kino_media::{Mp4Head, read_mp4_head, read_png};
+
+use crate::ffmpeg::pictures;
+use crate::fresh;
+use crate::pictures::{SHOTS, answer, changed, has_card, kino, said, without_card};
+
+fn head(film: &Path) -> Mp4Head {
+    read_mp4_head(File::open(film).unwrap()).unwrap()
+}
+
+/// How near two pictures are to each other, in decibels. The first one has no opacity.
+fn psnr(rgb: &[u8], rgba: &[u8]) -> f64 {
+    let (rgb, rgba) = (rgb.as_chunks::<3>().0, rgba.as_chunks::<4>().0);
+    assert_eq!(rgb.len(), rgba.len());
+    let points = rgb.iter().flatten().zip(rgba.iter().flat_map(|p| &p[..3]));
+    let sum: f64 = points.map(|(a, b)| f64::from(a.abs_diff(*b)).powi(2)).sum();
+    10.0 * (255.0 * 255.0 / (sum / (rgb.len() * 3) as f64)).log10()
+}
+
+/// Every one of these pictures has to look like the frame with that number as a PNG.
+fn look_alike(folder: &Path, pictures: &[(&Vec<u8>, usize)]) {
+    for (picture, n) in pictures {
+        let words = format!("picture {{}} --frame {n} --size 1280x720 -o a.PNG");
+        answer(folder, &words);
+        let png = fs::read(folder.join("a.PNG")).unwrap();
+        let (_, _, rgba) = read_png(Cursor::new(png)).unwrap();
+        let near = psnr(picture, &rgba);
+        assert!(near > 38.0, "{n}: {near}");
+    }
+}
+
+#[test]
+fn a_film_has_the_same_pictures_as_the_png_files() {
+    let folder = fresh("video");
+    if !has_card(&folder) {
+        return;
+    }
+    let words = "video {} --size 1280x720 -o all.mp4";
+    let line = "frames 0 to 95 of 96, 4.000 s, 1280x720: all.mp4\n";
+    assert_eq!(answer(&folder, words), line);
+    let Some(all) = pictures(&folder.join("all.mp4"), [1280, 720]) else {
+        return;
+    };
+    assert_eq!(all.len(), 96);
+    let mut dice = 1_u64;
+    let random = std::iter::repeat_with(|| {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (dice >> 33) as usize % 96
+    });
+    let random: Vec<_> = random.take(20).map(|n| (&all[n], n)).collect();
+    look_alike(&folder, &random);
+}
+
+#[test]
+fn a_part_of_a_film_begins_and_ends_where_it_was_told_to() {
+    let folder = fresh("video-part");
+    if !has_card(&folder) {
+        return;
+    }
+    let words = "video {} --from 50 --to 69 --size 1280x720 -o part.MP4";
+    let line = "frames 50 to 69 of 96, 0.833 s, 1280x720: part.MP4\n";
+    assert_eq!(answer(&folder, words), line);
+    let film = folder.join("part.MP4");
+    let part = head(&film);
+    assert_eq!((part.frames, part.timescale, part.duration), (20, 24, 20));
+    // This one and the picture of `has_card`.
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+    let Some(part) = pictures(&film, [1280, 720]) else {
+        return;
+    };
+    assert_eq!(part.len(), 20);
+    let part: Vec<_> = part.iter().zip(50..).collect();
+    look_alike(&folder, &part);
+}
+
+#[test]
+fn one_picture_is_a_film_and_none_as_well() {
+    let folder = fresh("video-short");
+    let [first, second] = ["\"length\":1764000000", "\"length\":1058400000"];
+    let nothing = "\"length\":0";
+    let changes = [(SHOTS, first, nothing), (SHOTS, second, nothing)];
+    changed(&folder.join("empty"), &changes);
+    let words = "video empty --size 64x36 -o none.mp4";
+    let (number, line, beside) = said(without_card(&mut kino(&folder, words)));
+    assert_eq!((number, &*beside), (0, "the film has no frames\n"));
+    assert_eq!(line, "frames 0 of 0, 0.000 s, 64x36: none.mp4\n");
+    let none = head(&folder.join("none.mp4"));
+    assert_eq!((none.frames, none.duration, none.width), (0, 0, 64));
+    let words = "video empty --from 0 -o no.mp4";
+    assert_eq!(said(&mut kino(&folder, words)).0, 1);
+    assert!(!folder.join("no.mp4").exists());
+
+    if !has_card(&folder) {
+        return;
+    }
+    let one = folder.join("one.mp4");
+    // What was there under the name before is gone.
+    fs::write(&one, "old").unwrap();
+    let words = "video {} --from 5 --to 5 --size 64x36 -o one.mp4";
+    let line = "frames 5 to 5 of 96, 0.042 s, 64x36: one.mp4\n";
+    assert_eq!(answer(&folder, words), line);
+    assert_eq!((head(&one).frames, head(&one).keys), (1, vec![1]));
+    assert!(pictures(&one, [64, 36]).is_none_or(|pictures| pictures.len() == 1));
+}
+
+/// Linux says how much memory a program had at most.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_long_film_needs_no_more_memory_than_a_short_one() {
+    let folder = fresh("video-memory");
+    if !has_card(&folder) {
+        return;
+    }
+    // 1140 frames instead of 36. All pictures together would be 150 MB.
+    let change = (SHOTS, "\"length\":1058400000", "\"length\":33516000000");
+    changed(&folder.join("long"), &[change]);
+    let most = |words: &str| {
+        let mut kino = kino(&folder, &format!("video long --size 240x136 {words}"));
+        let mut kino = kino.stdout(std::process::Stdio::null()).spawn().unwrap();
+        let status = format!("/proc/{}/status", kino.id());
+        let mut most = 0;
+        while kino.try_wait().unwrap().is_none() {
+            let text = fs::read_to_string(&status).unwrap_or_default();
+            let line = text.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+            let kilobytes = line.and_then(|line| line.trim().strip_suffix(" kB"));
+            most = kilobytes.map_or(most, |number| number.parse::<u64>().unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(kino.wait().unwrap().success() && most > 0);
+        most
+    };
+    let (short, long) = (most("--to 59 -o short.mp4"), most("-o long.mp4"));
+    assert_eq!(head(&folder.join("long.mp4")).frames, 1200);
+    assert!(long < short + 50_000, "{short} and {long} kB");
+}

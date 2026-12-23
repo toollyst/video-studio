@@ -44,7 +44,7 @@ export default defineConfig({
     },
     {
       name: "no webgpu",
-      testMatch: "no-webgpu.spec.ts",
+      testMatch: ["no-webgpu.spec.ts", "video.spec.ts"],
       use: { launchOptions: { ...launch, args: ["--disable-features=WebGPUService,WebGPU"] } },
     },
   ],

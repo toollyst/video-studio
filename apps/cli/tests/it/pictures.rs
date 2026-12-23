@@ -13,12 +13,12 @@ use crate::{files, fresh, root};
 const EMPTY: &str = r#"{"format":"project/1","name":""}"#;
 const CAMERA_B: &str = "pl_01kdvdna0de00800000000000d";
 const FILM: &str = "films/fi_01kdvdna01e008000000000001/film.json";
-const SHOTS: &str = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
+pub const SHOTS: &str = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
 const PLACEMENTS: &str = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
 
 /// The program, called with these words: `{}` is the project with two shots, and `~` is a space
 /// in a name.
-fn kino(folder: &Path, words: &str) -> Command {
+pub fn kino(folder: &Path, words: &str) -> Command {
     let mut kino = Command::new(env!("CARGO_BIN_EXE_kino"));
     let project = root().join("tests/projects/two-shots");
     kino.current_dir(folder);
@@ -32,14 +32,14 @@ fn kino(folder: &Path, words: &str) -> Command {
 }
 
 /// The number it ends with, what it answers, and what it says beside that.
-fn said(kino: &mut Command) -> (i32, String, String) {
+pub fn said(kino: &mut Command) -> (i32, String, String) {
     let out = kino.output().unwrap();
     let [answer, beside] = [out.stdout, out.stderr].map(|text| String::from_utf8(text).unwrap());
     (out.status.code().unwrap(), answer, beside)
 }
 
 /// The answer to a call that has to go well and has nothing to say beside it.
-fn answer(folder: &Path, words: &str) -> String {
+pub fn answer(folder: &Path, words: &str) -> String {
     let (number, answer, beside) = said(&mut kino(folder, words));
     assert_eq!((number, beside.as_str()), (0, ""), "{words}");
     answer
@@ -54,13 +54,13 @@ fn draw(folder: &Path, words: &str) -> (Vec<u8>, String) {
 }
 
 /// Where only Linux looks for its graphics cards, so that there are none.
-fn without_card(kino: &mut Command) -> &mut Command {
+pub fn without_card(kino: &mut Command) -> &mut Command {
     kino.env("VK_DRIVER_FILES", "/nowhere")
         .env("VK_ICD_FILENAMES", "/nowhere")
 }
 
 /// Without a usable card the tests that draw are skipped, unless `KINO_GPU` is set.
-fn has_card(folder: &Path) -> bool {
+pub fn has_card(folder: &Path) -> bool {
     let words = "picture {} --frame 0 --size 1x1 -o a.PNG";
     let (number, _, beside) = said(&mut kino(folder, words));
     let missing = beside.starts_with("there is no graphics card");
@@ -73,7 +73,7 @@ fn has_card(folder: &Path) -> bool {
 }
 
 /// A copy of the project with two shots, in which these texts are replaced.
-fn changed(to: &Path, changes: &[(&str, &str, &str)]) {
+pub fn changed(to: &Path, changes: &[(&str, &str, &str)]) {
     for (name, bytes) in files(&root().join("tests/projects/two-shots")) {
         let path = to.join(&name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -197,6 +197,17 @@ const WRONG: &str = "\
 2 | file | picture {} --frame 0 -o file/a.png
 2 | 99999x9 | picture {} --frame 0 --size 99999x9 -o out/a.png
 2 | graphics card | picture {} --frame 0 -o out/a.png
+2 | 1280x720 | video {} --size 1281x720 -o out/a.mp4
+2 | 1280x719 | video {} --size 1280x719 -o out/a.mp4
+2 | 16x16 | video {} --size 14x14 -o out/a.mp4
+2 | a.mov | video {} -o out/a.mov
+2 | -o | video {}
+2 | nowhere | video {} -o nowhere/a.mp4
+2 | --from | video {} --from 5 --to 3 -o out/a.mp4
+1 | 1920x1081 | video odd -o out/a.mp4
+1 | 96 | video {} --to 96 -o out/a.mp4
+1 | film | video no-film -o out/a.mp4
+2 | graphics card | video {} -o out/a.mp4
 ";
 
 #[test]
@@ -211,6 +222,9 @@ fn it_says_what_is_wrong_why_and_what_to_do() {
     changed(&place("damaged"), &[(FILM, "}", "")]);
     let entity = "entities/en_01kdvdna08e008000000000008.json";
     changed(&place("same"), &[(entity, "Camera B", "Camera A")]);
+
+    let size = "\"order\": \"a0\", \"size\": [1920,1081]";
+    changed(&place("odd"), &[(FILM, "\"order\": \"a0\"", size)]);
 
     let has_card = has_card(&folder);
     for line in WRONG.lines() {

@@ -2,7 +2,9 @@
 
 mod args;
 mod folder;
+mod new_file;
 mod picture;
+mod video;
 
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
@@ -44,6 +46,10 @@ kino <command>
         there already stays as it is, whatever is in it, unless --again is given.
 
         --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
+
+  video <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
+        -o <file.mp4>
+        the film, or these frames and all in between, as one MP4 with AV1 in it, without sound.
 
 It ends with 0 when all is done, with 1 when something in the project or in the commands is
 wrong, and with 2 when it was called the wrong way, a file cannot be read or written, or this
@@ -113,6 +119,7 @@ fn main() -> ExitCode {
         Some("info") => info(&args[1..]),
         Some("picture") => picture::picture(&args[1..]),
         Some("pictures") => picture::pictures(&args[1..]),
+        Some("video") => video::video(&args[1..]),
         Some(other) => Err(Stop::Unable(format!(
             "there is no command \"{other}\". See: kino --help"
         ))),

@@ -1,7 +1,17 @@
-//! Finished pictures as files, and back.
+//! Finished pictures as files, and back: a PNG for one, a film for many.
 //!
 //! Nothing here knows projects or graphics cards: a picture is rows of bytes.
 
+#[cfg(feature = "av1")]
+mod av1;
+mod encoder;
+mod mp4;
 mod png;
+#[cfg(feature = "av1")]
+mod yuv;
 
+#[cfg(feature = "av1")]
+pub use crate::av1::Av1;
+pub use crate::encoder::{Encoder, Piece, Source};
+pub use crate::mp4::{Color, Mp4Head, Mp4Writer, Track, read_mp4_head};
 pub use crate::png::{PngWriter, read_png};

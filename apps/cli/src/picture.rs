@@ -2,9 +2,10 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::fs::{self, File};
+use std::fs;
 use std::io::BufWriter;
-use std::path::{Path, PathBuf};
+use std::ops::Range;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use kino_engine::{
@@ -14,6 +15,7 @@ use kino_engine::{
 use kino_media::PngWriter;
 
 use crate::args::Args;
+use crate::new_file::NewFile;
 use crate::{Stop, film_is_wrong, open, print};
 
 pub fn picture(args: &[OsString]) -> Result<(), Stop> {
@@ -33,12 +35,7 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
         return Err(Stop::unable(what, why, fix));
     }
     let size = args.size("--size")?;
-    let to = args.to("a.png")?;
-    if !to.to_string_lossy().to_lowercase().ends_with(".png") {
-        let what = format!("the picture cannot be called \"{}\"", to.display());
-        let fix = "give it a name that ends with .png";
-        return Err(Stop::unable(what, "it is written as PNG", fix));
-    }
+    let to = args.file(".png")?;
 
     let film = Film::open(&args.project)?;
     let n = match at {
@@ -50,11 +47,7 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
     };
     let camera = args.text("--camera");
     let camera = camera.map(|which| film.camera(n, &which)).transpose()?;
-    let folder = to.parent().filter(|folder| !folder.as_os_str().is_empty());
-    let folder = folder.unwrap_or(Path::new("."));
-    if !folder.is_dir() {
-        return Err(no_place(folder, "there is no such folder"));
-    }
+    has_place(&to)?;
 
     let mut studio = Studio::new(&film, size, camera)?;
     studio.draw(n, &to)?;
@@ -69,25 +62,17 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
         &["--from", "--to", "--size", "-o"],
         &["--again", "--report"],
     )?;
-    let (from, to) = (args.frame("--from")?, args.frame("--to")?);
-    if let (Some(from), Some(to)) = (from, to)
-        && from > to
-    {
-        let what = format!("--from {from} comes after --to {to}");
-        let why = "the pictures go from the first number to the second";
-        return Err(Stop::unable(what, why, "give the smaller number to --from"));
-    }
+    let range = args.range()?;
     let size = args.size("--size")?;
     let folder = args.to("pictures")?;
 
     let film = Film::open(&args.project)?;
-    let from = film.frame(from.unwrap_or(0))?;
-    let to = film.frame(to.unwrap_or(film.frames.frames - 1))?;
+    let range = film.range(range)?;
     fs::create_dir_all(&folder).map_err(|e| no_place(&folder, &e.to_string()))?;
 
     let mut studio = Studio::new(&film, size, None)?;
     let mut kept = 0;
-    for n in from..=to {
+    for n in range {
         let path = folder.join(format!("film-{n:06}.png"));
         if !args.has("--again") && path.exists() {
             kept += 1;
@@ -103,6 +88,16 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     studio.report(&args, kept)
 }
 
+/// Whether the folder that a file goes into is there.
+pub fn has_place(to: &Path) -> Result<(), Stop> {
+    let folder = to.parent().filter(|folder| !folder.as_os_str().is_empty());
+    let folder = folder.unwrap_or(Path::new("."));
+    if folder.is_dir() {
+        return Ok(());
+    }
+    Err(no_place(folder, "there is no such folder"))
+}
+
 fn no_place(folder: &Path, why: &str) -> Stop {
     let what = format!("nothing can be put into {}", folder.display());
     let fix = "make that folder, or give another place behind -o";
@@ -110,15 +105,17 @@ fn no_place(folder: &Path, why: &str) -> Stop {
 }
 
 /// The film that is on screen: the first one of a project.
-struct Film {
+pub struct Film {
     files: Files,
     project: Project,
-    size: [u32; 2],
-    frames: FilmFrames,
+    pub size: [u32; 2],
+    /// Frames in seconds: `[24000, 1001]`.
+    pub rate: [u32; 2],
+    pub frames: FilmFrames,
 }
 
 impl Film {
-    fn open(folder: &Path) -> Result<Self, Stop> {
+    pub fn open(folder: &Path) -> Result<Self, Stop> {
         let (files, project) = open(folder)?;
         let id = first_film(&project).ok_or_else(|| {
             let what = "there is no film in this project";
@@ -126,11 +123,12 @@ impl Film {
             Stop::wrong(what, why, "make a film with a shot in it")
         })?;
         let frames = FilmFrames::of(&project, id).map_err(film_is_wrong)?;
-        let size = project.films[&id].size;
+        let (size, rate) = (project.films[&id].size, project.films[&id].fps);
         Ok(Self {
             files,
             project,
             size,
+            rate,
             frames,
         })
     }
@@ -138,6 +136,12 @@ impl Film {
     fn frame(&self, n: i64) -> Result<i64, Stop> {
         let there = self.frames.at(n).map(|_| n);
         there.ok_or_else(|| self.has_no(&format!("frame {n}")))
+    }
+
+    /// From the first to the last frame that are wanted, and all of the film without them.
+    pub fn range(&self, [from, to]: [Option<i64>; 2]) -> Result<Range<i64>, Stop> {
+        let from = self.frame(from.unwrap_or(0))?;
+        Ok(from..self.frame(to.unwrap_or(self.frames.frames - 1))? + 1)
     }
 
     fn has_no(&self, what: &str) -> Stop {
@@ -162,8 +166,8 @@ impl Film {
     }
 }
 
-/// Draws frames of a film into files. Opens the graphics card for the first one.
-struct Studio<'a> {
+/// Draws frames of a film. Opens the graphics card for the first one.
+pub struct Studio<'a> {
     film: &'a Film,
     size: [u32; 2],
     camera: Option<PlacementId>,
@@ -175,7 +179,7 @@ struct Studio<'a> {
 }
 
 impl<'a> Studio<'a> {
-    fn new(
+    pub fn new(
         film: &'a Film,
         size: Option<[u32; 2]>,
         camera: Option<PlacementId>,
@@ -197,8 +201,21 @@ impl<'a> Studio<'a> {
         })
     }
 
+    /// Draws a frame into a file.
     fn draw(&mut self, n: i64, to: &Path) -> Result<(), Stop> {
-        let (engine, since) = match &mut self.engine {
+        let picture = self.picture(n)?;
+        write(to, &picture).map_err(|why| not_written(to, &why))?;
+        self.took = self
+            .engine
+            .as_ref()
+            .map_or(self.took, |(_, since)| since.elapsed());
+        self.drawn += 1;
+        Ok(())
+    }
+
+    /// Draws a frame, and says what is not in it if nobody has heard it yet.
+    pub fn picture(&mut self, n: i64) -> Result<Picture, Stop> {
+        let (engine, _) = match &mut self.engine {
             Some(open) => open,
             none => none.insert(start(self.film, self.size)?),
         };
@@ -209,13 +226,6 @@ impl<'a> Studio<'a> {
             Stop::unable(what, e.to_string(), "try again, or use a smaller --size")
         })?;
         let (picture, is) = drawn.ok_or_else(|| self.film.has_no(&format!("frame {n}")))?;
-        write(to, &picture).map_err(|why| {
-            let what = format!("{} cannot be written", to.display());
-            let fix = "make room, close the program that has it open, or give another place";
-            Stop::unable(what, why, fix)
-        })?;
-        self.took = since.elapsed();
-        self.drawn += 1;
 
         let project = &self.film.project;
         let shot = &project.shots[&is.shot].1.number;
@@ -228,7 +238,7 @@ impl<'a> Studio<'a> {
                 eprintln!("{note}");
             }
         }
-        Ok(())
+        Ok(picture)
     }
 
     fn report(&self, args: &Args, kept: i64) -> Result<(), Stop> {
@@ -267,29 +277,18 @@ fn start(film: &Film, size: [u32; 2]) -> Result<(Engine, Instant), Stop> {
     Ok((engine, since))
 }
 
-/// First next to its place, and there under its name when it is whole. Whoever finds a picture
-/// finds all of it, even when this program was stopped on the way.
-fn write(to: &Path, picture: &Picture) -> Result<(), String> {
-    let mut beside = to.as_os_str().to_owned();
-    // Two programs may draw into the same folder.
-    beside.push(format!(".{}.new", std::process::id()));
-    let beside = PathBuf::from(beside);
-    let moved = || fs::rename(&beside, to).map_err(|e| e.to_string());
-    let written = fill(&beside, picture).and_then(|()| moved());
-    if written.is_err() {
-        // What is wrong is said already.
-        let _ = fs::remove_file(&beside);
-    }
-    written
+pub fn not_written(to: &Path, why: &str) -> Stop {
+    let what = format!("{} cannot be written", to.display());
+    let fix = "make room, close the program that has it open, or give another place";
+    Stop::unable(what, why, fix)
 }
 
-fn fill(path: &Path, picture: &Picture) -> Result<(), String> {
-    let file = File::create(path).map_err(|e| e.to_string())?;
+fn write(to: &Path, picture: &Picture) -> Result<(), String> {
+    let (new, file) = NewFile::create(to)?;
     let mut png = PngWriter::new(BufWriter::new(file), picture.width, picture.height)?;
     for row in picture.rgba.chunks_exact(4 * picture.width as usize) {
         png.row(row)?;
     }
     let file = png.finish()?.into_inner().map_err(|e| e.to_string())?;
-    // Without this, a computer that loses its power can leave an empty file under the name.
-    file.sync_all().map_err(|e| e.to_string())
+    new.commit(file)
 }

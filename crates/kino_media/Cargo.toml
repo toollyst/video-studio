@@ -1,6 +1,6 @@
 [package]
 name = "kino_media"
-description = "Finished pictures as files, and back"
+description = "Finished pictures and films as files, and back"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Films as AV1. Only for the program: the page in the browser never gets it.
+av1 = ["dep:rav1e"]
+
 [dependencies]
 png.workspace = true
+rav1e = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest.workspace = true
+
+[[test]]
+name = "it"
+required-features = ["av1"]

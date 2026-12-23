@@ -18,6 +18,8 @@ allow = [
   "Unlicense",
   "Zlib",
 ]
+# Only there when rav1e itself is tested with random input. We never build it.
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 unused-allowed-license = "allow"
 confidence-threshold = 0.9
 

@@ -118,10 +118,12 @@ jobs:
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest@0.9.154
-      - name: A graphics card made of software
+      - name: A graphics card made of software, and a second opinion on our films
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends mesa-vulkan-drivers
+        run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends mesa-vulkan-drivers ffmpeg
       - run: cargo nextest run --workspace --locked
+        env:
+          KINO_FFMPEG: ${{ runner.os == 'Linux' && 'required' || '' }}
       - name: Keep the pictures that are different
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

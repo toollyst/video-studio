@@ -76,13 +76,38 @@ impl Args {
         Some(self.given.get(name)?.to_string_lossy().into_owned())
     }
 
-    /// Where the picture or the pictures go.
+    /// Where it goes.
     pub fn to(&self, example: &str) -> Result<PathBuf, Stop> {
         let to = self.given.get("-o").filter(|to| !to.is_empty());
         to.map(PathBuf::from).ok_or_else(|| {
-            let why = "it says where the picture goes";
+            let why = "it says where to put what is made";
             Stop::unable("-o is missing", why, format!("add -o {example}"))
         })
+    }
+
+    /// The one file it goes into, which ends with `end`.
+    pub fn file(&self, end: &str) -> Result<PathBuf, Stop> {
+        let to = self.to(&format!("a{end}"))?;
+        if to.to_string_lossy().to_lowercase().ends_with(end) {
+            return Ok(to);
+        }
+        let what = format!("the file cannot be called \"{}\"", to.display());
+        let why = format!("it becomes a {end} file, whatever its name is");
+        let fix = format!("give it a name that ends with {end}");
+        Err(Stop::unable(what, why, fix))
+    }
+
+    /// The first and the last frame that are wanted.
+    pub fn range(&self) -> Result<[Option<i64>; 2], Stop> {
+        let (from, to) = (self.frame("--from")?, self.frame("--to")?);
+        if let (Some(from), Some(to)) = (from, to)
+            && from > to
+        {
+            let what = format!("--from {from} comes after --to {to}");
+            let why = "the pictures go from the first number to the second";
+            return Err(Stop::unable(what, why, "give the smaller number to --from"));
+        }
+        Ok([from, to])
     }
 
     /// The number of a frame.

@@ -2,7 +2,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "../../../../tests/ffmpeg.rs"]
+mod ffmpeg;
 mod pictures;
+mod video;
 
 use std::collections::BTreeMap;
 use std::fs;

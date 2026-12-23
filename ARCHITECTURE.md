@@ -8,7 +8,7 @@ packages/editor     the editor's screens
   src/bridge        the only place that knows how to reach the engine
 crates/kino_wasm    the engine as the browser sees it
 apps/cli            the program `kino`: the engine without a window
-crates/kino_media   finished pictures as files; only `kino` uses it, the browser never gets it
+crates/kino_media   finished pictures and films as files; only `kino` uses it, not the browser
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
@@ -18,7 +18,7 @@ crates/kino_engine  the engine: where the two halves meet
   ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
   ├── crates/kino_mesh ─────────────┤  shapes
   └── crates/kino_math ─────────────┘  time, space, arithmetic
-tests/              projects, pictures and numbers that everything is checked against
+tests/              projects, pictures, films and numbers that everything is checked against
 xtask/              every development command
 ```
 
@@ -46,6 +46,7 @@ Time is counted in flicks, whole numbers of 1/705,600,000 of a second. Every com
 | One function, or thousands of random inputs | next to the code, in `mod tests` |
 | The engine as a whole, with pictures | `crates/kino_engine/tests/it` |
 | The program `kino` | `apps/cli/tests/it` |
+| Films, and whether `ffmpeg` agrees (skipped without it) | `crates/kino_media/tests/it` |
 | The bridge, and the browser build of the engine | `packages/editor/tests` |
 | The page in a real browser | `apps/web/tests` |
 
