@@ -9,6 +9,7 @@ use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
 use kino_session::Drag;
+use kino_store::{Kind, Memory, Store, Trouble, Write};
 
 use crate::answer::answer;
 use crate::ask::{LeftOut, ask};
@@ -25,6 +26,8 @@ pub struct Engine {
     history: History,
     drag: Drag,
     remarks: Vec<Remark>,
+    /// Where it is kept, when it was opened for that.
+    store: Option<Store<Memory>>,
     gpu: Gpu,
     screen: Option<OnScreen>,
     meshes: Meshes,
@@ -49,6 +52,7 @@ impl Engine {
             history: History::default(),
             drag: Drag::default(),
             remarks: Vec::new(),
+            store: None,
             gpu: Gpu::open().await?,
             screen: None,
             meshes: Meshes::default(),
@@ -76,6 +80,7 @@ impl Engine {
             history: History::default(),
             drag: Drag::default(),
             remarks: Vec::new(),
+            store: None,
             gpu,
             screen: Some(on_screen),
             meshes: Meshes::default(),
@@ -91,18 +96,97 @@ impl Engine {
         (self.project, self.remarks) = Project::open(files)?;
         self.history = History::default();
         self.drag = Drag::default();
+        self.store = None;
         Ok(())
+    }
+
+    /// Whether something was done that is saved nowhere, so that opening another project would
+    /// lose it.
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.store.is_none() && self.history.at() > 0
+    }
+
+    /// The same for a folder that everything is saved in from now on, and with what was done
+    /// before. `files` are all of it, also the hidden ones of ours. Where no project is, the
+    /// open one goes there, with all that was done to it. When it has a folder already, or
+    /// nothing is in it, a new one begins. What has to be done to the real folder comes out of
+    /// [`Engine::take_writes`].
+    ///
+    /// Says `false` and leaves everything as it is when there is a project in the folder while
+    /// the open one is [`Engine::unsaved`]. With `lose` it is opened all the same.
+    ///
+    /// # Errors
+    /// When what is in the folder is no project this version can read.
+    pub fn open_to_save(&mut self, files: Files, lose: bool) -> Result<bool, Trouble> {
+        let mut new = Project::default();
+        new.settings.name = "Untitled".into();
+        let open = self.project.to_files();
+        let empty = open == Project::default().to_files() || open == new.to_files();
+        let moves = self.store.is_none() && (self.history.last() > 0 || !empty);
+        let new = if moves { &self.project } else { &new };
+        let (mut store, found) = Store::open(Memory::new(files), new)?;
+        if found.kind != Kind::Project && moves {
+            store.begin(&mut self.project, &mut self.history)?;
+        } else if self.unsaved() && !lose {
+            return Ok(false);
+        } else {
+            (self.project, self.remarks) = (found.project, found.remarks);
+            self.history = found.history;
+        }
+        let say = |file: String, say: String| Remark { file, line: 1, say };
+        if found.kind == Kind::NewBesideOthers {
+            let why = "this project is new, and other files are in its folder too";
+            self.remarks.push(say("project.json".into(), why.into()));
+        }
+        for path in found.outside {
+            let why = "changed outside, so what was done before cannot be taken back";
+            self.remarks.push(say(path, why.into()));
+        }
+        if found.missed > 0 {
+            let why = format!(
+                "{} commands are not in the files that changed",
+                found.missed
+            );
+            self.remarks.push(say("project.json".into(), why));
+        }
+        self.drag = Drag::default();
+        self.store = Some(store);
+        Ok(true)
     }
 
     /// Runs a command on the open project. The command and the answer are JSON: see
     /// `kino_commands::Envelope`, `kino_session::Drag` and `answer.rs`.
     pub fn run(&mut self, command: &str) -> String {
-        answer(
+        let answer = answer(
             &mut self.project,
             &mut self.history,
             &mut self.drag,
             command,
-        )
+        );
+        if let Some(store) = &mut self.store {
+            // Memory takes everything. Whether the real folder does is seen where it is written.
+            _ = store.keep(&mut self.history);
+        }
+        answer
+    }
+
+    /// Tells the time in milliseconds, after every command and two seconds after the last one.
+    /// Then the files are written, and without a time right away.
+    pub fn tick(&mut self, now: Option<u64>) {
+        if let Some(store) = &mut self.store {
+            _ = match now {
+                Some(now) => store.tick(&self.project, now),
+                None => store.close(&self.project),
+            };
+        }
+    }
+
+    /// What has to be done to the real folder, in this order. Each has to be on the disk before
+    /// the next one begins.
+    pub fn take_writes(&mut self) -> Vec<Write> {
+        let store = self.store.as_mut();
+        store.map_or_else(Vec::new, |store| store.disk().take_writes())
     }
 
     /// Answers a question about the open project as it looks now, which stays as it is. Both

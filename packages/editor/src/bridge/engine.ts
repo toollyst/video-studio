@@ -12,6 +12,8 @@ import type {
   Outline,
   ProjectFile,
   Refused,
+  Saved,
+  Saving,
   Steps,
   View,
 } from "./messages.ts";
@@ -22,7 +24,7 @@ type Next = Waiting & { ask: Ask; leave: () => void };
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
-  onmessage: ((event: MessageEvent<Answer | Lost>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost | Saved>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
@@ -33,6 +35,8 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
 export class Engine {
   /** Called when the engine stops by itself and has to be started again. */
   onlost: (why: string) => void = () => {};
+  /** Called when something is being saved, is saved, or cannot be. */
+  onsaving: (saving: Saving) => void = () => {};
 
   #line: Line;
   #waiting: Waiting[] = [];
@@ -43,6 +47,7 @@ export class Engine {
     this.#line = line;
     line.onmessage = ({ data }) => {
       if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`);
+      if ("saving" in data) return this.onsaving(data.saving);
       const waiting = this.#waiting.shift();
       if (data.ok) waiting?.resolve(data.value);
       else waiting?.reject(new Error(data.why));
@@ -76,9 +81,21 @@ export class Engine {
     return files.map(({ path, text }) => ({ path, bytes: encoder.encode(text) }));
   }
 
-  /** Opens a project and says what is in it. When that fails, the old one stays open. */
-  async open(files: ProjectFile[]): Promise<Outline> {
-    return JSON.parse(await this.#ask({ do: "open", files }));
+  /**
+   * Opens a project and says what is in it. When that fails, the old one stays open. It also
+   * does when something was done to it that is saved nowhere: then this gives nothing, and
+   * whoever does not need that asks once more with `lose`.
+   */
+  async open(files: ProjectFile[], lose = false): Promise<Outline | undefined> {
+    return JSON.parse(await this.#ask({ do: "open", files, lose })) ?? undefined;
+  }
+
+  /**
+   * The same for a folder that everything is saved in from now on. When no project is there,
+   * the open one goes there, and a new one begins when that has a folder already.
+   */
+  async openToSave(folder: FileSystemDirectoryHandle, lose = false): Promise<Outline | undefined> {
+    return JSON.parse(await this.#ask({ do: "openToSave", folder, lose })) ?? undefined;
   }
 
   /** Runs a command on the open project. One that is refused is an answer and not an error. */

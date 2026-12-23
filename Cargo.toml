@@ -22,6 +22,7 @@ kino_media = { path = "crates/kino_media" }
 kino_mesh = { path = "crates/kino_mesh" }
 kino_render = { path = "crates/kino_render" }
 kino_session = { path = "crates/kino_session" }
+kino_store = { path = "crates/kino_store" }
 
 flate2 = "1.1"
 libm = "0.2.16"
@@ -31,6 +32,7 @@ proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 rav1e = { version = "0.8.1", default-features = false, features = ["threading"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
+sha2 = { version = "0.10.9", default-features = false }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"
@@ -68,6 +70,15 @@ debug-assertions = false
 overflow-checks = false
 [profile.dev.package.kino_media]
 opt-level = 3
+
+# The tests read the same journals thousands of times.
+[profile.dev.package.sha2]
+debug = false
+opt-level = 3
+[profile.dev.package.kino_document]
+opt-level = 1
+[profile.dev.package.kino_store]
+opt-level = 1
 
 [profile.debugging]
 inherits = "dev"

@@ -42,6 +42,8 @@ pub enum Wrong {
         /// Why.
         refusal: Refusal,
     },
+    /// Whoever was told about each command wanted it to end.
+    Stopped(String),
 }
 
 impl From<Remark> for Wrong {
@@ -54,6 +56,7 @@ impl fmt::Display for Wrong {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Project(remark) => remark.fmt(f),
+            Self::Stopped(why) => f.write_str(why),
             Self::Command { line, refusal } => {
                 write!(f, "line {line}: {}", refusal.say)?;
                 let mut fix = refusal.fix.iter();
@@ -76,16 +79,44 @@ pub fn run_file(files: &Files, text: &str) -> Result<Ran, Wrong> {
     } else {
         Project::open(files)?.0
     };
+    let commands = run_text(
+        &mut project,
+        &mut History::default(),
+        files,
+        text,
+        |_, _, _| Ok(()),
+    )?;
+    Ok(Ran {
+        files: project.to_files(),
+        commands,
+    })
+}
+
+/// The same on a project that is open, and on what was done to it so far. `files` are those of
+/// the project: new ids are none that stand there. `after` is told about every command that
+/// ran, with its line, and can end it all. Gives how many commands ran.
+///
+/// # Errors
+/// At the first line that is refused, or when `after` gives a reason to stop. What the lines
+/// before it did stays.
+pub fn run_text(
+    project: &mut Project,
+    history: &mut History,
+    files: &Files,
+    text: &str,
+    mut after: impl FnMut(u32, &Project, &mut History) -> Result<(), String>,
+) -> Result<usize, Wrong> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut script = Script::new(files, text);
     for (text, line) in text.lines().zip(1..) {
-        let done = script.line(&mut project, text);
+        let before = script.commands;
+        let done = script.line(project, history, text);
         done.map_err(|refusal| Wrong::Command { line, refusal })?;
+        if script.commands > before {
+            after(line, project, history).map_err(Wrong::Stopped)?;
+        }
     }
-    Ok(Ran {
-        files: project.to_files(),
-        commands: script.commands,
-    })
+    Ok(script.commands)
 }
 
 struct Script {
@@ -97,7 +128,6 @@ struct Script {
     taken: BTreeSet<String>,
     /// What the lines before have made.
     names: BTreeMap<String, String>,
-    history: History,
     commands: usize,
 }
 
@@ -119,12 +149,11 @@ impl Script {
             count: 0,
             taken,
             names: BTreeMap::new(),
-            history: History::default(),
             commands: 0,
         }
     }
 
-    fn line(&mut self, project: &mut Project, line: &str) -> Done {
+    fn line(&mut self, project: &mut Project, history: &mut History, line: &str) -> Done {
         let line = without_note(line).trim();
         if line.is_empty() {
             return Ok(());
@@ -158,7 +187,7 @@ impl Script {
             seen_shot: None,
             when: None,
         };
-        self.history.run(project, envelope)?;
+        history.run(project, envelope)?;
         self.names.extend(id);
         self.commands += 1;
         Ok(())

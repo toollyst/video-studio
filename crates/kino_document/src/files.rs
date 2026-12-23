@@ -1,6 +1,6 @@
 //! A project as a folder of texts, and back. Knows no disk: a folder is a table of paths.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::field::{Field, Notes, Unknown, made, object};
@@ -182,8 +182,28 @@ impl Project {
     /// The files to write. The same project always gives the same bytes.
     #[must_use]
     pub fn to_files(&self) -> Files {
-        let mut to = self.others.clone();
+        self.write(&|_| true)
+    }
+
+    /// Only these files, and `None` for each that the project does not have.
+    #[must_use]
+    pub fn files_at(&self, paths: &BTreeSet<String>) -> BTreeMap<String, Option<Vec<u8>>> {
+        let mut files = self.write(&|path| paths.contains(path));
+        let paths = paths.iter();
+        paths
+            .map(|path| (path.clone(), files.remove(path)))
+            .collect()
+    }
+
+    fn write(&self, wanted: &dyn Fn(&str) -> bool) -> Files {
+        let others = self.others.iter().filter(|(path, _)| wanted(path));
+        let mut to: Files = others
+            .map(|(path, is)| (path.clone(), is.clone()))
+            .collect();
         let mut add = |path: String, format: &str, record: &dyn Field| {
+            if !wanted(&path) {
+                return;
+            }
             let mut json = record.write();
             if let Is::Object(fields) = &mut json.is {
                 fields.insert(0, format_field(format));
@@ -214,21 +234,23 @@ impl Project {
         }
 
         // Lines stand in the order of their ids, so that a new place in the row changes one line.
-        let mut files = self.lines.clone();
-        let mut add = |path: String, id: String, record: &dyn Field| {
+        let lines = self.lines.iter().filter(|(path, _)| wanted(path));
+        let mut files: BTreeMap<_, _> =
+            lines.map(|(path, is)| (path.clone(), is.clone())).collect();
+        let mut add = |path: String, id: &dyn fmt::Display, record: &dyn Field| {
+            if !wanted(&path) {
+                return;
+            }
             let mut line = String::new();
             record.write().write_line(&mut line);
-            files.entry(path).or_default().records.insert(id, line);
+            let file: &mut KeptLines = files.entry(path).or_default();
+            file.records.insert(id.to_string(), line);
         };
         for (id, (scene, placement)) in &self.placements {
-            add(
-                format!("scenes/{scene}/placements.jsonl"),
-                id.to_string(),
-                placement,
-            );
+            add(format!("scenes/{scene}/placements.jsonl"), id, placement);
         }
         for (id, (film, shot)) in &self.shots {
-            add(format!("films/{film}/shots.jsonl"), id.to_string(), shot);
+            add(format!("films/{film}/shots.jsonl"), id, shot);
         }
         for (path, lines) in files {
             let format = if path.starts_with("films/") {

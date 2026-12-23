@@ -108,10 +108,17 @@ impl fmt::Display for Problem {
 /// Deeper than any project, and far from what would overflow the stack.
 const DEEPEST: u32 = 128;
 
+/// So much deeper is a value from a file inside a line of a journal.
+const WRAPPED: u32 = 8;
+
 /// Reads one value. `line` is the number of the first line of `text`.
 pub fn read(text: &str, line: u32) -> Result<Json, Problem> {
+    read_to(text, line, DEEPEST)
+}
+
+fn read_to(text: &str, line: u32, deepest: u32) -> Result<Json, Problem> {
     let whole: &RawValue = serde_json::from_str(text).map_err(|e| wrong(&e, line))?;
-    Lines { text, line }.read(whole, DEEPEST)
+    Lines { text, line }.read(whole, deepest)
 }
 
 fn wrong(error: &serde_json::Error, first: u32) -> Problem {
@@ -204,6 +211,14 @@ impl Json {
             return None;
         };
         all.iter().find(|(is, _)| is == name).map(|(_, one)| one)
+    }
+
+    /// Reads a line this program wrote itself, around values that came from files.
+    ///
+    /// # Errors
+    /// When it is not JSON.
+    pub fn read_wrapped(text: &str) -> Result<Self, Problem> {
+        read_to(text, 1, DEEPEST + WRAPPED)
     }
 
     /// The value this stands for.

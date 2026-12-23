@@ -153,7 +153,8 @@ export type FilmLook = Look & {
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
   | { do: "create"; project: string }
-  | { do: "open"; files: ProjectFile[] }
+  | { do: "open"; files: ProjectFile[]; lose: boolean }
+  | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
   | ({ do: "look" } & View)
@@ -166,3 +167,9 @@ export type Answer = { ok: true; value: string } | { ok: false; why: string };
 
 /** What the engine says without being asked: the graphics card is gone, and with it the engine. */
 export type Lost = { lost: string };
+
+/** Whether everything that was done is in the folder that was opened. */
+export type Saving = { state: "none" | "saving" | "saved" } | { state: "failed"; why: string };
+
+/** Said whenever it changes. */
+export type Saved = { saving: Saving };

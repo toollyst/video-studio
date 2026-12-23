@@ -843,3 +843,78 @@ fn changes_that_are_easy_to_get_wrong() {
         assert!(project.to_files() == before);
     }
 }
+
+#[test]
+fn a_change_is_the_same_after_being_written() {
+    let (mut kinds, mut emptied) = ([0; 6], [0; 2]);
+    let mut places = std::collections::BTreeSet::new();
+    for seed in 0..200 {
+        // Fields nobody knows are only inside the values.
+        let project = some_project(seed, false);
+        let mut random = Random {
+            state: seed,
+            unknown: true,
+        };
+        for _ in 0..50 {
+            let mut change = some_change(&project, &mut random);
+            match &mut change {
+                Change::Create { is, .. } | Change::Insert { is, .. } => *is = random.value(3),
+                Change::Set { to, .. } => match random.below(8) {
+                    0 => *to = Some(Is::Nothing.into()),
+                    1 => *to = Some(random.value(3)),
+                    _ => {}
+                },
+                _ => {}
+            }
+            // Commands only go where this version knows the way.
+            let mut names = change.path().into_iter().flatten();
+            let known = |name| crate::records::NAMES.contains(name) || ["keys", "v"].contains(name);
+            if !names.all(|step| !matches!(step, Step::Field(name) if !known(name))) {
+                continue;
+            }
+            let mut line = String::new();
+            change.write().write_line(&mut line);
+            let again = Change::read(Json::read_wrapped(&line).unwrap());
+            assert_eq!(again, Some(change.clone()), "{line}");
+            match &change {
+                Change::Set { to: None, .. } => emptied[0] += 1,
+                Change::Set { to: Some(to), .. } if to.is == Is::Nothing => emptied[1] += 1,
+                _ => {}
+            }
+            let kind = ["create", "delete", "set", "insert", "remove", "move"];
+            kinds[kind
+                .iter()
+                .position(|kind| line[2..].starts_with(kind))
+                .unwrap()] += 1;
+            let place = change.at().write();
+            places.insert((place.matches('/').count(), place[..2].to_string()));
+        }
+    }
+    let mut all = kinds.iter().chain(&emptied);
+    assert!(
+        all.all(|count| *count > 50) && places.len() == 8,
+        "{places:?}"
+    );
+
+    // As deep as a file may be, and then in a journal.
+    let deep = "[".repeat(127) + &"]".repeat(127);
+    let is = read(&deep, 1).unwrap();
+    let at = Place::Entity(EntityId::default());
+    let mut line = String::new();
+    let change = Change::Create { at, is };
+    Json::from(Is::List(vec![change.write()])).write_line(&mut line);
+    assert!(Json::read_wrapped(&format!("{{\"do\":{line}}}")).is_ok());
+
+    for wrong in [
+        "{}",
+        "[]",
+        r#"["set","project"]"#,
+        r#"["set","project",["nobody knows"],1]"#,
+        r#"["set","project",["name"],1,2]"#,
+        r#"["delete","pl_00000000000000000000000000"]"#,
+        r#"["remove","project",["name"],-1]"#,
+        r#"["paint","project"]"#,
+    ] {
+        assert_eq!(Change::read(read(wrong, 1).unwrap()), None, "{wrong}");
+    }
+}

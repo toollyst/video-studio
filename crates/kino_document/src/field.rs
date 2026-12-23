@@ -128,7 +128,10 @@ pub fn write_record(record: &dyn Record, usual: &dyn Record) -> Json {
 macro_rules! record {
     ($($(#[$about:meta])* $record:ident $(<$t:ident>)? {
         $($field:ident $(as $name:literal)?: $type:ty $(= $usual:expr)?,)*
-    })*) => { $(
+    })*) => {
+        /// Every name a field has in a file.
+        pub const NAMES: &[&str] = &[$($(record!(@name $field $($name)?),)*)*];
+        $(
         $(#[$about])*
         #[derive(Clone, Debug, PartialEq)]
         #[allow(missing_docs)]

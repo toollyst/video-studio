@@ -21,6 +21,7 @@ kino_math.workspace = true
 kino_mesh.workspace = true
 kino_render.workspace = true
 kino_session.workspace = true
+kino_store.workspace = true
 
 [dev-dependencies]
 kino_media.workspace = true

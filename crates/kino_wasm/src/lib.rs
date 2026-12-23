@@ -1,9 +1,12 @@
 //! The engine as the browser sees it. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::{FilmId, PlacementId, SceneId, Time};
+use kino_engine::{FilmId, PlacementId, SceneId, Time, Write};
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::{future_to_promise, js_sys::Promise};
+use wasm_bindgen_futures::{
+    future_to_promise,
+    js_sys::{Array, Promise, Uint8Array},
+};
 
 /// The engine, drawing on one canvas.
 #[wasm_bindgen]
@@ -42,6 +45,49 @@ impl Engine {
     /// When this version cannot read it.
     pub fn open(&mut self, files: &Files) -> Result<(), JsError> {
         Ok(self.engine.open(&files.0)?)
+    }
+
+    /// See `kino_engine::Engine::unsaved`.
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.engine.unsaved()
+    }
+
+    /// Opens a folder to save in it, see `kino_engine::Engine::open_to_save`.
+    ///
+    /// # Errors
+    /// When it is no project this version can read. The old one stays open.
+    #[wasm_bindgen(js_name = openToSave)]
+    pub fn open_to_save(&mut self, files: Files, lose: bool) -> Result<bool, JsError> {
+        Ok(self.engine.open_to_save(files.0, lose)?)
+    }
+
+    /// See `kino_engine::Engine::tick`.
+    pub fn tick(&mut self, now: Option<f64>) {
+        self.engine.tick(now.map(|now| now as u64));
+    }
+
+    /// What has to be done to the real folder, each `[what, path]` and then the bytes or the
+    /// path it goes to. See `kino_engine::Engine::take_writes`.
+    #[wasm_bindgen(
+        js_name = takeWrites,
+        unchecked_return_type = "[what: string, path: string, rest?: Uint8Array | string][]"
+    )]
+    pub fn take_writes(&mut self) -> Array {
+        let bytes = |bytes: Vec<u8>| Uint8Array::from(&bytes[..]).into();
+        let writes = self.engine.take_writes().into_iter();
+        let writes = writes.filter_map(|write| {
+            let (what, path, rest): (_, _, JsValue) = match write {
+                Write::Append { path, bytes: is } => ("append", path, bytes(is)),
+                Write::Write { path, bytes: is } => ("write", path, bytes(is)),
+                Write::Rename { from, to } => ("rename", from, to.into()),
+                Write::Remove { path } => ("remove", path, JsValue::UNDEFINED),
+                // A browser only says that it is done when it is.
+                Write::Sync { .. } => return None,
+            };
+            Some(Array::of3(&what.into(), &path.into(), &rest))
+        });
+        writes.collect()
     }
 
     /// See `kino_engine::Engine::outline`.

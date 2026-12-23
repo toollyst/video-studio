@@ -1,0 +1,20 @@
+[package]
+name = "kino_store"
+description = "Keeps a project in a folder, so that nothing done is lost whenever the program ends"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kino_commands.workspace = true
+kino_document.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+kino_math.workspace = true

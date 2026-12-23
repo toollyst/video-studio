@@ -152,7 +152,8 @@ test("names and places can be changed, taken back and done again", async ({ page
   await undo.click();
   await place("-7.25", "0.7", "0");
 
-  // Another project has nothing to take back.
+  // Another project has nothing to take back. What was done here is saved nowhere.
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
   await expect(box).toHaveText("Box (prop)");
   await expect(undo).toBeDisabled();

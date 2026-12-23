@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use kino_engine::{Files, Project};
+use kino_engine::{Engine, Files, Memory, Project, Write, look};
+
+use crate::pictures::engine;
 
 /// The files of `tests/projects/two-shots`.
 pub fn two_shots() -> Files {
@@ -30,4 +32,58 @@ fn two_shots_is_written_back_the_same() {
     let count = |kind: &str| project.entities.values().filter(|e| e.kind == kind).count();
     assert_eq!((count("shape"), count("camera")), (3, 2));
     assert_eq!((project.motions.len(), project.shots.len()), (1, 2));
+}
+
+/// Does to a folder what the engine says.
+fn write(folder: &mut Files, engine: &mut Engine) {
+    for write in engine.take_writes() {
+        match write {
+            Write::Append { path, bytes } => folder.get_mut(&path).unwrap().extend(bytes),
+            Write::Write { path, bytes } => _ = folder.insert(path, bytes),
+            Write::Rename { from, to } => {
+                let bytes = folder.remove(&from).unwrap();
+                folder.insert(to, bytes);
+            }
+            Write::Remove { path } => _ = folder.remove(&path),
+            Write::Sync { .. } => {}
+        }
+    }
+}
+
+#[test]
+fn a_project_moves_only_when_it_has_no_folder() {
+    let Some(mut engine) = engine() else { return };
+    let names = |files: &Files| {
+        let found = look(&Memory::new(files.clone())).unwrap();
+        (
+            found.project.settings.name,
+            found.project.entities.len(),
+            found.history.last(),
+        )
+    };
+    let is = |name: &str, entities, steps| (name.to_string(), entities, steps);
+
+    // Nothing is in the project that the page begins with, so nothing is written for it.
+    let begin = br#"{"format":"project/1","name":"Untitled"}"#;
+    engine
+        .open(&[("project.json".into(), begin.into())].into())
+        .unwrap();
+    let mut empty = Files::new();
+    assert!(engine.open_to_save(empty.clone(), false).unwrap());
+    write(&mut empty, &mut engine);
+    assert!(empty.is_empty());
+    engine.run(r#"{"name":"project.rename","args":{"name":"First"},"by":"pe_me"}"#);
+    write(&mut empty, &mut engine);
+    assert_eq!(names(&empty), is("First", 0, 1));
+
+    // It has a folder, so in another empty one a new project begins.
+    let mut other = Files::new();
+    assert!(!engine.unsaved() && engine.open_to_save(other.clone(), false).unwrap());
+    assert!(engine.outline().contains("Untitled"));
+
+    // One without a folder moves into an empty one, also when nothing was done to it.
+    engine.open(&two_shots()).unwrap();
+    assert!(!engine.unsaved() && engine.open_to_save(other.clone(), false).unwrap());
+    write(&mut other, &mut engine);
+    assert_eq!(names(&other), is("Two shots", 5, 0));
 }

@@ -1,7 +1,6 @@
 //! `kino`: Kopfkino without a window.
 
 mod args;
-mod folder;
 mod new_file;
 mod picture;
 mod video;
@@ -10,8 +9,17 @@ use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
-use kino_engine::{Files, Project, film_table, run_file, set_of, where_is};
+use kino_engine::{
+    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, look, run_text, set_of,
+    where_is,
+};
+
+use crate::new_file::NewFile;
+
+/// Waiting for the disk after every single command would take much longer on some systems.
+const SAVE_EVERY: Duration = Duration::from_millis(20);
 
 const HELP: &str = "\
 kino <command>
@@ -19,6 +27,8 @@ kino <command>
   run <project folder> <command file>
         runs the commands in the file, one on every line, on the project in the folder.
         A folder that is empty or not there becomes a new project.
+        Every command is saved as soon as it is done, and \"saved up to line 12\" says how far
+        that is. When a command is refused, nothing in the file is done.
 
   ask <project folder> where <what> <time> [<time> ...]
         says where something in a scene is at these times, which way it looks and how fast it
@@ -153,17 +163,90 @@ fn main() -> ExitCode {
 fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
     let text = std::fs::read_to_string(commands)
         .map_err(|e| Stop::Unable(format!("{}: {e}", commands.display())))?;
-    let before = folder::read(project).map_err(Stop::Unable)?;
-    let ran = run_file(&before, &text).map_err(|wrong| {
+    let wrong = |wrong: Wrong| {
         let file = match wrong {
-            kino_engine::Wrong::Project(_) => project,
-            kino_engine::Wrong::Command { .. } => commands,
+            Wrong::Project(_) => project,
+            Wrong::Command { .. } => commands,
+            Wrong::Stopped(why) => return Stop::Unable(format!("could not save: {why}")),
         };
         Stop::Wrong(format!("{}, {wrong}", file.display()))
-    })?;
-    let written = folder::write(project, &before, &ran.files).map_err(Stop::Unable)?;
-    println!("commands: {}, files written: {written}", ran.commands);
+    };
+    // First without saving, so that a command that is refused leaves the folder as it was.
+    let mut trial = found(project)?;
+    let (files, history) = (&trial.files, &mut trial.history);
+    run_text(&mut trial.project, history, files, &text, |_, _, _| Ok(())).map_err(wrong)?;
+
+    let (mut store, mut found) = Store::open(Folder::new(project), &Project::default())
+        .map_err(|trouble| stop(project, trouble))?;
+    if found.kind == Kind::NewBesideOthers {
+        eprintln!("a new project, but other files are in this folder too");
+    }
+    if !found.outside.is_empty() {
+        eprintln!("changed outside: {}", found.outside.join(", "));
+        eprintln!("what was done before cannot be taken back any more");
+    }
+    if found.missed > 0 {
+        eprintln!("commands that are not in these files: {}", found.missed);
+    }
+    let begin = now();
+    let (mut asked, mut saved, mut last) = (begin, 0, 0);
+    let save = |store: &mut Store<Folder>, line: u32| {
+        store.sync()?;
+        // Whoever reads it may have seen enough.
+        _ = writeln!(std::io::stdout(), "saved up to line {line}");
+        Ok(())
+    };
+    let ran = run_text(
+        &mut found.project,
+        &mut found.history,
+        &found.files,
+        &text,
+        |line, project, history| {
+            store.keep(history)?;
+            last = line;
+            if asked.elapsed() >= SAVE_EVERY {
+                save(&mut store, line)?;
+                (saved, asked) = (line, now());
+            }
+            store.tick(project, begin.elapsed().as_millis() as u64)
+        },
+    );
+    let ran = ran.map_err(wrong)?;
+    let end = if last > saved {
+        save(&mut store, last)
+    } else {
+        Ok(())
+    };
+    end.and_then(|()| store.close(&found.project))
+        .map_err(|why| wrong(Wrong::Stopped(why)))?;
+    let written = store.written();
+    _ = writeln!(
+        std::io::stdout(),
+        "commands: {ran}, files written: {written}"
+    );
     Ok(())
+}
+
+/// Only for how long something takes. What a project looks like never depends on it.
+#[allow(clippy::disallowed_methods)]
+fn now() -> Instant {
+    Instant::now()
+}
+
+/// The project in a folder, with everything that was saved. Writes nothing.
+fn found(project: &Path) -> Result<Found, Stop> {
+    look(&Folder::new(project)).map_err(|trouble| stop(project, trouble))
+}
+
+fn files(project: &Path) -> Result<Files, Stop> {
+    Ok(found(project)?.files)
+}
+
+fn stop(project: &Path, trouble: Trouble) -> Stop {
+    match trouble {
+        Trouble::Wrong(remark) => Stop::Wrong(format!("{}, {remark}", project.display())),
+        Trouble::Disk(why) => Stop::Unable(why),
+    }
 }
 
 fn ask(project: &Path, what: &str, times: &[OsString]) -> Result<(), Stop> {
@@ -172,7 +255,7 @@ fn ask(project: &Path, what: &str, times: &[OsString]) -> Result<(), Stop> {
         args::time(&text).ok_or_else(|| Stop::Unable(format!("\"{text}\" is no time. Try 2.5s")))
     });
     let times = times.collect::<Result<Vec<_>, _>>()?;
-    let files = folder::read(project).map_err(Stop::Unable)?;
+    let files = files(project)?;
     let lines = where_is(&files, what, &times)
         .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
     print!("{lines}");
@@ -180,7 +263,7 @@ fn ask(project: &Path, what: &str, times: &[OsString]) -> Result<(), Stop> {
 }
 
 fn frames(project: &Path, film: Option<&str>) -> Result<(), Stop> {
-    let files = folder::read(project).map_err(Stop::Unable)?;
+    let files = files(project)?;
     let (table, note) = film_table(&files, film)
         .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
     print(&table, "the table")?;
@@ -191,10 +274,16 @@ fn frames(project: &Path, film: Option<&str>) -> Result<(), Stop> {
 }
 
 fn set(project: &Path, scene: &str, file: &Path) -> Result<(), Stop> {
-    let files = folder::read(project).map_err(Stop::Unable)?;
+    let files = files(project)?;
     let set = set_of(&files, scene)
         .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
-    folder::write_file(file, set.text.as_bytes()).map_err(Stop::Unable)?;
+    NewFile::create(file)
+        .and_then(|(new, mut to)| {
+            to.write_all(set.text.as_bytes())
+                .map_err(|e| e.to_string())?;
+            new.commit(to)
+        })
+        .map_err(|why| Stop::Unable(format!("{}: {why}", file.display())))?;
     println!("placed: {}, entities: {}", set.placed, set.entities);
     if set.left_out > 0 {
         let lines = if set.left_out == 1 { "line" } else { "lines" };
@@ -229,24 +318,30 @@ fn print(text: &str, what: &str) -> Result<(), Stop> {
 
 /// Opens the project in a folder that has to be there, and says what in it cannot be used yet.
 fn open(folder: &Path) -> Result<(Files, Project), Stop> {
-    let files = if folder.is_dir() {
-        folder::read(folder)
+    let found = if folder.is_dir() {
+        look(&Folder::new(folder))
     } else {
-        Err("there is no such folder".into())
+        Err(Trouble::Disk("there is no such folder".into()))
     };
-    let files = files.map_err(|why| {
-        let what = format!("the project {} cannot be read", folder.display());
-        let fix = "look whether the folder is there and may be read";
-        Stop::unable(what, why, fix)
-    })?;
-    let (project, remarks) = Project::open(&files).map_err(|remark| {
-        let fix = if files.contains_key("project.json") {
-            "correct this line, or take an older copy of the file"
-        } else {
-            "give the folder that has a project.json in it"
-        };
-        let what = format!("{} cannot be opened", folder.display());
-        Stop::wrong(what, remark.to_string(), fix)
+    let opened = found.and_then(|found| {
+        let (project, remarks) = Project::open(&found.files)?;
+        Ok((found.files, project, remarks))
+    });
+    let (files, project, remarks) = opened.map_err(|trouble| match trouble {
+        Trouble::Disk(why) => {
+            let what = format!("the project {} cannot be read", folder.display());
+            let fix = "look whether the folder is there and may be read";
+            Stop::unable(what, why, fix)
+        }
+        Trouble::Wrong(remark) => {
+            let fix = if folder.join("project.json").exists() {
+                "correct this line, or take an older copy of the file"
+            } else {
+                "give the folder that has a project.json in it"
+            };
+            let what = format!("{} cannot be opened", folder.display());
+            Stop::wrong(what, remark.to_string(), fix)
+        }
     })?;
     for remark in remarks {
         eprintln!("{remark}");

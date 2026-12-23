@@ -44,7 +44,9 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         for entry in fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
-                folders.push(path);
+                if !path.ends_with(".history") {
+                    folders.push(path);
+                }
             } else {
                 let name = path.strip_prefix(root).unwrap().into();
                 files.insert(name, fs::read(&path).unwrap());
@@ -344,4 +346,160 @@ fn a_scene_becomes_a_set() {
     let nowhere = folder.join("nowhere/a.json");
     let args = [&start[..], &[Path::new("002"), Path::new("-o"), &nowhere]].concat();
     assert_eq!(kino(&args).0, 2);
+}
+
+/// Kills the program in the middle, looks at what is there, and goes on with it.
+#[cfg(unix)]
+#[allow(clippy::disallowed_methods)]
+fn kill_it(times: usize, commands: usize) {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    use kino_engine::{Files, Folder, History, Project, look, run_text};
+
+    let folder = fresh(&format!("killed-{times}"));
+    let mut text = String::from("seed 7\n");
+    text +=
+        "box = entity.create {\"name\":\"Box\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\"}}\n";
+    for i in 0..commands {
+        text += &match i % 5 {
+            0 => format!("scene.create {{\"name\":\"Scene {i}\"}}\n"),
+            1 => "history.undo\n".into(),
+            _ => format!("entity.rename {{\"entity\":\"$box\",\"name\":\"Box {i}\"}}\n"),
+        };
+    }
+    // The project after each line. Nothing is there before the first command.
+    let mut states = vec![Files::new(); 2];
+    let after = |_, project: &Project, _: &mut History| {
+        states.push(project.to_files());
+        Ok(())
+    };
+    let (mut project, mut history) = Default::default();
+    run_text(&mut project, &mut history, &Files::new(), &text, after).unwrap();
+
+    let (commands, next) = (folder.join("commands.txt"), folder.join("next.txt"));
+    fs::write(&commands, text).unwrap();
+    fs::write(&next, "history.undo\nfilm.create {\"name\":\"Next\"}\n").unwrap();
+    let start = Instant::now();
+    assert_eq!(run(&folder.join("whole"), &commands).0, 0);
+    let whole = start.elapsed();
+    let mut middle = 0;
+    for i in 0..times {
+        let project = folder.join(i.to_string());
+        let mut kino = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .args([Path::new("run"), &project, &commands])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (mut out, mut said) = (BufReader::new(kino.stdout.take().unwrap()), String::new());
+        let mut later = whole * i as u32 / times as u32;
+        if i % 2 == 1 {
+            // From when something is saved, because after that it does not take long.
+            out.read_line(&mut said).unwrap();
+            later /= 4;
+        }
+        std::thread::sleep(later);
+        kino.kill().unwrap();
+        out.read_to_string(&mut said).unwrap();
+        kino.wait().unwrap();
+        let last = said
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix("saved up to line "));
+        let saved: usize = last.map_or(0, |line| line.parse().unwrap());
+        let found = look(&Folder::new(&project)).unwrap().files;
+        // A new project may be there already, without any command.
+        let begun = saved == 0 && found.len() == 1;
+        assert!(begun || states[saved..].contains(&found), "{i}: {saved}");
+        middle += usize::from(saved > 0 && !said.contains("commands: "));
+        assert_eq!(run(&project, &next), (0, String::new()), "{i}");
+        fs::remove_dir_all(&project).unwrap();
+    }
+    println!("{middle} of {times} were stopped after something was saved");
+    assert!(middle > times / 10, "{middle}");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_program_that_is_killed_loses_nothing_it_called_saved() {
+    kill_it(20, 500);
+}
+
+#[test]
+#[cfg(unix)]
+#[ignore = "takes minutes: cargo test --release -p kino_cli -- --ignored"]
+fn a_program_that_is_killed_two_hundred_times_loses_nothing() {
+    kill_it(200, 5000);
+}
+
+#[test]
+fn what_an_earlier_run_did_can_be_taken_back() {
+    let folder = fresh("earlier");
+    let project = folder.join("project");
+    let good = root().join("tests/commands/two-shots.txt");
+    let run_this = |text: &str| {
+        fs::write(folder.join("text"), text).unwrap();
+        run(&project, &folder.join("text"))
+    };
+    let rename = "project.rename {\"name\":\"Other\"}";
+    assert_eq!(run(&project, &good).0, 0);
+    let before = files(&project);
+    assert_eq!(run_this(rename), (0, String::new()));
+    assert!(files(&project) != before);
+
+    // Whoever only looks, or is refused, writes nothing at all.
+    let journal = || fs::read(project.join(".history/journal")).unwrap();
+    let written = journal();
+    assert_eq!(run_this("history.undo\nno").0, 1);
+    assert_eq!(kino(&[Path::new("frames"), &project]).0, 0);
+    assert!(journal() == written);
+    assert_eq!(run_this("history.undo"), (0, String::new()));
+    assert!(files(&project) == before);
+
+    fs::write(
+        project.join("project.json"),
+        "{\"format\":\"project/1\",\"name\":\"Mine\"}",
+    )
+    .unwrap();
+    let (number, said) = run_this(rename);
+    assert!(
+        number == 0 && said.contains("changed outside: project.json"),
+        "{said}"
+    );
+    // The text itself lies there.
+    let (number, said) = run(&folder, &good);
+    assert_eq!(
+        (number, said.contains("not a project")),
+        (1, true),
+        "{said}"
+    );
+    fs::remove_dir_all(&project).unwrap();
+    let (number, said) = run(&folder, &good);
+    assert!(
+        number == 0 && said.contains("other files are in this folder too"),
+        "{said}"
+    );
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_folder_that_cannot_be_written_to_says_so() {
+    // Nobody can make a file there, not even the one who may do everything.
+    let folder = Path::new("/proc/self/task");
+    let folder = folder.join(
+        fs::read_dir(folder)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .file_name(),
+    );
+    let good = root().join("tests/commands/two-shots.txt");
+    let (number, said) = run(&folder.join("fdinfo/new"), &good);
+    assert_eq!(number, 2, "{said}");
+    assert!(
+        said.contains("this folder cannot be written to: "),
+        "{said}"
+    );
 }

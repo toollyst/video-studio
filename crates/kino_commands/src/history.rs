@@ -1,12 +1,12 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
 
-use kino_document::{Change, Is, Place, Project};
+use kino_document::{Change, Is, Json, Place, Project};
 
 use crate::args::Args;
 use crate::commands;
 use crate::envelope::{Code, Envelope, Refusal};
-use crate::work::Work;
+use crate::work::{Work, Worked};
 
 /// So many steps always stay, however big they are.
 const KEPT: usize = 200;
@@ -23,6 +23,19 @@ pub struct History {
     last: u64,
     pub(crate) bytes: usize,
     pub(crate) limit: usize,
+    logged: Option<Logged>,
+}
+
+/// What a command changed, for whoever keeps a journal.
+#[derive(Clone, Debug)]
+pub struct Logged {
+    /// The command.
+    pub said: Box<str>,
+    /// The records it changed.
+    pub touched: Vec<Place>,
+    /// What does the new step once more, from the first change to the last. `None` when no step
+    /// is new and only others are done now, up to [`History::at`].
+    pub forth: Option<Vec<Change>>,
 }
 
 impl Default for History {
@@ -33,6 +46,7 @@ impl Default for History {
             last: 0,
             bytes: 0,
             limit: LIMIT,
+            logged: None,
         }
     }
 }
@@ -43,7 +57,7 @@ pub struct Entry {
     /// Counted from 1. No number is ever used twice.
     pub step: u64,
     /// The command that made it. As a text, because that takes the least memory.
-    said: Box<str>,
+    pub said: Box<str>,
     /// What to call it: the name of the command, or the one a batch was given.
     pub name: Box<str>,
     /// Who did it.
@@ -80,6 +94,7 @@ impl History {
         project: &mut Project,
         envelope: Envelope,
     ) -> Result<Vec<Place>, Refusal> {
+        self.logged = None;
         sees(project, &envelope)?;
         let to = match envelope.name.as_str() {
             "history.undo" | "history.redo" => {
@@ -165,10 +180,10 @@ impl History {
             let entry = &mut self.entries[if back { self.done - 1 } else { self.done }];
             let mut work = Work::new(project, None);
             let done = work.go_the_other_way(&entry.other_way);
-            let (other_way, places) = work.end(done)?;
-            touched.extend(places);
+            let done = work.end(done)?;
+            touched.extend(done.touched);
             self.bytes -= entry.bytes();
-            entry.other_way = other_way.into();
+            entry.other_way = done.back.into();
             entry.turned = Some(Box::new(Turned {
                 name: who.name.as_str().into(),
                 by: who.by.as_str().into(),
@@ -177,18 +192,59 @@ impl History {
             self.bytes += entry.bytes();
             self.done = if back { self.done - 1 } else { self.done + 1 };
         }
-        Ok(touched.into_iter().collect())
+        let touched: Vec<_> = touched.into_iter().collect();
+        if !touched.is_empty() {
+            self.logged = Some(Logged {
+                said: who.write().into(),
+                touched: touched.clone(),
+                forth: None,
+            });
+        }
+        Ok(touched)
+    }
+
+    /// What the last command changed, once. `None` when it changed nothing.
+    pub fn take_logged(&mut self) -> Option<Logged> {
+        self.logged.take()
+    }
+
+    /// The number of the newest step there ever was.
+    #[must_use]
+    pub fn last(&self) -> u64 {
+        self.last
+    }
+
+    /// Every step up to this number is done, and none after it.
+    #[must_use]
+    pub fn at(&self) -> u64 {
+        let first = self.undone().next().map_or(0, |entry| entry.step - 1);
+        self.done().last().map_or(first, |entry| entry.step)
+    }
+
+    /// The history as it was when somebody wrote it down: the steps in their order, how many of
+    /// them are done, and the number of the newest there ever was.
+    #[must_use]
+    pub fn restore(entries: Vec<Entry>, done: usize, last: u64) -> Self {
+        Self {
+            done: done.min(entries.len()),
+            last,
+            bytes: entries.iter().map(Entry::bytes).sum(),
+            entries: entries.into(),
+            ..Self::default()
+        }
     }
 
     /// Adds a step, which ends what could be done again. Gives back the records it changed.
-    pub(crate) fn push(
-        &mut self,
-        entry: Entry,
-        (other_way, touched): (Vec<Change>, Vec<Place>),
-    ) -> Vec<Place> {
-        if other_way.is_empty() {
+    pub(crate) fn push(&mut self, entry: Entry, done: Worked) -> Vec<Place> {
+        let touched = done.touched;
+        if done.back.is_empty() {
             return touched;
         }
+        self.logged = Some(Logged {
+            said: entry.said.clone(),
+            touched: touched.clone(),
+            forth: Some(done.forth),
+        });
         while self.entries.len() > self.done {
             let undone = self.entries.pop_back();
             self.bytes -= undone.map_or(0, |entry| entry.bytes());
@@ -196,7 +252,7 @@ impl History {
         self.last += 1;
         let entry = Entry {
             step: self.last,
-            other_way: other_way.into(),
+            other_way: done.back.into(),
             touched: touched.as_slice().into(),
             ..entry
         };
@@ -240,6 +296,40 @@ impl Entry {
             takes: None,
             turned: None,
         }
+    }
+
+    /// A step as somebody wrote it down. `other_way` takes it back when it is done, and does it
+    /// again when it was taken back. Both are made from the last change to the first.
+    ///
+    /// # Errors
+    /// When `said` is no command.
+    pub fn restore(
+        step: u64,
+        said: &str,
+        takes: Option<u64>,
+        turned: Option<Turned>,
+        other_way: Vec<Change>,
+    ) -> Result<Self, Refusal> {
+        let mut touched = Vec::new();
+        for change in &other_way {
+            if !touched.contains(&change.at()) {
+                touched.push(change.at());
+            }
+        }
+        Ok(Self {
+            step,
+            takes,
+            turned: turned.map(Box::new),
+            other_way: other_way.into(),
+            touched: touched.into(),
+            ..Self::of(&Envelope::of(Json::read_wrapped(said)?)?)
+        })
+    }
+
+    /// What takes it back while it is done, to be made from the last change to the first.
+    #[must_use]
+    pub fn other_way(&self) -> &[Change] {
+        &self.other_way
     }
 
     /// The command that made it.

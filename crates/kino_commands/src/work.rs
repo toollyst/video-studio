@@ -15,28 +15,44 @@ pub struct Work<'a> {
     /// The shot that was on screen.
     pub seen: Option<ShotId>,
     back: Vec<Change>,
+    /// The same work once more, from the first change to the last.
+    forth: Vec<Change>,
     touched: Vec<Place>,
+}
+
+/// What became of the work of one command.
+pub struct Worked {
+    /// What takes it back, to be made from the last change to the first.
+    pub back: Vec<Change>,
+    pub forth: Vec<Change>,
+    /// The records it changed.
+    pub touched: Vec<Place>,
 }
 
 impl<'a> Work<'a> {
     pub fn new(project: &'a mut Project, seen: Option<ShotId>) -> Self {
-        let (back, touched) = (Vec::new(), Vec::new());
+        let (back, forth, touched) = (Vec::new(), Vec::new(), Vec::new());
         Self {
             project,
             seen,
             back,
+            forth,
             touched,
         }
     }
 
-    /// What takes the work back, and the records it changed. Work that failed is taken back
-    /// right here.
-    pub fn end(self, done: Done) -> Done<(Vec<Change>, Vec<Place>)> {
+    /// Work that failed is taken back right here.
+    pub fn end(self, done: Done) -> Done<Worked> {
         if let Err(refusal) = done {
             self.take_back();
             return Err(refusal);
         }
-        Ok((self.back, self.touched))
+        let (back, forth, touched) = (self.back, self.forth, self.touched);
+        Ok(Worked {
+            back,
+            forth,
+            touched,
+        })
     }
 
     pub fn take_back(self) {
@@ -54,9 +70,10 @@ impl<'a> Work<'a> {
     pub fn change(&mut self, change: Change) -> Done {
         let at = change.at();
         let before = self.project.record(&at);
-        let back = self.project.apply(change)?;
+        let back = self.project.apply(change.clone())?;
         if self.project.record(&at) != before {
             self.back.push(back);
+            self.forth.push(change);
             if !self.touched.contains(&at) {
                 self.touched.push(at);
             }

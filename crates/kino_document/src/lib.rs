@@ -3,6 +3,7 @@
 //! Nothing here knows about graphics cards, windows, files on disk, clocks or chance.
 
 mod change;
+mod change_json;
 mod field;
 mod files;
 mod id;

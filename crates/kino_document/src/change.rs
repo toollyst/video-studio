@@ -94,7 +94,7 @@ impl Change {
     }
 
     /// `None` stands for the whole record.
-    fn path(&self) -> Option<&Vec<Step>> {
+    pub(crate) fn path(&self) -> Option<&Vec<Step>> {
         match self {
             Self::Create { .. } | Self::Delete { .. } => None,
             Self::Set { path, .. }

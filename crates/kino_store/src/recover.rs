@@ -1,0 +1,429 @@
+//! Reads a folder. The files may be older than the journal, each by another amount.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use kino_commands::{Entry, History};
+use kino_document::{Change, Files, Project, Remark};
+
+use crate::disk::Disk;
+use crate::journal::{Hashes, JOURNAL, Line, Step, asked, hash};
+
+/// So many steps are still there when a project is opened again.
+const KEPT: usize = 200;
+/// What a file needs beside it to be read alone.
+const ALONE: &[u8] = br#"{"format":"project/1","name":""}"#;
+
+/// A project as it was when the last command was saved.
+#[derive(Debug, Default)]
+pub struct Found {
+    /// What the folder is.
+    pub kind: Kind,
+    /// The project, empty when there is none yet.
+    pub project: Project,
+    /// What in it cannot be used yet.
+    pub remarks: Vec<Remark>,
+    /// What was done to it and can still be taken back.
+    pub history: History,
+    /// The files of the project. Those on the disk may still be older.
+    pub files: Files,
+    /// The files that somebody else changed. They are left as they are, and then nothing can
+    /// be taken back.
+    pub outside: Vec<String>,
+    /// How many commands had changed these files and are not in them.
+    pub missed: usize,
+}
+
+/// What a folder is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    /// Empty, or not there.
+    #[default]
+    New,
+    /// Without a project, but with other files.
+    NewBesideOthers,
+    /// A project.
+    Project,
+}
+
+/// Why a project cannot be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// Something in the folder is damaged, too new, or no project.
+    Wrong(Remark),
+    /// The disk did not do it.
+    Disk(String),
+}
+
+impl fmt::Display for Trouble {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Wrong(remark) => remark.fmt(f),
+            Self::Disk(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for Trouble {}
+
+impl From<String> for Trouble {
+    fn from(why: String) -> Self {
+        Self::Disk(why)
+    }
+}
+
+impl From<Remark> for Trouble {
+    fn from(remark: Remark) -> Self {
+        Self::Wrong(remark)
+    }
+}
+
+/// Finds the project in a folder and writes nothing.
+///
+/// # Errors
+/// When the folder cannot be read, or what is in it is no project.
+pub fn look(disk: &impl Disk) -> Result<Found, Trouble> {
+    Ok(read(disk)?.0)
+}
+
+/// What is on the disk, for whoever goes on writing there.
+#[derive(Default)]
+pub struct Behind {
+    /// The lines that are whole, when there are others after them.
+    pub whole: Option<Vec<u8>>,
+    pub journal: bool,
+    /// Whether there is more in it than a new one would have.
+    pub grown: bool,
+    pub n: u64,
+    pub steps: Vec<Step>,
+    /// Every file that is there.
+    pub on_disk: Hashes,
+    /// The files that are older than the journal.
+    pub stale: BTreeSet<String>,
+}
+
+pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
+    let listing = disk.list()?;
+    let mut files = Files::new();
+    for path in listing.records {
+        if let Some(bytes) = disk.read(&path)? {
+            files.insert(path, bytes);
+        }
+    }
+    let bytes = disk.read(JOURNAL)?.unwrap_or_default();
+    let mut journal = Journal::read(&bytes)?;
+
+    // A browser makes an empty file first and puts everything into it later.
+    let not_yet = |path: &str, bytes: &[u8]| bytes.is_empty() && journal.table.may_be_missing(path);
+    let empty: BTreeSet<String> = files
+        .iter()
+        .filter(|(path, bytes)| not_yet(path, bytes))
+        .map(|(path, _)| path.clone())
+        .collect();
+    files.retain(|path, _| !empty.contains(path));
+
+    if !files.contains_key("project.json") {
+        // When the power went while the first files were written, they are ours and no project.
+        let table = &journal.table;
+        let ours = |path: &str, bytes: &[u8]| {
+            let is = Some(hash(bytes));
+            table.of(path).iter().any(|(hash, _)| *hash == is)
+        };
+        let begun = journal.is_there()
+            && table.may_be_missing("project.json")
+            && files.iter().all(|(path, bytes)| ours(path, bytes));
+        if !begun && !files.is_empty() {
+            Project::open(&files)?;
+        }
+        let kind = if listing.others {
+            Kind::NewBesideOthers
+        } else {
+            Kind::New
+        };
+        let found = Found {
+            kind,
+            ..Found::default()
+        };
+        let left = files.iter().map(|(path, bytes)| (path, hash(bytes)));
+        let of_ours = |path: &&String| *path != "project.json" && table.all.contains_key(*path);
+        let left = left.chain(empty.iter().filter(of_ours).map(|path| (path, hash(b""))));
+        let on_disk = left.map(|(path, hash)| (path.clone(), Some(hash)));
+        let behind = Behind {
+            on_disk: on_disk.collect(),
+            ..Behind::default()
+        };
+        return Ok((found, behind));
+    }
+
+    let mut behind = Behind {
+        whole: (journal.whole < bytes.len()).then(|| bytes[..journal.whole].into()),
+        journal: journal.whole > 0,
+        grown: journal.grown,
+        n: journal.n,
+        ..Behind::default()
+    };
+    for (path, bytes) in &files {
+        behind.on_disk.insert(path.clone(), Some(hash(bytes)));
+    }
+    for path in empty
+        .iter()
+        .filter(|path| journal.table.all.contains_key(*path))
+    {
+        behind.on_disk.insert(path.clone(), Some(hash(b"")));
+        behind.stale.insert(path.clone());
+    }
+
+    let (mut outside, mut missed) = (Vec::new(), BTreeSet::new());
+    let by_file = journal.by_file();
+    let paths = files.keys().chain(journal.table.all.keys());
+    for path in paths
+        .chain(by_file.keys())
+        .cloned()
+        .collect::<BTreeSet<_>>()
+    {
+        let bytes = files.get(&path);
+        let changes = by_file.get(&path).map_or(&[][..], Vec::as_slice);
+        let known = journal.table.of(&path);
+        let is = bytes.map(|bytes| hash(bytes));
+        let since = known
+            .iter()
+            .filter(|(hash, _)| *hash == is)
+            .map(|(_, n)| *n)
+            .max();
+        let since = since.or((!journal.is_there()).then_some(0));
+        let later = |n: u64| changes.iter().filter(move |(of, _)| *of > n);
+        let now = since.and_then(|since| {
+            let mut changes = later(since).map(|(_, change)| *change).peekable();
+            if changes.peek().is_none() {
+                return Some(bytes.cloned());
+            }
+            redo(&path, bytes, changes)
+        });
+        let Some(now) = now else {
+            let held = known.iter().map(|(_, n)| *n).max().unwrap_or_default();
+            missed.extend(later(since.unwrap_or(held)).map(|(n, _)| *n));
+            outside.push(path);
+            continue;
+        };
+        if now.as_ref() == bytes {
+            continue;
+        }
+        behind.stale.insert(path.clone());
+        match now {
+            Some(bytes) => _ = files.insert(path, bytes),
+            None => _ = files.remove(&path),
+        }
+    }
+
+    let (project, remarks) = Project::open(&files)?;
+    if !outside.is_empty() {
+        // Nobody knows whether the way back still fits.
+        journal.order.clear();
+    }
+    let last = journal.last;
+    let (steps, done) = journal.kept();
+    let entries = steps.iter().zip(0..).map(|(step, i)| {
+        let other_way = if i < done {
+            step.back.clone()
+        } else {
+            step.forth.iter().rev().cloned().collect()
+        };
+        Entry::restore(step.step, &step.said, step.takes, step.turned(), other_way)
+    });
+    let history = match entries.collect::<Result<Vec<_>, _>>() {
+        Ok(entries) => History::restore(entries, done, last),
+        Err(_) => History::restore(Vec::new(), 0, last),
+    };
+    behind.steps = steps;
+    let found = Found {
+        kind: Kind::Project,
+        project,
+        remarks,
+        history,
+        files,
+        outside,
+        missed: missed.len(),
+    };
+    Ok((found, behind))
+}
+
+/// The bytes of one file after some changes to its records. It is read alone, because a file
+/// that is older than another one can hold the same record. `None` when it does not work.
+fn redo<'a>(
+    path: &str,
+    bytes: Option<&Vec<u8>>,
+    mut changes: impl Iterator<Item = &'a Change>,
+) -> Option<Option<Vec<u8>>> {
+    let mut files = Files::from([("project.json".into(), ALONE.into())]);
+    files.extend(bytes.map(|bytes| (path.into(), bytes.clone())));
+    let mut alone = Project::open(&files).ok()?.0;
+    changes
+        .try_for_each(|change| alone.apply(change.clone()).map(|_| ()))
+        .ok()?;
+    alone.files_at(&[path.into()].into()).remove(path)
+}
+
+/// Which contents of a file hold everything up to which number.
+#[derive(Default)]
+struct Table {
+    begin: u64,
+    all: BTreeMap<String, Vec<(Option<String>, u64)>>,
+    /// The files that may still be what they were before.
+    moving: Vec<String>,
+}
+
+impl Table {
+    /// A file nobody wrote about was not there when the journal began.
+    fn of(&self, path: &str) -> Vec<(Option<String>, u64)> {
+        let known = self.all.get(path).cloned();
+        known.unwrap_or_else(|| vec![(None, self.begin)])
+    }
+
+    fn may_be_missing(&self, path: &str) -> bool {
+        self.of(path).iter().any(|(hash, _)| hash.is_none())
+    }
+
+    fn add(&mut self, files: Hashes, n: u64) {
+        for (path, hash) in files {
+            let mut known = self.of(&path);
+            known.push((hash, n));
+            self.moving.push(path.clone());
+            self.all.insert(path, known);
+        }
+    }
+
+    fn settle(&mut self) {
+        for path in self.moving.drain(..) {
+            if let Some(known) = self.all.get_mut(&path) {
+                known.drain(..known.len() - 1);
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Journal {
+    table: Table,
+    n: u64,
+    last: u64,
+    steps: BTreeMap<u64, Step>,
+    /// The steps in the list, by number.
+    order: Vec<u64>,
+    /// Those up to this number are done.
+    at: u64,
+    /// What happened under which number: the steps that were gone through, and whether forth.
+    went: Vec<(u64, Vec<(u64, bool)>)>,
+    /// How many bytes are whole lines.
+    whole: usize,
+    grown: bool,
+}
+
+impl Journal {
+    /// Reads up to the first line that is not whole or does not follow.
+    fn read(bytes: &[u8]) -> Result<Self, Remark> {
+        let mut all = Self::default();
+        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+            let read = Line::read(line).map_err(|format| Remark {
+                file: JOURNAL.into(),
+                line: 1,
+                say: format!("a newer version made this ({format})"),
+            })?;
+            if read.and_then(|line| all.add(line)).is_none() {
+                break;
+            }
+            all.whole += line.len();
+        }
+        Ok(all)
+    }
+
+    fn is_there(&self) -> bool {
+        self.whole > 0
+    }
+
+    fn add(&mut self, line: Line) -> Option<()> {
+        if matches!(line, Line::Head { .. }) == self.is_there() {
+            return None;
+        }
+        self.grown |= !matches!(line, Line::Head { .. } | Line::Old(_));
+        let follows = |n| n == self.n + 1;
+        match line {
+            Line::Head { n, last, at, files } => {
+                self.table.begin = n;
+                self.table.add(files, n);
+                self.table.settle();
+                (self.n, self.last, self.at) = (n, last, at);
+            }
+            Line::Old(step) => {
+                self.order.push(step.step);
+                self.steps.insert(step.step, step);
+            }
+            Line::New { n, step } if follows(n) => {
+                self.order.truncate(self.done());
+                self.order.push(step.step);
+                self.went.push((n, vec![(step.step, true)]));
+                (self.n, self.last, self.at) = (n, step.step, step.step);
+                self.steps.insert(step.step, step);
+            }
+            Line::At { n, at, said } if follows(n) => {
+                let turned = asked(&said)?;
+                let from = self.done();
+                (self.n, self.at) = (n, at);
+                let to = self.done();
+                let went: Vec<(u64, bool)> = if to < from {
+                    let back = self.order[to..from].iter().rev();
+                    back.map(|step| (*step, false)).collect()
+                } else {
+                    let forth = self.order[from..to].iter();
+                    forth.map(|step| (*step, true)).collect()
+                };
+                for (step, _) in &went {
+                    self.steps.get_mut(step)?.turned = Some(turned.clone());
+                }
+                self.went.push((n, went));
+            }
+            Line::Files { n, files } if n == self.n => self.table.add(files, n),
+            Line::Settled(n) if n == self.n => self.table.settle(),
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn done(&self) -> usize {
+        self.order.partition_point(|step| *step <= self.at)
+    }
+
+    /// Every change there was to the records of a file, in the order it was made.
+    fn by_file(&self) -> BTreeMap<String, Vec<(u64, &Change)>> {
+        let mut files: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for (n, went) in &self.went {
+            for (step, forth) in went {
+                let Some(step) = self.steps.get(step) else {
+                    continue;
+                };
+                let changes: Vec<&Change> = if *forth {
+                    step.forth.iter().collect()
+                } else {
+                    step.back.iter().rev().collect()
+                };
+                for change in changes {
+                    files
+                        .entry(change.at().file())
+                        .or_default()
+                        .push((*n, change));
+                }
+            }
+        }
+        files
+    }
+
+    /// The steps that stay, and how many of them are done.
+    fn kept(mut self) -> (Vec<Step>, usize) {
+        let done = self.done();
+        let older = self.order.len().saturating_sub(KEPT);
+        // The step where one is now always stays.
+        let older = older.min(done.saturating_sub(1));
+        let kept = self.order.drain(older..);
+        let steps = kept.filter_map(|step| self.steps.remove(&step));
+        (steps.collect(), done - older)
+    }
+}

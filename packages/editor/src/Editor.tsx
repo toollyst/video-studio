@@ -8,8 +8,8 @@ import type {
   FilmLook,
   Look,
   Outline,
-  ProjectFile,
   Recount,
+  Saving,
 } from "./bridge/messages.ts";
 import { apply } from "./bridge/outline.ts";
 import { flicks, nearestFrame, startOf } from "./bridge/time.ts";
@@ -27,6 +27,12 @@ const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}
 
 const NOTHING: Look = { leftOut: [], where: {} };
 
+/** Not every browser can write to a folder. */
+type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
+const picker = () => (window as { showDirectoryPicker?: Picker }).showDirectoryPicker;
+
+const LOSE = "What you did here is not saved, and opening this project loses it. Open it?";
+
 /** A project, together with how the frames of its films are spread over their shots. */
 type Shown = { outline: Outline; films: Map<string, FilmFrames> };
 
@@ -41,6 +47,7 @@ export function Editor() {
   const [typed, setTyped] = useState<string>();
   const [outline, setOutline] = useState<Outline>();
   const [refused, setRefused] = useState("");
+  const [saving, setSaving] = useState<Saving>({ state: "none" });
   const [can, setCan] = useState({ undo: false, redo: false });
   const [changes, setChanges] = useState(0);
   const [chosen, setChosen] = useState("");
@@ -86,6 +93,7 @@ export function Editor() {
       if (gone) return started.close();
       engine.current = started;
       started.onlost = fail;
+      started.onsaving = (now) => gone || setSaving(now);
       const empty = await started.open([{ path: "project.json", bytes: EMPTY }]);
       await started.showSample(0);
       setOutline(empty);
@@ -150,28 +158,43 @@ export function Editor() {
     const chosen = [...(input.files ?? [])];
     // So that choosing the same folder again counts as a change.
     input.value = "";
-    if (chosen.length > 0) await open(() => readFolder(chosen));
+    if (chosen.length === 0) return;
+    await show(async (engine, lose) => engine.open(await readFolder(chosen), lose));
   }
 
   async function startNew(kind: "3d" | "flat", color?: number[]) {
-    const why = "Your changes are not saved. Start a new project?";
-    if (can.undo && !window.confirm(why)) return;
     const name = untitled(names.current);
-    const opened = await open(() => engine.current?.create(kind, name, color));
+    const opened = await show(async (engine, lose) =>
+      engine.open(await engine.create(kind, name, color), lose),
+    );
     const came = opened?.placements.filter(({ entity }) => kindOf(opened, entity) !== "camera");
     if (came) setMade(came.map(({ id }) => id));
   }
 
-  /** Puts another project in the place of the open one, which stays when that fails. */
-  async function open(read: () => Promise<ProjectFile[]> | undefined) {
+  /**
+   * From here on everything that is done is saved in the folder, and what was done so far as
+   * well when it is empty.
+   */
+  async function openToSave() {
+    // Nothing is said when nobody chose one.
+    const folder = await picker()?.({ mode: "readwrite" }).catch(() => undefined);
+    if (folder) await show((engine, lose) => engine.openToSave(folder, lose));
+  }
+
+  /** Nothing that was done is lost before somebody said so. */
+  async function show(open: (engine: Engine, lose: boolean) => Promise<Outline | undefined>) {
     setRefused("");
     try {
-      const files = await read();
-      const opened = files && (await engine.current?.open(files));
+      if (!engine.current) return;
+      let opened = await open(engine.current, false);
+      if (!opened && window.confirm(LOSE)) {
+        opened = await open(engine.current, true);
+      }
       if (!opened) return;
+      const { at = 0, steps = [] } = (await engine.current?.steps(200)) ?? {};
       names.current.push(opened.name);
       setOutline(opened);
-      setCan({ undo: false, redo: false });
+      setCan({ undo: at > 0, redo: steps.some(({ done }) => !done) });
       setRecount(undefined);
       setMade([]);
       setView({ show: "", camera: "" });
@@ -279,7 +302,15 @@ export function Editor() {
         >
           Redo
         </button>{" "}
-        Changes are not saved yet.
+        <span data-saved={saving.state}>
+          {saving.state === "none" &&
+            (picker()
+              ? "Not saved: open an empty folder to keep your work"
+              : "Not saved: this browser cannot keep your work")}
+          {saving.state === "saving" && "Saving…"}
+          {saving.state === "saved" && "Saved"}
+          {saving.state === "failed" && `Could not save: ${saving.why}`}
+        </span>
       </p>
       <NewProject make={startNew} disabled={!ready} />
       <div ref={place} />
@@ -372,6 +403,11 @@ export function Editor() {
           </p>
         ))}
       <p>
+        {picker() && (
+          <button type="button" data-do="project.openFolder" disabled={!ready} onClick={openToSave}>
+            Open a folder
+          </button>
+        )}{" "}
         <label>
           Open a project folder{" "}
           <input

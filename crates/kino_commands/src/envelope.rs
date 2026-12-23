@@ -33,7 +33,15 @@ impl Envelope {
     /// # Errors
     /// When something in it is wrong or unknown.
     pub fn read(text: &str) -> Result<Self, Refusal> {
-        let mut all = Args::new(Json::read(text, 1)?)?;
+        Self::of(Json::read(text, 1)?)
+    }
+
+    /// The same for what was read already.
+    ///
+    /// # Errors
+    /// When something in it is wrong or unknown.
+    pub fn of(json: Json) -> Result<Self, Refusal> {
+        let mut all = Args::new(json)?;
         let envelope = Self {
             name: all.take("name")?,
             args: all

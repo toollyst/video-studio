@@ -24,6 +24,6 @@ pub use args::Args;
 pub use commands::names;
 pub use commands::set::{Set, set_of};
 pub use envelope::{Code, Envelope, Refusal};
-pub use history::{Entry, History, Turned};
+pub use history::{Entry, History, Logged, Turned};
 pub use new_project::new_project;
-pub use script::{Ran, Wrong, run_file};
+pub use script::{Ran, Wrong, run_file, run_text};
