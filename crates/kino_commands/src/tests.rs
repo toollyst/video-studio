@@ -375,7 +375,7 @@ entity.rename {"entity":"$nobody","name":"a"} | unknownId | no line before this 
 box = entity.create {"name":"a","kind":"camera"} | badValue | "box" is already the name of something
 new = entity.rename {"entity":"$box","name":"a"} | badValue | entity.rename makes nothing that could have a name
 new = history.undo | badValue | history.undo makes nothing that could have a name
-new = entity.craete {"name":"a","kind":"camera"} | badValue | there is no command "entity.craete"
+new = entity.make {"name":"a","kind":"camera"} | badValue | there is no command "entity.make"
 new = entity.create {"id":5,"name":"a","kind":"camera"} | badValue | "id" should be an id that begins with "en_"
 a-b = entity.create {"name":"a","kind":"camera"} | badValue | "a-b" is not a name
 project.rename "a" | badValue | this is not a command
