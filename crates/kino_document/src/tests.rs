@@ -133,6 +133,7 @@ fn some_project(seed: u64, unknown: bool) -> Project {
             Body::Ball(body) => ("shape", Some((&mut body.shape, "ball"))),
             Body::Plane(body) => ("shape", Some((&mut body.shape, "plane"))),
             Body::Camera(_) => ("camera", None),
+            Body::Sun(body) => ("light", Some((&mut body.shape, "sun"))),
             Body::Other(_) => (["shape", "smoke"][random.below(2)], None),
         };
         if let Some((shape, name)) = shape {
@@ -474,7 +475,43 @@ fn an_id_is_a_time_and_chance() {
         "en_01kdvdna01e008000000000001",
     ] {
         assert_eq!(PlacementId::parse(wrong), None, "{wrong}");
+        assert_eq!(is_id(wrong), wrong.starts_with("en"), "{wrong}");
     }
+}
+
+#[test]
+fn many_ids_come_from_one() {
+    let seed = SeedId::new(5, [0xff; 10]);
+    let time = &seed.to_string()[3..13];
+    let ids: Vec<String> = (0..1000).map(|n| seed.nth(n, "pl")).collect();
+    assert_eq!(ids[0][3..], seed.to_string()[3..]);
+    assert!(
+        ids.iter()
+            .all(|id| PlacementId::parse(id).is_some() && id[3..13] == *time)
+    );
+    let all: std::collections::BTreeSet<_> = ids.iter().collect();
+    assert_eq!(
+        (all.len(), seed.nth(7, "en")),
+        (1000, format!("en{}", &ids[7][2..]))
+    );
+}
+
+#[test]
+fn a_color_is_read_in_the_one_space_there_is() {
+    let is = |text: &str| srgb(&read(text, 1).unwrap());
+    assert_eq!(
+        is(r#"{"v":[0.5,0,2],"space":"srgb"}"#),
+        Some([0.5, 0.0, 2.0])
+    );
+    for wrong in [
+        r#"{"v":[0,0,0]}"#,
+        r#"{"space":"srgb"}"#,
+        r#"{"space":"srgb","v":[0,0]}"#,
+        "5",
+    ] {
+        assert_eq!(is(wrong), None, "{wrong}");
+    }
+    assert_eq!(is(r#"{"space":"acescg","v":[0,0,0]}"#), None);
 }
 
 #[test]
@@ -642,7 +679,7 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
 #[test]
 fn every_change_can_be_taken_back() {
     let mut done = [0; 6];
-    for seed in 0..100 {
+    for seed in 0..120 {
         let mut project = some_project(seed, false);
         let mut random = Random {
             state: seed,

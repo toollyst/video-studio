@@ -13,9 +13,9 @@ use crate::{run::Outcome, wasm};
 // Reading and writing every record of a project took 80 of these, drawing a scene of shapes 18,
 // changing any record by commands and taking that back 47, going through what was done, taking
 // back one thing alone and dragging 24, working out where everything is at a moment 12, the
-// frames of a film 10.
-const ENGINE_KB: usize = 280;
-const EVERYTHING_KB: usize = 360;
+// frames of a film 10, new projects, sets and a sun 21.
+const ENGINE_KB: usize = 300;
+const EVERYTHING_KB: usize = 390;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

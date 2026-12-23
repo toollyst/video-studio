@@ -48,6 +48,12 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
     let (n, p) = (dice.below(1000), dice.point());
     let q = format!("[{},{},0,{}]", dice.number(), dice.number(), dice.number());
     let name = dice.pick(&names().collect::<Vec<_>>())?;
+    // A set comes once, and then what is in it is moved.
+    let (name, n) = match name {
+        "scene.applySet" if n % 2 == 0 => ("placement.move", n),
+        "scene.applySet" => (name, n / 2),
+        _ => (name, n),
+    };
     let args = match name {
         "project.rename" => format!(r#""name":"Film {n}""#),
         "film.create" => format!(r#""id":{},"name":"Film {n}""#, dice.id("fi")),
@@ -77,6 +83,20 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
             dice.id("sc"),
             dice.id("lo")
         ),
+        "scene.applySet" => {
+            let camera = placements.iter().find(|(_, (stands_in, placement))| {
+                let entity = project.entities.get(&placement.entity);
+                stands_in == scene && entity.is_some_and(|entity| entity.kind == "camera")
+            });
+            let camera = camera.filter(|_| n % 2 == 0);
+            let camera = camera.map(|(id, _)| format!(r#","camera":"{id}""#));
+            format!(
+                r#""scene":"{scene}","set":{},"seed":{}{}"#,
+                some_set(n, &p),
+                dice.id("sd"),
+                camera.unwrap_or_default()
+            )
+        }
         "placement.drop" => format!(
             r#""id":{},"scene":"{scene}","entity":"{entity}","p":{p},"q":{q}"#,
             dice.id("pl")
@@ -130,4 +150,19 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
         }
     };
     Some((name, format!("{{{args}}}")))
+}
+
+/// Nothing but a sky, a camera, or a camera that has a motion.
+fn some_set(n: usize, p: &str) -> String {
+    let id = |kind: &str| format!(r#""{kind}_{n:026}""#);
+    let (entity, camera, take) = (id("en"), id("pl"), id("tk"));
+    let sky = ["{}", r#"{"kind":"day"}"#, r#"{"kind":"dusk"}"#][n / 3 % 3];
+    if n.is_multiple_of(3) {
+        return format!(r#"{{"format":"set/1","sky":{sky},"entities":[],"placements":[]}}"#);
+    }
+    let motion = format!(r#"{{"placement":{camera},"takes":[{{"id":{take},"range":[0,9]}}]}}"#);
+    let motion = if n % 3 == 1 { motion.as_str() } else { "" };
+    format!(
+        r#"{{"format":"set/1","sky":{sky},"camera":{camera},"entities":[{{"id":{entity},"name":"C","order":"a0","kind":"camera","category":"camera","body":{{}}}}],"placements":[{{"id":{camera},"entity":{entity},"order":"a0","at":{{"p":{p}}}}}],"motions":[{motion}]}}"#
+    )
 }

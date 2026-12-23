@@ -47,14 +47,8 @@ pub fn write(root: &Path, before: &Files, after: &Files) -> Result<usize, String
             continue;
         }
         let path = root.join(name);
-        // First next to it, so that a file is never half written.
-        let mut beside = path.clone().into_os_string();
-        beside.push(".new");
-        let beside = PathBuf::from(beside);
-        fs::create_dir_all(path.parent().unwrap_or(root))
-            .and_then(|()| fs::write(&beside, bytes))
-            .and_then(|()| fs::rename(&beside, &path))
-            .map_err(|e| why(&path, &e))?;
+        fs::create_dir_all(path.parent().unwrap_or(root)).map_err(|e| why(&path, &e))?;
+        write_file(&path, bytes)?;
         written += 1;
     }
     for name in before.keys().filter(|name| !after.contains_key(*name)) {
@@ -62,6 +56,16 @@ pub fn write(root: &Path, before: &Files, after: &Files) -> Result<usize, String
         fs::remove_file(&path).map_err(|e| why(&path, &e))?;
     }
     Ok(written)
+}
+
+/// Writes one file, first next to it, so that it is never half written.
+pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut beside = path.to_path_buf().into_os_string();
+    beside.push(".new");
+    let beside = PathBuf::from(beside);
+    fs::write(&beside, bytes)
+        .and_then(|()| fs::rename(&beside, path))
+        .map_err(|e| why(path, &e))
 }
 
 fn why(path: &Path, error: &Error) -> String {

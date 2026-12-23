@@ -114,5 +114,9 @@
   "number": "1",
   "order": "a0",
   "location": "lo_00000000000000000000000001",
-  "length": 5
+  "length": 5,
+  "sky": {
+    "kind": "color",
+    "color": {"space":"srgb","v":[0.1,0.1,0.12]}
+  }
 }

@@ -254,15 +254,17 @@ impl Engine {
         (all.moment, all.left_out)
     }
 
-    /// Gets what a moment needs onto the card, and lights a scene that has no light.
+    /// Gets what a moment needs onto the card, and puts the daylight into a scene.
     fn ready(&mut self, all: &mut SceneMoment, is_scene: bool) {
         for (key, shape) in &all.shapes {
             if !self.meshes.has(*key) {
                 self.put_mesh(*key, &mesh(*shape));
             }
         }
-        if is_scene && all.moment.lights.is_empty() {
+        if is_scene {
             daylight(&mut all.moment);
+            // The light stays, so that what is put in front of a color is not black.
+            all.moment.background = all.sky.unwrap_or(all.moment.background);
         }
     }
 

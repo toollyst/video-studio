@@ -342,7 +342,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
       expect((await canvas.screenshot()).equals(is)).toBe(wanted);
     }).toPass({ timeout: 10_000 });
   const slider = page.getByRole("slider");
-  const frame = page.getByLabel("Frame");
+  const frame = page.getByLabel("Frame", { exact: true });
   const line = page.locator("[data-now-shot]");
   const blocks = page.locator("[data-shot]");
   await expect(line).toHaveText("Shot 001-0010 · Camera A");

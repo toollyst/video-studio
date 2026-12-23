@@ -3,6 +3,8 @@ use kino_document::{
     PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
 };
 
+use kino_evaluate::kind_of;
+
 use crate::answer::line;
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
@@ -11,17 +13,19 @@ use crate::answer::line;
 /// {"name":"",
 ///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":""}],
 ///  "locations":[{"id":"", "order":"", "name":""}],
-///  "scenes":[{"id":"", "order":"", "name":"", "number":""}],
-///  "films":[{"id":"", "order":"", "name":""}],
+///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"day"}],
+///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
+///            "startTimecode":"00:00:00:00"}],
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
 ///            "length":0}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
-///                 "moves":false}],
+///                 "moves":false, "pinned":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}]}
 /// ```
 ///
 /// `scene`, `camera` and `label` are `null` when there is none, and `p` when it changes with
-/// time or is calculated; `moves` says whether there is a motion.
+/// time or is calculated; `moves` says whether there is a motion. `sky` is `day`, `color`, or
+/// `null` when the scene does not say or only a newer version knows it.
 pub fn outline(project: &Project, remarks: &[Remark]) -> String {
     let entities = project.entities.iter();
     let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
@@ -112,11 +116,13 @@ fn location(id: LocationId, location: &Location) -> Json {
 }
 
 fn scene(id: SceneId, scene: &Scene) -> Json {
+    let sky = kind_of(&scene.sky).filter(|kind| ["day", "color"].contains(kind));
     object([
         ("id", text(id)),
         ("order", text(scene.order.as_str())),
         ("name", text(&scene.name)),
         ("number", text(&scene.number)),
+        ("sky", or_nothing(sky)),
     ])
 }
 
@@ -125,6 +131,9 @@ fn film(id: FilmId, film: &Film) -> Json {
         ("id", text(id)),
         ("order", text(film.order.as_str())),
         ("name", text(&film.name)),
+        ("size", film.size.write()),
+        ("fps", film.fps.write()),
+        ("startTimecode", text(&film.start_timecode)),
     ])
 }
 
@@ -152,6 +161,7 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("label", or_nothing(placement.label.as_ref())),
         ("p", p.map_or(Is::Nothing.into(), Field::write)),
         ("moves", Is::Bool(moves).into()),
+        ("pinned", Is::Bool(placement.pinned).into()),
     ])
 }
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "./bridge/messages.ts";
+import { quietCamera } from "./names.ts";
 
 type FilmBarProps = {
   outline: Outline;
@@ -13,8 +14,8 @@ type FilmBarProps = {
 
 /** The time of a film in frames, with a block for every shot below it. */
 export function FilmBar({ outline, frames, n, look, go, disabled }: FilmBarProps) {
-  /** What stands in the box for the frame while it is typed. */
-  const [typed, setTyped] = useState<string>();
+  /** What stands in the box for the frame while it is typed, as long as that frame is wanted. */
+  const [typed, setTyped] = useState<{ text: string; n: number }>();
   const [perSecond, seconds] = frames.fps;
   const last = frames.frames - 1;
   const shots = new Map(outline.shots.map((shot) => [shot.id, shot]));
@@ -67,33 +68,35 @@ export function FilmBar({ outline, frames, n, look, go, disabled }: FilmBarProps
         type="number"
         aria-label="Frame"
         data-do="view.frame"
-        value={typed ?? n}
+        value={typed?.n === n ? typed.text : n}
         onChange={({ target }) => {
-          setTyped(target.value);
           const wanted = Math.round(target.valueAsNumber);
-          if (Number.isFinite(wanted)) go(Math.min(Math.max(wanted, 0), last));
+          const to = Number.isFinite(wanted) ? Math.min(Math.max(wanted, 0), last) : n;
+          setTyped({ text: target.value, n: to });
+          if (Number.isFinite(wanted)) go(to);
         }}
         onBlur={() => setTyped(undefined)}
       />{" "}
       {((n * seconds) / perSecond).toFixed(2)} s
       {now && "shot" in look && (
         <p data-now-shot={now.id}>
-          Shot {now.number} · {shows(outline, now, look.nothing)}
+          {[`Shot ${now.number}`, shows(outline, now, look.nothing)].filter(Boolean).join(" · ")}
         </p>
       )}
     </fieldset>
   );
 }
 
-/** The camera of a shot, or why there is none. */
+/** The camera of a shot, or why there is none. Nothing when it is not spoken of. */
 function shows(
   outline: Outline,
-  { kind, camera }: Outline["shots"][number],
+  { kind, camera, scene }: Outline["shots"][number],
   nothing: string | null,
 ): string | undefined {
   if (kind === "live" && !camera) return "No camera";
   if (nothing) return nothing;
   if (kind === "blank") return "blank";
+  if (quietCamera(outline, scene)?.id === camera) return undefined;
   const placement = outline.placements.find(({ id }) => id === camera);
   return placement?.label ?? outline.entities.find(({ id }) => id === placement?.entity)?.name;
 }

@@ -1,3 +1,4 @@
+import { newId } from "./id.ts";
 import type {
   Answer,
   Ask,
@@ -61,6 +62,18 @@ export class Engine {
       throw error;
     }
     return engine;
+  }
+
+  /**
+   * Makes the files of a new project, in which a camera and a shot are there already. Only
+   * `flat` has a color, and it has nothing else. The open project stays as it is.
+   */
+  async create(kind: "3d" | "flat", name: string, color?: number[]): Promise<ProjectFile[]> {
+    const project = JSON.stringify({ kind, name, color, seed: newId("sd") });
+    const made = await this.#ask({ do: "create", project });
+    const files: { path: string; text: string }[] = JSON.parse(made);
+    const encoder = new TextEncoder();
+    return files.map(({ path, text }) => ({ path, bytes: encoder.encode(text) }));
   }
 
   /** Opens a project and says what is in it. When that fails, the old one stays open. */

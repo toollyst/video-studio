@@ -5,6 +5,7 @@ mod film;
 mod motion;
 mod placement;
 mod scene;
+pub(crate) mod set;
 mod shot;
 
 use kino_document::{Is, Json};
@@ -37,7 +38,7 @@ const POINT: &[(&str, &str)] = &[
     ("start", "pt"),
 ];
 
-pub const ALL: [Command; 16] = [
+pub const ALL: [Command; 17] = [
     command("project.rename", &[], film::rename_project),
     command("film.create", &[("id", "fi")], film::create),
     command("film.setFormat", &[], film::set_format),
@@ -49,6 +50,7 @@ pub const ALL: [Command; 16] = [
         &[("id", "sc"), ("newLocation", "lo")],
         scene::create,
     ),
+    command("scene.applySet", &[("seed", "sd")], set::apply),
     command("placement.drop", &[("id", "pl")], placement::drop),
     command("placement.move", &[], placement::go_to),
     command("placement.rotate", &[], placement::rotate),

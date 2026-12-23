@@ -272,3 +272,76 @@ fn it_lists_every_frame_of_a_film() {
     assert_eq!(frames(&project, &["Film", "Film"]).0, 2);
     assert_eq!(kino(&[Path::new("frames")]).0, 2);
 }
+
+#[test]
+fn a_scene_becomes_a_set() {
+    let folder = fresh("set");
+    let project = folder.join("project");
+    let commands = root().join("tests/commands/two-shots.txt");
+    assert_eq!(run(&project, &commands).0, 0);
+    let before = files(&project);
+    // The number it ends with, all it says, and the file.
+    let set = |project: &Path, scene: &str, name: &str| {
+        let file = folder.join(name);
+        let out = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .args([
+                Path::new("set"),
+                project,
+                Path::new(scene),
+                Path::new("-o"),
+                &file,
+            ])
+            .output()
+            .unwrap();
+        let said = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        (out.status.code().unwrap(), said, fs::read(file).ok())
+    };
+    let scene = "sc_01kdvdna02e008000000000002";
+    let first = set(&project, scene, "a.json");
+    assert_eq!((first.0, first.1.as_str()), (0, "placed: 5, entities: 5\n"));
+    assert!(
+        first
+            .2
+            .as_ref()
+            .unwrap()
+            .starts_with(b"{\n  \"format\": \"set/1\",")
+    );
+    // One that is there already is replaced.
+    fs::write(folder.join("b.json"), "old").unwrap();
+    assert_eq!(set(&project, "Scene 1", "b.json"), first);
+    assert_eq!(set(&project, "001", "c.json"), first);
+    assert!(files(&project) == before);
+
+    let (number, said, file) = set(&project, "Scene 9", "d.json");
+    assert_eq!((number, file), (1, None), "{said}");
+    let more = folder.join("more.txt");
+    fs::write(&more, "seed 1\nscene.create {\"name\":\"Scene 1\"}\n").unwrap();
+    assert_eq!(run(&project, &more).0, 0);
+    let (number, said, _) = set(&project, "Scene 1", "d.json");
+    assert_eq!((number, said.matches("sc_").count()), (1, 2), "{said}");
+
+    let placements = project.join("scenes").join(scene).join("placements.jsonl");
+    let mut text = fs::read_to_string(&placements).unwrap();
+    text.push_str("{\"id\":\"zz_1\",\"what\":\"smoke\"}\n");
+    fs::write(&placements, text).unwrap();
+    let (number, said, file) = set(&project, scene, "e.json");
+    assert_eq!((number, file), (0, first.2));
+    assert!(said.contains("left out 1 line this"), "{said}");
+
+    // The set that comes with the page is made this way.
+    let blocks = folder.join("blocks");
+    assert_eq!(run(&blocks, &root().join("tests/commands/blocks.txt")).0, 0);
+    let (_, _, file) = set(&blocks, "Blocks", "blocks.json");
+    let there = fs::read(root().join("packages/editor/src/sets/blocks.json")).unwrap();
+    assert!(
+        file.unwrap() == there,
+        "make packages/editor/src/sets/blocks.json again"
+    );
+
+    let start = [Path::new("set"), &project];
+    assert_eq!(kino(&start).0, 2);
+    assert_eq!(kino(&[&start[..], &[Path::new("001")]].concat()).0, 2);
+    let nowhere = folder.join("nowhere/a.json");
+    let args = [&start[..], &[Path::new("002"), Path::new("-o"), &nowhere]].concat();
+    assert_eq!(kino(&args).0, 2);
+}

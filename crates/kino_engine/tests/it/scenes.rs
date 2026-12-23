@@ -57,14 +57,27 @@ fn a_scene_is_drawn_as_its_camera_sees_it() {
 }
 
 fn frames(files: &Files) -> FilmFrames {
+    frames_of(files, FilmId::parse(FILM).unwrap())
+}
+
+fn frames_of(files: &Files, film: FilmId) -> FilmFrames {
     let project = Project::open(files).unwrap().0;
-    FilmFrames::of(&project, FilmId::parse(FILM).unwrap()).unwrap()
+    FilmFrames::of(&project, film).unwrap()
+}
+
+fn frame(engine: &mut Engine, files: &Files, n: i64) -> (Option<Picture>, String) {
+    draw_frame(engine, files, FilmId::parse(FILM).unwrap(), n)
 }
 
 /// The frame `n` as a picture, and what is said when it is shown.
-fn frame(engine: &mut Engine, files: &Files, n: i64) -> (Option<Picture>, String) {
-    let said = engine.show_film(FilmId::parse(FILM).unwrap(), n).unwrap();
-    let frames = frames(files);
+pub fn draw_frame(
+    engine: &mut Engine,
+    files: &Files,
+    film: FilmId,
+    n: i64,
+) -> (Option<Picture>, String) {
+    let said = engine.show_film(film, n).unwrap();
+    let frames = frames_of(files, film);
     let drawn = engine.picture_of_film(&frames, n, None, 960, 540);
     let drawn = pollster::block_on(drawn).unwrap();
     (drawn.map(|(picture, _)| picture), said)

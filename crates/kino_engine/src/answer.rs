@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use kino_commands::{Envelope, History, Refusal};
-use kino_document::{Is, Json, Place, Project};
+use kino_document::{Field, Files, FilmId, Is, Json, Place, Project};
+use kino_evaluate::FilmFrames;
 use kino_session::Drag;
 
 use crate::outline::{object, row, text};
@@ -13,21 +14,68 @@ use crate::outline::{object, row, text};
 /// {"changed":[{"list":"entities", "id":"en_…", "row":{}}], "undo":true, "redo":false}
 /// {"refused":{"code":"unknownId", "say":"there is no entity en_…", "fix":"…"}}
 /// ```
+///
+/// `film.setFormat` also says how many frames the film and its shots had and have. `shots` are
+/// those with another number, and `unseen` all that have none now:
+///
+/// ```json
+/// {"changed":[], "undo":true, "redo":false,
+///  "frames":{"before":96, "after":120, "shots":[{"shot":"sh_…", "before":60, "after":75}],
+///            "unseen":[]}}
+/// ```
 pub fn answer(
     project: &mut Project,
     history: &mut History,
     drag: &mut Drag,
     command: &str,
 ) -> String {
-    let done = Envelope::read(command).and_then(|envelope| drag.run(project, history, envelope));
-    let done = done.map(|places| {
-        object([
-            ("changed", drag.look(project, |it, _| changed(it, &places))),
-            ("undo", Is::Bool(history.done().len() > 0).into()),
-            ("redo", Is::Bool(history.undone().len() > 0).into()),
-        ])
+    let done = Envelope::read(command).and_then(|envelope| {
+        let film = film_of(&envelope);
+        let count = |project: &Project| FilmFrames::of(project, film?).ok();
+        let before = count(project);
+        let places = drag.run(project, history, envelope)?;
+        let mut all = vec![
+            (
+                "changed".into(),
+                drag.look(project, |it, _| changed(it, &places)),
+            ),
+            ("undo".into(), Is::Bool(history.done().len() > 0).into()),
+            ("redo".into(), Is::Bool(history.undone().len() > 0).into()),
+        ];
+        if let (Some(before), Some(after)) = (before, count(project)) {
+            all.push(("frames".into(), frames(&before, &after)));
+        }
+        Ok(Is::Object(all).into())
     });
     line(&done.unwrap_or_else(refused))
+}
+
+/// The film that gets another format.
+fn film_of(envelope: &Envelope) -> Option<FilmId> {
+    let film = envelope.args.get("film")?.is.text();
+    FilmId::parse(film.filter(|_| envelope.name == "film.setFormat")?)
+}
+
+/// Both are the same shots in the same order.
+fn frames(before: &FilmFrames, after: &FilmFrames) -> Json {
+    let both = before.shots.iter().zip(&after.shots);
+    let other = both.filter(|(before, after)| before.frames != after.frames);
+    let shots = other.map(|(before, after)| {
+        object([
+            ("shot", text(after.shot)),
+            ("before", before.frames.write()),
+            ("after", after.frames.write()),
+        ])
+    });
+    object([
+        ("before", before.frames.write()),
+        ("after", after.frames.write()),
+        ("shots", Is::List(shots.collect()).into()),
+        (
+            "unseen",
+            Is::List(after.unseen().map(text).collect()).into(),
+        ),
+    ])
 }
 
 fn changed(project: &Project, places: &BTreeSet<Place>) -> Json {
@@ -57,6 +105,16 @@ pub fn refused(refusal: Refusal) -> Json {
     object([("refused", Is::Object(why).into())])
 }
 
+/// The files of a project as one text: `[{"path":"project.json", "text":"…"}]`.
+#[must_use]
+pub fn files_as_text(files: &Files) -> String {
+    let all = files.iter().map(|(path, bytes)| {
+        let inside = String::from_utf8_lossy(bytes);
+        object([("path", text(path)), ("text", text(inside))])
+    });
+    line(&Is::List(all.collect()).into())
+}
+
 pub fn line(answer: &Json) -> String {
     let mut out = String::new();
     answer.write_line(&mut out);
@@ -68,7 +126,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use kino_commands::run_file;
-    use kino_document::{Entity, EntityId, Files};
+    use kino_document::{Entity, EntityId};
 
     use super::*;
     use crate::outline::outline;
@@ -114,6 +172,69 @@ mod tests {
             }
             rows.sort_by_cached_key(|row| (field(row, "order"), field(row, "id")));
         }
+    }
+
+    #[test]
+    fn another_frame_rate_says_what_becomes_of_the_shots() {
+        let two = include_str!("../../../tests/commands/two-shots.txt");
+        // And a film of sixty frames a second, in which three shots have only one.
+        let shot = |frames| {
+            let length = frames * 11_760_000;
+            format!("shot.add {{\"film\":\"$fast\",\"scene\":\"$set\",\"length\":{length}}}\n")
+        };
+        let shots = [10, 1, 1, 1].map(shot).concat();
+        let fast = "fast = film.create {\"name\":\"Fast\"}\nfilm.setFormat {\"film\":\"$fast\",\"fps\":[60,1]}\n";
+        let files = run_file(&Files::new(), &format!("{two}{fast}{shots}")).unwrap();
+        let mut project = Project::open(&files.files).unwrap().0;
+        let films: Vec<FilmId> = project.films.keys().copied().collect();
+        let (mut history, mut drag) = (History::default(), Drag::default());
+        let mut run = |project: &mut Project, name: &str, args: &str| {
+            let command = format!(r#"{{"name":"{name}","args":{{{args}}},"by":"pe_me"}}"#);
+            Json::read(&answer(project, &mut history, &mut drag, &command), 1).unwrap()
+        };
+        let args = |film: FilmId, fps: &str| format!(r#""film":"{film}","fps":[{fps}]"#);
+
+        let said = run(&mut project, "film.setFormat", &args(films[0], "30,1"));
+        assert_eq!(
+            line(said.get("frames").unwrap()).trim_end(),
+            r#"{"before":96,"after":120,"shots":[{"shot":"sh_01kdvdna0pe00800000000000p","before":60,"after":75},{"shot":"sh_01kdvdna0qe00800000000000q","before":36,"after":45}],"unseen":[]}"#
+        );
+        // Asked again, nothing is another number any more.
+        let again = run(&mut project, "film.setFormat", &args(films[0], "30,1"));
+        let none = r#"{"before":120,"after":120,"shots":[],"unseen":[]}"#;
+        assert_eq!(line(again.get("frames").unwrap()).trim_end(), none);
+
+        let said = run(&mut project, "film.setFormat", &args(films[1], "24,1"));
+        let all = FilmFrames::of(&project, films[1]).unwrap();
+        let unseen: Vec<Json> = all.unseen().map(text).collect();
+        assert!(!unseen.is_empty());
+        assert_eq!(
+            said.get("frames").unwrap().get("unseen").unwrap().is,
+            Is::List(unseen)
+        );
+        for shot in &all.shots {
+            let exact = project.shots[&shot.shot].1.length.seconds() * 24.0;
+            assert!((shot.frames as f64 - exact).abs() <= 1.0);
+        }
+
+        // Nobody waits for it elsewhere.
+        assert!(
+            run(&mut project, "history.undo", "")
+                .get("frames")
+                .is_none()
+        );
+        let inside = format!(
+            r#""name":"b","commands":[{{"name":"film.setFormat","args":{{{}}}}}]"#,
+            args(films[0], "24,1")
+        );
+        let said = run(&mut project, "batch", &inside);
+        assert!(said.get("changed").is_some() && said.get("frames").is_none());
+        let gone = run(
+            &mut project,
+            "film.setFormat",
+            &args(FilmId::default(), "24,1"),
+        );
+        assert!(gone.get("refused").is_some());
     }
 
     #[test]

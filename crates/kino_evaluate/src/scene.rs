@@ -3,20 +3,24 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Along, Body, Entity, Motion, Placement, PlacementId, Project, SceneId, Turn, Value,
+    Along, Body, Entity, Json, Motion, Placement, PlacementId, Project, SceneId, Turn, Value,
 };
-use kino_frame::{Camera, MeshKey, Moment, Place, Thing};
+use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
 use crate::facing::{self, Axes, apply};
+use crate::film::{color, grey};
 use crate::path::Path;
 use crate::progress::progress;
 
 /// A scene at one moment.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SceneMoment {
-    /// What is to be drawn. It has no lights yet.
+    /// What is to be drawn. Of the lights it has only the sun, when one stands in the scene.
     pub moment: Moment,
+    /// How much light the one color behind everything gives, when the scene has that instead of
+    /// a sky.
+    pub sky: Option<[f32; 3]>,
     /// Which placement the number of a thing stands for: all of the scene, by id.
     pub numbers: Vec<PlacementId>,
     /// The shapes behind the keys of the things.
@@ -73,7 +77,12 @@ pub fn evaluate_scene(
     camera: Option<PlacementId>,
     time: Time,
 ) -> SceneMoment {
-    let mut all = SceneMoment::default();
+    let sky = project.scenes.get(&scene).map(|scene| &scene.sky);
+    let sky = sky.filter(|sky| kind_of(sky) == Some("color"));
+    let mut all = SceneMoment {
+        sky: sky.map(|sky| color(sky).unwrap_or_else(|_| grey())),
+        ..SceneMoment::default()
+    };
     let mut found = false;
     let placements = project
         .placements
@@ -105,6 +114,15 @@ pub fn evaluate_scene(
                 found = true;
             }
             What::Camera(_) => {}
+            What::Sun(_) if !all.moment.lights.is_empty() => {
+                all.left_out
+                    .push((*id, "only one sun is drawn so far".into()));
+            }
+            What::Sun(lux) => all.moment.lights.push(Light::Sun {
+                toward: stands.whereabouts.facing.map(|x| -x as f32),
+                lux: lux as f32,
+                color: [1.0; 3],
+            }),
         }
     }
     if let Some(id) = camera.filter(|_| !found)
@@ -135,6 +153,14 @@ struct Stands {
 enum What {
     Shape(Shape),
     Camera(Camera),
+    /// How bright, in lux.
+    Sun(f64),
+}
+
+/// `day` or `color`, or what only a newer version knows. `None` when the scene does not say.
+#[must_use]
+pub fn kind_of(sky: &Json) -> Option<&str> {
+    sky.get("kind")?.is.text()
 }
 
 fn stands(
@@ -149,12 +175,12 @@ fn stands(
         return Err("it goes along with something else, which is not calculated yet".into());
     }
     let what = what(entity)?;
-    let is_camera = matches!(what, What::Camera(_));
-    // A camera always looks along its own -z.
-    let front = if is_camera {
-        [0.0, 0.0, -1.0]
-    } else {
+    let is_shape = matches!(what, What::Shape(_));
+    // A camera always looks along its own -z, and light goes along it.
+    let front = if is_shape {
         unit(entity.forward).unwrap_or([0.0, 0.0, 1.0])
+    } else {
+        [0.0, 0.0, -1.0]
     };
     let Turn(still) = *fixed(&placement.at.q, "direction")?;
     let still = Quat(still).to_axes().ok_or("its direction is none")?;
@@ -171,7 +197,7 @@ fn stands(
     };
 
     let size = fixed(&placement.at.s, "size")?.map(|x| x * entity.scale);
-    let size = if is_camera { [1.0; 3] } else { size };
+    let size = if is_shape { size } else { [1.0; 3] };
     let axes: Axes = [0, 1, 2].map(|i| turn[i].map(|x| x * size[i]));
     let place = Place {
         at: subtract(p, apply(&axes, entity.pivot)),
@@ -205,6 +231,7 @@ fn what(entity: &Entity) -> Result<What, String> {
             sensor_mm: body.sensor,
             ..Camera::default()
         }),
+        Body::Sun(body) => What::Sun(*fixed(&body.params.power, "brightness")?),
         Body::Other(_) => {
             return Err(format!(
                 "a \"{}\" of this sort cannot be shown yet",

@@ -98,3 +98,12 @@ impl<T: Field + Default> Field for Value<T> {
         };
     }
 }
+
+/// A color such as `{"space":"srgb","v":[0.5,0,0]}`: what a screen gets, 0 is dark and 1 is full.
+/// `None` when it is another space or none at all.
+#[must_use]
+pub fn srgb(color: &Json) -> Option<[f64; 3]> {
+    let space = color.get("space")?.is.text()?;
+    let v = color.get("v").filter(|_| space == "srgb")?;
+    v.clone().to().ok()
+}

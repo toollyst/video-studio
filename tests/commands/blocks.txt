@@ -1,0 +1,21 @@
+# A small set of blocks with a sun and a camera. The page offers the set that comes out of it:
+#   kino run blocks blocks.txt && kino set blocks Blocks -o packages/editor/src/sets/blocks.json
+seed 1767225600000
+project.rename {"name":"Blocks"}
+set = scene.create {"name":"Blocks","sky":{"kind":"day"}}
+
+floor = entity.create {"name":"Ground","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[200,200]}}}
+sun = entity.create {"name":"Evening sun","kind":"light","body":{"shape":"sun","params":{"power":60000}}}
+tower = entity.create {"name":"Tower","kind":"shape","category":"background","body":{"shape":"box","params":{"size":[3,9,3]}}}
+wall = entity.create {"name":"Wall","kind":"shape","category":"background","body":{"shape":"box","params":{"size":[10,2.5,0.5]}}}
+step = entity.create {"name":"Step","kind":"shape","body":{"shape":"box","params":{"size":[3,0.5,2]}}}
+ball = entity.create {"name":"Ball","kind":"shape","body":{"shape":"ball","params":{"radius":0.8}}}
+eye = entity.create {"name":"Blocks camera","kind":"camera","body":{"lens":28}}
+
+placement.drop {"scene":"$set","entity":"$floor"}
+placement.drop {"scene":"$set","entity":"$sun","p":[0,10,0],"q":[-0.1830127,0.6830127,0.1830127,0.6830127]}
+placement.drop {"scene":"$set","entity":"$tower","p":[-4,4.5,-6]}
+placement.drop {"scene":"$set","entity":"$wall","p":[3,1.25,-5]}
+placement.drop {"scene":"$set","entity":"$step","p":[0,0.25,0]}
+placement.drop {"scene":"$set","entity":"$ball","p":[0,1.3,0]}
+placement.drop {"scene":"$set","entity":"$eye","p":[4,1.8,9],"q":[0,0.2164396,0,0.976296]}

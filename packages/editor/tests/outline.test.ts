@@ -2,7 +2,9 @@ import { expect, test } from "vitest";
 import type { Outline } from "../src/bridge/messages.ts";
 import { apply } from "../src/bridge/outline.ts";
 
-const film = (id: string, order: string, name = "") => ({ id, order, name });
+const film = (id: string, order: string, name = ""): Outline["films"][number] => {
+  return { id, order, name, size: [1920, 1080], fps: [24, 1], startTimecode: "00:00:00:00" };
+};
 const empty: Omit<Outline, "films"> = {
   name: "Old",
   entities: [],

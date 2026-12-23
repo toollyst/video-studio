@@ -61,19 +61,20 @@ pub fn sample(time: Time) -> Moment {
     moment
 }
 
-/// The sun, the sky and something behind everything, for what has no light of its own.
+/// The sky and something behind everything, and a sun when there is none.
 pub fn daylight(moment: &mut Moment) {
-    moment.lights = vec![
-        Light::Sun {
+    let sun = |light: &Light| matches!(light, Light::Sun { .. });
+    if !moment.lights.iter().any(sun) {
+        moment.lights.push(Light::Sun {
             toward: [0.5, 0.8, 0.6],
             lux: 100_000.0,
             color: [1.0, 1.0, 1.0],
-        },
-        Light::Around {
-            lux: 15_000.0,
-            color: [0.8, 0.9, 1.0],
-        },
-    ];
+        });
+    }
+    moment.lights.push(Light::Around {
+        lux: 15_000.0,
+        color: [0.8, 0.9, 1.0],
+    });
     moment.background = [0.25, 0.4, 0.6];
 }
 

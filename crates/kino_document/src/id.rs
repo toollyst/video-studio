@@ -28,7 +28,10 @@ ids! {
     PointId b"pt"
     FilmId b"fi"
     ShotId b"sh"
+    SeedId b"sd"
 }
+
+const LOW: u128 = 0x3fff_ffff_ffff_ffff;
 
 impl<const KIND: u16> Id<KIND> {
     /// A new id. The caller brings the time, in milliseconds since 1970, and 74 random bits:
@@ -38,8 +41,11 @@ impl<const KIND: u16> Id<KIND> {
         let random = random
             .iter()
             .fold(0, |all, byte| all << 8 | u128::from(*byte));
-        let time = u128::from(unix_ms & 0xffff_ffff_ffff);
-        let (high, low) = (random >> 62 & 0xfff, random & 0x3fff_ffff_ffff_ffff);
+        Self::of_parts(u128::from(unix_ms & 0xffff_ffff_ffff), random)
+    }
+
+    fn of_parts(time: u128, random: u128) -> Self {
+        let (high, low) = (random >> 62 & 0xfff, random & LOW);
         Self(time << 80 | 7 << 76 | high << 64 | 2 << 62 | low)
     }
 
@@ -58,6 +64,26 @@ impl<const KIND: u16> Id<KIND> {
         })?;
         Some(Self(number))
     }
+}
+
+impl SeedId {
+    /// The `n`th new id that comes from this one, for a record whose ids begin with `kind`.
+    /// The same seed always gives the same ones, and no two of them are the same.
+    #[must_use]
+    pub fn nth(self, n: u64, kind: &str) -> String {
+        let random = (self.0 >> 64 & 0xfff) << 62 | self.0 & LOW;
+        let id = Self::of_parts(self.0 >> 80, random + u128::from(n));
+        format!("{kind}{}", &id.to_string()[2..])
+    }
+}
+
+/// Whether a text looks like the id of a record, of whatever kind.
+#[must_use]
+pub fn is_id(text: &str) -> bool {
+    let kind = text.bytes().take(2).all(|byte| byte.is_ascii_lowercase());
+    kind && text
+        .get(2..)
+        .is_some_and(|rest| EntityId::parse(&format!("en{rest}")).is_some())
 }
 
 impl<const KIND: u16> fmt::Display for Id<KIND> {

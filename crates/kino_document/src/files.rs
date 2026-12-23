@@ -172,6 +172,13 @@ impl Project {
         Ok(mine)
     }
 
+    /// How many lines about what stands in a scene are of a kind this version does not know.
+    #[must_use]
+    pub fn unknown_in(&self, scene: SceneId) -> usize {
+        let kept = self.lines.get(&format!("scenes/{scene}/placements.jsonl"));
+        kept.map_or(0, |kept| kept.records.len())
+    }
+
     /// The files to write. The same project always gives the same bytes.
     #[must_use]
     pub fn to_files(&self) -> Files {

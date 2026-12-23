@@ -11,7 +11,7 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use kino_engine::{Files, Project, film_table, run_file, where_is};
+use kino_engine::{Files, Project, film_table, run_file, set_of, where_is};
 
 const HELP: &str = "\
 kino <command>
@@ -50,6 +50,11 @@ kino <command>
   video <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
         -o <file.mp4>
         the film, or these frames and all in between, as one MP4 with AV1 in it, without sound.
+
+  set <project folder> <scene> -o <file>
+        writes everything that stands in a scene into one file, which can be put into any scene
+        of any project. The project stays as it is.
+        <scene> is the id of a scene, its name or its number.
 
 It ends with 0 when all is done, with 1 when something in the project or in the commands is
 wrong, and with 2 when it was called the wrong way, a file cannot be read or written, or this
@@ -116,6 +121,18 @@ fn main() -> ExitCode {
                 "usage: kino frames <project folder> [<film>]".into(),
             )),
         },
+        Some("set") => match &args[1..] {
+            [project, scene, o, file] if o == "-o" && !project.is_empty() && !file.is_empty() => {
+                set(
+                    Path::new(project),
+                    &scene.to_string_lossy(),
+                    Path::new(file),
+                )
+            }
+            _ => Err(Stop::Unable(
+                "usage: kino set <project folder> <scene> -o <file>".into(),
+            )),
+        },
         Some("info") => info(&args[1..]),
         Some("picture") => picture::picture(&args[1..]),
         Some("pictures") => picture::pictures(&args[1..]),
@@ -169,6 +186,22 @@ fn frames(project: &Path, film: Option<&str>) -> Result<(), Stop> {
     print(&table, "the table")?;
     if let Some(note) = note {
         eprintln!("{note}");
+    }
+    Ok(())
+}
+
+fn set(project: &Path, scene: &str, file: &Path) -> Result<(), Stop> {
+    let files = folder::read(project).map_err(Stop::Unable)?;
+    let set = set_of(&files, scene)
+        .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
+    folder::write_file(file, set.text.as_bytes()).map_err(Stop::Unable)?;
+    println!("placed: {}, entities: {}", set.placed, set.entities);
+    if set.left_out > 0 {
+        let lines = if set.left_out == 1 { "line" } else { "lines" };
+        eprintln!(
+            "left out {} {lines} this version does not know",
+            set.left_out
+        );
     }
     Ok(())
 }

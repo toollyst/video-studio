@@ -197,6 +197,15 @@ impl Json {
         read(text, line)
     }
 
+    /// What a group has under this name.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&Self> {
+        let Is::Object(all) = &self.is else {
+            return None;
+        };
+        all.iter().find(|(is, _)| is == name).map(|(_, one)| one)
+    }
+
     /// The value this stands for.
     ///
     /// # Errors

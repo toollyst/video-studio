@@ -18,9 +18,10 @@ pub use change::{Change, Place, Step};
 pub use field::{Field, Notes, Unknown};
 pub use files::{Files, Project, Remark};
 pub use id::{
-    EntityId, FilmId, Id, LayerId, LocationId, PlacementId, PointId, SceneId, ShotId, TakeId,
+    EntityId, FilmId, Id, LayerId, LocationId, PlacementId, PointId, SceneId, SeedId, ShotId,
+    TakeId, is_id,
 };
 pub use json::{Is, Json, Problem};
 pub use order::Order;
 pub use records::*;
-pub use value::{Formula, FromRule, Key, Keys, Value};
+pub use value::{Formula, FromRule, Key, Keys, Value, srgb};

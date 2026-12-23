@@ -17,9 +17,18 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
             "camera",
             body.unwrap_or_else(|| Is::Object(Vec::new()).into()),
         ),
+        "light" => {
+            let sun = || {
+                Json::from(Is::Object(vec![(
+                    "shape".into(),
+                    Is::Text("sun".into()).into(),
+                )]))
+            };
+            ("light", body.unwrap_or_else(sun))
+        }
         _ => {
             let why = format!("nothing of the kind \"{kind}\" can be made");
-            return Err(Refusal::bad(why).fix("the kinds are shape and camera"));
+            return Err(Refusal::bad(why).fix("the kinds are shape, camera and light"));
         }
     };
     let entity = Entity {
@@ -108,9 +117,17 @@ fn known(kind: &str, json: Json) -> Done<Body> {
         Body::Ball(body) => [&body.unknown, &body.params.unknown],
         Body::Plane(body) => [&body.unknown, &body.params.unknown],
         Body::Camera(body) => [&body.unknown, &body.unknown],
+        Body::Sun(body) => {
+            if body.params.power.fixed().is_some_and(|power| *power < 0.0) {
+                return Err(Refusal::range("\"power\" cannot be below 0"));
+            }
+            [&body.unknown, &body.params.unknown]
+        }
         Body::Other(_) => {
             let why = "there is no such \"shape\" in the body";
-            return Err(Refusal::bad(why).fix("the shapes are box, ball and plane"));
+            return Err(
+                Refusal::bad(why).fix("the shapes are box, ball and plane, and sun for a light")
+            );
         }
     };
     if let Some((name, _)) = unknown.into_iter().flatten().next() {

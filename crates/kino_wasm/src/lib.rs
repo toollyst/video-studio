@@ -142,6 +142,16 @@ impl Files {
     }
 }
 
+/// The files of a new project, see `kino_engine::new_project` and `kino_engine::files_as_text`.
+///
+/// # Errors
+/// When something in `project` is wrong.
+#[wasm_bindgen(js_name = newProject)]
+pub fn new_project(project: &str) -> Result<String, JsError> {
+    let files = kino_engine::new_project(project).map_err(|refusal| JsError::new(&refusal.say))?;
+    Ok(kino_engine::files_as_text(&files))
+}
+
 /// See `kino_engine::same_everywhere`.
 ///
 /// # Errors

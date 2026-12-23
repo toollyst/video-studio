@@ -3,7 +3,7 @@
 //! A shot counts its pictures from its own beginning. So whatever happens to the shots before
 //! it, its pictures stay the same.
 
-use kino_document::{Body, FilmId, Is, Json, Project, SceneId, Shot, ShotId};
+use kino_document::{Body, FilmId, Is, Json, Project, SceneId, Shot, ShotId, srgb};
 use kino_frame::Moment;
 use kino_math::{FrameRate, Time, pow};
 
@@ -140,7 +140,7 @@ pub fn evaluate_film(
     let t = scene_time(shot, time_in_shot(frames.rate, k, shutter));
     let (nothing, scene, at) = match shows(project, shot, t) {
         Ok((scene, at)) => (None, scene, at),
-        Err(why) => (Some(why), None, only([0.5; 3])),
+        Err(why) => (Some(why), None, only(grey())),
     };
     Some(FilmMoment {
         shot: *id,
@@ -188,37 +188,40 @@ fn shows(
     Ok((Some(scene), at))
 }
 
-/// The colour of a blank shot as a screen gets it: 0 is dark, 1 is full. Without one, black.
-fn color(content: &Json) -> Result<[f64; 3], String> {
-    let field = |json: &Json, name: &str| match &json.is {
-        Is::Object(all) => Ok(all
-            .iter()
-            .find(|(is, _)| is == name)
-            .map(|(_, x)| x.clone())),
-        _ => Err("this color cannot be read"),
+/// The `color` in `json`: how much light a blank shot or a sky without a day gives. Black when
+/// there is none.
+pub fn color(json: &Json) -> Result<[f32; 3], String> {
+    let unread = || "this color cannot be read".to_string();
+    let color = match json.get("color") {
+        Some(color) => srgb(color).ok_or_else(unread)?,
+        None if matches!(json.is, Is::Object(_)) => [0.0; 3],
+        None => return Err(unread()),
     };
-    let Some(color) = field(content, "color")? else {
-        return Ok([0.0; 3]);
-    };
-    let space = field(&color, "space")?;
-    let v = field(&color, "v")?.and_then(|v| v.to().ok());
-    v.filter(|_| space.is_some_and(|space| space.is.text() == Some("srgb")))
-        .ok_or_else(|| "this color cannot be read".into())
+    Ok(light(color))
 }
 
-/// One colour and nothing else.
-fn only(color: [f64; 3]) -> SceneMoment {
-    // The curve of sRGB, from what a screen gets to how much light that is.
-    let light = |x: f64| {
+/// Halfway between dark and full on a screen, where nothing can be shown.
+pub fn grey() -> [f32; 3] {
+    light([0.5; 3])
+}
+
+/// The curve of sRGB, from what a screen gets to how much light that is.
+fn light(color: [f64; 3]) -> [f32; 3] {
+    color.map(|x| {
         let x = x.clamp(0.0, 1.0);
-        if x <= 0.040_45 {
+        let light = if x <= 0.040_45 {
             x / 12.92
         } else {
             pow((x + 0.055) / 1.055, 2.4)
-        }
-    };
+        };
+        light as f32
+    })
+}
+
+/// One colour and nothing else.
+fn only(background: [f32; 3]) -> SceneMoment {
     let moment = Moment {
-        background: color.map(|x| light(x) as f32),
+        background,
         ..Moment::default()
     };
     SceneMoment {

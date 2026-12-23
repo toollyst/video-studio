@@ -9,8 +9,14 @@ type Point = [x: number, y: number, z: number];
 export type Lists = {
   entities: (Row & { name: string; kind: string; category: string })[];
   locations: (Row & { name: string })[];
-  scenes: (Row & { name: string; number: string })[];
-  films: (Row & { name: string })[];
+  /** `sky` is `null` when the scene does not say, or only a newer version knows it. */
+  scenes: (Row & { name: string; number: string; sky: "day" | "color" | null })[];
+  films: (Row & {
+    name: string;
+    size: [width: number, height: number];
+    fps: [frames: number, seconds: number];
+    startTimecode: string;
+  })[];
   /** `length` is in flicks. */
   shots: (Row & {
     film: string;
@@ -30,6 +36,7 @@ export type Lists = {
     label: string | null;
     p: Point | null;
     moves: boolean;
+    pinned: boolean;
   })[];
 };
 
@@ -50,7 +57,23 @@ export type Changed =
   | { list: "project"; id: ""; row: { name: string } };
 
 /** What a command did, and whether there is something to undo and redo now. */
-export type Done = { changed: Changed[]; undo: boolean; redo: boolean };
+export type Done = {
+  changed: Changed[];
+  undo: boolean;
+  redo: boolean;
+  frames?: Recount;
+};
+
+/**
+ * How many frames a film and its shots had and have, after `film.setFormat`. `shots` are those
+ * with another number, and `unseen` all that have none now.
+ */
+export type Recount = {
+  before: number;
+  after: number;
+  shots: { shot: string; before: number; after: number }[];
+  unseen: string[];
+};
 
 /** Why a command was not done. Nothing has changed then. */
 export type Refused = {
@@ -129,6 +152,7 @@ export type FilmLook = Look & {
 /** What the editor asks of the engine. */
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
+  | { do: "create"; project: string }
   | { do: "open"; files: ProjectFile[] }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }

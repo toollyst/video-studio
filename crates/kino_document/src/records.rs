@@ -31,11 +31,15 @@ record! {
     PlaneSize { size: Value<[f64; 2]> = Value::Fixed([1.0; 2]), }
     /// In millimeters.
     CameraBody { sensor: [f64; 2] = [36.0, 20.25], lens: Value<f64> = Value::Fixed(35.0), }
+    /// In lux. It shines along its own -z, the way a camera looks.
+    SunBody { power: Value<f64> = Value::Fixed(100_000.0), }
 
     Location { id: LocationId, name: String, order: Order, }
+    /// `sky` is what is behind everything: `{"kind":"day"}`, or one color,
+    /// `{"kind":"color","color":{"space":"srgb","v":[0.1,0.1,0.12]}}`. Anything else is a day.
     Scene {
         id: SceneId, name: String, number: String, order: Order, location: LocationId,
-        length: SceneLength = SceneLength::Auto,
+        length: SceneLength = SceneLength::Auto, sky: Json = empty(),
     }
     /// An entity put into a scene.
     Placement {
@@ -119,6 +123,7 @@ pub enum Body {
     Ball(ShapeBody<BallSize>),
     Plane(ShapeBody<PlaneSize>),
     Camera(CameraBody),
+    Sun(ShapeBody<SunBody>),
     /// Kept as it is.
     Other(Json),
 }
@@ -140,16 +145,18 @@ impl Field for Body {
             Self::Ball(body) => body.write(),
             Self::Plane(body) => body.write(),
             Self::Camera(body) => body.write(),
+            Self::Sun(body) => body.write(),
             Self::Other(json) => json.clone(),
         }
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
-        *self = match random.below(5) {
+        *self = match random.below(6) {
             0 => Self::Box(random.any()),
             1 => Self::Ball(random.any()),
             2 => Self::Plane(random.any()),
             3 => Self::Camera(random.any()),
+            4 => Self::Sun(random.any()),
             _ => Self::Other(random.json()),
         };
     }
@@ -175,6 +182,7 @@ impl Body {
             ("shape", Some("ball")) => Self::Ball(made(json, notes)?),
             ("shape", Some("plane")) => Self::Plane(made(json, notes)?),
             ("camera", _) => Self::Camera(made(json, notes)?),
+            ("light", Some("sun")) => Self::Sun(made(json, notes)?),
             _ => Self::Other(json),
         })
     }

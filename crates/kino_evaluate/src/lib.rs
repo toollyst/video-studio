@@ -15,5 +15,5 @@ mod tests;
 mod time_map;
 
 pub use film::{FilmFrames, FilmMoment, ShotFrames, evaluate_film, scene_of, time_in_shot};
-pub use scene::{SceneMoment, Shape, Whereabouts, evaluate_scene, whereabouts};
+pub use scene::{SceneMoment, Shape, Whereabouts, evaluate_scene, kind_of, whereabouts};
 pub use time_map::scene_time;

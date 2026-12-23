@@ -46,6 +46,18 @@
   "category": "camera",
   "body": {}
 }
+=== entities/en_00000000000000000000000005.json
+{"format":"entity/1","id":"en_00000000000000000000000005","name":"Sun","order":"a4","kind":"light","category":"light","body":{"shape":"sun","params":{"power":100000}}}
+--->
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000005",
+  "name": "Sun",
+  "order": "a4",
+  "kind": "light",
+  "category": "light",
+  "body": {"shape":"sun"}
+}
 === films/fi_00000000000000000000000001/film.json
 {"format":"film/1","id":"fi_00000000000000000000000001","name":"Film","order":"a0","fps":[24,1],"size":[1920,1080],"startTimecode":"00:00:00:00","lastShotAuto":false,"retiredNumbers":[]}
 --->
@@ -118,7 +130,7 @@
 {"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001"}}
 === scenes/sc_00000000000000000000000001/scene.json
-{"format":"scene/1","id":"sc_00000000000000000000000001","name":"Scene","number":"1","order":"a0","location":"lo_00000000000000000000000001","length":"auto"}
+{"format":"scene/1","id":"sc_00000000000000000000000001","name":"Scene","number":"1","order":"a0","location":"lo_00000000000000000000000001","length":"auto","sky":{}}
 --->
 {
   "format": "scene/1",

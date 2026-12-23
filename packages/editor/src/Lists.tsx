@@ -12,25 +12,29 @@ type ListsProps = Does & {
   chosen: string;
   choose: (entity: string) => void;
   undoThis: () => void;
+  /** An entity that is not spoken of. */
+  quiet: string | undefined;
   /** Where things are at the time that is on screen. */
   where: Look["where"];
 };
 
 /** What is in the project. An entity that is chosen can be changed. */
 export function Lists(props: ListsProps) {
-  const { outline, run, drag, chosen, choose, undoThis, where } = props;
+  const { outline, run, drag, chosen, choose, undoThis, quiet, where } = props;
   const entity = outline.entities.find(({ id }) => id === chosen);
   return (
     <>
       <h2>Entities</h2>
       <ul aria-label="Entities">
-        {outline.entities.map(({ id, name, category }) => (
-          <li key={id}>
-            <button type="button" aria-pressed={id === chosen} onClick={() => choose(id)}>
-              {name} ({category})
-            </button>
-          </li>
-        ))}
+        {outline.entities
+          .filter(({ id }) => id !== quiet)
+          .map(({ id, name, category }) => (
+            <li key={id}>
+              <button type="button" aria-pressed={id === chosen} onClick={() => choose(id)}>
+                {name} ({category})
+              </button>
+            </li>
+          ))}
       </ul>
       {entity && (
         <fieldset>
@@ -142,7 +146,7 @@ type Slide = Pick<Drag, "commit" | "cancel"> & { update: (by: number) => void };
  * Texts that belong together. Enter in any of them sends them all. After that, and when the
  * values change in another way, the fields show what is there.
  */
-function Fields({ labels, values, does, enter, slide }: FieldsProps) {
+export function Fields({ labels, values, does, enter, slide }: FieldsProps) {
   const [typed, setTyped] = useState<{ over: string; texts: string[] }>();
   const over = values.join();
   const texts = typed?.over === over ? typed.texts : values;

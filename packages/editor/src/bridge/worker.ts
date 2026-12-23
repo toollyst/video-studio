@@ -1,4 +1,4 @@
-import init, { Engine, Files } from "../../wasm/kino.js";
+import init, { Engine, Files, newProject } from "../../wasm/kino.js";
 import type { Answer, Ask, FilmLook, FilmView, Look, Lost, View } from "./messages.ts";
 
 let engine: Engine | undefined;
@@ -11,6 +11,7 @@ async function handle(ask: Ask): Promise<string> {
     return "";
   }
   if (!engine) throw new Error("the engine has not started");
+  if (ask.do === "create") return newProject(ask.project);
   if (ask.do === "open") {
     const files = new Files();
     for (const { path, bytes } of ask.files) files.add(path, bytes);

@@ -2,13 +2,26 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
-import type { Command, FilmFrames, FilmLook, Look, Outline } from "./bridge/messages.ts";
+import type {
+  Command,
+  FilmFrames,
+  FilmLook,
+  Look,
+  Outline,
+  ProjectFile,
+  Recount,
+} from "./bridge/messages.ts";
 import { apply } from "./bridge/outline.ts";
-import { flicks } from "./bridge/time.ts";
+import { flicks, nearestFrame, startOf } from "./bridge/time.ts";
+import { Choice } from "./Choice.tsx";
 import { FilmBar } from "./FilmBar.tsx";
+import { FilmSettings } from "./FilmSettings.tsx";
 import { History } from "./History.tsx";
 import { shortcut } from "./keys.ts";
 import { Lists } from "./Lists.tsx";
+import { NewProject } from "./NewProject.tsx";
+import { kindOf, quietCamera, untitled } from "./names.ts";
+import { SetPicker } from "./SetPicker.tsx";
 
 const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
 
@@ -32,11 +45,21 @@ export function Editor() {
   const [changes, setChanges] = useState(0);
   const [chosen, setChosen] = useState("");
   const [view, setView] = useState({ show: "", camera: "" });
-  const [frame, setFrame] = useState(0);
+  /**
+   * The moment of the film, in flicks. The number of its frame follows from it, because at
+   * another rate the same moment has another number.
+   */
+  const [moment, setMoment] = useState(0);
   const [shown, setShown] = useState<Shown>();
   const [look, setLook] = useState<Look | FilmLook>(NOTHING);
+  /** What the last command made of the numbers of frames, when it was about them. */
+  const [recount, setRecount] = useState<Recount>();
+  /** The placements that came with a new project: a floor and a sun. */
+  const [made, setMade] = useState<string[]>([]);
+  /** What the projects are called that were open since the page was. */
+  const names = useRef<string[]>([]);
   const { films, film, frames, scene, cameras, camera } = seen(shown, view);
-  const n = Math.min(frame, (frames?.frames ?? 1) - 1);
+  const n = frames ? Math.min(nearestFrame(moment, frames.fps), frames.frames - 1) : 0;
   const held = useRef<Drag>(undefined);
   /** Which change was the last to be asked about, and to be answered. */
   const asked = useRef(0);
@@ -127,14 +150,34 @@ export function Editor() {
     const chosen = [...(input.files ?? [])];
     // So that choosing the same folder again counts as a change.
     input.value = "";
-    if (chosen.length === 0) return;
+    if (chosen.length > 0) await open(() => readFolder(chosen));
+  }
+
+  async function startNew(kind: "3d" | "flat", color?: number[]) {
+    const why = "Your changes are not saved. Start a new project?";
+    if (can.undo && !window.confirm(why)) return;
+    const name = untitled(names.current);
+    const opened = await open(() => engine.current?.create(kind, name, color));
+    const came = opened?.placements.filter(({ entity }) => kindOf(opened, entity) !== "camera");
+    if (came) setMade(came.map(({ id }) => id));
+  }
+
+  /** Puts another project in the place of the open one, which stays when that fails. */
+  async function open(read: () => Promise<ProjectFile[]> | undefined) {
     setRefused("");
     try {
-      const opened = await engine.current?.open(await readFolder(chosen));
+      const files = await read();
+      const opened = files && (await engine.current?.open(files));
       if (!opened) return;
+      names.current.push(opened.name);
       setOutline(opened);
       setCan({ undo: false, redo: false });
+      setRecount(undefined);
+      setMade([]);
+      setView({ show: "", camera: "" });
+      setMoment(0);
       setChanges((count) => count + 1);
+      return opened;
     } catch (error) {
       setRefused(error instanceof Error ? error.message : String(error));
     }
@@ -154,6 +197,7 @@ export function Editor() {
       if (command.name !== "drag.cancel") setRefused("");
       setOutline((old) => old && apply(old, said.changed));
       setCan(said);
+      setRecount(said.frames);
       const looks = ["drag.begin", "drag.update", "drag.cancel"].includes(command.name);
       if (!looks) setChanges((count) => count + 1);
       return true;
@@ -211,6 +255,10 @@ export function Editor() {
   const near = ([id]: [string, unknown]) =>
     !shot || outline?.placements.find((one) => one.id === id)?.scene === shot.scene;
   const where = Object.fromEntries(Object.entries(look.where).filter(near));
+  const inView = scene?.id ?? (shot ? shot.scene : outline?.scenes[0]?.id);
+  const quiet = quietCamera(outline, inView);
+  // Also a film without any shot has a format.
+  const settings = outline?.films.find(({ id }) => id === film?.id) ?? outline?.films[0];
   return (
     <main data-state={state}>
       <p role="status">{ready ? outline?.name : message}</p>
@@ -233,6 +281,7 @@ export function Editor() {
         </button>{" "}
         Changes are not saved yet.
       </p>
+      <NewProject make={startNew} disabled={!ready} />
       <div ref={place} />
       {shown && film && frames ? (
         <FilmBar
@@ -240,7 +289,7 @@ export function Editor() {
           frames={frames}
           n={n}
           look={look}
-          go={setFrame}
+          go={(n) => setMoment(startOf(n, frames.fps))}
           disabled={!ready}
         />
       ) : (
@@ -289,6 +338,7 @@ export function Editor() {
             choose={(id) => setView({ show: id, camera: "" })}
           />{" "}
           {scene &&
+            !quiet &&
             (camera ? (
               <Choice
                 label="Camera"
@@ -301,6 +351,18 @@ export function Editor() {
               "This scene has no camera"
             ))}
         </p>
+      )}
+      {outline && inView && ready && (
+        <SetPicker outline={outline} scene={inView} made={made} run={run} refuse={setRefused} />
+      )}
+      {outline && settings && (
+        <FilmSettings
+          film={settings}
+          shots={outline.shots}
+          frames={shown?.films.get(settings.id)}
+          recount={recount}
+          run={run}
+        />
       )}
       {(film || scene) &&
         look.leftOut.map(({ placement, say }) => (
@@ -328,6 +390,7 @@ export function Editor() {
           chosen={chosen}
           choose={setChosen}
           where={where}
+          quiet={quiet?.entity}
           undoThis={undoThis}
           drag={startDrag}
           run={run}
@@ -359,27 +422,4 @@ function seen(shown: Shown | undefined, view: { show: string; camera: string }) 
 
 function nameOf(outline: Outline | undefined, entity: string | undefined): string {
   return outline?.entities.find(({ id }) => id === entity)?.name ?? "";
-}
-
-type ChoiceProps = {
-  label: string;
-  does: string;
-  value: string;
-  options: [id: string, name: string][] | undefined;
-  choose: (id: string) => void;
-};
-
-function Choice({ label, does, value, options, choose }: ChoiceProps) {
-  return (
-    <label>
-      {label}{" "}
-      <select data-do={does} value={value} onChange={({ target }) => choose(target.value)}>
-        {options?.map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
