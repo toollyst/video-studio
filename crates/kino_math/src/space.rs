@@ -92,12 +92,18 @@ impl Quat {
     /// Where the three axes point after the turn. `None` when its length is zero.
     #[must_use]
     pub fn to_mat3(self) -> Option<Mat3> {
+        Some(Mat3(self.to_axes()?.map(|column| column.map(|x| x as f32))))
+    }
+
+    /// The same, for calculating further.
+    #[must_use]
+    pub fn to_axes(self) -> Option<[[f64; 3]; 3]> {
         let length = sqrt(self.0.iter().map(|part| part * part).sum());
         if !(length > 0.0 && length.is_finite()) {
             return None;
         }
         let [x, y, z, w] = self.0.map(|part| part / length);
-        let columns = [
+        Some([
             [
                 1.0 - 2.0 * (y * y + z * z),
                 2.0 * (x * y + w * z),
@@ -113,8 +119,7 @@ impl Quat {
                 2.0 * (y * z - w * x),
                 1.0 - 2.0 * (x * x + y * y),
             ],
-        ];
-        Some(Mat3(columns.map(|column| column.map(|x| x as f32))))
+        ])
     }
 }
 

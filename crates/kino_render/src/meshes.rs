@@ -19,7 +19,7 @@ pub(crate) struct OnCard {
 impl Meshes {
     /// Gets a shape onto the card. Does nothing and gives `false` when the key is taken.
     pub fn put(&mut self, gpu: &Gpu, key: MeshKey, mesh: &Mesh) -> bool {
-        if self.0.contains_key(&key) {
+        if self.has(key) {
             return false;
         }
         let empty = mesh.points.is_empty() || mesh.triangles.is_empty();
@@ -49,6 +49,12 @@ impl Meshes {
         });
         self.0.insert(key, on_card);
         true
+    }
+
+    /// Whether there is a shape for this key.
+    #[must_use]
+    pub fn has(&self, key: MeshKey) -> bool {
+        self.0.contains_key(&key)
     }
 
     /// `None` when the shape was never put here, `Some(None)` when it is empty.

@@ -1,4 +1,4 @@
-use kino_commands::{Envelope, History};
+use kino_commands::{Envelope, History, Refusal};
 use kino_document::{Is, Json, Project};
 
 use crate::outline::{object, row, text};
@@ -35,15 +35,22 @@ pub fn answer(project: &mut Project, history: &mut History, command: &str) -> St
                 ("redo", Is::Bool(!history.undone().is_empty()).into()),
             ])
         }
-        Err(refusal) => {
-            let mut why = vec![
-                ("code".into(), text(refusal.code.as_str())),
-                ("say".into(), text(refusal.say)),
-            ];
-            why.extend(refusal.fix.map(|fix| ("fix".into(), text(fix))));
-            object([("refused", Is::Object(why).into())])
-        }
+        Err(refusal) => refused(refusal),
     };
+    line(&answer)
+}
+
+/// Why a command was not done or a question not answered.
+pub fn refused(refusal: Refusal) -> Json {
+    let mut why = vec![
+        ("code".into(), text(refusal.code.as_str())),
+        ("say".into(), text(refusal.say)),
+    ];
+    why.extend(refusal.fix.map(|fix| ("fix".into(), text(fix))));
+    object([("refused", Is::Object(why).into())])
+}
+
+pub fn line(answer: &Json) -> String {
     let mut out = String::new();
     answer.write_line(&mut out);
     out

@@ -94,6 +94,22 @@ fn empty() -> Json {
     Is::Object(Vec::new()).into()
 }
 
+impl Motion {
+    /// Where the one path is that counts: the number of the active take, or of the first when
+    /// none is, and in it the number of the uppermost layer made by hand. The last one lies on
+    /// top.
+    #[must_use]
+    pub fn hand_layer(&self) -> (Option<usize>, Option<usize>) {
+        let active = |take: &Take| Some(take.id) == self.active;
+        let take = self.takes.iter().position(active).unwrap_or(0);
+        let Some(Take { layers, .. }) = self.takes.get(take) else {
+            return (None, None);
+        };
+        let layer = layers.iter().rposition(|layer| layer.from == "hand");
+        (Some(take), layer)
+    }
+}
+
 /// What an entity is made of. Its `kind`, and the `shape` in it, say which one it is.
 #[derive(Clone, Debug, PartialEq)]
 #[allow(missing_docs)]

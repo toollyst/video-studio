@@ -11,6 +11,7 @@ mod script;
 mod tests;
 mod work;
 
+pub use args::Args;
 pub use envelope::{Code, Envelope, Refusal};
 pub use history::{Entry, History};
 pub use script::{Ran, Wrong, run_file};

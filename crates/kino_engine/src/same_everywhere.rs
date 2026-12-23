@@ -1,11 +1,13 @@
 use kino_commands::{Wrong, run_file};
-use kino_document::{Files, Project};
-use kino_math::{FrameRate, Quat, Time, atan, atan2, cos, pow, sin, sqrt, tan};
+use kino_document::{Body, Files, Project};
+use kino_evaluate::evaluate_scene;
+use kino_frame::{Camera, Moment, Place};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow, sin, sqrt, tan};
 
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
-/// project would look different on the two. `files` is a project to open and write again, and
-/// `commands` a text that makes a new one.
+/// project would look different on the two. `files` is a project to open and write again, and to
+/// look at through each of its cameras for 240 moments. `commands` is a text that makes a new one.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
@@ -32,7 +34,17 @@ pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, Wrong> {
             sum.add(&x.to_bits().to_le_bytes());
         }
     }
-    let again = Project::open(files)?.0.to_files();
+    let project = Project::open(files)?.0;
+    for (id, (scene, placement)) in &project.placements {
+        let entity = project.entities.get(&placement.entity);
+        if entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
+            for i in 0..240 {
+                let time = Time::from_flicks(i * FLICKS_PER_SECOND / 60);
+                sum.moment(&evaluate_scene(&project, *scene, Some(*id), time).moment);
+            }
+        }
+    }
+    let again = project.to_files();
     let made = run_file(&Files::new(), commands)?.files;
     for (path, bytes) in again.into_iter().chain(made) {
         sum.add(path.as_bytes());
@@ -48,6 +60,31 @@ impl Sum {
     fn add(&mut self, bytes: &[u8]) {
         for byte in bytes {
             self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    fn numbers(&mut self, all: impl IntoIterator<Item = f64>) {
+        for x in all {
+            self.add(&x.to_bits().to_le_bytes());
+        }
+    }
+
+    /// All that was calculated for it.
+    fn moment(&mut self, moment: &Moment) {
+        let Camera {
+            place,
+            focal_mm: lens,
+            sensor_mm: [width, height],
+            ..
+        } = moment.camera;
+        self.numbers([lens, width, height]);
+        for thing in &moment.things {
+            self.add(&thing.number.to_le_bytes());
+            self.add(&thing.mesh.0.to_le_bytes());
+        }
+        for Place { at, turn } in moment.things.iter().map(|thing| thing.place).chain([place]) {
+            self.numbers(at);
+            self.numbers(turn.columns().into_iter().flatten());
         }
     }
 }

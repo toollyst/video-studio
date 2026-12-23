@@ -36,7 +36,7 @@ pub fn sample(time: Time) -> Moment {
     };
     let round = 2.0 * PI * time.phase(ROUND);
     let eye = [7.0 * sin(round), 2.5, 7.0 * cos(round)];
-    Moment {
+    let mut moment = Moment {
         things: vec![
             thing(0, FLOOR, [0.0; 3], Mat3::IDENTITY, [0.5, 0.5, 0.5]),
             thing(
@@ -48,17 +48,6 @@ pub fn sample(time: Time) -> Moment {
             ),
             thing(2, BALL, [1.1, 0.8, 0.3], Mat3::IDENTITY, [0.1, 0.3, 0.7]),
         ],
-        lights: vec![
-            Light::Sun {
-                toward: [0.5, 0.8, 0.6],
-                lux: 100_000.0,
-                color: [1.0, 1.0, 1.0],
-            },
-            Light::Around {
-                lux: 15_000.0,
-                color: [0.8, 0.9, 1.0],
-            },
-        ],
         camera: Camera {
             place: Place {
                 at: eye,
@@ -66,8 +55,26 @@ pub fn sample(time: Time) -> Moment {
             },
             ..Camera::default()
         },
-        background: [0.25, 0.4, 0.6],
-    }
+        ..Moment::default()
+    };
+    daylight(&mut moment);
+    moment
+}
+
+/// The sun, the sky and something behind everything, for what has no light of its own.
+pub fn daylight(moment: &mut Moment) {
+    moment.lights = vec![
+        Light::Sun {
+            toward: [0.5, 0.8, 0.6],
+            lux: 100_000.0,
+            color: [1.0, 1.0, 1.0],
+        },
+        Light::Around {
+            lux: 15_000.0,
+            color: [0.8, 0.9, 1.0],
+        },
+    ];
+    moment.background = [0.25, 0.4, 0.6];
 }
 
 /// How a camera at `from` is turned when it looks at `to`. `None` straight up and down.

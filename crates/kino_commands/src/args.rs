@@ -7,6 +7,8 @@ use crate::work::Done;
 pub struct Args(Vec<(String, Json)>);
 
 impl Args {
+    /// # Errors
+    /// When it is no group.
     pub fn new(json: Json) -> Done<Self> {
         match json.is {
             Is::Object(all) => Ok(Self(all)),
@@ -14,7 +16,7 @@ impl Args {
         }
     }
 
-    pub fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         self.0.iter().any(|(is, _)| is == name)
     }
 
@@ -24,6 +26,10 @@ impl Args {
         Some(self.0.remove(at).1).filter(|json| json.is != Is::Nothing)
     }
 
+    /// `None` when it is not there.
+    ///
+    /// # Errors
+    /// When it is there and wrong.
     pub fn maybe<T: Field + Default>(&mut self, name: &str) -> Done<Option<T>> {
         let mut value = T::default();
         Ok(self.read(name, &mut value)?.then_some(value))
@@ -39,10 +45,14 @@ impl Args {
         Ok(true)
     }
 
+    /// # Errors
+    /// When it is wrong or not there.
     pub fn take<T: Field + Default>(&mut self, name: &str) -> Done<T> {
         self.maybe(name)?.ok_or_else(|| missing(name))
     }
 
+    /// # Errors
+    /// When something is left that nobody asked for.
     pub fn end(&self) -> Done {
         match self.0.first() {
             Some((name, _)) => Err(Refusal::bad(format!("\"{name}\" is not known here"))),

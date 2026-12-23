@@ -158,3 +158,74 @@ test("names and places can be changed, taken back and done again", async ({ page
   await expect(undo).toBeDisabled();
   expect(errors).toEqual([]);
 });
+
+test("the scene moves with the time, and the numbers say the same", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  await page.goto("/");
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  const canvas = page.locator("canvas");
+  const sample = await canvas.screenshot();
+  const choice = (name: string) => page.getByRole("combobox", { name });
+  const [scene, camera] = [choice("Scene"), choice("Camera")];
+  await expect(scene).toHaveCount(0);
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(scene.getByRole("option")).toHaveText(["001 Scene 1"]);
+  await expect(camera.getByRole("option")).toHaveText(["Camera A", "Camera B"]);
+
+  const slider = page.getByRole("slider");
+  const seconds = page.getByLabel("Seconds");
+  const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
+  const other = async (than: Buffer) => {
+    let is = than;
+    await expect(async () => {
+      is = await canvas.screenshot();
+      expect(is.equals(than)).toBe(false);
+    }).toPass({ timeout: 10_000 });
+    return is;
+  };
+  const same = async (as: string) =>
+    expect(async () => {
+      const picture = await canvas.screenshot();
+      expect(picture).toMatchSnapshot(as, { threshold: 0.004, maxDiffPixels: 100 });
+    }).toPass({ timeout: 10_000 });
+
+  await page.getByRole("button", { name: "Box (prop)" }).click();
+  await expect(now).toHaveText(
+    /^now: -10\.00, 0\.70, 0\.00 m · facing 0\.98, 0\.00, .* 0\.00 m\/s$/,
+  );
+  const start = await other(sample);
+  await slider.fill("2");
+  await expect(now).toHaveText("now: 0.00, 0.70, 2.00 m · facing 1.00, 0.00, -0.09 · 5.26 m/s");
+  await expect(seconds).toHaveValue("2");
+  await same("two-shots.png");
+  const middle = await other(start);
+  await camera.selectOption("Camera B");
+  await other(middle);
+  await camera.selectOption("Camera A");
+  await same("two-shots.png");
+  await slider.fill("4");
+  await expect(now).toContainText("now: 10.00, 0.70, -2.00 m");
+  await other(middle);
+
+  // Before the scene begins, and after the end of the slider.
+  await seconds.fill("-3.5");
+  await expect(now).toContainText("now: -10.00, 0.70, 0.00 m");
+  await seconds.fill("1000");
+  await expect(now).toContainText("now: 10.00, 0.70, -2.00 m");
+  await seconds.fill("2");
+  await same("two-shots.png");
+
+  // What is changed is seen at once, and so is what is taken back.
+  const y = page.getByLabel("y", { exact: true });
+  await y.fill("3.2");
+  await y.press("Enter");
+  await expect(now).toContainText("now: 0.00, 3.20, 2.00 m");
+  await other(middle);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(now).toContainText("now: 0.00, 0.70, 2.00 m");
+  await same("two-shots.png");
+  await expect(page.getByText("Not shown yet")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

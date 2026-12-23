@@ -711,6 +711,10 @@ fn a_point_at_a_moment_keeps_what_was_there() {
         &[(None, -2 * SECOND), (None, -SECOND)],
         &[(-2.0, one), (-1.0, one), (0.0, zero)],
     );
+    check(
+        &[(None, -2 * SECOND), (second, -3 * SECOND)],
+        &[(-3.0, one), (-2.0, one), (0.0, zero)],
+    );
     // Seen from a shot that begins earlier than the path, it stood there from that beginning on.
     check(
         &[(second, 3 * SECOND), (first, SECOND)],

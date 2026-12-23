@@ -1,5 +1,5 @@
 import init, { Engine, Files } from "../../wasm/kino.js";
-import type { Answer, Ask, Lost } from "./messages.ts";
+import type { Answer, Ask, Look, Lost, View } from "./messages.ts";
 
 let engine: Engine | undefined;
 
@@ -19,9 +19,20 @@ async function handle(ask: Ask): Promise<string> {
     return engine.outline();
   }
   if (ask.do === "run") return engine.run(ask.command);
+  if (ask.do === "look") return look(engine, ask);
   if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
   return "";
+}
+
+/** The picture and the numbers of the same moment. */
+function look(engine: Engine, { scene, camera, flicks, placements }: View): string {
+  const leftOut = JSON.parse(engine.showScene(scene, camera, flicks));
+  const where = placements.map((placement) => {
+    const question = { name: "where", args: { placement, t: flicks } };
+    return [placement, JSON.parse(engine.ask(JSON.stringify(question)))];
+  });
+  return JSON.stringify({ leftOut, where: Object.fromEntries(where) } satisfies Look);
 }
 
 // One after another, so that answers come back in the order of the asks.

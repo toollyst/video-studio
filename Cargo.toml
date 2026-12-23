@@ -14,6 +14,7 @@ publish = false
 kino_commands = { path = "crates/kino_commands" }
 kino_document = { path = "crates/kino_document" }
 kino_engine = { path = "crates/kino_engine" }
+kino_evaluate = { path = "crates/kino_evaluate" }
 kino_frame = { path = "crates/kino_frame" }
 kino_gpu = { path = "crates/kino_gpu" }
 kino_math = { path = "crates/kino_math" }

@@ -7,3 +7,4 @@ mod frames;
 mod pictures;
 mod projects;
 mod same_everywhere;
+mod scenes;

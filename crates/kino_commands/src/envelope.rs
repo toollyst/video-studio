@@ -94,10 +94,14 @@ impl Refusal {
         let (say, fix) = (say.into(), None);
         Self { code, say, fix }
     }
-    pub(crate) fn unknown(say: impl Into<String>) -> Self {
+    /// What it is about is not there.
+    #[must_use]
+    pub fn unknown(say: impl Into<String>) -> Self {
         Self::new(Code::UnknownId, say)
     }
-    pub(crate) fn bad(say: impl Into<String>) -> Self {
+    /// Its type or form is wrong, or there is no such name.
+    #[must_use]
+    pub fn bad(say: impl Into<String>) -> Self {
         Self::new(Code::BadValue, say)
     }
     pub(crate) fn range(say: impl Into<String>) -> Self {

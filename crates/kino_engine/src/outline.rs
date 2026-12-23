@@ -3,6 +3,8 @@ use kino_document::{
     PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
 };
 
+use crate::answer::line;
+
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
 /// ```json
@@ -49,9 +51,7 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> String {
         ("placements", in_order(placements.collect())),
         ("notices", Is::List(notices.collect()).into()),
     ]);
-    let mut out = String::new();
-    all.write_line(&mut out);
-    out
+    line(&all)
 }
 
 /// In which list of the outline a record is, its id there, and its row as it is now. A motion

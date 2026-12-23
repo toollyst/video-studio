@@ -3,13 +3,17 @@ import type {
   Ask,
   Command,
   Done,
+  Look,
   Lost,
   Outline,
   ProjectFile,
   Refused,
+  View,
 } from "./messages.ts";
 
 type Waiting = { resolve: (value: string) => void; reject: (error: Error) => void };
+/** `leave` tells that a newer picture took its place. */
+type Next = Waiting & { ask: Ask; leave: () => void };
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
@@ -28,7 +32,7 @@ export class Engine {
   #line: Line;
   #waiting: Waiting[] = [];
   #showing = false;
-  #next: Ask | undefined;
+  #next: Next | undefined;
 
   constructor(line: Line) {
     this.#line = line;
@@ -68,31 +72,41 @@ export class Engine {
   }
 
   /**
-   * Shows the picture at this time. When asked faster than the engine can draw, the times in
-   * between are left out and the newest one always comes on screen.
+   * Shows a scene and says where some of what is in it is, both at the same time. When asked
+   * faster than the engine can draw, the times in between are left out and give nothing, and
+   * the newest one always comes on screen.
    */
-  show(flicks: number): Promise<void> {
-    return this.#showNewest({ do: "show", flicks });
+  async look(view: View): Promise<Look | undefined> {
+    const looked = await this.#showNewest({ do: "look", ...view });
+    return looked === undefined ? undefined : JSON.parse(looked);
+  }
+
+  /** The same for the test card, without any numbers. */
+  async show(flicks: number): Promise<void> {
+    await this.#showNewest({ do: "show", flicks });
   }
 
   /** The same for the sample scene, which is there without any project. */
-  showSample(flicks: number): Promise<void> {
-    return this.#showNewest({ do: "showSample", flicks });
+  async showSample(flicks: number): Promise<void> {
+    await this.#showNewest({ do: "showSample", flicks });
   }
 
-  async #showNewest(ask: Ask): Promise<void> {
-    this.#next = ask;
-    if (this.#showing) return;
+  #showNewest(ask: Ask): Promise<string | undefined> {
+    return new Promise((resolve, reject) => {
+      this.#next?.leave();
+      this.#next = { ask, resolve, reject, leave: () => resolve(undefined) };
+      if (!this.#showing) this.#showNext();
+    });
+  }
+
+  async #showNext(): Promise<void> {
     this.#showing = true;
-    try {
-      while (this.#next !== undefined) {
-        const now = this.#next;
-        this.#next = undefined;
-        await this.#ask(now);
-      }
-    } finally {
-      this.#showing = false;
+    while (this.#next) {
+      const { ask, resolve, reject } = this.#next;
+      this.#next = undefined;
+      await this.#ask(ask).then(resolve, reject);
     }
+    this.#showing = false;
   }
 
   close(): void {
@@ -115,6 +129,9 @@ export class Engine {
   }
 
   #fail(why: string): void {
+    const next = this.#next;
+    this.#next = undefined;
     for (const waiting of this.#waiting.splice(0)) waiting.reject(new Error(why));
+    next?.reject(new Error(why));
   }
 }

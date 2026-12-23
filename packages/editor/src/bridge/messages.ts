@@ -44,11 +44,29 @@ export type Refused = {
   refused: { code: "unknownId" | "badValue" | "outOfRange"; say: string; fix?: string };
 };
 
+/** Where something is at one moment: in meters, a direction of length 1, meters per second. */
+export type Where = { p: Point; facing: Point; speed: number };
+
+/** What to look at: a scene through one of its cameras, and where these placements are then. */
+export type View = {
+  scene: string;
+  camera: string | undefined;
+  flicks: number;
+  placements: string[];
+};
+
+/** What is not in the picture and why, and for every placement that was asked for where it is. */
+export type Look = {
+  leftOut: { placement: string; say: string }[];
+  where: Record<string, Where | Refused>;
+};
+
 /** What the editor asks of the engine. */
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
   | { do: "open"; files: ProjectFile[] }
   | { do: "run"; command: string }
+  | ({ do: "look" } & View)
   | { do: "show"; flicks: number }
   | { do: "showSample"; flicks: number };
 

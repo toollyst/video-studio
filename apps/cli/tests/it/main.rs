@@ -139,3 +139,63 @@ fn it_says_what_is_wrong_and_ends_with_the_right_number() {
     assert_eq!(nameless.status.code(), Some(2));
     assert!(files(&project) == before);
 }
+
+#[test]
+fn it_says_where_something_is() {
+    let folder = fresh("where");
+    let project = root().join("tests/projects/two-shots");
+    // The number it ends with, and all it says.
+    let ask = |project: &Path, args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .args([Path::new("ask"), project, Path::new("where")])
+            .args(args)
+            .output()
+            .unwrap();
+        let said = [out.stdout, out.stderr].concat();
+        (out.status.code().unwrap(), String::from_utf8(said).unwrap())
+    };
+    let (number, said) = ask(&project, &["Box", "0s", "2s", "2822400000"]);
+    assert_eq!(number, 0, "{said}");
+    let lines: Vec<_> = said.lines().collect();
+    let begin = [
+        r#"{"t":0,"p":[-10,0.7,0],"facing":["#,
+        r#"{"t":1411200000,"p":[0,0.7,2],"facing":["#,
+        r#"{"t":2822400000,"p":[10,0.7,-2],"facing":["#,
+    ];
+    assert!(lines.len() == 3 && lines.iter().zip(begin).all(|(is, b)| is.starts_with(b)));
+    let speeds = lines.iter().map(|line| {
+        let speed = line.split(r#""speed":"#).nth(1).unwrap();
+        speed.trim_end_matches('}').parse::<f64>().unwrap()
+    });
+    let speeds: Vec<_> = speeds.collect();
+    assert!((speeds[1] - 5.265).abs() < 0.001, "{speeds:?}");
+    assert_eq!((speeds[0], speeds[2]), (0.0, 0.0));
+    let id = "pl_01kdvdna0ae00800000000000a";
+    assert_eq!(ask(&project, &[id, "0", "2s", "4.0s"]), (0, said));
+    assert_eq!(ask(&project, &["Camera A", "-1s"]).0, 0);
+
+    let again = folder.join("again.txt");
+    let drop = r#"placement.drop {"scene":"sc_01kdvdna02e008000000000002","entity":"en_01kdvdna05e008000000000005"}"#;
+    fs::write(&again, format!("seed 1\n{drop}")).unwrap();
+    let two = folder.join("two");
+    let first = root().join("tests/commands/two-shots.txt");
+    assert_eq!((run(&two, &first).0, run(&two, &again).0), (0, 0));
+    let (number, said) = ask(&two, &["Box", "0s"]);
+    assert_eq!((number, said.matches("pl_").count()), (1, 2), "{said}");
+    assert!(said.contains(id), "{said}");
+
+    let gone = "pl_00000000000000000000000000";
+    for (args, expected) in [
+        (&["Boxes", "0s"][..], 1),
+        (&[gone, "0s"], 1),
+        (&["Box"], 2),
+        (&["Box", "2x"], 2),
+        (&["Box", "0s", "2.5"], 2),
+        (&["Box", "infs"], 2),
+    ] {
+        let (number, said) = ask(&project, args);
+        assert_eq!(number, expected, "{args:?} {said}");
+        assert!(!said.is_empty() && !said.contains(r#"{"t""#), "{said}");
+    }
+    assert_eq!(ask(&folder.join("nowhere"), &["Box", "0s"]).0, 1);
+}

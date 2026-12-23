@@ -227,11 +227,8 @@ struct Spot {
 
 impl Spot {
     fn of(motion: &Motion) -> Option<Self> {
-        let active = |take: &Take| Some(take.id) == motion.active;
-        let take = motion.takes.iter().position(active).unwrap_or(0);
-        let layers = &motion.takes.get(take)?.layers;
-        let layer = layers.iter().rposition(|layer| layer.from == "hand");
-        Some(Self { take, layer })
+        let (take, layer) = motion.hand_layer();
+        take.map(|take| Self { take, layer })
     }
 
     /// The points that are there.

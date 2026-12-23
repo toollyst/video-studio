@@ -1,13 +1,16 @@
 use kino_commands::History;
-use kino_document::{Files, Project, Remark};
+use kino_document::{Files, PlacementId, Project, Remark, SceneId};
+use kino_evaluate::{Shape, evaluate_scene};
 use kino_frame::{MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
 use kino_math::{FLICKS_PER_SECOND, Time};
-use kino_mesh::Mesh;
+use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
 
 use crate::answer::answer;
+use crate::ask::{LeftOut, ask};
 use crate::outline::outline;
+use crate::sample::daylight;
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
@@ -89,6 +92,13 @@ impl Engine {
         answer(&mut self.project, &mut self.history, command)
     }
 
+    /// Answers a question about the open project, which stays as it is. Both are JSON: see
+    /// `ask.rs`.
+    #[must_use]
+    pub fn ask(&self, question: &str) -> String {
+        ask(&self.project, question)
+    }
+
     /// The names of what is in the open project, as JSON: see `outline.rs`.
     #[must_use]
     pub fn outline(&self) -> String {
@@ -131,6 +141,58 @@ impl Engine {
             .await
     }
 
+    /// Shows a scene of the open project at `time`, as the placement `camera` sees it, and says
+    /// what could not be calculated. Does nothing without a screen.
+    ///
+    /// # Errors
+    /// When the screen is gone for good.
+    pub fn show_scene(
+        &mut self,
+        scene: SceneId,
+        camera: Option<PlacementId>,
+        time: Time,
+    ) -> Result<LeftOut, GpuError> {
+        let (moment, left_out) = self.moment(scene, camera, time);
+        self.show_frame(&moment)?;
+        Ok(left_out)
+    }
+
+    /// The same picture in ordinary memory.
+    ///
+    /// # Errors
+    /// When the card fails on the way.
+    pub async fn picture_of_scene(
+        &mut self,
+        scene: SceneId,
+        camera: Option<PlacementId>,
+        time: Time,
+        width: u32,
+        height: u32,
+    ) -> Result<(Picture, LeftOut), GpuError> {
+        let (moment, left_out) = self.moment(scene, camera, time);
+        let (picture, _) = self.picture_of(&moment, width, height).await?;
+        Ok((picture, left_out))
+    }
+
+    /// Calculates a moment and gets what it needs onto the card.
+    fn moment(
+        &mut self,
+        scene: SceneId,
+        camera: Option<PlacementId>,
+        time: Time,
+    ) -> (Moment, LeftOut) {
+        let mut all = evaluate_scene(&self.project, scene, camera, time);
+        for (key, shape) in all.shapes {
+            if !self.meshes.has(key) {
+                self.put_mesh(key, &mesh(shape));
+            }
+        }
+        if all.moment.lights.is_empty() {
+            daylight(&mut all.moment);
+        }
+        (all.moment, all.left_out)
+    }
+
     /// Gets a shape onto the card, for all moments that name its key. Does nothing and gives
     /// `false` when the key is taken: a shape that changed needs a new one.
     pub fn put_mesh(&mut self, key: MeshKey, mesh: &Mesh) -> bool {
@@ -169,6 +231,14 @@ impl Engine {
             skipped = scene.draw(&self.gpu, view, moment, &self.meshes);
         });
         Ok((picture.await?, skipped))
+    }
+}
+
+fn mesh(shape: Shape) -> Mesh {
+    match shape {
+        Shape::Block(size) => block(size.map(|x| x as f32)),
+        Shape::Ball(radius) => ball(radius as f32, 64, 32),
+        Shape::Plane(size) => plane(size.map(|x| x as f32)),
     }
 }
 

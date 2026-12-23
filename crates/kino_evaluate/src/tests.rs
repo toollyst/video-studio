@@ -1,0 +1,430 @@
+//! Two shots of one scene, and what happens to it when its records change.
+
+use std::f64::consts::FRAC_PI_2;
+
+use kino_commands::run_file;
+use kino_document::{
+    Along, Body, Entity, Files, Is, Json, Keys, Layer, Motion, Order, Parent, Placement,
+    PlacementId, Point, Project, SceneId, Take, Turn, Value,
+};
+use kino_frame::Camera;
+use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, dot, length, subtract, unit};
+
+use crate::{SceneMoment, Shape, Whereabouts, evaluate_scene, whereabouts};
+
+const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
+
+/// Numbers that jump around and are the same every time.
+pub struct Dice(pub u64);
+
+impl Dice {
+    /// From 0 up to but not including `end`.
+    pub fn below(&mut self, end: u64) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mixed = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        (mixed ^ (mixed >> 31)) % end
+    }
+    /// From 0 to 1.
+    pub fn part(&mut self) -> f64 {
+        self.below(1 << 40) as f64 / (1_u64 << 40) as f64
+    }
+    /// No further than `far` from the origin along every axis.
+    pub fn place(&mut self, far: f64) -> [f64; 3] {
+        [0; 3].map(|_| (self.part() * 2.0 - 1.0) * far)
+    }
+}
+
+fn at(seconds: f64) -> Time {
+    Time::from_flicks((seconds * FLICKS_PER_SECOND as f64) as i64)
+}
+
+fn near(a: [f64; 3], b: [f64; 3]) -> bool {
+    length(subtract(a, b)) < 1e-9
+}
+
+// The numbers of what stands in the scene.
+const BOX: usize = 1;
+const BALL: usize = 2;
+const CAMERA: usize = 3;
+const OTHER_CAMERA: usize = 4;
+
+struct World(Project);
+
+impl World {
+    fn new() -> Self {
+        let files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
+        Self(Project::open(&files).unwrap().0)
+    }
+    fn scene(&self) -> SceneId {
+        *self.0.scenes.keys().next().unwrap()
+    }
+    fn id(&self, number: usize) -> PlacementId {
+        *self.0.placements.keys().nth(number).unwrap()
+    }
+    fn placement(&mut self, number: usize) -> &mut Placement {
+        &mut self.0.placements.values_mut().nth(number).unwrap().1
+    }
+    fn entity(&mut self, number: usize) -> &mut Entity {
+        self.0.entities.values_mut().nth(number).unwrap()
+    }
+    /// Gives it this path in place of any other: places, and seconds where they have a time.
+    fn moves(&mut self, number: usize, points: &[([f64; 3], Option<f64>)], along: Option<Along>) {
+        let mut layer = Layer::default();
+        let path = &mut layer.position.get_or_insert_default().path;
+        for (p, t) in points {
+            let (p, t) = (*p, t.map(at));
+            let point = Point {
+                p,
+                t,
+                ..Point::default()
+            };
+            path.get_or_insert_default().points.push(point);
+        }
+        layer.facing.get_or_insert_default().along = along;
+        let mut motion = Motion {
+            placement: self.id(number),
+            ..Motion::default()
+        };
+        motion.takes.push(Take {
+            layers: vec![layer],
+            ..Take::default()
+        });
+        self.0
+            .motions
+            .insert((self.scene(), motion.placement), motion);
+    }
+    fn at(&self, camera: Option<usize>, time: Time) -> SceneMoment {
+        evaluate_scene(&self.0, self.scene(), camera.map(|n| self.id(n)), time)
+    }
+    fn ask(&self, number: usize, seconds: f64) -> Whereabouts {
+        whereabouts(&self.0, self.id(number), at(seconds)).unwrap()
+    }
+}
+
+/// Every number of it, with its last bit and its sign: that is how Rust writes them.
+fn bits(moment: &SceneMoment) -> String {
+    format!("{moment:?}")
+}
+
+#[test]
+fn a_moment_is_the_same_in_whatever_order_it_is_asked_for() {
+    let world = World::new();
+    let mut dice = Dice(1);
+    let mut times: Vec<_> = (0..1000)
+        .map(|_| at(dice.part() * 6.0 - 1.0))
+        .map(|time| (time, bits(&world.at(Some(CAMERA), time))))
+        .collect();
+    times.sort_by_key(|(time, _)| *time);
+    for (time, is) in times.iter().chain(times.iter().rev()) {
+        assert_eq!(bits(&world.at(Some(CAMERA), *time)), *is);
+    }
+}
+
+#[test]
+fn how_many_pictures_a_film_has_in_a_second_changes_nothing() {
+    let worlds = [[24, 1], [30, 1], [30000, 1001]].map(|fps| {
+        let mut world = World::new();
+        world.0.films.values_mut().next().unwrap().fps = fps;
+        world
+    });
+    for i in 0..240 {
+        let time = at(f64::from(i) / 60.0);
+        let [a, b, c] = [0, 1, 2].map(|i| bits(&worlds[i].at(Some(CAMERA), time)));
+        assert!(a == b && b == c);
+    }
+    let code = [
+        include_str!("facing.rs"),
+        include_str!("path.rs"),
+        include_str!("progress.rs"),
+        include_str!("scene.rs"),
+    ];
+    for word in ["fps", "FrameRate", "std::time", "\nstatic ", "random"] {
+        assert!(!code.iter().any(|text| text.contains(word)), "{word}");
+    }
+}
+
+#[test]
+fn a_point_on_screen_and_its_direction_belong_together_while_the_camera_moves() {
+    let mut world = World::new();
+    let points = [([0.0, 2.0, 14.0], Some(0.0)), ([8.0, 3.0, 9.0], None)];
+    let points = [points[0], points[1], ([12.0, 1.0, -7.0], Some(4.0))];
+    world.moves(CAMERA, &points, Some(Along::default()));
+    for i in 0..240 {
+        let camera = world
+            .at(Some(CAMERA), at(f64::from(i) / 60.0))
+            .moment
+            .camera;
+        for point in 0..25 {
+            let point = [point % 5, point / 5].map(|x| f64::from(x) / 4.0);
+            let way = camera.ray(point, 16.0 / 9.0).unwrap().map(|x| x * 10.0);
+            let back = camera.point(add(camera.place.at, way), 16.0 / 9.0).unwrap();
+            assert!((0..2).all(|i| (back[i] - point[i]).abs() < 1e-9));
+        }
+    }
+}
+
+#[test]
+fn it_is_where_one_calculates_by_hand() {
+    let mut world = World::new();
+    let points = [([0.0; 3], Some(0.0)), ([4.0, 0.0, 0.0], Some(2.0))];
+    world.moves(BOX, &points, Some(Along::default()));
+    for (t, x, speed) in [
+        (-1.0, 0.0, 0.0),
+        (0.0, 0.0, 0.0),
+        (1.0, 2.0, 3.0),
+        (2.0, 4.0, 0.0),
+        (9.0, 4.0, 0.0),
+    ] {
+        let is = world.ask(BOX, t);
+        assert!(
+            near(is.p, [x, 0.0, 0.0]) && (is.speed - speed).abs() < 1e-9,
+            "{is:?}"
+        );
+        assert!(near(is.facing, [1.0, 0.0, 0.0]), "{is:?}");
+    }
+}
+
+#[test]
+fn it_looks_where_it_goes() {
+    let (o, x, up) = ([0.0; 3], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]);
+    // Which way it looks at some moments of a path of 10 seconds, and how its up points.
+    let looks = |number, points: &[[f64; 3]], along: Along, forward, times: &[f64]| {
+        let mut world = World::new();
+        world.entity(number).forward = forward;
+        // A quarter turn to the left: its front, +z, looks to +x.
+        world.placement(number).at.q = Value::Fixed(Turn([0.0, 1.0, 0.0, 1.0]));
+        let last = points.len() - 1;
+        let time = |i| (i == 0 || i == last).then_some(10.0 * i as f64 / last.max(1) as f64);
+        let points: Vec<_> = (0..=last).map(|i| (points[i], time(i))).collect();
+        world.moves(number, &points, Some(along));
+        times
+            .iter()
+            .map(|t| {
+                let looks = world.ask(number, *t).facing;
+                assert!((length(looks) - 1.0).abs() < 1e-9, "{looks:?}");
+                looks
+            })
+            .collect::<Vec<_>>()
+    };
+    let z = [0.0, 0.0, 1.0];
+    let usual = Along::default;
+
+    // Around a corner of a right angle, nearly a millimetre at a time.
+    let corner = [o, x, [10.0, 0.0, 10.0]];
+    let times: Vec<f64> = (0..=20_000).map(|i| f64::from(i) / 2000.0).collect();
+    let around = looks(BOX, &corner, usual(), z, &times);
+    let most = around.windows(2).map(|two| dot(two[0], two[1]));
+    let least = most.fold(1.0, |a: f64, b| if b < a { b } else { a });
+    assert!(least > kino_math::cos(0.5_f64.to_radians()), "{least}");
+    assert!(around[0][0] > 0.99 && around[20_000][2] > 0.99);
+
+    let uphill = [o, [3.0, 4.0, 0.0]];
+    let backwards = Along {
+        backwards: true,
+        ..usual()
+    };
+    let level = Along {
+        tilt: false,
+        ..usual()
+    };
+    let tight = Along {
+        reach: 0.0,
+        ..usual()
+    };
+    for (along, expected) in [
+        (usual(), [0.6, 0.8, 0.0]),
+        (tight.clone(), [0.6, 0.8, 0.0]),
+        (level.clone(), [1.0, 0.0, 0.0]),
+        (backwards, [-0.6, -0.8, 0.0]),
+    ] {
+        for number in [BOX, CAMERA] {
+            for forward in [z, [1.0, 0.0, 0.0]] {
+                let all = looks(number, &uphill, along.clone(), forward, &[-1., 5., 99.]);
+                assert!(all.iter().all(|is| near(*is, expected)), "{all:?}");
+            }
+        }
+    }
+    // One place is no path, and straight up is no way for what has to stay level.
+    assert!(near(
+        looks(BOX, &[o], usual(), z, &[1.0])[0],
+        [1.0, 0.0, 0.0]
+    ));
+    assert!(near(
+        looks(BOX, &[o, up], level, z, &[5.0])[0],
+        [1.0, 0.0, 0.0]
+    ));
+    assert!(near(
+        looks(BOX, &[o, up], usual(), z, &[5.0])[0],
+        [0.0, 1.0, 0.0]
+    ));
+    // There and back again.
+    for along in [usual(), tight] {
+        let all = looks(BOX, &[o, x, o], along, z, &[0.0, 4.9, 5.0, 5.1, 10.0]);
+        let sides: Vec<_> = all.iter().map(|is| is[0].round()).collect();
+        assert_eq!(sides, [1.0, 1.0, 1.0, -1.0, -1.0], "{all:?}");
+    }
+}
+
+#[test]
+fn the_front_and_the_top_of_a_camera_come_along() {
+    let mut world = World::new();
+    world.placement(CAMERA).at.p = Value::Fixed([7.0; 3]);
+    let points = [([0.0; 3], Some(0.0)), ([5.0, 1.0, 2.0], Some(4.0))];
+    world.moves(CAMERA, &points, Some(Along::default()));
+    let moment = world.at(Some(CAMERA), at(2.0)).moment;
+    let way = unit([5.0, 1.0, 2.0]).unwrap();
+    let ahead = moment.camera.ray([0.5, 0.5], 1.0).unwrap();
+    assert!(length(subtract(ahead, way)) < 1e-6);
+    let [right, up, _] = moment.camera.axes().unwrap();
+    assert!(right[1].abs() < 1e-6 && up[1] > 0.9);
+    // The other one has a longer lens.
+    let camera = world.at(Some(OTHER_CAMERA), at(2.0)).moment.camera;
+    let expected = Camera {
+        place: camera.place,
+        focal_mm: 50.0,
+        ..Camera::default()
+    };
+    assert_eq!((camera, camera.place.at), (expected, [12.0, 2.0, 7.0]));
+}
+
+#[test]
+fn size_and_pivot_are_where_they_should_be() {
+    let mut world = World::new();
+    world.0.motions.clear();
+    let (entity, turn) = (world.entity(BOX), Quat::about([0.0, 1.0, 0.0], FRAC_PI_2));
+    (entity.scale, entity.pivot) = (3.0, [1.0, 0.0, 0.0]);
+    let at_ = &mut world.placement(BOX).at;
+    at_.p = Value::Fixed([4.0, 5.0, 6.0]);
+    at_.q = Value::Fixed(Turn(turn.unwrap().0));
+    at_.s = Value::Fixed([2.0, 1.0, 1.0]);
+    let all = world.at(None, at(0.0));
+    let thing = &all.moment.things[1];
+    let axes = thing.place.turn.columns();
+    // Its pivot, one metre along x of its own, is in the place it was put.
+    let pivot = add(thing.place.at, axes[0]);
+    assert!(length(subtract(pivot, [4.0, 5.0, 6.0])) < 1e-6, "{pivot:?}");
+    for (axis, expected) in axes.into_iter().zip([6.0, 3.0, 3.0]) {
+        assert!((length(axis) - expected).abs() < 1e-6);
+    }
+    assert_eq!(all.shapes[&thing.mesh], Shape::Block([2.0, 1.4, 4.2]));
+    assert!(near(world.ask(BOX, 0.0).p, [4.0, 5.0, 6.0]));
+}
+
+#[test]
+fn what_cannot_be_calculated_is_left_out_and_says_why() {
+    type Change<'a> = &'a dyn Fn(&mut World);
+    // Changes the two shots, and gives what is left out of them then.
+    let after = |change: Change, number: usize| {
+        let mut world = World::new();
+        change(&mut world);
+        let all = world.at(Some(CAMERA), at(1.0));
+        assert!(!bits(&all).contains("NaN"));
+        let things = &all.moment.things;
+        assert!(things.iter().all(|thing| thing.number as usize != number));
+        let is = whereabouts(&world.0, world.id(number), at(1.0));
+        assert_eq!(all.left_out, [(world.id(number), is.unwrap_err())]);
+        (all.left_out[0].1.clone(), all.moment.camera)
+    };
+    let keys = |world: &mut World| world.placement(BOX).at.p = Value::Keys(Keys::default());
+    let far = [([1.0; 3], Some(0.0)), ([1e308; 3], Some(2.0))];
+    let cases: [(Change, &str); 6] = [
+        (
+            &|world| world.placement(BOX).parent = Some(Parent::default()),
+            "goes along",
+        ),
+        (
+            &|world| (keys(world), world.0.motions.clear()).1,
+            "its position",
+        ),
+        (
+            &|world| world.entity(BOX).body = Body::Other(Json::from(Is::Nothing)),
+            "of this sort",
+        ),
+        (
+            &|world| world.placement(BOX).entity = Default::default(),
+            "its entity",
+        ),
+        (&|world| world.moves(BOX, &far, None), "too large"),
+        (
+            &|world| {
+                let motion = world.0.motions.values_mut().next().unwrap();
+                motion.takes[0].layers[0].mode = "add".into();
+            },
+            "added to another",
+        ),
+    ];
+    for (change, expected) in cases {
+        let (why, _) = after(change, BOX);
+        assert!(why.contains(expected), "{why}");
+    }
+    for (lens, expected) in [
+        (Value::Keys(Keys::default()), "its lens changes"),
+        (Value::Fixed(0.0), "its lens or"),
+    ] {
+        let change = |world: &mut World| {
+            if let Body::Camera(body) = &mut world.entity(CAMERA).body {
+                body.lens = lens.clone();
+            }
+        };
+        let (why, camera) = after(&change, CAMERA);
+        assert!(why.contains(expected), "{why}");
+        assert_eq!(camera, Camera::default());
+    }
+    // With a path nobody looks at the position without one.
+    let mut world = World::new();
+    keys(&mut world);
+    assert_eq!(world.at(None, at(1.0)).left_out, []);
+    // A camera that is none, and one that stands somewhere else.
+    let why = "it is not a camera in this scene";
+    let all = world.at(Some(BOX), at(1.0));
+    assert_eq!(all.left_out, [(world.id(BOX), why.into())]);
+    world.0.placements.values_mut().nth(CAMERA).unwrap().0 = SceneId::default();
+    let all = world.at(Some(CAMERA), at(1.0));
+    assert_eq!(all.left_out, [(world.id(CAMERA), why.into())]);
+    assert_eq!(all.numbers.len(), 4);
+}
+
+#[test]
+fn a_moment_that_is_not_later_only_bends_the_path() {
+    let mut world = World::new();
+    let ([a, b, c], hill) = (
+        [[0.0; 3], [4.0, 0.0, 0.0], [8.0, 0.0, 0.0]],
+        [2.0, 2.0, 0.0],
+    );
+    let mut asked = |times: [Option<f64>; 4]| {
+        let points: Vec<_> = [a, hill, b, c].into_iter().zip(times).collect();
+        world.moves(BOX, &points, None);
+        [1.0, 1.7, 2.6, 3.0, 9.0].map(|t| world.ask(BOX, t))
+    };
+    let wrong = asked([Some(1.0), Some(1.0), Some(3.0), Some(2.0)]);
+    assert_eq!(wrong, asked([Some(1.0), None, Some(3.0), None]));
+    assert_eq!((wrong[0].p, wrong[4].p), (a, b));
+    // Without any moment nothing moves it.
+    assert_eq!(asked([None; 4])[4].p, [-10.0, 0.7, 0.0]);
+}
+
+#[test]
+fn the_numbers_say_which_placement_a_thing_is() {
+    let mut world = World::new();
+    let numbers = |world: &World| {
+        let all = world.at(None, at(2.0));
+        let things = all.moment.things.iter();
+        let ids = things.map(|thing| (thing.number, all.numbers[thing.number as usize]));
+        (ids.collect::<Vec<_>>(), all.numbers.len())
+    };
+    let expected = [0, 1, 2].map(|number| (number, world.id(number as usize)));
+    assert_eq!(numbers(&world), (expected.to_vec(), 5));
+    world.placement(BOX).order = Order::parse("zzzzzzzzzzzzzzzzzzzzzzzzzzz").unwrap();
+    assert_eq!(numbers(&world), (expected.to_vec(), 5));
+    // Two of one entity are one shape, and with another measure it is another one.
+    let all = world.at(None, at(2.0));
+    let keys = |all: &SceneMoment| [0, 1, 2].map(|i| all.moment.things[i].mesh);
+    world.placement(BALL).entity = world.placement(BOX).entity;
+    let same = world.at(None, at(2.0));
+    assert_eq!((keys(&same)[2], same.shapes.len()), (keys(&all)[1], 2));
+    let Body::Box(body) = &mut world.entity(BOX).body else {
+        panic!()
+    };
+    body.params.size = Value::Fixed([2.0, 1.4, 4.3]);
+    assert!(!keys(&all).contains(&keys(&world.at(None, at(2.0)))[1]));
+}

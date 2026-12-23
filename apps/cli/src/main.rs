@@ -2,10 +2,11 @@
 
 mod folder;
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-use kino_engine::run_file;
+use kino_engine::{FLICKS_PER_SECOND, Time, run_file, where_is};
 
 const HELP: &str = "\
 kino <command>
@@ -13,6 +14,12 @@ kino <command>
   run <project folder> <command file>
         runs the commands in the file, one on every line, on the project in the folder.
         A folder that is empty or not there becomes a new project.
+
+  ask <project folder> where <what> <time> [<time> ...]
+        says where something in a scene is at these times, which way it looks and how fast it
+        is: one line of JSON for each, in metres and metres per second.
+        <what> is the id of a placement, its label, or the name of its entity.
+        <time> is seconds, such as 2.5s, or a whole number of flicks.
 
 It ends with 0 when all is done, with 1 when something in the project or in the commands is
 wrong, and with 2 when it was called the wrong way or a file cannot be read or written.
@@ -44,6 +51,16 @@ fn main() -> ExitCode {
                 "usage: kino run <project folder> <command file>".into(),
             )),
         },
+        Some("ask") => match &args[1..] {
+            [project, question, what, times @ ..]
+                if question == "where" && !project.is_empty() && !times.is_empty() =>
+            {
+                ask(Path::new(project), &what.to_string_lossy(), times)
+            }
+            _ => Err(Stop::Unable(
+                "usage: kino ask <project folder> where <what> <time> [<time> ...]".into(),
+            )),
+        },
         Some(other) => Err(Stop::Unable(format!(
             "there is no command \"{other}\". See: kino --help"
         ))),
@@ -71,4 +88,27 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
     let written = folder::write(project, &before, &ran.files).map_err(Stop::Unable)?;
     println!("commands: {}, files written: {written}", ran.commands);
     Ok(())
+}
+
+fn ask(project: &Path, what: &str, times: &[OsString]) -> Result<(), Stop> {
+    let times = times.iter().map(|text| {
+        let text = text.to_string_lossy();
+        time(&text).ok_or_else(|| Stop::Unable(format!("\"{text}\" is no time. Try 2.5s")))
+    });
+    let times = times.collect::<Result<Vec<_>, _>>()?;
+    let files = folder::read(project).map_err(Stop::Unable)?;
+    let lines = where_is(&files, what, &times)
+        .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
+    print!("{lines}");
+    Ok(())
+}
+
+/// Seconds with an `s` at the end, or flicks.
+fn time(text: &str) -> Option<Time> {
+    let Some(seconds) = text.strip_suffix('s') else {
+        return text.parse().ok().map(Time::from_flicks);
+    };
+    let flicks = seconds.parse::<f64>().ok()? * FLICKS_PER_SECOND as f64;
+    // Further away there are no flicks to count.
+    (flicks.abs() < i64::MAX as f64).then(|| Time::from_flicks(flicks.round() as i64))
 }

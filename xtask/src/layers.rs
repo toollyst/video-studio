@@ -1,8 +1,9 @@
-//! Checks `crates/layers.txt`, and that only the bridge knows the engine's browser build.
+//! Checks `crates/layers.txt`, that only the bridge knows the engine's browser build, and that
+//! only `kino_frame` calculates with a lens.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::PathBuf;
 
 use serde_json::Value;
 
@@ -17,8 +18,11 @@ pub fn check() -> Outcome {
     let metadata: Value = serde_json::from_str(&metadata).map_err(|e| e.to_string())?;
     let (named, reached) = uses(&metadata);
     let mut wrong = rules.broken(&named, &reached);
-    around_the_bridge(&root().join("packages"), &mut wrong);
-    around_the_bridge(&root().join("apps"), &mut wrong);
+    for folder in ["packages", "apps"] {
+        around_the_bridge(folder, &mut wrong);
+        lenses(folder, &mut wrong);
+    }
+    lenses("crates", &mut wrong);
     if wrong.is_empty() {
         println!("layers: {} crates, all in order", named.len());
         return Ok(());
@@ -123,34 +127,72 @@ fn uses(metadata: &Value) -> (Uses, Uses) {
     (named, reached)
 }
 
-/// The page can be replaced as a whole because only `bridge/` knows how to reach the engine.
-fn around_the_bridge(folder: &Path, wrong: &mut Vec<String>) {
-    let skip = ["bridge", "tests", "wasm", "dist", "node_modules"];
-    for path in fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-    {
-        let name = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        if path.is_dir() {
-            if !skip.contains(&name.as_str()) {
-                around_the_bridge(&path, wrong);
-            }
-        } else if name.ends_with(".ts") || name.ends_with(".tsx") {
-            let text = fs::read_to_string(&path).unwrap_or_default();
-            if text.contains("/wasm/") || text.contains("worker.ts") {
-                wrong.push(format!(
-                    "{} goes around packages/editor/src/bridge",
-                    path.display()
-                ));
+/// What people wrote in a folder: the path and the text of every file that ends like this.
+fn texts(folder: &str, ends: &[&str]) -> Vec<(PathBuf, String)> {
+    let skip = ["tests", "wasm", "dist", "node_modules"];
+    let (mut texts, mut folders) = (Vec::new(), vec![root().join(folder)]);
+    while let Some(folder) = folders.pop() {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        for path in entries.map(|entry| entry.path()) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if path.is_dir() {
+                if !skip.contains(&&*name) {
+                    folders.push(path);
+                }
+            } else if ends.iter().any(|end| name.ends_with(end)) {
+                let text = fs::read_to_string(&path).unwrap_or_default();
+                texts.push((path, text));
             }
         }
     }
+    texts
+}
+
+/// The page can be replaced as a whole because only `bridge/` knows how to reach the engine.
+fn around_the_bridge(folder: &str, wrong: &mut Vec<String>) {
+    for (path, text) in texts(folder, &[".ts", ".tsx"]) {
+        let bridge = path.iter().any(|part| part == "bridge");
+        if !bridge && (text.contains("/wasm/") || text.contains("worker.ts")) {
+            let path = path.display();
+            wrong.push(format!("{path} goes around packages/editor/src/bridge"));
+        }
+    }
+}
+
+/// How wide a lens sees is calculated in `kino_frame` alone. Two places would drift apart, and
+/// then what one clicks is not what one sees.
+fn lenses(folder: &str, wrong: &mut Vec<String>) {
+    for (path, text) in texts(folder, &[".rs", ".ts", ".tsx", ".wgsl"]) {
+        let inside = |name| path.iter().any(|part| part == name);
+        if inside("kino_frame") {
+            continue;
+        }
+        let tangents = inside("kino_math") || inside("same_everywhere.rs");
+        for (line, what) in lens_lines(&text, tangents) {
+            let path = path.display();
+            wrong.push(format!(
+                "{path}, line {line}: {what} belongs into kino_frame"
+            ));
+        }
+    }
+}
+
+/// The lines that calculate with a lens. Putting its values somewhere is fine. `tangents` are
+/// fine where they are made and checked.
+fn lens_lines(text: &str, tangents: bool) -> Vec<(usize, &'static str)> {
+    let mut found = Vec::new();
+    for (line, text) in (1..).zip(text.lines()) {
+        for word in ["focal_mm", "sensor_mm"] {
+            let mut after = text.split(word).skip(1);
+            if after.any(|rest| !rest.starts_with([':', ','])) {
+                found.push((line, word));
+            }
+        }
+        if !tangents && text.contains("tan(") {
+            found.push((line, "a tangent"));
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -179,5 +221,17 @@ mod tests {
                 "gone has a line but does not exist",
             ]
         );
+    }
+    #[test]
+    fn a_lens_is_calculated_in_one_place() {
+        let fine = "Camera { focal_mm: 35.0, sensor_mm, ..camera }\natan2(y, x)";
+        assert_eq!(lens_lines(fine, false), []);
+        let wrong = "let near = 1.0;\nlet wide = 2.0 * atan(sensor_mm[0] / camera.focal_mm / 2.0);";
+        assert_eq!(
+            lens_lines(wrong, false),
+            [(2, "focal_mm"), (2, "sensor_mm"), (2, "a tangent")]
+        );
+        assert_eq!(lens_lines("Math.tan(angle)", false).len(), 1);
+        assert_eq!(lens_lines("tan(angle)", true), []);
     }
 }

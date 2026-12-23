@@ -1,7 +1,7 @@
 //! The engine as the browser sees it. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::Time;
+use kino_engine::{PlacementId, SceneId, Time};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{future_to_promise, js_sys::Promise};
 
@@ -53,6 +53,35 @@ impl Engine {
     /// See `kino_engine::Engine::run`.
     pub fn run(&mut self, command: &str) -> String {
         self.engine.run(command)
+    }
+
+    /// See `kino_engine::Engine::ask`.
+    #[must_use]
+    pub fn ask(&self, question: &str) -> String {
+        self.engine.ask(question)
+    }
+
+    /// Shows a scene at `flicks` as `camera` sees it. Gives what was left out, see
+    /// `kino_engine::left_out`.
+    ///
+    /// # Errors
+    /// When the screen is gone, or a text is not an id.
+    #[wasm_bindgen(js_name = showScene)]
+    pub fn show_scene(
+        &mut self,
+        scene: &str,
+        camera: Option<String>,
+        flicks: f64,
+    ) -> Result<String, JsError> {
+        let wrong = |id: &str| JsError::new(&format!("\"{id}\" is not the id of what is shown"));
+        let scene = SceneId::parse(scene).ok_or_else(|| wrong(scene))?;
+        let camera = match camera {
+            Some(id) => Some(PlacementId::parse(&id).ok_or_else(|| wrong(&id))?),
+            None => None,
+        };
+        let time = Time::from_flicks(flicks as i64);
+        let left_out = self.engine.show_scene(scene, camera, time)?;
+        Ok(kino_engine::left_out(&left_out))
     }
 
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.

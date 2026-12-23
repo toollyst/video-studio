@@ -12,6 +12,7 @@ crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
   │  crates/kino_commands           │  crates/kino_gpu
+  │  crates/kino_evaluate           │
   ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
   ├── crates/kino_mesh ─────────────┤  shapes
   └── crates/kino_math ─────────────┘  time, space, arithmetic

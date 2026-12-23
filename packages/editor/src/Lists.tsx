@@ -1,12 +1,20 @@
 import { type KeyboardEvent, useState } from "react";
-import type { Command, Outline } from "./bridge/messages.ts";
+import type { Command, Look, Outline } from "./bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "./bridge/time.ts";
 
 type Run = (command: Command) => Promise<boolean>;
 
+type ListsProps = {
+  outline: Outline;
+  run: Run;
+  chosen: string;
+  choose: (entity: string) => void;
+  /** Where things are at the time that is on screen. */
+  where: Look["where"];
+};
+
 /** What is in the project. An entity that is chosen can be changed. */
-export function Lists({ outline, run }: { outline: Outline; run: Run }) {
-  const [chosen, setChosen] = useState("");
+export function Lists({ outline, run, chosen, choose, where }: ListsProps) {
   const entity = outline.entities.find(({ id }) => id === chosen);
   return (
     <>
@@ -14,7 +22,7 @@ export function Lists({ outline, run }: { outline: Outline; run: Run }) {
       <ul aria-label="Entities">
         {outline.entities.map(({ id, name, category }) => (
           <li key={id}>
-            <button type="button" aria-pressed={id === chosen} onClick={() => setChosen(id)}>
+            <button type="button" aria-pressed={id === chosen} onClick={() => choose(id)}>
               {name} ({category})
             </button>
           </li>
@@ -35,7 +43,10 @@ export function Lists({ outline, run }: { outline: Outline; run: Run }) {
           {outline.placements
             .filter((placement) => placement.entity === entity.id)
             .map((placement) => (
-              <Position key={placement.id} {...placement} outline={outline} run={run} />
+              <div key={placement.id}>
+                <Position {...placement} outline={outline} run={run} />
+                <Now id={placement.id} is={where[placement.id]} />
+              </div>
             ))}
         </fieldset>
       )}
@@ -88,6 +99,19 @@ function Position({ id, scene, p, moves, outline, run }: PositionProps) {
       {moves && "moves the whole path"}
     </p>
   );
+}
+
+/** Where it is at the time that is on screen. */
+function Now({ id, is }: { id: string; is: Look["where"][string] | undefined }) {
+  if (!is) return null;
+  // Rounded first, so that nothing is ever shown as -0.00.
+  const short = (x: number) => (Math.round(x * 100) / 100 + 0).toFixed(2);
+  const all = (numbers: number[]) => numbers.map(short).join(", ");
+  const text =
+    "refused" in is
+      ? is.refused.say
+      : `${all(is.p)} m · facing ${all(is.facing)} · ${short(is.speed)} m/s`;
+  return <p data-now={id}>now: {text}</p>;
 }
 
 type FieldsProps = {

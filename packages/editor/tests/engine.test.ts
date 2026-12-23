@@ -32,6 +32,18 @@ test("times that come too fast are left out, the newest is always shown", async 
   ]);
 });
 
+test("whoever drags the time gets the numbers of the last one", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const view = { scene: "sc_1", camera: undefined, placements: ["pl_1"] };
+  const looks = [1, 2, 3, 4, 5].map((flicks) => engine.look({ ...view, flicks }));
+  const said = (speed: number) => ({ leftOut: [], where: { pl_1: { p: [0, 0, 0], speed } } });
+  await answer({ ok: true, value: JSON.stringify(said(1)) });
+  await answer({ ok: true, value: JSON.stringify(said(5)) });
+  expect(await Promise.all(looks)).toEqual([said(1), undefined, undefined, undefined, said(5)]);
+  expect(asks).toEqual([1, 5].map((flicks) => ({ do: "look", ...view, flicks })));
+});
+
 test("a failed picture does not block the next one", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
@@ -70,9 +82,10 @@ test("a lost graphics card is told to everyone", async () => {
 
 test("closing answers everyone who is still waiting", async () => {
   const engine = new Engine(line().line);
-  const open = expect(engine.open([])).rejects.toThrow("closed");
+  const all = [engine.open([]), engine.show(1), engine.show(2)];
+  const closed = all.map((one) => expect(one).rejects.toThrow("closed"));
   engine.close();
-  await open;
+  await Promise.all(closed);
 });
 
 test("a command that is refused is an answer and not an error", async () => {
