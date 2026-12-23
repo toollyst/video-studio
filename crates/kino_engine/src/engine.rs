@@ -1,7 +1,9 @@
 use kino_document::{Files, Project, Remark};
+use kino_frame::{MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
 use kino_math::{FLICKS_PER_SECOND, Time};
-use kino_render::TestCard;
+use kino_mesh::Mesh;
+use kino_render::{Meshes, ScenePass, Skipped, TestCard};
 
 use crate::outline::outline;
 
@@ -13,7 +15,16 @@ pub struct Engine {
     project: Project,
     remarks: Vec<Remark>,
     gpu: Gpu,
-    screen: Option<(Screen, TestCard)>,
+    screen: Option<OnScreen>,
+    meshes: Meshes,
+    /// Draws the pictures that never reach the screen.
+    away: Option<ScenePass>,
+}
+
+struct OnScreen {
+    screen: Screen,
+    card: TestCard,
+    scene: ScenePass,
 }
 
 impl Engine {
@@ -27,6 +38,8 @@ impl Engine {
             remarks: Vec::new(),
             gpu: Gpu::open().await?,
             screen: None,
+            meshes: Meshes::default(),
+            away: None,
         })
     }
 
@@ -40,12 +53,18 @@ impl Engine {
         height: u32,
     ) -> Result<Self, GpuError> {
         let (gpu, screen) = Gpu::open_with_screen(target, width, height).await?;
-        let card = TestCard::new(&gpu, screen.format());
+        let on_screen = OnScreen {
+            card: TestCard::new(&gpu, screen.format()),
+            scene: ScenePass::new(&gpu, screen.format()),
+            screen,
+        };
         Ok(Self {
             project: Project::default(),
             remarks: Vec::new(),
             gpu,
-            screen: Some((screen, card)),
+            screen: Some(on_screen),
+            meshes: Meshes::default(),
+            away: None,
         })
     }
 
@@ -81,7 +100,7 @@ impl Engine {
     /// # Errors
     /// When the screen is gone for good.
     pub fn show(&mut self, time: Time) -> Result<(), GpuError> {
-        let Some((screen, card)) = &mut self.screen else {
+        let Some(OnScreen { screen, card, .. }) = &mut self.screen else {
             return Ok(());
         };
         screen.show(&self.gpu, |view| card.draw(&self.gpu, view, line_at(time)))
@@ -98,6 +117,46 @@ impl Engine {
                 card.draw(&self.gpu, view, line_at(time))
             })
             .await
+    }
+
+    /// Gets a shape onto the card, for all moments that name its key. Does nothing and gives
+    /// `false` when the key is taken: a shape that changed needs a new one.
+    pub fn put_mesh(&mut self, key: MeshKey, mesh: &Mesh) -> bool {
+        self.meshes.put(&self.gpu, key, mesh)
+    }
+
+    /// Shows `moment` and says what was left out of it. Does nothing without a screen.
+    ///
+    /// # Errors
+    /// When the screen is gone for good.
+    pub fn show_frame(&mut self, moment: &Moment) -> Result<Skipped, GpuError> {
+        let mut skipped = Skipped::default();
+        if let Some(OnScreen { screen, scene, .. }) = &mut self.screen {
+            screen.show(&self.gpu, |view| {
+                skipped = scene.draw(&self.gpu, view, moment, &self.meshes);
+            })?;
+        }
+        Ok(skipped)
+    }
+
+    /// The picture of `moment` in ordinary memory, and what was left out of it.
+    ///
+    /// # Errors
+    /// When the card fails on the way.
+    pub async fn picture_of(
+        &mut self,
+        moment: &Moment,
+        width: u32,
+        height: u32,
+    ) -> Result<(Picture, Skipped), GpuError> {
+        let scene = self
+            .away
+            .get_or_insert_with(|| ScenePass::new(&self.gpu, Picture::FORMAT));
+        let mut skipped = Skipped::default();
+        let picture = self.gpu.picture(width, height, |view| {
+            skipped = scene.draw(&self.gpu, view, moment, &self.meshes);
+        });
+        Ok((picture.await?, skipped))
     }
 }
 

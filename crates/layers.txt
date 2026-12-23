@@ -3,15 +3,19 @@
 #   crate: the crates of ours it may name
 #
 # There are two halves. One knows what a project is and never touches the graphics card. The
-# other draws and never sees a project file. They meet in kino_engine and nowhere else.
+# other draws and never sees a project file. They meet in kino_engine and nowhere else, and
+# what one hands to the other is said in the words of kino_frame.
 
 kino_math:
 kino_document: kino_math
 
-kino_gpu: kino_math
-kino_render: kino_math kino_gpu
+kino_frame: kino_math
+kino_mesh: kino_math
 
-kino_engine: kino_math kino_document kino_gpu kino_render
+kino_gpu: kino_math
+kino_render: kino_math kino_frame kino_mesh kino_gpu
+
+kino_engine: kino_math kino_document kino_frame kino_mesh kino_gpu kino_render
 kino_wasm: kino_engine
 
 # Crates of others that only these of ours may name.
@@ -21,4 +25,4 @@ only wasm-bindgen: kino_wasm
 only wasm-bindgen-futures: kino_wasm
 
 # These never get a graphics card, not even through something they use.
-without wgpu: kino_math kino_document
+without wgpu: kino_math kino_document kino_frame kino_mesh

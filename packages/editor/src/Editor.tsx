@@ -19,8 +19,10 @@ export function Editor() {
   useEffect(() => {
     // A canvas can be handed to a worker only once, so every start gets a new one.
     const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 180;
+    canvas.width = 960;
+    canvas.height = 540;
+    canvas.style.width = "960px";
+    canvas.style.height = "540px";
     place.current?.append(canvas);
     let gone = false;
     const fail = (why: string) => {
@@ -36,7 +38,7 @@ export function Editor() {
       engine.current = started;
       started.onlost = fail;
       const empty = await started.open([{ path: "project.json", bytes: EMPTY }]);
-      await started.show(0);
+      await started.showSample(0);
       setOutline(empty);
       setMessage(empty.name);
       setState("ready");
@@ -53,7 +55,7 @@ export function Editor() {
   async function goTo(next: number) {
     setSeconds(next);
     try {
-      await engine.current?.show(flicks(next));
+      await engine.current?.showSample(flicks(next));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
       setState("failed");

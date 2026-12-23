@@ -20,7 +20,8 @@ export type Outline = {
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
   | { do: "open"; files: ProjectFile[] }
-  | { do: "show"; flicks: number };
+  | { do: "show"; flicks: number }
+  | { do: "showSample"; flicks: number };
 
 /** What the engine answers. Every ask gets exactly one answer, in the same order. */
 export type Answer = { ok: true; value: string } | { ok: false; why: string };

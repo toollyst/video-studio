@@ -13,8 +13,10 @@ workspace = true
 
 [dependencies]
 kino_document.workspace = true
+kino_frame.workspace = true
 kino_gpu.workspace = true
 kino_math.workspace = true
+kino_mesh.workspace = true
 kino_render.workspace = true
 
 [dev-dependencies]

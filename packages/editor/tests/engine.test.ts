@@ -21,13 +21,14 @@ test("times that come too fast are left out, the newest is always shown", async 
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
   const shown = engine.show(1);
-  for (let flicks = 2; flicks <= 50; flicks++) engine.show(flicks);
+  for (let flicks = 2; flicks <= 49; flicks++) engine.show(flicks);
+  engine.showSample(50);
   await answer({ ok: true, value: "" });
   await answer({ ok: true, value: "" });
   await shown;
   expect(asks).toEqual([
     { do: "show", flicks: 1 },
-    { do: "show", flicks: 50 },
+    { do: "showSample", flicks: 50 },
   ]);
 });
 

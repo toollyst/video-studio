@@ -12,7 +12,7 @@ fn the_test_card_looks_right() {
     let Some(engine) = engine() else { return };
     let time = Time::from_flicks(3 * FLICKS_PER_SECOND);
     let picture = pollster::block_on(engine.picture(time, 320, 180)).unwrap();
-    compare("test-card", &picture);
+    compare("test-card", &picture, 0);
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn the_same_time_gives_the_same_picture_in_any_order() {
 
 /// `None` on a computer without a usable card, so that the other tests can still run there.
 /// CI sets `KINO_GPU=required`, and then a missing card is a failure.
-fn engine() -> Option<Engine> {
+pub fn engine() -> Option<Engine> {
     match pollster::block_on(Engine::without_screen()) {
         Ok(engine) => {
             eprintln!("graphics card: {}", engine.card_name());
@@ -43,32 +43,38 @@ fn engine() -> Option<Engine> {
     }
 }
 
-fn compare(name: &str, picture: &Picture) {
+/// Whether the picture is the one in `tests/images`. Cards cut the edges of things along
+/// slightly different points, so `other_points` may differ in a picture that has edges.
+pub fn compare(name: &str, picture: &Picture, other_points: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let expected = root.join("tests/images").join(name).with_extension("png");
     if std::env::var_os("KINO_ACCEPT").is_some() {
         return write(&expected, picture);
     }
-    let same = read(&expected).is_some_and(|expected| {
-        (expected.width, expected.height) == (picture.width, picture.height)
-            && expected
-                .rgba
-                .iter()
-                .zip(&picture.rgba)
-                .all(|(a, b)| a.abs_diff(*b) <= ALLOWED_DIFFERENCE)
-    });
-    if !same {
+    let other = read(&expected).map(|expected| different_points(&expected, picture));
+    if other.is_none_or(|other| other > other_points) {
         let actual = root
             .join("target/pictures")
             .join(name)
             .with_extension("png");
         write(&actual, picture);
         panic!(
-            "the picture changed.\n  expected: {}\n  now:      {}\nIf the new one is right: cargo xtask test --accept",
+            "the picture changed: {other:?} points, allowed are {other_points}.\n  expected: {}\n  now:      {}\nIf the new one is right: cargo xtask test --accept",
             expected.display(),
             actual.display()
         );
     }
+}
+
+/// How many points are not the same.
+pub fn different_points(a: &Picture, b: &Picture) -> usize {
+    if (a.width, a.height) != (b.width, b.height) {
+        return usize::MAX;
+    }
+    let (a, b) = (a.rgba.as_chunks::<4>().0, b.rgba.as_chunks::<4>().0);
+    let same = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= ALLOWED_DIFFERENCE;
+    let pairs = a.iter().zip(b);
+    pairs.filter(|(a, b)| !a.iter().zip(*b).all(same)).count()
 }
 
 fn read(path: &PathBuf) -> Option<Picture> {

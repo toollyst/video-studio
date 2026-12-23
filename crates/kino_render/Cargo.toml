@@ -12,4 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+kino_frame.workspace = true
 kino_gpu.workspace = true
+kino_math.workspace = true
+kino_mesh.workspace = true

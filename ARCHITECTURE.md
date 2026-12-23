@@ -11,7 +11,9 @@ crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
   │                                 │  crates/kino_gpu
-  └──────────── crates/kino_math ───┘
+  ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
+  ├── crates/kino_mesh ─────────────┤  shapes
+  └── crates/kino_math ─────────────┘  time, space, arithmetic
 tests/              projects, pictures and numbers that everything is checked against
 xtask/              every development command
 ```
@@ -20,7 +22,7 @@ xtask/              every development command
 
 `cargo xtask layers` checks these, and so does CI.
 
-1. **Two halves.** One half knows what a project is and never touches the graphics card. The other draws and never sees a project file. They meet in `kino_engine` and nowhere else. This is why the file format can change without touching the drawing, and why most tests need no graphics card.
+1. **Two halves.** One half knows what a project is and never touches the graphics card. The other draws and never sees a project file. They meet in `kino_engine` and nowhere else, in the words of `kino_frame`: a `Moment` says what is where, how it is lit and where it is seen from. This is why the file format can change without touching the drawing, and why most tests need no graphics card.
 2. **Who may use whom** is written in [`crates/layers.txt`](crates/layers.txt). A new line there is a decision, so it gets looked at.
 3. **One door to the graphics card.** Only `kino_gpu` names `wgpu`.
 4. **One door to the engine.** Only `packages/editor/src/bridge` knows that the engine runs in a worker and how to talk to it. The screens can be replaced as a whole without the engine noticing.

@@ -7,7 +7,10 @@ use wasm_bindgen_futures::{future_to_promise, js_sys::Promise};
 
 /// The engine, drawing on one canvas.
 #[wasm_bindgen]
-pub struct Engine(kino_engine::Engine);
+pub struct Engine {
+    engine: kino_engine::Engine,
+    has_sample: bool,
+}
 
 #[wasm_bindgen]
 impl Engine {
@@ -19,16 +22,17 @@ impl Engine {
         std::panic::set_hook(Box::new(|info| error(&info.to_string())));
         let (width, height) = (canvas.width(), canvas.height());
         let target = kino_engine::wgpu::SurfaceTarget::OffscreenCanvas(canvas);
-        Ok(Engine(
-            kino_engine::Engine::on_screen(target, width, height).await?,
-        ))
+        Ok(Engine {
+            engine: kino_engine::Engine::on_screen(target, width, height).await?,
+            has_sample: false,
+        })
     }
 
     /// Settles with the reason when the graphics card is gone. Ask only once.
     #[wasm_bindgen(js_name = cardLost, unchecked_return_type = "Promise<string>")]
     #[must_use]
     pub fn card_lost(&self) -> Promise {
-        let lost = self.0.card_lost();
+        let lost = self.engine.card_lost();
         future_to_promise(async move { Ok(lost.await.into()) })
     }
 
@@ -37,13 +41,13 @@ impl Engine {
     /// # Errors
     /// When this version cannot read it.
     pub fn open(&mut self, files: &Files) -> Result<(), JsError> {
-        Ok(self.0.open(&files.0)?)
+        Ok(self.engine.open(&files.0)?)
     }
 
     /// See `kino_engine::Engine::outline`.
     #[must_use]
     pub fn outline(&self) -> String {
-        self.0.outline()
+        self.engine.outline()
     }
 
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.
@@ -51,7 +55,24 @@ impl Engine {
     /// # Errors
     /// When the screen is gone.
     pub fn show(&mut self, flicks: f64) -> Result<(), JsError> {
-        Ok(self.0.show(Time::from_flicks(flicks as i64))?)
+        Ok(self.engine.show(Time::from_flicks(flicks as i64))?)
+    }
+
+    /// Shows the sample scene at `flicks`.
+    ///
+    /// # Errors
+    /// When the screen is gone.
+    #[wasm_bindgen(js_name = showSample)]
+    pub fn show_sample(&mut self, flicks: f64) -> Result<(), JsError> {
+        if !self.has_sample {
+            for (key, mesh) in kino_engine::sample_meshes() {
+                self.engine.put_mesh(key, &mesh);
+            }
+            self.has_sample = true;
+        }
+        let moment = kino_engine::sample(Time::from_flicks(flicks as i64));
+        self.engine.show_frame(&moment)?;
+        Ok(())
     }
 }
 

@@ -13,8 +13,10 @@ publish = false
 [workspace.dependencies]
 kino_document = { path = "crates/kino_document" }
 kino_engine = { path = "crates/kino_engine" }
+kino_frame = { path = "crates/kino_frame" }
 kino_gpu = { path = "crates/kino_gpu" }
 kino_math = { path = "crates/kino_math" }
+kino_mesh = { path = "crates/kino_mesh" }
 kino_render = { path = "crates/kino_render" }
 
 flate2 = "1.1"

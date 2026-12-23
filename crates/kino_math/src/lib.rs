@@ -1,9 +1,11 @@
-//! Time and the arithmetic every other part shares.
+//! Time, space and the arithmetic every other part shares.
 //!
 //! Everything here gives the same bits on every system.
 
+mod space;
 mod time;
 
+pub use space::{Mat3, Quat, add, cross, dot, length, subtract, unit};
 pub use time::{FLICKS_PER_SECOND, FrameRate, Time};
 
 /// Sine, with the same bits on every system.
@@ -16,4 +18,34 @@ pub fn sin(x: f64) -> f64 {
 #[must_use]
 pub fn cos(x: f64) -> f64 {
     libm::cos(x)
+}
+
+/// Tangent, with the same bits on every system.
+#[must_use]
+pub fn tan(x: f64) -> f64 {
+    libm::tan(x)
+}
+
+/// The angle whose tangent is `x`, with the same bits on every system.
+#[must_use]
+pub fn atan(x: f64) -> f64 {
+    libm::atan(x)
+}
+
+/// The angle of the direction (`x`, `y`), with the same bits on every system.
+#[must_use]
+pub fn atan2(y: f64, x: f64) -> f64 {
+    libm::atan2(y, x)
+}
+
+/// `x` to the power of `y`, with the same bits on every system.
+#[must_use]
+pub fn pow(x: f64, y: f64) -> f64 {
+    libm::pow(x, y)
+}
+
+/// Square root. The standard library's is exact to the last bit everywhere.
+#[must_use]
+pub fn sqrt(x: f64) -> f64 {
+    x.sqrt()
 }

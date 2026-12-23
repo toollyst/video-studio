@@ -19,7 +19,7 @@ export class Engine {
   #line: Line;
   #waiting: Waiting[] = [];
   #showing = false;
-  #next: number | undefined;
+  #next: Ask | undefined;
 
   constructor(line: Line) {
     this.#line = line;
@@ -55,15 +55,24 @@ export class Engine {
    * Shows the picture at this time. When asked faster than the engine can draw, the times in
    * between are left out and the newest one always comes on screen.
    */
-  async show(flicks: number): Promise<void> {
-    this.#next = flicks;
+  show(flicks: number): Promise<void> {
+    return this.#showNewest({ do: "show", flicks });
+  }
+
+  /** The same for the sample scene, which is there without any project. */
+  showSample(flicks: number): Promise<void> {
+    return this.#showNewest({ do: "showSample", flicks });
+  }
+
+  async #showNewest(ask: Ask): Promise<void> {
+    this.#next = ask;
     if (this.#showing) return;
     this.#showing = true;
     try {
       while (this.#next !== undefined) {
         const now = this.#next;
         this.#next = undefined;
-        await this.#ask({ do: "show", flicks: now });
+        await this.#ask(now);
       }
     } finally {
       this.#showing = false;

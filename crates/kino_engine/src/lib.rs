@@ -6,9 +6,14 @@
 mod engine;
 mod outline;
 mod same_everywhere;
+mod sample;
 
 pub use engine::Engine;
 pub use kino_document::{Files, Project, Remark};
+pub use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
-pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
+pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};
+pub use kino_mesh::{Mesh, ball, block, plane};
+pub use kino_render::Skipped;
 pub use same_everywhere::same_everywhere;
+pub use sample::{sample, sample_meshes};
