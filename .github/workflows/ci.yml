@@ -120,7 +120,12 @@ jobs:
           tool: nextest@0.9.154
       - name: A graphics card made of software, and a second opinion on our films
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends mesa-vulkan-drivers ffmpeg
+        # The server that has them sometimes sends nothing for minutes. Asking again helps.
+        run: |
+          for time in 1 2 3; do
+            sudo timeout -k 5 120 sh -c "apt-get update -qq && apt-get install -yqq --no-install-recommends mesa-vulkan-drivers ffmpeg" && exit
+          done
+          exit 1
       - run: cargo nextest run --workspace --locked
         env:
           KINO_FFMPEG: ${{ runner.os == 'Linux' && 'required' || '' }}
