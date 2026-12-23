@@ -15,3 +15,14 @@ export function newId(
   const letter = (_: unknown, at: number) => LETTERS[Number((all >> BigInt(5 * (25 - at))) & 31n)];
   return `${kind}_${Array.from({ length: 26 }, letter).join("")}`;
 }
+
+/**
+ * Whether a placement came with the new project that began with this scene. The engine counts
+ * all ids of a new project up from one seed, and no two others are that near to each other.
+ */
+export function cameWith(scene: string, placement: string): boolean {
+  const number = (id: string) =>
+    [...id.slice(3)].reduce((all, letter) => (all << 5n) | BigInt(LETTERS.indexOf(letter)), 0n);
+  const after = number(placement) - number(scene);
+  return after > 0n && after < 16n;
+}

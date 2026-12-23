@@ -6,8 +6,11 @@ import { ROOMS, type Room } from "../rooms.ts";
 import { useValue } from "../use.ts";
 import { NewProject } from "./NewProject.tsx";
 
-/** What went wrong. Some things only get better when the engine is started again. */
-export type Trouble = { why: string; restart: boolean };
+/**
+ * What went wrong. Some things only get better when the engine is started again. What was
+ * `refused` is said beside the values, where they are there.
+ */
+export type Trouble = { why: string; restart: boolean; refused?: boolean };
 
 type Props = {
   title: string;
@@ -18,6 +21,8 @@ type Props = {
   open: (files: File[]) => void;
   /** Opens a folder to save in it. Not every browser can write to one. */
   openToSave: (() => void) | undefined;
+  /** Gives the open project as one file. */
+  download: () => void;
   disabled: boolean;
   trouble: Trouble | undefined;
   restart: () => void;
@@ -26,7 +31,7 @@ type Props = {
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
-  const { title, room, enter, engine, make, open, openToSave } = props;
+  const { title, room, enter, engine, make, open, openToSave, download } = props;
   const { disabled, trouble, restart, children } = props;
   return (
     <Panel is="top" label="Top">
@@ -53,6 +58,9 @@ export function Top(props: Props) {
           }}
         />
       </label>
+      <button type="button" data-do="project.download" disabled={disabled} onClick={download}>
+        Download the project
+      </button>
       <nav>
         {(Object.keys(ROOMS) as Room[]).map((one) => (
           <button

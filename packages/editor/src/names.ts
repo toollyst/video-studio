@@ -1,3 +1,4 @@
+import { cameWith } from "./bridge/id.ts";
 import type { Lists, Outline } from "./bridge/messages.ts";
 
 type Placement = Lists["placements"][number];
@@ -39,6 +40,33 @@ export function chosenIn(
   return { entity, placements: outline.placements.filter((one) => entity && one.entity === id) };
 }
 
+/** What to call the next one of a kind: the first free number, counted from 1. */
+export function nextName(kind: string, names: string[]): string {
+  const taken = new Set(names);
+  let number = 1;
+  while (taken.has(`${kind} ${number}`)) number++;
+  return `${kind} ${number}`;
+}
+
+export function camerasIn(outline: Outline, scene: string | null | undefined): Placement[] {
+  return outline.placements.filter(
+    (one) => one.scene === scene && kindOf(outline, one.entity) === "camera",
+  );
+}
+
+/** The cameras with their names. Those that are called the same get numbers. */
+export function cameraNames(outline: Outline, cameras: Placement[]): [id: string, name: string][] {
+  const names = cameras.map(({ id }) => placementName(outline, id));
+  const alike = Map.groupBy(names, (name) => name);
+  const before = new Map<string, number>();
+  return cameras.map(({ id }, at) => {
+    const name = names[at] ?? "";
+    const number = (before.get(name) ?? 0) + 1;
+    before.set(name, number);
+    return [id, alike.get(name)?.length === 1 ? name : `${name} (${number})`];
+  });
+}
+
 /** The name of the next new project, one above all there are. */
 export function untitled(names: string[]): string {
   const numbers = names.map((name) => Number(/^Untitled ([1-9]\d{0,14})$/.exec(name)?.[1] ?? 0));
@@ -46,15 +74,15 @@ export function untitled(names: string[]): string {
 }
 
 /**
- * The placement of the camera nobody needs to hear of: the only one of a scene that is one
- * color, for pictures and texts.
+ * The placement of the camera nobody needs to hear of: the only one of a scene for pictures and
+ * texts, which came with it. Such a scene is one color, and nothing in it has a depth.
  */
 export function quietCamera(outline: Outline | undefined, scene: string | null | undefined) {
-  if (!outline || byId(outline.scenes, scene)?.sky !== "color") return undefined;
-  const cameras = outline.placements.filter(
-    (one) => one.scene === scene && kindOf(outline, one.entity) === "camera",
-  );
-  return cameras.length === 1 ? cameras[0] : undefined;
+  if (!outline || !scene || byId(outline.scenes, scene)?.sky !== "color") return undefined;
+  const [camera, another] = camerasIn(outline, scene);
+  if (!camera || another || !cameWith(scene, camera.id)) return undefined;
+  const deep = ({ entity }: Placement) => /^(shape|light)$/.test(kindOf(outline, entity) ?? "");
+  return outline.placements.some((one) => one.scene === scene && deep(one)) ? undefined : camera;
 }
 
 export function kindOf(outline: Outline, entity: string): string | undefined {

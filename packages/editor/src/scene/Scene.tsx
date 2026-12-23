@@ -1,8 +1,9 @@
 import { memo, type ReactNode } from "react";
-import type { Command, Outline } from "../bridge/messages.ts";
+import type { Color, Command, Outline } from "../bridge/messages.ts";
+import { ColorField } from "../ColorField.tsx";
 import { byId, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
-import { Fields } from "../values/Values.tsx";
+import { Fields } from "../values/Fields.tsx";
 
 type InsideProps = {
   outline: Outline;
@@ -17,6 +18,9 @@ type Props = InsideProps & {
   run: (command: Command) => Promise<boolean>;
   children: ReactNode;
 };
+
+/** What a day looks like behind everything. */
+const DAY: Color = [137 / 255, 170 / 255, 203 / 255];
 
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene({ outline, scene, quiet, chosen, choose, run, children }: Props) {
@@ -42,6 +46,19 @@ export function Scene({ outline, scene, quiet, chosen, choose, run, children }: 
         chosen={chosen}
         choose={choose}
       />
+      {now && (
+        <ColorField
+          // Not the key of the list beside it, or that one would never be taken away.
+          key={`sky ${now.id}`}
+          label="Color behind everything"
+          does="scene.setSky"
+          color={now.skyColor ?? DAY}
+          enter={(v) => {
+            const sky = { kind: "color", color: { space: "srgb", v } };
+            run({ name: "scene.setSky", args: { scene: now.id, sky } });
+          }}
+        />
+      )}
       <h2>Scenes</h2>
       <ul aria-label="Scenes">
         {outline.scenes.map(({ id, number, name }) => (

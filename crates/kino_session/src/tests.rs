@@ -46,7 +46,7 @@ fn everything_can_be_taken_back_and_done_again() {
     let mut dice = Dice(11);
     let mut done = [0; 7];
     let mut commands: BTreeMap<&str, usize> = BTreeMap::new();
-    for round in 0..10_000 {
+    for round in 0..12_000 {
         if round % 500 == 0 {
             let again = Project::open(&world.project.to_files()).unwrap().0;
             assert!(again == world.project, "{round}");

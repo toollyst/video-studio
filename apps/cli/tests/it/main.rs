@@ -68,6 +68,11 @@ fn a_text_makes_a_project_and_the_same_one_every_time() {
     let text = fs::read_to_string(&commands).unwrap();
     let lines = text.lines().filter(|line| line.contains('{'));
     assert!(lines.count() <= 25);
+    // What a hand did in the editor is a text as well.
+    let by_hand = folder.join("by-hand");
+    let commands_by_hand = root().join("tests/commands/by-hand.txt");
+    assert_eq!(run(&by_hand, &commands_by_hand), (0, String::new()));
+    assert!(files(&by_hand) == files(&root().join("tests/projects/by-hand")));
 
     // Once more on the same project. What is not ours stays, and only what is new is written.
     let one = folder.join("one");

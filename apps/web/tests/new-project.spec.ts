@@ -1,6 +1,9 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 
+/** What the entities are called. Beside each name is a button that puts it into the scene. */
+const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
+
 /** Opens the page and collects what goes wrong on it. */
 async function start(page: Page) {
   const errors: string[] = [];
@@ -135,14 +138,14 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
   await page
     .locator("[data-panel=view] canvas")
     .screenshot({ path: info.outputPath("before.png") });
-  const entities = page.getByRole("list", { name: "Entities" }).getByRole("listitem");
+  const entities = page.locator(ENTITIES);
   const three = ["Floor (background)", "Sun (light)", "Camera A (camera)"];
   await expect(entities).toHaveText(three);
   const choose = page.getByRole("group", { name: "Choose a set" });
   /** The entities that stand somewhere. */
   const standing = async () => {
     const all: string[] = [];
-    for (const one of await entities.getByRole("button").all()) {
+    for (const one of await entities.all()) {
       await one.click();
       if (await page.getByText("In 001:").count()) all.push(await one.innerText());
     }
@@ -171,7 +174,8 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
     await other(page, before, false);
     return now;
   };
-  const now = await set(() => choose.getByRole("button", { name: "Blocks" }).click(), "set");
+  // A hand that is too fast still gets only one.
+  const now = await set(() => choose.getByRole("button", { name: "Blocks" }).dblclick(), "set");
   await page.locator("[data-panel=view] canvas").screenshot({ path: info.outputPath("back.png") });
   const file = info.outputPath("mine.json");
   cpSync("packages/editor/src/sets/blocks.json", file);

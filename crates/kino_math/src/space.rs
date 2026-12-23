@@ -121,6 +121,29 @@ impl Quat {
             ],
         ])
     }
+
+    /// The turn after which the three axes point there: what [`Quat::to_axes`] is the way back
+    /// of. `None` when that is no turn.
+    #[must_use]
+    pub fn from_axes([x, y, z]: [[f64; 3]; 3]) -> Option<Self> {
+        // Each row is the turn times one of its own parts. The one with the largest is exact.
+        let [xy, xz, yz] = [x[1] + y[0], x[2] + z[0], y[2] + z[1]];
+        let [wx, wy, wz] = [y[2] - z[1], z[0] - x[2], x[1] - y[0]];
+        let rows = [
+            [1.0 + x[0] - y[1] - z[2], xy, xz, wx],
+            [xy, 1.0 - x[0] + y[1] - z[2], yz, wy],
+            [xz, yz, 1.0 - x[0] - y[1] + z[2], wz],
+            [wx, wy, wz, 1.0 + x[0] + y[1] + z[2]],
+        ];
+        let largest = (1..4).fold(0, |best, i| {
+            if rows[i][i] > rows[best][best] {
+                i
+            } else {
+                best
+            }
+        });
+        Self(rows[largest]).unit()
+    }
 }
 
 /// `a * b` turns by `b` first, then by `a`.
@@ -261,6 +284,10 @@ mod tests {
             prop_assert!(length(subtract(there, axes)) < 1e-3);
             prop_assert!(length(subtract(a.back().turn(a.turn(v)), v)) < 1e-11);
             prop_assert!((one.determinant() - 1.0).abs() < 1e-6);
+            let axes = a.to_axes().unwrap();
+            let again = Quat::from_axes(axes).unwrap().to_axes().unwrap();
+            let other = axes.iter().flatten().zip(again.iter().flatten());
+            prop_assert!(other.into_iter().all(|(a, b)| (a - b).abs() < 1e-14));
         }
     }
 }

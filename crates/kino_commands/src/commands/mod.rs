@@ -1,5 +1,6 @@
 //! Every command there is. One more is a line here and a function in one of the files.
 
+mod camera;
 mod entity;
 mod film;
 mod motion;
@@ -39,7 +40,7 @@ const POINT: &[(&str, &str)] = &[
     ("start", "pt"),
 ];
 
-pub const ALL: [Command; 26] = [
+pub const ALL: [Command; 30] = [
     command("project.rename", &[], film::rename_project),
     command("project.setShotNumbers", &[], film::set_shot_numbers),
     command("film.create", &[("id", "fi")], film::create),
@@ -47,16 +48,24 @@ pub const ALL: [Command; 26] = [
     command("entity.create", &[("id", "en")], entity::create),
     command("entity.rename", &[], entity::rename),
     command("entity.setBody", &[], entity::set_body),
+    command("entity.setMaterial", &[], entity::set_material),
+    command(
+        "camera.createFromView",
+        &[("id", "pl"), ("newEntity", "en")],
+        camera::create_from_view,
+    ),
     command(
         "scene.create",
         &[("id", "sc"), ("newLocation", "lo")],
         scene::create,
     ),
     command("scene.setNumber", &[], scene::set_number),
+    command("scene.setSky", &[], scene::set_sky),
     command("scene.applySet", &[("seed", "sd")], set::apply),
     command("placement.drop", &[("id", "pl")], placement::drop),
     command("placement.move", &[], placement::go_to),
     command("placement.rotate", &[], placement::rotate),
+    command("placement.scale", &[], placement::scale),
     command("placement.delete", &[], placement::delete),
     command("motion.setPointAt", POINT, motion::set_point_at),
     command("motion.clear", &[], motion::clear),

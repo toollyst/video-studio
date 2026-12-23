@@ -1,0 +1,379 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+
+// The picture has room for exactly 960 × 540 then.
+test.use({ viewport: { width: 1601, height: 1200 } });
+
+let errors: string[] = [];
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  // The same ids every time, and no two alike. Everything the engine is asked for is kept.
+  await page.addInitScript(() => {
+    Date.now = () => 1_767_225_600_000;
+    let count = 0;
+    crypto.getRandomValues = (all) => {
+      count++;
+      return (all as unknown as Uint8Array).fill(count) as unknown as typeof all;
+    };
+    const asked: string[] = [];
+    Object.assign(window, { asked });
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (ask, ...more) {
+      if (ask.do === "run") asked.push(ask.command);
+      return Reflect.apply(post, this, [ask, ...more]);
+    };
+  });
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+async function start(page: Page, project?: string) {
+  await page.goto("/");
+  const choose = page.getByLabel("Open a project folder");
+  await expect(choose).toBeEnabled();
+  if (project) await choose.setInputFiles(project);
+}
+
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const canvas = (page: Page) => page.locator("[data-panel=view] canvas");
+const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
+/** Every row of every list of what is in the scene: an old list that is still there counts too. */
+const standing = (page: Page) =>
+  page.getByRole("list", { name: "In this scene" }).getByRole("listitem");
+const asked = (page: Page) =>
+  page.evaluate(() => (window as unknown as { asked: string[] }).asked.map((x) => JSON.parse(x)));
+
+async function enter(page: Page, name: string, text: string) {
+  await field(page, name).fill(text);
+  await field(page, name).press("Enter");
+}
+
+async function make(page: Page, kind: string, name = "") {
+  await press(page, "+ Make");
+  await press(page, kind);
+  await enter(page, "Name of the new one", name);
+  await expect(field(page, "Name of the new one")).toHaveCount(0);
+}
+
+const put = (page: Page, name: string) =>
+  page.getByRole("listitem").filter({ hasText: name }).getByText("Put in the scene").click();
+
+async function download(page: Page, info: TestInfo, as = "it.zip") {
+  const coming = page.waitForEvent("download");
+  await press(page, "Download the project");
+  const file = await coming;
+  expect(file.suggestedFilename()).toBe("Untitled.zip");
+  await file.saveAs(info.outputPath(as));
+  return readFileSync(info.outputPath(as));
+}
+
+/** Waits for a picture that is this one, or any other. */
+async function shows(page: Page, picture: Buffer, wanted = true) {
+  let is = picture;
+  await expect(async () => {
+    is = await canvas(page).screenshot();
+    expect(is.equals(picture)).toBe(wanted);
+  }).toPass({ timeout: 10_000 });
+  return is;
+}
+
+test("a scene made by hand is the project and the picture the commands make", async ({
+  page,
+}, info) => {
+  // The engine is so slow that a second press always comes before its answer.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...ask) {
+      setTimeout(() => Reflect.apply(post, this, ask), 50);
+    };
+  });
+  await start(page);
+  const empty = await download(page, info);
+  await make(page, "Box");
+  await enter(page, "Name", "문");
+  await page.getByRole("button", { name: "Put in the scene" }).dblclick();
+  await enter(page, "x", "3");
+  await make(page, "Sun");
+  await put(page, "Sun 1");
+  await press(page, "Shoot");
+  await page.getByRole("button", { name: "Place a camera here" }).dblclick();
+  await expect(page.getByRole("combobox", { name: "Camera" })).toHaveValue(/^pl_/);
+  await expect(standing(page)).toHaveText(["문", "Sun 1", "Camera 1 (camera)"]);
+  await expect(async () => {
+    const picture = await canvas(page).screenshot();
+    expect(picture).toMatchSnapshot("by-hand.png", { threshold: 0.004, maxDiffPixels: 100 });
+  }).toPass({ timeout: 10_000 });
+  await page.screenshot({ path: info.outputPath("by-hand-page.png") });
+
+  const made = await download(page, info, "made.zip");
+  const folder = info.outputPath("by-hand");
+  execFileSync("unzip", ["-q", info.outputPath("made.zip"), "-d", folder]);
+  const all = (folder: string) =>
+    readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((file) => file.isFile())
+      .map(({ parentPath, name }) => join(parentPath, name))
+      .map((path) => [path.slice(folder.length), readFileSync(path, "utf8")])
+      .sort();
+  const text = (await asked(page))
+    .map(({ name, args }) => `${name} ${JSON.stringify(args)}\n`)
+    .join("");
+  const [, commands] = readFileSync("tests/commands/by-hand.txt", "utf8").split('"Untitled"}\n');
+  expect(text).toBe(commands);
+  expect(all(folder)).toEqual(all("tests/projects/by-hand"));
+
+  for (const [way, there] of [
+    ["Undo", empty],
+    ["Redo", made],
+  ] as const) {
+    for (let n = 0; n < 7; n++) await press(page, way);
+    await expect(page.getByRole("button", { name: way, exact: true })).toBeDisabled();
+    await expect(standing(page)).toHaveCount(way === "Undo" ? 0 : 3);
+    expect((await download(page, info)).equals(there)).toBe(true);
+  }
+});
+
+test("a name that is still being put together makes nothing", async ({ page }) => {
+  await start(page);
+  await press(page, "+ Make");
+  await press(page, "Box");
+  const name = field(page, "Name of the new one");
+  const keyboard = await page.context().newCDPSession(page);
+  await keyboard.send("Input.imeSetComposition", {
+    text: "무",
+    selectionStart: 1,
+    selectionEnd: 1,
+  });
+  const early = (how: object) =>
+    name.evaluate((input, how) => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...how }));
+    }, how);
+  await early({ isComposing: true, keyCode: 229 });
+  await early({ keyCode: 229 });
+  await expect(name).toHaveValue("무");
+  expect(await asked(page)).toEqual([]);
+  await keyboard.send("Input.insertText", { text: "문" });
+  await name.press("Enter");
+  await expect(field(page, "Name")).toHaveValue("문");
+  expect(await asked(page)).toHaveLength(1);
+});
+
+test("a value changes one thing, and a wrong one changes nothing", async ({ page }, info) => {
+  await start(page);
+  await make(page, "Box");
+  await put(page, "Box 1");
+  const [x, y, size, width] = ["x", "turn y", "size", "width"];
+  await expect(field(page, x)).toHaveValue("0");
+  let picture = await canvas(page).screenshot();
+  for (const [name, text] of [
+    [y, "30"],
+    [size, "2"],
+    [width, "3"],
+  ] as const) {
+    const steps = await history(page).count();
+    await enter(page, name, text);
+    picture = await shows(page, picture, false);
+    await expect(field(page, name)).toHaveValue(text);
+    await expect(history(page)).toHaveCount(steps + 1);
+  }
+  // Choosing a color is one step, however often it changes on the way.
+  const steps = await history(page).count();
+  await field(page, "color").fill("#ff0000");
+  picture = await shows(page, picture, false);
+  await expect(history(page)).toHaveCount(steps + 1);
+  await press(page, "Undo");
+  picture = await shows(page, picture, false);
+  await expect(field(page, "color")).toHaveValue("#bcbcbc");
+
+  const before = await download(page, info);
+  const alert = page.locator("[data-panel=values]").getByRole("alert");
+  const wrong = {
+    [x]: ["", "far", "1e999", "Infinity", "NaN", "1,5"],
+    [y]: ["", "far", "1e999", "--1"],
+    [size]: ["0", "", "far", "1e999", "1,5"],
+    [width]: ["0", "-1", "", "far", "1e999"],
+  };
+  for (const [name, texts] of Object.entries(wrong)) {
+    const was = await field(page, name).inputValue();
+    for (const text of texts) {
+      await enter(page, name, text);
+      await expect(alert).toBeVisible();
+      await expect(field(page, name)).toHaveValue(was);
+      expect((await download(page, info)).equals(before)).toBe(true);
+      await expect(history(page)).toHaveCount(steps + 1);
+      // What is done after it takes the reason away, so that the next one has to say it again.
+      await press(page, "Undo");
+      await press(page, "Redo");
+      await expect(history(page).nth(steps - 1)).toHaveAttribute("aria-current", "step");
+      await expect(alert).toHaveCount(0);
+    }
+  }
+});
+
+test("what is typed belongs to its field alone", async ({ page }) => {
+  await start(page);
+  await make(page, "Box", "One");
+  await make(page, "Box", "Two");
+  const entities = page.getByRole("list", { name: "Entities" }).locator("[aria-pressed]");
+  await entities.nth(0).click();
+  await field(page, "width").fill("5");
+  await entities.nth(1).click();
+  await expect(field(page, "Name")).toHaveValue("Two");
+  await expect(field(page, "width")).toHaveValue("1");
+  await enter(page, "height", "2");
+  await expect
+    .poll(async () => (await asked(page)).at(-1).args.body?.params.size)
+    .toEqual([1, 2, 1]);
+
+  // Taking back is about the letters as long as there are some.
+  await press(page, "+ Make");
+  await press(page, "Ball");
+  const name = field(page, "Name of the new one");
+  await name.pressSequentially("Bxl");
+  await name.press("Control+z");
+  await expect(name).not.toHaveValue("Bxl");
+  await expect(entities).toHaveText(["One (prop)", "Two (prop)"]);
+  await expect(field(page, "height")).toHaveValue("2");
+  expect(await asked(page)).toHaveLength(3);
+});
+
+test("in a new project the camera is always there, and a plane is seen on the floor", async ({
+  page,
+}, info) => {
+  await start(page);
+  await press(page, "New: 3D");
+  await expect(page.getByRole("status")).toHaveText("Untitled 1");
+  // Also with one color behind everything, which a project for pictures and texts has.
+  const picture = await canvas(page).screenshot();
+  await field(page, "Color behind everything").fill("#102030");
+  await shows(page, picture, false);
+  const camera = page.getByRole("button", { name: "Camera A (camera)" });
+  await expect(camera).toHaveCount(2);
+  await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Camera A");
+  await camera.first().click();
+  await expect(field(page, "turn y")).toHaveValue("0");
+
+  await make(page, "Plane");
+  await put(page, "Plane 1");
+  await field(page, "color").fill("#ff0000");
+  /** How much of the picture is red. */
+  const red = async () => {
+    const png = (await canvas(page).screenshot()).toString("base64");
+    return page.evaluate(async (png) => {
+      const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
+      const image = await createImageBitmap(blob);
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context?.drawImage(image, 0, 0);
+      const { data } = context?.getImageData(0, 0, image.width, image.height) ?? { data: [] };
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if ((data[i] ?? 0) > 100 + (data[i + 1] ?? 0)) count++;
+      return count;
+    }, png);
+  };
+  const box = await canvas(page).boundingBox();
+  const [x, y] = [(box?.x ?? 0) + 400, (box?.y ?? 0) + 200];
+  for (const [right, down, wheel, wanted] of [
+    [0, 0, 0, 2696],
+    [60, 40, 0, 4310],
+    [0, 0, 250, 2945],
+    [0, 0, 250, 1977],
+    [0, 0, 250, 1287],
+    [0, 0, 250, 825],
+    [0, 0, -1000, 4310],
+    [130, 20, 0, 7884],
+    [-90, 50, 0, 7260],
+    [200, -30, 0, 5752],
+    [0, 0, 1000, 2163],
+    [0, 0, -1000, 5752],
+    [-170, 60, 0, 9113],
+  ] as const) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + right, y + down, { steps: 3 });
+    await page.mouse.up();
+    await page.mouse.wheel(0, wheel);
+    await expect.poll(async () => Math.abs((await red()) / wanted - 1)).toBeLessThan(0.05);
+  }
+  await page.screenshot({ path: info.outputPath("plane.png") });
+  // Neither the way back nor another project leaves anything of the old list.
+  const all = ["Floor", "Sun", "Camera A (camera)", "Plane 1"];
+  await press(page, "Back");
+  await expect(standing(page)).toHaveText(all);
+  page.once("dialog", (lose) => lose.accept());
+  await press(page, "New: 3D");
+  await expect(standing(page)).toHaveText(all.slice(0, 3));
+});
+
+test("looking around changes nothing, and what is seen can become a camera", async ({ page }) => {
+  await start(page, "tests/projects/two-shots");
+  await press(page, "Shoot");
+  await expect(field(page, "Frame")).toBeVisible();
+  await enter(page, "Frame", "48");
+  const film = await canvas(page).screenshot();
+  const box = await canvas(page).boundingBox();
+  const drag = async () => {
+    await page.mouse.move((box?.x ?? 0) + 400, (box?.y ?? 0) + 200);
+    await page.mouse.down();
+    await page.mouse.move((box?.x ?? 0) + 500, (box?.y ?? 0) + 220, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag();
+  const turned = await shows(page, film, false);
+  await expect(page.getByText("Free view")).toBeVisible();
+  await page.mouse.wheel(0, -500);
+  await shows(page, turned, false);
+  await press(page, "Back");
+  await shows(page, film);
+  expect(await asked(page)).toEqual([]);
+  await expect(history(page)).toHaveCount(1);
+
+  await drag();
+  const free = await shows(page, film, false);
+  const shots = page.locator("[data-shot]");
+  await expect(shots).toHaveCount(2);
+  const old = await shots.allTextContents();
+  await press(page, "Place a camera here");
+  await expect(page.getByRole("combobox", { name: "Camera" })).toHaveValue(/^pl_/);
+  await expect(page.getByText("Free view")).toHaveCount(0);
+  await shows(page, free);
+  const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
+  await expect(cameras).toHaveText(["Camera A", "Camera B", "Camera 1"]);
+  expect(await shots.allTextContents()).toEqual(old);
+  await expect(history(page)).toHaveCount(2);
+});
+
+test("cameras of one name can be told apart", async ({ page }) => {
+  await start(page);
+  await make(page, "Camera");
+  await put(page, "Camera 1");
+  await put(page, "Camera 1");
+  await enter(page, "x", "1");
+  await press(page, "Shoot");
+  const choice = page.getByRole("combobox", { name: "Camera" });
+  const names = ["Camera 1 (1)", "Camera 1 (2)"];
+  await expect(choice.getByRole("option")).toHaveText(names);
+  const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
+  await expect(cameras).toHaveText(names);
+  await cameras.nth(1).click();
+  await expect(choice.getByRole("option", { selected: true })).toHaveText("Camera 1 (2)");
+  await expect(cameras.nth(1)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("what cannot be drawn is named with the reason", async ({ page }, info) => {
+  const folder = info.outputPath("thin");
+  cpSync("tests/projects/two-shots", folder, { recursive: true });
+  const box = join(folder, "entities/en_01kdvdna05e008000000000005.json");
+  writeFileSync(box, readFileSync(box, "utf8").replace("[2,1.4,4.2]", "[2,0,4.2]"));
+  await start(page, folder);
+  await expect(page.getByText("Not shown yet")).toContainText("Box: it has no thickness");
+  // The color behind everything is one step.
+  const picture = await canvas(page).screenshot();
+  await field(page, "Color behind everything").fill("#102030");
+  await shows(page, picture, false);
+  await expect(field(page, "Color behind everything")).toHaveValue("#102030");
+  await expect(history(page)).toHaveCount(2);
+});

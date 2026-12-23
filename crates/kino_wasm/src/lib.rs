@@ -1,7 +1,7 @@
 //! The engine as the browser sees it. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::{FilmId, PlacementId, SceneId, ShotId, Time, Write};
+use kino_engine::{FilmId, PlacementId, SceneId, ShotId, Through, Time, Write};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
@@ -105,26 +105,38 @@ impl Engine {
         self.engine.ask(question)
     }
 
-    /// Shows a scene at `flicks` as `camera` sees it. Gives what was left out, see
-    /// `kino_engine::left_out`.
+    /// See `kino_engine::Engine::files`.
+    #[must_use]
+    pub fn files(&self) -> String {
+        self.engine.files()
+    }
+
+    /// Shows a scene at `flicks` as `camera` sees it, or from `view` when there is one, which is
+    /// JSON: see `kino_engine::view`. Gives what that is, see `kino_engine::Engine::show_scene`.
     ///
     /// # Errors
-    /// When the screen is gone, or a text is not an id.
+    /// When the screen is gone, or a text is not an id or a view.
     #[wasm_bindgen(js_name = showScene)]
     pub fn show_scene(
         &mut self,
         scene: &str,
         camera: Option<String>,
         flicks: f64,
+        view: Option<String>,
     ) -> Result<String, JsError> {
         let scene = SceneId::parse(scene).ok_or_else(|| wrong(scene))?;
-        let camera = match camera {
-            Some(id) => Some(PlacementId::parse(&id).ok_or_else(|| wrong(&id))?),
-            None => None,
+        let through = match (view, camera) {
+            (Some(view), _) => {
+                let view = kino_engine::view(&view);
+                Through::View(view.map_err(|refusal| JsError::new(&refusal.say))?)
+            }
+            (None, Some(id)) => {
+                Through::Camera(Some(PlacementId::parse(&id).ok_or_else(|| wrong(&id))?))
+            }
+            (None, None) => Through::Camera(None),
         };
         let time = Time::from_flicks(flicks as i64);
-        let left_out = self.engine.show_scene(scene, camera, time)?;
-        Ok(kino_engine::left_out(&left_out))
+        Ok(self.engine.show_scene(scene, through, time)?)
     }
 
     /// Shows the frame `n` of a film. Gives what that is, see `kino_engine::Engine::show_film`.

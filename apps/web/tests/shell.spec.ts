@@ -5,6 +5,9 @@ import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 
 const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 
+/** What the entities are called. Beside each name is a button that puts it into the scene. */
+const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
+
 let errors: string[] = [];
 test.beforeEach(({ page }) => {
   errors = [];
@@ -88,14 +91,14 @@ test("everything in a project is in the lists", async ({ page }) => {
   await open(page, "tests/projects/eight-placed");
   await expect(page.getByRole("status")).toHaveText(info.name);
   const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
-  await expect(list("Entities")).toHaveText([
+  await expect(page.locator(ENTITIES)).toHaveText([
     "Floor (background)",
     "Crate (prop)",
     "Ball (prop)",
     "Camera A (camera)",
     "Camera B (camera)",
   ]);
-  await expect(list("Entities")).toHaveCount(info.entities);
+  await expect(page.locator(ENTITIES)).toHaveCount(info.entities);
   await expect(page.getByRole("heading", { name: "In 001 Yard" })).toBeVisible();
   await expect(list("In this scene")).toHaveText([
     "Floor",
@@ -425,7 +428,9 @@ test("the values are those of what is chosen", async ({ page }) => {
   await here.getByRole("button", { name: "Camera B (camera)" }).click();
   await expect(name).toHaveValue("Camera B");
   await expect(x).toHaveValue("12");
-  await expect(page.getByText("direction 0.00, 0.50, 0.00, 0.87 · size 1.00")).toBeVisible();
+  await expect(page.getByLabel("turn y")).toHaveValue("60");
+  // Nothing gets a camera to be bigger.
+  await expect(page.getByLabel("size", { exact: true })).toHaveCount(0);
   await here.getByRole("button", { name: "Box" }).click();
   await expect(name).toHaveValue("Box");
   await expect(x).toHaveValue("-10");

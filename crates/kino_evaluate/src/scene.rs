@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Along, Body, Entity, Json, Motion, Placement, PlacementId, Project, SceneId, Turn, Value,
+    Along, Body, Entity, Json, Motion, Placement, PlacementId, Project, SceneId, Turn, Value, View,
 };
 use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
+use crate::color::{color, grey, sends_back};
 use crate::facing::{self, Axes, apply};
-use crate::film::{color, grey};
 use crate::path::Path;
 use crate::progress::progress;
 
@@ -25,8 +25,33 @@ pub struct SceneMoment {
     pub numbers: Vec<PlacementId>,
     /// The shapes behind the keys of the things.
     pub shapes: BTreeMap<MeshKey, Shape>,
-    /// What could not be calculated and is not in the moment, and why.
+    /// From where it is seen. `None` when there is no such camera.
+    pub camera: Option<View>,
+    /// What is not in the moment as it should be, and why. A view that cannot be used has the
+    /// id that is all zeros.
     pub left_out: Vec<(PlacementId, String)>,
+}
+
+/// What a scene is seen through.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Through {
+    /// One of its placements. Without one that can be used, it is the usual camera at the
+    /// origin.
+    Camera(Option<PlacementId>),
+    /// Nothing that stands there.
+    View(View),
+}
+
+impl From<View> for Through {
+    fn from(view: View) -> Self {
+        Self::View(view)
+    }
+}
+
+impl From<Option<PlacementId>> for Through {
+    fn from(camera: Option<PlacementId>) -> Self {
+        Self::Camera(camera)
+    }
 }
 
 /// A shape by its measures, in metres.
@@ -68,15 +93,22 @@ pub struct Whereabouts {
     pub speed: f64,
 }
 
-/// Everything in `scene` at `time`, as seen by the placement `camera`. Without one that can be
-/// used, the camera of the moment is the usual one at the origin.
+/// Everything in `scene` at `time`, as seen through the placement or view `through`.
 #[must_use]
 pub fn evaluate_scene(
     project: &Project,
     scene: SceneId,
-    camera: Option<PlacementId>,
+    through: impl Into<Through>,
     time: Time,
 ) -> SceneMoment {
+    seen_through(project, scene, through.into(), time)
+}
+
+fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time) -> SceneMoment {
+    let (camera, view) = match through {
+        Through::Camera(camera) => (camera, None),
+        Through::View(view) => (None, Some(view)),
+    };
     let sky = project.scenes.get(&scene).map(|scene| &scene.sky);
     let sky = sky.filter(|sky| kind_of(sky) == Some("color"));
     let mut all = SceneMoment {
@@ -98,19 +130,34 @@ pub fn evaluate_scene(
             }
         };
         match stands.what {
-            What::Shape(shape) => {
+            What::Shape(shape, color) => {
+                if let Some(why) = no_picture(shape, &stands.place) {
+                    all.left_out.push((*id, why.into()));
+                    continue;
+                }
+                if color.is_none() {
+                    let why = "its color cannot be read, so it is grey";
+                    all.left_out.push((*id, why.into()));
+                }
                 all.shapes.insert(shape.key(), shape);
                 all.moment.things.push(Thing {
                     number: number as u32,
                     mesh: shape.key(),
                     place: stands.place,
-                    color: [0.5; 3],
+                    color: color.unwrap_or([0.5; 3]),
                     seen: true,
                 });
             }
             What::Camera(lens) if camera == Some(*id) => {
                 let place = stands.place;
                 all.moment.camera = Camera { place, ..lens };
+                all.camera = Some(View {
+                    p: place.at,
+                    q: stands.q,
+                    lens: lens.focal_mm,
+                    sensor: lens.sensor_mm,
+                    ..View::default()
+                });
                 found = true;
             }
             What::Camera(_) => {}
@@ -131,7 +178,60 @@ pub fn evaluate_scene(
         all.left_out
             .push((id, "it is not a camera in this scene".into()));
     }
+    if let Some(view) = view {
+        match camera_of(&view) {
+            Some(camera) => (all.moment.camera, all.camera) = (camera, Some(view)),
+            None => {
+                let why = "this view has no direction, or no lens";
+                all.left_out.push((PlacementId::default(), why.into()));
+            }
+        }
+    }
+    let from = all.moment.camera.place.at;
+    let (numbers, left_out) = (&all.numbers, &mut all.left_out);
+    all.moment.things.retain(|thing| {
+        let near = subtract(thing.place.at, from).iter().all(|x| fits(*x));
+        if !near {
+            let id = numbers[thing.number as usize];
+            left_out.push((id, "it is too far away to be drawn".into()));
+        }
+        near
+    });
     all
+}
+
+fn camera_of(view: &View) -> Option<Camera> {
+    let place = Place {
+        at: view.p,
+        turn: Quat(view.q).to_mat3()?,
+    };
+    let camera = Camera {
+        place,
+        focal_mm: view.lens,
+        sensor_mm: view.sensor,
+        ..Camera::default()
+    };
+    camera.axes().map(|_| camera)
+}
+
+/// Whether the card can still calculate with it. Its numbers end at 3.4e38.
+fn fits(x: f64) -> bool {
+    x.abs() < 1e38
+}
+
+/// Why nothing would be seen of a shape, though all of it can be calculated.
+fn no_picture(shape: Shape, place: &Place) -> Option<&'static str> {
+    let size = match shape {
+        Shape::Block(size) => size,
+        Shape::Ball(radius) => [radius; 3],
+        Shape::Plane([x, z]) => [x, 1.0, z],
+    };
+    let columns = place.turn.columns();
+    if !size.iter().chain(columns.as_flattened()).all(|x| fits(*x)) {
+        return Some("it is too large to be drawn");
+    }
+    let flat = size.iter().any(|x| *x as f32 <= 0.0) || place.turn.determinant() == 0.0;
+    flat.then_some("it has no thickness in one direction")
 }
 
 /// Where the placement `id` is at `time`.
@@ -147,11 +247,14 @@ pub fn whereabouts(project: &Project, id: PlacementId, time: Time) -> Result<Whe
 struct Stands {
     what: What,
     place: Place,
+    /// How it is turned, to the last digit of what stands in the file when nothing turns it.
+    q: [f64; 4],
     whereabouts: Whereabouts,
 }
 
 enum What {
-    Shape(Shape),
+    /// And its color, when that can be read.
+    Shape(Shape, Option<[f32; 3]>),
     Camera(Camera),
     /// How bright, in lux.
     Sun(f64),
@@ -175,15 +278,15 @@ fn stands(
         return Err("it goes along with something else, which is not calculated yet".into());
     }
     let what = what(entity)?;
-    let is_shape = matches!(what, What::Shape(_));
+    let is_shape = matches!(what, What::Shape(..));
     // A camera always looks along its own -z, and light goes along it.
     let front = if is_shape {
         unit(entity.forward).unwrap_or([0.0, 0.0, 1.0])
     } else {
         [0.0, 0.0, -1.0]
     };
-    let Turn(still) = *fixed(&placement.at.q, "direction")?;
-    let still = Quat(still).to_axes().ok_or("its direction is none")?;
+    let Turn(q) = *fixed(&placement.at.q, "direction")?;
+    let still = Quat(q).to_axes().ok_or("its direction is none")?;
 
     let motion = project.motions.get(&(scene, placement.id));
     let moves = motion.map_or(Ok(None), |motion| moves(motion, time))?;
@@ -195,6 +298,11 @@ fn stands(
         ),
         None => (*fixed(&placement.at.p, "position")?, still, 0.0),
     };
+
+    let turned = Some(turn).filter(|turn| *turn != still);
+    let q = turned
+        .and_then(Quat::from_axes)
+        .map_or(q, |turned| turned.0);
 
     let size = fixed(&placement.at.s, "size")?.map(|x| x * entity.scale);
     let size = if is_shape { size } else { [1.0; 3] };
@@ -217,15 +325,17 @@ fn stands(
     Ok(Stands {
         what,
         place,
+        q,
         whereabouts: Whereabouts { p, facing, speed },
     })
 }
 
 fn what(entity: &Entity) -> Result<What, String> {
+    let shape = |shape| What::Shape(shape, sends_back(entity));
     Ok(match &entity.body {
-        Body::Box(body) => What::Shape(Shape::Block(*fixed(&body.params.size, "shape")?)),
-        Body::Ball(body) => What::Shape(Shape::Ball(*fixed(&body.params.radius, "shape")?)),
-        Body::Plane(body) => What::Shape(Shape::Plane(*fixed(&body.params.size, "shape")?)),
+        Body::Box(body) => shape(Shape::Block(*fixed(&body.params.size, "shape")?)),
+        Body::Ball(body) => shape(Shape::Ball(*fixed(&body.params.radius, "shape")?)),
+        Body::Plane(body) => shape(Shape::Plane(*fixed(&body.params.size, "shape")?)),
         Body::Camera(body) => What::Camera(Camera {
             focal_mm: *fixed(&body.lens, "lens")?,
             sensor_mm: body.sensor,

@@ -1,0 +1,120 @@
+import { expect, test } from "vitest";
+import { anglesOf, forwardOf, turnOf } from "../src/angles.ts";
+import type { Body, Eye, Outline, Turn } from "../src/bridge/messages.ts";
+import { zip } from "../src/bridge/zip.ts";
+import { entered } from "../src/keys.ts";
+import { cameraNames, nextName } from "../src/names.ts";
+import { placeOf } from "../src/place.ts";
+import { around, nearer, START, turned } from "../src/view/around.ts";
+
+/** Numbers that jump around and are the same every time. */
+function dice(seed: number) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+test("three angles make a turn and come back out of it", () => {
+  const next = dice(1);
+  for (let n = 0; n < 10_000; n++) {
+    const x = n % 10 === 0 ? (n % 20 ? 90 : -90) : next() * 180 - 90;
+    const q = turnOf([x, next() * 360 - 180, next() * 360 - 180]);
+    // Neither its sign nor its length makes it another one.
+    const other = q.map((part) => part * (n % 2 ? -3 : 3)) as Turn;
+    const again = turnOf(anglesOf(other));
+    const same = q.reduce((sum, part, i) => sum + part * (again[i] ?? 0), 0);
+    const difference = Math.hypot(...q.map((part, i) => part - Math.sign(same) * (again[i] ?? 0)));
+    expect(difference).toBeLessThan(1e-9);
+  }
+  expect(anglesOf([0, 0, 0, 1])).toEqual([0, 0, 0].map((x) => expect.closeTo(x)));
+  // A camera that looks up, and one that looks to its left.
+  expect(forwardOf(turnOf([90, 0, 0]))[1]).toBeCloseTo(1);
+  expect(forwardOf(turnOf([0, 90, 0]))[0]).toBeCloseTo(-1);
+});
+
+test("going around keeps what is in the middle and how far it is", () => {
+  const next = dice(2);
+  let at = around(START);
+  expect(at.far).toBeCloseTo(8, 5);
+  const { middle, far } = at;
+  for (let n = 0; n < 1000; n++) {
+    at = turned(at, next() * 400 - 200, next() * 400 - 200);
+    expect([at.middle, at.far]).toEqual([middle, far]);
+    const { p, q } = at.eye;
+    // Every number is kept in whole micrometers.
+    const away = p.map((x, i) => x - (middle[i] ?? 0));
+    expect(Math.abs(Math.hypot(...away) - far)).toBeLessThan(1e-6);
+    expect(Math.hypot(...q)).toBeCloseTo(1, 12);
+    expect(Math.abs(anglesOf(q)[0])).toBeLessThan(89.001);
+    const middleAgain = forwardOf(q).map((x, i) => x * far + (away[i] ?? 0));
+    expect(Math.hypot(...middleAgain)).toBeLessThan(1e-5);
+  }
+  expect(nearer(at, 100).far).toBeCloseTo(far * 1.001 ** 100);
+  expect(nearer(at, -100_000).far).toBe(0.05);
+  // Nothing is in the middle of the sky, so it goes around a point in front of it.
+  const up = around({ ...START, p: [1, 2, 3], q: [0, 0, 0, 1] });
+  expect(up).toMatchObject({ middle: [1, 2, -2], far: 5 });
+});
+
+test("a new thing goes where one looks, and stands on the floor", () => {
+  const entity = (kind: string, body: Body | null) =>
+    ({ kind, body }) as Outline["entities"][number];
+  const box = entity("shape", { shape: "box", size: [1, 3, 1] });
+  const from = (y: number, x: number): Eye => ({
+    ...START,
+    p: [1.234, y, 0],
+    q: turnOf([x, 0, 0]),
+  });
+  expect(placeOf(box, from(2, -45))).toEqual({ p: [1.23, 1.5, -2] });
+  expect(placeOf(box, from(2, 10))).toEqual({ p: [0, 1.5, 0] });
+  expect(placeOf(box, from(60, -30))).toEqual({ p: [0, 1.5, 0] });
+  expect(placeOf(entity("shape", { shape: "ball", radius: 0.5 }), null)).toEqual({
+    p: [0, 0.5, 0],
+  });
+  expect(placeOf(entity("shape", { shape: "plane", size: [1, 1] }), null)).toEqual({
+    p: [0, 0.01, 0],
+  });
+  const eye = from(2, 10);
+  expect(placeOf(entity("camera", null), eye)).toEqual({ p: eye.p, q: eye.q });
+  const sun = placeOf(entity("light", null), eye);
+  expect(sun).toEqual({ p: [0, 0, 0], q: turnOf([-45, 40, 0]) });
+});
+
+test("the same files are the same zip", async () => {
+  const file = (path: string, text: string) => ({ path, bytes: new TextEncoder().encode(text) });
+  const files = [file("b/문.json", "{}"), file("a.json", "123456789")];
+  const bytes = Buffer.from(await new Blob(zip(files)).arrayBuffer());
+  expect(bytes).toEqual(Buffer.from(await new Blob(zip(files.toReversed())).arrayBuffer()));
+  // The check sum of these nine digits is in every description of CRC-32.
+  expect(bytes.subarray(0, 45).toString("hex")).toBe(
+    "504b030414000008000000002100" +
+      "2639f4cb" +
+      "0900000009000000" +
+      "06000000" +
+      Buffer.from("a.json123456789").toString("hex"),
+  );
+  expect(bytes.subarray(-22).toString("hex")).toBe("504b050600000000020002006c000000570000000000");
+});
+
+test("only the Enter that ends a name counts", () => {
+  const press = { key: "Enter", isComposing: false, keyCode: 13 };
+  expect(entered(press)).toBe(true);
+  expect(entered({ ...press, isComposing: true })).toBe(false);
+  expect(entered({ ...press, keyCode: 229 })).toBe(false);
+  expect(entered({ ...press, key: "a" })).toBe(false);
+});
+
+test("a new thing gets the first free number, and cameras can be told apart", () => {
+  expect(nextName("Box", [])).toBe("Box 1");
+  expect(nextName("Box", ["Box 1", "Box 3", "Ball 2"])).toBe("Box 2");
+  const placements = ["a", "b", "c"].map((id) => ({
+    id,
+    entity: "en",
+    label: id === "b" ? "B" : null,
+  }));
+  const outline = { entities: [{ id: "en", name: "A" }], placements } as Outline;
+  const names = cameraNames(outline, outline.placements).map(([, name]) => name);
+  expect(names).toEqual(["A (1)", "B", "A (2)"]);
+});

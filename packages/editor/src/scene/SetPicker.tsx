@@ -1,4 +1,5 @@
-import { newId } from "../bridge/id.ts";
+import { useMemo, useState } from "react";
+import { cameWith, newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { kindOf } from "../names.ts";
 import blocks from "../sets/blocks.json";
@@ -11,16 +12,22 @@ export type SetFile = { name?: string; entities?: { category?: string }[] };
 type Props = {
   outline: Outline;
   scene: string;
-  /** The placements that came with the new project: a floor and a sun. */
-  made: string[];
   run: (command: Command) => Promise<boolean>;
   refuse: (why: string) => void;
 };
 
 /** Sets to begin a scene with. Only there while nothing was put into the scene. */
-export function SetPicker({ outline, scene, made, run, refuse }: Props) {
-  if (!isEmpty(outline, scene, made)) return null;
-  const put = (set: SetFile) => run(putIn(outline, scene, made, set, newId("sd")));
+export function SetPicker({ outline, scene, run, refuse }: Props) {
+  // Until the answer is there, a second press would put a second one in.
+  const [busy, setBusy] = useState(false);
+  // There can be thousands of things, and this is asked at every frame.
+  const empty = useMemo(() => isEmpty(outline, scene), [outline, scene]);
+  if (!empty) return null;
+  async function put(set: SetFile) {
+    setBusy(true);
+    await run(putIn(outline, scene, set, newId("sd")));
+    setBusy(false);
+  }
   async function read(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
@@ -33,7 +40,7 @@ export function SetPicker({ outline, scene, made, run, refuse }: Props) {
     input.value = "";
   }
   return (
-    <fieldset>
+    <fieldset disabled={busy}>
       <legend>Choose a set</legend>
       {SETS.map((set) => (
         <button key={set.name} type="button" data-do="scene.applySet" onClick={() => put(set)}>
@@ -53,28 +60,27 @@ export function SetPicker({ outline, scene, made, run, refuse }: Props) {
   );
 }
 
-/** Whether there is nothing but cameras and what came with the new project. */
-export function isEmpty(outline: Outline, scene: string, made: string[]): boolean {
+/** Whether there is nothing but cameras and what came with the new project: a floor and a sun. */
+export function isEmpty(outline: Outline, scene: string): boolean {
   const here = outline.placements.filter((one) => one.scene === scene);
-  return here.every(({ id, entity }) => made.includes(id) || kindOf(outline, entity) === "camera");
+  return here.every(
+    ({ id, entity }) => kindOf(outline, entity) === "camera" || cameWith(scene, id),
+  );
 }
 
 /**
  * Puts a set into a scene as one step. A floor or a sun that came with the new project goes
  * when the set brings its own, and the camera of the first shot goes to where the set has one.
  */
-export function putIn(
-  outline: Outline,
-  scene: string,
-  made: string[],
-  set: SetFile,
-  seed: string,
-): Command {
+export function putIn(outline: Outline, scene: string, set: SetFile, seed: string): Command {
+  // The camera of a new project is moved and never taken away.
   const brings = new Set(set.entities?.map(({ category }) => category));
+  brings.delete("camera");
   const category = (entity: string) => outline.entities.find(({ id }) => id === entity)?.category;
   const here = outline.placements.filter((one) => one.scene === scene);
   const gone = here.filter(
-    ({ id, entity, pinned }) => made.includes(id) && !pinned && brings.has(category(entity)),
+    ({ id, entity, pinned }) =>
+      cameWith(scene, id) && !pinned && brings.has(category(entity) ?? ""),
   );
   const shots = outline.films.flatMap(({ id }) => outline.shots.filter((one) => one.film === id));
   const seenBy = shots.find((shot) => shot.scene === scene && shot.camera)?.camera;

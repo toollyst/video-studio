@@ -3,14 +3,41 @@ export type ProjectFile = { path: string; bytes: Uint8Array };
 
 /** Every row says where in its list it stands: by `order`, and equal ones by `id`. */
 type Row = { id: string; order: string };
-type Point = [x: number, y: number, z: number];
+export type Point = [x: number, y: number, z: number];
+export type Turn = [x: number, y: number, z: number, w: number];
+/** Red, green and blue as sRGB has them, from 0 to 1. */
+export type Color = [red: number, green: number, blue: number];
+
+/** What something is made of, with all its measures in meters. */
+export type Body =
+  | { shape: "box"; size: Point | null }
+  | { shape: "ball"; radius: number | null }
+  | { shape: "plane"; size: [x: number, z: number] | null }
+  | { shape: "sun"; power: number | null }
+  /** In millimeters. */
+  | { lens: number | null; sensor: [width: number, height: number] };
 
 /** What is in the open project, one list for every kind of record. */
 export type Lists = {
-  entities: (Row & { name: string; kind: string; category: string })[];
+  /**
+   * `body` is `null` when only a newer version knows it, and a measure in it when it changes
+   * with time. `color` is `null` when nobody gave it one.
+   */
+  entities: (Row & {
+    name: string;
+    kind: string;
+    category: string;
+    body: Body | null;
+    color: Color | null;
+  })[];
   locations: (Row & { name: string })[];
   /** `sky` is `null` when the scene does not say, or only a newer version knows it. */
-  scenes: (Row & { name: string; number: string; sky: "day" | "color" | null })[];
+  scenes: (Row & {
+    name: string;
+    number: string;
+    sky: "day" | "color" | null;
+    skyColor: Color | null;
+  })[];
   /** `size` is how many points a picture of the film has. */
   films: (Row & {
     name: string;
@@ -40,7 +67,7 @@ export type Lists = {
     entity: string;
     label: string | null;
     p: Point | null;
-    q: [x: number, y: number, z: number, w: number] | null;
+    q: Turn | null;
     s: Point | null;
     moves: boolean;
     pinned: boolean;
@@ -119,17 +146,28 @@ export type Steps = {
 /** Where something is at one moment: in meters, a direction of length 1, meters per second. */
 export type Where = { p: Point; facing: Point; speed: number };
 
-/** What to look at: a scene through one of its cameras, and where these placements are then. */
+/** From where something is seen. `q` is turned as a camera is, `lens` and `sensor` in millimeters. */
+export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, height: number] };
+
+/**
+ * What to look at: a scene through one of its cameras, or from anywhere, and where these
+ * placements are then.
+ */
 export type View = {
   scene: string;
   camera: string | undefined;
+  eye?: Eye | undefined;
   flicks: number;
   placements: string[];
 };
 
-/** What is not in the picture and why, and for every placement that was asked for where it is. */
+/**
+ * What is not in the picture and why, from where it is seen when it shows something, and for
+ * every placement that was asked for where it is.
+ */
 export type Look = {
   leftOut: { placement: string; say: string }[];
+  camera: Eye | null;
   where: Record<string, Where | Refused>;
 };
 
@@ -207,6 +245,7 @@ export type ShotPicture = {
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
   | { do: "create"; project: string }
+  | { do: "files" }
   | { do: "open"; files: ProjectFile[]; lose: boolean }
   | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
   | { do: "run"; command: string }

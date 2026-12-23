@@ -5,6 +5,9 @@ import { expect, test } from "@playwright/test";
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
 test.use({ viewport: { width: 1601, height: 1200 } });
 
+/** What the entities are called. Beside each name is a button that puts it into the scene. */
+const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
+
 test("a project goes in and the right picture comes out", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -50,7 +53,7 @@ test("a project folder opens, and a damaged one says where", async ({ page }, in
   const entries = (list: string) => page.getByRole("list", { name: list }).getByRole("listitem");
   const twoShots = async () => {
     await expect(page.getByRole("status")).toHaveText("Two shots");
-    await expect(entries("Entities")).toHaveText([
+    await expect(page.locator(ENTITIES)).toHaveText([
       "Floor (background)",
       "Box (prop)",
       "Ball (prop)",
@@ -94,7 +97,7 @@ test("names and places can be changed, taken back and done again", async ({ page
   await page.goto("/");
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const redo = page.getByRole("button", { name: "Redo" });
-  const box = page.getByRole("list", { name: "Entities" }).getByRole("button").nth(1);
+  const box = page.locator(ENTITIES).nth(1);
   const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
@@ -247,7 +250,7 @@ test("what was done is a list to go through, and one thing can be taken back alo
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await page.goto("/");
   const lines = page.getByRole("list", { name: "History" }).getByRole("listitem");
-  const entity = page.getByRole("list", { name: "Entities" }).getByRole("button");
+  const entity = page.locator(ENTITIES);
   const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
   const here = async (at: number, count: number) => {
     await expect(lines).toHaveCount(count);

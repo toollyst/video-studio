@@ -8,6 +8,7 @@ use crate::work::{Done, Work, at_the_end, tidy};
 
 pub const POSITION: [Step; 2] = [Step::Field("at"), Step::Field("p")];
 const DIRECTION: [Step; 2] = [Step::Field("at"), Step::Field("q")];
+const SIZE: [Step; 2] = [Step::Field("at"), Step::Field("s")];
 
 pub fn drop(work: &mut Work, args: &mut Args) -> Done {
     let id: PlacementId = args.take("id")?;
@@ -21,12 +22,13 @@ pub fn drop(work: &mut Work, args: &mut Args) -> Done {
     if let Some(q) = args.maybe("q")? {
         at.q = Value::Fixed(Turn(direction(q)?.0));
     }
-    if let Some(s) = args.maybe::<[f64; 3]>("s")? {
-        if s.contains(&0.0) {
-            return Err(Refusal::range("\"s\" cannot be 0 in any direction"));
-        }
-        at.s = Value::Fixed(s);
+    if let Some(s) = args.maybe("s")? {
+        at.s = Value::Fixed(size(s)?);
     }
+    put(work, id, scene, entity, at)
+}
+
+pub fn put(work: &mut Work, id: PlacementId, scene: SceneId, entity: EntityId, at: At) -> Done {
     let all = work.project.placements.values();
     let here = all.filter(|(stands_in, _)| *stands_in == scene);
     let placement = Placement {
@@ -66,6 +68,13 @@ pub fn rotate(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Placement(scene, id), &DIRECTION, &new.0)
 }
 
+/// How many times bigger it is. Its path stays as it is.
+pub fn scale(work: &mut Work, args: &mut Args) -> Done {
+    let (id, s) = (args.take("placement")?, size(args.take("s")?)?);
+    let scene = work.placement(id)?.0;
+    work.set(Place::Placement(scene, id), &SIZE, &s)
+}
+
 pub fn delete(work: &mut Work, args: &mut Args) -> Done {
     let id: PlacementId = args.take("placement")?;
     let scene = work.placement(id)?.0;
@@ -92,8 +101,16 @@ pub fn delete(work: &mut Work, args: &mut Args) -> Done {
     work.delete(Place::Placement(scene, id))
 }
 
+/// Below 0 is mirrored.
+fn size(s: [f64; 3]) -> Done<[f64; 3]> {
+    if s.contains(&0.0) {
+        return Err(Refusal::range("\"s\" cannot be 0 in any direction"));
+    }
+    Ok(s)
+}
+
 /// The direction with length 1. One that has it already stays as it is, to the last digit.
-fn direction(q: [f64; 4]) -> Done<Quat> {
+pub fn direction(q: [f64; 4]) -> Done<Quat> {
     let unit = Quat(q)
         .unit()
         .ok_or_else(|| Refusal::range("\"q\" needs a length to be a direction"))?;

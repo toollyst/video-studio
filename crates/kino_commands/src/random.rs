@@ -70,6 +70,9 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
         "entity.create" if n % 3 == 0 => {
             format!(r#""id":{},"name":"C","kind":"camera""#, dice.id("en"))
         }
+        "entity.create" if n % 7 == 0 => {
+            format!(r#""id":{},"name":"Sun","kind":"light""#, dice.id("en"))
+        }
         "entity.create" => format!(
             r#""id":{},"name":"Ball","kind":"shape","body":{{"shape":"ball","params":{{"radius":{n}.5}}}}"#,
             dice.id("en")
@@ -77,10 +80,22 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
         "entity.rename" => format!(r#""entity":"{entity}","name":"Thing {n}""#),
         "entity.setBody" => match project.entities[entity].kind.as_str() {
             "camera" => format!(r#""entity":"{entity}","body":{{"lens":{}}}"#, n + 10),
+            "light" => format!(r#""entity":"{entity}","body":{{"params":{{"power":{n}}}}}"#),
             _ => format!(
                 r#""entity":"{entity}","body":{{"shape":"box","params":{{"size":[{n}.5,1,2]}}}}"#
             ),
         },
+        "entity.setMaterial" => format!(
+            r#""entity":"{entity}","values":{{"base_color":{{"space":"srgb","v":[0.{n},0,1]}}}}"#
+        ),
+        "camera.createFromView" => format!(
+            r#""id":{},"newEntity":{},"scene":"{scene}","name":"View","view":{{"p":{p},"q":{q}}}"#,
+            dice.id("pl"),
+            dice.id("en")
+        ),
+        "scene.setSky" => format!(
+            r#""scene":"{scene}","sky":{{"kind":"color","color":{{"space":"srgb","v":[0,0.{n},1]}}}}"#
+        ),
         "scene.create" => format!(
             r#""id":{},"name":"Scene {n}","newLocation":{}"#,
             dice.id("sc"),
@@ -107,6 +122,7 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
         ),
         "placement.move" => format!(r#""placement":"{placement}","p":{p}"#),
         "placement.rotate" => format!(r#""placement":"{placement}","q":{q}"#),
+        "placement.scale" => format!(r#""placement":"{placement}","s":{p}"#),
         "placement.delete" => format!(r#""placement":"{placement}""#),
         "motion.setPointAt" => format!(
             r#""placement":"{placement}","t":{},"p":{p},"take":{},"layer":{},"point":{},"start":{}"#,

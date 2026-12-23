@@ -15,10 +15,12 @@ use crate::{run::Outcome, wasm};
 // back one thing alone and dragging 24, working out where everything is at a moment 12, the
 // frames of a film 10, new projects, sets and a sun 21, keeping a project in a folder and
 // finding it again after a crash 43, playing a film 3, changing the row of shots, numbering them
-// and drawing them small 20. The panels of the editor, watching what the engine answers and
-// starting it again took 5 of the rest, playing 2 and the strip of shots 3.
-const ENGINE_KB: usize = 360;
-const EVERYTHING_KB: usize = 458;
+// and drawing them small 20, colors, sizes, seeing a scene from anywhere and giving its files
+// away 7. The panels of the editor, watching what the engine answers and starting it again took 5
+// of the rest, playing 2, the strip of shots 3, and making things, looking around and packing the
+// files 4.
+const ENGINE_KB: usize = 367;
+const EVERYTHING_KB: usize = 470;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

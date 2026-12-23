@@ -1,0 +1,9 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna00eg282081040g2081",
+  "name": "문",
+  "order": "a0",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"box"}
+}

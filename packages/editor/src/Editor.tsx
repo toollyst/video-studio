@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
+import { newId } from "./bridge/id.ts";
 import type {
   Command,
   FilmLook,
@@ -12,19 +13,30 @@ import type {
   Recount,
 } from "./bridge/messages.ts";
 import type { Past } from "./bridge/past.ts";
-import { flicks, startOf } from "./bridge/time.ts";
+import { FLICKS_PER_SECOND, flicks, startOf } from "./bridge/time.ts";
+import { zip } from "./bridge/zip.ts";
+import { Cameras } from "./cameras/Cameras.tsx";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import { shortcut } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
-import { byId, chosenIn, kindOf, quietCamera, untitled } from "./names.ts";
+import {
+  byId,
+  cameraNames,
+  camerasIn,
+  chosenIn,
+  nextName,
+  quietCamera,
+  untitled,
+} from "./names.ts";
 import { Panel } from "./Panel.tsx";
+import { placeOf } from "./place.ts";
 import { Plan } from "./plan/Plan.tsx";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { History } from "./scene/History.tsx";
 import { Scene } from "./scene/Scene.tsx";
 import { SetPicker } from "./scene/SetPicker.tsx";
-import { seen as see } from "./seen.ts";
+import { type Show, seen as see } from "./seen.ts";
 import { remembered } from "./sizes.ts";
 import { FilmSettings } from "./timeline/FilmSettings.tsx";
 import { Strip } from "./timeline/Strip.tsx";
@@ -33,13 +45,20 @@ import { Top, type Trouble } from "./top/Top.tsx";
 import { useWatch, useWatchEach } from "./use.ts";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
+import { type Around, around, START } from "./view/around.ts";
 import { View } from "./view/View.tsx";
 
 const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
 
-const NOTHING: Look = { leftOut: [], where: {} };
+const NOTHING: Look = { leftOut: [], camera: null, where: {} };
 
 const BEGINNING: Time = { moment: 0, seconds: 0 };
+
+/** A look at a scene from anywhere, and what was seen before that. It is in no project. */
+type Free = { scene: string; at: Around; before: { show: Show; time: Time } };
+
+/** How long the first shot is, which comes with the first camera. */
+const FIRST_SHOT = 10 * FLICKS_PER_SECOND;
 
 /** Not every browser can write to a folder. */
 type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
@@ -55,7 +74,8 @@ export function Editor() {
   const [chosen, setChosen] = useState("");
   const [time, setTime] = useState(BEGINNING);
   const [room, setRoom] = useState<Room>("place");
-  const [show, setShow] = useState({ show: "", camera: "" });
+  const [show, setShow] = useState<Show>({ show: "", camera: "" });
+  const [free, setFree] = useState<Free>();
   const [playing, setPlaying] = useState(false);
   /** How many frames were left out since it began to play. */
   const [missed, setMissed] = useState(0);
@@ -69,8 +89,8 @@ export function Editor() {
   const [look, setLook] = useState<Look | FilmLook>(NOTHING);
   /** What the last command made of the numbers of frames, when it was about them. */
   const [recount, setRecount] = useState<Recount>();
-  /** The placements that came with a new project: a floor and a sun. */
-  const [made, setMade] = useState<string[]>([]);
+  /** Something is on its way into a scene. Until it is there, a second press waits. */
+  const [putting, setPutting] = useState(false);
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
   const [engine, setEngine] = useState<Engine>();
@@ -129,6 +149,11 @@ export function Editor() {
   const still = playing ? undefined : n;
   const rate = seen.frames?.fps;
   const head = useEffectEvent(() => ({ n, t: rate ? startOf(n, rate) : 0 }));
+  const isFree = free !== undefined && free.scene === sceneId;
+  const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
+  const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
+  // A scene without a camera is seen all the same.
+  const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
     const placements = chosenIn(outline, chosen).placements.map(({ id }) => id);
@@ -140,7 +165,9 @@ export function Editor() {
         if (still !== undefined) engine.play("play.seek", { film: filmId, t }).catch(() => {});
         return engine.lookFilm({ film: filmId, n, placements });
       }
-      if (sceneId) return engine.look({ scene: sceneId, camera: cameraId, flicks: at, placements });
+      if (sceneId) {
+        return engine.look({ scene: sceneId, camera: cameraId, eye, flicks: at, placements });
+      }
       await engine.showSample(at);
       return NOTHING;
     };
@@ -148,7 +175,19 @@ export function Editor() {
       if (running.current === engine) setTrouble({ why: error.message, restart: true });
     };
     draw().then((seen) => seen && setLook(seen), fail);
-  }, [ready, engine, outline, waiting, chosen, filmId, still, sceneId, cameraId, time.seconds]);
+  }, [
+    ready,
+    engine,
+    outline,
+    waiting,
+    chosen,
+    filmId,
+    still,
+    sceneId,
+    cameraId,
+    eye,
+    time.seconds,
+  ]);
 
   const hear = useEffectEvent((now: PlayState & Partial<Played>) => {
     // As long as nothing plays, the time is what somebody made it.
@@ -164,11 +203,11 @@ export function Editor() {
     if (engine) engine.onplay = (now) => hear(now);
   }, [engine]);
 
-  const refuse = useCallback((error: unknown) => {
+  const refuse = useCallback((error: unknown, refused = false) => {
     // When the engine stopped, the page says so already.
     if (!running.current) return;
     const why = error instanceof Error ? error.message : String(error);
-    setTrouble({ why, restart: false });
+    setTrouble({ why, restart: false, refused });
   }, []);
 
   function toggle() {
@@ -193,6 +232,34 @@ export function Editor() {
     engine.play("play.seek", { film: filmId, t: to.moment }).then(there, there);
   }
 
+  /** Looks at a film, or at a scene through one of its cameras. */
+  function lookAt(to: Show) {
+    setFree(undefined);
+    setShow(to);
+  }
+
+  /** Looks at a scene at the moment that is on screen now, also when that is one of a film. */
+  function enterScene(scene: string, camera: string) {
+    stop();
+    setShow({ show: scene, camera });
+    if ("t" in look) setTime({ ...time, seconds: look.t / FLICKS_PER_SECOND });
+  }
+
+  function lookAround(change: (from: Around) => Around) {
+    if (!inView || !(isFree || look.camera)) return;
+    if (!isFree) enterScene(inView, "");
+    setFree((old) => {
+      const from = old?.scene === inView ? old : undefined;
+      const at = from?.at ?? around(look.camera ?? START);
+      return { scene: inView, at: change(at), before: from?.before ?? { show, time } };
+    });
+  }
+
+  function lookBack({ before }: Free) {
+    lookAt(before.show);
+    setTime(before.time);
+  }
+
   /** Opens another project. Nothing that was done is lost before somebody said so. */
   async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | undefined>) {
     setTrouble(undefined);
@@ -202,12 +269,9 @@ export function Editor() {
       let opened = await how(running.current, false);
       if (!opened && window.confirm(LOSE)) opened = await how(running.current, true);
       if (!opened) return;
-      const { name, placements } = opened;
-      names.current.push(name);
+      names.current.push(opened.name);
       setRecount(undefined);
-      // They are still there when the same project only moved into a folder.
-      setMade((ids) => ids.filter((id) => byId(placements, id)));
-      setShow({ show: "", camera: "" });
+      lookAt({ show: "", camera: "" });
       setTime(BEGINNING);
       return opened;
     } catch (error) {
@@ -217,11 +281,22 @@ export function Editor() {
 
   async function startNew(kind: "3d" | "flat", color?: number[]) {
     const name = untitled(names.current);
-    const opened = await open(async (engine, lose) =>
-      engine.open(await engine.create(kind, name, color), lose),
-    );
-    const came = opened?.placements.filter(({ entity }) => kindOf(opened, entity) !== "camera");
-    if (came) setMade(came.map(({ id }) => id));
+    await open(async (engine, lose) => engine.open(await engine.create(kind, name, color), lose));
+  }
+
+  async function download() {
+    try {
+      const files = await running.current?.files();
+      if (!files) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(zip(files), { type: "application/zip" }));
+      link.download = `${outline?.name || "project"}.zip`;
+      link.click();
+      // The browser still reads it when this is over.
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    } catch (error) {
+      refuse(error);
+    }
   }
 
   /**
@@ -242,7 +317,7 @@ export function Editor() {
         if (!said) return false;
         if ("refused" in said) {
           const { say, fix } = said.refused;
-          refuse(fix ? `${say} (${fix})` : say);
+          refuse(fix ? `${say} (${fix})` : say, true);
           return false;
         }
         // This one only follows a refusal, or a key that has nothing to do with one.
@@ -256,6 +331,47 @@ export function Editor() {
     },
     [refuse],
   );
+
+  /** A project without any scene gets its first one together with what is put into it. */
+  function intoScene(name: string, scene: string, commands: Command[]): Command {
+    const args = { id: scene, name: "Scene 1", newLocation: newId("lo") };
+    const first = { name: "scene.create", args };
+    const [only, ...more] = outline?.scenes.length ? commands : [first, ...commands];
+    if (only && more.length === 0) return only;
+    return { name: "batch", args: { name, commands: [only, ...more] } };
+  }
+
+  async function drop(entity: Outline["entities"][number]) {
+    const [id, scene] = [newId("pl"), inView ?? outline?.scenes[0]?.id ?? newId("sc")];
+    const args = { id, scene, entity: entity.id, ...placeOf(entity, look.camera) };
+    const command = { name: "placement.drop", args };
+    setPutting(true);
+    if (await run(intoScene("Put in the scene", scene, [command]))) setChosen(id);
+    setPutting(false);
+  }
+
+  /** Puts a camera to where one looks from. The first one of a project also gets a shot. */
+  async function placeCamera() {
+    if (!outline) return;
+    const [id, scene] = [newId("pl"), inView ?? newId("sc")];
+    const names = outline.entities.map(({ name }) => name);
+    const view = eye ?? look.camera ?? START;
+    const args = { id, newEntity: newId("en"), scene, name: nextName("Camera", names), view };
+    const commands: Command[] = [{ name: "camera.createFromView", args }];
+    if (outline.shots.length === 0) {
+      const film = outline.films[0]?.id ?? newId("fi");
+      const create = { name: "film.create", args: { id: film, name: "Film" } };
+      if (outline.films.length === 0) commands.push(create);
+      const shot = { id: newId("sh"), film, scene, camera: id, length: FIRST_SHOT };
+      commands.push({ name: "shot.add", args: shot });
+    }
+    setPutting(true);
+    const placed = await run(intoScene("Place a camera", scene, commands));
+    setPutting(false);
+    if (!placed) return;
+    setFree(undefined);
+    enterScene(scene, id);
+  }
 
   function startDrag(name: string): Drag {
     const started = drag(run, name);
@@ -320,12 +436,10 @@ export function Editor() {
   }, []);
 
   // Things in another scene than that of the shot are nowhere at this moment.
-  const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
   const near = ([id]: [string, unknown]) =>
     !shot || (outline && byId(outline.placements, id)?.scene === shot.scene);
   const where = Object.fromEntries(Object.entries(look.where).filter(near));
 
-  const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   const quiet = quietCamera(outline, inView)?.entity;
   // Also a film without any shot has a format, and shots that are all off.
   const format = Math.max(0, outline?.films.findIndex(({ id }) => id === filmId) ?? 0);
@@ -345,10 +459,11 @@ export function Editor() {
         enter={setRoom}
         engine={engine}
         make={startNew}
+        download={download}
         open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
         openToSave={picker() && openToSave}
         disabled={!ready}
-        trouble={trouble}
+        trouble={trouble?.refused && has("values") ? undefined : trouble}
         restart={restart}
       >
         {!has("values") && undo}
@@ -356,7 +471,16 @@ export function Editor() {
       <div className="middle">
         {left && (
           <aside style={{ width: `max(180px, min(${sizes.left}px, 100% - 572px))` }}>
-            {outline && has("library") && <Library outline={outline} quiet={quiet} {...choose} />}
+            {outline && has("library") && (
+              <Library
+                outline={outline}
+                quiet={quiet}
+                {...choose}
+                run={run}
+                drop={drop}
+                disabled={!ready || putting}
+              />
+            )}
             {outline && has("scene") && (
               <Scene
                 outline={outline}
@@ -366,16 +490,22 @@ export function Editor() {
                 {...choose}
               >
                 {inView && ready && (
-                  <SetPicker
-                    outline={outline}
-                    scene={inView}
-                    made={made}
-                    run={run}
-                    refuse={refuse}
-                  />
+                  <SetPicker outline={outline} scene={inView} run={run} refuse={refuse} />
                 )}
                 <History engine={engine} outline={outline} run={run} />
               </Scene>
+            )}
+            {outline && has("cameras") && (
+              <Cameras
+                cameras={cameraNames(outline, camerasIn(outline, inView))}
+                now={isFree ? undefined : (cameraId ?? shot?.camera ?? undefined)}
+                look={(camera) => {
+                  setFree(undefined);
+                  if (inView) enterScene(inView, camera);
+                }}
+                place={placeCamera}
+                disabled={!ready || putting || (!inView && outline.scenes.length > 0)}
+              />
             )}
           </aside>
         )}
@@ -389,8 +519,10 @@ export function Editor() {
           look={look}
           show={(to) => {
             stop();
-            setShow(to);
+            lookAt(to);
           }}
+          lookAround={lookAround}
+          back={isFree ? () => lookBack(free) : undefined}
         />
         {right && <Edge of="right" sizes={sizes} change={setSizes} />}
         {right && (
@@ -411,6 +543,7 @@ export function Editor() {
                 {...choose}
                 where={where}
                 undoThis={undoThis}
+                refused={trouble?.refused ? trouble.why : undefined}
                 drag={startDrag}
                 run={run}
               >
@@ -447,7 +580,7 @@ export function Editor() {
                     seconds={time.seconds}
                     {...choose}
                     go={(n) => {
-                      setShow({ show: settings.id, camera: "" });
+                      lookAt({ show: settings.id, camera: "" });
                       go({ moment: startOf(n, settings.fps) });
                     }}
                     run={run}

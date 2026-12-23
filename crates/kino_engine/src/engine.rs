@@ -1,8 +1,8 @@
 use kino_commands::History;
 use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, Shape, evaluate_film, evaluate_scene, evaluate_shot,
-    scene_of,
+    FilmFrames, FilmMoment, SceneMoment, Shape, Through, evaluate_film, evaluate_scene,
+    evaluate_shot, scene_of,
 };
 use kino_frame::{MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
@@ -12,9 +12,9 @@ use kino_render::{Meshes, ScenePass, Skipped, TestCard};
 use kino_session::{Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
-use crate::answer::{answer, line};
+use crate::answer::{answer, files_as_text, line};
 use crate::ask::{Around, LeftOut, ask};
-use crate::film::shown;
+use crate::film::{seen, shown};
 use crate::sample::daylight;
 
 pub mod play;
@@ -213,6 +213,13 @@ impl Engine {
         })
     }
 
+    /// The files of the open project, see [`files_as_text`]. What is being dragged is where it
+    /// was.
+    #[must_use]
+    pub fn files(&self) -> String {
+        files_as_text(&self.project.to_files())
+    }
+
     /// The name of the graphics card, for problem reports.
     #[must_use]
     pub fn card_name(&self) -> String {
@@ -269,20 +276,20 @@ impl Engine {
             .await
     }
 
-    /// Shows a scene of the open project at `time`, as the placement `camera` sees it, and says
-    /// what could not be calculated. Does nothing without a screen.
+    /// Shows a scene of the open project at `time`, seen through a placement or a view, and says
+    /// what that is, as JSON: see `film.rs`. Does nothing without a screen.
     ///
     /// # Errors
     /// When the screen is gone for good.
     pub fn show_scene(
         &mut self,
         scene: SceneId,
-        camera: Option<PlacementId>,
+        through: impl Into<Through>,
         time: Time,
-    ) -> Result<LeftOut, GpuError> {
-        let (moment, left_out) = self.moment(scene, camera, time);
-        self.show_frame(&moment)?;
-        Ok(left_out)
+    ) -> Result<String, GpuError> {
+        let all = self.moment(scene, through.into(), time);
+        self.show_frame(&all.moment)?;
+        Ok(seen(&all))
     }
 
     /// The same picture in ordinary memory.
@@ -292,14 +299,14 @@ impl Engine {
     pub async fn picture_of_scene(
         &mut self,
         scene: SceneId,
-        camera: Option<PlacementId>,
+        through: impl Into<Through>,
         time: Time,
         width: u32,
         height: u32,
     ) -> Result<(Picture, LeftOut), GpuError> {
-        let (moment, left_out) = self.moment(scene, camera, time);
-        let (picture, _) = self.picture_of(&moment, width, height).await?;
-        Ok((picture, left_out))
+        let all = self.moment(scene, through.into(), time);
+        let (picture, _) = self.picture_of(&all.moment, width, height).await?;
+        Ok((picture, all.left_out))
     }
 
     /// Shows the frame `n` of a film and says what that is, as JSON: see `film.rs`. Outside of
@@ -389,17 +396,12 @@ impl Engine {
         Ok(Some((print, picture)))
     }
 
-    fn moment(
-        &mut self,
-        scene: SceneId,
-        camera: Option<PlacementId>,
-        time: Time,
-    ) -> (Moment, LeftOut) {
+    fn moment(&mut self, scene: SceneId, through: Through, time: Time) -> SceneMoment {
         let mut all = self.drag.look(&mut self.project, |project, _| {
-            evaluate_scene(project, scene, camera, time)
+            evaluate_scene(project, scene, through.clone(), time)
         });
         self.ready(&mut all, true);
-        (all.moment, all.left_out)
+        all
     }
 
     /// Gets what a moment needs onto the card, and puts the daylight into a scene.

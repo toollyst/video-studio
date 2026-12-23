@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, Files, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId, ShotId,
-    TakeId, Value,
+    At, Body, Files, Json, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId,
+    ShotId, TakeId, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
@@ -196,6 +196,23 @@ entity.create {"name":"a","kind":"camera","body":5} | badValue | "body" should b
 entity.rename {"entity":"en_00000000000000000000000000","name":"a"} | unknownId | there is no entity en_00000000000000000000000000
 entity.setBody {"entity":"$box","body":{"radius":1}} | badValue | "radius" is not known in this body
 entity.setBody {"entity":"$box","body":{"shape":"torus"}} | badValue | there is no such "shape" in the body
+entity.create {"name":"a","kind":"shape","body":{"shape":"box","params":{"size":[1,0,1]}}} | outOfRange | "size" has to be more than 0
+entity.create {"name":"a","kind":"light","body":{"shape":"sun","params":{"power":-1}}} | outOfRange | "power" cannot be below 0
+entity.setBody {"entity":"$ball","body":{"params":{"radius":-1}}} | outOfRange | "radius" has to be more than 0
+entity.setBody {"entity":"$b","body":{"lens":0}} | outOfRange | "lens" has to be more than 0
+entity.setMaterial {"entity":"$b","values":{}} | badValue | nothing on a "camera" of this sort has a color
+entity.setMaterial {"entity":"$box","values":{"roughness":1}} | badValue | "roughness" is not known in "values"
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"acescg","v":[0,0,0]}}} | badValue | "color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0]}}} | badValue | "color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0,1.1]}}} | outOfRange | each number of a "color" goes from 0 to 1
+camera.createFromView {"scene":"sc_00000000000000000000000000","name":"a","view":{"p":[0,0,0]}} | unknownId | there is no scene sc_00000000000000000000000000
+camera.createFromView {"scene":"$set","name":"a","view":{"q":[0,0,0,1]}} | badValue | "p" is missing
+camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"zoom":1}} | badValue | "zoom" is not known in "view"
+camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"q":[0,0,0,0]}} | outOfRange | "q" needs a length to be a direction
+camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"lens":0}} | outOfRange | "lens" has to be more than 0
+camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"sensor":[0,1]}} | outOfRange | "sensor" has to be more than 0
+scene.setSky {"scene":"$set"} | badValue | "sky" is missing
+scene.setSky {"scene":"$set","sky":{"kind":"dusk"}} | badValue | "sky" should say its "kind"
 scene.create {"name":"a","newLocation":"lo_00000000000000000000000000","location":"lo_01kdvdna03e008000000000003"} | badValue | a scene needs either "location" or "newLocation"
 scene.create {"name":"a","newLocation":null} | badValue | a scene needs either "location" or "newLocation"
 scene.create {"name":"a","location":"lo_00000000000000000000000000"} | unknownId | there is no location lo_00000000000000000000000000
@@ -205,6 +222,7 @@ placement.drop {"scene":"$set","entity":"$box","id":"$wide"} | badValue | pl_01k
 placement.move {"placement":"$moving","p":[1e999,0,0]} | badValue | "p" should be a list of 3, each a number below 1.8e308
 placement.move {"placement":"$moving","p":[1,2]} | badValue | "p" should be a list of 3, each a number below 1.8e308
 placement.rotate {"placement":"$moving","q":[0,0,0,0]} | outOfRange | "q" needs a length to be a direction
+placement.scale {"placement":"$moving","s":[1,0,1]} | outOfRange | "s" cannot be 0 in any direction
 placement.delete {"placement":"pl_00000000000000000000000000"} | unknownId | there is no placement pl_00000000000000000000000000
 motion.setPointAt {"placement":"$wide","t":705600000,"p":[0,0,0],"point":null} | badValue | "point" is missing
 motion.setPointAt {"placement":"$moving","t":705600000,"p":[0,0,0],"point":"pt_01kdvdna0he00800000000000h"} | badValue | pt_01kdvdna0he00800000000000h is already used
@@ -285,6 +303,51 @@ fn what_cannot_be_done_says_why_and_where() {
         let said = Envelope::read(envelope).unwrap_err().say;
         assert!(said.starts_with(why), "{said}");
     }
+}
+
+#[test]
+fn what_a_hand_makes_keeps_everything_else() {
+    let mut world = World::new();
+    let (id, (scene, _)) = world.project.placements.iter().nth(1).unwrap();
+    let (id, scene, entity) = (*id, *scene, world.project.placements[id].1.entity);
+    let metal = r#"{"main":{"base":{"x":1,"base_color":"?"},"y":[2]},"z":{}}"#;
+    world.project.entities.get_mut(&entity).unwrap().materials = Json::read(metal, 1).unwrap();
+    let (before, motions) = (world.project.to_files(), world.project.motions.clone());
+
+    let args = format!(r#"{{"placement":"{id}","s":[1,-2,3]}}"#);
+    world.run("placement.scale", &args).unwrap();
+    assert!(world.project.motions == motions);
+    let size = &world.project.placements[&id].1.at.s;
+    assert_eq!(size.fixed(), Some(&[1.0, -2.0, 3.0]));
+
+    let red = r#"{"space":"srgb","v":[0.8,0.2,0.1]}"#;
+    let args = format!(r#"{{"entity":"{entity}","values":{{"base_color":{red}}}}}"#);
+    world.run("entity.setMaterial", &args).unwrap();
+    let is = world.project.entities[&entity].materials.clone();
+    assert!(is == Json::read(&metal.replace("\"?\"", red), 1).unwrap());
+
+    let view = r#"{"p":[4,3,6.0000004],"q":[0,3,0,4],"lens":50}"#;
+    let args = format!(
+        r#"{{"id":"pl_00000000000000000000000001","newEntity":"en_00000000000000000000000001","scene":"{scene}","name":"Eye","view":{view}}}"#
+    );
+    world.run("camera.createFromView", &args).unwrap();
+    let (stands_in, camera) = world.project.placements.values().next().unwrap();
+    let Body::Camera(body) = &world.project.entities[&camera.entity].body else {
+        panic!()
+    };
+    assert_eq!((*stands_in, body.lens.fixed()), (scene, Some(&50.0)));
+    assert_eq!(camera.at.p.fixed(), Some(&[4.0, 3.0, 6.0]));
+    assert_eq!(camera.at.q.fixed().unwrap().0, [0.0, 0.6, 0.0, 0.8]);
+
+    let args = format!(r#"{{"scene":"{scene}","sky":{{"kind":"color","color":{red}}}}}"#);
+    world.run("scene.setSky", &args).unwrap();
+    assert!(world.project.scenes[&scene].sky.get("color").is_some());
+
+    assert_eq!(world.steps(), (4, 0));
+    for _ in 0..4 {
+        world.run("history.undo", "{}").unwrap();
+    }
+    assert!(world.project.to_files() == before);
 }
 
 #[test]

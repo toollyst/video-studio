@@ -1,6 +1,6 @@
 use kino_document::{Body, Entity, EntityId, Field, Is, Json, Place, Step};
 
-use crate::args::{Args, missing};
+use crate::args::{Args, check_color, missing};
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end};
 
@@ -11,7 +11,7 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
     let name = args.take("name")?;
     let kind: String = args.take("kind")?;
     let body = args.raw("body");
-    let (category, body) = match kind.as_str() {
+    let (category_of_kind, body) = match kind.as_str() {
         "shape" => ("prop", body.ok_or_else(|| missing("body"))?),
         "camera" => (
             "camera",
@@ -31,15 +31,27 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
             return Err(Refusal::bad(why).fix("the kinds are shape, camera and light"));
         }
     };
+    let category = args.maybe("category")?;
+    let category = category.unwrap_or_else(|| category_of_kind.to_string());
+    let body = known(&kind, body)?;
+    add(work, id, name, kind, category, body)
+}
+
+pub fn add(
+    work: &mut Work,
+    id: EntityId,
+    name: String,
+    kind: String,
+    category: String,
+    body: Body,
+) -> Done {
     let entity = Entity {
         id,
         name,
         order: at_the_end(work.project.entities.values().map(|entity| &entity.order))?,
-        category: args
-            .maybe("category")?
-            .unwrap_or_else(|| category.to_string()),
-        body: known(&kind, body)?,
         kind,
+        category,
+        body,
         ..Entity::default()
     };
     work.create(Place::Entity(id), &entity)
@@ -78,6 +90,45 @@ pub fn set_body(work: &mut Work, args: &mut Args) -> Done {
     put_over(&mut body, given);
     let body: Json = Is::Object(body).into();
     work.set(Place::Entity(id), &[Step::Field("body")], &body)
+}
+
+/// Only what is given changes. A basic shape has one slot, and that is called `main`.
+pub fn set_material(work: &mut Work, args: &mut Args) -> Done {
+    let id = args.take("entity")?;
+    let slot = args.maybe("slot")?.unwrap_or_else(|| "main".to_string());
+    let values = args.raw("values").ok_or_else(|| missing("values"))?;
+    let Is::Object(values) = values.is else {
+        return Err(Refusal::bad("\"values\" should be a group in { }"));
+    };
+    let entity = work.entity(id)?;
+    if !matches!(entity.body, Body::Box(_) | Body::Ball(_) | Body::Plane(_)) {
+        let why = format!("nothing on a \"{}\" of this sort has a color", entity.kind);
+        return Err(Refusal::bad(why));
+    }
+    let mut materials = entity.materials.clone();
+    for (name, value) in values {
+        if name != "base_color" {
+            let why = format!("\"{name}\" is not known in \"values\"");
+            return Err(Refusal::bad(why).fix("what can be set is base_color"));
+        }
+        check_color(Some(&value))?;
+        let base = inside(inside(&mut materials, &slot)?, "base")?;
+        *inside(base, &name)? = value;
+    }
+    work.set(Place::Entity(id), &[Step::Field("materials")], &materials)
+}
+
+/// What a group has under this name, which is an empty group when there was nothing.
+fn inside<'a>(json: &'a mut Json, name: &str) -> Done<&'a mut Json> {
+    let Is::Object(all) = &mut json.is else {
+        return Err(Refusal::bad("the materials there cannot be read"));
+    };
+    let at = all.iter().position(|(is, _)| is == name);
+    let at = at.unwrap_or_else(|| {
+        all.push((name.into(), Is::Object(Vec::new()).into()));
+        all.len() - 1
+    });
+    Ok(&mut all[at].1)
 }
 
 fn group(json: Json) -> Done<Group> {
@@ -134,5 +185,22 @@ fn known(kind: &str, json: Json) -> Done<Body> {
         let why = format!("\"{name}\" is not known in this body");
         return Err(Refusal::bad(why));
     }
+    has_size(&body)?;
     Ok(body)
+}
+
+/// What has no size cannot be seen. A file in which it stands can be opened all the same.
+pub fn has_size(body: &Body) -> Done {
+    let (name, all) = match body {
+        Body::Box(body) => ("size", body.params.size.fixed().map(|all| all.to_vec())),
+        Body::Plane(body) => ("size", body.params.size.fixed().map(|all| all.to_vec())),
+        Body::Ball(body) => ("radius", body.params.radius.fixed().map(|r| vec![*r])),
+        Body::Camera(body) if body.sensor.iter().any(|x| *x <= 0.0) => ("sensor", Some(vec![0.0])),
+        Body::Camera(body) => ("lens", body.lens.fixed().map(|lens| vec![*lens])),
+        Body::Sun(_) | Body::Other(_) => return Ok(()),
+    };
+    if all.is_some_and(|all| all.iter().any(|x| *x <= 0.0)) {
+        return Err(Refusal::range(format!("\"{name}\" has to be more than 0")));
+    }
+    Ok(())
 }

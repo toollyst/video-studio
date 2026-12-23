@@ -100,6 +100,7 @@ async function handle(ask: Ask): Promise<Handled> {
     const points = bytes as Uint8Array<ArrayBuffer>;
     return { value: "", small: { print, width, height, points } };
   }
+  if (ask.do === "files") return { value: engine.files() };
 
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
   const size = resize(engine, ask.size);
@@ -143,9 +144,10 @@ async function leave(engine: Engine): Promise<void> {
 }
 
 /** The picture and the numbers of the same moment. */
-function look(engine: Engine, { scene, camera, flicks, placements }: View): string {
-  const leftOut = JSON.parse(engine.showScene(scene, camera, flicks));
-  return JSON.stringify({ leftOut, where: where(engine, placements, flicks) } satisfies Look);
+function look(engine: Engine, { scene, camera, eye, flicks, placements }: View): string {
+  const from = eye && JSON.stringify(eye);
+  const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
+  return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
 
 function lookFilm(engine: Engine, { film, n, placements }: FilmView): string {

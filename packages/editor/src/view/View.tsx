@@ -1,11 +1,12 @@
-import { type CSSProperties, useEffect, useEffectEvent, useRef } from "react";
+import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useRef } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Look, Outline, Size } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
-import { placementName, quietCamera } from "../names.ts";
+import { cameraNames, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
+import { type Around, nearer, turned } from "./around.ts";
 import { measure, points } from "./measure.ts";
 
 type Props = {
@@ -18,10 +19,16 @@ type Props = {
   seen: Seen;
   look: Look;
   show: (show: Show) => void;
+  /** Looks from somewhere else, seen from where one looks now. Changes nothing in the project. */
+  lookAround: (change: (from: Around) => Around) => void;
+  /** Goes back to what was seen before that, while one does. */
+  back: (() => void) | undefined;
 };
 
 /** What is filmed, as big as it fits, and what to look at. It is there in every room. */
-export function View({ start, turn, engine, outline, seen, look, show }: Props) {
+export function View(props: Props) {
+  const { start, turn, engine, outline, seen, look, show, lookAround, back } = props;
+  const hand = useRef<[x: number, y: number]>(undefined);
   const place = useRef<HTMLDivElement>(null);
   const { film, films, scene, cameras, camera } = seen;
   const size = useValue(engine?.size);
@@ -52,10 +59,41 @@ export function View({ start, turn, engine, outline, seen, look, show }: Props) 
     if (canvas && size) canvas.dataset.size = size.join("x");
   }, [size]);
 
+  const down = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    // Then the hand may leave the picture.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    hand.current = [event.clientX, event.clientY];
+  };
+  const move = ({ clientX, clientY }: PointerEvent) => {
+    if (!hand.current) return;
+    const [x, y] = hand.current;
+    hand.current = [clientX, clientY];
+    lookAround((from) => turned(from, clientX - x, clientY - y));
+  };
+  const up = () => {
+    hand.current = undefined;
+  };
+
   const [width, height] = shape((film ?? outline?.films[0])?.size);
   return (
     <Panel is="view" label="Picture">
-      <div ref={place} style={{ "--width": width, "--height": height } as CSSProperties} />
+      <div
+        ref={place}
+        style={
+          {
+            "--width": width,
+            "--height": height,
+            touchAction: "none",
+            cursor: "grab",
+          } as CSSProperties
+        }
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onWheel={({ deltaY }) => lookAround((from) => nearer(from, deltaY))}
+      />
       <footer>
         {outline && (film || scene) && (
           <Choice
@@ -76,12 +114,24 @@ export function View({ start, turn, engine, outline, seen, look, show }: Props) 
           <Choice
             label="Camera"
             does="view.camera"
-            value={camera.id}
-            options={cameras.map(({ id }) => [id, placementName(outline, id)])}
+            value={back ? "" : camera.id}
+            options={[
+              ...(back ? [["", "None"] as [string, string]] : []),
+              ...cameraNames(outline, cameras),
+            ]}
             choose={(id) => show({ show: scene.id, camera: id })}
           />
         )}
         {scene && !camera && "This scene has no camera"}
+        {back && (
+          <span>
+            {" "}
+            Free view{" "}
+            <button type="button" data-do="view.back" onClick={back}>
+              Back
+            </button>
+          </span>
+        )}
         {outline &&
           (film || scene) &&
           look.leftOut.map(({ placement, say }) => (

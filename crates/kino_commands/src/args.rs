@@ -1,4 +1,4 @@
-use kino_document::{Field, Is, Json};
+use kino_document::{Field, Is, Json, srgb};
 
 use crate::envelope::Refusal;
 use crate::work::Done;
@@ -59,6 +59,19 @@ impl Args {
             None => Ok(()),
         }
     }
+}
+
+/// Whether `json` is a color this version can read.
+pub fn check_color(json: Option<&Json>) -> Done {
+    let Some(color) = json.and_then(srgb) else {
+        let why = "\"color\" cannot be read";
+        return Err(Refusal::bad(why).fix(r#"{"space":"srgb","v":[0,0.5,1]}"#));
+    };
+    if color.iter().any(|x| !(0.0..=1.0).contains(x)) {
+        let why = "each number of a \"color\" goes from 0 to 1";
+        return Err(Refusal::range(why));
+    }
+    Ok(())
 }
 
 pub fn missing(name: &str) -> Refusal {

@@ -53,16 +53,32 @@ test("a size says which ratio it has, also when a side was rounded", () => {
   expect(aspectOf([2000, 1000])).toBe("2.00");
 });
 
+/** The ids that the engine gives a new project, all from one seed. */
+const SCENE = "sc_01kdvdna01e008000000000003";
+const PLACED: Record<string, string> = {
+  floor: "pl_01kdvdna01e008000000000006",
+  sun: "pl_01kdvdna01e008000000000008",
+  cam: "pl_01kdvdna01e00800000000000a",
+};
+
 function newProject(sky: "day" | "color"): Outline {
   const entity = (id: string, kind: string, category = kind) => {
-    return { id, order: id, name: id, kind, category };
+    return { id, order: id, name: id, kind, category, body: null, color: null };
   };
   const placed = (id: string) => {
-    const at = { scene: "sc", label: null, p: null, q: null, s: null, moves: false, pinned: false };
-    return { id: `pl_${id}`, order: id, entity: id, ...at };
+    const at = {
+      scene: SCENE,
+      label: null,
+      p: null,
+      q: null,
+      s: null,
+      moves: false,
+      pinned: false,
+    };
+    return { id: PLACED[id] ?? `pl_${id}`, order: id, entity: id, ...at };
   };
   const words = { name: "", note: "", off: false };
-  const shot = { order: "a0", number: "1", kind: "live", scene: "sc", length: 1, ...words };
+  const shot = { order: "a0", number: "1", kind: "live", scene: SCENE, length: 1, ...words };
   return {
     name: "",
     shotNumbers: "tens",
@@ -72,11 +88,11 @@ function newProject(sky: "day" | "color"): Outline {
       entity("cam", "camera"),
     ],
     locations: [],
-    scenes: [{ id: "sc", order: "a0", name: "", number: "001", sky }],
+    scenes: [{ id: SCENE, order: "a0", name: "", number: "001", sky, skyColor: null }],
     films: [
       { id: "fi", order: "a0", name: "", size: [2, 2], fps: [24, 1], startTimecode: "00:00:00:00" },
     ],
-    shots: [{ ...shot, id: "sh", film: "fi", camera: "pl_cam" }],
+    shots: [{ ...shot, id: "sh", film: "fi", camera: PLACED.cam ?? null }],
     placements: [placed("floor"), placed("sun"), placed("cam")],
     notices: [],
   };
@@ -84,32 +100,50 @@ function newProject(sky: "day" | "color"): Outline {
 
 test("a set takes the place of what came with the new project, and of nothing else", () => {
   const project = newProject("day");
-  const made = ["pl_floor", "pl_sun"];
-  expect(isEmpty(project, "sc", made)).toBe(true);
-  expect(isEmpty(project, "sc", [])).toBe(false);
-  const sun = { entities: [{ category: "light" }] };
+  const [, sun] = project.placements;
+  if (!sun) throw new Error();
+  expect(isEmpty(project, SCENE)).toBe(true);
+  const set = { entities: [{ category: "light" }, { category: "camera" }] };
   const apply = (camera?: string) => {
-    return { name: "scene.applySet", args: { scene: "sc", set: sun, seed: "sd_1", camera } };
+    return { name: "scene.applySet", args: { scene: SCENE, set, seed: "sd_1", camera } };
   };
-  const gone = { name: "placement.delete", args: { placement: "pl_sun" } };
-  const put = (placed = made) => putIn(project, "sc", placed, sun, "sd_1").args;
-  expect(put()).toEqual({ name: "Put in a set", commands: [gone, apply("pl_cam")] });
-  expect(put([])).toEqual({ name: "Put in a set", commands: [apply("pl_cam")] });
+  const gone = { name: "placement.delete", args: { placement: PLACED.sun } };
+  const put = () => putIn(project, SCENE, set, "sd_1").args;
+  expect(put()).toEqual({ name: "Put in a set", commands: [gone, apply(PLACED.cam)] });
+  // One that somebody put there stays, and one that is pinned.
+  sun.pinned = true;
+  expect(put()).toEqual({ name: "Put in a set", commands: [apply(PLACED.cam)] });
+  sun.pinned = false;
+  sun.id = newId("pl");
+  expect(isEmpty(project, SCENE)).toBe(false);
+  expect(put()).toEqual({ name: "Put in a set", commands: [apply(PLACED.cam)] });
 
   // A camera that is pinned or moves stays where it is.
   for (const why of ["pinned", "moves"] as const) {
     const camera = project.placements[2];
     if (camera) camera[why] = true;
-    expect(put([])).toEqual({ name: "Put in a set", commands: [apply()] });
+    expect(put()).toEqual({ name: "Put in a set", commands: [apply()] });
     if (camera) camera[why] = false;
   }
 });
 
 test("only the one camera of a single color is not spoken of", () => {
-  const flat = newProject("color");
-  expect(quietCamera(flat, "sc")?.entity).toBe("cam");
+  const only = (sky: "day" | "color", ...ids: string[]) => {
+    const project = newProject(sky);
+    project.placements = project.placements.filter(({ entity }) => ids.includes(entity));
+    return project;
+  };
+  const flat = only("color", "cam");
+  expect(quietCamera(flat, SCENE)?.entity).toBe("cam");
   expect(quietCamera(flat, "sc_2")).toBeUndefined();
-  expect(quietCamera(newProject("day"), "sc")).toBeUndefined();
-  flat.placements.push({ ...flat.placements[2], id: "pl_2" } as Outline["placements"][number]);
-  expect(quietCamera(flat, "sc")).toBeUndefined();
+  expect(quietCamera(only("day", "cam"), SCENE)).toBeUndefined();
+  // Something to walk around, and another color behind it.
+  expect(quietCamera(only("color", "cam", "floor"), SCENE)).toBeUndefined();
+  expect(quietCamera(only("color", "cam", "sun"), SCENE)).toBeUndefined();
+  const [camera] = flat.placements as [Outline["placements"][number]];
+  flat.placements.push({ ...camera, id: "pl_2" });
+  expect(quietCamera(flat, SCENE)).toBeUndefined();
+  // One that somebody put there.
+  flat.placements = [{ ...camera, id: newId("pl") }];
+  expect(quietCamera(flat, SCENE)).toBeUndefined();
 });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
-import { Fields } from "./Values.tsx";
+import { Fields } from "./Fields.tsx";
 
 type Props = {
   shot: Outline["shots"][number];

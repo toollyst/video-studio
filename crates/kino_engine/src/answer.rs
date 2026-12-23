@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(
             answer(&mut project, &mut history, &mut drag, &command),
             format!(
-                "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\"}}}}],\"undo\":true,\"redo\":false}}\n",
+                "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\",\"body\":{{\"shape\":\"plane\",\"size\":[40,40]}},\"color\":null}}}}],\"undo\":true,\"redo\":false}}\n",
                 entity.id
             )
         );

@@ -141,8 +141,16 @@ export class Engine {
    */
   async create(kind: "3d" | "flat", name: string, color?: number[]): Promise<ProjectFile[]> {
     const project = JSON.stringify({ kind, name, color, seed: newId("sd") });
-    const made = await this.#ask({ do: "create", project });
-    const files: { path: string; text: string }[] = JSON.parse(made);
+    return this.#files({ do: "create", project });
+  }
+
+  /** The files of the open project. What is being dragged is where it was. */
+  async files(): Promise<ProjectFile[]> {
+    return this.#files({ do: "files" });
+  }
+
+  async #files(ask: Ask): Promise<ProjectFile[]> {
+    const files: { path: string; text: string }[] = JSON.parse(await this.#ask(ask));
     const encoder = new TextEncoder();
     return files.map(({ path, text }) => ({ path, bytes: encoder.encode(text) }));
   }

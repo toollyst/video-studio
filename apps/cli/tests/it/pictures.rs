@@ -155,6 +155,27 @@ fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
     assert!(row[0] != row[40]);
 }
 
+/// The browser is checked against the same picture. Cards cut edges differently, so a few points
+/// may be another color.
+#[test]
+fn a_scene_made_by_hand_is_the_picture_it_was_there() {
+    let folder = fresh("by-hand-picture");
+    if !has_card(&folder) {
+        return;
+    }
+    let project = root().join("tests/projects/by-hand");
+    let words = "--frame 0 --size 960x540 -o a.PNG";
+    let (number, _, beside) = said(kino(&folder, "picture").arg(project).args(words.split(' ')));
+    assert_eq!((number, beside.as_str()), (0, ""));
+    let read = |path: &Path| read_png(Cursor::new(fs::read(path).unwrap())).unwrap();
+    let (width, height, is) = read(&folder.join("a.PNG"));
+    let (_, _, expected) = read(&root().join("tests/images/by-hand.png"));
+    assert_eq!((width, height, is.len()), (960, 540, expected.len()));
+    let far = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1);
+    let points = is.chunks(4).zip(expected.chunks(4)).filter(far);
+    assert!(points.count() <= 100);
+}
+
 #[test]
 fn another_camera_and_another_size_can_be_asked_for() {
     let folder = fresh("camera");

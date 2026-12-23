@@ -151,11 +151,6 @@ pub fn the_only<T: Copy + ToString>(all: Vec<T>, which: &str, none: &str) -> Res
 }
 
 /// `[{"placement":"pl_…", "say":"its lens …"}]`
-#[must_use]
-pub fn left_out(all: &LeftOut) -> String {
-    line(&left_out_rows(all))
-}
-
 pub fn left_out_rows(all: &LeftOut) -> Json {
     let all = all
         .iter()
@@ -273,7 +268,8 @@ mod tests {
         let ask = |question: &str| ask(&project, &History::default(), question);
         let outline = ask(r#"{"name":"project.outline"}"#);
         for part in [
-            r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background"},"#,
+            r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","size":[40,40]},"color":null},"#,
+            r#""category":"camera","body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00"}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"moves":true,"pinned":false},"#,

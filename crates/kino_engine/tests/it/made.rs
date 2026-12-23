@@ -1,0 +1,169 @@
+//! What is made by hand: cameras from views, suns, colors, and shapes that cannot be seen.
+
+use std::f64::consts::PI;
+
+use kino_engine::{
+    Engine, Files, Picture, PlacementId, Project, Quat, SceneId, Through, Time, View, run_file,
+};
+use kino_evaluate::evaluate_scene;
+use kino_math::{cos, pow, sin};
+
+use crate::pictures::engine;
+use crate::projects::two_shots;
+
+/// Numbers that jump around and are the same every time.
+struct Dice(u64);
+
+impl Dice {
+    /// From `low` to `high`.
+    fn between(&mut self, low: f64, high: f64) -> f64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mixed = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        low + (mixed >> 11) as f64 / (1_u64 << 53) as f64 * (high - low)
+    }
+}
+
+fn scene_of(files: &Files) -> SceneId {
+    let project = Project::open(files).unwrap().0;
+    *project.scenes.keys().next().unwrap()
+}
+
+type Drawn = (Picture, Vec<(PlacementId, String)>);
+
+fn draw(engine: &mut Engine, scene: SceneId, through: Through) -> Drawn {
+    let drawn = engine.picture_of_scene(scene, through, Time::default(), 160, 90);
+    pollster::block_on(drawn).unwrap()
+}
+
+#[test]
+fn a_camera_from_a_view_sees_exactly_the_same() {
+    let Some(mut engine) = engine() else { return };
+    let (files, mut dice) = (two_shots(), Dice(1));
+    let scene = scene_of(&files);
+    engine.open(&files).unwrap();
+    for _ in 0..50 {
+        let p = [(); 3].map(|()| (dice.between(-12.0, 12.0) * 1e6).round() / 1e6);
+        let q = Quat([(); 4].map(|()| dice.between(-1.0, 1.0)));
+        let (q, lens) = (q.unit().unwrap().0, dice.between(10.0, 90.0));
+        let view = kino_engine::view(&format!(r#"{{"p":{p:?},"q":{q:?},"lens":{lens}}}"#));
+        let (before, _) = draw(&mut engine, scene, Through::View(view.unwrap()));
+        let id = "pl_00000000000000000000000007";
+        let said = engine.run(&format!(
+            r#"{{"name":"camera.createFromView","by":"pe_me","args":{{"id":"{id}","newEntity":"en_00000000000000000000000007","scene":"{scene}","name":"A","view":{{"p":{p:?},"q":{q:?},"lens":{lens}}}}}}}"#
+        ));
+        assert!(said.starts_with(r#"{"changed":[{"#), "{said}");
+        let (after, left_out) = draw(&mut engine, scene, PlacementId::parse(id).into());
+        assert!(before == after && left_out.is_empty(), "{p:?} {q:?}");
+        let undone = engine.run(r#"{"name":"history.undo","by":"pe_me"}"#);
+        assert!(undone.contains(r#""undo":false"#), "{undone}");
+    }
+    // One that cannot be used is no error.
+    for wrong in [r#""q":[0,0,0,0]"#, r#""q":[0,0,0,1],"lens":0"#] {
+        let view = kino_engine::view(&format!(r#"{{"p":[0,1,5],{wrong}}}"#));
+        let (_, left_out) = draw(&mut engine, scene, Through::View(view.unwrap()));
+        assert!(left_out[0].1.contains("this view"), "{left_out:?}");
+    }
+}
+
+const RED_BOX: &str = r#"
+set = scene.create {"name":"Scene 1"}
+box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box","params":{"size":[2,1,2]}}}
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}}
+placement.drop {"scene":"$set","entity":"$box","p":[0,0.5,0]}
+sun = entity.create {"name":"Sun","kind":"light","body":{"shape":"sun","params":{"power":60000}}}
+"#;
+
+#[test]
+fn the_sun_and_the_color_are_what_the_numbers_say() {
+    let Some(mut engine) = engine() else { return };
+    // How far the sun is turned around x: from above, and from below.
+    let half = f64::to_radians(22.5);
+    let above = View {
+        p: [0.0, 6.0, 0.0],
+        q: [-(0.5_f64.sqrt()), 0.0, 0.0, 0.5_f64.sqrt()],
+        ..View::default()
+    };
+    let mut top = |lines: &str| {
+        let files = run_file(&Files::new(), &format!("{RED_BOX}{lines}"));
+        let files = files.unwrap().files;
+        engine.open(&files).unwrap();
+        let (picture, left_out) = draw(&mut engine, scene_of(&files), above.clone().into());
+        let at = 4 * (45 * 160 + 80);
+        ([0, 1, 2].map(|i| picture.rgba[at + i]), left_out)
+    };
+    let sun = |x: f64| {
+        let q = [sin(x), 0.0, 0.0, cos(x)];
+        format!("placement.drop {{\"scene\":\"$set\",\"entity\":\"$sun\",\"q\":{q:?}}}\n")
+    };
+    for (turned, faces) in [(-half, 0.5_f64.sqrt()), (half, 0.0)] {
+        let (is, left_out) = top(&sun(turned));
+        assert_eq!(left_out, []);
+        let around = [0.8, 0.9, 1.0].map(|x| 15_000.0 * x);
+        for ((is, color), around) in is.into_iter().zip([0.8_f64, 0.2, 0.1]).zip(around) {
+            let back = pow((color + 0.055) / 1.055, 2.4);
+            let light = back * (60_000.0 * faces + around) / PI / (1.2 * 32768.0);
+            let shown = match light <= 0.003_130_8 {
+                true => 12.92 * light,
+                false => 1.055 * pow(light, 1.0 / 2.4) - 0.055,
+            };
+            assert!((f64::from(is) - 255.0 * shown).abs() <= 1.0, "{is} {shown}");
+        }
+    }
+    // A second one is not drawn, and says so.
+    let (one, two) = (top(&sun(-half)), top(&(sun(-half) + &sun(half))));
+    assert_eq!((one.0, two.1.len()), (two.0, 1));
+    assert_eq!(two.1[0].1, "only one sun is drawn so far");
+}
+
+#[test]
+fn whatever_cannot_be_drawn_is_named_before() {
+    let Some(mut engine) = engine() else { return };
+    let mut dice = Dice(3);
+    let files = run_file(&Files::new(), "scene.create {\"name\":\"a\"}").unwrap();
+    let scene = scene_of(&files.files);
+    let mut odd = |usual: [f64; 2]| match dice.between(0.0, 24.0) as u32 {
+        0 => 0.0,
+        1 => 1e-60,
+        2 => 1e300,
+        3 => 1e38,
+        4 => -2e38,
+        5 => -1.0,
+        _ => dice.between(usual[0], usual[1]),
+    };
+    let mut files = files.files;
+    let mut lines = String::from("{\"format\":\"placements/1\"}\n");
+    for n in 0..1000 {
+        let [a, b, c] = [(); 3].map(|()| odd([0.1, 3.0]));
+        let (shape, params) = match n % 3 {
+            0 => ("box", format!(r#""size":[{a:?},{b:?},{c:?}]"#)),
+            1 => ("ball", format!(r#""radius":{a:?}"#)),
+            _ => ("plane", format!(r#""size":[{a:?},{b:?}]"#)),
+        };
+        let entity = format!(
+            r#"{{"format":"entity/1","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
+        );
+        files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
+        let [p, s] = [[-9.0, 9.0], [-2.0, 2.0]].map(|usual| [(); 3].map(|()| odd(usual)));
+        lines += &format!(
+            "{{\"id\":\"pl_{n:026}\",\"entity\":\"en_{n:026}\",\"order\":\"a0\",\"at\":{{\"p\":{p:?},\"s\":{s:?}}}}}\n"
+        );
+    }
+    files.insert(
+        format!("scenes/{scene}/placements.jsonl"),
+        lines.into_bytes(),
+    );
+    engine.open(&files).unwrap();
+    let project = Project::open(&files).unwrap().0;
+    let (_, left_out) = draw(&mut engine, scene, None.into());
+    let is = evaluate_scene(&project, scene, None, Time::default());
+    assert_eq!(is.left_out, left_out);
+    assert_eq!(is.moment.things.len() + left_out.len(), 1000);
+    for why in ["no thickness", "too large", "too far"] {
+        let named = left_out.iter().filter(|(_, say)| say.contains(why));
+        assert!(named.count() > 20, "{why}");
+    }
+    let drawn = pollster::block_on(engine.picture_of(&is.moment, 160, 90));
+    let skipped = drawn.unwrap().1;
+    assert_eq!((skipped.no_size, skipped.not_a_number), (0, 0));
+    assert_eq!(skipped.no_mesh, 0);
+}

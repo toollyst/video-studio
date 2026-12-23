@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fromHex } from "../colors.ts";
 
 type Props = {
   make: (kind: "3d" | "flat", color?: number[]) => void;
@@ -8,7 +9,6 @@ type Props = {
 /** Two ways to begin. Nothing is asked, everything can be changed later. */
 export function NewProject({ make, disabled }: Props) {
   const [color, setColor] = useState("#000000");
-  const parts = [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16) / 255);
   return (
     <span>
       <button type="button" data-do="project.new" disabled={disabled} onClick={() => make("3d")}>
@@ -18,7 +18,7 @@ export function NewProject({ make, disabled }: Props) {
         type="button"
         data-do="project.new"
         disabled={disabled}
-        onClick={() => make("flat", parts)}
+        onClick={() => make("flat", fromHex(color))}
       >
         New: photos and text
       </button>{" "}

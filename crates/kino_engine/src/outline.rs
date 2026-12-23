@@ -1,17 +1,19 @@
 use kino_document::{
-    At, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order, Place,
-    Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value,
+    At, Body, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order, Place,
+    Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value, srgb,
 };
 
-use kino_evaluate::kind_of;
+use kino_evaluate::{base_color, kind_of};
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
 /// ```json
 /// {"name":"", "shotNumbers":"tens",
-///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":""}],
+///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":"",
+///               "body":{"shape":"box", "size":[1,1,1]}, "color":[0.8,0.2,0.1]}],
 ///  "locations":[{"id":"", "order":"", "name":""}],
-///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"day"}],
+///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"color",
+///             "skyColor":[0,0,0.2]}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
 ///            "startTimecode":"00:00:00:00"}],
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
@@ -25,6 +27,12 @@ use kino_evaluate::kind_of;
 /// direction `q` and the size `s` when they change with time or are calculated. `moves` says
 /// whether there is a motion. `sky` is `day`, `color`, or `null` when the scene does not say or
 /// only a newer version knows it.
+///
+/// `body` has all its measures, also the usual ones that stand in no file. The others are
+/// `{"shape":"ball","radius":0.5}`, `{"shape":"plane","size":[1,1]}`,
+/// `{"shape":"sun","power":100000}` and for a camera `{"lens":35,"sensor":[36,20.25]}`. What
+/// changes with time is `null`, and so is all of a body that is not known. The colors are those
+/// of sRGB, or `null` when there is none.
 pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
     let entities = project.entities.iter();
     let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
@@ -106,7 +114,28 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
         ("name", text(&entity.name)),
         ("kind", text(&entity.kind)),
         ("category", text(&entity.category)),
+        ("body", body(&entity.body)),
+        ("color", color(base_color(entity))),
     ])
+}
+
+fn body(body: &Body) -> Json {
+    let shape = |shape: &str, name, value| object([("shape", text(shape)), (name, value)]);
+    match body {
+        Body::Box(body) => shape("box", "size", fixed(&body.params.size)),
+        Body::Ball(body) => shape("ball", "radius", fixed(&body.params.radius)),
+        Body::Plane(body) => shape("plane", "size", fixed(&body.params.size)),
+        Body::Sun(body) => shape("sun", "power", fixed(&body.params.power)),
+        Body::Camera(body) => {
+            object([("lens", fixed(&body.lens)), ("sensor", body.sensor.write())])
+        }
+        Body::Other(_) => Is::Nothing.into(),
+    }
+}
+
+fn color(color: Option<&Json>) -> Json {
+    let color = color.and_then(srgb);
+    color.map_or(Is::Nothing.into(), |color| color.write())
 }
 
 fn location(id: LocationId, location: &Location) -> Json {
@@ -125,6 +154,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("name", text(&scene.name)),
         ("number", text(&scene.number)),
         ("sky", or_nothing(sky)),
+        ("skyColor", color(scene.sky.get("color"))),
     ])
 }
 

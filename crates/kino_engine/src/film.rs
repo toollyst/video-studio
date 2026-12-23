@@ -4,11 +4,12 @@ use std::fmt::Write;
 
 use kino_commands::{Args, Refusal};
 use kino_document::{
-    Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId,
+    Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
-use kino_evaluate::{FilmFrames, FilmMoment, scene_of, scene_time, time_in_shot};
+use kino_evaluate::{FilmFrames, FilmMoment, SceneMoment, scene_of, scene_time, time_in_shot};
 use kino_math::Time;
 
+use crate::answer::line;
 use crate::ask::{is_called, left_out_rows, the_only};
 use crate::info::rate;
 use crate::outline::{object, or_nothing, text};
@@ -45,8 +46,11 @@ pub fn frames_of(project: &Project, id: FilmId) -> Result<(&Film, FilmFrames), R
 /// colour, and `nothing` says why there is only grey. Outside of the film all of it is `null`.
 ///
 /// ```json
-/// {"shot":"sh_…", "k":0, "t":1764000000, "scene":"sc_…", "nothing":null, "leftOut":[]}
+/// {"shot":"sh_…", "k":0, "t":1764000000, "scene":"sc_…", "nothing":null, "leftOut":[],
+///  "camera":{"p":[0,1.6,8], "q":[0,0,0,1], "lens":35, "sensor":[36,20.25]}}
 /// ```
+///
+/// `camera` is from where it is seen, and `null` when nothing is.
 pub fn shown(is: Option<&FilmMoment>) -> Json {
     let Some(is) = is else {
         return Is::Nothing.into();
@@ -58,7 +62,33 @@ pub fn shown(is: Option<&FilmMoment>) -> Json {
         ("scene", or_nothing(is.scene)),
         ("nothing", or_nothing(is.nothing.as_ref())),
         ("leftOut", left_out_rows(&is.at.left_out)),
+        ("camera", camera(&is.at)),
     ])
+}
+
+/// The same for a scene, which only has `leftOut` and `camera`.
+pub fn seen(is: &SceneMoment) -> String {
+    let left_out = left_out_rows(&is.left_out);
+    line(&object([("leftOut", left_out), ("camera", camera(is))]))
+}
+
+fn camera(is: &SceneMoment) -> Json {
+    is.camera.as_ref().map_or(Is::Nothing.into(), |view| {
+        object([
+            ("p", view.p.write()),
+            ("q", view.q.write()),
+            ("lens", view.lens.write()),
+            ("sensor", view.sensor.write()),
+        ])
+    })
+}
+
+/// Reads a view as it stands in the answer above.
+///
+/// # Errors
+/// When it is none.
+pub fn view(text: &str) -> Result<View, Refusal> {
+    Ok(Json::read(text, 1)?.to()?)
 }
 
 /// The first film of a project.

@@ -2,7 +2,7 @@ import { memo } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
-import { Fields } from "../values/Values.tsx";
+import { Fields } from "../values/Fields.tsx";
 
 type Pair = [number, number];
 type Options = [id: string, name: string][];

@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [
     {
       name: "webgpu",
-      testMatch: ["engine", "new-project", "play", "saving", "shell", "strip"].map(
+      testMatch: ["engine", "make", "new-project", "play", "saving", "shell", "strip"].map(
         (it) => `${it}.spec.ts`,
       ),
       use: {

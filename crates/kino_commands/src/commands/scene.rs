@@ -1,6 +1,6 @@
-use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Step, srgb};
+use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Step};
 
-use crate::args::Args;
+use crate::args::{Args, check_color, missing};
 use crate::commands::shot::spoken;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, there};
@@ -59,29 +59,33 @@ pub fn set_number(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Scene(id), &[Step::Field("number")], &number)
 }
 
+/// What is behind everything.
+pub fn set_sky(work: &mut Work, args: &mut Args) -> Done {
+    let id: SceneId = args.take("scene")?;
+    let sky = args.raw("sky").ok_or_else(|| missing("sky"))?;
+    work.scene(id)?;
+    let sky = known_sky(sky)?;
+    work.set(Place::Scene(id), &[Step::Field("sky")], &sky)
+}
+
 /// A sky of which this version knows everything.
 fn known_sky(sky: Json) -> Done<Json> {
     let Is::Object(all) = &sky.is else {
         return Err(Refusal::bad("\"sky\" should be a group in { }"));
     };
-    let color = match sky.get("kind").and_then(|kind| kind.is.text()) {
-        Some("day") => None,
-        Some("color") => Some(sky.get("color").and_then(srgb)),
+    let has_color = match sky.get("kind").and_then(|kind| kind.is.text()) {
+        Some("day") => false,
+        Some("color") => true,
         _ => {
             let why = "\"sky\" should say its \"kind\"";
             return Err(Refusal::bad(why).fix("the kinds are day and color"));
         }
     };
-    let there = 1 + usize::from(color.is_some());
-    match color {
-        _ if all.len() != there => Err(Refusal::bad("something in this \"sky\" is not known")),
-        Some(None) => {
-            let why = "\"color\" cannot be read";
-            Err(Refusal::bad(why).fix(r#"{"space":"srgb","v":[0,0.5,1]}"#))
-        }
-        Some(Some(v)) if v.iter().any(|x| !(0.0..=1.0).contains(x)) => Err(Refusal::range(
-            "each number of a \"color\" goes from 0 to 1",
-        )),
-        _ => Ok(sky),
+    if all.len() != 1 + usize::from(has_color) {
+        return Err(Refusal::bad("something in this \"sky\" is not known"));
     }
+    if has_color {
+        check_color(sky.get("color"))?;
+    }
+    Ok(sky)
 }

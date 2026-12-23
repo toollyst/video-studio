@@ -370,6 +370,13 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
         assert!(why.contains(expected), "{why}");
         assert_eq!(camera, Camera::default());
     }
+    // One with a color that cannot be read is there all the same.
+    let mut world = World::new();
+    let paint = r#"{"main":{"base":{"base_color":{"space":"?","v":[1,0,0]}}}}"#;
+    world.entity(BOX).materials = Json::read(paint, 1).unwrap();
+    let all = world.at(None, at(1.0));
+    assert_eq!(all.moment.things[BOX].color, [0.5; 3]);
+    assert!(all.left_out[0].1.contains("so it is grey"));
     // With a path nobody looks at the position without one.
     let mut world = World::new();
     keys(&mut world);
@@ -382,6 +389,26 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
     let all = world.at(Some(CAMERA), at(1.0));
     assert_eq!(all.left_out, [(world.id(CAMERA), why.into())]);
     assert_eq!(all.numbers.len(), 4);
+}
+
+#[test]
+fn a_picture_says_from_where_it_was_taken() {
+    let mut world = World::new();
+    assert_eq!(world.at(None, at(1.0)).camera, None);
+    // Written like this it has another length than 1, and stays as it is.
+    world.placement(CAMERA).at.q = Value::Fixed(Turn([0.0, 0.1, 0.0, 0.3]));
+    world.entity(CAMERA).pivot = [0.0, 1.0, 0.0];
+    let is = world.at(Some(CAMERA), at(1.0));
+    let (view, camera) = (is.camera.unwrap(), is.moment.camera);
+    assert_eq!((view.p, view.q), (camera.place.at, [0.0, 0.1, 0.0, 0.3]));
+    // One that looks along its path is turned by it.
+    let points = [([0.0; 3], Some(0.0)), ([5.0, 1.0, 3.0], Some(2.0))];
+    world.moves(CAMERA, &points, Some(Along::default()));
+    let is = world.at(Some(CAMERA), at(1.0));
+    let (view, camera) = (is.camera.unwrap(), is.moment.camera.place.turn.columns());
+    let again = Quat(view.q).to_mat3().unwrap().columns();
+    let other = camera.iter().flatten().zip(again.iter().flatten());
+    assert!(other.into_iter().all(|(a, b)| (a - b).abs() < 1e-6));
 }
 
 #[test]

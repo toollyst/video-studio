@@ -1,0 +1,9 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna00ega8a1850m2ga185",
+  "name": "Sun 1",
+  "order": "a1",
+  "kind": "light",
+  "category": "light",
+  "body": {"shape":"sun"}
+}

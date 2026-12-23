@@ -1,5 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
+/** What the entities are called. Beside each name is a button that puts it into the scene. */
+const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
+
 /** Whoever opens a folder gets one that only the browser has. It is empty the first time. */
 async function chooses(page: Page, name: string) {
   await page.addInitScript((name) => {
@@ -27,13 +30,13 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   const rename = async (name: string) => {
     await page.getByLabel("Name").fill(name);
     await page.getByLabel("Name").press("Enter");
-    await expect(list("Entities")).toHaveText([`${name} (prop)`]);
+    await expect(page.locator(ENTITIES)).toHaveText([`${name} (prop)`]);
   };
 
   // No button makes an entity yet, so the first command goes straight to the engine.
   const first = await openFolder(page);
   await expect(page.getByRole("status")).toHaveText("Untitled");
-  await expect(list("Entities")).toHaveCount(0);
+  await expect(page.locator(ENTITIES)).toHaveCount(0);
   await first.evaluate(() => {
     const args = {
       id: "en_01kdvdna05e008000000000005",
@@ -49,7 +52,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
 
   let worker = await openFolder(page);
   await expect(list("History")).toHaveCount(2);
-  await list("Entities").getByRole("button").click();
+  await page.locator(ENTITIES).click();
   await rename("Crate");
   await expect(saved).toHaveText("Saved");
 
@@ -78,11 +81,11 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await expect(saved).toHaveText("Saved");
 
   worker = await openFolder(page);
-  await expect(list("Entities")).toHaveText(["Last (prop)"]);
+  await expect(page.locator(ENTITIES)).toHaveText(["Last (prop)"]);
   await expect(list("History")).toHaveCount(6);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await undo.click();
-  await expect(list("Entities")).toHaveText(["Full (prop)"]);
+  await expect(page.locator(ENTITIES)).toHaveText(["Full (prop)"]);
   await expect(saved).toHaveText("Saved");
 });
 
@@ -92,7 +95,7 @@ test("what was done without a folder moves into one, and is only lost on purpose
   const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
   const saved = page.locator("[data-saved]");
   const notSaved = "Not saved: open an empty folder to keep your work";
-  const first = list("Entities").first();
+  const first = page.locator(ENTITIES).first();
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const asked: string[] = [];
   let answer = false;
@@ -107,7 +110,7 @@ test("what was done without a folder moves into one, and is only lost on purpose
     await choose.setInputFiles("tests/projects/two-shots");
   };
   const rename = async (name: string) => {
-    await first.getByRole("button").first().click();
+    await first.click();
     await page.getByLabel("Name").fill(name);
     await page.getByLabel("Name").press("Enter");
     await expect(first).toHaveText(`${name} (background)`);
@@ -133,7 +136,7 @@ test("what was done without a folder moves into one, and is only lost on purpose
   await page.goto("/");
   await open();
   await expect(page.getByRole("status")).toHaveText("Two shots");
-  await expect(list("Entities")).toHaveCount(5);
+  await expect(page.locator(ENTITIES)).toHaveCount(5);
   await expect(page.locator("[data-shot]")).toHaveCount(2);
   await expect(first).toHaveText("An hour of work (background)");
   await expect(list("History")).toHaveCount(2);
@@ -173,6 +176,11 @@ test("a new project can still get a set after it moved into a folder", async ({ 
   await expect(choose).toBeVisible();
   await page.getByRole("button", { name: "Open a folder" }).click();
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  // It is the same when the project is opened another day.
+  await page.reload();
+  await expect(choose).toHaveCount(0);
+  await page.getByRole("button", { name: "Open a folder" }).click();
+  await expect(page.getByRole("status")).toHaveText("Untitled 1");
   await choose.getByRole("button", { name: "Blocks" }).click();
   await expect(page.getByRole("list", { name: "Entities" }).getByRole("listitem")).toHaveCount(10);
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
