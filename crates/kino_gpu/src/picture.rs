@@ -109,7 +109,8 @@ impl Gpu {
         let ready = Later::new();
         let theirs = ready.clone();
         buffer.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
-        // Browsers answer by themselves. Elsewhere the card has to be asked.
+        // Browsers answer by themselves and refuse to wait. Elsewhere the card has to be asked.
+        #[cfg(not(target_arch = "wasm32"))]
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| GpuError::NotReadBack(e.to_string()))?;

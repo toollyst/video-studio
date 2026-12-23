@@ -22,11 +22,18 @@ import type {
 } from "./messages.ts";
 import { apply } from "./outline.ts";
 import { Past } from "./past.ts";
+import { ShotPictures, type Small } from "./shot-pictures.ts";
 import { Answered, Value, type Watched } from "./watch.ts";
 
-type Waiting = { resolve: (value: string) => void; reject: (error: Error) => void };
+type Said = Extract<Answer, { ok: true }>;
+type Waiting = { resolve: (said: Said) => void; reject: (error: Error) => void };
 /** `leave` tells that a newer picture took its place. */
-type Next = Waiting & { ask: Picture; leave: () => void };
+type Next = {
+  ask: Picture;
+  resolve: (value: string) => void;
+  reject: (error: Error) => void;
+  leave: () => void;
+};
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
@@ -62,6 +69,13 @@ export class Engine {
   #saving = new Value<Saving>({ state: "none" });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
+  /** Whether a hand moves something right now. */
+  #dragging = false;
+  #playing = false;
+  #small = new ShotPictures(
+    (shot, known) => this.#send({ do: "shotPicture", shot, known }).then(({ small }) => small),
+    () => this.#showing || this.#dragging || this.#playing,
+  );
 
   constructor(line: Line) {
     this.#line = line;
@@ -73,11 +87,11 @@ export class Engine {
         this.#saving.value = data.saving;
         return;
       }
-      if ("at" in data) return this.onplay(data);
+      if ("at" in data) return this.#played(data);
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
       if (data.size) this.#size.value = data.size;
-      waiting?.resolve(data.value);
+      waiting?.resolve(data);
     };
     line.onerror = (event) => this.#lose(event.message || "the engine stopped");
   }
@@ -162,6 +176,9 @@ export class Engine {
   }
 
   #opened(outline: Outline, history: { undo: boolean; redo: boolean }): void {
+    this.#dragging = false;
+    this.#playing = false;
+    this.#small.forget();
     this.#outline.value = outline;
     this.#history.value = history;
     this.#askAgain();
@@ -186,12 +203,28 @@ export class Engine {
     // While a hand moves, the outline is all that follows it.
     const moving = name === "drag.begin" || name === "drag.update";
     const letGo = name === "drag.commit" || name === "drag.cancel";
+    if (moving || letGo) this.#dragging = moving;
     if (letGo || (changed.length > 0 && !moving)) this.#askAgain();
     return said;
   }
 
   #askAgain(): void {
     for (const answer of this.#answers.values()) answer.askAgain();
+    this.#small.askAgain();
+  }
+
+  /**
+   * The small picture of a shot. It is drawn while somebody hears it and nothing else is asked
+   * for, and again when it looks different.
+   */
+  shotPicture(shot: string): Watched<Small | undefined> {
+    return this.#small.watch(shot);
+  }
+
+  #played(now: PlayState & Partial<Played>): void {
+    this.#playing = now.playing;
+    if (!now.playing) this.#small.goOn();
+    this.onplay(now);
   }
 
   /** Plays a film, goes to a moment of it, in flicks, or stops it. Nothing in it changes. */
@@ -201,7 +234,7 @@ export class Engine {
   async play(name: string, args?: object): Promise<PlayState | Refused> {
     const command = JSON.stringify({ name, args });
     const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
-    if ("at" in said) this.onplay(said);
+    if ("at" in said) this.#played(said);
     return said;
   }
 
@@ -294,6 +327,7 @@ export class Engine {
       await this.#ask(size ? { ...ask, size } : ask).then(resolve, reject);
     }
     this.#showing = false;
+    this.#small.goOn();
   }
 
   close(): void {
@@ -301,7 +335,11 @@ export class Engine {
     this.#fail("the engine was closed");
   }
 
-  #ask(ask: Ask, transfer: Transferable[] = []): Promise<string> {
+  async #ask(ask: Ask, transfer: Transferable[] = []): Promise<string> {
+    return (await this.#send(ask, transfer)).value;
+  }
+
+  #send(ask: Ask, transfer: Transferable[] = []): Promise<Said> {
     return new Promise((resolve, reject) => {
       if (this.#gone) throw new Error(this.#gone);
       // This throws when the message is too big. Then no answer comes, so nobody may wait for it.

@@ -23,6 +23,7 @@ fn format(world: &mut World, film: FilmId, what: &str) -> Result<Vec<Place>, Ref
 #[test]
 fn another_frame_rate_and_back_changes_no_byte_and_no_moment() {
     let mut dice = Dice(21);
+    let mut with_shots = 0;
     for _ in 0..1000 {
         let mut world = World::new();
         for _ in 0..12 {
@@ -30,7 +31,7 @@ fn another_frame_rate_and_back_changes_no_byte_and_no_moment() {
             let _ = some.map(|(name, args)| world.run(name, &args));
         }
         let before = world.project.to_files();
-        assert!(!world.project.shots.is_empty());
+        with_shots += usize::from(!world.project.shots.is_empty());
         let films: Vec<FilmId> = world.project.films.keys().copied().collect();
         for (film, there) in films
             .iter()
@@ -62,6 +63,7 @@ fn another_frame_rate_and_back_changes_no_byte_and_no_moment() {
         }
         assert!(world.project.to_files() == before);
     }
+    assert!(with_shots > 900, "{with_shots}");
 }
 
 #[test]

@@ -16,7 +16,7 @@ const rows = (page: Page) => page.locator("table tbody tr");
 async function other(page: Page, than: Buffer, wanted = true) {
   let is = than;
   await expect(async () => {
-    is = await page.locator("canvas").screenshot();
+    is = await page.locator("[data-panel=view] canvas").screenshot();
     expect(is.equals(than)).toBe(!wanted);
   }).toPass({ timeout: 10_000 });
   return is;
@@ -29,7 +29,7 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
     asked.push(dialog.message());
     return asked.length === 1 ? dialog.dismiss() : dialog.accept();
   });
-  const sample = await page.locator("canvas").screenshot();
+  const sample = await page.locator("[data-panel=view] canvas").screenshot();
   const make = page.getByRole("button", { name: "New: 3D" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await make.click();
@@ -80,7 +80,7 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
   const errors = await start(page);
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
   await expect(page.getByRole("status")).toHaveText("Two shots");
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   const bar = page.getByRole("slider", { name: "Time" });
   const frame = page.getByLabel("Frame", { exact: true });
   const rate = page.getByRole("combobox", { name: "Frames per second" });
@@ -128,11 +128,13 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
 
 test("a set goes into the new scene, and one undo takes it out", async ({ page }, info) => {
   const errors = await start(page);
-  const sample = await page.locator("canvas").screenshot();
+  const sample = await page.locator("[data-panel=view] canvas").screenshot();
   await page.getByRole("button", { name: "New: 3D" }).click();
   await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Camera A");
   const before = await other(page, sample);
-  await page.locator("canvas").screenshot({ path: info.outputPath("before.png") });
+  await page
+    .locator("[data-panel=view] canvas")
+    .screenshot({ path: info.outputPath("before.png") });
   const entities = page.getByRole("list", { name: "Entities" }).getByRole("listitem");
   const three = ["Floor (background)", "Sun (light)", "Camera A (camera)"];
   await expect(entities).toHaveText(three);
@@ -159,7 +161,9 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
         "Step (prop),Ball (prop),Blocks camera (camera)",
     );
     await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Blocks camera");
-    await page.locator("canvas").screenshot({ path: info.outputPath(`${end}.png`) });
+    await page
+      .locator("[data-panel=view] canvas")
+      .screenshot({ path: info.outputPath(`${end}.png`) });
     await undo.click();
     await expect(undo).toBeDisabled();
     await expect(entities).toHaveText(three);
@@ -168,7 +172,7 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
     return now;
   };
   const now = await set(() => choose.getByRole("button", { name: "Blocks" }).click(), "set");
-  await page.locator("canvas").screenshot({ path: info.outputPath("back.png") });
+  await page.locator("[data-panel=view] canvas").screenshot({ path: info.outputPath("back.png") });
   const file = info.outputPath("mine.json");
   cpSync("packages/editor/src/sets/blocks.json", file);
   const fromFile = page.getByLabel("From a file");
@@ -186,7 +190,7 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
 
 test("photos and text begin with one color and no word of a camera", async ({ page }, info) => {
   const errors = await start(page);
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   const sample = await canvas.screenshot();
   await page.getByLabel("Color behind photos and text").fill("#336699");
   await page.getByRole("button", { name: "New: photos and text" }).click();

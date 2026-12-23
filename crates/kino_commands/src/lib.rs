@@ -16,6 +16,8 @@ mod script;
 #[cfg(test)]
 mod set_tests;
 #[cfg(test)]
+mod shot_tests;
+#[cfg(test)]
 mod tests;
 mod undo_this;
 mod work;

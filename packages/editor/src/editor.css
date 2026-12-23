@@ -104,7 +104,7 @@ main [data-panel="view"] > div {
   container-type: size;
 }
 /* Its own number of points follows from this, and never the other way round. */
-main canvas {
+main [data-panel="view"] canvas {
   --wide: min(100cqw, 100cqh * var(--width) / var(--height));
   --high: calc(var(--wide) * var(--height) / var(--width));
   display: block;
@@ -120,6 +120,41 @@ main [data-panel="view"] footer {
   height: 48px;
   overflow: auto;
   padding: 4px;
+}
+
+main .strip {
+  position: relative;
+  display: flex;
+  height: 84px;
+  white-space: nowrap;
+}
+main .strip > button {
+  padding: 0;
+  /* A border would take more room than a short shot has. */
+  border: 0;
+  outline: 1px solid gray;
+  outline-offset: -1px;
+  overflow: hidden;
+  text-align: left;
+  touch-action: none;
+}
+main .strip > button[aria-current="true"] {
+  outline: 2px solid black;
+  outline-offset: -2px;
+}
+main .strip canvas {
+  display: block;
+  height: 45px;
+}
+main .strip > i {
+  position: absolute;
+  height: 100%;
+  border-left: 3px solid red;
+}
+main .off {
+  display: flex;
+  flex-wrap: wrap;
+  opacity: 0.5;
 }
 
 main .edge {

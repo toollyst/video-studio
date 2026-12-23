@@ -47,7 +47,7 @@ test("the space bar plays the film and stops it where it is", async ({ page }) =
 
 test("a film goes from shot to shot and stops at its end", async ({ page }) => {
   const { button, frame, line } = on(page);
-  const canvas = page.locator("canvas");
+  const canvas = page.locator('[data-panel="view"] canvas');
   await frame.fill("95");
   await expect(line).toHaveText("Shot 001-0020 · Camera B");
   await page.waitForTimeout(300);

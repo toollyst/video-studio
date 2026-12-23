@@ -304,6 +304,28 @@ not shown: shot 001-0020: this shot has no camera
 }
 
 #[test]
+fn a_shot_that_is_off_is_in_no_list_and_no_picture() {
+    let folder = fresh("off");
+    let off = |number| format!(r#""number":"{number}","off":true"#);
+    let first = (SHOTS, r#""number":"001-0010""#, &*off("001-0010"));
+    changed(&folder.join("project"), &[first]);
+    let table = answer(&folder, "frames project");
+    assert_eq!(
+        (table.lines().count(), table.contains("001-0010")),
+        (37, false)
+    );
+    changed(
+        &folder.join("project"),
+        &[first, (SHOTS, r#""number":"001-0020""#, &*off("001-0020"))],
+    );
+    let (number, _, why) = said(&mut kino(&folder, "picture project --frame 0 -o a.png"));
+    assert!(
+        number == 1 && why.contains("turn a shot on"),
+        "{number} {why}"
+    );
+}
+
+#[test]
 fn there_is_never_half_a_picture() {
     let folder = fresh("stopped");
     if !has_card(&folder) {

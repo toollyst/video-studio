@@ -1,7 +1,8 @@
 import { memo, type ReactNode } from "react";
-import type { Outline } from "../bridge/messages.ts";
+import type { Command, Outline } from "../bridge/messages.ts";
 import { byId, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { Fields } from "../values/Values.tsx";
 
 type InsideProps = {
   outline: Outline;
@@ -12,14 +13,26 @@ type InsideProps = {
   chosen: string;
   choose: (id: string) => void;
 };
-type Props = InsideProps & { children: ReactNode };
+type Props = InsideProps & {
+  run: (command: Command) => Promise<boolean>;
+  children: ReactNode;
+};
 
 /** What is in the scene that is on screen, and which scenes there are. */
-export function Scene({ outline, scene, quiet, chosen, choose, children }: Props) {
+export function Scene({ outline, scene, quiet, chosen, choose, run, children }: Props) {
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
+      {now && (
+        <Fields
+          key={`${now.id} number`}
+          labels={["Scene number"]}
+          values={[now.number]}
+          does="scene.setNumber"
+          enter={([number]) => run({ name: "scene.setNumber", args: { scene: now.id, number } })}
+        />
+      )}
       {/* A new list for every scene: React is slow to put thousands of rows into an old one. */}
       <Inside
         key={scene}

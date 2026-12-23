@@ -4,7 +4,7 @@ import type { Changed, Lists, Outline } from "./messages.ts";
 export function apply(outline: Outline, changed: Changed[]): Outline {
   const next = { ...outline };
   for (const { list, id, row } of changed) {
-    if (list === "project") next.name = row.name;
+    if (list === "project") Object.assign(next, row);
     else put(next, list, id, row);
   }
   return next;

@@ -14,7 +14,7 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   await expect(page.getByRole("status")).toHaveText("Untitled");
 
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   const first = await canvas.screenshot();
   await page.getByRole("slider").fill("5");
   await expect(async () => {
@@ -58,7 +58,10 @@ test("a project folder opens, and a damaged one says where", async ({ page }, in
       "Camera B (camera)",
     ]);
     await expect(entries("Scenes")).toHaveText(["001 Scene 1"]);
-    await expect(entries("Shots")).toHaveText(["001-0010 · 2.50 s", "001-0020 · 1.50 s"]);
+    await expect(page.locator("[data-shot]")).toHaveText([
+      /001-0010.*2\.50 s/,
+      /001-0020.*1\.50 s/,
+    ]);
   };
 
   await expect(choose).toBeEnabled();
@@ -170,7 +173,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   const sample = await canvas.screenshot();
   const choice = (name: string) => page.getByRole("combobox", { name });
   const [scene, camera] = [choice("Show"), choice("Camera")];
@@ -272,7 +275,7 @@ test("what was done is a list to go through, and one thing can be taken back alo
     await page.mouse.move(left + by, top + 40, { steps: 20 });
   };
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   await expect(now).toContainText("now: -10.00,");
   const before = await canvas.screenshot();
   await drag(300);
@@ -341,7 +344,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await expect(show.getByRole("option", { selected: true })).toHaveText("Film");
   await expect(page.getByRole("combobox", { name: "Camera" })).toHaveCount(0);
 
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   const picture = async (is: Buffer, wanted: boolean) =>
     expect(async () => {
       expect((await canvas.screenshot()).equals(is)).toBe(wanted);
@@ -354,7 +357,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await slider.fill("59");
   await expect(frame).toHaveValue("59");
   await expect(line).toHaveText("Shot 001-0010 · Camera A");
-  await expect(blocks).toHaveText(["001-0010", "001-0020"]);
+  await expect(blocks).toHaveText([/001-0010/, /001-0020/]);
   await expect(blocks.first()).toHaveAttribute("aria-current", "true");
   const [first, second] = await blocks.evaluateAll((all) =>
     all.map((one) => one.getBoundingClientRect().width),

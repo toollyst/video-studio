@@ -5,6 +5,8 @@ use kino_engine::{
     Project, SceneId, Time, frame_of,
 };
 
+use kino_commands::run_file;
+
 use crate::pictures::{compare, different_points, engine};
 use crate::projects::two_shots;
 
@@ -191,4 +193,73 @@ fn a_moment_belongs_to_the_frame_on_screen_and_the_rest_to_the_last_one() {
     assert_eq!([1005, 1010].map(|t| at(&all, t)), [Some(23), None]);
     (all.length, all.frames) = (Time::from_flicks(1), 0);
     assert_eq!(at(&all, 0), None);
+}
+
+/// Two shots of one scene and one of another. A small picture is drawn when it looks different,
+/// and only then.
+#[test]
+fn a_small_picture_is_only_drawn_when_it_is_another_one() {
+    let Some(mut engine) = engine() else { return };
+    let two = include_str!("../../../../tests/commands/two-shots.txt");
+    let more = r#"
+        street = scene.create {"name":"Street"}
+        placement.drop {"scene":"$street","entity":"$floor"}
+        placement.drop {"scene":"$street","entity":"$ball","id":"pl_00000000000000000000000001","p":[0,1,-9]}
+        there = placement.drop {"scene":"$street","entity":"$a","p":[0,2,0]}
+        shot.add {"film":"$film","scene":"$street","camera":"$there","length":705600000}
+    "#;
+    let made = run_file(&Files::new(), &format!("{two}{more}")).unwrap();
+    engine.open(&made.files).unwrap();
+    let all = frames(&made.files);
+    let mut known = [None; 3];
+    let mut drawn = |engine: &mut Engine| -> Vec<(usize, Picture)> {
+        let shots = all.shots.iter().zip(&mut known).enumerate();
+        let drawn = shots.filter_map(|(at, (shot, known))| {
+            let picture = pollster::block_on(engine.shot_picture(shot.shot, *known));
+            let (print, picture) = picture.unwrap()?;
+            *known = Some(print);
+            Some((at, picture))
+        });
+        drawn.collect()
+    };
+    let first = drawn(&mut engine);
+    assert_eq!(first.len(), 3);
+    for (at, small) in first {
+        let n = all.shots[at].first + [30, 18, 12][at];
+        let same = pollster::block_on(engine.picture_of_film(&all, n, None, 160, 90));
+        assert!(small == same.unwrap().unwrap().0, "{at}");
+    }
+    let (a, b) = (all.shots[0].shot, all.shots[1].shot);
+    let ball = "pl_00000000000000000000000001";
+    for (name, args, expected) in [
+        (
+            "shot.reorder",
+            format!(r#""shot":"{b}","after":null"#),
+            &[][..],
+        ),
+        (
+            "shot.setEnabled",
+            format!(r#""shot":"{a}","enabled":false"#),
+            &[],
+        ),
+        ("shot.rename", format!(r#""shot":"{a}","name":"Door""#), &[]),
+        (
+            "placement.move",
+            format!(r#""placement":"{ball}","p":[1,1,-9]"#),
+            &[2],
+        ),
+        (
+            "film.setFormat",
+            format!(r#""film":"{FILM}","size":[9,9]"#),
+            &[0, 1, 2],
+        ),
+        ("history.undo", String::new(), &[0, 1, 2]),
+    ] {
+        let done = engine.run(&format!(
+            r#"{{"name":"{name}","by":"pe_me","args":{{{args}}}}}"#
+        ));
+        assert!(!done.contains("refused"), "{done}");
+        let drawn: Vec<usize> = drawn(&mut engine).iter().map(|(at, _)| *at).collect();
+        assert_eq!(drawn, expected, "{name}");
+    }
 }

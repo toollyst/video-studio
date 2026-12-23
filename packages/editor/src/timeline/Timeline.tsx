@@ -1,6 +1,6 @@
-import { memo, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { FilmLook, Look, Outline } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, startOf } from "../bridge/time.ts";
+import { startOf } from "../bridge/time.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen } from "../seen.ts";
 import { FilmBar } from "./FilmBar.tsx";
@@ -22,11 +22,13 @@ type Props = {
   /** Plays the film, or stops it. */
   toggle: () => void;
   disabled: boolean;
+  /** The shots, right below the slider. */
+  strip: ReactNode;
   children: ReactNode;
 };
 
 export function Timeline(props: Props) {
-  const { outline, seen, look, seconds, go, playing, missed, toggle, disabled, children } = props;
+  const { outline, seen, look, seconds, go, playing, missed, toggle, disabled } = props;
   const { frames, n, waiting } = seen;
   return (
     <Panel is="timeline" label="Timeline">
@@ -41,34 +43,18 @@ export function Timeline(props: Props) {
           missed={missed}
           toggle={toggle}
           disabled={disabled}
-        />
+        >
+          {props.strip}
+        </FilmBar>
       )}
       {!frames && !waiting && (
         <Seconds seconds={seconds} go={(seconds) => go({ seconds })} disabled={disabled} />
       )}
-      <Shots outline={outline} />
-      {children}
+      {!frames && props.strip}
+      {props.children}
     </Panel>
   );
 }
-
-/** There can be thousands, and the time that passes changes nothing about them. */
-const Shots = memo(function Shots({ outline }: { outline: Outline }) {
-  return (
-    <>
-      <h2>Shots</h2>
-      <ul aria-label="Shots">
-        {outline.films
-          .flatMap((film) => outline.shots.filter((shot) => shot.film === film.id))
-          .map(({ id, number, length }) => (
-            <li key={id}>
-              {number} · {(length / FLICKS_PER_SECOND).toFixed(2)} s
-            </li>
-          ))}
-      </ul>
-    </>
-  );
-});
 
 type SecondsProps = { seconds: number; go: (seconds: number) => void; disabled: boolean };
 

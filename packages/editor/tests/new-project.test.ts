@@ -61,9 +61,11 @@ function newProject(sky: "day" | "color"): Outline {
     const at = { scene: "sc", label: null, p: null, q: null, s: null, moves: false, pinned: false };
     return { id: `pl_${id}`, order: id, entity: id, ...at };
   };
-  const shot = { order: "a0", number: "1", kind: "live", scene: "sc", length: 1 };
+  const words = { name: "", note: "", off: false };
+  const shot = { order: "a0", number: "1", kind: "live", scene: "sc", length: 1, ...words };
   return {
     name: "",
+    shotNumbers: "tens",
     entities: [
       entity("floor", "shape", "background"),
       entity("sun", "light"),

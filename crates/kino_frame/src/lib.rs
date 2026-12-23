@@ -7,6 +7,7 @@
 //! are linear, with the primaries of sRGB.
 
 mod camera;
+mod fingerprint;
 
 pub use camera::Camera;
 use kino_math::Mat3;

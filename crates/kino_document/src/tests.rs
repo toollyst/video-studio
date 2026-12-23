@@ -669,7 +669,9 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
                 path = vec![Step::Field("at"), Step::Field(["p", "s"][random.below(2)])];
                 to = random.any::<[f64; 3]>().write();
             }
-            let kept = path.len() > 1 && path[0] == Step::Field("materials");
+            // What is only kept has an order of its own, and a value put back goes to its end.
+            let loose = ["materials", "content", "sky"].map(Step::Field);
+            let kept = path.len() > 1 && loose.contains(&path[0]);
             let to = (kept || random.below(4) > 0).then_some(to);
             Change::Set { at, path, to }
         }

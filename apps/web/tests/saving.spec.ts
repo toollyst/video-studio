@@ -134,7 +134,7 @@ test("what was done without a folder moves into one, and is only lost on purpose
   await open();
   await expect(page.getByRole("status")).toHaveText("Two shots");
   await expect(list("Entities")).toHaveCount(5);
-  await expect(list("Shots")).toHaveCount(2);
+  await expect(page.locator("[data-shot]")).toHaveCount(2);
   await expect(first).toHaveText("An hour of work (background)");
   await expect(list("History")).toHaveCount(2);
   await expect(undo).toBeEnabled();

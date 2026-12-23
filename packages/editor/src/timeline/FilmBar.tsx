@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
-import { placementName, quietCamera } from "../names.ts";
+import { byId, placementName, quietCamera } from "../names.ts";
 
 type FilmBarProps = {
   outline: Outline;
@@ -14,11 +14,13 @@ type FilmBarProps = {
   missed: number;
   toggle: () => void;
   disabled: boolean;
+  /** What belongs right below the slider and is as wide. */
+  children: ReactNode;
 };
 
-/** The time of a film in frames, with a block for every shot below it. */
+/** The time of a film in frames. */
 export function FilmBar(props: FilmBarProps) {
-  const { outline, frames, n, look, go, playing, missed, toggle, disabled } = props;
+  const { outline, frames, n, look, go, playing, missed, toggle, disabled, children } = props;
   /** What was typed in the box for the frame since somebody is in there. */
   const [typed, setTyped] = useState<{ text: string; n: number }>();
   // A film that plays does not write over it. One that stands does when it goes elsewhere.
@@ -31,8 +33,7 @@ export function FilmBar(props: FilmBarProps) {
   }, [kept, n]);
   const [perSecond, seconds] = frames.fps;
   const last = frames.frames - 1;
-  const shots = new Map(outline.shots.map((shot) => [shot.id, shot]));
-  const now = "shot" in look ? shots.get(look.shot) : undefined;
+  const now = "shot" in look ? byId(outline.shots, look.shot) : undefined;
   return (
     <fieldset disabled={disabled}>
       <button type="button" data-do="play.toggle" aria-pressed={playing} onClick={toggle}>
@@ -48,34 +49,7 @@ export function FilmBar(props: FilmBarProps) {
         value={n}
         onChange={({ target }) => go(target.valueAsNumber)}
       />
-      <div style={{ display: "flex" }}>
-        {frames.shots.map(({ shot, start, first, frames: count }, at) => {
-          const end = frames.shots[at + 1]?.start ?? frames.length;
-          return (
-            <button
-              key={shot}
-              type="button"
-              data-shot={shot}
-              data-do="view.frame"
-              aria-current={shot === now?.id}
-              disabled={count === 0}
-              onClick={() => go(first)}
-              style={{
-                flex: `${end - start} 0 0`,
-                padding: 0,
-                // A border would take more room than a short shot has.
-                border: 0,
-                boxShadow: "inset 0 0 0 1px gray",
-                fontWeight: shot === now?.id ? "bold" : undefined,
-                overflow: "hidden",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {shots.get(shot)?.number}
-            </button>
-          );
-        })}
-      </div>
+      {children}
       Frame{" "}
       <input
         ref={box}

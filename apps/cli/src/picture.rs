@@ -149,7 +149,7 @@ impl Film {
         let (frames, length) = (self.frames.frames, seconds(self.frames.length));
         let why = format!("it has {frames} frames and is {length} s long");
         let fix = match frames {
-            0 => "give it a longer shot".into(),
+            0 => "turn a shot on or give it a longer shot".into(),
             _ => format!("take a frame from 0 to {}", frames - 1),
         };
         Stop::wrong(what, why, fix)

@@ -27,6 +27,7 @@ import { SetPicker } from "./scene/SetPicker.tsx";
 import { seen as see } from "./seen.ts";
 import { remembered } from "./sizes.ts";
 import { FilmSettings } from "./timeline/FilmSettings.tsx";
+import { Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useWatch, useWatchEach } from "./use.ts";
@@ -269,8 +270,9 @@ export function Editor() {
   /** Takes back the last thing that was done to what is chosen or where it stands. */
   function undoThis() {
     const { entity, placements } = chosenIn(outline, chosen);
-    if (!entity) return;
-    const records = [entity.id, ...placements.map(({ id }) => id)];
+    const shot = byId(outline?.shots ?? [], chosen);
+    const records = [entity ?? shot, ...placements].flatMap((one) => one?.id ?? []);
+    if (records.length === 0) return;
     run({ name: "history.undoThis", args: { records } });
   }
 
@@ -325,9 +327,10 @@ export function Editor() {
 
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   const quiet = quietCamera(outline, inView)?.entity;
-  // Also a film without any shot has a format.
+  // Also a film without any shot has a format, and shots that are all off.
   const format = Math.max(0, outline?.films.findIndex(({ id }) => id === filmId) ?? 0);
   const [settings, settled] = [outline?.films[format], frames[format]];
+  const counted = settled && "shots" in settled ? settled : undefined;
 
   const has = (panel: Is) => (ROOMS[room].panels as readonly Is[]).includes(panel);
   const undo = <Undo engine={engine} run={run} disabled={!ready} />;
@@ -359,6 +362,7 @@ export function Editor() {
                 outline={outline}
                 scene={shot && film ? (shot.scene ?? "") : sceneId}
                 quiet={quiet}
+                run={run}
                 {...choose}
               >
                 {inView && ready && (
@@ -404,7 +408,7 @@ export function Editor() {
             {outline && has("values") && (
               <Values
                 outline={outline}
-                chosen={chosen}
+                {...choose}
                 where={where}
                 undoThis={undoThis}
                 drag={startDrag}
@@ -430,12 +434,33 @@ export function Editor() {
               missed={missed}
               toggle={toggle}
               disabled={!ready}
+              strip={
+                settings && (
+                  <Strip
+                    key={settings.id}
+                    engine={engine}
+                    outline={outline}
+                    film={settings}
+                    frames={counted}
+                    seen={seen}
+                    look={look}
+                    seconds={time.seconds}
+                    {...choose}
+                    go={(n) => {
+                      setShow({ show: settings.id, camera: "" });
+                      go({ moment: startOf(n, settings.fps) });
+                    }}
+                    run={run}
+                    disabled={!ready}
+                  />
+                )
+              }
             >
               {settings && (
                 <FilmSettings
                   film={settings}
                   shots={outline.shots}
-                  frames={settled && "shots" in settled ? settled : undefined}
+                  frames={counted}
                   recount={recount}
                   run={run}
                 />

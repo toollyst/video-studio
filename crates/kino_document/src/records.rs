@@ -13,8 +13,9 @@ use crate::order::Order;
 use crate::value::Value;
 
 record! {
-    /// What `project.json` holds.
-    Settings { name: String, }
+    /// What `project.json` holds. `shotNumbers` says how new shots are called: `tens` or
+    /// `letters`. Anything else counts as `tens`.
+    Settings { name: String, shot_numbers as "shotNumbers": String = "tens".into(), }
 
     /// Something that can be put into a scene: a shape, a camera, later a text or a sound.
     /// Lengths are in meters, `cruise` in meters per second.
@@ -79,12 +80,14 @@ record! {
         last_shot_auto as "lastShotAuto": bool = false,
         retired_numbers as "retiredNumbers": BTreeSet<String> = BTreeSet::new(),
     }
-    /// A `live` shot shows its scene. What any other kind shows is in `content`.
+    /// A `live` shot shows its scene. What any other kind shows is in `content`. One that is
+    /// `off` is not in the film, but keeps its place among the shots.
     Shot {
         id: ShotId, order: Order, number: String, origin: Option<Origin> = None, kind: String,
         scene: Option<SceneId> = None, camera: Option<PlacementId> = None, length: Time,
         time: Vec<Span> = vec![Span { t: Some(Time::default()), ..Span::default() }],
-        skip: Time = Time::default(), content: Json = empty(),
+        skip: Time = Time::default(), content: Json = empty(), name: String = String::new(),
+        note: String = String::new(), off: bool = false,
     }
     /// The shot this one was copied from, or cut off from at a moment of that shot.
     Origin { shot: ShotId, at: Option<Time> = None, }

@@ -19,7 +19,7 @@ pub use engine::Engine;
 pub use film::{camera_of_shot, film_table, first_film, frame_of, placement_name};
 pub use info::{info, seconds};
 pub use kino_commands::{History, Ran, Refusal, Set, Wrong, new_project, run_file, run_text};
-pub use kino_document::{Field, Files, FilmId, PlacementId, Project, Remark, SceneId};
+pub use kino_document::{Field, Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId};
 pub use kino_evaluate::{FilmFrames, FilmMoment};
 pub use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};

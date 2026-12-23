@@ -1,8 +1,9 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Command, Look, Outline } from "../bridge/messages.ts";
-import { chosenIn } from "../names.ts";
+import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { ShotValues } from "./ShotValues.tsx";
 
 type Does = {
   outline: Outline;
@@ -11,6 +12,7 @@ type Does = {
 };
 type ValuesProps = Does & {
   chosen: string;
+  choose: (id: string) => void;
   undoThis: () => void;
   /** Where things are at the time that is on screen. */
   where: Look["where"];
@@ -18,12 +20,26 @@ type ValuesProps = Does & {
 };
 
 /** What there is to know and to change about what is chosen. */
-export function Values({ outline, run, drag, chosen, undoThis, where, children }: ValuesProps) {
+export function Values(props: ValuesProps) {
+  const { outline, run, drag, chosen, choose, undoThis, where, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
+  const shot = byId(outline.shots, chosen);
+  const undo = (
+    <button type="button" data-do="history.undoThis" onClick={undoThis}>
+      Undo only this
+    </button>
+  );
   return (
     <Panel is="values" label="Values">
       {children}
-      {entity ? (
+      {shot && (
+        <fieldset>
+          <legend>Shot</legend>
+          <ShotValues key={shot.id} shot={shot} run={run} choose={choose} />
+          {undo}
+        </fieldset>
+      )}
+      {entity && (
         <fieldset>
           <legend>Chosen</legend>
           <p>
@@ -45,13 +61,10 @@ export function Values({ outline, run, drag, chosen, undoThis, where, children }
               <Now id={placement.id} is={where[placement.id]} />
             </div>
           ))}
-          <button type="button" data-do="history.undoThis" onClick={undoThis}>
-            Undo only this
-          </button>
+          {undo}
         </fieldset>
-      ) : (
-        <p>Nothing is chosen</p>
       )}
+      {!entity && !shot && <p>Nothing is chosen</p>}
     </Panel>
   );
 }

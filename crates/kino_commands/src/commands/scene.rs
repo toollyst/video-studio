@@ -1,6 +1,7 @@
-use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, srgb};
+use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Step, srgb};
 
 use crate::args::Args;
+use crate::commands::shot::spoken;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, there};
 
@@ -45,6 +46,17 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
         ..Scene::default()
     };
     work.create(Place::Scene(id), &scene)
+}
+
+/// The shots of the scene keep their numbers.
+pub fn set_number(work: &mut Work, args: &mut Args) -> Done {
+    let id: SceneId = args.take("scene")?;
+    let mut number = spoken(args)?;
+    work.scene(id)?;
+    if number.bytes().all(|digit| digit.is_ascii_digit()) {
+        number = format!("{number:0>3}");
+    }
+    work.set(Place::Scene(id), &[Step::Field("number")], &number)
 }
 
 /// A sky of which this version knows everything.

@@ -8,14 +8,14 @@ use kino_evaluate::kind_of;
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
 /// ```json
-/// {"name":"",
+/// {"name":"", "shotNumbers":"tens",
 ///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":""}],
 ///  "locations":[{"id":"", "order":"", "name":""}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"day"}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
 ///            "startTimecode":"00:00:00:00"}],
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
-///            "length":0}],
+///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
 ///                 "q":[0,0,0,1], "s":[1,1,1], "moves":false, "pinned":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}]}
@@ -48,6 +48,7 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
     });
     object([
         ("name", text(&project.settings.name)),
+        ("shotNumbers", text(&project.settings.shot_numbers)),
         ("entities", in_order(entities.collect())),
         ("locations", in_order(locations.collect())),
         ("scenes", in_order(scenes.collect())),
@@ -63,8 +64,11 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
 pub fn row(project: &Project, at: Place) -> (&'static str, String, Option<Json>) {
     match at {
         Place::Project => {
-            let name = object([("name", text(&project.settings.name))]);
-            ("project", String::new(), Some(name))
+            let settings = object([
+                ("name", text(&project.settings.name)),
+                ("shotNumbers", text(&project.settings.shot_numbers)),
+            ]);
+            ("project", String::new(), Some(settings))
         }
         Place::Entity(id) => {
             let row = project.entities.get(&id).map(|it| entity(id, it));
@@ -145,6 +149,9 @@ fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
         ("scene", or_nothing(shot.scene)),
         ("camera", or_nothing(shot.camera)),
         ("length", number(shot.length.flicks())),
+        ("name", text(&shot.name)),
+        ("note", text(&shot.note)),
+        ("off", Is::Bool(shot.off).into()),
     ])
 }
 

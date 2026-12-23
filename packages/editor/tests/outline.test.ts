@@ -7,6 +7,7 @@ const film = (id: string, order: string, name = ""): Outline["films"][number] =>
 };
 const empty: Omit<Outline, "films"> = {
   name: "Old",
+  shotNumbers: "tens",
   entities: [],
   locations: [],
   scenes: [],
@@ -19,7 +20,7 @@ test("what changed is put into a copy, in the order of the engine", () => {
   const old: Outline = { ...empty, films: [film("b", "a0"), film("c", "a0"), film("a", "a1")] };
   const before = structuredClone(old);
   const next = apply(old, [
-    { list: "project", id: "", row: { name: "New" } },
+    { list: "project", id: "", row: { name: "New", shotNumbers: "letters" } },
     { list: "films", id: "a", row: film("a", "a1", "changed") },
     { list: "films", id: "c", row: null },
     // "Zz" is before "a0", and "a_" before "aa", whatever a dictionary says.
@@ -32,6 +33,7 @@ test("what changed is put into a copy, in the order of the engine", () => {
   expect(next).toEqual({
     ...empty,
     name: "New",
+    shotNumbers: "letters",
     films: [
       film("d", "Zz"),
       film("a0", "a0"),

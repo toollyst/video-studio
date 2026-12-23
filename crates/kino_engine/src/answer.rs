@@ -159,7 +159,9 @@ mod tests {
             let (list, id) = (field(one, "list"), field(one, "id"));
             let row = fields(one.clone()).pop().unwrap().1;
             if list == "project" {
-                outline[0].1 = fields(row).pop().unwrap().1;
+                for (at, one) in fields(row).into_iter().enumerate() {
+                    outline[at] = one;
+                }
                 continue;
             }
             let rows = outline.iter_mut().find(|(name, _)| *name == list);

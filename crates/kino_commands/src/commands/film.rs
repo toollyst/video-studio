@@ -9,6 +9,16 @@ pub fn rename_project(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Project, &[Step::Field("name")], &name)
 }
 
+/// How shots are called from now on. Those that are there keep their numbers.
+pub fn set_shot_numbers(work: &mut Work, args: &mut Args) -> Done {
+    let style: String = args.take("style")?;
+    if style != "tens" && style != "letters" {
+        let why = format!("shots cannot be numbered in \"{style}\"");
+        return Err(Refusal::bad(why).fix("tens is 012-0030, letters is 12A"));
+    }
+    work.set(Place::Project, &[Step::Field("shotNumbers")], &style)
+}
+
 pub fn create(work: &mut Work, args: &mut Args) -> Done {
     let id: FilmId = args.take("id")?;
     let film = Film {

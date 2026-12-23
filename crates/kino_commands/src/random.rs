@@ -56,6 +56,9 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
     };
     let args = match name {
         "project.rename" => format!(r#""name":"Film {n}""#),
+        "project.setShotNumbers" => {
+            format!(r#""style":"{}""#, ["tens", "letters"][n % 2])
+        }
         "film.create" => format!(r#""id":{},"name":"Film {n}""#, dice.id("fi")),
         "film.setFormat" => {
             format!(
@@ -83,6 +86,7 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
             dice.id("sc"),
             dice.id("lo")
         ),
+        "scene.setNumber" => format!(r#""scene":"{scene}","number":"{n}""#),
         "scene.applySet" => {
             let camera = placements.iter().find(|(_, (stands_in, placement))| {
                 let entity = project.entities.get(&placement.entity);
@@ -140,6 +144,22 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
             let camera = camera.filter(|_| n % 4 > 0);
             let camera = camera.map_or("null".into(), |(id, _)| format!("\"{id}\""));
             format!(r#""shot":"{shot}","camera":{camera}"#)
+        }
+        name if name.starts_with("shot.") => {
+            let (shot, (film, _)) = dice.pick(&shots)?;
+            let row = shots.iter().filter(|(_, (of, _))| of == film);
+            let after = dice.pick(&row.collect::<Vec<_>>())?.0;
+            let after = [format!("\"{after}\""), "null".into()][n % 4 / 3].clone();
+            let more = match name {
+                "shot.duplicate" => format!(r#","id":{},"after":{after}"#, dice.id("sh")),
+                "shot.reorder" => format!(r#","after":{after}"#),
+                "shot.rename" => format!(r#","name":"Shot {n}""#),
+                "shot.setNote" => format!(r#","note":"Line\n{n}""#),
+                "shot.setEnabled" => format!(r#","enabled":{}"#, n % 2 == 0),
+                "shot.setNumber" => format!(r#","number":"{n} b""#),
+                _ => String::new(),
+            };
+            format!(r#""shot":"{shot}"{more}"#)
         }
         _ => {
             let some = (0..1 + dice.below(4)).filter_map(|_| some_command(project, dice));

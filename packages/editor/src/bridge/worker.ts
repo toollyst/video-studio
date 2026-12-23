@@ -13,6 +13,7 @@ import type {
   Refused,
   Saved,
   Saving,
+  ShotPicture,
   Size,
   View,
 } from "./messages.ts";
@@ -32,10 +33,14 @@ let wanted = "";
 let playing: PlayState | undefined;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
 let waiting = false;
+/** Whether the engine draws a small picture. Until it has, nobody can call it. */
+let drawing = false;
 /** The placements that somebody wants to know the place of. */
 let near: string[] = [];
 
-async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
+type Handled = { value: string; size?: Size; small?: ShotPicture };
+
+async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "start") {
     await init();
     engine = await Engine.start(ask.canvas);
@@ -70,7 +75,11 @@ async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
     const answer = engine.run(ask.command);
     save(engine);
     clearTimeout(rest);
-    rest = setTimeout(save, REST, engine);
+    // In the row with the asks: an engine that is drawing a small picture cannot be called.
+    const running = engine;
+    rest = setTimeout(() => {
+      last = last.then(() => save(running)).catch((error) => tell({ broken: whatOf(error) }));
+    }, REST);
     return { value: answer };
   }
   if (ask.do === "ask") return { value: engine.ask(ask.question) };
@@ -80,6 +89,16 @@ async function handle(ask: Ask): Promise<{ value: string; size?: Size }> {
     if ("at" in said) playing = said;
     wait();
     return { value };
+  }
+  if (ask.do === "shotPicture") {
+    drawing = true;
+    const drawn = await engine.shotPicture(ask.shot, ask.known).finally(() => {
+      drawing = false;
+    });
+    if (!drawn) return { value: "" };
+    const [print, width, height, bytes] = drawn;
+    const points = bytes as Uint8Array<ArrayBuffer>;
+    return { value: "", small: { print, width, height, points } };
   }
 
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
@@ -150,6 +169,10 @@ function wait(): void {
 function playOn(now: number): void {
   waiting = false;
   if (!engine || !playing?.playing) return;
+  if (drawing) {
+    wait();
+    return;
+  }
   try {
     const text = engine.playOn(now);
     if (text) {
@@ -179,8 +202,12 @@ const whatOf = (error: unknown) => (error instanceof Error ? error.message : Str
 /** The engine stopped in the middle of something. What it left behind can be anything. */
 const isBroken = (error: unknown) => error instanceof WebAssembly.RuntimeError;
 
+function tell(what: Answer | Lost | Played, transfer: Transferable[] = []): void {
+  self.postMessage(what, { transfer });
+}
+
 // One after another, so that answers come back in the order of the asks.
-let last = Promise.resolve();
+let last: Promise<void> = Promise.resolve();
 self.onmessage = (event: MessageEvent<Ask>) => {
   last = last.then(async () => {
     let answer: Answer | Lost;
@@ -190,6 +217,6 @@ self.onmessage = (event: MessageEvent<Ask>) => {
       const why = whatOf(error);
       answer = isBroken(error) ? { broken: why } : { ok: false, why };
     }
-    self.postMessage(answer);
+    tell(answer, "small" in answer && answer.small ? [answer.small.points.buffer] : []);
   });
 };

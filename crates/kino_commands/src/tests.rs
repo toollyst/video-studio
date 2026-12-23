@@ -78,7 +78,7 @@ fn what_is_refused_leaves_no_trace() {
     );
     let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
     let mut total = 0;
-    while total < 12_000 {
+    while total < 14_000 {
         let (name, args) = some_command(&world.project, &mut dice).unwrap();
         // Something in it goes wrong, sometimes only after a part of a batch is done.
         let args = match dice.below(4) {
@@ -171,7 +171,7 @@ fn a_batch_is_done_as_a_whole_or_not_at_all() {
 }
 
 /// The project after the two shots and these further lines.
-fn after(lines: &str) -> Project {
+pub fn after(lines: &str) -> Project {
     let text = format!("{TWO_SHOTS}{lines}");
     let ran = run_file(&Files::new(), &text).unwrap_or_else(|wrong| panic!("{lines}: {wrong}"));
     Project::open(&ran.files).unwrap().0
@@ -214,6 +214,21 @@ batch {"name":"a","commands":[{"name":"film.create","args":{"name":"a","id":"fi_
 batch {"name":"a","commands":[{"name":"scene.create","args":{"name":"a","id":"sc_00000000000000000000000000"}},{"name":"shot.add","args":{"film":"$film","scene":"sc_00000000000000000000000000","length":1,"camera":"$wide"}}]} | badValue | command 2: pl_01kdvdna0ce00800000000000c stands in another scene
 shot.setCamera {"shot":"sh_01kdvdna0pe00800000000000p"} | badValue | "camera" is missing
 shot.setCamera {"shot":"sh_01kdvdna0pe00800000000000p","camera":"$moving"} | badValue | pl_01kdvdna0ae00800000000000a is not a camera
+batch {"name":"a","commands":[{"name":"film.create","args":{"name":"a","id":"fi_00000000000000000000000000"}},{"name":"shot.add","args":{"id":"sh_00000000000000000000000000","film":"fi_00000000000000000000000000","scene":"$set","length":1}},{"name":"shot.duplicate","args":{"shot":"sh_01kdvdna0pe00800000000000p","after":"sh_00000000000000000000000000"}}]} | badValue | command 3: sh_00000000000000000000000000 is in another film
+batch {"name":"a","commands":[{"name":"film.create","args":{"name":"a","id":"fi_00000000000000000000000000"}},{"name":"shot.add","args":{"id":"sh_00000000000000000000000000","film":"fi_00000000000000000000000000","scene":"$set","length":1}},{"name":"shot.reorder","args":{"shot":"sh_01kdvdna0pe00800000000000p","after":"sh_00000000000000000000000000"}}]} | badValue | command 3: sh_00000000000000000000000000 is in another film
+shot.reorder {"shot":"sh_01kdvdna0pe00800000000000p"} | badValue | "after" is missing
+shot.reorder {"shot":"sh_01kdvdna0pe00800000000000p","after":"sh_00000000000000000000000000"} | unknownId | there is no shot sh_00000000000000000000000000
+shot.delete {"shot":"sh_00000000000000000000000000"} | unknownId | there is no shot sh_00000000000000000000000000
+shot.rename {"shot":"sh_00000000000000000000000000","name":""} | unknownId | there is no shot sh_00000000000000000000000000
+shot.setNote {"shot":"sh_01kdvdna0pe00800000000000p"} | badValue | "note" is missing
+shot.setEnabled {"shot":"sh_01kdvdna0pe00800000000000p","enabled":1} | badValue | "enabled" should be true or false
+shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":" "} | badValue | "number" should be a text in one line that is not empty
+shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":"a\nb"} | badValue | "number" should be a text in one line that is not empty
+shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":"001-0020"} | badValue | "001-0020" is the number of shot 2 already
+batch {"name":"a","commands":[{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"Hero"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"2"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0pe00800000000000p","number":"hero"}}]} | badValue | command 3: "hero" was the number of a shot before
+scene.setNumber {"scene":"$set","number":""} | badValue | "number" should be a text in one line that is not empty
+scene.setNumber {"scene":"sc_00000000000000000000000000","number":"1"} | unknownId | there is no scene sc_00000000000000000000000000
+project.setShotNumbers {"style":"roman"} | badValue | shots cannot be numbered in "roman"
 batch {"name":"a","commands":[{"name":"batch","args":{"name":"b","commands":[{"name":"history.undo"}]}}]} | badValue | command 1: command 1: history.undo cannot be part of a batch
 history.undo {"steps":2} | badValue | "steps" is not known here
 entity.rename {"entity":"$nobody","name":"a"} | unknownId | no line before this one makes "nobody"
@@ -336,7 +351,7 @@ fn every_command_does_what_it_says() {
         .map(|shot| (shot.number.as_str(), rate.frame_at(shot.length)));
     let expected = [
         ("001-0010", 60),
-        ("001-0030", 1),
+        ("001-0015", 1),
         ("001-0020", 36),
         ("002-0010", 34),
     ];

@@ -19,7 +19,7 @@ pub struct FilmFrames {
     pub length: Time,
     /// How many frames all shots have together.
     pub frames: i64,
-    /// The shots, one after another.
+    /// The shots, one after another. Those that are off are not among them.
     pub shots: Vec<ShotFrames>,
 }
 
@@ -48,7 +48,7 @@ impl FilmFrames {
         let rate = rate.ok_or("a film cannot have 0 frames per second")?;
 
         let shots = project.shots.iter();
-        let shots = shots.filter(|(_, (belongs_to, _))| *belongs_to == film);
+        let shots = shots.filter(|(_, (belongs_to, shot))| *belongs_to == film && !shot.off);
         let mut row: Vec<(&ShotId, &Shot)> = shots.map(|(id, (_, shot))| (id, shot)).collect();
         // They come by id, and equal ones stay that way.
         row.sort_by_key(|(_, shot)| &shot.order);
@@ -135,15 +135,28 @@ pub fn evaluate_film(
     n: i64,
     shutter: f64,
 ) -> Option<FilmMoment> {
-    let (ShotFrames { shot: id, .. }, k) = frames.at(n)?;
-    let (_, shot) = project.shots.get(id)?;
-    let t = scene_time(shot, time_in_shot(frames.rate, k, shutter));
+    let (ShotFrames { shot, .. }, k) = frames.at(n)?;
+    evaluate_shot(project, *shot, frames.rate, k, shutter)
+}
+
+/// Picture `k` of a shot, wherever in the film it stands, and also when it is off. `None`
+/// without such a shot.
+#[must_use]
+pub fn evaluate_shot(
+    project: &Project,
+    id: ShotId,
+    rate: FrameRate,
+    k: i64,
+    shutter: f64,
+) -> Option<FilmMoment> {
+    let (_, shot) = project.shots.get(&id)?;
+    let t = scene_time(shot, time_in_shot(rate, k, shutter));
     let (nothing, scene, at) = match shows(project, shot, t) {
         Ok((scene, at)) => (None, scene, at),
         Err(why) => (Some(why), None, only(grey())),
     };
     Some(FilmMoment {
-        shot: *id,
+        shot: id,
         k,
         t,
         nothing,
@@ -386,6 +399,31 @@ mod tests {
         let zero = FilmFrames::of(&film([24, 0], []), FilmId::default());
         assert_eq!(zero.unwrap_err(), "a film cannot have 0 frames per second");
         assert!(FilmFrames::of(&Project::default(), FilmId::default()).is_err());
+    }
+
+    #[test]
+    fn a_shot_that_is_off_is_not_in_the_film() {
+        let second = |frames: i64| Shot {
+            length: rate([24, 1]).start_of(frames),
+            ..Shot::default()
+        };
+        let mut project = film([24, 1], [5, 7, 9].map(second));
+        let before = frames(&project);
+        let ids: Vec<ShotId> = before.shots.iter().map(|shot| shot.shot).collect();
+        let mut switch = |id: &ShotId, off: bool| {
+            project.shots.get_mut(id).unwrap().1.off = off;
+            frames(&project)
+        };
+        let without = switch(&ids[1], true);
+        assert_eq!((without.frames, without.length), (14, second(14).length));
+        let others = before.each().filter(|(_, id, _)| *id != ids[1]);
+        let others = others.map(|(_, id, k)| (id, k));
+        assert!(without.each().map(|(_, id, k)| (id, k)).eq(others));
+        assert_eq!(switch(&ids[1], false), before);
+        let none = ids.iter().map(|id| switch(id, true)).last().unwrap();
+        assert_eq!((none.frames, none.shots.len(), none.at(0)), (0, 0, None));
+        let still = evaluate_shot(&project, ids[2], none.rate, 4, 0.0).unwrap();
+        assert_eq!((still.shot, still.k), (ids[2], 4));
     }
 
     #[test]

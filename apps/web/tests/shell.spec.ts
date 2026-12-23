@@ -53,7 +53,9 @@ const room = (page: Page, name: string) => page.locator(`[data-do="room.${name}"
 /** Waits until the canvas shows this picture, or any other. */
 async function shows(page: Page, picture: Buffer, wanted = true) {
   await expect(async () => {
-    expect((await page.locator("canvas").screenshot()).equals(picture)).toBe(wanted);
+    expect((await page.locator("[data-panel=view] canvas").screenshot()).equals(picture)).toBe(
+      wanted,
+    );
   }).toPass({ timeout: 10_000 });
 }
 
@@ -61,7 +63,9 @@ test("a room only changes which panels are there", async ({ page }) => {
   await open(page);
   await chooseBox(page);
   await page.getByRole("slider").fill("40");
-  await page.locator("canvas").evaluate((canvas) => canvas.setAttribute("data-first", ""));
+  await page
+    .locator("[data-panel=view] canvas")
+    .evaluate((canvas) => canvas.setAttribute("data-first", ""));
   for (const [name, { panels }] of [...Object.entries(ROOMS), ["place", ROOMS.place] as const]) {
     await room(page, name).click();
     await expect(room(page, name)).toHaveAttribute("aria-pressed", "true");
@@ -69,7 +73,7 @@ test("a room only changes which panels are there", async ({ page }) => {
       .locator("[data-panel]")
       .evaluateAll((all) => all.map((panel) => panel.getAttribute("data-panel")));
     expect(there.sort()).toEqual(["top", "view", ...panels].sort());
-    await expect(page.locator("canvas[data-first]")).toBeVisible();
+    await expect(page.locator("[data-panel=view] canvas[data-first]")).toBeVisible();
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
     const has = (panel: string) => (panels as readonly string[]).includes(panel);
     if (has("timeline")) await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
@@ -127,7 +131,7 @@ test("the time can be dragged faster than pictures come, and the last one stays"
       return send.apply(this, all as Parameters<typeof send>);
     };
   });
-  const canvas = page.locator("canvas");
+  const canvas = page.locator("[data-panel=view] canvas");
   const at70 = /^now: 5\.78, /;
   await open(page);
   await chooseBox(page);
@@ -164,11 +168,13 @@ type Counted = { pictures: number };
 
 /** The canvas on the page and how many points it really has. The engine has to say the same. */
 async function picture(page: Page) {
-  const is = await page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-    const { width, height } = canvas.getBoundingClientRect();
-    const { width: across, height: down } = canvas;
-    return { width, height, across, down, scale: devicePixelRatio, said: canvas.dataset.size };
-  });
+  const is = await page
+    .locator("[data-panel=view] canvas")
+    .evaluate((canvas: HTMLCanvasElement) => {
+      const { width, height } = canvas.getBoundingClientRect();
+      const { width: across, height: down } = canvas;
+      return { width, height, across, down, scale: devicePixelRatio, said: canvas.dataset.size };
+    });
   expect(is.said).toBe(`${is.across}x${is.down}`);
   return is;
 }
@@ -358,7 +364,7 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   await expect(page.locator(BOX)).toContainText("now: 2.03,");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(BOX)).toContainText("now: 1.03,");
-  const before = await page.locator("canvas").screenshot();
+  const before = await page.locator("[data-panel=view] canvas").screenshot();
 
   const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
   await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");

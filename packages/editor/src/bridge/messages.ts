@@ -18,7 +18,7 @@ export type Lists = {
     fps: [frames: number, seconds: number];
     startTimecode: string;
   })[];
-  /** `length` is in flicks. */
+  /** `length` is in flicks. One that is `off` is not in the film, but keeps its place. */
   shots: (Row & {
     film: string;
     number: string;
@@ -26,6 +26,9 @@ export type Lists = {
     scene: string | null;
     camera: string | null;
     length: number;
+    name: string;
+    note: string;
+    off: boolean;
   })[];
   /**
    * An entity in a scene. `label` is its own name there, when it has one. The position `p` is
@@ -44,11 +47,14 @@ export type Lists = {
   })[];
 };
 
-export type Outline = Lists & {
-  name: string;
-  /** What was kept but cannot be used yet. */
-  notices: { file: string; line: number; say: string }[];
-};
+/** `shotNumbers` is how new shots are called: `tens` is 012-0030 and `letters` is 12A. */
+export type Settings = { name: string; shotNumbers: string };
+
+export type Outline = Lists &
+  Settings & {
+    /** What was kept but cannot be used yet. */
+    notices: { file: string; line: number; say: string }[];
+  };
 
 /** What to do with the project, by name: `entity.rename`, `history.undo`. */
 export type Command = { name: string; args?: object; seenShot?: string };
@@ -58,7 +64,7 @@ export type Changed =
   | {
       [List in keyof Lists]: { list: List; id: string; row: Lists[List][number] | null };
     }[keyof Lists]
-  | { list: "project"; id: ""; row: { name: string } };
+  | { list: "project"; id: ""; row: Settings };
 
 /** What a command did, and whether there is something to undo and redo now. */
 export type Done = {
@@ -186,6 +192,17 @@ export type Picture = { size?: Size } & (
   | { do: "showSample"; flicks: number }
 );
 
+/**
+ * The middle frame of a shot, small: four bytes a point. As long as `print` is the same, so is
+ * the picture.
+ */
+export type ShotPicture = {
+  print: string;
+  width: number;
+  height: number;
+  points: Uint8Array<ArrayBuffer>;
+};
+
 /** What the editor asks of the engine. */
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
@@ -195,13 +212,16 @@ export type Ask =
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
   | { do: "play"; command: string }
+  | { do: "shotPicture"; shot: string; known: string | undefined }
   | Picture;
 
 /**
  * What the engine answers. Every ask gets exactly one answer, in the same order. `size` comes
  * with a picture for which it changed: the card may not be able to make as big a one as wanted.
+ * `small` is the picture of a shot, when it is not the `known` one.
  */
-export type Answer = { ok: true; value: string; size?: Size } | { ok: false; why: string };
+export type Answer =
+  { ok: true; value: string; size?: Size; small?: ShotPicture } | { ok: false; why: string };
 
 /**
  * What the engine says without being asked: the graphics card is gone, or the engine broke down

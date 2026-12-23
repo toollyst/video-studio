@@ -1,7 +1,7 @@
 //! The engine as the browser sees it. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::{FilmId, PlacementId, SceneId, Time, Write};
+use kino_engine::{FilmId, PlacementId, SceneId, ShotId, Time, Write};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
@@ -151,6 +151,32 @@ impl Engine {
         let flicks = now * kino_engine::FLICKS_PER_SECOND as f64 / 1000.0;
         let now = Time::from_flicks(flicks.round() as i64);
         Ok(self.engine.play_on(now)?)
+    }
+
+    /// The small picture of a shot: its fingerprint, width, height and points. Nothing when the
+    /// fingerprint is still the one that is `known`. Nobody may call the engine while this is
+    /// on its way. See `kino_engine::Engine::shot_picture`.
+    ///
+    /// # Errors
+    /// When the card fails, or a text is not an id.
+    #[wasm_bindgen(
+        js_name = shotPicture,
+        unchecked_return_type = "[print: string, width: number, height: number, points: Uint8Array] | undefined"
+    )]
+    pub async fn shot_picture(
+        &mut self,
+        shot: String,
+        known: Option<String>,
+    ) -> Result<JsValue, JsError> {
+        let id = ShotId::parse(&shot).ok_or_else(|| wrong(&shot))?;
+        // As a text, because a number in JavaScript has not enough digits.
+        let known = known.and_then(|known| known.parse().ok());
+        let drawn = self.engine.shot_picture(id, known).await?;
+        Ok(drawn.map_or(JsValue::UNDEFINED, |(print, picture)| {
+            let points = Uint8Array::from(&picture.rgba[..]);
+            let (width, height) = (picture.width.into(), picture.height.into());
+            Array::of4(&print.to_string().into(), &width, &height, &points).into()
+        }))
     }
 
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.

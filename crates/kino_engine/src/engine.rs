@@ -1,11 +1,12 @@
 use kino_commands::History;
-use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId};
+use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, Shape, evaluate_film, evaluate_scene, scene_of,
+    FilmFrames, FilmMoment, SceneMoment, Shape, evaluate_film, evaluate_scene, evaluate_shot,
+    scene_of,
 };
 use kino_frame::{MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
-use kino_math::{FLICKS_PER_SECOND, Time};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
 use kino_session::{Drag, Play};
@@ -20,6 +21,9 @@ pub mod play;
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
+
+/// How wide the small picture of a shot is.
+const SMALL: u32 = 160;
 
 /// One open project and the card it is drawn with.
 pub struct Engine {
@@ -349,6 +353,40 @@ impl Engine {
         self.ready(&mut is.at, is.scene.is_some());
         let (picture, _) = self.picture_of(&is.at.moment, width, height).await?;
         Ok(Some((picture, is)))
+    }
+
+    /// The frame in the middle of a shot as a small picture, and its fingerprint. `None` when
+    /// that is `known`, because then nothing about the picture is new, or when there is nothing
+    /// to draw. It does not matter where in the film the shot stands or whether it is on.
+    ///
+    /// # Errors
+    /// When the card fails on the way.
+    pub async fn shot_picture(
+        &mut self,
+        shot: ShotId,
+        known: Option<u64>,
+    ) -> Result<Option<(u64, Picture)>, GpuError> {
+        let is = self.drag.look(&mut self.project, |project, _| {
+            let (film, of) = project.shots.get(&shot)?;
+            let film = project.films.get(film)?;
+            let rate = FrameRate::new(film.fps[0], film.fps[1])?;
+            let middle = rate.frame_at(of.length) / 2;
+            Some((film.size, evaluate_shot(project, shot, rate, middle, 0.0)?))
+        });
+        let Some(([width, height], mut is)) = is else {
+            return Ok(None);
+        };
+        let (width, height) = (u64::from(width.max(1)), u64::from(height));
+        let height = (u64::from(SMALL) * height + width / 2) / width;
+        let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
+        let size = fitting([SMALL, height], self.gpu.largest_side()).unwrap_or([1, 1]);
+        self.ready(&mut is.at, is.scene.is_some());
+        let print = is.at.moment.fingerprint(size);
+        if known == Some(print) {
+            return Ok(None);
+        }
+        let (picture, _) = self.picture_of(&is.at.moment, size[0], size[1]).await?;
+        Ok(Some((print, picture)))
     }
 
     fn moment(

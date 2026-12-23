@@ -7,6 +7,7 @@ mod placement;
 mod scene;
 pub(crate) mod set;
 mod shot;
+mod shot_number;
 
 use kino_document::{Is, Json};
 
@@ -38,8 +39,9 @@ const POINT: &[(&str, &str)] = &[
     ("start", "pt"),
 ];
 
-pub const ALL: [Command; 17] = [
+pub const ALL: [Command; 26] = [
     command("project.rename", &[], film::rename_project),
+    command("project.setShotNumbers", &[], film::set_shot_numbers),
     command("film.create", &[("id", "fi")], film::create),
     command("film.setFormat", &[], film::set_format),
     command("entity.create", &[("id", "en")], entity::create),
@@ -50,6 +52,7 @@ pub const ALL: [Command; 17] = [
         &[("id", "sc"), ("newLocation", "lo")],
         scene::create,
     ),
+    command("scene.setNumber", &[], scene::set_number),
     command("scene.applySet", &[("seed", "sd")], set::apply),
     command("placement.drop", &[("id", "pl")], placement::drop),
     command("placement.move", &[], placement::go_to),
@@ -59,6 +62,13 @@ pub const ALL: [Command; 17] = [
     command("motion.clear", &[], motion::clear),
     command("shot.add", &[("id", "sh")], shot::add),
     command("shot.setCamera", &[], shot::set_camera),
+    command("shot.duplicate", &[("id", "sh")], shot::duplicate),
+    command("shot.reorder", &[], shot::reorder),
+    command("shot.delete", &[], shot::delete),
+    command("shot.rename", &[], shot::rename),
+    command("shot.setNote", &[], shot::set_note),
+    command("shot.setEnabled", &[], shot::set_enabled),
+    command("shot.setNumber", &[], shot::set_number),
     command("batch", &[], batch),
 ];
 
