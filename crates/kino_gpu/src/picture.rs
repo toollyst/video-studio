@@ -1,6 +1,4 @@
-use std::sync::{Arc, Mutex, PoisonError};
-use std::task::{Poll, Waker};
-
+use crate::later::Later;
 use crate::{Gpu, GpuError};
 
 const BYTES_PER_POINT: u32 = 4;
@@ -91,35 +89,16 @@ impl Gpu {
     }
 
     async fn wait_to_read(&self, buffer: &wgpu::Buffer) -> Result<(), GpuError> {
-        #[derive(Default)]
-        struct Answer {
-            result: Option<Result<(), wgpu::BufferAsyncError>>,
-            waker: Option<Waker>,
-        }
-        let answer = Arc::new(Mutex::new(Answer::default()));
-        let theirs = Arc::clone(&answer);
-        buffer.map_async(wgpu::MapMode::Read, .., move |result| {
-            let mut answer = theirs.lock().unwrap_or_else(PoisonError::into_inner);
-            answer.result = Some(result);
-            if let Some(waker) = answer.waker.take() {
-                waker.wake();
-            }
-        });
+        let ready = Later::new();
+        let theirs = ready.clone();
+        buffer.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
         // Browsers answer by themselves. Elsewhere the card has to be asked.
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| GpuError::NotReadBack(e.to_string()))?;
-        std::future::poll_fn(|cx| {
-            let mut answer = answer.lock().unwrap_or_else(PoisonError::into_inner);
-            match answer.result.take() {
-                Some(result) => Poll::Ready(result),
-                None => {
-                    answer.waker = Some(cx.waker().clone());
-                    Poll::Pending
-                }
-            }
-        })
-        .await
-        .map_err(|e| GpuError::NotReadBack(e.to_string()))
+        ready
+            .told()
+            .await
+            .map_err(|e| GpuError::NotReadBack(e.to_string()))
     }
 }

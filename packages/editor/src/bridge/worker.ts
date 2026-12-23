@@ -1,5 +1,5 @@
 import init, { Engine } from "../../wasm/kino.js";
-import type { Answer, Ask } from "./messages.ts";
+import type { Answer, Ask, Lost } from "./messages.ts";
 
 let engine: Engine | undefined;
 
@@ -7,6 +7,7 @@ async function handle(ask: Ask): Promise<string> {
   if (ask.do === "start") {
     await init();
     engine = await Engine.start(ask.canvas);
+    engine.cardLost().then((lost) => self.postMessage({ lost } satisfies Lost));
     return "";
   }
   if (!engine) throw new Error("the engine has not started");

@@ -3,10 +3,12 @@
 //! This is the only crate that names `wgpu`. Others reach it through here, so a new
 //! version is taken in one place.
 
+mod later;
 mod picture;
 
 use std::fmt;
 
+use later::Later;
 pub use picture::Picture;
 pub use wgpu;
 
@@ -17,6 +19,7 @@ pub struct Gpu {
     pub device: wgpu::Device,
     /// Sends work to the card.
     pub queue: wgpu::Queue,
+    lost: Later<String>,
 }
 
 impl Gpu {
@@ -65,11 +68,23 @@ impl Gpu {
             })
             .await
             .map_err(|e| GpuError::NoCard(e.to_string()))?;
+        let lost = Later::new();
+        let theirs = lost.clone();
+        device.set_device_lost_callback(move |_, why| theirs.tell(why));
         Ok(Self {
             adapter,
             device,
             queue,
+            lost,
         })
+    }
+
+    /// Waits until the card is gone and gives the reason: a driver update, a crash, a laptop
+    /// that switched cards. After that everything still seems to work, but nothing is drawn.
+    /// Only one can wait.
+    pub fn lost(&self) -> impl Future<Output = String> + use<> {
+        let lost = self.lost.clone();
+        async move { lost.told().await }
     }
 
     /// The name of the card, for problem reports. Browsers often leave it empty.
@@ -159,3 +174,21 @@ impl fmt::Display for GpuError {
 }
 
 impl std::error::Error for GpuError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_waits_hears_that_the_card_is_gone() {
+        let gpu = match pollster::block_on(Gpu::open()) {
+            Ok(gpu) => gpu,
+            Err(_) if std::env::var_os("KINO_GPU").is_none() => return,
+            Err(e) => panic!("{e}"),
+        };
+        let lost = gpu.lost();
+        gpu.device.destroy();
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        pollster::block_on(lost);
+    }
+}

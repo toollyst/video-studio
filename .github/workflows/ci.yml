@@ -162,7 +162,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.browser.outputs.version }}
-      - run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends mesa-vulkan-drivers
       - run: pnpm exec playwright install --with-deps --no-shell chromium
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && steps.kept.outputs.cache-hit != 'true'

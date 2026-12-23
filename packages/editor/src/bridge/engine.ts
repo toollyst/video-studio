@@ -1,10 +1,10 @@
-import type { Answer, Ask } from "./messages.ts";
+import type { Answer, Ask, Lost } from "./messages.ts";
 
 type Waiting = { resolve: (value: string) => void; reject: (error: Error) => void };
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
-  onmessage: ((event: MessageEvent<Answer>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
@@ -13,6 +13,9 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
  * button wait. Nothing outside this folder knows how the two talk.
  */
 export class Engine {
+  /** Called when the engine stops by itself and has to be started again. */
+  onlost: (why: string) => void = () => {};
+
   #line: Line;
   #waiting: Waiting[] = [];
   #showing = false;
@@ -21,11 +24,12 @@ export class Engine {
   constructor(line: Line) {
     this.#line = line;
     line.onmessage = ({ data }) => {
+      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`);
       const waiting = this.#waiting.shift();
       if (data.ok) waiting?.resolve(data.value);
       else waiting?.reject(new Error(data.why));
     };
-    line.onerror = (event) => this.#fail(event.message || "the engine stopped");
+    line.onerror = (event) => this.#lose(event.message || "the engine stopped");
   }
 
   /** Starts an engine that draws on `canvas`. */
@@ -76,6 +80,12 @@ export class Engine {
       this.#waiting.push({ resolve, reject });
       this.#line.postMessage(ask, transfer);
     });
+  }
+
+  #lose(why: string): void {
+    this.#line.terminate();
+    this.#fail(why);
+    this.onlost(why);
   }
 
   #fail(why: string): void {

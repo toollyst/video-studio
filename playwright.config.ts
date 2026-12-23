@@ -15,6 +15,8 @@ export default defineConfig({
     command: "pnpm exec vite preview apps/web --port 4173 --strictPort",
     url: "http://localhost:4173",
     reuseExistingServer: false,
+    // Killed the hard way, Vite leaves a lock behind and the next run does not start.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
   },
   projects: [
     {
@@ -23,12 +25,14 @@ export default defineConfig({
       use: {
         launchOptions: {
           ...launch,
-          // Draws in software where there is no graphics card. Mesa has to be installed, or the
-          // card is lost after the first picture on screen.
+          // Draws and shows in software where there is no graphics card. All of these are needed:
+          // with other mixes the card is lost as soon as a picture goes on screen.
           args: [
             "--enable-unsafe-webgpu",
             "--enable-features=Vulkan",
-            "--use-angle=vulkan",
+            "--use-vulkan=swiftshader",
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
             "--use-webgpu-adapter=swiftshader",
             "--ignore-gpu-blocklist",
           ],

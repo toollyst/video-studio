@@ -65,6 +65,12 @@ impl Engine {
         self.gpu.card_name()
     }
 
+    /// Waits until the graphics card is gone and gives the reason. The engine has to be
+    /// started again then. Only one can wait.
+    pub fn card_lost(&self) -> impl Future<Output = String> + use<> {
+        self.gpu.lost()
+    }
+
     /// Shows the picture at `time`. Does nothing without a screen.
     ///
     /// # Errors

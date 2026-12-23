@@ -18,3 +18,12 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test("when the graphics card stops, the page says so", async ({ page, browser }) => {
+  await page.goto("/");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  const chromium = await browser.newBrowserCDPSession();
+  await chromium.send("Browser.crashGpuProcess");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "failed");
+  await expect(page.getByRole("status")).toContainText("the graphics card stopped");
+});

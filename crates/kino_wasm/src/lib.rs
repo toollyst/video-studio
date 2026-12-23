@@ -3,6 +3,7 @@
 
 use kino_engine::Time;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::{future_to_promise, js_sys::Promise};
 
 /// The engine, drawing on one canvas.
 #[wasm_bindgen]
@@ -21,6 +22,14 @@ impl Engine {
         Ok(Engine(
             kino_engine::Engine::on_screen(target, width, height).await?,
         ))
+    }
+
+    /// Settles with the reason when the graphics card is gone. Ask only once.
+    #[wasm_bindgen(js_name = cardLost, unchecked_return_type = "Promise<string>")]
+    #[must_use]
+    pub fn card_lost(&self) -> Promise {
+        let lost = self.0.card_lost();
+        future_to_promise(async move { Ok(lost.await.into()) })
     }
 
     /// Opens the text of a project file.

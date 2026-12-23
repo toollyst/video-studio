@@ -41,6 +41,17 @@ test("a failed picture does not block the next one", async () => {
   expect(asks).toHaveLength(2);
 });
 
+test("a lost graphics card is told to everyone", async () => {
+  const { line: worker } = line();
+  const engine = new Engine(worker);
+  const said: string[] = [];
+  engine.onlost = (why) => said.push(why);
+  const open = expect(engine.open("{}")).rejects.toThrow("unplugged");
+  worker.onmessage?.({ data: { lost: "unplugged" } } as MessageEvent);
+  await open;
+  expect(said).toEqual(["the graphics card stopped: unplugged"]);
+});
+
 test("closing answers everyone who is still waiting", async () => {
   const engine = new Engine(line().line);
   const open = expect(engine.open("{}")).rejects.toThrow("closed");

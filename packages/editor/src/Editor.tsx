@@ -19,20 +19,23 @@ export function Editor() {
     canvas.height = 180;
     place.current?.append(canvas);
     let gone = false;
+    const fail = (why: string) => {
+      if (gone) return;
+      engine.current = undefined;
+      setMessage(why);
+      setState("failed");
+    };
 
     (async () => {
       const started = await Engine.start(canvas);
       if (gone) return started.close();
       engine.current = started;
+      started.onlost = fail;
       const name = await started.open(EMPTY);
       await started.show(0);
       setMessage(name);
       setState("ready");
-    })().catch((error: Error) => {
-      if (gone) return;
-      setMessage(error.message);
-      setState("failed");
-    });
+    })().catch((error: Error) => fail(error.message));
 
     return () => {
       gone = true;

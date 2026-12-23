@@ -364,6 +364,7 @@ dependencies = [
 name = "kino_gpu"
 version = "0.0.0"
 dependencies = [
+ "pollster",
  "wgpu",
 ]
 
