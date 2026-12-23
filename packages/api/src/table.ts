@@ -127,6 +127,13 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "engine.views", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "화면의 그림들", en: "The pictures on screen" },
+    help: "The pictures that are on screen now, and which moment each of them shows.",
+    args: [],
+    example: "{}",
+  },
+  {
     name: "entity.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "엔티티 만들기", en: "Make an entity" },
     help: "Makes something that can be put into scenes.",
@@ -741,6 +748,13 @@ export const TABLE = [
     example: "{\"n\":1}",
   },
   {
+    name: "view.hide", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "작은 그림 접기", en: "Show or hide the small picture" },
+    help: "Folds the small picture away, or shows it again.",
+    args: [],
+    example: "{}",
+  },
+  {
     name: "view.look", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "둘러보기", en: "Look around" },
     help: "Looks from somewhere else, around what is in the middle now. The project stays as it is.",
@@ -768,6 +782,15 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
   },
   {
+    name: "view.quality", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "그림의 화질", en: "Choose the quality on screen" },
+    help: "Chooses how many points the big picture is made of on this screen. Files stay as they are.",
+    args: [
+      { name: "quality", is: "\"full\" or \"half\" or \"quarter\"", needed: true, help: "All points of the screen, or so much of them on every side." },
+    ],
+    example: "{\"quality\":\"full\"}",
+  },
+  {
     name: "view.scene", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "씬이나 영화 보기", en: "Look at a scene" },
     help: "Looks at a scene, or at a film.",
@@ -775,6 +798,22 @@ export const TABLE = [
       { name: "id", is: "a text", needed: true, help: "The scene or the film. An empty text is the first film." },
     ],
     example: "{\"id\":\"A\"}",
+  },
+  {
+    name: "view.small", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "작은 그림 고르기", en: "Choose the small picture" },
+    help: "Chooses what the small picture beside the big one shows.",
+    args: [
+      { name: "what", is: "\"above\" or \"chosen\"", needed: true, help: "The scene from above, or what is chosen, alone." },
+    ],
+    example: "{\"what\":\"above\"}",
+  },
+  {
+    name: "view.swap", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "바꿔 크게", en: "Swap the pictures" },
+    help: "Shows in the big picture what the small one shows, and the other way round.",
+    args: [],
+    example: "{}",
   },
   {
     name: "view.time", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -802,5 +841,14 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
     ],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
+  },
+  {
+    name: "window.second", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "두 번째 창", en: "Open a second window" },
+    help: "Opens a second window that shows one of these, or closes it.",
+    args: [
+      { name: "shows", is: "\"picture\" or \"timeline\" or \"library\" or \"none\"", needed: true, help: "What it shows. The panels go there and come back when it is closed." },
+    ],
+    example: "{\"shows\":\"picture\"}",
   },
 ] as const satisfies readonly About[];

@@ -374,8 +374,15 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   const before = await page.locator("[data-panel=view] canvas").screenshot();
 
   const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
-  await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
-  await expect(main).toHaveAttribute("data-state", "failed");
+  const crash = async (state: string) => {
+    await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
+    await expect(main).toHaveAttribute("data-state", state);
+  };
+  // Once it does that by itself.
+  await crash("reopening");
+  await expect(main).toHaveAttribute("data-state", "ready");
+  await shows(page, before);
+  await crash("failed");
   await expect(page.getByRole("alert")).toContainText("the graphics card stopped");
   // The first try fails, and nothing is lost by that.
   await page.route(/worker-.*\.js$/, (route) => route.abort());

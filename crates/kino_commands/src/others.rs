@@ -8,7 +8,7 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     CARD, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
-    REFUSED, STEPS, UNDER, WHERE,
+    REFUSED, STEPS, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -141,6 +141,10 @@ define! {
     Question "engine.card" -> CARD, See, Quick, ["그래픽카드", "The graphics card"],
     EngineCard {}
 
+    /// The pictures that are on screen now, and which moment each of them shows.
+    Question "engine.views" -> VIEWS, See, Quick, ["화면의 그림들", "The pictures on screen"],
+    EngineViews {}
+
     /// Begins a new project with a camera and a shot, or one that is a single color.
     App "project.new" -> NOTHING, Edit, Quick, ["새 프로젝트", "New project"],
     NewProject {
@@ -227,6 +231,35 @@ define! {
     /// Goes back to what was seen before somebody looked around.
     App "view.back" -> NOTHING, See, Quick, ["보던 곳으로", "Back to where you were"],
     LookBack {}
+
+    /// Chooses what the small picture beside the big one shows.
+    App "view.small" -> NOTHING, See, Quick, ["작은 그림 고르기", "Choose the small picture"],
+    ChooseSmall {
+        /// The scene from above, or what is chosen, alone.
+        what: String where ["above", "chosen"],
+    }
+
+    /// Shows in the big picture what the small one shows, and the other way round.
+    App "view.swap" -> NOTHING, See, Quick, ["바꿔 크게", "Swap the pictures"],
+    SwapPictures {}
+
+    /// Folds the small picture away, or shows it again.
+    App "view.hide" -> NOTHING, See, Quick, ["작은 그림 접기", "Show or hide the small picture"],
+    HideSmall {}
+
+    /// Chooses how many points the big picture is made of on this screen. Files stay as they are.
+    App "view.quality" -> NOTHING, See, Quick, ["그림의 화질", "Choose the quality on screen"],
+    ViewQuality {
+        /// All points of the screen, or so much of them on every side.
+        quality: String where ["full", "half", "quarter"],
+    }
+
+    /// Opens a second window that shows one of these, or closes it.
+    App "window.second" -> NOTHING, See, Quick, ["두 번째 창", "Open a second window"],
+    SecondWindow {
+        /// What it shows. The panels go there and come back when it is closed.
+        shows: String where ["picture", "timeline", "library", "none"],
+    }
 
     /// Takes the tool that cuts a shot where it is pressed, or puts it away.
     App "view.tool" -> NOTHING, See, Quick, ["자르기 도구", "Take the cut tool"],

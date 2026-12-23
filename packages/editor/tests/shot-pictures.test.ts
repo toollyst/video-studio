@@ -4,7 +4,15 @@ import type { Answer, Ask } from "../src/bridge/messages.ts";
 import { line, named } from "./line.ts";
 
 const kinds = (asks: Ask[]) =>
-  asks.flatMap((ask) => (ask.do === "shotPicture" ? ask.shot : ask.do === "ask" ? [] : ask.do));
+  asks.flatMap((ask) =>
+    ask.do === "smallPicture"
+      ? "shot" in ask.of
+        ? ask.of.shot
+        : []
+      : ask.do === "ask"
+        ? []
+        : ask.do,
+  );
 const small = (print: string): Answer => {
   return { ok: true, value: "", small: { print, width: 1, height: 1, points: new Uint8Array(4) } };
 };
@@ -35,7 +43,7 @@ test("small pictures wait for the big one, for a hand and for nobody else", asyn
   const commit = engine.run(named("drag.commit"));
   await answer(done);
   await commit;
-  await vi.waitFor(() => expect(asks.at(-1)).toMatchObject({ shot: "a", known: "1" }));
+  await vi.waitFor(() => expect(asks.at(-1)).toMatchObject({ of: { shot: "a" }, known: "1" }));
   await answer({ ok: true, value: "" });
   expect(heard[0]?.value).toMatchObject({ print: "1", drawn: 1 });
   await answer(small("new"));
@@ -78,7 +86,7 @@ test("nothing is saved or played while a small picture is drawn, and both go on 
     playOn = () => calls.push("plays") && undefined;
     takeWrites = () => [];
     tick = () => calls.push("tick");
-    shotPicture = () =>
+    smallPicture = () =>
       new Promise<void>((resolve) => {
         calls.push("draws");
         finish = () => {
@@ -97,7 +105,7 @@ test("nothing is saved or played while a small picture is drawn, and both go on 
   });
   await import("../src/bridge/worker.ts");
   const start = { do: "start", saver: { postMessage: () => {} }, lock: "engine" };
-  for (const ask of [start, { do: "run" }, { do: "play" }, { do: "shotPicture" }]) {
+  for (const ask of [start, { do: "run" }, { do: "play" }, { do: "smallPicture" }]) {
     self.onmessage({ data: ask });
   }
   await vi.advanceTimersByTimeAsync(5000);

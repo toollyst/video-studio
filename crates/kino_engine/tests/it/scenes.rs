@@ -1,8 +1,8 @@
 //! Scenes of a project, drawn.
 
 use kino_engine::{
-    Camera, Engine, FLICKS_PER_SECOND, Files, FilmFrames, FilmId, Picture, Place, PlacementId,
-    Project, SceneId, Time, frame_of,
+    Camera, Engine, EntityId, FLICKS_PER_SECOND, Files, FilmFrames, FilmId, Picture, Place,
+    PlacementId, Project, SceneId, Small, Time, frame_of,
 };
 
 use kino_commands::run_file;
@@ -78,7 +78,7 @@ pub fn draw_frame(
     film: FilmId,
     n: i64,
 ) -> (Option<Picture>, String) {
-    let said = engine.show_film(film, n).unwrap();
+    let said = engine.show_film(film, n);
     let frames = frames_of(files, film);
     let drawn = engine.picture_of_film(&frames, n, None, 960, 540);
     let drawn = pollster::block_on(drawn).unwrap();
@@ -215,7 +215,7 @@ fn a_small_picture_is_only_drawn_when_it_is_another_one() {
     let mut drawn = |engine: &mut Engine| -> Vec<(usize, Picture)> {
         let shots = all.shots.iter().zip(&mut known).enumerate();
         let drawn = shots.filter_map(|(at, (shot, known))| {
-            let picture = pollster::block_on(engine.shot_picture(shot.shot, *known));
+            let picture = pollster::block_on(engine.small_picture(Small::Shot(shot.shot), *known));
             let (print, picture) = picture.unwrap()?;
             *known = Some(print);
             Some((at, picture))
@@ -262,4 +262,44 @@ fn a_small_picture_is_only_drawn_when_it_is_another_one() {
         let drawn: Vec<usize> = drawn(&mut engine).iter().map(|(at, _)| *at).collect();
         assert_eq!(drawn, expected, "{name}");
     }
+}
+
+#[test]
+fn an_entity_has_a_small_picture_that_is_drawn_when_it_is_another_one() {
+    let Some(mut engine) = engine() else { return };
+    engine.open(&two_shots()).unwrap();
+    let id = "en_01kdvdna05e008000000000005";
+    let small = Small::read(&format!(r#"{{"entity":"{id}"}}"#)).unwrap();
+    let draw = |engine: &mut Engine, known| {
+        pollster::block_on(engine.small_picture(small, known)).unwrap()
+    };
+    let (print, first) = draw(&mut engine, None).unwrap();
+    assert_eq!((first.width, first.height), (160, 160));
+    let middle = &first.rgba[(80 * 160 + 80) * 4..][..4];
+    assert_ne!(
+        middle,
+        &first.rgba[..4],
+        "the box is in the middle of the grey"
+    );
+    assert!(draw(&mut engine, Some(print)).is_none());
+    let color =
+        format!(r#"{{"entity":"{id}","values":{{"base_color":{{"space":"srgb","v":[0,0,1]}}}}}}"#);
+    let said = engine.run(&format!(
+        r#"{{"name":"entity.setMaterial","by":"pe_me","args":{color}}}"#
+    ));
+    assert!(said.contains("changed"), "{said}");
+    let (other, second) = draw(&mut engine, Some(print)).unwrap();
+    assert!(other != print && second != first);
+    let gone = Small::Entity(EntityId::default());
+    assert!(
+        pollster::block_on(engine.small_picture(gone, None))
+            .unwrap()
+            .is_none()
+    );
+    // Nothing of that was on screen, but the shape is on the card.
+    let said = engine.ask(r#"{"name":"engine.views"}"#);
+    assert!(
+        said.starts_with(r#"{"stamp":0,"evaluated":0,"shapes":{"count":1,"#),
+        "{said}"
+    );
 }

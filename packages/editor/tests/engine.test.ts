@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
-import type { PlayState } from "../src/bridge/messages.ts";
+import type { PlayState, Views } from "../src/bridge/messages.ts";
 import { startOf } from "../src/bridge/time.ts";
 import { line } from "./line.ts";
 
@@ -96,29 +96,70 @@ test("a command that is refused is an answer and not an error", async () => {
   expect(await said).toEqual({ refused: { code: "badValue", say: "no" } });
 });
 
-test("the last size is always drawn, and only when there is something to draw", async () => {
+/** What the engine says about views with these names. */
+const views = (stamp: number, ids: string[], gone: string[] = []): Views => ({
+  stamp,
+  evaluated: stamp,
+  shapes: { count: 1, bytes: 9 },
+  gone,
+  views: ids.map((id) => ({ id, size: [1, 1], stamp, drawn: 1, say: null })),
+});
+const canvas = (width: number, height: number) =>
+  ({ width, height, transferControlToOffscreen: () => "canvas" }) as never;
+
+test("what is new about views goes with the next picture, all of it at once", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
-  engine.resize(100, 50);
-  expect(asks).toEqual([]);
-  engine.show(1);
-  engine.resize(200, 100);
-  engine.resize(300, 150);
-  engine.show(2);
-  engine.resize(400, 200);
-  await answer({ ok: true, value: "", size: [100, 50] });
-  expect(engine.size.value).toEqual([100, 50]);
-  await answer({ ok: true, value: "", size: [400, 200] });
-  // Nobody waits for a picture now, so the last one comes again.
-  engine.resize(500, 250);
-  engine.resize(0, 250);
-  await answer({ ok: true, value: "", size: [250, 125] });
-  expect(engine.size.value).toEqual([250, 125]);
-  expect(asks).toEqual([
-    { do: "show", flicks: 1, size: [100, 50] },
-    { do: "show", flicks: 2, size: [400, 200] },
-    { do: "show", flicks: 2, size: [500, 250] },
+  const usual = { what: "filmed", from: null, quality: 1, hidden: false };
+  const main = engine.addView("main", canvas(100, 50));
+  const small = engine.addView("small", canvas(0, 0), { what: "above" });
+  engine.setView("small", { size: [20, 10] });
+  const add = { do: "addView", canvas: "canvas" };
+  expect(asks.splice(0)).toEqual([
+    { ...add, view: { ...usual, id: "main", size: [100, 50] } },
+    { ...add, view: { ...usual, id: "small", size: [1, 1], what: "above", hidden: true } },
   ]);
+  // It is not there yet, so nothing is said about it.
+  engine.show(1);
+  engine.show(2);
+  await answer({ ok: true, value: "" });
+  await main;
+  const refused = expect(small).rejects.toThrow("no");
+  await answer({ ok: false, why: "no" });
+  await refused;
+  engine.setView("main", { size: [200, 100] });
+  engine.setView("main", { size: [300, 150], quality: 0.5 });
+  await answer({ ok: true, value: "", views: views(1, ["main"]) });
+  await answer({ ok: true, value: "", views: views(2, ["main"]) });
+  expect(engine.views.value?.stamp).toBe(2);
+  // Nobody waits for a picture now, so the last one comes again. No size is no change of it.
+  engine.setView("main", { size: [0, 150] });
+  engine.setView("main", { quality: 1 });
+  await answer({ ok: true, value: "", views: views(3, ["main"]) });
+  expect(asks).toEqual([
+    { do: "show", flicks: 1 },
+    { do: "show", flicks: 2, views: [{ id: "main", size: [300, 150], quality: 0.5 }] },
+    { do: "show", flicks: 2, views: [{ id: "main", hidden: true, quality: 1 }] },
+  ]);
+});
+
+test("one view that is gone leaves the others alone", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const said: string[] = [];
+  engine.onlost = (why) => said.push(why);
+  engine.show(1);
+  for (const id of ["main", "second", "third"]) engine.addView(id, canvas(9, 9));
+  // Before it was even there.
+  engine.dropView("third");
+  await answer({ ok: true, value: "", views: views(1, []) });
+  for (const _ of ["main", "second", "third", "dropped"]) await answer({ ok: true, value: "" });
+  await answer({ ok: true, value: "", views: views(2, ["main"], ["second"]) });
+  asks.length = 0;
+  for (const id of ["main", "second", "third"]) engine.setView(id, { quality: 0.25 });
+  await answer({ ok: true, value: "", views: views(3, ["main"]) });
+  expect(asks).toEqual([{ do: "show", flicks: 1, views: [{ id: "main", quality: 0.25 }] }]);
+  expect(said).toEqual([]);
 });
 
 test("a question goes by its name", async () => {

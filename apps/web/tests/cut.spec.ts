@@ -65,8 +65,10 @@ async function open(page: Page, info: TestInfo, frames: number[]) {
   writeFileSync(`${folder}/films/fi_01kdvdna01e008000000000001/shots.jsonl`, text);
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await page.getByLabel("Open a project folder").setInputFiles(folder);
-  await expect(on(page).blocks).toHaveCount(frames.length);
-  await expect(on(page).play).toHaveText("Play");
+  // With thousands of shots a busy computer needs a while until all of them are there.
+  const patient = { timeout: 30_000 };
+  await expect(on(page).blocks).toHaveCount(frames.length, patient);
+  await expect(on(page).play).toHaveText("Play", patient);
 }
 
 test("a camera for each number, while the film plays on", async ({ page }, info) => {
@@ -212,14 +214,14 @@ test("the small pictures wait until the film stands", async ({ page }, info) => 
   const asked = () =>
     page.evaluate(() => {
       const { asked } = window as never as { asked: string[] };
-      return asked.splice(0).filter((one) => one === "shotPicture").length;
+      return asked.splice(0).filter((one) => one === "smallPicture").length;
     });
   await expect(blocks.locator("canvas:not([data-drawn='0'])")).toHaveCount(3);
   await asked();
   // One is asked for, and in the same moment it begins to play.
   await page.keyboard.press("Alt+Digit2");
   await page.waitForFunction(() =>
-    (window as never as { asked: string[] }).asked.includes("shotPicture"),
+    (window as never as { asked: string[] }).asked.includes("smallPicture"),
   );
   await page.keyboard.press("Space");
   await expect(play).toHaveText("Stop");
@@ -274,10 +276,10 @@ test("two thousand shots stand still while the film plays", async ({ page }, inf
     }
     Object.assign(window, { changed });
   });
-  // Read once it is being watched. A busy machine leaves out many frames in between.
-  const from = await frameOf(page);
-  await expect.poll(() => frameOf(page), { timeout: 30_000 }).toBeGreaterThan(from + 60);
-  const changed = await page.evaluate(() => (window as never as { changed: string[] }).changed);
+  // Counts what was seen, not the frames: on a busy computer many of them go by unseen.
+  const seen = () => page.evaluate(() => (window as never as { changed: string[] }).changed);
+  await expect.poll(async () => (await seen()).length, { timeout: 30_000 }).toBeGreaterThan(30);
+  const changed = await seen();
   expect(new Set(changed)).toEqual(new Set(["head"]));
   await play.click();
 });

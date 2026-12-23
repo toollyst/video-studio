@@ -79,8 +79,10 @@ export const Blocks = memo(function Blocks(props: Props) {
       event.stopPropagation();
       if (event.key === "Escape") end();
     };
-    window.addEventListener("keydown", hear, true);
-    return () => window.removeEventListener("keydown", hear, true);
+    // The one it is in, which can be the second one.
+    const there = bar.current?.ownerDocument.defaultView;
+    there?.addEventListener("keydown", hear, true);
+    return () => there?.removeEventListener("keydown", hear, true);
   });
 
   const place = (x: number) =>

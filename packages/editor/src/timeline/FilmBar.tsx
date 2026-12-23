@@ -29,7 +29,8 @@ export function FilmBar(props: FilmBarProps) {
   // Another number loses what was selected, and what is typed next would be added to it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the other number is when
   useLayoutEffect(() => {
-    if (kept === undefined && document.activeElement === box.current) box.current?.select();
+    const { current } = box;
+    if (kept === undefined && current?.ownerDocument.activeElement === current) current?.select();
   }, [kept, n]);
   const [perSecond, seconds] = frames.fps;
   const last = frames.frames - 1;

@@ -29,7 +29,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
 
   if (is("z") && (mac ? metaKey : ctrlKey)) {
     // What was typed and not sent yet belongs to the field.
-    if (event.target instanceof HTMLElement && event.target.dataset.unsent) return;
+    if ((event.target as Partial<HTMLElement> | null)?.dataset?.unsent) return;
     if (altKey) return shiftKey ? undefined : { does: "undoThis" };
     return { does: shiftKey ? "redo" : "undo" };
   }
@@ -52,11 +52,12 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
 }
 
 function takesText(target: EventTarget | null): boolean {
-  if (target instanceof HTMLInputElement) {
-    return !/^(button|checkbox|color|file|radio|range|reset|submit)$/.test(target.type);
+  // By its name, because in the second window the classes are other ones.
+  const { tagName, type = "", isContentEditable } = (target ?? {}) as Partial<HTMLInputElement>;
+  if (tagName === "INPUT") {
+    return !/^(button|checkbox|color|file|radio|range|reset|submit)$/.test(type);
   }
-  if (target instanceof HTMLTextAreaElement) return true;
-  return target instanceof HTMLElement && target.isContentEditable;
+  return tagName === "TEXTAREA" || isContentEditable === true;
 }
 
 /**

@@ -23,9 +23,10 @@ use crate::{run::Outcome, wasm};
 // looking around and packing the files 4, the keys and buttons that cut 2, feeding the encoder
 // of the browser 4, keeping a project in the browser 3, and moving things in the picture 3. One way to sort for everything took
 // 33 away again, and saying once what every command needs 7 more of the engine. That list costs
-// the page 7.
-const ENGINE_KB: usize = 382;
-const EVERYTHING_KB: usize = 506;
+// the page 7. Showing any number of pictures at once, also in a second window, took 7 of the
+// engine and 3 of the page.
+const ENGINE_KB: usize = 389;
+const EVERYTHING_KB: usize = 516;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

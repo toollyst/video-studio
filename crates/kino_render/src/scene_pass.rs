@@ -101,6 +101,17 @@ impl ScenePass {
                 multiview_mask: None,
                 cache: None,
             });
+        Self::with(gpu, pipeline)
+    }
+
+    /// One for other pictures of the same format. What does not depend on the picture is there
+    /// only once.
+    #[must_use]
+    pub fn another(&self, gpu: &Gpu) -> Self {
+        Self::with(gpu, self.pipeline.clone())
+    }
+
+    fn with(gpu: &Gpu, pipeline: wgpu::RenderPipeline) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
             size: size_of::<[[f32; 4]; 4]>() as u64,
@@ -225,8 +236,14 @@ impl ScenePass {
 
     /// How far away each point of the picture is, in a texture of the same size.
     fn depth(&mut self, gpu: &Gpu, size: wgpu::Extent3d) -> &wgpu::Texture {
-        let fits = self.depth.take().filter(|depth| depth.size() == size);
-        self.depth.insert(fits.unwrap_or_else(|| {
+        if self
+            .depth
+            .as_ref()
+            .is_some_and(|depth| depth.size() != size)
+        {
+            self.forget_depth();
+        }
+        self.depth.get_or_insert_with(|| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("depth"),
                 size,
@@ -238,7 +255,20 @@ impl ScenePass {
                 view_formats: &[],
                 texture_binding_view_dimension: None,
             })
-        }))
+        })
+    }
+
+    /// A browser keeps what is only dropped until it clears away.
+    fn forget_depth(&mut self) {
+        if let Some(depth) = self.depth.take() {
+            depth.destroy();
+        }
+    }
+}
+
+impl Drop for ScenePass {
+    fn drop(&mut self) {
+        self.forget_depth();
     }
 }
 

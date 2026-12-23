@@ -5,6 +5,7 @@
 //! no scene knows how many pictures a second has. Every number comes from adding, multiplying,
 //! dividing and square roots in a fixed order, so it has the same bits on every system.
 
+mod alone;
 mod color;
 mod facing;
 mod film;
@@ -16,10 +17,14 @@ mod tests;
 mod time_map;
 mod way;
 
+pub use alone::{above, evaluate_entity};
 pub use color::base_color;
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
-pub use scene::{SceneMoment, Shape, Through, Whereabouts, evaluate_scene, kind_of, whereabouts};
+pub use scene::{
+    SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, kind_of,
+    whereabouts,
+};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{goes_somewhere, place_in_path, rests, way_of};

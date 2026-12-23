@@ -37,6 +37,7 @@ export default defineConfig({
         "saving",
         "shell",
         "strip",
+        "views",
       ].map((it) => `${it}.spec.ts`),
       use: {
         launchOptions: {
@@ -51,6 +52,10 @@ export default defineConfig({
             "--enable-unsafe-swiftshader",
             "--use-webgpu-adapter=swiftshader",
             "--ignore-gpu-blocklist",
+            // Or a page whose card was stopped twice would not get it back for two minutes, and
+            // after the third time nobody would.
+            "--disable-domain-blocking-for-3d-apis",
+            "--disable-gpu-process-crash-limit",
           ],
         },
       },

@@ -67,7 +67,7 @@ pub enum Shape {
 
 impl Shape {
     /// The same for the same shape, and another one as soon as a measure changes.
-    fn key(self) -> MeshKey {
+    pub(crate) fn key(self) -> MeshKey {
         let (kind, [a, b, c]) = match self {
             Self::Block(size) => (1, size),
             Self::Ball(radius) => (2, [radius, 0.0, 0.0]),
@@ -152,15 +152,7 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
                 });
             }
             What::Camera(lens) if camera == Some(*id) => {
-                let place = stands.place;
-                all.moment.camera = Camera { place, ..lens };
-                all.camera = Some(View {
-                    p: place.at,
-                    q: stands.q,
-                    lens: lens.focal_mm,
-                    sensor: lens.sensor_mm,
-                    ..View::default()
-                });
+                (all.moment.camera, all.camera) = seen_by(lens, &stands);
                 found = true;
             }
             What::Camera(_) => {}
@@ -203,7 +195,41 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
     all
 }
 
-fn camera_of(view: &View) -> Option<Camera> {
+/// A camera where it stands, and the same as a view.
+fn seen_by(lens: Camera, stands: &Stands) -> (Camera, Option<View>) {
+    let place = stands.place;
+    let view = View {
+        p: place.at,
+        q: stands.q,
+        lens: lens.focal_mm,
+        sensor: lens.sensor_mm,
+        ..View::default()
+    };
+    (Camera { place, ..lens }, Some(view))
+}
+
+/// A camera of `scene` at `time`, without the rest of the scene.
+///
+/// # Errors
+/// When it is not there, or not a camera, or cannot be calculated yet. The text says why.
+pub fn camera_at(
+    project: &Project,
+    scene: SceneId,
+    id: PlacementId,
+    time: Time,
+) -> Result<Camera, String> {
+    let placement = project.placements.get(&id).filter(|(at, _)| *at == scene);
+    let (_, placement) = placement.ok_or("this camera is not in the scene")?;
+    let stands = stands(project, scene, placement, time)?;
+    match stands.what {
+        What::Camera(lens) => Ok(seen_by(lens, &stands).0),
+        _ => Err("it is not a camera".into()),
+    }
+}
+
+/// The camera that sees what this view does. `None` when it has no direction or no lens.
+#[must_use]
+pub fn camera_of(view: &View) -> Option<Camera> {
     let place = Place {
         at: view.p,
         turn: Quat(view.q).to_mat3()?,
@@ -255,7 +281,7 @@ struct Stands {
     whereabouts: Whereabouts,
 }
 
-enum What {
+pub(crate) enum What {
     /// And its color, when that can be read.
     Shape(Shape, Option<[f32; 3]>),
     Camera(Camera),
@@ -333,7 +359,7 @@ fn stands(
     })
 }
 
-fn what(entity: &Entity) -> Result<What, String> {
+pub(crate) fn what(entity: &Entity) -> Result<What, String> {
     let shape = |shape| What::Shape(shape, sends_back(entity));
     Ok(match &entity.body {
         Body::Box(body) => shape(Shape::Block(*fixed(&body.params.size, "shape")?)),

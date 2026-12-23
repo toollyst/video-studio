@@ -20,6 +20,7 @@ import type {
   Recount,
   Refused,
   Used,
+  What,
 } from "./bridge/messages.ts";
 import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
@@ -60,13 +61,16 @@ import { Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import { Export, type Exporter } from "./top/Export.tsx";
 import { STAYS } from "./top/Saved.tsx";
+import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useWatch, useWatchEach } from "./use.ts";
 import { CutTo } from "./values/CutTo.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
-import { View } from "./view/View.tsx";
+import { Canvas } from "./view/Canvas.tsx";
+import { Small, type SmallWhat } from "./view/Small.tsx";
+import { type Quality, View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], camera: null, where: {} };
 
@@ -95,6 +99,8 @@ const QUESTIONS: Record<InTheWay, string> = {
   stays: `This project ${STAYS} Go on?`,
 };
 
+const QUALITIES: Record<Quality, number> = { full: 1, half: 0.5, quarter: 0.25 };
+
 /** An engine that stops again so soon is not started again by itself, in milliseconds. */
 const SOON = 10_000;
 
@@ -117,6 +123,12 @@ export function Editor() {
   const [room, setRoom] = useState<Room>("place");
   const [show, setShow] = useState<Show>({ show: "", camera: "" });
   const [free, setFree] = useState<Free>();
+  /** What the small picture shows, and whether that is in the big one instead. */
+  const [small, setSmall] = useState<SmallWhat>("above");
+  const [swapped, setSwapped] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const [quality, setQuality] = useState<Quality>("full");
+  const [second, setSecond] = useState<Second>();
   const [playing, setPlaying] = useState(false);
   /** How many frames were left out since it began to play. */
   const [missed, setMissed] = useState(0);
@@ -169,7 +181,7 @@ export function Editor() {
     return count && "frames" in count && count.frames > 0;
   });
 
-  function start(canvas: HTMLCanvasElement) {
+  function start() {
     let gone = false;
     const fail = (why: string, broke = false) => {
       if (gone) return;
@@ -185,10 +197,11 @@ export function Editor() {
       setTurn((turn) => turn + 1);
     };
     (async () => {
-      const started = await Engine.start(canvas, store);
+      const started = await Engine.start(store, turn > 0 ? 5000 : 0);
       if (gone) return started.close();
       running.current = started;
-      started.onlost = fail;
+      // The graphics card comes back by itself too, for example after a computer was asleep.
+      started.onlost = (why) => fail(why, true);
       const why = await started.openLast(past.current);
       if (!started.watch("project.outline").value?.scenes.length) await started.showSample(0);
       past.current = started.past;
@@ -197,13 +210,20 @@ export function Editor() {
       setEngine(started);
       setTrouble(why ? { why, restart: false } : undefined);
       setState("ready");
-    })().catch((error: Error) => fail(error.message));
+    })().catch(({ message }: Error) => {
+      // A browser that saw the card stop twice keeps it from a page until that is loaded again.
+      fail(turn > 0 ? `${message}. Reloading the page may help` : message);
+    });
     return () => {
       gone = true;
       running.current?.close();
       running.current = undefined;
     };
   }
+
+  const begin = useEffectEvent(start);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a turn is when to start again
+  useEffect(() => begin(), [turn]);
 
   function restart() {
     setState("starting");
@@ -302,6 +322,26 @@ export function Editor() {
     };
     engine.play("play.seek", { film: filmId, t: to.moment }).then(there, there);
   }
+
+  /** Opens a second window for one of these. One that is open already shows it instead. */
+  function showSecond(shows: Second["shows"] | "none") {
+    if (shows === "none") {
+      if (!second) return refused("badValue", "there is no second window");
+      second.window.close();
+      return setSecond(undefined);
+    }
+    const opened = second?.window ?? window.open("", "", "popup,width=960,height=540");
+    if (opened) return setSecond({ window: opened, shows });
+    const why = "The browser did not allow a second window";
+    refuse(why);
+    return refused("badValue", why);
+  }
+
+  /** The small picture is in one room only. */
+  const beside = (does: () => void) => () =>
+    room === "shoot"
+      ? does()
+      : refused("badValue", "there is no small picture in this room", "room.enter shoot has one");
 
   /** Looks at a film, or at a scene through one of its cameras. */
   function lookAt(to: Show) {
@@ -668,17 +708,22 @@ export function Editor() {
     const down = (event: KeyboardEvent) => press(event);
     const up = (event: KeyboardEvent) => release(event);
     const hidden = () => hide();
+    const windows = [window, second?.window];
     window.addEventListener("beforeunload", leaving);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    for (const one of windows) {
+      one?.addEventListener("keydown", down);
+      one?.addEventListener("keyup", up);
+    }
     document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("beforeunload", leaving);
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      for (const one of windows) {
+        one?.removeEventListener("keydown", down);
+        one?.removeEventListener("keyup", up);
+      }
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, []);
+  }, [second?.window]);
 
   // Things in another scene than that of the shot are nowhere at this moment.
   const near = ([id]: [string, unknown]) =>
@@ -718,7 +763,10 @@ export function Editor() {
         : refused("badValue", "this browser cannot write to a folder"),
     "project.download": download,
     "engine.restart": restart,
-    "room.enter": ({ room }) => setRoom(room),
+    "room.enter": ({ room }) => {
+      setRoom(room);
+      setSwapped(false);
+    },
     "view.choose": ({ id }) => {
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
@@ -750,6 +798,11 @@ export function Editor() {
       lookAround((from) => nearer(turned(from, x ?? 0, y ?? 0), by ?? 0)),
     "view.back": () =>
       isFree ? lookBack(free) : refused("badValue", "nobody looked around in this scene"),
+    "view.small": ({ what }) => beside(() => setSmall(what))(),
+    "view.swap": beside(() => setSwapped(!swapped)),
+    "view.hide": beside(() => setFolded(!folded)),
+    "view.quality": ({ quality }) => setQuality(quality),
+    "window.second": ({ shows }) => showSecond(shows),
     "layout.resize": ({ edge, size }) => {
       const now = within({ ...sizes, [edge]: size });
       setSizes(now);
@@ -784,7 +837,9 @@ export function Editor() {
     "calc.run": notYet,
   } satisfies Omit<App, `all.${string}`>;
 
-  const has = (panel: Is) => (ROOMS[room].panels as readonly Is[]).includes(panel);
+  /** A panel that is in the second window is not here. */
+  const has = (panel: Is) =>
+    (ROOMS[room].panels as readonly Is[]).includes(panel) && second?.shows !== panel;
   const undo = <Undo engine={engine} run={run} disabled={!ready} />;
   const words = {
     starting: "Starting the engine…",
@@ -794,6 +849,74 @@ export function Editor() {
   };
   const [left, right] = [has("library") || has("scene"), has("values") || has("empty")];
   const chooses = { chosen, choose };
+  const entity = chosenIn(outline, chosen).entity?.id;
+  const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
+  const big = swapped ? beyond : "filmed";
+  const picture = { engine, shape: (film ?? outline?.films[0])?.size, refuse };
+  const library = outline && (
+    <Library
+      outline={outline}
+      quiet={quiet}
+      {...chooses}
+      run={run}
+      drop={drop}
+      disabled={!ready || putting}
+    />
+  );
+  const timeline = outline && (
+    <Timeline
+      outline={outline}
+      seen={seen}
+      look={look}
+      seconds={time.seconds}
+      go={go}
+      playing={playing}
+      missed={missed}
+      toggle={toggle}
+      disabled={!ready}
+      strip={
+        settings && (
+          <Strip
+            key={settings.id}
+            engine={engine}
+            outline={outline}
+            film={settings}
+            frames={counted}
+            seen={seen}
+            look={look}
+            time={time}
+            playing={playing}
+            {...chooses}
+            joint={joint}
+            chooseJoint={(joint) => {
+              setAll([]);
+              setJoint(joint);
+            }}
+            tool={tool}
+            setTool={setTool}
+            cut={cut}
+            here={atOnce}
+            go={(n) => {
+              lookAt({ show: settings.id, camera: "" });
+              go({ moment: startOf(n, settings.fps) });
+            }}
+            run={run}
+            disabled={!ready}
+          />
+        )
+      }
+    >
+      {settings && (
+        <FilmSettings
+          film={settings}
+          shots={outline.shots}
+          frames={counted}
+          recount={recount}
+          run={run}
+        />
+      )}
+    </Timeline>
+  );
   return (
     <main data-state={state}>
       <Top
@@ -823,21 +946,13 @@ export function Editor() {
           />
         }
       >
+        <SecondButtons open={second !== undefined} show={showSecond} />
         {!has("values") && undo}
       </Top>
       <div className="middle">
         {left && (
           <aside style={{ width: `max(180px, min(${sizes.left}px, 100% - 572px))` }}>
-            {outline && has("library") && (
-              <Library
-                outline={outline}
-                quiet={quiet}
-                {...chooses}
-                run={run}
-                drop={drop}
-                disabled={!ready || putting}
-              />
-            )}
+            {has("library") && library}
             {outline && has("scene") && (
               <Scene
                 outline={outline}
@@ -871,25 +986,44 @@ export function Editor() {
           </aside>
         )}
         {left && <Edge of="left" sizes={sizes} change={setSizes} />}
-        <View
-          start={start}
-          turn={turn}
-          engine={engine}
-          outline={outline}
-          seen={seen}
-          look={look}
-          show={(to) => {
-            stop();
-            lookAt(to);
-          }}
-          lookAround={lookAround}
-          back={isFree ? () => lookBack(free) : undefined}
-          touch={touchAt}
-          press={pressAt}
-          grab={grab}
-          placing={here !== undefined}
-          paths={picked.flatMap(({ id, moves }) => (moves && paths[id] ? [paths[id]] : []))}
-        />
+        <div className="picture">
+          <View
+            canvas={(over) => (
+              <Canvas id="main" what={big} quality={QUALITIES[quality]} {...picture}>
+                {over}
+              </Canvas>
+            )}
+            turn={turn}
+            filmed={big === "filmed"}
+            quality={quality}
+            setQuality={setQuality}
+            outline={outline}
+            seen={seen}
+            look={look}
+            show={(to) => {
+              stop();
+              lookAt(to);
+            }}
+            lookAround={lookAround}
+            back={isFree ? () => lookBack(free) : undefined}
+            touch={touchAt}
+            press={pressAt}
+            grab={grab}
+            placing={here !== undefined}
+            paths={picked.flatMap(({ id, moves }) => (moves && paths[id] ? [paths[id]] : []))}
+          />
+          {has("small") && (
+            <Small
+              canvas={<Canvas id="small" what={swapped ? "filmed" : beyond} {...picture} />}
+              what={small}
+              choose={setSmall}
+              swap={app["view.swap"]}
+              swapped={swapped}
+              folded={folded}
+              fold={app["view.hide"]}
+            />
+          )}
+        </div>
         {right && <Edge of="right" sizes={sizes} change={setSizes} />}
         {right && (
           <aside
@@ -935,61 +1069,25 @@ export function Editor() {
       {has("timeline") && <Edge of="bottom" sizes={sizes} change={setSizes} />}
       {has("timeline") && (
         <div className="bottom" style={{ height: `min(${sizes.bottom}px, 50vh)` }}>
-          {outline && (
-            <Timeline
-              outline={outline}
-              seen={seen}
-              look={look}
-              seconds={time.seconds}
-              go={go}
-              playing={playing}
-              missed={missed}
-              toggle={toggle}
-              disabled={!ready}
-              strip={
-                settings && (
-                  <Strip
-                    key={settings.id}
-                    engine={engine}
-                    outline={outline}
-                    film={settings}
-                    frames={counted}
-                    seen={seen}
-                    look={look}
-                    time={time}
-                    playing={playing}
-                    {...chooses}
-                    joint={joint}
-                    chooseJoint={(joint) => {
-                      setAll([]);
-                      setJoint(joint);
-                    }}
-                    tool={tool}
-                    setTool={setTool}
-                    cut={cut}
-                    here={atOnce}
-                    go={(n) => {
-                      lookAt({ show: settings.id, camera: "" });
-                      go({ moment: startOf(n, settings.fps) });
-                    }}
-                    run={run}
-                    disabled={!ready}
-                  />
-                )
-              }
-            >
-              {settings && (
-                <FilmSettings
-                  film={settings}
-                  shots={outline.shots}
-                  frames={counted}
-                  recount={recount}
-                  run={run}
-                />
-              )}
-            </Timeline>
-          )}
+          {timeline}
         </div>
+      )}
+      {second && (
+        <SecondWindow {...second} closed={() => setSecond(undefined)}>
+          {second.shows === "picture" && (
+            <Canvas
+              id="second"
+              what="filmed"
+              {...picture}
+              refuse={(why) => {
+                showSecond("none");
+                refuse(`The second window cannot show the picture: ${why}`);
+              }}
+            />
+          )}
+          {second.shows === "timeline" && timeline}
+          {second.shows === "library" && library}
+        </SecondWindow>
       )}
       <All
         engine={engine}

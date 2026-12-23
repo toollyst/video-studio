@@ -1,6 +1,10 @@
+/** The window a canvas is in. Each has its own screen. */
+const windowOf = (canvas: HTMLCanvasElement) => canvas.ownerDocument.defaultView ?? window;
+
 /** How many real points a canvas covers now, as good as every browser can tell. */
 export function points(canvas: HTMLCanvasElement): [width: number, height: number] {
   const { width, height } = canvas.getBoundingClientRect();
+  const { devicePixelRatio } = windowOf(canvas);
   return [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)];
 }
 
@@ -12,8 +16,9 @@ export function measure(
   canvas: HTMLCanvasElement,
   tell: (width: number, height: number) => void,
 ): () => void {
+  const there = windowOf(canvas);
   const guess = () => tell(...points(canvas));
-  const observer = new ResizeObserver(([entry]) => {
+  const observer = new there.ResizeObserver(([entry]) => {
     const box = entry?.devicePixelContentBoxSize?.[0];
     if (box) tell(box.inlineSize, box.blockSize);
     else guess();
@@ -27,7 +32,7 @@ export function measure(
   }
   let scale: MediaQueryList;
   const listen = () => {
-    scale = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    scale = there.matchMedia(`(resolution: ${there.devicePixelRatio}dppx)`);
     scale.addEventListener("change", again, { once: true });
   };
   const again = () => {

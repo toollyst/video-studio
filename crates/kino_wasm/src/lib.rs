@@ -3,14 +3,14 @@
 
 mod film;
 
-use kino_engine::{FilmId, PlacementId, SceneId, ShotId, Through, Time, Write};
+use kino_engine::{FilmId, PlacementId, Refusal, SceneId, Small, Through, Time, Write};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
     js_sys::{Array, Promise, Uint8Array},
 };
 
-/// The engine, drawing on one canvas.
+/// The engine, drawing on any number of canvases.
 #[wasm_bindgen]
 pub struct Engine {
     engine: kino_engine::Engine,
@@ -19,18 +19,45 @@ pub struct Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// Opens the graphics card for `canvas`.
+    /// Opens the graphics card.
     ///
     /// # Errors
     /// When there is no usable card.
-    pub async fn start(canvas: web_sys::OffscreenCanvas) -> Result<Engine, JsError> {
+    pub async fn start() -> Result<Engine, JsError> {
         std::panic::set_hook(Box::new(|info| error(&info.to_string())));
-        let (width, height) = (canvas.width(), canvas.height());
-        let target = kino_engine::wgpu::SurfaceTarget::OffscreenCanvas(canvas);
         Ok(Engine {
-            engine: kino_engine::Engine::on_screen(target, width, height).await?,
+            engine: kino_engine::Engine::start().await?,
             has_sample: false,
         })
+    }
+
+    /// See `kino_engine::Engine::add_view`.
+    ///
+    /// # Errors
+    /// When it is refused.
+    #[wasm_bindgen(js_name = addView)]
+    pub fn add_view(
+        &mut self,
+        view: &str,
+        canvas: web_sys::OffscreenCanvas,
+    ) -> Result<(), JsError> {
+        let target = kino_engine::wgpu::SurfaceTarget::OffscreenCanvas(canvas);
+        self.engine.add_view(view, target).map_err(said)
+    }
+
+    /// See `kino_engine::Engine::set_views`.
+    ///
+    /// # Errors
+    /// When it is refused.
+    #[wasm_bindgen(js_name = setViews)]
+    pub fn set_views(&mut self, changes: &str) -> Result<(), JsError> {
+        self.engine.set_views(changes).map_err(said)
+    }
+
+    /// See `kino_engine::Engine::drop_view`.
+    #[wasm_bindgen(js_name = dropView)]
+    pub fn drop_view(&mut self, id: &str) {
+        self.engine.drop_view(id);
     }
 
     /// Settles with the reason when the graphics card is gone. Ask only once.
@@ -91,11 +118,6 @@ impl Engine {
         writes.collect()
     }
 
-    /// See `kino_engine::Engine::resize`.
-    pub fn resize(&mut self, width: u32, height: u32) -> Vec<u32> {
-        self.engine.resize(width, height).into()
-    }
-
     /// See `kino_engine::Engine::run`.
     pub fn run(&mut self, command: &str) -> String {
         self.engine.run(command)
@@ -116,7 +138,7 @@ impl Engine {
     /// JSON: see `kino_engine::view`. Gives what that is, see `kino_engine::Engine::show_scene`.
     ///
     /// # Errors
-    /// When the screen is gone, or a text is not an id or a view.
+    /// When a text is not an id or a view.
     #[wasm_bindgen(js_name = showScene)]
     pub fn show_scene(
         &mut self,
@@ -129,7 +151,7 @@ impl Engine {
         let through = match (view, camera) {
             (Some(view), _) => {
                 let view = kino_engine::view(&view);
-                Through::View(view.map_err(|refusal| JsError::new(&refusal.say))?)
+                Through::View(view.map_err(said)?)
             }
             (None, Some(id)) => {
                 Through::Camera(Some(PlacementId::parse(&id).ok_or_else(|| wrong(&id))?))
@@ -137,17 +159,17 @@ impl Engine {
             (None, None) => Through::Camera(None),
         };
         let time = Time::from_flicks(flicks as i64);
-        Ok(self.engine.show_scene(scene, through, time)?)
+        Ok(self.engine.show_scene(scene, through, time))
     }
 
     /// Shows the frame `n` of a film. Gives what that is, see `kino_engine::Engine::show_film`.
     ///
     /// # Errors
-    /// When the screen is gone, or a text is not an id.
+    /// When a text is not an id.
     #[wasm_bindgen(js_name = showFilm)]
     pub fn show_film(&mut self, film: &str, n: f64) -> Result<String, JsError> {
         let film = FilmId::parse(film).ok_or_else(|| wrong(film))?;
-        Ok(self.engine.show_film(film, n as i64)?)
+        Ok(self.engine.show_film(film, n as i64))
     }
 
     /// See `kino_engine::Engine::play`.
@@ -156,35 +178,32 @@ impl Engine {
     }
 
     /// See `kino_engine::Engine::play_on`. The clock counts milliseconds.
-    ///
-    /// # Errors
-    /// When the screen is gone.
     #[wasm_bindgen(js_name = playOn)]
-    pub fn play_on(&mut self, now: f64) -> Result<Option<String>, JsError> {
+    pub fn play_on(&mut self, now: f64) -> Option<String> {
         let flicks = now * kino_engine::FLICKS_PER_SECOND as f64 / 1000.0;
         let now = Time::from_flicks(flicks.round() as i64);
-        Ok(self.engine.play_on(now)?)
+        self.engine.play_on(now)
     }
 
-    /// The small picture of a shot: its fingerprint, width, height and points. Nothing when the
-    /// fingerprint is still the one that is `known`. Nobody may call the engine while this is
-    /// on its way. See `kino_engine::Engine::shot_picture`.
+    /// A small picture of a shot or an entity: its fingerprint, width, height and points. Nothing
+    /// when the fingerprint is still the one that is `known`. Nobody may call the engine while this is
+    /// on its way. `of` is JSON: see `kino_engine::Small`.
     ///
     /// # Errors
-    /// When the card fails, or a text is not an id.
+    /// When the card fails, or `of` is neither.
     #[wasm_bindgen(
-        js_name = shotPicture,
+        js_name = smallPicture,
         unchecked_return_type = "[print: string, width: number, height: number, points: Uint8Array] | undefined"
     )]
-    pub async fn shot_picture(
+    pub async fn small_picture(
         &mut self,
-        shot: String,
+        of: String,
         known: Option<String>,
     ) -> Result<JsValue, JsError> {
-        let id = ShotId::parse(&shot).ok_or_else(|| wrong(&shot))?;
+        let of = Small::read(&of).map_err(said)?;
         // As a text, because a number in JavaScript has not enough digits.
         let known = known.and_then(|known| known.parse().ok());
-        let drawn = self.engine.shot_picture(id, known).await?;
+        let drawn = self.engine.small_picture(of, known).await?;
         Ok(drawn.map_or(JsValue::UNDEFINED, |(print, picture)| {
             let points = Uint8Array::from(&picture.rgba[..]);
             let (width, height) = (picture.width.into(), picture.height.into());
@@ -193,19 +212,13 @@ impl Engine {
     }
 
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.
-    ///
-    /// # Errors
-    /// When the screen is gone.
-    pub fn show(&mut self, flicks: f64) -> Result<(), JsError> {
-        Ok(self.engine.show(Time::from_flicks(flicks as i64))?)
+    pub fn show(&mut self, flicks: f64) {
+        self.engine.show(Time::from_flicks(flicks as i64));
     }
 
     /// Shows the sample scene at `flicks`.
-    ///
-    /// # Errors
-    /// When the screen is gone.
     #[wasm_bindgen(js_name = showSample)]
-    pub fn show_sample(&mut self, flicks: f64) -> Result<(), JsError> {
+    pub fn show_sample(&mut self, flicks: f64) {
         if !self.has_sample {
             for (key, mesh) in kino_engine::sample_meshes() {
                 self.engine.put_mesh(key, &mesh);
@@ -213,9 +226,12 @@ impl Engine {
             self.has_sample = true;
         }
         let moment = kino_engine::sample(Time::from_flicks(flicks as i64));
-        self.engine.show_frame(&moment)?;
-        Ok(())
+        self.engine.show_frame(&moment);
     }
+}
+
+fn said(refusal: Refusal) -> JsError {
+    JsError::new(&refusal.say)
 }
 
 fn wrong(id: &str) -> JsError {
@@ -248,7 +264,7 @@ impl Files {
 /// When something in `project` is wrong.
 #[wasm_bindgen(js_name = newProject)]
 pub fn new_project(project: &str) -> Result<String, JsError> {
-    let files = kino_engine::new_project(project).map_err(|refusal| JsError::new(&refusal.say))?;
+    let files = kino_engine::new_project(project).map_err(said)?;
     Ok(kino_engine::files_as_text(&files))
 }
 

@@ -16,7 +16,9 @@ impl Args {
         }
     }
 
-    pub(crate) fn has(&self, name: &str) -> bool {
+    /// Whether it is there, also as `null`.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
         self.0.iter().any(|(is, _)| is == name)
     }
 

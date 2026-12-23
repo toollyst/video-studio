@@ -1,30 +1,27 @@
-import {
-  type CSSProperties,
-  type PointerEvent,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
-import type { Engine } from "../bridge/engine.ts";
-import type { Look, Outline, Path, Size } from "../bridge/messages.ts";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { Args, Look, Outline, Path } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import type { Spot } from "../move/plane.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
-import { useSteady, useValue } from "../use.ts";
+import { useSteady } from "../use.ts";
 import { type Around, nearer, turned } from "./around.ts";
-import { measure, points } from "./measure.ts";
+import { shapeOf } from "./Canvas.tsx";
 import { Overlay } from "./Overlay.tsx";
 
+export type Quality = Args["view.quality"]["quality"];
+
 type Props = {
-  /** Starts an engine that draws on this canvas. Gives back how to stop that. */
-  start: (canvas: HTMLCanvasElement) => () => void;
-  /** Another number whenever it has to be started again. */
+  /** The picture itself, with this over it. */
+  canvas: (over: ReactNode) => ReactNode;
+  /** Whether it shows what is filmed. In anything else nobody can look around or press yet. */
+  filmed: boolean;
+  /** Another number whenever the engine is started again. */
   turn: number;
-  engine: Engine | undefined;
+  quality: Quality;
+  setQuality: (quality: Quality) => void;
   outline: Outline | undefined;
   seen: Seen;
   look: Look;
@@ -67,40 +64,12 @@ type Hand = {
 
 /** What is filmed, as big as it fits, and what to look at. It is there in every room. */
 export function View(props: Props) {
-  const { start, turn, engine, outline, seen, look, show, lookAround, back } = props;
+  const { canvas, filmed, turn, quality, setQuality, outline, seen, look, show, back } = props;
   const { touch, press, grab, placing, paths } = props;
+  const lookAround: Props["lookAround"] = (change) => filmed && props.lookAround(change);
   const hand = useRef<Hand>(undefined);
   const [said, setSaid] = useState<{ spot: Spot; text: string }>();
-  const place = useRef<HTMLDivElement>(null);
   const { film, films, scene, cameras, camera } = seen;
-  const size = useValue(engine?.size);
-  const begin = useEffectEvent(start);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a turn is when to start again
-  useEffect(() => {
-    // A canvas can be handed to the engine only once, so every start gets a new one.
-    const canvas = document.createElement("canvas");
-    place.current?.append(canvas);
-    // The right size from the start. Now and then Chrome loses the graphics card over another one.
-    [canvas.width, canvas.height] = points(canvas);
-    const stop = begin(canvas);
-    return () => {
-      letGo.current();
-      stop();
-      canvas.remove();
-    };
-  }, [turn]);
-
-  useEffect(() => {
-    const canvas = place.current?.querySelector("canvas");
-    if (!engine || !canvas) return;
-    return measure(canvas, (width, height) => engine.resize(width, height));
-  }, [engine]);
-
-  useEffect(() => {
-    const canvas = place.current?.querySelector("canvas");
-    if (canvas && size) canvas.dataset.size = size.join("x");
-  }, [size]);
 
   const go = useSteady((is: Hand) => {
     if (is.over || !is.known) return;
@@ -133,7 +102,7 @@ export function View(props: Props) {
   };
   const down = (event: PointerEvent) => {
     const box = event.currentTarget.querySelector("canvas")?.getBoundingClientRect();
-    if (event.button !== 0 || (hand.current && !hand.current.up) || !box) return;
+    if (!filmed || event.button !== 0 || (hand.current && !hand.current.up) || !box) return;
     // Then the hand may leave the picture.
     event.currentTarget.setPointerCapture(event.pointerId);
     const at: Spot = [event.clientX, event.clientY];
@@ -172,29 +141,37 @@ export function View(props: Props) {
     return () => window.removeEventListener("keydown", pressed);
   }, []);
 
-  const wide = shape((film ?? outline?.films[0])?.size);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: then the hand is on something else
+  useEffect(() => () => letGo.current(), [turn, filmed]);
+
+  const size = shapeOf((film ?? outline?.films[0])?.size);
+  const over = filmed && <Overlay sight={look.camera} size={size} paths={paths} hand={said} />;
+  const cursor = placing ? "crosshair" : "grab";
   return (
     <Panel is="view" label="Picture">
       <div
-        ref={place}
         data-do="view.look"
-        style={
-          {
-            "--width": wide[0],
-            "--height": wide[1],
-            touchAction: "none",
-            cursor: placing ? "crosshair" : "grab",
-          } as CSSProperties
-        }
+        style={{ touchAction: "none", cursor: filmed ? cursor : undefined }}
         onPointerDown={down}
         onPointerMove={move(false)}
         onPointerUp={move(true)}
         onPointerCancel={cancel}
         onWheel={({ deltaY }) => lookAround((from) => nearer(from, deltaY))}
       >
-        <Overlay sight={look.camera} size={wide} paths={paths} hand={said} />
+        {canvas(over)}
       </div>
       <footer>
+        <Choice
+          label="Quality"
+          does="view.quality"
+          value={quality}
+          options={[
+            ["full", "Full"],
+            ["half", "Half"],
+            ["quarter", "Quarter"],
+          ]}
+          choose={(quality) => setQuality(quality as Quality)}
+        />{" "}
         {outline && (film || scene) && (
           <Choice
             label="Show"
@@ -242,9 +219,4 @@ export function View(props: Props) {
       </footer>
     </Panel>
   );
-}
-
-/** The shape of the picture. Most films are this wide, and one without a size could not be seen. */
-function shape(size: Size | undefined): Size {
-  return size && size[0] > 0 && size[1] > 0 ? size : [16, 9];
 }

@@ -50,6 +50,7 @@ export type DragName =
 
 export type QuestionName =
   | "engine.card"
+  | "engine.views"
   | "film.frames"
   | "history.list"
   | "history.size"
@@ -89,10 +90,15 @@ export type AppName =
   | "view.camera"
   | "view.choose"
   | "view.frame"
+  | "view.hide"
   | "view.look"
+  | "view.quality"
   | "view.scene"
+  | "view.small"
+  | "view.swap"
   | "view.time"
-  | "view.tool";
+  | "view.tool"
+  | "window.second";
 
 export type Name = CommandName | HistoryName | DragName | QuestionName | AppName;
 
@@ -166,6 +172,8 @@ export type Args = {
   "engine.card": Record<string, never>;
   /** Starts the engine again after it stopped, with everything that was done. */
   "engine.restart": Record<string, never>;
+  /** The pictures that are on screen now, and which moment each of them shows. */
+  "engine.views": Record<string, never>;
   /** Makes something that can be put into scenes. */
   "entity.create": {
     /** The new entity. */
@@ -567,6 +575,8 @@ export type Args = {
     /** Its number. The first one is 0. */
     n: number;
   };
+  /** Folds the small picture away, or shows it again. */
+  "view.hide": Record<string, never>;
   /** Looks from somewhere else, around what is in the middle now. The project stays as it is. */
   "view.look": {
     /** So many points of the screen to the right. */
@@ -604,11 +614,23 @@ export type Args = {
     /** The width of the picture divided by its height. */
     aspect: number;
   };
+  /** Chooses how many points the big picture is made of on this screen. Files stay as they are. */
+  "view.quality": {
+    /** All points of the screen, or so much of them on every side. */
+    quality: "full" | "half" | "quarter";
+  };
   /** Looks at a scene, or at a film. */
   "view.scene": {
     /** The scene or the film. An empty text is the first film. */
     id: string;
   };
+  /** Chooses what the small picture beside the big one shows. */
+  "view.small": {
+    /** The scene from above, or what is chosen, alone. */
+    what: "above" | "chosen";
+  };
+  /** Shows in the big picture what the small one shows, and the other way round. */
+  "view.swap": Record<string, never>;
   /** Goes to a moment of the scene. */
   "view.time": {
     /** In seconds. */
@@ -624,6 +646,11 @@ export type Args = {
     placements?: string[] | null | undefined;
     /** The moment of the scene. */
     t: number;
+  };
+  /** Opens a second window that shows one of these, or closes it. */
+  "window.second": {
+    /** What it shows. The panels go there and come back when it is closed. */
+    shows: "picture" | "timeline" | "library" | "none";
   };
 };
 
@@ -646,6 +673,7 @@ export type Answers = {
     side: number;
   };
   "engine.restart": Record<string, never> | Refused;
+  "engine.views": Views;
   "entity.create": Done | Refused;
   "entity.rename": Done | Refused;
   "entity.setBody": Done | Refused;
@@ -721,14 +749,19 @@ export type Answers = {
   "view.camera": Record<string, never> | Refused;
   "view.choose": Record<string, never> | Refused;
   "view.frame": Record<string, never> | Refused;
+  "view.hide": Record<string, never> | Refused;
   "view.look": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
+  "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
+  "view.small": Record<string, never> | Refused;
+  "view.swap": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;
   "view.tool": Record<string, never> | Refused;
   "where": Where | {
     all: (Where | Refused)[];
   } | Refused;
+  "window.second": Record<string, never> | Refused;
 };
 
 export type Body = {
@@ -1021,6 +1054,31 @@ export type Steps = {
 };
 
 export type Turn = [number, number, number, number];
+
+export type Views = {
+  /** How often pictures were shown. Every view that was drawn for the last time has it too. */
+  stamp: number;
+  /** How often a moment of the project was worked out for that, however many views there are. */
+  evaluated: number;
+  /** The shapes on the graphics card. All views share them. */
+  shapes: {
+    count: number;
+    bytes: number;
+  };
+  /** The views whose place on screen is gone since this was said last. */
+  gone: string[];
+  views: {
+    id: string;
+    /** How many points it has. */
+    size: [number, number];
+    /** The `stamp` of its last picture, or 0. */
+    stamp: number;
+    /** How often it was drawn. */
+    drawn: number;
+    /** Why it does not show what was wanted, or `null`. */
+    say: string | null;
+  }[];
+};
 
 export type Where = {
   /** In meters. */

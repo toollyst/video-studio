@@ -3,6 +3,7 @@
 
 use kino_commands::run_file;
 use kino_document::{Files, PlacementId};
+use kino_gpu::GpuError;
 use kino_math::FLICKS_PER_SECOND;
 
 use super::*;
@@ -24,7 +25,7 @@ fn ten_seconds() -> Files {
 
 /// `None` where there is no graphics card. CI does not allow that.
 pub fn engine() -> Option<Engine> {
-    match pollster::block_on(Engine::without_screen()) {
+    match pollster::block_on(Engine::start()) {
         Ok(mut engine) => {
             engine.open(&ten_seconds()).unwrap();
             Some(engine)
@@ -108,7 +109,7 @@ fn what_is_done_and_what_is_said_are_the_same() {
     let nothing = r#"{"film":null,"at":0,"playing":false,"missed":0}"#;
     assert_eq!(state(&mut engine), nothing);
     assert_eq!(engine.play(r#"{"name":"play.stop"}"#).trim_end(), nothing);
-    assert_eq!(engine.play_on(thousandths(0)), Ok(None));
+    assert_eq!(engine.play_on(thousandths(0)), None);
 
     // Any moment of a frame is that frame, and those outside are the first and the last one.
     let frame = FLICKS_PER_SECOND / 24;
@@ -126,18 +127,18 @@ fn what_is_done_and_what_is_said_are_the_same() {
     }
     // It is at the last frame, so it begins again.
     assert_eq!(play(&mut engine, "play.toggle", ""), is(0, true, 0));
-    let said = engine.play_on(thousandths(0)).unwrap().unwrap();
+    let said = engine.play_on(thousandths(0)).unwrap();
     let begin = is(0, true, 0).replace(
         '}',
         r#","look":{"shot":"sh_01kdvdna0pe00800000000000p","k":0,"#,
     );
     assert!(said.starts_with(&begin), "{said}");
-    assert_eq!(engine.play_on(thousandths(1)), Ok(None));
-    engine.play_on(thousandths(3000)).unwrap().unwrap();
+    assert_eq!(engine.play_on(thousandths(1)), None);
+    engine.play_on(thousandths(3000)).unwrap();
     assert_eq!(state(&mut engine), is(72, true, 71));
     let second = format!(r#","t":{FLICKS_PER_SECOND}"#);
     assert_eq!(play(&mut engine, "play.seek", &second), is(24, true, 71));
-    engine.play_on(thousandths(3100)).unwrap().unwrap();
+    engine.play_on(thousandths(3100)).unwrap();
 
     // What is refused changes nothing.
     let none = FilmId::default();

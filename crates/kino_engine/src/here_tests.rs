@@ -154,6 +154,7 @@ impl World {
             remarks: &[],
             card: &|| (String::new(), 1),
             play: &Play::default(),
+            views: &|| Is::Nothing.into(),
         };
         let question = format!(r#"{{"name":"{name}","args":{args}}}"#);
         let said = self.drag.look(&mut self.project, |project, _| {

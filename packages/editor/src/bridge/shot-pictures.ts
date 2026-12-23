@@ -1,10 +1,10 @@
-import type { ShotPicture } from "./messages.ts";
+import type { SmallPicture } from "./messages.ts";
 import { Value, type Watched } from "./watch.ts";
 
 /** `drawn` is how often the picture of this shot was drawn. */
-export type Small = ShotPicture & { drawn: number };
+export type Small = SmallPicture & { drawn: number };
 
-type Ask = (shot: string, known: string | undefined) => Promise<ShotPicture | undefined>;
+type Ask = (shot: string, known: string | undefined) => Promise<SmallPicture | undefined>;
 
 /** The picture of one shot. Whoever begins to hear it wants it. */
 class Shot extends Value<Small | undefined> {

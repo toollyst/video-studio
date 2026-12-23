@@ -18,14 +18,14 @@ mod set;
 
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
-pub use engine::{Engine, export::Export};
+pub use engine::{Engine, Small, export::Export};
 pub use film::{camera_of_shot, film_table, first_film, frame_of, placement_name, view};
 pub use info::{info, seconds};
 pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
 };
 pub use kino_document::{
-    Field, Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId, View,
+    EntityId, Field, Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId, View,
 };
 pub use kino_evaluate::{FilmFrames, FilmMoment, Through};
 pub use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};

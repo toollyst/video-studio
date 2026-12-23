@@ -265,7 +265,7 @@ fn start(film: &Film, size: [u32; 2]) -> Result<(Engine, Instant), Stop> {
     // Only to say how long it took. No picture depends on it.
     #[allow(clippy::disallowed_methods)]
     let since = Instant::now();
-    let mut engine = pollster::block_on(Engine::without_screen()).map_err(|e| {
+    let mut engine = pollster::block_on(Engine::start()).map_err(|e| {
         let fix = "install the driver of the graphics card, or use a computer that has one";
         Stop::unable("there is no graphics card to draw with", e.to_string(), fix)
     })?;

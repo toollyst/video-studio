@@ -16,6 +16,7 @@ pub use wgpu;
 
 /// An open graphics card.
 pub struct Gpu {
+    instance: wgpu::Instance,
     adapter: wgpu::Adapter,
     /// Makes things on the card.
     pub device: wgpu::Device,
@@ -25,40 +26,15 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// Opens the best card there is, for pictures that never reach a screen.
+    /// Opens the best card there is. It can have any number of screens, see [`Gpu::screen`].
     ///
     /// # Errors
     /// When there is no card this system can use.
     pub async fn open() -> Result<Self, GpuError> {
-        Self::open_for(&instance(), None).await
-    }
-
-    /// Opens the card that can show pictures on `target`, and the screen on it.
-    ///
-    /// # Errors
-    /// When there is no card this system can use, or it cannot show pictures there.
-    pub async fn open_with_screen(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
-        width: u32,
-        height: u32,
-    ) -> Result<(Self, Screen), GpuError> {
-        let instance = instance();
-        let surface = instance
-            .create_surface(target)
-            .map_err(|e| GpuError::NoScreen(e.to_string()))?;
-        let gpu = Self::open_for(&instance, Some(&surface)).await?;
-        let screen = Screen::new(&gpu, surface, width, height)?;
-        Ok((gpu, screen))
-    }
-
-    async fn open_for(
-        instance: &wgpu::Instance,
-        surface: Option<&wgpu::Surface<'static>>,
-    ) -> Result<Self, GpuError> {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: surface,
                 ..Default::default()
             })
             .await
@@ -74,10 +50,34 @@ impl Gpu {
         let theirs = lost.clone();
         device.set_device_lost_callback(move |_, why| theirs.tell(why));
         Ok(Self {
+            instance,
             adapter,
             device,
             queue,
             lost,
+        })
+    }
+
+    /// Another place on screen to show pictures on.
+    ///
+    /// # Errors
+    /// When the card cannot show pictures there.
+    pub fn screen(
+        &self,
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        [width, height]: [u32; 2],
+    ) -> Result<Screen, GpuError> {
+        let surface = self.instance.create_surface(target);
+        let surface = surface.map_err(|e| GpuError::NoScreen(e.to_string()))?;
+        let mut config = surface
+            .get_default_config(&self.adapter, width.max(1), height.max(1))
+            .ok_or_else(|| GpuError::NoScreen("the card cannot draw here".into()))?;
+        config.format = config.format.remove_srgb_suffix();
+        surface.configure(&self.device, &config);
+        Ok(Screen {
+            surface,
+            config,
+            unfinished: Arc::default(),
         })
     }
 
@@ -102,10 +102,6 @@ impl Gpu {
     }
 }
 
-fn instance() -> wgpu::Instance {
-    wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle())
-}
-
 /// A place on screen that pictures are shown on.
 pub struct Screen {
     surface: wgpu::Surface<'static>,
@@ -114,24 +110,6 @@ pub struct Screen {
 }
 
 impl Screen {
-    fn new(
-        gpu: &Gpu,
-        surface: wgpu::Surface<'static>,
-        width: u32,
-        height: u32,
-    ) -> Result<Self, GpuError> {
-        let mut config = surface
-            .get_default_config(&gpu.adapter, width.max(1), height.max(1))
-            .ok_or_else(|| GpuError::NoScreen("the card cannot draw here".into()))?;
-        config.format = config.format.remove_srgb_suffix();
-        surface.configure(&gpu.device, &config);
-        Ok(Self {
-            surface,
-            config,
-            unfinished: Arc::default(),
-        })
-    }
-
     /// How a point of the picture is stored.
     #[must_use]
     pub fn format(&self) -> wgpu::TextureFormat {
@@ -151,6 +129,12 @@ impl Screen {
         self.surface.configure(&gpu.device, &self.config);
     }
 
+    /// Gives it up. A browser keeps the last picture until it clears away the canvas, so that
+    /// becomes as small as it can be.
+    pub fn close(mut self, gpu: &Gpu) {
+        self.resize(gpu, [1, 1]);
+    }
+
     /// How many of the pictures that were shown the card has not finished yet. Whoever draws
     /// faster than the card can keep up with is seen later and later.
     #[must_use]
@@ -161,7 +145,8 @@ impl Screen {
         self.unfinished.load(Ordering::Relaxed)
     }
 
-    /// Shows what `draw` draws. Skips this once when the screen is not ready for a picture.
+    /// Shows what `draw` draws. Skips this once and says `false` when the screen is not ready
+    /// for a picture.
     ///
     /// # Errors
     /// When the screen is gone for good.
@@ -169,14 +154,14 @@ impl Screen {
         &mut self,
         gpu: &Gpu,
         draw: impl FnOnce(&wgpu::TextureView),
-    ) -> Result<(), GpuError> {
+    ) -> Result<bool, GpuError> {
         use wgpu::CurrentSurfaceTexture as Next;
         let texture = match self.surface.get_current_texture() {
             Next::Success(texture) | Next::Suboptimal(texture) => texture,
-            Next::Timeout | Next::Occluded => return Ok(()),
+            Next::Timeout | Next::Occluded => return Ok(false),
             Next::Outdated => {
                 self.surface.configure(&gpu.device, &self.config);
-                return Ok(());
+                return Ok(false);
             }
             other => return Err(GpuError::NoScreen(format!("{other:?}"))),
         };
@@ -187,7 +172,7 @@ impl Screen {
             unfinished.fetch_sub(1, Ordering::Relaxed);
         });
         gpu.queue.present(texture);
-        Ok(())
+        Ok(true)
     }
 }
 

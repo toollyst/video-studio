@@ -2,6 +2,7 @@ use kino_gpu::{Gpu, wgpu};
 
 /// A picture that shows at a glance whether drawing works: are the colours right, and does
 /// time move?
+#[derive(Clone)]
 pub struct TestCard {
     pipeline: wgpu::RenderPipeline,
     input: wgpu::Buffer,

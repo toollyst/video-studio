@@ -35,12 +35,19 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("when the graphics card stops, the page says so", async ({ page, browser }) => {
+test("when the graphics card stops, it goes on by itself, but not for ever", async ({
+  page,
+  browser,
+}) => {
   await page.goto("/");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  const main = page.locator("main");
+  await expect(main).toHaveAttribute("data-state", "ready");
   const chromium = await browser.newBrowserCDPSession();
   await chromium.send("Browser.crashGpuProcess");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "failed");
+  await expect(main).toHaveAttribute("data-state", "reopening");
+  await expect(main).toHaveAttribute("data-state", "ready", { timeout: 10_000 });
+  await chromium.send("Browser.crashGpuProcess");
+  await expect(main).toHaveAttribute("data-state", "failed");
   await expect(page.getByRole("status")).toContainText("the graphics card stopped");
 });
 

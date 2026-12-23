@@ -88,6 +88,11 @@ main [data-panel="jobs"] {
   background: white;
 }
 
+main .middle > .picture {
+  flex: 1;
+  display: flex;
+  position: relative;
+}
 main [data-panel="view"] {
   flex: 1;
   display: flex;
@@ -100,12 +105,17 @@ main [data-panel="view"] > div {
   flex: 1;
   min-height: 0;
   display: grid;
+}
+main .canvas {
+  position: relative;
+  min-height: 0;
+  display: grid;
   place-items: start;
   container-type: size;
 }
 /* Its own number of points follows from this, and never the other way round. */
-main [data-panel="view"] canvas,
-main [data-panel="view"] > div > svg {
+main .canvas canvas,
+main .canvas > svg {
   grid-area: 1 / 1;
   --wide: min(100cqw, 100cqh * var(--width) / var(--height));
   --high: calc(var(--wide) * var(--height) / var(--width));
@@ -116,10 +126,37 @@ main [data-panel="view"] > div > svg {
   margin-top: round(down, (100cqh - var(--high)) / 2, 1px);
   margin-left: round(down, (100cqw - var(--wide)) / 2, 1px);
 }
-main [data-panel="view"] > div > svg {
+main .canvas > svg {
   /* Over the picture, wherever it is among them. What is pressed is the picture. */
   z-index: 1;
   pointer-events: none;
+}
+main .canvas p {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  background: gray;
+}
+/* It lies over the big one. */
+main [data-panel="small"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: max(160px, 30%);
+  background: white;
+}
+main [data-panel="small"] .canvas {
+  aspect-ratio: var(--width) / var(--height);
+}
+/* What is in the second window. */
+main[data-second] {
+  min-width: 0;
+}
+main[data-second] > * {
+  flex: 1;
+}
+main[data-second="picture"] {
+  background: black;
 }
 main [data-panel="view"] footer {
   box-sizing: border-box;

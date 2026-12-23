@@ -305,5 +305,27 @@ pub(crate) const CARD: Shape = Group(group![
     side: Whole,
 ]);
 
+pub(crate) const VIEWS: Shape = named!["Views":
+    /// How often pictures were shown. Every view that was drawn for the last time has it too.
+    stamp: Whole,
+    /// How often a moment of the project was worked out for that, however many views there are.
+    evaluated: Whole,
+    /// The shapes on the graphics card. All views share them.
+    shapes: Group(group![count: Whole, bytes: Whole]),
+    /// The views whose place on screen is gone since this was said last.
+    gone: List(&Text),
+    views: List(&Group(group![
+        id: Text,
+        /// How many points it has.
+        size: PAIR,
+        /// The `stamp` of its last picture, or 0.
+        stamp: Whole,
+        /// How often it was drawn.
+        drawn: Whole,
+        /// Why it does not show what was wanted, or `null`.
+        say: OrNull(&Text),
+    ])),
+];
+
 /// There is nothing to say when it was done.
 pub(crate) const NOTHING: Shape = Either(&[Group(&[]), REFUSED]);

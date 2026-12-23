@@ -23,8 +23,11 @@ import type {
   PlayState,
   ProjectFile,
   Refused,
+  SceneView,
   Size,
   View,
+  ViewChange,
+  Views,
 } from "./messages.ts";
 import { apply } from "./outline.ts";
 import { Past } from "./past.ts";
@@ -49,6 +52,10 @@ type Making = {
   reject: (error: Error) => void;
 };
 
+/** What has no size is folded away. */
+const sized = (size: Size): ViewChange =>
+  size.every((side) => side > 0) ? { size } : { hidden: true };
+
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
   onmessage: ((event: MessageEvent<Answer | Lost | Played | Exporting>) => void) | null;
@@ -60,11 +67,8 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
  * button wait. Nothing outside this folder knows how the two talk.
  */
 export class Engine {
-  /**
-   * Called when the engine stops by itself and has to be started again. `broke` is whether it
-   * was the engine, and not the graphics card, which may still be busy with coming back.
-   */
-  onlost: (why: string, broke: boolean) => void = () => {};
+  /** Called when the engine stops by itself and has to be started again. */
+  onlost: (why: string) => void = () => {};
   /** Called with every new frame of a film that plays, and whenever how it plays changes. */
   onplay: (now: PlayState & Partial<Played>) => void = () => {};
 
@@ -81,10 +85,14 @@ export class Engine {
   #waiting: Waiting[] = [];
   #showing = false;
   #next: Next | undefined;
-  /** The picture that was asked for last, and the size the next one should have. */
+  /** The picture that was asked for last. */
   #last: Picture | undefined;
-  #wanted: Size | undefined;
-  #size = new Value<Size | undefined>(undefined);
+  /** The views that are on their way, those that are there, and what is new about any of them. */
+  #coming = new Set<string>();
+  #there = new Set<string>();
+  #changes = new Map<string, ViewChange>();
+  #due = false;
+  #views = new Value<Views | undefined>(undefined);
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
@@ -95,7 +103,8 @@ export class Engine {
   #dragging = false;
   #playing = false;
   #small = new ShotPictures(
-    (shot, known) => this.#send({ do: "shotPicture", shot, known }).then(({ small }) => small),
+    (shot, known) =>
+      this.#send({ do: "smallPicture", of: { shot }, known }).then(({ small }) => small),
     () => this.#showing || this.#dragging || this.#playing,
   );
 
@@ -103,30 +112,31 @@ export class Engine {
     this.#line = line;
     this.#store = store;
     line.onmessage = ({ data }) => {
-      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`, false);
+      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
       if ("at" in data) return this.#played(data);
       if ("exporting" in data) return this.#heard(data.exporting);
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
-      if (data.size) this.#size.value = data.size;
+      if (data.views) this.#shown(data.views);
       if (data.sent !== undefined) store?.sent(data.sent);
       waiting?.resolve(data);
     };
     line.onerror = (event) => this.#lose(event.message || "the engine stopped");
   }
 
-  /** Starts an engine that draws on `canvas`, and what it does goes to `store`. */
-  static async start(canvas: HTMLCanvasElement, store: Store): Promise<Engine> {
+  /**
+   * Starts an engine. What it does goes to `store`, and nothing is on screen yet. For so many
+   * milliseconds it tries again when there is no graphics card.
+   */
+  static async start(store: Store, patience = 0): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const engine = new Engine(worker, store);
-    const offscreen = canvas.transferControlToOffscreen();
     const { port, lock } = store.connect();
     const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
     store.ongone = alone;
     try {
-      const start: Ask = { do: "start", canvas: offscreen, saver: port, lock };
-      const started = engine.#ask(start, [offscreen, port]);
+      const started = engine.#ask({ do: "start", saver: port, lock, patience }, [port]);
       if (store.isGone) alone();
       await started;
     } catch (error) {
@@ -270,6 +280,7 @@ export class Engine {
   }
 
   #played(now: PlayState & Partial<Played>): void {
+    if (now.views) this.#shown(now.views);
     this.#playing = now.playing;
     if (!now.playing) this.#small.goOn();
     this.onplay(now);
@@ -332,7 +343,12 @@ export class Engine {
 
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
   async ask<Name extends keyof Answers>(name: Name, args?: object): Promise<Answers[Name]> {
-    return JSON.parse(await this.#ask({ do: "ask", question: JSON.stringify({ name, args }) }));
+    const said = JSON.parse(
+      await this.#ask({ do: "ask", question: JSON.stringify({ name, args }) }),
+    );
+    // The engine says only once which views are gone.
+    if (name === "engine.views") this.#shown(said);
+    return said;
   }
 
   /** The answer to a question, always as it is now. The same question gives the same object. */
@@ -353,21 +369,77 @@ export class Engine {
     return this.#history;
   }
 
-  /** How many points the picture has, which can be fewer than wanted. */
-  get size(): Watched<Size | undefined> {
-    return this.#size;
+  /** What is on screen: how big every view is, and which moment it shows. */
+  get views(): Watched<Views | undefined> {
+    return this.#views;
+  }
+
+  #shown(views: Views): void {
+    for (const id of views.gone) this.#forget(id);
+    this.#views.value = views;
+  }
+
+  #forget(id: string): void {
+    this.#coming.delete(id);
+    this.#there.delete(id);
+    this.#changes.delete(id);
   }
 
   /**
-   * Gives the picture another size. The canvas is empty until something is drawn on it, so the
-   * size travels with the next picture, and when none is wanted the last one is drawn again.
+   * Shows the same moment on one more canvas, which can be in any window. It can be handed over
+   * only once. When it is refused, the other views go on.
    */
-  resize(width: number, height: number): void {
-    // Something that is folded away has no size.
-    if (!(width > 0 && height > 0)) return;
-    this.#wanted = [width, height];
-    // When this fails the engine is gone, or the next picture says what is wrong.
-    if (this.#last && !this.#next) this.#showNewest(this.#last).catch(() => {});
+  async addView(id: string, canvas: HTMLCanvasElement, change: ViewChange = {}): Promise<void> {
+    const usual: Omit<View, "id"> = {
+      what: "filmed",
+      from: null,
+      size: [1, 1],
+      quality: 1,
+      hidden: false,
+    };
+    const size = sized([canvas.width, canvas.height]);
+    const view = { ...usual, ...change, ...size, id };
+    const offscreen = canvas.transferControlToOffscreen();
+    this.#coming.add(id);
+    await this.#ask({ do: "addView", view, canvas: offscreen }, [offscreen]);
+    // It can have been dropped before it was there.
+    if (!this.#coming.delete(id)) return;
+    this.#there.add(id);
+    this.#showAgain();
+  }
+
+  /**
+   * Changes some of what a view shows. That travels with the next picture, because a canvas of
+   * another size is empty, and when none is wanted the last one is drawn again. What has no size
+   * is folded away and stays as big as it was.
+   */
+  setView(id: string, { size, ...change }: ViewChange): void {
+    this.#changes.set(id, { ...this.#changes.get(id), ...change, ...(size && sized(size)) });
+    if (this.#there.has(id)) this.#showAgain();
+  }
+
+  /** Shows nothing there any more. Nothing happens when it is gone already. */
+  async dropView(id: string): Promise<void> {
+    this.#forget(id);
+    await this.#ask({ do: "dropView", id });
+  }
+
+  /** What is changed together comes on screen together. */
+  #showAgain(): void {
+    if (this.#due) return;
+    this.#due = true;
+    queueMicrotask(() => {
+      this.#due = false;
+      // When this fails the engine is gone, or the next picture says what is wrong.
+      if (this.#last && !this.#next) this.#showNewest(this.#last).catch(() => {});
+    });
+  }
+
+  /** What the engine has not heard yet about the views that are there. */
+  #news(): Picture["views"] {
+    const news = [...this.#changes].filter(([id]) => this.#there.has(id));
+    for (const [id] of news) this.#changes.delete(id);
+    return news.length > 0 ? news.map(([id, change]) => ({ id, ...change })) : undefined;
   }
 
   /**
@@ -375,7 +447,7 @@ export class Engine {
    * faster than the engine can draw, the times in between are left out and give nothing, and
    * the newest one always comes on screen.
    */
-  async look(view: View): Promise<Look | undefined> {
+  async look(view: SceneView): Promise<Look | undefined> {
     const looked = await this.#showNewest({ do: "look", ...view });
     return looked === undefined ? undefined : JSON.parse(looked);
   }
@@ -410,8 +482,8 @@ export class Engine {
       const { ask, resolve, reject } = this.#next;
       this.#next = undefined;
       this.#last = ask;
-      const size = this.#wanted;
-      await this.#ask(size ? { ...ask, size } : ask).then(resolve, reject);
+      const views = this.#news();
+      await this.#ask(views ? { ...ask, views } : ask).then(resolve, reject);
     }
     this.#showing = false;
     this.#small.goOn();
@@ -435,11 +507,11 @@ export class Engine {
     });
   }
 
-  #lose(why: string, broke = true): void {
+  #lose(why: string): void {
     if (this.#gone) return;
     this.#line.terminate();
     this.#fail(why);
-    this.onlost(why, broke);
+    this.onlost(why);
   }
 
   #fail(why: string): void {

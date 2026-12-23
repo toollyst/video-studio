@@ -24,6 +24,8 @@ pub struct Around<'a> {
     /// The name of the graphics card and the longest side of a picture.
     pub card: &'a dyn Fn() -> (String, u32),
     pub play: &'a Play,
+    /// What is on screen, see `engine/views.rs`.
+    pub views: &'a dyn Fn() -> Json,
 }
 
 /// Answers a question. Lengths are in metres, `facing` has length 1, `speed` is in metres per
@@ -63,8 +65,9 @@ pub struct Around<'a> {
 /// which something stands, and has `null` when it hangs in the air.
 ///
 /// `side` is how many points a picture can have on its longer side. The answer to
-/// `project.outline` is in `outline.rs`, that to `play.state` in `engine/play.rs`, and
-/// `kino_commands::History::ask` has those about what was done.
+/// `project.outline` is in `outline.rs`, that to `play.state` in `engine/play.rs`, that to
+/// `engine.views` in `engine/views.rs`, and `kino_commands::History::ask` has those about what
+/// was done.
 pub fn ask(project: &Project, around: &Around, question: &str) -> String {
     line(&answer(project, around, question).unwrap_or_else(refused))
 }
@@ -103,9 +106,13 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             let (name, side) = (around.card)();
             Ok(object([("name", text(name)), ("side", side.write())]))
         }
+        "engine.views" => {
+            args.end()?;
+            Ok((around.views)())
+        }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, play.state, engine.card";
+                         project.outline, play.state, engine.card, engine.views";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -247,6 +254,7 @@ mod tests {
             remarks: &[],
             card: &|| ("card".into(), 8192),
             play: &Play::default(),
+            views: &|| Is::Nothing.into(),
         };
         super::ask(project, &around, question)
     }

@@ -94,7 +94,7 @@ fn call(engine: &mut Engine, of: &About, args: &str) -> bool {
 
 #[test]
 fn every_answer_looks_as_described() {
-    let mut engine = match pollster::block_on(Engine::without_screen()) {
+    let mut engine = match pollster::block_on(Engine::start()) {
         Ok(engine) => engine,
         Err(GpuError::NoCard(_)) if std::env::var_os("KINO_GPU").is_none() => return,
         Err(e) => panic!("{e}"),

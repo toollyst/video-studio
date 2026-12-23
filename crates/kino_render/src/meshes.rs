@@ -57,6 +57,14 @@ impl Meshes {
         self.0.contains_key(&key)
     }
 
+    /// How many shapes there are, and how many bytes they have on the card.
+    #[must_use]
+    pub fn size(&self) -> (usize, u64) {
+        let there = self.0.values().flatten();
+        let bytes = there.map(|mesh| mesh.points.size() + mesh.corners.size());
+        (self.0.len(), bytes.sum())
+    }
+
     /// `None` when the shape was never put here, `Some(None)` when it is empty.
     pub(crate) fn get(&self, key: MeshKey) -> Option<Option<&OnCard>> {
         self.0.get(&key).map(Option::as_ref)

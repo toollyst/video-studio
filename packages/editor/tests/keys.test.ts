@@ -3,22 +3,13 @@ import type { Lists, Outline } from "../src/bridge/messages.ts";
 import { shortcut } from "../src/keys.ts";
 import { camerasIn, numbered, shotAt } from "../src/names.ts";
 
-class HTMLElement {
-  dataset = {};
-  isContentEditable = false;
-  type = "";
-}
-class HTMLInputElement extends HTMLElement {}
-class HTMLTextAreaElement extends HTMLElement {}
+const element = (tagName: string, more = {}) => ({ tagName, dataset: {}, type: "", ...more });
 
 afterEach(() => vi.unstubAllGlobals());
 
 /** What a key means that is written as `Ctrl+Alt+code key`. */
-function press(keys: string, platform = "Linux", target: object = new HTMLElement(), more = {}) {
+function press(keys: string, platform = "Linux", target: object = element("MAIN"), more = {}) {
   vi.stubGlobal("navigator", { platform });
-  vi.stubGlobal("HTMLElement", HTMLElement);
-  vi.stubGlobal("HTMLInputElement", HTMLInputElement);
-  vi.stubGlobal("HTMLTextAreaElement", HTMLTextAreaElement);
   const [chord = "", key] = keys.split(" ");
   const held = chord.split("+");
   const code = held.pop();
@@ -66,11 +57,11 @@ test("a key means the same on every keyboard", () => {
 });
 
 test("where somebody writes, letters and numbers stay what they are", () => {
-  const typed = Object.assign(new HTMLInputElement(), { type: "number" });
-  const slider = Object.assign(new HTMLInputElement(), { type: "range" });
-  const written = Object.assign(new HTMLElement(), { isContentEditable: true });
+  const typed = element("INPUT", { type: "number" });
+  const slider = element("INPUT", { type: "range" });
+  const written = element("P", { isContentEditable: true });
   for (const keys of ["Digit1 1", "Alt+Digit1 1", "KeyB b", "Ctrl+KeyB b", "Delete Delete"]) {
-    for (const target of [typed, new HTMLTextAreaElement(), written]) {
+    for (const target of [typed, element("TEXTAREA"), written]) {
       expect(press(keys, "Linux", target), keys).toBeUndefined();
     }
     expect(press(keys, "Linux", slider), keys).toBeDefined();

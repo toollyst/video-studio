@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use kino_commands::History;
-use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId};
+use kino_commands::{Args, History, Refusal};
+use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, Shape, Through, evaluate_film, evaluate_scene,
-    evaluate_shot, scene_of,
+    FilmFrames, FilmMoment, SceneMoment, Shape, Through, evaluate_entity, evaluate_film,
+    evaluate_scene, evaluate_shot, scene_of,
 };
 use kino_frame::{MeshKey, Moment};
-use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
+use kino_gpu::{Gpu, GpuError, Picture};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
@@ -23,11 +23,14 @@ use crate::sample::daylight;
 mod answer_tests;
 pub mod export;
 pub mod play;
+pub mod views;
+
+use views::{OnScreen, Views};
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
 
-/// How wide the small picture of a shot is.
+/// How wide a small picture is.
 const SMALL: u32 = 160;
 
 /// One open project and the card it is drawn with.
@@ -41,24 +44,43 @@ pub struct Engine {
     /// Where it is kept, when it was opened for that.
     store: Option<Store<Memory>>,
     gpu: Gpu,
-    screen: Option<OnScreen>,
+    views: Views<OnScreen>,
     meshes: Meshes,
     /// Draws the pictures that never reach the screen.
     away: Option<ScenePass>,
 }
 
-struct OnScreen {
-    screen: Screen,
-    card: TestCard,
-    scene: ScenePass,
+/// What a small picture is of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Small {
+    /// The frame in the middle of this shot.
+    Shot(ShotId),
+    /// This one alone.
+    Entity(EntityId),
+}
+
+impl Small {
+    /// Reads `{"shot":"sh_…"}` or `{"entity":"en_…"}`.
+    ///
+    /// # Errors
+    /// When it is neither.
+    pub fn read(text: &str) -> Result<Self, Refusal> {
+        let mut args = Args::new(Json::read(text, 1)?)?;
+        let of = match args.maybe("shot")? {
+            Some(shot) => Self::Shot(shot),
+            None => Self::Entity(args.take("entity")?),
+        };
+        args.end()?;
+        Ok(of)
+    }
 }
 
 impl Engine {
-    /// An engine that makes pictures without showing them.
+    /// An engine. It shows its pictures where [`Engine::add_view`] says, which can be nowhere.
     ///
     /// # Errors
     /// When there is no card this system can use.
-    pub async fn without_screen() -> Result<Self, GpuError> {
+    pub async fn start() -> Result<Self, GpuError> {
         Ok(Self {
             project: Arc::default(),
             history: History::default(),
@@ -67,36 +89,7 @@ impl Engine {
             remarks: Vec::new(),
             store: None,
             gpu: Gpu::open().await?,
-            screen: None,
-            meshes: Meshes::default(),
-            away: None,
-        })
-    }
-
-    /// An engine that shows its pictures on `target`.
-    ///
-    /// # Errors
-    /// When there is no card this system can use, or it cannot show pictures there.
-    pub async fn on_screen(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
-        width: u32,
-        height: u32,
-    ) -> Result<Self, GpuError> {
-        let (gpu, screen) = Gpu::open_with_screen(target, width, height).await?;
-        let on_screen = OnScreen {
-            card: TestCard::new(&gpu, screen.format()),
-            scene: ScenePass::new(&gpu, screen.format()),
-            screen,
-        };
-        Ok(Self {
-            project: Arc::default(),
-            history: History::default(),
-            drag: Drag::default(),
-            play: Play::default(),
-            remarks: Vec::new(),
-            store: None,
-            gpu,
-            screen: Some(on_screen),
+            views: Views::default(),
             meshes: Meshes::default(),
             away: None,
         })
@@ -214,6 +207,7 @@ impl Engine {
             remarks: &self.remarks,
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
             play: &self.play,
+            views: &|| self.views.answer(OnScreen::size, self.meshes.size()),
         };
         self.drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
@@ -246,37 +240,6 @@ impl Engine {
         self.gpu.lost()
     }
 
-    /// Gives the screen another size and says what it is then. A size that is too big for the
-    /// card becomes smaller in the same shape, and one without any points changes nothing. The
-    /// screen is empty until the next picture. Without a screen this is `[0, 0]`.
-    pub fn resize(&mut self, width: u32, height: u32) -> [u32; 2] {
-        let Some(OnScreen { screen, .. }) = &mut self.screen else {
-            return [0, 0];
-        };
-        match fitting([width, height], self.gpu.largest_side()) {
-            Some(size) if size != screen.size() => screen.resize(&self.gpu, size),
-            _ => {}
-        }
-        screen.size()
-    }
-
-    /// The width of what is on screen divided by its height.
-    fn aspect(&self) -> f64 {
-        let size = self.screen.as_ref().map_or([16, 9], |it| it.screen.size());
-        f64::from(size[0]) / f64::from(size[1])
-    }
-
-    /// Shows the picture at `time`. Does nothing without a screen.
-    ///
-    /// # Errors
-    /// When the screen is gone for good.
-    pub fn show(&mut self, time: Time) -> Result<(), GpuError> {
-        let Some(OnScreen { screen, card, .. }) = &mut self.screen else {
-            return Ok(());
-        };
-        screen.show(&self.gpu, |view| card.draw(&self.gpu, view, line_at(time)))
-    }
-
     /// The picture at `time`, in ordinary memory.
     ///
     /// # Errors
@@ -290,20 +253,17 @@ impl Engine {
             .await
     }
 
-    /// Shows a scene of the open project at `time`, seen through a placement or a view, and says
-    /// what that is, as JSON: see `film.rs`. Does nothing without a screen.
-    ///
-    /// # Errors
-    /// When the screen is gone for good.
+    /// Shows a scene of the open project at `time`, filmed through a placement or a view, and
+    /// says what that is, as JSON: see `film.rs`.
     pub fn show_scene(
         &mut self,
         scene: SceneId,
         through: impl Into<Through>,
         time: Time,
-    ) -> Result<String, GpuError> {
-        let all = self.moment(scene, through.into(), time);
-        self.show_frame(&all.moment)?;
-        Ok(seen(&all, self.aspect()))
+    ) -> String {
+        let mut all = self.moment(scene, through.into(), time);
+        self.show_moment(&mut all.moment, Some((scene, time)));
+        seen(&all, self.views.aspect())
     }
 
     /// The same picture in ordinary memory.
@@ -324,16 +284,18 @@ impl Engine {
     }
 
     /// Shows the frame `n` of a film and says what that is, as JSON: see `film.rs`. Outside of
-    /// the film it shows nothing and says `null`. Does nothing without a screen.
-    ///
-    /// # Errors
-    /// When the screen is gone for good.
-    pub fn show_film(&mut self, film: FilmId, n: i64) -> Result<String, GpuError> {
-        let is = self.film_moment(film, n);
-        if let Some(is) = &is {
-            self.show_frame(&is.at.moment)?;
+    /// the film it shows nothing and says `null`.
+    pub fn show_film(&mut self, film: FilmId, n: i64) -> String {
+        let mut is = self.film_moment(film, n);
+        self.show_film_moment(is.as_mut());
+        line(&shown(is.as_ref(), self.views.aspect()))
+    }
+
+    fn show_film_moment(&mut self, is: Option<&mut FilmMoment>) {
+        if let Some(is) = is {
+            let scene = is.scene.map(|scene| (scene, is.t));
+            self.show_moment(&mut is.at.moment, scene);
         }
-        Ok(line(&shown(is.as_ref(), self.aspect())))
     }
 
     /// The frame `n` of a film, with everything it needs on the card.
@@ -389,39 +351,45 @@ impl Engine {
         Ok(Some((picture, is)))
     }
 
-    /// The frame in the middle of a shot as a small picture, and its fingerprint. `None` when
-    /// that is `known`, because then nothing about the picture is new, or when there is nothing
-    /// to draw. It does not matter where in the film the shot stands or whether it is on.
+    /// A small picture and its fingerprint. `None` when that is `known`, because then nothing
+    /// about the picture is new, or when there is nothing to draw. It does not matter where in
+    /// the film a shot stands or whether it is on.
     ///
     /// # Errors
     /// When the card fails on the way.
-    pub async fn shot_picture(
+    pub async fn small_picture(
         &mut self,
-        shot: ShotId,
+        of: Small,
         known: Option<u64>,
     ) -> Result<Option<(u64, Picture)>, GpuError> {
-        let is = self
-            .drag
-            .look(Arc::make_mut(&mut self.project), |project, _| {
+        let look = |project: &Project, _: &[_]| match of {
+            Small::Shot(shot) => {
                 let (film, of) = project.shots.get(&shot)?;
                 let film = project.films.get(film)?;
                 let rate = FrameRate::new(film.fps[0], film.fps[1])?;
                 let middle = rate.frame_at(of.length) / 2;
-                Some((film.size, evaluate_shot(project, shot, rate, middle, 0.0)?))
-            });
-        let Some(([width, height], mut is)) = is else {
+                let is = evaluate_shot(project, shot, rate, middle, 0.0)?;
+                Some((film.size, is.at, is.scene.is_some()))
+            }
+            Small::Entity(id) => {
+                let there = project.entities.contains_key(&id);
+                there.then(|| ([1, 1], evaluate_entity(project, id, 1.0), true))
+            }
+        };
+        let is = self.drag.look(Arc::make_mut(&mut self.project), look);
+        let Some(([width, height], mut at, is_scene)) = is else {
             return Ok(None);
         };
         let (width, height) = (u64::from(width.max(1)), u64::from(height));
         let height = (u64::from(SMALL) * height + width / 2) / width;
         let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
         let size = fitting([SMALL, height], self.gpu.largest_side()).unwrap_or([1, 1]);
-        self.ready(&mut is.at, is.scene.is_some());
-        let print = is.at.moment.fingerprint(size);
+        self.ready(&mut at, is_scene);
+        let print = at.moment.fingerprint(size);
         if known == Some(print) {
             return Ok(None);
         }
-        let (picture, _) = self.picture_of(&is.at.moment, size[0], size[1]).await?;
+        let (picture, _) = self.picture_of(&at.moment, size[0], size[1]).await?;
         Ok(Some((print, picture)))
     }
 
@@ -453,20 +421,6 @@ impl Engine {
     /// `false` when the key is taken: a shape that changed needs a new one.
     pub fn put_mesh(&mut self, key: MeshKey, mesh: &Mesh) -> bool {
         self.meshes.put(&self.gpu, key, mesh)
-    }
-
-    /// Shows `moment` and says what was left out of it. Does nothing without a screen.
-    ///
-    /// # Errors
-    /// When the screen is gone for good.
-    pub fn show_frame(&mut self, moment: &Moment) -> Result<Skipped, GpuError> {
-        let mut skipped = Skipped::default();
-        if let Some(OnScreen { screen, scene, .. }) = &mut self.screen {
-            screen.show(&self.gpu, |view| {
-                skipped = scene.draw(&self.gpu, view, moment, &self.meshes);
-            })?;
-        }
-        Ok(skipped)
     }
 
     /// The picture of `moment` in ordinary memory, and what was left out of it.

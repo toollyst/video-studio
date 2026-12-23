@@ -1,0 +1,394 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import type { Views } from "../../../packages/api/src/types.ts";
+
+const PROJECT = "tests/projects/two-shots";
+const FILM = "fi_01kdvdna01e008000000000001";
+const SCENE = "sc_01kdvdna02e008000000000002";
+const [CAMERA, OTHER] = ["pl_01kdvdna0ce00800000000000c", "pl_01kdvdna0de00800000000000d"];
+const [BOX, BALL] = ["en_01kdvdna05e008000000000005", "en_01kdvdna06e008000000000006"];
+/** How often one picture gets another size. */
+const SIZES = process.env.KINO_LONG ? 1000 : 100;
+
+let errors: string[] = [];
+const listen = (page: Page) => {
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+};
+test.use({
+  viewport: { width: 1600, height: 1000 },
+  // With DEBUG=pw:browser it says why a graphics card was lost.
+  launchOptions: [
+    ({ launchOptions }, use) =>
+      use({
+        ...launchOptions,
+        args: [...(launchOptions.args ?? []), "--enable-logging=stderr", "--v=1"],
+      }),
+    { scope: "worker" },
+  ],
+});
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  listen(page);
+  await page.goto("/");
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  await page.getByLabel("Open a project folder").setInputFiles(PROJECT);
+  await expect(page.getByLabel("Frame", { exact: true })).toBeVisible();
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+/** How far two pictures are apart at most, and how much of the first is not like its corner. */
+async function compare(page: Page, first: Buffer, second: Buffer) {
+  const both = [first, second].map((picture) => picture.toString("base64"));
+  return page.evaluate(async (both) => {
+    const read = async (text: string) => {
+      const bytes = Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
+      const picture = await createImageBitmap(new Blob([bytes]));
+      const { width, height } = picture;
+      const to = new OffscreenCanvas(width, height).getContext("2d");
+      to?.drawImage(picture, 0, 0);
+      return { size: `${width}x${height}`, points: to?.getImageData(0, 0, width, height).data };
+    };
+    const [a, b] = [await read(both[0] ?? ""), await read(both[1] ?? "")];
+    if (!a.points || !b.points || a.size !== b.size) throw new Error(`${a.size}, ${b.size}`);
+    let [most, others] = [0, 0];
+    for (const [n, value] of a.points.entries()) {
+      most = Math.max(most, Math.abs(value - (b.points[n] ?? 0)));
+      if (n % 4 === 0 && Math.abs(value - (a.points[0] ?? 0)) > 8) others++;
+    }
+    return { most, colorful: others / (a.points.length / 4) };
+  }, both);
+}
+
+/** Without the buttons that lie over it, which look different once they were pressed. */
+const shot = (canvas: Locator) =>
+  canvas.screenshot({ style: "[data-panel=small] > * + * { visibility: hidden }" });
+
+/** Waits until this shows the same picture, or until it is another one. */
+const shows = (page: Page, canvas: Locator, picture: Buffer, wanted = true) =>
+  expect(async () => {
+    const { most } = await compare(page, await shot(canvas), picture);
+    expect(most <= 1).toBe(wanted);
+  }).toPass({ timeout: 10_000 });
+
+const view = (page: Page, id: string) => page.locator(`[data-view=${id}]`);
+const stamp = async (canvas: Locator) => Number(await canvas.getAttribute("data-stamp"));
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+
+/** What the engine says is on screen, asked for the way anybody can. */
+async function views(page: Page): Promise<Views> {
+  const command = page.getByLabel("Command", { exact: true });
+  if (!(await command.isVisible())) await page.locator('[data-do="all.show"]').click();
+  // Another one first, so that the last answer is gone.
+  for (const name of ["engine.card", "engine.views"]) await command.selectOption(name);
+  await press(page, "Do");
+  const answer = page.getByLabel("Answer");
+  await expect(answer).not.toBeEmpty();
+  return JSON.parse(await answer.innerText());
+}
+
+/** Opens the second window for one of these. */
+async function second(page: Page, shows: "Picture" | "Timeline" | "Library") {
+  const opened = page.waitForEvent("popup");
+  await page.getByText("Second window", { exact: true }).click();
+  await press(page, shows);
+  const there = await opened;
+  listen(there);
+  return there;
+}
+
+type Heard = { ok: boolean; why?: string; value: string; views?: Views };
+type Own = { ask: (ask: object, canvas?: OffscreenCanvas) => Promise<Heard>; played: Views[] };
+const LOOK = { do: "look", scene: SCENE, camera: CAMERA, placements: [], flicks: 0 };
+
+/** One more engine beside the one of the page, with nothing on screen but what is asked for. */
+async function own(page: Page) {
+  const url =
+    page
+      .workers()
+      .find((worker) => /\/worker-/.test(worker.url()))
+      ?.url() ?? "";
+  const names = readdirSync(PROJECT, { recursive: true }).map(String);
+  const files = names
+    .filter((name) => /\.jsonl?$/.test(name))
+    .map((path) => ({ path, text: readFileSync(join(PROJECT, path), "utf8") }));
+  await page.evaluate(
+    async ({ url, files }) => {
+      const worker = new Worker(url, { type: "module" });
+      const waiting: ((heard: Heard) => void)[] = [];
+      const played: Views[] = [];
+      worker.onmessage = ({ data }) => {
+        if ("ok" in data) waiting.shift()?.(data);
+        else if (data.views) played.push(data.views);
+        else console.error(JSON.stringify(data));
+      };
+      const ask: Own["ask"] = (ask, ...more) =>
+        new Promise((heard) => {
+          waiting.push(heard);
+          worker.postMessage(ask, more as Transferable[]);
+        });
+      const { port1, port2 } = new MessageChannel();
+      port2.onmessage = ({ data }) => data.do === "finish" && port2.postMessage({ failed: "no" });
+      Object.assign(window, { ask, played });
+      const start = { do: "start", saver: port1, lock: "own", patience: 0 };
+      await ask(start, port1 as never);
+      const bytes = files.map(({ path, text }) => ({
+        path,
+        bytes: new TextEncoder().encode(text),
+      }));
+      const { ok, why } = await ask({ do: "open", files: bytes, lose: true });
+      if (!ok) throw new Error(why);
+      document.body.replaceChildren();
+    },
+    { url, files },
+  );
+  const add = (id: string, change = {}) =>
+    page.evaluate(
+      async ({ id, change }) => {
+        const canvas = document.createElement("canvas");
+        canvas.dataset.own = id;
+        canvas.style.cssText = "display:block;width:640px;height:360px";
+        document.body.append(canvas);
+        const usual = { what: "filmed", from: null, quality: 1, hidden: false, size: [640, 360] };
+        const offscreen = canvas.transferControlToOffscreen();
+        const added = { do: "addView", view: { ...usual, ...change, id }, canvas: offscreen };
+        const { ok, why } = await (window as never as Own).ask(added, offscreen);
+        if (!ok) throw new Error(why);
+      },
+      { id, change },
+    );
+  /** Asks for one after another. */
+  const ask = (asks: object[]) =>
+    page.evaluate(async (asks) => {
+      const heard: Heard[] = [];
+      for (const one of asks) heard.push(await (window as never as Own).ask(one));
+      return heard;
+    }, asks);
+  return { add, ask, canvas: (id: string) => page.locator(`[data-own=${id}]`) };
+}
+
+test("four views always show the same moment, which is worked out once", async ({ page }) => {
+  const { add, ask } = await own(page);
+  await add("main");
+  const [one] = await ask([LOOK]);
+  await add("other", { from: OTHER });
+  await add("above", { what: "above" });
+  await add("box", { what: { entity: BOX } });
+  const all = await ask(Array.from({ length: 100 }, (_, n) => ({ ...LOOK, flicks: n * 2e7 })));
+  // This one is only there when the card is done with all the others.
+  await ask([{ do: "smallPicture", of: { entity: BOX } }]);
+  const [last] = await ask([
+    { do: "play", command: `{"name":"play.toggle","args":{"film":"${FILM}"}}` },
+  ]);
+  expect(last?.ok).toBe(true);
+  await page.waitForTimeout(2000);
+  await ask([{ do: "play", command: '{"name":"play.stop"}' }]);
+  const played = await page.evaluate(() => (window as never as Own).played);
+  expect(played.length).toBeGreaterThan(5);
+
+  // What is on the card is there once, however many show it.
+  expect(one?.views?.shapes.bytes).toBeGreaterThan(0);
+  expect(all.at(-1)?.views?.shapes).toEqual(one?.views?.shapes);
+  const said = all.map(({ views }) => views);
+  for (const views of [...said, ...played]) {
+    expect(views?.views.map(({ stamp, say }) => [stamp, say])).toEqual(
+      Array.from({ length: 4 }, () => [views?.stamp, null]),
+    );
+  }
+  expect(said.map((views) => views?.evaluated)).toEqual(said.map((views) => views?.stamp));
+  expect(said.map((views) => views?.stamp)).toEqual(said.map((_, n) => n + 2));
+});
+
+test("a view can get any size at any time", async ({ page }) => {
+  test.setTimeout(SIZES * 1000);
+  const { add, ask, canvas } = await own(page);
+  await add("main");
+  let seed = 7;
+  const upTo = (most: number) => {
+    seed = (seed * 48271) % 2147483647;
+    return 1 + (seed % most);
+  };
+  const sizes = Array.from({ length: SIZES }, () => [upTo(4096), upTo(2160)]);
+  sizes.splice(0, 2, [1, 1], [4096, 2160]);
+  sizes.push([640, 360]);
+  const heard = await ask(sizes.map((size) => ({ ...LOOK, views: [{ id: "main", size }] })));
+  expect(heard.filter(({ ok }) => !ok)).toEqual([]);
+  expect(heard.map(({ views }) => views?.views[0]?.size)).toEqual(sizes);
+  await add("fresh");
+  await ask([LOOK]);
+  const fresh = await shot(canvas("fresh"));
+  const { most, colorful } = await compare(page, fresh, await shot(canvas("main")));
+  expect(most).toBeLessThanOrEqual(1);
+  expect(colorful).toBeGreaterThan(0.01);
+});
+
+test("a second window shows the same, and nothing stops when it is closed", async ({
+  page,
+}, info) => {
+  await page.addStyleTag({
+    content: "main .canvas canvas { width: 640px !important; aspect-ratio: 16/9 !important }",
+  });
+  const there = await second(page, "Picture");
+  await there.setViewportSize({ width: 640, height: 360 });
+  const [here, other] = [view(page, "main"), view(there, "second")];
+  for (const canvas of [here, other]) await expect(canvas).toHaveAttribute("data-size", "640x360");
+  let last = await shot(here);
+  for (const frame of ["20", "50", "80"]) {
+    await page.getByRole("slider").fill(frame);
+    await shows(page, here, last, false);
+    last = await shot(here);
+    await shows(page, other, last);
+    expect((await compare(page, last, last)).colorful).toBeGreaterThan(0.01);
+  }
+  for (const [name, one] of [
+    ["main", page],
+    ["second", there],
+  ] as const) {
+    await one.screenshot({ path: info.outputPath(`${name}.png`) });
+  }
+
+  await page.getByRole("slider").fill("0");
+  await press(page, "Play");
+  await there.close();
+  const close = page.getByRole("button", { name: "Close the second window" });
+  await expect(close).toHaveCount(0, { timeout: 1000 });
+  const before = await views(page);
+  expect(before.views.map(({ id }) => id)).toEqual(["main"]);
+  await page.waitForTimeout(1000);
+  expect((await views(page)).views[0]?.drawn).toBeGreaterThan(before.views[0]?.drawn ?? 0);
+});
+
+test("what is folded away is not drawn", async ({ page }) => {
+  await page.locator("[data-room=shoot]").click();
+  // Or a longer answer would leave less room for the picture, which is drawn again then.
+  const over = "main > [data-panel=all] { position: fixed; left: 0; bottom: 0; width: 200px }";
+  await page.addStyleTag({ content: over });
+  const [main, small] = [view(page, "main"), view(page, "small")];
+  await expect(async () => {
+    expect(await stamp(small)).toBe(await stamp(main));
+    expect(await stamp(main)).toBeGreaterThan(0);
+  }).toPass();
+  const drawn = async () => {
+    const all = (await views(page)).views;
+    return ["main", "small"].map((id) => all.find((view) => view.id === id)?.drawn ?? -1);
+  };
+  await drawn();
+  await press(page, "Hide");
+  await expect(small).toBeHidden();
+  const [first = 0, folded] = await drawn();
+  for (let n = 1; n <= 20; n++) {
+    const last = await stamp(main);
+    await page.getByRole("slider").fill(`${n}`);
+    await expect.poll(() => stamp(main)).toBeGreaterThan(last);
+  }
+  expect(await drawn()).toEqual([first + 20, folded]);
+  await press(page, "Show");
+  await expect
+    .poll(async () => (await stamp(small)) - (await stamp(main)), { timeout: 1000 })
+    .toBe(0);
+});
+
+test("the small picture shows something else, and changes places with the big one", async ({
+  page,
+}) => {
+  await page.locator("[data-room=shoot]").click();
+  const [main, small] = [view(page, "main"), view(page, "small")];
+  const what = async (big: string, little: string) => {
+    await expect(main).toHaveAttribute("data-what", big);
+    await expect(small).toHaveAttribute("data-what", little);
+  };
+  await what("filmed", "above");
+  const size = (await main.getAttribute("data-size"))?.split("x").map(Number) ?? [];
+  await expect.poll(() => stamp(small)).toBeGreaterThan(0);
+  // The small one lies over the big one, so a part of it is in the picture of that one too.
+  const pictures = async () => [await shot(main), await shot(small)] as const;
+  const [big, little] = await pictures();
+  await press(page, "Swap");
+  await what("above", "filmed");
+  await shows(page, main, big, false);
+  await shows(page, small, little, false);
+  await press(page, "Swap");
+  await what("filmed", "above");
+  await shows(page, main, big);
+  await shows(page, small, little);
+
+  const choose = page.getByRole("combobox", { name: "Small picture" });
+  await choose.selectOption("Chosen thing");
+  await expect(page.getByText("Nothing is chosen", { exact: true }).last()).toBeVisible();
+  await page.locator("[data-room=place]").click();
+  await press(page, "Box (prop)");
+  await page.locator("[data-room=shoot]").click();
+  await what("filmed", BOX);
+  await shows(page, small, little, false);
+  const box = await shot(small);
+  expect((await compare(page, box, box)).colorful).toBeGreaterThan(0.01);
+  await page.locator("[data-room=place]").click();
+  await press(page, "Ball (prop)");
+  await page.locator("[data-room=shoot]").click();
+  await what("filmed", BALL);
+  await shows(page, small, box, false);
+
+  await page.getByRole("combobox", { name: "Quality" }).selectOption("Half");
+  const half = size.map((side) => Math.round(side / 2)).join("x");
+  await expect(main).toHaveAttribute("data-size", half);
+});
+
+test("a panel goes to the second window and comes back", async ({ page }) => {
+  const main = view(page, "main");
+  for (const [name, is] of [
+    ["Timeline", "timeline"],
+    ["Library", "library"],
+  ] as const) {
+    const there = await second(page, name);
+    const panel = `[data-panel=${is}]`;
+    await expect(there.locator(panel)).toHaveCount(1);
+    await expect(page.locator(panel)).toHaveCount(0);
+    if (is === "timeline") {
+      const [last, before] = [await shot(main), await stamp(main)];
+      await there.getByRole("slider").fill("70");
+      await expect.poll(() => stamp(main)).toBeGreaterThan(before);
+      await shows(page, main, last, false);
+    }
+    await there.close();
+    await expect(page.locator(panel)).toHaveCount(1);
+  }
+});
+
+test("a lost graphics card comes back with every picture", async ({ page, browser }) => {
+  const crash = async (browser: Browser) =>
+    (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
+  await page.locator("[data-room=shoot]").click();
+  const there = await second(page, "Picture");
+  await page.getByRole("slider").fill("40");
+  const all = [view(page, "main"), view(page, "small"), view(there, "second")];
+  const drawn = () =>
+    expect(async () => {
+      const [first, ...others] = await Promise.all(all.map(stamp));
+      expect(first).toBeGreaterThan(1);
+      expect(others).toEqual([first, first]);
+    }).toPass({ timeout: 10_000 });
+  await drawn();
+  await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
+  const before: Buffer[] = [];
+  for (const canvas of all) before.push(await shot(canvas));
+  const same = async () => {
+    for (const [n, canvas] of all.entries()) await shows(page, canvas, before[n] as Buffer);
+  };
+  const state = (is: string) =>
+    expect(page.locator("main")).toHaveAttribute("data-state", is, { timeout: 10_000 });
+  await same();
+  await crash(browser);
+  await state("reopening");
+  await state("ready");
+  await same();
+  await crash(browser);
+  await state("failed");
+  await page.waitForTimeout(1000);
+  await state("failed");
+  await press(page, "Restart");
+  await state("ready");
+  await same();
+  // The browser itself writes down that the card was gone.
+  errors = [];
+});

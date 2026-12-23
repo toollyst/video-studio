@@ -40,7 +40,7 @@ fn it_knows_its_card() {
 /// `None` on a computer without a usable card, so that the other tests can still run there.
 /// CI sets `KINO_GPU=required`, and then a missing card is a failure.
 pub fn engine() -> Option<Engine> {
-    match pollster::block_on(Engine::without_screen()) {
+    match pollster::block_on(Engine::start()) {
         Ok(engine) => {
             eprintln!("graphics card: {}", engine.card_name());
             Some(engine)

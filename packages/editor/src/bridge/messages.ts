@@ -11,6 +11,7 @@ import type {
   Refused,
   Sight,
   Turn,
+  Views,
   Where,
 } from "@kopfkino/api";
 import type { Write } from "./disk.ts";
@@ -37,6 +38,7 @@ export type {
   Sight,
   Steps,
   Turn,
+  Views,
   Where,
 } from "@kopfkino/api";
 
@@ -55,7 +57,7 @@ export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, hei
  * What to look at: a scene through one of its cameras, or from anywhere, and where these
  * placements are then.
  */
-export type View = {
+export type SceneView = {
   scene: string;
   camera: string | undefined;
   eye?: Eye | undefined;
@@ -94,24 +96,42 @@ export type FilmLook = Look & {
  * Said by itself while a film plays, whenever another frame is on screen, and when it stops.
  * `look` is `null` when nothing new is on screen, and `why` says what went wrong.
  */
-export type Played = PlayState & { look: FilmLook | null; why?: string };
+export type Played = PlayState & { look: FilmLook | null; views?: Views; why?: string };
 
-/** How many points the canvas has. */
+/** How many points a picture has. */
 export type Size = [width: number, height: number];
 
-/** The asks for a picture. Each brings the size it should have by then. */
-export type Picture = { size?: Size } & (
-  | ({ do: "look" } & View)
+/** What is filmed, the same scene from above, or one entity alone. */
+export type What = "filmed" | "above" | { entity: string };
+
+/**
+ * One place on screen, in any window. All of them show the same moment. `from` is a camera of
+ * the scene, or anywhere, and with `null` it depends on `what`. With a `quality` of 0.5 it has
+ * half as many points on every side. One that is `hidden` is not drawn.
+ */
+export type View = {
+  id: string;
+  what: What;
+  from: string | Eye | null;
+  size: Size;
+  quality: number;
+  hidden: boolean;
+};
+export type ViewChange = Partial<Omit<View, "id">>;
+
+/** The asks for a picture. Each brings what is to be changed about the views by then. */
+export type Picture = { views?: ({ id: string } & ViewChange)[] } & (
+  | ({ do: "look" } & SceneView)
   | ({ do: "lookFilm" } & FilmView)
   | { do: "show"; flicks: number }
   | { do: "showSample"; flicks: number }
 );
 
-/**
- * The middle frame of a shot, small: four bytes a point. As long as `print` is the same, so is
- * the picture.
- */
-export type ShotPicture = {
+/** What a small picture is of: the middle frame of a shot, or an entity alone. */
+export type SmallOf = { shot: string } | { entity: string };
+
+/** A small picture, with four bytes a point. As long as `print` is the same, so is the picture. */
+export type SmallPicture = {
   print: string;
   width: number;
   height: number;
@@ -138,7 +158,9 @@ export type Exporting = {
 /** What the editor asks of the engine. */
 export type Ask =
   /** `saver` leads to the one who saves. The engine holds `lock` for as long as it is there. */
-  | { do: "start"; canvas: OffscreenCanvas; saver: MessagePort; lock: string }
+  | { do: "start"; saver: MessagePort; lock: string; patience: number }
+  | { do: "addView"; view: View; canvas: OffscreenCanvas }
+  | { do: "dropView"; id: string }
   | { do: "openLast" }
   | { do: "create"; project: string }
   | { do: "files" }
@@ -147,7 +169,7 @@ export type Ask =
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
   | { do: "play"; command: string }
-  | { do: "shotPicture"; shot: string; known: string | undefined }
+  | { do: "smallPicture"; of: SmallOf; known: string | undefined }
   | ({ do: "export"; id: number } & Export)
   | { do: "stopExport"; id: number }
   | Picture;
@@ -156,13 +178,12 @@ export type Ask =
 export type Alone = { do: "alone" };
 
 /**
- * What the engine answers. Every ask gets exactly one answer, in the same order. `size` comes
- * with a picture for which it changed: the card may not be able to make as big a one as wanted.
- * `small` is the picture of a shot, when it is not the `known` one. `sent` is how much the one
- * who saves was told so far.
+ * What the engine answers. Every ask gets exactly one answer, in the same order. `views`
+ * comes with a picture and says what is on screen now. `small` is a small picture, when it is
+ * not the `known` one. `sent` is how much the one who saves was told so far.
  */
 export type Answer =
-  | { ok: true; value: string; size?: Size; small?: ShotPicture; sent?: number }
+  | { ok: true; value: string; views?: Views; small?: SmallPicture; sent?: number }
   | { ok: false; why: string };
 
 /**

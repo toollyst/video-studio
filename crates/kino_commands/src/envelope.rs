@@ -153,7 +153,9 @@ impl Refusal {
     pub fn bad(say: impl Into<String>) -> Self {
         Self::new(Code::BadValue, say)
     }
-    pub(crate) fn range(say: impl Into<String>) -> Self {
+    /// What is asked for is more or less than there can be.
+    #[must_use]
+    pub fn range(say: impl Into<String>) -> Self {
         Self::new(Code::OutOfRange, say)
     }
     pub(crate) fn fix(self, fix: impl Into<String>) -> Self {

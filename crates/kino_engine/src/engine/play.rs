@@ -6,7 +6,6 @@ use kino_commands::Refusal;
 use kino_commands::others::{Seek, Toggle};
 use kino_document::{Field, FilmId, Is, Json, Project};
 use kino_evaluate::{FilmFrames, FilmMoment};
-use kino_gpu::GpuError;
 use kino_math::Time;
 use kino_session::Play;
 
@@ -38,26 +37,15 @@ impl Engine {
     /// Asked for every picture of the screen, the film goes as fast as it should, and frames
     /// that there is no time for are left out. Gives nothing as long as the picture stays, and
     /// else what is there now, as JSON: see `run`.
-    ///
-    /// # Errors
-    /// When the screen is gone for good. Then the film stops.
-    pub fn play_on(&mut self, now: Time) -> Result<Option<String>, GpuError> {
+    pub fn play_on(&mut self, now: Time) -> Option<String> {
         if !self.play.playing() {
-            return Ok(None);
+            return None;
         }
-        let screen = self.screen.as_ref();
-        let unfinished = screen.map_or(0, |it| it.screen.unfinished(&self.gpu));
-        let Some(Played(is)) = self.next_moment(now, unfinished) else {
-            return Ok(None);
-        };
-        if let Some(is) = &is
-            && let Err(gone) = self.show_frame(&is.at.moment)
-        {
-            self.play.stop();
-            return Err(gone);
-        }
-        let look = shown(is.as_ref(), self.aspect());
-        Ok(Some(line(&state(&self.play, Some(look)))))
+        // All views leave out the same frames, or they would show different moments.
+        let Played(mut is) = self.next_moment(now, self.unfinished())?;
+        self.show_film_moment(is.as_mut());
+        let look = shown(is.as_ref(), self.views.aspect());
+        Some(line(&state(&self.play, Some(look))))
     }
 
     /// What the film that plays shows at `now`, when it is something else than before.

@@ -1,0 +1,89 @@
+import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef } from "react";
+import type { Engine } from "../bridge/engine.ts";
+import type { Size, What } from "../bridge/messages.ts";
+import { measure, points } from "./measure.ts";
+
+type Props = {
+  /** What the engine calls it. */
+  id: string;
+  engine: Engine | undefined;
+  /** Without it there is only grey. */
+  what: What | undefined;
+  /** How many points it has on every side, compared with the screen. */
+  quality?: number;
+  /** The shape of the film. */
+  shape: Size | undefined;
+  /** Hears why the engine cannot show anything here. */
+  refuse: (why: unknown) => void;
+  /** What lies over it. */
+  children?: ReactNode;
+};
+
+/** Most films are this wide, and one without a size could not be seen. */
+export const shapeOf = (size: Size | undefined): Size =>
+  size && size[0] > 0 && size[1] > 0 ? size : [16, 9];
+
+/** One picture of the moment that is on screen, in any window. */
+export function Canvas({ id, engine, what, quality = 1, shape, refuse, children }: Props) {
+  const place = useRef<HTMLDivElement>(null);
+  const size = useRef<Size>([0, 0]);
+  const name = typeof what === "object" ? what.entity : (what ?? "");
+  const failed = useEffectEvent(refuse);
+  const wanted = useEffectEvent((page: Document) => {
+    return { ...(what && { what }), quality, hidden: !what || page.hidden };
+  });
+  const tell = useEffectEvent(() => {
+    const canvas = place.current?.querySelector("canvas");
+    if (!engine || !canvas) return;
+    canvas.dataset.what = name;
+    engine.setView(id, { ...wanted(canvas.ownerDocument), size: size.current });
+  });
+
+  useEffect(() => {
+    const at = place.current;
+    if (!engine || !at) return;
+    const page = at.ownerDocument;
+    // A canvas can be handed to the engine only once, so every engine gets a new one.
+    const canvas = page.createElement("canvas");
+    canvas.dataset.view = id;
+    at.append(canvas);
+    // The right size from the start, so that nothing is drawn twice.
+    size.current = points(canvas);
+    [canvas.width, canvas.height] = size.current;
+    let gone = false;
+    engine.addView(id, canvas, wanted(page)).catch((why) => gone || failed(why));
+    const stop = measure(canvas, (width, height) => {
+      size.current = [width, height];
+      tell();
+    });
+    const seen = () => tell();
+    page.addEventListener("visibilitychange", seen);
+    const quiet = engine.views.subscribe(() => {
+      const is = engine.views.value?.views.find((view) => view.id === id);
+      if (!is) return;
+      canvas.dataset.size = is.size.join("x");
+      canvas.dataset.stamp = `${is.stamp}`;
+    });
+    return () => {
+      gone = true;
+      stop();
+      quiet();
+      page.removeEventListener("visibilitychange", seen);
+      // A stopped engine has dropped it already.
+      engine.dropView(id).catch(() => {});
+      canvas.remove();
+    };
+  }, [engine, id]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these are what is told
+  useEffect(() => tell(), [engine, name, quality]);
+
+  const [width, height] = shapeOf(shape);
+  const style = { "--width": width, "--height": height } as CSSProperties;
+  return (
+    <div ref={place} className="canvas" style={style}>
+      {!what && <p>Nothing is chosen</p>}
+      {children}
+    </div>
+  );
+}

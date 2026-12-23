@@ -22,11 +22,11 @@ import type {
   PlayState,
   ProjectFile,
   Refused,
-  ShotPicture,
-  Size,
+  SceneView,
+  SmallPicture,
   Tell,
   Told,
-  View,
+  Views,
 } from "./messages.ts";
 import type { Rate } from "./time.ts";
 
@@ -34,6 +34,7 @@ import type { Rate } from "./time.ts";
 const REST = 2000;
 
 const OUTLINE = '{"name":"project.outline"}';
+const VIEWS = '{"name":"engine.views"}';
 
 let engine: Engine | undefined;
 /** The way to the one who saves, and who waits for its answers. */
@@ -45,8 +46,6 @@ let sent = 0;
 let browser = false;
 let place: "browser" | "folder" | "nowhere" = "nowhere";
 let rest: ReturnType<typeof setTimeout> | undefined;
-/** The size that was wanted last, which can be more than what the card can do. */
-let wanted = "";
 /** What plays, as the engine said it last. */
 let playing: PlayState | undefined;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
@@ -58,17 +57,38 @@ let exporting: { id: number; stop: AbortController } | undefined;
 /** The placements that somebody wants to know the place of. */
 let near: string[] = [];
 
-type Handled = { value: string; size?: Size; small?: ShotPicture };
+type Handled = { value: string; views?: Views; small?: SmallPicture };
+
+/** A graphics card that was lost is only back after a moment. */
+async function begin(patience: number): Promise<Engine> {
+  const until = performance.now() + patience;
+  for (;;) {
+    try {
+      return await Engine.start();
+    } catch (error) {
+      if (performance.now() >= until) throw error;
+      await new Promise((again) => setTimeout(again, 200));
+    }
+  }
+}
 
 async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "start") {
     await listen(ask.saver, ask.lock);
     await init();
-    engine = await Engine.start(ask.canvas);
+    engine = await begin(ask.patience);
     engine.cardLost().then((lost) => self.postMessage({ lost } satisfies Lost));
     return { value: "" };
   }
   if (!engine) throw new Error("the engine has not started");
+  if (ask.do === "addView") {
+    engine.addView(JSON.stringify(ask.view), ask.canvas);
+    return { value: "" };
+  }
+  if (ask.do === "dropView") {
+    engine.dropView(ask.id);
+    return { value: "" };
+  }
   if (ask.do === "create") return { value: newProject(ask.project) };
   if (ask.do === "openLast") return { value: JSON.stringify(await openLast(engine)) };
   if (ask.do === "open") {
@@ -120,9 +140,9 @@ async function handle(ask: Ask): Promise<Handled> {
     wait();
     return { value };
   }
-  if (ask.do === "shotPicture") {
+  if (ask.do === "smallPicture") {
     drawing = true;
-    const drawn = await engine.shotPicture(ask.shot, ask.known).finally(() => {
+    const drawn = await engine.smallPicture(JSON.stringify(ask.of), ask.known).finally(() => {
       drawing = false;
     });
     if (!drawn) return { value: "" };
@@ -140,20 +160,13 @@ async function handle(ask: Ask): Promise<Handled> {
   }
 
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
-  const size = resize(engine, ask.size);
+  if (ask.views) engine.setViews(JSON.stringify(ask.views));
   let value = "";
   if (ask.do === "look") value = look(engine, ask);
   else if (ask.do === "lookFilm") value = lookFilm(engine, ask);
   else if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
-  return size ? { value, size } : { value };
-}
-
-function resize(engine: Engine, size: Size | undefined): Size | undefined {
-  if (!size || wanted === size.join()) return;
-  wanted = size.join();
-  const [width = 0, height = 0] = engine.resize(...size);
-  return [width, height];
+  return { value, views: JSON.parse(engine.ask(VIEWS)) };
 }
 
 function filesOf(all: ProjectFile[]): Files {
@@ -244,7 +257,7 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
 }
 
 /** The picture and the numbers of the same moment. */
-function look(engine: Engine, { scene, camera, eye, flicks, placements }: View): string {
+function look(engine: Engine, { scene, camera, eye, flicks, placements }: SceneView): string {
   const from = eye && JSON.stringify(eye);
   const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
@@ -282,7 +295,8 @@ function playOn(now: number): void {
     if (text) {
       const { look, ...said }: PlayState & { look: FilmLook | null } = JSON.parse(text);
       playing = said;
-      self.postMessage({ ...said, look: placed(engine, look) } satisfies Played);
+      const views: Views = JSON.parse(engine.ask(VIEWS));
+      self.postMessage({ ...said, look: placed(engine, look), views } satisfies Played);
     }
   } catch (error) {
     const said = { ...playing, playing: false };

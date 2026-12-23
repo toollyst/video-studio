@@ -71,11 +71,15 @@ async function download(page: Page, info: TestInfo, as = "it.zip") {
   return readFileSync(info.outputPath(as));
 }
 
+/** The big picture, without the small one that lies over it. */
+const shot = (page: Page) =>
+  canvas(page).screenshot({ style: "[data-panel=small] { visibility: hidden }" });
+
 /** Waits for a picture that is this one, or any other. */
 async function shows(page: Page, picture: Buffer, wanted = true) {
   let is = picture;
   await expect(async () => {
-    is = await canvas(page).screenshot();
+    is = await shot(page);
     expect(is.equals(picture)).toBe(wanted);
   }).toPass({ timeout: 10_000 });
   return is;
@@ -104,7 +108,7 @@ test("a scene made by hand is the project and the picture the commands make", as
   await expect(page.getByRole("combobox", { name: "Camera" })).toHaveValue(/^pl_/);
   await expect(standing(page)).toHaveText(["문", "Sun 1", "Camera 1 (camera)"]);
   await expect(async () => {
-    const picture = await canvas(page).screenshot();
+    const picture = await shot(page);
     expect(picture).toMatchSnapshot("by-hand.png", { threshold: 0.004, maxDiffPixels: 100 });
   }).toPass({ timeout: 10_000 });
   await page.screenshot({ path: info.outputPath("by-hand-page.png") });
@@ -167,7 +171,7 @@ test("a value changes one thing, and a wrong one changes nothing", async ({ page
   await put(page, "Box 1");
   const [x, y, size, width] = ["x", "turn y", "size", "width"];
   await expect(field(page, x)).toHaveValue("0");
-  let picture = await canvas(page).screenshot();
+  let picture = await shot(page);
   for (const [name, text] of [
     [y, "30"],
     [size, "2"],
@@ -247,7 +251,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   await press(page, "New: 3D");
   await expect(page.getByRole("status")).toHaveText("Untitled 1");
   // Also with one color behind everything, which a project for pictures and texts has.
-  const picture = await canvas(page).screenshot();
+  const picture = await shot(page);
   await field(page, "Color behind everything").fill("#102030");
   await shows(page, picture, false);
   const camera = page.getByRole("button", { name: "Camera A (camera)" });
@@ -261,7 +265,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   await field(page, "color").fill("#ff0000");
   /** How much of the picture is red. */
   const red = async () => {
-    const png = (await canvas(page).screenshot()).toString("base64");
+    const png = (await shot(page)).toString("base64");
     return page.evaluate(async (png) => {
       const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
       const image = await createImageBitmap(blob);
@@ -315,7 +319,7 @@ test("looking around changes nothing, and what is seen can become a camera", asy
   await press(page, "Shoot");
   // The picture comes a little later than the number of the frame.
   await expect(page.locator("[data-now-shot]")).toBeVisible();
-  const first = await canvas(page).screenshot();
+  const first = await shot(page);
   await enter(page, "Frame", "48");
   const film = await shows(page, first, false);
   const box = await canvas(page).boundingBox();
@@ -376,7 +380,7 @@ test("what cannot be drawn is named with the reason", async ({ page }, info) => 
   await start(page, folder);
   await expect(page.getByText("Not shown yet")).toContainText("Box: it has no thickness");
   // The color behind everything is one step.
-  const picture = await canvas(page).screenshot();
+  const picture = await shot(page);
   await field(page, "Color behind everything").fill("#102030");
   await shows(page, picture, false);
   await expect(field(page, "Color behind everything")).toHaveValue("#102030");

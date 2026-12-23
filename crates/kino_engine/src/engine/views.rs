@@ -1,0 +1,506 @@
+//! What is on screen: any number of pictures, in one window or in several, which all show the
+//! same moment. They are in no project.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use kino_commands::{Args, Refusal};
+use kino_document::{EntityId, Field, Is, Json, PlacementId, Project, SceneId, View as Eye};
+use kino_evaluate::{SceneMoment, above, camera_at, camera_of, evaluate_entity};
+use kino_frame::{Camera, Moment};
+use kino_gpu::{Gpu, GpuError, Screen, wgpu};
+use kino_math::Time;
+use kino_render::{Meshes, ScenePass, TestCard};
+
+use super::{Engine, fitting, line_at};
+use crate::outline::{object, or_nothing, text};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum What {
+    /// The moment as it is filmed.
+    #[default]
+    Filmed,
+    /// The same scene from above.
+    Above,
+    /// This one alone.
+    Entity(EntityId),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum From {
+    /// Where one looks from depends on what is shown.
+    #[default]
+    Usual,
+    /// A camera of the scene that is shown.
+    Camera(PlacementId),
+    Eye(Eye),
+}
+
+/// What somebody wants to see in one place on screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    id: String,
+    what: What,
+    from: From,
+    size: [u32; 2],
+    quality: f64,
+    hidden: bool,
+}
+
+impl View {
+    fn read(text: &str) -> Result<Self, Refusal> {
+        let mut args = Args::new(Json::read(text, 1)?)?;
+        let mut view = Self {
+            id: args.take("id")?,
+            what: What::Filmed,
+            from: From::Usual,
+            size: args.take("size")?,
+            quality: 1.0,
+            hidden: false,
+        };
+        if !(1..=64).contains(&view.id.chars().count()) {
+            return Err(Refusal::range("an \"id\" has 1 to 64 letters"));
+        }
+        view.change(args)?;
+        Ok(view)
+    }
+
+    /// Only what is there becomes another one.
+    fn change(&mut self, mut args: Args) -> Result<(), Refusal> {
+        if let Some(what) = args.raw("what") {
+            self.what = match what.is.text() {
+                Some("filmed") => What::Filmed,
+                Some("above") => What::Above,
+                _ => {
+                    let mut args = Args::new(what)?;
+                    let id = args.take("entity")?;
+                    args.end()?;
+                    What::Entity(id)
+                }
+            };
+        }
+        if args.has("from") {
+            self.from = match args.raw("from") {
+                None => From::Usual,
+                Some(id) if id.is.text().is_some() => From::Camera(id.to()?),
+                Some(eye) => From::Eye(eye.to()?),
+            };
+        }
+        self.size = args.maybe("size")?.unwrap_or(self.size);
+        self.quality = args.maybe("quality")?.unwrap_or(self.quality);
+        self.hidden = args.maybe("hidden")?.unwrap_or(self.hidden);
+        if !(self.quality > 0.0 && self.quality <= 1.0) {
+            return Err(Refusal::range("\"quality\" goes from above 0 to 1"));
+        }
+        args.end()
+    }
+
+    /// How many points it really gets.
+    fn points(&self, most: u32) -> [u32; 2] {
+        let less = |side: u32| ((f64::from(side) * self.quality).round() as u32).max(1);
+        fitting(self.size.map(less), most).unwrap_or([1, 1])
+    }
+}
+
+/// A view, and where it is shown.
+struct One<S> {
+    view: View,
+    on: S,
+    stamp: i64,
+    drawn: i64,
+    say: Option<String>,
+}
+
+/// All views. What `S` is only matters to whoever draws.
+pub struct Views<S> {
+    all: Vec<One<S>>,
+    /// Goes up by one whenever something is shown.
+    stamp: i64,
+    /// How often a moment of the project was worked out for that.
+    pub evaluated: i64,
+    /// Those whose place is gone, until somebody was told.
+    gone: RefCell<Vec<String>>,
+}
+
+impl<S> Default for Views<S> {
+    fn default() -> Self {
+        Self {
+            all: Vec::new(),
+            stamp: 0,
+            evaluated: 0,
+            gone: RefCell::default(),
+        }
+    }
+}
+
+impl<S> Views<S> {
+    fn add(&mut self, view: View, on: S) {
+        self.all.push(One {
+            view,
+            on,
+            stamp: 0,
+            drawn: 0,
+            say: None,
+        });
+    }
+
+    /// A view that can be added.
+    fn new_one(&self, text: &str) -> Result<View, Refusal> {
+        let view = View::read(text)?;
+        if self.at(&view.id).is_some() {
+            let why = format!("there is a view \"{}\" already", view.id);
+            return Err(Refusal::bad(why));
+        }
+        Ok(view)
+    }
+
+    fn at(&self, id: &str) -> Option<usize> {
+        self.all.iter().position(|one| one.view.id == id)
+    }
+
+    fn take(&mut self, id: &str) -> Option<S> {
+        Some(self.all.remove(self.at(id)?).on)
+    }
+
+    /// How all of them will be after these changes: `[{"id":"small", "what":"above"}]`.
+    fn changed(&self, text: &str) -> Result<Vec<View>, Refusal> {
+        let mut all: Vec<View> = self.all.iter().map(|one| one.view.clone()).collect();
+        let Is::List(changes) = Json::read(text, 1)?.is else {
+            return Err(Refusal::bad("the changes are a list in [ ]"));
+        };
+        for change in changes {
+            let mut args = Args::new(change)?;
+            let id: String = args.take("id")?;
+            let at = self.at(&id);
+            let at = at.ok_or_else(|| Refusal::unknown(format!("there is no view \"{id}\"")))?;
+            all[at].change(args)?;
+        }
+        Ok(all)
+    }
+
+    /// Lets `draw` draw every one that is seen, one right after another. It says whether there
+    /// was a picture. One whose place is gone goes, and the others stay.
+    fn show(&mut self, mut draw: impl FnMut(&mut One<S>) -> Result<bool, GpuError>) {
+        self.stamp += 1;
+        self.all.retain_mut(|one| {
+            if one.view.hidden {
+                return true;
+            }
+            match draw(one) {
+                Ok(true) => {
+                    one.stamp = self.stamp;
+                    one.drawn += 1;
+                }
+                Ok(false) => {}
+                Err(_) => {
+                    self.gone.get_mut().push(one.view.id.clone());
+                    return false;
+                }
+            }
+            true
+        });
+    }
+
+    /// The answer to `engine.views`. `shapes` is how many there are and how many bytes they
+    /// have.
+    ///
+    /// ```json
+    /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
+    ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null}]}
+    /// ```
+    pub fn answer(&self, size: impl Fn(&S) -> [u32; 2], shapes: (usize, u64)) -> Json {
+        let views = self.all.iter().map(|one| {
+            object([
+                ("id", text(&one.view.id)),
+                ("size", size(&one.on).write()),
+                ("stamp", one.stamp.write()),
+                ("drawn", one.drawn.write()),
+                ("say", or_nothing(one.say.as_ref())),
+            ])
+        });
+        let (count, bytes) = (shapes.0 as i64, shapes.1 as i64);
+        let shapes = object([("count", count.write()), ("bytes", bytes.write())]);
+        object([
+            ("stamp", self.stamp.write()),
+            ("evaluated", self.evaluated.write()),
+            ("shapes", shapes),
+            ("gone", self.gone.take().write()),
+            ("views", Is::List(views.collect()).into()),
+        ])
+    }
+}
+
+/// A place on screen and what is needed to draw on it.
+pub struct OnScreen {
+    screen: Screen,
+    card: TestCard,
+    scene: ScenePass,
+}
+
+impl OnScreen {
+    pub fn size(&self) -> [u32; 2] {
+        self.screen.size()
+    }
+
+    /// The parts that are the same for all pictures of one format are taken from another one.
+    fn new(gpu: &Gpu, screen: Screen, others: &[One<Self>]) -> Self {
+        let mut others = others.iter().map(|one| &one.on);
+        let format = screen.format();
+        let (card, scene) = match others.find(|on| on.screen.format() == format) {
+            Some(on) => (on.card.clone(), on.scene.another(gpu)),
+            None => (TestCard::new(gpu, format), ScenePass::new(gpu, format)),
+        };
+        Self {
+            screen,
+            card,
+            scene,
+        }
+    }
+
+    fn draw(&mut self, gpu: &Gpu, moment: &Moment, meshes: &Meshes) -> Result<bool, GpuError> {
+        let (screen, scene) = (&mut self.screen, &mut self.scene);
+        screen.show(gpu, |to| {
+            scene.draw(gpu, to, moment, meshes);
+        })
+    }
+}
+
+impl Views<OnScreen> {
+    /// The width of the moment as it is filmed divided by its height, on screen.
+    pub fn aspect(&self) -> f64 {
+        let mut all = self.all.iter();
+        let filmed = all.find(|one| one.view.what == What::Filmed);
+        let [width, height] = filmed.map_or([16, 9], |one| one.on.size()).map(f64::from);
+        width / height
+    }
+}
+
+/// What one view shows of a moment.
+enum Shows {
+    AsItIs,
+    Through(Camera),
+    /// Something of its own.
+    Alone(Box<SceneMoment>),
+}
+
+/// What a view shows, and why that is not what was wanted. `scene` is which one, and when.
+fn shows(
+    project: &Project,
+    view: &View,
+    aspect: f64,
+    scene: Option<(SceneId, Time)>,
+) -> (Shows, Option<String>) {
+    let mut say = None;
+    let shows = match (&view.what, scene) {
+        (What::Entity(id), _) => {
+            let alone = evaluate_entity(project, *id, aspect);
+            say = alone.left_out.first().map(|(_, why)| why.clone());
+            Shows::Alone(Box::new(alone))
+        }
+        (What::Above, Some((scene, _))) => Shows::Through(above(project, scene, aspect)),
+        _ => Shows::AsItIs,
+    };
+    let from = match (&view.from, scene) {
+        (From::Usual, _) => return (shows, say),
+        (From::Camera(id), Some((scene, time))) => camera_at(project, scene, *id, time),
+        (From::Camera(_), None) => Err("there is no scene now".into()),
+        (From::Eye(eye), _) => camera_of(eye).ok_or("it has no direction, or no lens".into()),
+    };
+    match (from, shows) {
+        (Err(why), shows) => (shows, Some(why)),
+        (Ok(camera), Shows::Alone(mut alone)) => {
+            alone.moment.camera = camera;
+            (Shows::Alone(alone), say)
+        }
+        (Ok(camera), _) => (Shows::Through(camera), say),
+    }
+}
+
+impl Engine {
+    /// Shows pictures in one more place from now on. `view` is JSON, and all but the first two
+    /// can be left out:
+    ///
+    /// ```json
+    /// {"id":"small", "size":[480,270], "what":"above", "from":null, "quality":1, "hidden":false}
+    /// ```
+    ///
+    /// `what` is `"filmed"`, `"above"` or `{"entity":"en_…"}`, and `from` a camera of the scene
+    /// or a view as in `film.rs`. The place is empty until something is shown.
+    ///
+    /// # Errors
+    /// When something in it is wrong, there is one with this id, or the card cannot draw there.
+    pub fn add_view(
+        &mut self,
+        view: &str,
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+    ) -> Result<(), Refusal> {
+        let view = self.views.new_one(view)?;
+        let size = view.points(self.gpu.largest_side());
+        let screen = self.gpu.screen(target, size);
+        let screen = screen.map_err(|error| Refusal::bad(error.to_string()))?;
+        let on = OnScreen::new(&self.gpu, screen, &self.views.all);
+        self.views.add(view, on);
+        Ok(())
+    }
+
+    /// Changes some of what some views show: a list of the same, of which only the `id` has to
+    /// be there. One that gets another size is empty until something is shown.
+    ///
+    /// # Errors
+    /// When something in it is wrong, or there is no such view. All of them stay as they are.
+    pub fn set_views(&mut self, changes: &str) -> Result<(), Refusal> {
+        let changed = self.views.changed(changes)?;
+        for (one, view) in self.views.all.iter_mut().zip(changed) {
+            let size = view.points(self.gpu.largest_side());
+            if size != one.on.size() {
+                one.on.screen.resize(&self.gpu, size);
+            }
+            one.view = view;
+        }
+        Ok(())
+    }
+
+    /// Shows nothing there any more. Does nothing when there is no such view: a window can be
+    /// closed before anybody says so.
+    pub fn drop_view(&mut self, id: &str) {
+        if let Some(on) = self.views.take(id) {
+            on.screen.close(&self.gpu);
+        }
+    }
+
+    /// How many pictures the card still works on, where it is furthest behind.
+    pub(super) fn unfinished(&self) -> u32 {
+        let all = self.views.all.iter();
+        let all = all.map(|one| one.on.screen.unfinished(&self.gpu));
+        all.max().unwrap_or(0)
+    }
+
+    /// Shows the test card at `time` in every view.
+    pub fn show(&mut self, time: Time) {
+        self.views.show(|One { on, .. }| {
+            let (screen, card) = (&mut on.screen, &on.card);
+            screen.show(&self.gpu, |to| card.draw(&self.gpu, to, line_at(time)))
+        });
+    }
+
+    /// Shows `moment` as it is in every view.
+    pub fn show_frame(&mut self, moment: &Moment) {
+        self.views
+            .show(|one| one.on.draw(&self.gpu, moment, &self.meshes));
+    }
+
+    /// Shows a moment of the project, in every view what that one shows of it. `scene` is which
+    /// one, and when.
+    pub(super) fn show_moment(&mut self, at: &mut Moment, scene: Option<(SceneId, Time)>) {
+        self.views.evaluated += 1;
+        let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
+        let mut all: Vec<_> = self.drag.look(project, |project, _| {
+            let seen = views.all.iter().filter(|one| !one.view.hidden);
+            let all = seen.map(|one| {
+                let [width, height] = one.on.size().map(f64::from);
+                shows(project, &one.view, width / height, scene)
+            });
+            all.collect()
+        });
+        for (shows, _) in &mut all {
+            if let Shows::Alone(alone) = shows {
+                self.ready(alone, true);
+            }
+        }
+        let (usual, mut all) = (at.camera, all.into_iter());
+        self.views.show(|One { on, say, .. }| {
+            let (shows, why) = all.next().unwrap_or((Shows::AsItIs, None));
+            *say = why;
+            at.camera = usual;
+            let moment = match &shows {
+                Shows::AsItIs => &*at,
+                Shows::Through(camera) => {
+                    at.camera = *camera;
+                    &*at
+                }
+                Shows::Alone(alone) => &alone.moment,
+            };
+            on.draw(&self.gpu, moment, &self.meshes)
+        });
+        at.camera = usual;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn views(all: [&str; 2]) -> Views<()> {
+        let mut views = Views::default();
+        for id in all {
+            let text = format!(r#"{{"id":"{id}","size":[480,270]}}"#);
+            views.add(views.new_one(&text).unwrap(), ());
+        }
+        views
+    }
+
+    fn told(views: &Views<()>) -> (String, Vec<(String, String)>) {
+        let is = views.answer(|()| [1, 1], (0, 0));
+        let Some(Is::List(all)) = is.get("views").map(|all| &all.is) else {
+            panic!()
+        };
+        let field = |one: &Json, name| crate::answer::line(one.get(name).unwrap());
+        let all = all
+            .iter()
+            .map(|one| (field(one, "id"), field(one, "stamp")));
+        (field(&is, "gone"), all.collect())
+    }
+
+    #[test]
+    fn when_one_place_is_gone_the_others_go_on() {
+        let mut views = views(["main", "second"]);
+        let mut drawn = Vec::new();
+        views.show(|one| match one.view.id.as_str() {
+            "main" => Err(GpuError::NoScreen("closed".into())),
+            id => {
+                drawn.push(id.to_owned());
+                Ok(true)
+            }
+        });
+        assert_eq!(drawn, ["second"]);
+        let second = |stamp: &str| vec![("\"second\"\n".to_owned(), stamp.to_owned())];
+        assert_eq!(told(&views), ("[\"main\"]\n".into(), second("1\n")));
+        // That is said once. A picture that did not get there does not count.
+        views.show(|_| Ok(false));
+        assert_eq!(told(&views), ("[]\n".into(), second("1\n")));
+        assert_eq!((views.stamp, views.all[0].drawn), (2, 1));
+        assert!(views.take("main").is_none());
+        let again = views
+            .new_one(r#"{"id":"second","size":[1,1]}"#)
+            .unwrap_err();
+        assert!(again.say.contains("already"), "{again:?}");
+        assert!(views.new_one(r#"{"id":"main","size":[1,1]}"#).is_ok());
+    }
+
+    #[test]
+    fn a_change_is_done_as_a_whole_or_not_at_all() {
+        let mut views = views(["main", "small"]);
+        for wrong in [
+            r#"[{"id":"small","quality":0.5},{"id":"main","quality":0}]"#,
+            r#"[{"id":"gone","hidden":true}]"#,
+            r#"[{"id":"main","what":"behind"}]"#,
+            r#"[{"id":"main","from":"en_1"}]"#,
+            r#"[{"id":"main","size":[-1,5]}]"#,
+        ] {
+            assert!(views.changed(wrong).is_err(), "{wrong}");
+        }
+        let small = r#"[{"id":"small","what":"above","quality":0.5,"size":[961,541],
+            "from":{"p":[0,1,0],"q":[0,0,0,1],"lens":35,"sensor":[36,24]}}]"#;
+        let changed = views.changed(small).unwrap();
+        assert_eq!(changed[0], views.all[0].view);
+        assert!(matches!(changed[1].from, From::Eye(_)));
+        assert_eq!(changed[1].points(8192), [481, 271]);
+        assert_eq!(changed[1].points(48), [48, 27]);
+        views.all[1].view = changed[1].clone();
+        let changed = views.changed(r#"[{"id":"small","from":null}]"#).unwrap();
+        assert_eq!(
+            (&changed[1].what, &changed[1].from),
+            (&What::Above, &From::Usual)
+        );
+    }
+}

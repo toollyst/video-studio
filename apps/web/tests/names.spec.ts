@@ -69,7 +69,12 @@ test("everything that can be pressed or dragged has a name that the table knows"
   await page.locator("[data-shot]").first().click();
   await expect(page.getByRole("button", { name: "Take out" })).toBeVisible();
   await look();
-  await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
+  // The first time it starts again by itself.
+  const chromium = await browser.newBrowserCDPSession();
+  await chromium.send("Browser.crashGpuProcess");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "reopening");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  await chromium.send("Browser.crashGpuProcess");
   await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
   await expect(page.locator('[data-do="all.do"]')).toBeDisabled();
   await look();

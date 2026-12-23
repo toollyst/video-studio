@@ -36,6 +36,7 @@ xtask/              every development command
 6. **The journal comes before the files.** `kino_store` writes every command into `.history/journal` before it is called saved. The files of the project follow later, and the journal says which commands each of them already holds. So a program that ends in the middle loses nothing.
 7. **Who saves is not who calculates.** In the browser the engine runs in one worker and saving in another, which the page starts and which outlives every engine. The engine says what to write in which order; the other one does just that and then says it is saved. When the engine stops, the next one gets from there what the last one did.
 8. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
+9. **One engine, any number of pictures.** Every picture on screen is a view of the one moment the engine works out: as it is filmed, from above, or one thing alone (`crates/kino_engine/src/engine/views.rs`). They share what is on the graphics card. A second window has no engine and no project of its own: the page draws its panels there and hands its canvas to the engine it has.
 
 ## Kept inside the browser
 
