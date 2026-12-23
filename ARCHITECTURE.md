@@ -48,5 +48,5 @@ All tests of a crate that live outside its code are one program (`tests/it/main.
 ## Keeping it small
 
 - **On your disk:** debug information is cut to what a readable backtrace needs. `cargo xtask` clears `target` when Rust gets a new version, and when it grows too big.
-- **In CI:** only main writes to the cache, and only what others made, not our own results.
+- **In CI:** only main writes to the cache, and only what others made, not our own results. A change to texts alone skips everything but the check for private files and typos.
 - **For visitors:** the engine and the page have a budget in `xtask/src/sizes.rs`. CI shows every file's size and stops when it is over.
