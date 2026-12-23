@@ -1,1 +1,41 @@
-# video-studio
+# Kopfkino
+
+**Film what's in your head.**
+
+[한국어](README.ko.md)
+
+*Kopfkino* is German for the movie that plays in your mind (*Kopf*, head + *Kino*, cinema).
+This project is an open-source tool for getting that movie out, from the first idea to the finished video, in one place.
+
+> **Status: design stage.** There is nothing to download or run yet. The project structure comes next, then the code.
+
+## How it will work
+
+1. Make something: a character, a robot, a title, a drawing, a glass of water.
+2. Give it a name and drop it into a scene.
+3. Pin down everything that should stay put.
+4. Move it, and the camera, over time.
+5. Shoot.
+
+Dialogue, sound effects, music, subtitles, colour and editing happen in the same place.
+
+## What we are building
+
+- **Anything can go in.** 3D, 2D, text, photos, charts, hand drawings. A video does not need a 3D world.
+- **Three ways to bring material in.** Use an asset you have, adjust one that comes with the tool, or write it from scratch in code. After that, everything is handled the same way.
+- **Any length.** A few seconds or a whole film. It ends where you stop.
+- **Made for people who make videos**, not for people who make games, even though there is an engine underneath.
+- **Our own engine**, written from scratch for video. The same core runs in the browser on the GPU and as a native desktop app.
+
+## What it is not
+
+- Not an AI video generator. You place, move and shoot everything yourself.
+- Not an editor for footage you have already filmed, although footage can be used as material inside a scene.
+
+## Taking part
+
+Ideas, questions and "could it make this?" examples are welcome as [issues](https://github.com/toollyst/video-studio/issues). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.

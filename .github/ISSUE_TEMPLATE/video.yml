@@ -1,0 +1,13 @@
+name: Could it make this? / 이런 것도 되나요?
+description: Describe a video the tool should be able to make / 이 툴로 만들 수 있어야 할 영상
+body:
+  - type: textarea
+    id: video
+    attributes:
+      label: The video, in a sentence or two / 어떤 영상인지 한두 문장으로
+    validations:
+      required: true
+  - type: textarea
+    id: hard
+    attributes:
+      label: What makes it hard? / 어디가 어려울까요?
