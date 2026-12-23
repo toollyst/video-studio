@@ -261,9 +261,11 @@ fn read_hashes(json: Json) -> Option<Hashes> {
         Is::Text(hash) => Some(Some(hash)),
         _ => None,
     };
-    all.into_iter()
-        .map(|(path, is)| Some((path, hash(is)?)))
-        .collect()
+    let mut hashes = Hashes::new();
+    for (path, is) in all {
+        hashes.insert(path, hash(is)?);
+    }
+    Some(hashes)
 }
 
 fn read_changes(json: Json) -> Option<Vec<Change>> {

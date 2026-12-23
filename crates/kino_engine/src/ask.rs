@@ -1,5 +1,6 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
+use kino_commands::others::{FramesOf, WhereIs};
 use kino_commands::{Args, History, Refusal};
 use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
 use kino_evaluate::whereabouts;
@@ -48,10 +49,10 @@ pub fn ask(project: &Project, around: &Around, question: &str) -> String {
 }
 
 fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Refusal> {
-    let (name, mut args) = read(question)?;
+    let (name, args) = read(question)?;
     match name.as_str() {
-        "where" => answer_where(project, &mut args),
-        "film.frames" => film::answer_frames(project, &mut args),
+        "where" => answer_where(project, &WhereIs::read(args)?),
+        "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
         "history.list" | "history.size" => around.history.ask(&name, args),
         "project.outline" => {
             args.end()?;
@@ -85,9 +86,8 @@ pub fn read(text: &str) -> Result<(String, Args), Refusal> {
     Ok((name, args))
 }
 
-fn answer_where(project: &Project, args: &mut Args) -> Result<Json, Refusal> {
-    let (id, time) = (args.take("placement")?, args.take("t")?);
-    args.end()?;
+fn answer_where(project: &Project, args: &WhereIs) -> Result<Json, Refusal> {
+    let (id, time) = (args.placement, args.t);
     if !project.placements.contains_key(&id) {
         return Err(Refusal::unknown(format!("there is no placement {id}")));
     }

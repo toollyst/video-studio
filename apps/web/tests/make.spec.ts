@@ -311,14 +311,17 @@ test("in a new project the camera is always there, and a plane is seen on the fl
 test("looking around changes nothing, and what is seen can become a camera", async ({ page }) => {
   await start(page, "tests/projects/two-shots");
   await press(page, "Shoot");
-  await expect(field(page, "Frame")).toBeVisible();
+  // The picture comes a little later than the number of the frame.
+  await expect(page.locator("[data-now-shot]")).toBeVisible();
+  const first = await canvas(page).screenshot();
   await enter(page, "Frame", "48");
-  const film = await canvas(page).screenshot();
+  const film = await shows(page, first, false);
   const box = await canvas(page).boundingBox();
   const drag = async () => {
     await page.mouse.move((box?.x ?? 0) + 400, (box?.y ?? 0) + 200);
     await page.mouse.down();
-    await page.mouse.move((box?.x ?? 0) + 500, (box?.y ?? 0) + 220, { steps: 5 });
+    // In one step, so that there is no other picture on the way.
+    await page.mouse.move((box?.x ?? 0) + 500, (box?.y ?? 0) + 220);
     await page.mouse.up();
   };
   await drag();

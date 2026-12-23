@@ -1,14 +1,15 @@
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
+import type { Name } from "../bridge/messages.ts";
 import { entered } from "../keys.ts";
 
-/** What is not a number becomes nothing, and never 0. The engine says what is wrong with it. */
-export const numberIn = (text: string) => (text.trim() === "" ? null : Number(text));
+/** What is not a number never becomes 0. JSON makes nothing of it, and the engine says so. */
+export const numberIn = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 
 type FieldsProps = {
   labels: string[];
   values: string[];
-  does: string;
+  does: Name;
   enter: (texts: string[]) => Promise<boolean>;
   /** Numbers can also be changed by dragging their names, by so much from where they were. */
   slide?: (at: number) => Slide;

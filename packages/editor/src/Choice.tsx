@@ -1,6 +1,8 @@
+import type { Name } from "./bridge/messages.ts";
+
 type ChoiceProps = {
   label: string;
-  does: string;
+  does: Name;
   value: string;
   options: [id: string, name: string][] | undefined;
   choose: (id: string) => void;

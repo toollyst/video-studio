@@ -80,7 +80,7 @@ impl Project {
             let mut notes = Notes::new();
             let read = project.read(path, bytes, &mut notes);
             read.map_err(|problem| remark(path, &problem))?;
-            notes.sort_by_key(|note| note.line);
+            kino_math::sort_by(&mut notes, |a, b| a.line.cmp(&b.line));
             remarks.extend(notes.iter().map(|note| remark(path, note)));
         }
         Ok((project, remarks))
@@ -168,7 +168,7 @@ impl Project {
         let mut first = object(json::read(line, number)?)?;
         check_format(&mut first, format, number)?;
         let mut kept = KeptLines {
-            first: first.into_iter().collect(),
+            first: kino_math::map(first),
             ..Default::default()
         };
         let mut mine = Vec::new();
@@ -207,16 +207,12 @@ impl Project {
     pub fn files_at(&self, paths: &BTreeSet<String>) -> BTreeMap<String, Option<Vec<u8>>> {
         let mut files = self.write(&|path| paths.contains(path));
         let paths = paths.iter();
-        paths
-            .map(|path| (path.clone(), files.remove(path)))
-            .collect()
+        kino_math::map(paths.map(|path| (path.clone(), files.remove(path))))
     }
 
     fn write(&self, wanted: &dyn Fn(&str) -> bool) -> Files {
         let others = self.others.iter().filter(|(path, _)| wanted(path));
-        let mut to: Files = others
-            .map(|(path, is)| (path.clone(), is.clone()))
-            .collect();
+        let mut to: Files = kino_math::map(others.map(|(path, is)| (path.clone(), is.clone())));
         let mut add = |path: String, format: &str, record: &dyn Field| {
             if !wanted(&path) {
                 return;
@@ -253,7 +249,7 @@ impl Project {
         // Lines stand in the order of their ids, so that a new place in the row changes one line.
         let lines = self.lines.iter().filter(|(path, _)| wanted(path));
         let mut files: BTreeMap<_, _> =
-            lines.map(|(path, is)| (path.clone(), is.clone())).collect();
+            kino_math::map(lines.map(|(path, is)| (path.clone(), is.clone())));
         let mut add = |path: String, id: &dyn fmt::Display, record: &dyn Field| {
             if !wanted(&path) {
                 return;

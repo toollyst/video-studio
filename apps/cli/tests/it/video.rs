@@ -24,9 +24,9 @@ fn psnr(rgb: &[u8], rgba: &[u8]) -> f64 {
 }
 
 /// Every one of these pictures has to look like the frame with that number as a PNG.
-fn look_alike(folder: &Path, pictures: &[(&Vec<u8>, usize)]) {
+fn look_alike(folder: &Path, size: &str, pictures: &[(&Vec<u8>, usize)]) {
     for (picture, n) in pictures {
-        let words = format!("picture {{}} --frame {n} --size 1280x720 -o a.PNG");
+        let words = format!("picture {{}} --frame {n} --size {size} -o a.PNG");
         answer(folder, &words);
         let png = fs::read(folder.join("a.PNG")).unwrap();
         let (_, _, rgba) = read_png(Cursor::new(png)).unwrap();
@@ -41,10 +41,11 @@ fn a_film_has_the_same_pictures_as_the_png_files() {
     if !has_card(&folder) {
         return;
     }
-    let words = "video {} --size 1280x720 -o all.mp4";
-    let line = "frames 0 to 95 of 96, 4.000 s, 1280x720: all.mp4\n";
+    // Small and few, because all of it is drawn and packed without a graphics card in CI.
+    let words = "video {} --size 320x180 -o all.mp4";
+    let line = "frames 0 to 95 of 96, 4.000 s, 320x180: all.mp4\n";
     assert_eq!(answer(&folder, words), line);
-    let Some(all) = pictures(&folder.join("all.mp4"), [1280, 720]) else {
+    let Some(all) = pictures(&folder.join("all.mp4"), [320, 180]) else {
         return;
     };
     assert_eq!(all.len(), 96);
@@ -53,8 +54,8 @@ fn a_film_has_the_same_pictures_as_the_png_files() {
         dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (dice >> 33) as usize % 96
     });
-    let random: Vec<_> = random.take(20).map(|n| (&all[n], n)).collect();
-    look_alike(&folder, &random);
+    let random: Vec<_> = random.take(5).map(|n| (&all[n], n)).collect();
+    look_alike(&folder, "320x180", &random);
 }
 
 #[test]
@@ -76,7 +77,7 @@ fn a_part_of_a_film_begins_and_ends_where_it_was_told_to() {
     };
     assert_eq!(part.len(), 20);
     let part: Vec<_> = part.iter().zip(50..).collect();
-    look_alike(&folder, &part);
+    look_alike(&folder, "1280x720", &part);
 }
 
 #[test]

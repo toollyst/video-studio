@@ -32,7 +32,7 @@ export function drag(run: (command: Command) => Promise<boolean>, name: string):
       newest = args;
       if (waiting) return;
       last = last.then(() => {
-        const command = { name: "drag.update", args: { args: newest } };
+        const command: Command = { name: "drag.update", args: { args: newest } };
         newest = undefined;
         return run(command);
       });

@@ -13,19 +13,25 @@ type Props = {
 export function ShotValues({ shot, run, choose }: Props) {
   /** The note while it is typed. It is sent when the field is left. */
   const [note, setNote] = useState<string>();
-  const does = (name: string, more?: object) => run({ name, args: { shot: shot.id, ...more } });
-  const field = (label: string, value: string, name: string) => (
-    <Fields
-      labels={[label]}
-      values={[value]}
-      does={name}
-      enter={([text]) => does(name, { [label.toLowerCase()]: text })}
-    />
-  );
+  const is = { shot: shot.id };
   return (
     <>
-      <p>{field("Number", shot.number, "shot.setNumber")}</p>
-      <p>{field("Name", shot.name, "shot.rename")}</p>
+      <p>
+        <Fields
+          labels={["Number"]}
+          values={[shot.number]}
+          does="shot.setNumber"
+          enter={([number = ""]) => run({ name: "shot.setNumber", args: { ...is, number } })}
+        />
+      </p>
+      <p>
+        <Fields
+          labels={["Name"]}
+          values={[shot.name]}
+          does="shot.rename"
+          enter={([name = ""]) => run({ name: "shot.rename", args: { ...is, name } })}
+        />
+      </p>
       <p>
         <label>
           Note{" "}
@@ -36,7 +42,9 @@ export function ShotValues({ shot, run, choose }: Props) {
             value={note ?? shot.note}
             onChange={({ target }) => setNote(target.value)}
             onBlur={async () => {
-              if (note !== undefined && note !== shot.note) await does("shot.setNote", { note });
+              if (note !== undefined && note !== shot.note) {
+                await run({ name: "shot.setNote", args: { ...is, note } });
+              }
               setNote(undefined);
             }}
           />
@@ -48,7 +56,9 @@ export function ShotValues({ shot, run, choose }: Props) {
             type="checkbox"
             data-do="shot.setEnabled"
             checked={!shot.off}
-            onChange={({ target }) => does("shot.setEnabled", { enabled: target.checked })}
+            onChange={({ target }) => {
+              run({ name: "shot.setEnabled", args: { ...is, enabled: target.checked } });
+            }}
           />{" "}
           In the film
         </label>
@@ -58,12 +68,16 @@ export function ShotValues({ shot, run, choose }: Props) {
         data-do="shot.duplicate"
         onClick={async () => {
           const id = newId("sh");
-          if (await does("shot.duplicate", { id })) choose(id);
+          if (await run({ name: "shot.duplicate", args: { ...is, id } })) choose(id);
         }}
       >
         Duplicate
       </button>{" "}
-      <button type="button" data-do="shot.delete" onClick={() => does("shot.delete")}>
+      <button
+        type="button"
+        data-do="shot.delete"
+        onClick={() => run({ name: "shot.delete", args: is })}
+      >
         Take out
       </button>{" "}
     </>

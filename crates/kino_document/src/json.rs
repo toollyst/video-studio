@@ -161,7 +161,7 @@ impl<'a> Lines<'a> {
                 let all = all.into_iter().map(|(name, one)| Ok((name, read(one)?)));
                 let all: Vec<(String, Json)> = all.collect::<Result<_, _>>()?;
                 let mut names: Vec<_> = all.iter().map(|(name, v)| (name, v.line)).collect();
-                names.sort_unstable();
+                kino_math::sort_by(&mut names, Ord::cmp);
                 if let Some(two) = names.windows(2).find(|two| two[0].0 == two[1].0) {
                     return Err(Problem::new(two[1].1, "is there twice").named(two[1].0));
                 }

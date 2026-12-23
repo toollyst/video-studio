@@ -11,7 +11,7 @@ const KINDS = {
   Plane: { kind: "shape", body: { shape: "plane" } },
   Sun: { kind: "light" },
   Camera: { kind: "camera" },
-};
+} as const;
 type Kind = keyof typeof KINDS;
 
 type Props = {
@@ -45,7 +45,7 @@ export function Make({ outline, run, choose }: Props) {
     <div>
       <button
         type="button"
-        data-do="make.open"
+        data-do="entity.create"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
       >
@@ -56,7 +56,7 @@ export function Make({ outline, run, choose }: Props) {
           <button
             key={one}
             type="button"
-            data-do={`make.${one.toLowerCase()}`}
+            data-do="entity.create"
             aria-pressed={one === kind}
             onClick={() => setKind(one)}
           >
@@ -69,7 +69,7 @@ export function Make({ outline, run, choose }: Props) {
           ref={focus}
           aria-label="Name of the new one"
           placeholder={usual}
-          data-do="make.name"
+          data-do="entity.create"
           data-unsent={typed || undefined}
           value={typed}
           onChange={({ target }) => setTyped(target.value)}

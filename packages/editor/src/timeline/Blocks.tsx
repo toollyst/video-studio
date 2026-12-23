@@ -1,6 +1,6 @@
 import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Outline } from "../bridge/messages.ts";
+import type { Name, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { placementName, quietCamera } from "../names.ts";
 import { useValue } from "../use.ts";
@@ -40,6 +40,7 @@ type Props = {
 export const Blocks = memo(function Blocks(props: Props) {
   const { engine, outline, film, now, chosen, joint, tool, press, pressJoint, cut, reorder } =
     props;
+  const does: Name = tool ? "shot.split" : "view.frame";
   const bar = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const held = useRef<{ id: string; from: number }>(undefined);
@@ -114,7 +115,7 @@ export const Blocks = memo(function Blocks(props: Props) {
             key={shot.id}
             type="button"
             data-shot={shot.id}
-            data-do={tool ? "shot.split" : "view.frame"}
+            data-do={does}
             aria-current={shot.id === now}
             aria-pressed={shot.id === chosen}
             style={{ flex: `${length} 0 0` }}

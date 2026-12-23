@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
 import type { Answer, Ask } from "../src/bridge/messages.ts";
-import { line } from "./line.ts";
+import { line, named } from "./line.ts";
 
 const kinds = (asks: Ask[]) =>
   asks.flatMap((ask) => (ask.do === "shotPicture" ? ask.shot : ask.do === "ask" ? [] : ask.do));
@@ -26,13 +26,13 @@ test("small pictures wait for the big one, for a hand and for nobody else", asyn
   expect(kinds(asks)).toEqual(["a", "lookFilm", "b"]);
 
   // While a hand moves something none begins. After that all are asked for once more.
-  const begin = engine.run({ name: "drag.begin" });
+  const begin = engine.run(named("drag.begin"));
   await answer(small("2"));
   await answer(done);
   await begin;
   await answer(small("3"));
   expect(kinds(asks).slice(3)).toEqual(["run", "c"]);
-  const commit = engine.run({ name: "drag.commit" });
+  const commit = engine.run(named("drag.commit"));
   await answer(done);
   await commit;
   await vi.waitFor(() => expect(asks.at(-1)).toMatchObject({ shot: "a", known: "1" }));
@@ -50,7 +50,7 @@ test("small pictures wait for the big one, for a hand and for nobody else", asyn
   await answer({ ok: true, value: JSON.stringify(now) });
   await toggled;
   const before = asks.length;
-  const renamed = engine.run({ name: "shot.rename" });
+  const renamed = engine.run(named("shot.rename"));
   await answer({
     ok: true,
     value: done.value.replace("[]", '[{"list":"shots","id":"a","row":null}]'),

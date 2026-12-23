@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { placementName } from "../names.ts";
@@ -8,11 +7,13 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline;
   run: (command: Command) => Promise<boolean>;
+  /** How many steps are shown, and how to see more. */
+  last: number;
+  more: () => void;
 };
 
 /** What was done. Pressing a line goes back or forth to when it was the last thing. */
-export function History({ engine, outline, run }: Props) {
-  const [last, setLast] = useState(200);
+export function History({ engine, outline, run, last, more }: Props) {
   const list = useWatch(engine, "history.list", { last });
   if (!list) return null;
 
@@ -34,7 +35,7 @@ export function History({ engine, outline, run }: Props) {
     <>
       <h2>History</h2>
       {list.more && (
-        <button type="button" onClick={() => setLast(last + 200)}>
+        <button type="button" data-do="history.more" onClick={more}>
           Show older
         </button>
       )}

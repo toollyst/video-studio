@@ -83,7 +83,7 @@ pub fn object(json: Json) -> Result<Vec<(String, Json)>, Problem> {
 
 pub fn read_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Result<(), Problem> {
     let line = json.line;
-    let mut from: Unknown = object(json)?.into_iter().collect();
+    let mut from: Unknown = kino_math::map(object(json)?);
     let (fields, unknown) = to.fields_mut();
     for (name, needed, field) in fields {
         let noted = notes.len();
@@ -326,7 +326,8 @@ impl<T: Plain, const N: usize> Plain for [T; N] {
 impl Plain for BTreeSet<String> {
     const WANTED: &str = "a list of texts";
     fn of(is: &Is) -> Option<Self> {
-        is.list()?.iter().map(|one| Plain::of(&one.is)).collect()
+        let all: Option<Vec<String>> = is.list()?.iter().map(|one| Plain::of(&one.is)).collect();
+        Some(kino_math::set(all?))
     }
     fn to(&self) -> Is {
         Is::List(self.iter().map(Field::write).collect())

@@ -1,5 +1,8 @@
 import type { Line } from "../src/bridge/engine.ts";
-import type { Answer, Ask } from "../src/bridge/messages.ts";
+import type { Answer, Ask, Command } from "../src/bridge/messages.ts";
+
+/** A command that no engine sees, so it can be called anything. */
+export const named = (name: string, args?: object) => ({ name, args }) as unknown as Command;
 
 /** A worker that is only written to, and answers when the test says so. */
 export function line() {

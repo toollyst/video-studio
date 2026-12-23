@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
-import { line } from "./line.ts";
+import { line, named } from "./line.ts";
 
 const FILM = { do: "ask", question: '{"name":"film.frames","args":{"film":"fi_1"}}' };
 const row = (name: string) => ({ id: "fi_1", order: "a0", name, size: [16, 9] });
@@ -27,7 +27,7 @@ test("the same question is asked once for all, and once more after many changes"
   const stops = [watched.subscribe(() => heard[0]++), watched.subscribe(() => heard[1]++)];
   expect(asked()).toBe(1);
   expect(watched.value).toBeUndefined();
-  for (let n = 0; n < 5; n++) engine.run({ name: "film.rename" });
+  for (let n = 0; n < 5; n++) engine.run(named("film.rename"));
   // The first answer comes only after all five were sent, and the five before the second.
   await answer('{"frames":1}');
   for (let n = 0; n < 5; n++) await answer(renamed(`${n}`));
@@ -42,18 +42,18 @@ test("the same question is asked once for all, and once more after many changes"
   expect([asked(), ...heard]).toEqual([3, 2, 2]);
 
   // Nothing changed, then nobody hears it, then somebody does again.
-  engine.run({ name: "history.undo" });
+  engine.run(named("history.undo"));
   await answer(done([]));
   expect(asked()).toBe(3);
   stops[0]?.();
   stops[0]?.();
-  engine.run({ name: "film.rename" });
+  engine.run(named("film.rename"));
   await answer(renamed("x"));
   expect(asked()).toBe(4);
   await answer('{"frames":3}');
   expect(heard).toEqual([2, 3]);
   stops[1]?.();
-  engine.run({ name: "film.rename" });
+  engine.run(named("film.rename"));
   await answer(renamed("y"));
   expect(asked()).toBe(4);
   watched.subscribe(() => {});
@@ -77,7 +77,7 @@ test("while a hand moves only the outline follows, and the rest when it lets go"
   await answer('{"frames":1}');
   const run = async (name: string, answered: string) => {
     let known: string | undefined;
-    const ran = engine.run({ name }).then(() => {
+    const ran = engine.run(named(name)).then(() => {
       known = outline.value?.films[0]?.name;
     });
     await answer(answered);

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
 import type { Ask } from "../src/bridge/messages.ts";
-import { line } from "./line.ts";
+import { line, named } from "./line.ts";
 
 const FILES = [{ path: "project.json", bytes: new Uint8Array([1]) }];
 const DONE = '{"changed":[],"undo":true,"redo":false}';
@@ -23,7 +23,7 @@ function engine(refuse = /"name":"bad/) {
 test("another engine gets what was done, letter for letter, and of a drag what counts", async () => {
   const { engine: first, commands } = engine();
   await first.open([]);
-  await first.run({ name: "lost.with.the.old.project" });
+  await first.run(named("lost.with.the.old.project"));
   await first.open(FILES);
   const names = [
     ["a", "drag.begin", "drag.update", "drag.update", "drag.update", "drag.commit"],
@@ -31,7 +31,7 @@ test("another engine gets what was done, letter for letter, and of a drag what c
     // The hand still holds this one.
     ["drag.begin", "drag.update"],
   ];
-  for (const [n, name] of names.flat().entries()) await first.run({ name, args: { n } });
+  for (const [n, name] of names.flat().entries()) await first.run(named(name, { n }));
   const sent = commands().slice(1);
   const again = engine();
   await again.engine.goThrough(first.past);
@@ -44,14 +44,14 @@ test("another engine gets what was done, letter for letter, and of a drag what c
 test("a commit that is refused leaves nothing of its drag", async () => {
   const { engine: one } = engine(/"name":"drag.commit"/);
   await one.open(FILES);
-  for (const name of ["drag.begin", "drag.update", "drag.commit", "a"]) await one.run({ name });
+  for (const name of ["drag.begin", "drag.update", "drag.commit", "a"]) await one.run(named(name));
   expect(one.past.changes).toHaveLength(1);
 });
 
 test("it stops at the first command that is refused, and says how far it came", async () => {
   const { engine: first } = engine();
   await first.open(FILES);
-  for (const name of ["a", "b", "c", "d"]) await first.run({ name });
+  for (const name of ["a", "b", "c", "d"]) await first.run(named(name));
   const { engine: again, commands } = engine(/"name":"c"/);
   await again.goThrough(first.past);
   expect(again.missed).toBe("could not get past 2 of 4 changes: no");
@@ -62,10 +62,10 @@ test("it stops at the first command that is refused, and says how far it came", 
 test("what is saved somewhere is not kept here", async () => {
   const { engine: one, commands } = engine();
   await one.open(FILES);
-  await one.run({ name: "a" });
+  await one.run(named("a"));
   // The engine says what is in the folder, and then what was done to it.
   await one.openToSave({} as FileSystemDirectoryHandle);
-  await one.run({ name: "b" });
+  await one.run(named("b"));
   expect(commands()).toHaveLength(2);
   expect(one.past.isOpen).toBe(false);
   expect(one.past.changes).toEqual([]);

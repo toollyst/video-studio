@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
+import type { Color, Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
 import { Jobs } from "../jobs/Jobs.tsx";
 import { Panel } from "../Panel.tsx";
@@ -17,12 +18,20 @@ type Props = {
   room: Room;
   enter: (room: Room) => void;
   store: Store;
-  make: (kind: "3d" | "flat", color?: number[]) => void;
+  /** How much room everything takes, while that is shown. */
+  used: Used | undefined;
+  showUsed: () => void;
+  make: (kind: "3d" | "flat", color?: Color) => void;
   open: (files: File[]) => void;
   /** Opens a folder to save in it. Not every browser can write to one. */
   openToSave: (() => void) | undefined;
   /** Gives the open project as one file. */
   download: () => void;
+  /** Whether the jobs are shown, and how to show or hide them. */
+  jobs: boolean;
+  showJobs: () => void;
+  /** Where the files of a project are chosen. */
+  files: Ref<HTMLInputElement>;
   disabled: boolean;
   trouble: Trouble | undefined;
   restart: () => void;
@@ -33,8 +42,8 @@ type Props = {
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
-  const { title, room, enter, store, make, open, openToSave, download } = props;
-  const { disabled, trouble, restart, end, children } = props;
+  const { title, room, enter, store, used, showUsed, make, open, openToSave, download } = props;
+  const { jobs, showJobs, files, disabled, trouble, restart, end, children } = props;
   return (
     <Panel is="top" label="Top">
       <strong role="status">{title}</strong>
@@ -47,6 +56,7 @@ export function Top(props: Props) {
       <label>
         Open a project folder{" "}
         <input
+          ref={files}
           type="file"
           multiple
           webkitdirectory=""
@@ -68,7 +78,8 @@ export function Top(props: Props) {
           <button
             key={one}
             type="button"
-            data-do={`room.${one}`}
+            data-do="room.enter"
+            data-room={one}
             aria-pressed={one === room}
             onClick={() => enter(one)}
           >
@@ -77,8 +88,14 @@ export function Top(props: Props) {
         ))}
       </nav>
       {children}
-      <Saved store={store} can={openToSave !== undefined} download={download} />
-      <Jobs />
+      <Saved
+        store={store}
+        can={openToSave !== undefined}
+        used={used}
+        show={showUsed}
+        download={download}
+      />
+      <Jobs open={jobs} show={showJobs} />
       {end}
       {trouble && (
         <p role="alert">

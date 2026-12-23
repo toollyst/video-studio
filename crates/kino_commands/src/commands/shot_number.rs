@@ -19,7 +19,7 @@ pub fn new_number(
     gone: &BTreeSet<String>,
 ) -> String {
     let row: Vec<String> = row.iter().map(small).collect();
-    let used: BTreeSet<String> = row.iter().cloned().chain(gone.iter().map(small)).collect();
+    let used: BTreeSet<String> = kino_math::set(row.iter().cloned().chain(gone.iter().map(small)));
     let free = |number: &String| !used.contains(&small(number));
     let with_letters = |start: &str| {
         let mut all = (0..).map(|n| format!("{start}{}", letters(n)));

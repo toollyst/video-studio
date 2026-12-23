@@ -1,0 +1,138 @@
+//! Whether every answer looks the way its description says. The types of the web side are
+//! made from that description.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use kino_commands::{About, Kind, Shape, about, names};
+use kino_document::{Files, Is, Json};
+
+use super::*;
+
+// The tests here need only a part of it.
+#[allow(dead_code)]
+#[path = "../../../kino_commands/src/random.rs"]
+mod random;
+use random::{Dice, some_args};
+
+const MOVE: &str = r#"{"args":{"placement":"PL","p":[1,2,3]}}"#;
+
+fn files(project: &str) -> Files {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects");
+    let root = root.join(project);
+    let (mut files, mut folders) = (Files::new(), vec![PathBuf::new()]);
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(root.join(&folder)).unwrap() {
+            let path = folder.join(entry.unwrap().file_name());
+            if root.join(&path).is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.to_string_lossy().replace('\\', "/");
+                files.insert(name, std::fs::read(root.join(&path)).unwrap());
+            }
+        }
+    }
+    files
+}
+
+/// Whether a value looks like this, and which part does not.
+fn fits(shape: &Shape, json: &Json) -> Result<(), String> {
+    let whole = |text: &str| text.parse::<i64>().is_ok();
+    let right = match (shape, &json.is) {
+        (Shape::Any, _) | (Shape::OrNull(_), Is::Nothing) => true,
+        (Shape::OrNull(of) | Shape::Named(_, of), _) => return fits(of, json),
+        (Shape::Text, Is::Text(_)) | (Shape::Yes, Is::Bool(_)) => true,
+        (Shape::Id(kind), Is::Text(text)) => text.starts_with(&format!("{kind}_")),
+        (Shape::Word(all), Is::Text(text)) => all.contains(&text.as_str()),
+        (Shape::Number, Is::Number(_)) => true,
+        (Shape::Whole | Shape::Time | Shape::Count, Is::Number(text)) => whole(text),
+        (Shape::Row(count, of), Is::List(all)) if all.len() == *count => {
+            return all.iter().try_for_each(|one| fits(of, one));
+        }
+        (Shape::List(of), Is::List(all)) => return all.iter().try_for_each(|one| fits(of, one)),
+        (Shape::Group(parts), Is::Object(all)) => {
+            for (name, value) in all {
+                let part = parts.iter().find(|part| part.name == name);
+                let part = part.ok_or_else(|| format!("nobody said there is a \"{name}\""))?;
+                fits(&part.is, value).map_err(|why| format!("{name}: {why}"))?;
+            }
+            let there = |name| all.iter().any(|(other, _)| other == name);
+            let missing = parts.iter().find(|part| part.needed && !there(part.name));
+            return missing.map_or(Ok(()), |part| Err(format!("no \"{}\"", part.name)));
+        }
+        (Shape::Either(all), _) => {
+            let mut why = Vec::new();
+            for one in *all {
+                match fits(one, json) {
+                    Ok(()) => return Ok(()),
+                    Err(not) => why.push(not),
+                }
+            }
+            return Err(why.join(" / "));
+        }
+        _ => false,
+    };
+    right
+        .then_some(())
+        .ok_or_else(|| format!("{json:?} is not {shape}"))
+}
+
+/// Calls it the way the page does. Says whether it was done or answered.
+fn call(engine: &mut Engine, of: &About, args: &str) -> bool {
+    let text = format!(r#"{{"name":"{}","args":{args}}}"#, of.name);
+    let said = match of.kind {
+        Kind::Question => engine.ask(&text),
+        Kind::App => engine.play(&text),
+        _ => engine.run(&text.replace(r#","args""#, r#","by":"pe_me","args""#)),
+    };
+    let json = Json::read(&said, 1).unwrap();
+    if let Err(why) = fits(&of.returns, &json) {
+        panic!("{} {args}: {why}\n{said}", of.name);
+    }
+    for what in ["command", "question"] {
+        let unknown = format!("there is no {what} \\\"{}\\\"", of.name);
+        assert!(!said.contains(&unknown), "{said}");
+    }
+    !said.starts_with(r#"{"refused""#)
+}
+
+#[test]
+fn every_answer_looks_as_described() {
+    let mut engine = match pollster::block_on(Engine::without_screen()) {
+        Ok(engine) => engine,
+        Err(GpuError::NoCard(_)) if std::env::var_os("KINO_GPU").is_none() => return,
+        Err(e) => panic!("{e}"),
+    };
+    let here = |one: &&About| one.kind != Kind::App || one.name.starts_with("play.");
+    let all: Vec<&About> = about().filter(here).collect();
+    let find = |name| *all.iter().find(|one| one.name == name).unwrap();
+    let mut done: BTreeMap<&str, usize> = all.iter().map(|one| (one.name, 0)).collect();
+    let mut dice = Dice(19);
+    for round in 0..12 {
+        engine
+            .open(&files(["two-shots", "eight-placed"][round % 2]))
+            .unwrap();
+        let placement = engine.project.placements.keys().next().unwrap().to_string();
+        let drag = [
+            ("drag.begin", r#"{"name":"placement.move"}"#),
+            ("drag.update", &MOVE.replace("PL", &placement)),
+            [("drag.commit", "{}"), ("drag.cancel", "{}")][round / 2 % 2],
+            (
+                "history.undoThis",
+                &format!(r#"{{"records":["{placement}"]}}"#),
+            ),
+        ];
+        for (name, args) in drag {
+            *done.entry(name).or_default() += usize::from(call(&mut engine, find(name), args));
+        }
+        for one in &all {
+            for _ in 0..20 {
+                let Some(args) = some_args(one, &engine.project, &mut dice, 0) else {
+                    break;
+                };
+                *done.entry(one.name).or_default() += usize::from(call(&mut engine, one, &args));
+            }
+        }
+    }
+    assert!(done.values().all(|times| *times > 0), "{done:?}");
+}

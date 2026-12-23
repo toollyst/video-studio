@@ -1,0 +1,925 @@
+// Made by cargo xtask api from what kino_commands says. Do not change it here.
+
+export type CommandName =
+  | "batch"
+  | "camera.createFromView"
+  | "entity.create"
+  | "entity.rename"
+  | "entity.setBody"
+  | "entity.setMaterial"
+  | "film.create"
+  | "film.setFormat"
+  | "motion.clear"
+  | "motion.setPointAt"
+  | "placement.delete"
+  | "placement.drop"
+  | "placement.move"
+  | "placement.rotate"
+  | "placement.scale"
+  | "project.rename"
+  | "project.setShotNumbers"
+  | "scene.applySet"
+  | "scene.create"
+  | "scene.setNumber"
+  | "scene.setSky"
+  | "shot.add"
+  | "shot.cutTo"
+  | "shot.delete"
+  | "shot.duplicate"
+  | "shot.join"
+  | "shot.rename"
+  | "shot.reorder"
+  | "shot.setCamera"
+  | "shot.setEnabled"
+  | "shot.setNote"
+  | "shot.setNumber"
+  | "shot.split";
+
+export type HistoryName =
+  | "history.goTo"
+  | "history.redo"
+  | "history.undo"
+  | "history.undoThis";
+
+export type DragName =
+  | "drag.begin"
+  | "drag.cancel"
+  | "drag.commit"
+  | "drag.update";
+
+export type QuestionName =
+  | "engine.card"
+  | "film.frames"
+  | "history.list"
+  | "history.size"
+  | "play.state"
+  | "project.outline"
+  | "where";
+
+export type AppName =
+  | "all.choose"
+  | "all.do"
+  | "all.show"
+  | "all.type"
+  | "calc.run"
+  | "engine.restart"
+  | "export.open"
+  | "export.pictures"
+  | "export.size"
+  | "export.stop"
+  | "export.video"
+  | "history.more"
+  | "jobs.show"
+  | "layout.resize"
+  | "picture.save"
+  | "play.seek"
+  | "play.stop"
+  | "play.toggle"
+  | "project.download"
+  | "project.new"
+  | "project.open"
+  | "project.openFolder"
+  | "project.saved"
+  | "room.enter"
+  | "view.back"
+  | "view.camera"
+  | "view.choose"
+  | "view.frame"
+  | "view.look"
+  | "view.scene"
+  | "view.time"
+  | "view.tool";
+
+export type Name = CommandName | HistoryName | DragName | QuestionName | AppName;
+
+/** A name together with its arguments, which can be left out when none is needed. */
+export type Call<N extends Name> = {
+  [One in N]: { name: One } & ({} extends Args[One] ? { args?: Args[One] } : { args: Args[One] });
+}[N];
+
+/** What each of them needs to know. */
+export type Args = {
+  /** Chooses something from the list of everything that can be done. */
+  "all.choose": {
+    /** Its name. */
+    name: string;
+  };
+  /** Does what is chosen in that list. */
+  "all.do": Record<string, never>;
+  /** Shows this list of everything that can be done, or hides it. */
+  "all.show": Record<string, never>;
+  /** Writes the arguments for what is chosen in that list. */
+  "all.type": {
+    /** As JSON. */
+    text: string;
+  };
+  /** Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is. */
+  "batch": {
+    /** What the step is called. */
+    name: string;
+    /** The commands. */
+    commands: Call<CommandName>[];
+  };
+  /** Calculates what takes long, like water or cloth. */
+  "calc.run": Record<string, never>;
+  /** Makes a camera that sees what is seen now, and puts it there. */
+  "camera.createFromView": {
+    /** The camera in the scene. */
+    id: string;
+    /** The camera itself. */
+    newEntity: string;
+    /** The scene it is put into. */
+    scene: string;
+    /** What it is called. */
+    name: string;
+    /** From where one looks. */
+    view: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+    };
+  };
+  /** Begins to drag. Until it ends, the project only looks changed. */
+  "drag.begin": {
+    /** The command it will be in the end. */
+    name: string;
+  };
+  /** Ends it as if nothing had been. */
+  "drag.cancel": Record<string, never>;
+  /** Runs the command as it was last, as one step. */
+  "drag.commit": Record<string, never>;
+  /** Says how it is now. Only the last time counts. */
+  "drag.update": {
+    /** All arguments of the command. */
+    args: unknown;
+  };
+  /** The graphics card, and how big a picture it can make. */
+  "engine.card": Record<string, never>;
+  /** Starts the engine again after it stopped, with everything that was done. */
+  "engine.restart": Record<string, never>;
+  /** Makes something that can be put into scenes. */
+  "entity.create": {
+    /** The new entity. */
+    id: string;
+    /** What it is called. */
+    name: string;
+    /** What sort of thing it is. */
+    kind: "shape" | "camera" | "light";
+    /** What it is made of, with its measures in meters. A shape needs one. */
+    body?: unknown;
+    /** Where it is found in the library. Without one, what its kind says. */
+    category?: string | null | undefined;
+  };
+  /** Gives an entity another name. */
+  "entity.rename": {
+    /** The entity. */
+    entity: string;
+    /** What it is called from now on. */
+    name: string;
+  };
+  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size. */
+  "entity.setBody": {
+    /** The entity. */
+    entity: string;
+    /** The part of its body that changes. */
+    body: unknown;
+  };
+  /** Changes how the surface of an entity looks. Only what is given changes. */
+  "entity.setMaterial": {
+    /** The entity. */
+    entity: string;
+    /** Which part of it. A basic shape has only `main`. */
+    slot?: string | null | undefined;
+    /** What changes. */
+    values: unknown;
+  };
+  /** Shows how a film becomes a file, or hides it. */
+  "export.open": Record<string, never>;
+  /** Begins to make the film into a zip with a PNG for every frame. */
+  "export.pictures": Record<string, never>;
+  /** Chooses how big the pictures of the file are. */
+  "export.size": {
+    /** How many points the shorter side has. */
+    short: "720" | "1080";
+  };
+  /** Ends what is being exported. Nothing is left of it. */
+  "export.stop": Record<string, never>;
+  /** Begins to make the film into a video. */
+  "export.video": Record<string, never>;
+  /** Makes a film without any shot. */
+  "film.create": {
+    /** The new film. */
+    id: string;
+    /** What it is called. */
+    name: string;
+  };
+  /** How the frames of a film are spread over its shots. */
+  "film.frames": {
+    /** The film. */
+    film: string;
+  };
+  /** Changes the size, the frame rate or the first timecode of a film. Only what is given changes. */
+  "film.setFormat": {
+    /** The film. */
+    film: string;
+    /** How many points a picture has, across and down. */
+    size?: [number, number] | null | undefined;
+    /** The ratio of the sides. The size becomes the one with this ratio. */
+    aspect?: [number, number] | null | undefined;
+    /** So many frames in so many seconds. */
+    fps?: [number, number] | null | undefined;
+    /** What the first frame is called: hours, minutes, seconds, frames. */
+    startTimecode?: string | null | undefined;
+  };
+  /** Takes back or does again until this step is the last one that is done. */
+  "history.goTo": {
+    /** The number of the step, or 0 for the beginning. */
+    step: number;
+  };
+  /** What was done, the oldest step first. */
+  "history.list": {
+    /** So many of the newest steps. Without it 200. */
+    last?: number | null | undefined;
+  };
+  /** Shows older steps. */
+  "history.more": Record<string, never>;
+  /** Does the step again that was taken back last. */
+  "history.redo": Record<string, never>;
+  /** How much memory the steps need. */
+  "history.size": Record<string, never>;
+  /** Takes back the last step. */
+  "history.undo": Record<string, never>;
+  /** Takes back the last thing that was done to these records, and nothing that was done to others since. It becomes a new step. */
+  "history.undoThis": {
+    /** The ids of the records. */
+    records: string[];
+  };
+  /** Shows what the program is busy with, or hides it. */
+  "jobs.show": Record<string, never>;
+  /** Makes a panel bigger or smaller. */
+  "layout.resize": {
+    /** Which one. */
+    edge: "left" | "right" | "bottom";
+    /** In points of the screen. */
+    size: number;
+  };
+  /** Takes away everything that moves something. It stands still from now on. */
+  "motion.clear": {
+    /** What stands still. */
+    placement: string;
+    /** Where it stands, in meters. Without it where it stood before. */
+    p?: [number, number, number] | null | undefined;
+  };
+  /** Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began. */
+  "motion.setPointAt": {
+    /** What moves. */
+    placement: string;
+    /** The moment of the scene. */
+    t: number;
+    /** Where it is then, in meters. */
+    p: [number, number, number];
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+    /** Needed when there is no point at this moment yet. */
+    point?: string | null | undefined;
+    /** Needed when the path begins earlier with this. */
+    start?: string | null | undefined;
+  };
+  /** Makes the picture on screen into a file. */
+  "picture.save": Record<string, never>;
+  /** Takes something out of its scene, with its motion. The entity stays. */
+  "placement.delete": {
+    /** What goes away. */
+    placement: string;
+  };
+  /** Puts an entity into a scene. The same one can stand in it many times. */
+  "placement.drop": {
+    /** What stands there from now on. */
+    id: string;
+    /** The scene. */
+    scene: string;
+    /** What is put there. */
+    entity: string;
+    /** Where, in meters. Without it in the middle. */
+    p?: [number, number, number] | null | undefined;
+    /** Its direction, as a quaternion. */
+    q?: [number, number, number, number] | null | undefined;
+    /** How many times bigger it is. Below 0 is mirrored. */
+    s?: [number, number, number] | null | undefined;
+  };
+  /** Moves something that stands in a scene. Its path comes along as a whole. */
+  "placement.move": {
+    /** What is moved. */
+    placement: string;
+    /** Where it goes, in meters. */
+    p: [number, number, number];
+  };
+  /** Turns something that stands in a scene, and its path around it. */
+  "placement.rotate": {
+    /** What is turned. */
+    placement: string;
+    /** Its new direction, as a quaternion. */
+    q: [number, number, number, number];
+  };
+  /** Makes something in a scene bigger or smaller. Its path stays as it is. */
+  "placement.scale": {
+    /** What gets another size. */
+    placement: string;
+    /** How many times bigger it is than the entity. Below 0 is mirrored. */
+    s: [number, number, number];
+  };
+  /** Goes to a moment of a film, also while it plays. */
+  "play.seek": {
+    /** The film. */
+    film: string;
+    /** The moment of the film. */
+    t: number;
+  };
+  /** Which film plays, and the frame it is at. */
+  "play.state": Record<string, never>;
+  /** Stops what plays. */
+  "play.stop": Record<string, never>;
+  /** Plays a film from where it is, or stops it. */
+  "play.toggle": {
+    /** The film. */
+    film: string;
+  };
+  /** Gives the project away as one file. */
+  "project.download": Record<string, never>;
+  /** Begins a new project with a camera and a shot, or one that is a single color. */
+  "project.new": {
+    /** With a scene in three dimensions, or flat. */
+    kind: "3d" | "flat";
+    /** The color of a flat one: red, green and blue from 0 to 1. */
+    color?: [number, number, number] | null | undefined;
+  };
+  /** Lets somebody choose a project, and opens it. Nothing is saved in it. */
+  "project.open": Record<string, never>;
+  /** Lets somebody choose a folder. From then on everything is saved there. */
+  "project.openFolder": Record<string, never>;
+  /** Everything that is in the project, one list for every kind of record. */
+  "project.outline": Record<string, never>;
+  /** Gives the project another name. */
+  "project.rename": {
+    /** What it is called from now on. */
+    name: string;
+  };
+  /** Shows where and when the project was saved and how big it is, or hides it. */
+  "project.saved": Record<string, never>;
+  /** Says how shots are numbered from now on. Those that are there keep their numbers. */
+  "project.setShotNumbers": {
+    /** `tens` is 012-0030, `letters` is 12A. */
+    style: "tens" | "letters";
+  };
+  /** Shows the panels for one sort of work. */
+  "room.enter": {
+    /** The room. */
+    room: "make" | "place" | "move" | "shoot" | "join" | "sound" | "color";
+  };
+  /** Puts everything in a set into a scene, as something new. */
+  "scene.applySet": {
+    /** The scene. */
+    scene: string;
+    /** The set, as `kino set` makes it. */
+    set: unknown;
+    /** All ids of what is new are made from this one. */
+    seed: string;
+    /** A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more. */
+    camera?: string | null | undefined;
+  };
+  /** Makes a scene. It is somewhere, so it also needs a location: one that is there, or a new one. */
+  "scene.create": {
+    /** The new scene. */
+    id: string;
+    /** What it is called. */
+    name: string;
+    /** Where it is. Not together with `newLocation`. */
+    location?: string | null | undefined;
+    /** A location that is made with it. */
+    newLocation?: string | null | undefined;
+    /** What the new location is called. Without it like the scene. */
+    locationName?: string | null | undefined;
+    /** What is behind everything. */
+    sky?: unknown;
+  };
+  /** Gives a scene another number. Its shots keep theirs. */
+  "scene.setNumber": {
+    /** The scene. */
+    scene: string;
+    /** One line. Digits alone get zeros in front: 12 is 012. */
+    number: string;
+  };
+  /** Changes what is behind everything in a scene. */
+  "scene.setSky": {
+    /** The scene. */
+    scene: string;
+    /** A day, or one color. */
+    sky: unknown;
+  };
+  /** Puts a shot into a film: at its end, or right after another one. */
+  "shot.add": {
+    /** The new shot. */
+    id: string;
+    /** The film it belongs to. */
+    film: string;
+    /** The scene it shows. */
+    scene: string;
+    /** The camera of that scene it is taken with. */
+    camera?: string | null | undefined;
+    /** How long it is. It becomes whole frames. */
+    length: number;
+    /** The moment of the scene at which it begins. Without it at 0. */
+    t?: number | null | undefined;
+    /** The shot before it. `null` is the beginning of the film. */
+    after?: string | null | undefined;
+  };
+  /** Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot. */
+  "shot.cutTo": {
+    /** The new shot, which has the rest. */
+    id: string;
+    /** The film. */
+    film: string;
+    /** The moment of the film. */
+    t: number;
+    /** The camera from there on. */
+    camera: string;
+  };
+  /** Takes a shot out of its film. Nobody gets its number again. */
+  "shot.delete": {
+    /** The shot. */
+    shot: string;
+  };
+  /** Makes a second shot like this one, with a number of its own. */
+  "shot.duplicate": {
+    /** The new shot. */
+    id: string;
+    /** The one it is like. */
+    shot: string;
+    /** The shot before it, without this the one it is like. `null` is the beginning. */
+    after?: string | null | undefined;
+  };
+  /** Makes one shot of two that show the scene without a gap. */
+  "shot.join": {
+    /** The one that stays. */
+    front: string;
+    /** The one right after it. */
+    back: string;
+  };
+  /** Gives a shot a name besides its number. */
+  "shot.rename": {
+    /** The shot. */
+    shot: string;
+    /** What it is called from now on. */
+    name: string;
+  };
+  /** Puts a shot at another place of its film. */
+  "shot.reorder": {
+    /** The shot. */
+    shot: string;
+    /** The shot before it. `null` is the beginning of the film. */
+    after: string | null;
+  };
+  /** Takes a shot with another camera of its scene, or with none. */
+  "shot.setCamera": {
+    /** The shot. */
+    shot: string;
+    /** The camera. `null` takes it away. */
+    camera: string | null;
+  };
+  /** Leaves a shot out of the film, or lets it in again. It keeps its place. */
+  "shot.setEnabled": {
+    /** The shot. */
+    shot: string;
+    /** Whether it is in the film. */
+    enabled: boolean;
+  };
+  /** Writes down something about a shot. */
+  "shot.setNote": {
+    /** The shot. */
+    shot: string;
+    /** The whole note. */
+    note: string;
+  };
+  /** Gives a shot a number somebody chose. The one it had is not used again. */
+  "shot.setNumber": {
+    /** The shot. */
+    shot: string;
+    /** One line, which no other shot of the film has or had. */
+    number: string;
+  };
+  /** Cuts a shot in two, right before the frame that is on screen at this moment. */
+  "shot.split": {
+    /** The new shot, which has the rest. */
+    id: string;
+    /** The film. */
+    film: string;
+    /** The moment of the film. */
+    t: number;
+  };
+  /** Goes back to what was seen before somebody looked around. */
+  "view.back": Record<string, never>;
+  /** Looks through a camera of the scene. */
+  "view.camera": {
+    /** The camera in the scene. An empty text is the one of the shot. */
+    id: string;
+  };
+  /** Chooses what the panels are about. */
+  "view.choose": {
+    /** An entity, something in a scene or a shot. An empty text is nothing. */
+    id: string;
+  };
+  /** Goes to a frame of the film. */
+  "view.frame": {
+    /** Its number. The first one is 0. */
+    n: number;
+  };
+  /** Looks from somewhere else, around what is in the middle now. The project stays as it is. */
+  "view.look": {
+    /** So many points of the screen to the right. */
+    x?: number | null | undefined;
+    /** So many points of the screen down. */
+    y?: number | null | undefined;
+    /** How far the wheel goes. Less than 0 is nearer. */
+    nearer?: number | null | undefined;
+  };
+  /** Looks at a scene, or at a film. */
+  "view.scene": {
+    /** The scene or the film. An empty text is the first film. */
+    id: string;
+  };
+  /** Goes to a moment of the scene. */
+  "view.time": {
+    /** In seconds. */
+    seconds: number;
+  };
+  /** Takes the tool that cuts a shot where it is pressed, or puts it away. */
+  "view.tool": Record<string, never>;
+  /** Where something in a scene is at a moment, which way it faces and how fast it is. */
+  "where": {
+    /** What stands in the scene. */
+    placement: string;
+    /** The moment of the scene. */
+    t: number;
+  };
+};
+
+/** What each of them answers. */
+export type Answers = {
+  "all.choose": Record<string, never> | Refused;
+  "all.do": Record<string, never> | Refused;
+  "all.show": Record<string, never> | Refused;
+  "all.type": Record<string, never> | Refused;
+  "batch": Done | Refused;
+  "calc.run": Record<string, never> | Refused;
+  "camera.createFromView": Done | Refused;
+  "drag.begin": Done | Refused;
+  "drag.cancel": Done | Refused;
+  "drag.commit": Done | Refused;
+  "drag.update": Done | Refused;
+  "engine.card": {
+    name: string;
+    /** How many points a picture can have on its longer side. */
+    side: number;
+  };
+  "engine.restart": Record<string, never> | Refused;
+  "entity.create": Done | Refused;
+  "entity.rename": Done | Refused;
+  "entity.setBody": Done | Refused;
+  "entity.setMaterial": Done | Refused;
+  "export.open": Record<string, never> | Refused;
+  "export.pictures": Record<string, never> | Refused;
+  "export.size": Record<string, never> | Refused;
+  "export.stop": Record<string, never> | Refused;
+  "export.video": Record<string, never> | Refused;
+  "film.create": Done | Refused;
+  "film.frames": FilmFrames | Refused;
+  "film.setFormat": Done | Refused;
+  "history.goTo": Done | Refused;
+  "history.list": Steps;
+  "history.more": Record<string, never> | Refused;
+  "history.redo": Done | Refused;
+  "history.size": {
+    /** How many bytes the steps have. */
+    bytes: number;
+    /** With more than this the oldest ones go. */
+    limit: number;
+    steps: number;
+  };
+  "history.undo": Done | Refused;
+  "history.undoThis": Done | Refused;
+  "jobs.show": Record<string, never> | Refused;
+  "layout.resize": Record<string, never> | Refused;
+  "motion.clear": Done | Refused;
+  "motion.setPointAt": Done | Refused;
+  "picture.save": Record<string, never> | Refused;
+  "placement.delete": Done | Refused;
+  "placement.drop": Done | Refused;
+  "placement.move": Done | Refused;
+  "placement.rotate": Done | Refused;
+  "placement.scale": Done | Refused;
+  "play.seek": PlayState | Refused;
+  "play.state": PlayState;
+  "play.stop": PlayState | Refused;
+  "play.toggle": PlayState | Refused;
+  "project.download": Record<string, never> | Refused;
+  "project.new": Record<string, never> | Refused;
+  "project.open": Record<string, never> | Refused;
+  "project.openFolder": Record<string, never> | Refused;
+  "project.outline": Outline;
+  "project.rename": Done | Refused;
+  "project.saved": Record<string, never> | Refused;
+  "project.setShotNumbers": Done | Refused;
+  "room.enter": Record<string, never> | Refused;
+  "scene.applySet": Done | Refused;
+  "scene.create": Done | Refused;
+  "scene.setNumber": Done | Refused;
+  "scene.setSky": Done | Refused;
+  "shot.add": Done | Refused;
+  "shot.cutTo": Done | Refused;
+  "shot.delete": Done | Refused;
+  "shot.duplicate": Done | Refused;
+  "shot.join": Done | Refused;
+  "shot.rename": Done | Refused;
+  "shot.reorder": Done | Refused;
+  "shot.setCamera": Done | Refused;
+  "shot.setEnabled": Done | Refused;
+  "shot.setNote": Done | Refused;
+  "shot.setNumber": Done | Refused;
+  "shot.split": Done | Refused;
+  "view.back": Record<string, never> | Refused;
+  "view.camera": Record<string, never> | Refused;
+  "view.choose": Record<string, never> | Refused;
+  "view.frame": Record<string, never> | Refused;
+  "view.look": Record<string, never> | Refused;
+  "view.scene": Record<string, never> | Refused;
+  "view.time": Record<string, never> | Refused;
+  "view.tool": Record<string, never> | Refused;
+  "where": Where | Refused;
+};
+
+export type Body = {
+  shape: "box";
+  /** In meters, like all of these. `null` when it changes with time. */
+  size: Point | null;
+} | {
+  shape: "ball";
+  radius: number | null;
+} | {
+  shape: "plane";
+  /** Along x and z. */
+  size: [number, number] | null;
+} | {
+  shape: "sun";
+  /** In lux. */
+  power: number | null;
+} | {
+  /** In millimeters. */
+  lens: number | null;
+  /** In millimeters. */
+  sensor: [number, number];
+};
+
+export type Changed = {
+  list: "entities";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: EntityRow | null;
+} | {
+  list: "locations";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: LocationRow | null;
+} | {
+  list: "scenes";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: SceneRow | null;
+} | {
+  list: "films";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: FilmRow | null;
+} | {
+  list: "shots";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: ShotRow | null;
+} | {
+  list: "placements";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: PlacementRow | null;
+} | {
+  list: "project";
+  id: string;
+  /** As it is now, or `null` when it is gone. */
+  row: Settings;
+};
+
+export type Color = [number, number, number];
+
+export type Done = {
+  /** The rows of the outline that are different now. */
+  changed: Changed[];
+  /** Whether there is something to undo now. */
+  undo: boolean;
+  /** Whether there is something to redo now. */
+  redo: boolean;
+  /** Only after `film.setFormat`. */
+  frames?: Recount;
+};
+
+export type EntityRow = {
+  id: string;
+  /** Where in its list a row stands. Equal ones stand by `id`. */
+  order: string;
+  name: string;
+  kind: string;
+  category: string;
+  /** `null` when only a newer version knows it. */
+  body: Body | null;
+  /** `null` when nobody gave it one. */
+  color: Color | null;
+};
+
+export type FilmFrames = {
+  /** So many frames in so many seconds. */
+  fps: [number, number];
+  /** In flicks, like all times here. */
+  length: number;
+  frames: number;
+  shots: {
+    shot: string;
+    start: number;
+    /** The number of its first frame. */
+    first: number;
+    /** One that is too short has 0. */
+    frames: number;
+  }[];
+};
+
+export type FilmRow = {
+  id: string;
+  order: string;
+  name: string;
+  /** How many points a picture has, across and down. */
+  size: [number, number];
+  /** So many frames in so many seconds. */
+  fps: [number, number];
+  startTimecode: string;
+};
+
+export type LocationRow = {
+  id: string;
+  order: string;
+  name: string;
+};
+
+export type Outline = {
+  name: string;
+  /** How new shots are numbered: `tens` is 012-0030, `letters` is 12A. */
+  shotNumbers: string;
+  entities: EntityRow[];
+  locations: LocationRow[];
+  scenes: SceneRow[];
+  films: FilmRow[];
+  shots: ShotRow[];
+  placements: PlacementRow[];
+  /** What was kept but cannot be used yet. */
+  notices: {
+    file: string;
+    line: number;
+    say: string;
+  }[];
+};
+
+export type PlacementRow = {
+  id: string;
+  order: string;
+  scene: string;
+  entity: string;
+  /** Its own name in the scene. */
+  label: string | null;
+  /** In meters. `null` when it changes with time or is calculated, like the next two. */
+  p: Point | null;
+  /** The direction as a quaternion. */
+  q: Turn | null;
+  /** How many times bigger it is. */
+  s: Point | null;
+  /** Whether it has a motion. */
+  moves: boolean;
+  pinned: boolean;
+};
+
+export type PlayState = {
+  /** The film that plays or was gone through last. */
+  film: string | null;
+  /** The number of the frame it is at. */
+  at: number;
+  playing: boolean;
+  /** How many frames were left out since it began to play. */
+  missed: number;
+};
+
+export type Point = [number, number, number];
+
+export type Recount = {
+  /** How many frames the film had. */
+  before: number;
+  /** How many it has now. */
+  after: number;
+  /** The shots that have another number of frames now. */
+  shots: {
+    shot: string;
+    before: number;
+    after: number;
+  }[];
+  /** The shots that have no frame now. */
+  unseen: string[];
+};
+
+export type Refused = {
+  /** Why it was not done or not answered. Nothing has changed then. */
+  refused: {
+    /** For programs. */
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours";
+    /** For people. */
+    say: string;
+    /** What to do instead. */
+    fix?: string;
+  };
+};
+
+export type SceneRow = {
+  id: string;
+  order: string;
+  name: string;
+  number: string;
+  /** `null` when the scene does not say, or only a newer version knows it. */
+  sky: "day" | "color" | null;
+  skyColor: Color | null;
+};
+
+export type Settings = {
+  name: string;
+  shotNumbers: string;
+};
+
+export type ShotRow = {
+  id: string;
+  order: string;
+  film: string;
+  number: string;
+  kind: string;
+  scene: string | null;
+  camera: string | null;
+  /** In flicks. */
+  length: number;
+  name: string;
+  note: string;
+  /** Whether it is left out of the film. It keeps its place. */
+  off: boolean;
+};
+
+export type Steps = {
+  /** The number of the last step that is done, or 0. Those after it were taken back. */
+  at: number;
+  /** Whether there are older ones. */
+  more: boolean;
+  steps: {
+    step: number;
+    name: string;
+    by: string;
+    /** In milliseconds since 1970. */
+    when?: number;
+    done: boolean;
+    /** The ids of what it changed, at most 8. */
+    records: string[];
+    /** The step that this one took back alone. */
+    takes?: number;
+    /** Who last took it back or did it again. */
+    turned?: {
+      name: string;
+      by: string;
+      when?: number;
+    };
+  }[];
+};
+
+export type Turn = [number, number, number, number];
+
+export type Where = {
+  /** In meters. */
+  p: Point;
+  /** A direction of length 1. */
+  facing: Point;
+  /** In meters per second. */
+  speed: number;
+};

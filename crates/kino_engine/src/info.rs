@@ -24,7 +24,7 @@ pub fn info(files: &Files, project: &Project, json: bool) -> Result<String, Stri
     let cameras = cameras.filter(|(_, placement)| is_camera(project, placement));
     let cameras = cameras.count();
     let mut films: Vec<_> = project.films.iter().collect();
-    films.sort_by_key(|(_, film)| &film.order);
+    kino_math::sort_by(&mut films, |a, b| a.1.order.cmp(&b.1.order));
     let films = films
         .into_iter()
         .map(|(id, film)| Ok((id, film, FilmFrames::of(project, *id)?)));

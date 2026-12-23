@@ -14,7 +14,5 @@ workspace = true
 [dependencies]
 kino_commands.workspace = true
 kino_document.workspace = true
-sha2.workspace = true
-
-[dev-dependencies]
 kino_math.workspace = true
+sha2.workspace = true

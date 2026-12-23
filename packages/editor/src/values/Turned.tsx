@@ -1,5 +1,5 @@
 import { anglesOf, turnOf } from "../angles.ts";
-import type { Command, Outline } from "../bridge/messages.ts";
+import type { Command, Outline, Point } from "../bridge/messages.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 
 type Props = {
@@ -17,9 +17,7 @@ export function Angles({ placement: { id, q, moves }, run }: Props) {
   // One that was not touched stays as exact as it is.
   const exact = (text: string, at: number) => (text === shown[at] ? angles[at] : numberIn(text));
   const enter = (texts: string[]) => {
-    const typed = texts.map(exact);
-    // Nothing would become 0 in the calculation.
-    const q = turnOf(typed.map((x) => x ?? Number.NaN));
+    const q = turnOf(texts.map(exact) as Point);
     return run({ name: "placement.rotate", args: { placement: id, q } });
   };
   return (

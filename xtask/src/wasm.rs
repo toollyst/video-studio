@@ -4,7 +4,10 @@ use std::path::PathBuf;
 
 use crate::run::{Outcome, output, read, root, run};
 
+/// What visitors get.
 const OUT: &str = "packages/editor/wasm";
+/// The same with what only tests ask for.
+const CHECKS: &str = "packages/editor/wasm-checks";
 
 /// `Finished` is what visitors get. `Quick` is ready in seconds and only for working on it.
 #[derive(Clone, Copy)]
@@ -13,7 +16,20 @@ pub enum Build {
     Quick,
 }
 
+/// The engine, and nothing else.
 pub fn build(build: Build) -> Outcome {
+    make(build, OUT, &[])
+}
+
+/// Also the one for the tests. It is made like the finished one, because that is what they are
+/// about.
+pub fn build_with_checks(engine: Build) -> Outcome {
+    build(engine)?;
+    make(Build::Finished, CHECKS, &["--features", "checks"])
+}
+
+/// Both builds have the same place in `target`, so each is taken from there before the next.
+fn make(build: Build, out: &str, more: &[&str]) -> Outcome {
     let tool = tool()?;
     let profile = match build {
         Build::Finished => "wasm",
@@ -22,20 +38,22 @@ pub fn build(build: Build) -> Outcome {
     let cargo = "build --locked --package kino_wasm --target wasm32-unknown-unknown --profile";
     let mut args: Vec<&str> = cargo.split(' ').collect();
     args.push(profile);
+    args.extend(more);
     run("cargo", &args)?;
 
     let made = format!("target/wasm32-unknown-unknown/{profile}/kino_wasm.wasm");
     let options = "--target web --out-name kino --remove-name-section --remove-producers-section";
-    let mut args = vec![made.as_str(), "--out-dir", OUT];
+    let mut args = vec![made.as_str(), "--out-dir", out];
     args.extend(options.split(' '));
     run(&tool, &args)
 }
 
 pub fn build_if_missing() -> Outcome {
-    if root().join(OUT).join("kino.js").exists() {
+    let there = |out| root().join(out).join("kino.js").exists();
+    if there(OUT) && there(CHECKS) {
         Ok(())
     } else {
-        build(Build::Quick)
+        build_with_checks(Build::Quick)
     }
 }
 

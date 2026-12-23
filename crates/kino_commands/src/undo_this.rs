@@ -7,6 +7,7 @@ use kino_document::{Change, Place, Project};
 use crate::args::Args;
 use crate::envelope::{Code, Envelope, Refusal};
 use crate::history::{Entry, History};
+use crate::others::UndoThis;
 use crate::work::Work;
 
 impl History {
@@ -84,9 +85,7 @@ impl History {
 }
 
 fn records(envelope: &Envelope) -> Result<Vec<Place>, Refusal> {
-    let mut args = Args::new(envelope.args.clone())?;
-    let ids: Vec<String> = args.take("records")?;
-    args.end()?;
+    let ids = UndoThis::read(Args::new(envelope.args.clone())?)?.records;
     if ids.is_empty() {
         return Err(Refusal::bad("\"records\" should not be empty"));
     }

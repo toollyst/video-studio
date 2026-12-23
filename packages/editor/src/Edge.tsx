@@ -32,6 +32,7 @@ export function Edge({ of, sizes, change }: Props) {
     <div
       className="edge"
       data-edge={of}
+      data-do="layout.resize"
       onPointerDown={down}
       onPointerMove={move}
       onLostPointerCapture={up}

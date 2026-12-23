@@ -1,0 +1,259 @@
+//! What everything that can be done answers. The types of the web side are made from this, and a
+//! test of the engine holds the real answers against it.
+
+use crate::shape::{PAIR, POINT as THREE, Shape, TURN as FOUR, group, named};
+use Shape::{Either, Group, List, Named, Number, OrNull, Text, Whole, Word, Yes};
+
+/// Red, green and blue as sRGB has them, from 0 to 1.
+const COLOR: Shape = Named("Color", &THREE);
+const POINT: Shape = Named("Point", &THREE);
+const TURN: Shape = Named("Turn", &FOUR);
+
+pub(crate) const REFUSED: Shape = named!["Refused":
+    /// Why it was not done or not answered. Nothing has changed then.
+    refused: Group(group![
+        /// For programs.
+        code: Word(&["unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours"]),
+        /// For people.
+        say: Text,
+        /// What to do instead.
+        fix: Text => maybe,
+    ]),
+];
+
+pub(crate) const DONE: Shape = Either(&[
+    named!["Done":
+        /// The rows of the outline that are different now.
+        changed: List(&CHANGED),
+        /// Whether there is something to undo now.
+        undo: Yes,
+        /// Whether there is something to redo now.
+        redo: Yes,
+        /// Only after `film.setFormat`.
+        frames: RECOUNT => maybe,
+    ],
+    REFUSED,
+]);
+
+const RECOUNT: Shape = named!["Recount":
+    /// How many frames the film had.
+    before: Whole,
+    /// How many it has now.
+    after: Whole,
+    /// The shots that have another number of frames now.
+    shots: List(&Group(group![shot: Text, before: Whole, after: Whole])),
+    /// The shots that have no frame now.
+    unseen: List(&Text),
+];
+
+macro_rules! changed {
+    ($list:literal, $row:expr) => {
+        Group(group![
+            list: Word(&[$list]),
+            id: Text,
+            /// As it is now, or `null` when it is gone.
+            row: $row,
+        ])
+    };
+}
+const CHANGED: Shape = Named(
+    "Changed",
+    &Either(&[
+        changed!("entities", OrNull(&ENTITY)),
+        changed!("locations", OrNull(&LOCATION)),
+        changed!("scenes", OrNull(&SCENE)),
+        changed!("films", OrNull(&FILM)),
+        changed!("shots", OrNull(&SHOT)),
+        changed!("placements", OrNull(&PLACEMENT)),
+        changed!(
+            "project",
+            Named("Settings", &Group(group![name: Text, shotNumbers: Text]))
+        ),
+    ]),
+);
+
+pub(crate) const OUTLINE: Shape = named!["Outline":
+    name: Text,
+    /// How new shots are numbered: `tens` is 012-0030, `letters` is 12A.
+    shotNumbers: Text,
+    entities: List(&ENTITY),
+    locations: List(&LOCATION),
+    scenes: List(&SCENE),
+    films: List(&FILM),
+    shots: List(&SHOT),
+    placements: List(&PLACEMENT),
+    /// What was kept but cannot be used yet.
+    notices: List(&Group(group![file: Text, line: Whole, say: Text])),
+];
+
+const ENTITY: Shape = named!["EntityRow":
+    id: Text,
+    /// Where in its list a row stands. Equal ones stand by `id`.
+    order: Text,
+    name: Text,
+    kind: Text,
+    category: Text,
+    /// `null` when only a newer version knows it.
+    body: OrNull(&BODY),
+    /// `null` when nobody gave it one.
+    color: OrNull(&COLOR),
+];
+
+const BODY: Shape = Named(
+    "Body",
+    &Either(&[
+        Group(group![
+            shape: Word(&["box"]),
+            /// In meters, like all of these. `null` when it changes with time.
+            size: OrNull(&POINT),
+        ]),
+        Group(group![shape: Word(&["ball"]), radius: OrNull(&Number)]),
+        Group(group![
+            shape: Word(&["plane"]),
+            /// Along x and z.
+            size: OrNull(&PAIR),
+        ]),
+        Group(group![
+            shape: Word(&["sun"]),
+            /// In lux.
+            power: OrNull(&Number),
+        ]),
+        Group(group![
+            /// In millimeters.
+            lens: OrNull(&Number),
+            /// In millimeters.
+            sensor: PAIR,
+        ]),
+    ]),
+);
+
+const LOCATION: Shape = named!["LocationRow": id: Text, order: Text, name: Text];
+
+const SCENE: Shape = named!["SceneRow":
+    id: Text,
+    order: Text,
+    name: Text,
+    number: Text,
+    /// `null` when the scene does not say, or only a newer version knows it.
+    sky: OrNull(&Word(&["day", "color"])),
+    skyColor: OrNull(&COLOR),
+];
+
+const FILM: Shape = named!["FilmRow":
+    id: Text,
+    order: Text,
+    name: Text,
+    /// How many points a picture has, across and down.
+    size: PAIR,
+    /// So many frames in so many seconds.
+    fps: PAIR,
+    startTimecode: Text,
+];
+
+const SHOT: Shape = named!["ShotRow":
+    id: Text,
+    order: Text,
+    film: Text,
+    number: Text,
+    kind: Text,
+    scene: OrNull(&Text),
+    camera: OrNull(&Text),
+    /// In flicks.
+    length: Whole,
+    name: Text,
+    note: Text,
+    /// Whether it is left out of the film. It keeps its place.
+    off: Yes,
+];
+
+const PLACEMENT: Shape = named!["PlacementRow":
+    id: Text,
+    order: Text,
+    scene: Text,
+    entity: Text,
+    /// Its own name in the scene.
+    label: OrNull(&Text),
+    /// In meters. `null` when it changes with time or is calculated, like the next two.
+    p: OrNull(&POINT),
+    /// The direction as a quaternion.
+    q: OrNull(&TURN),
+    /// How many times bigger it is.
+    s: OrNull(&POINT),
+    /// Whether it has a motion.
+    moves: Yes,
+    pinned: Yes,
+];
+
+pub(crate) const WHERE: Shape = named!["Where":
+    /// In meters.
+    p: POINT,
+    /// A direction of length 1.
+    facing: POINT,
+    /// In meters per second.
+    speed: Number,
+];
+
+pub(crate) const FILM_FRAMES: Shape = named!["FilmFrames":
+    /// So many frames in so many seconds.
+    fps: PAIR,
+    /// In flicks, like all times here.
+    length: Whole,
+    frames: Whole,
+    shots: List(&Group(group![
+        shot: Text,
+        start: Whole,
+        /// The number of its first frame.
+        first: Whole,
+        /// One that is too short has 0.
+        frames: Whole,
+    ])),
+];
+
+pub(crate) const STEPS: Shape = named!["Steps":
+    /// The number of the last step that is done, or 0. Those after it were taken back.
+    at: Whole,
+    /// Whether there are older ones.
+    more: Yes,
+    steps: List(&Group(group![
+        step: Whole,
+        name: Text,
+        by: Text,
+        /// In milliseconds since 1970.
+        when: Whole => maybe,
+        done: Yes,
+        /// The ids of what it changed, at most 8.
+        records: List(&Text),
+        /// The step that this one took back alone.
+        takes: Whole => maybe,
+        /// Who last took it back or did it again.
+        turned: Group(group![name: Text, by: Text, when: Whole => maybe]) => maybe,
+    ])),
+];
+
+pub(crate) const HISTORY_SIZE: Shape = Group(group![
+    /// How many bytes the steps have.
+    bytes: Whole,
+    /// With more than this the oldest ones go.
+    limit: Whole,
+    steps: Whole,
+]);
+
+pub(crate) const PLAY_STATE: Shape = named!["PlayState":
+    /// The film that plays or was gone through last.
+    film: OrNull(&Text),
+    /// The number of the frame it is at.
+    at: Whole,
+    playing: Yes,
+    /// How many frames were left out since it began to play.
+    missed: Whole,
+];
+pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
+
+pub(crate) const CARD: Shape = Group(group![
+    name: Text,
+    /// How many points a picture can have on its longer side.
+    side: Whole,
+]);
+
+/// There is nothing to say when it was done.
+pub(crate) const NOTHING: Shape = Either(&[Group(&[]), REFUSED]);

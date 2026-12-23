@@ -7,7 +7,8 @@ use kino_document::{
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::placement::{POSITION, not_fixed};
-use crate::args::{Args, missing};
+use crate::about::define;
+use crate::args::missing;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, tidy};
 
@@ -51,9 +52,39 @@ pub fn carry(
     work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)
 }
 
-pub fn clear(work: &mut Work, args: &mut Args) -> Done {
-    let id = args.take("placement")?;
-    let p: Option<[f64; 3]> = args.maybe("p")?;
+define! {
+    /// Says where something is at a moment. The first time this makes a path from where it
+    /// stood when the shot on screen began.
+    Command "motion.setPointAt" => set_point_at, Edit, Quick,
+        ["이 순간에 여기", "At this moment it is here"],
+    SetPointAt {
+        /// What moves.
+        placement: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+        /// Where it is then, in meters.
+        p: [f64; 3],
+        /// Needed when nothing moves it yet.
+        take: Option<TakeId> = new,
+        /// Needed when nobody moved it by hand yet.
+        layer: Option<LayerId> = new,
+        /// Needed when there is no point at this moment yet.
+        point: Option<PointId> = new,
+        /// Needed when the path begins earlier with this.
+        start: Option<PointId> = new,
+    }
+
+    /// Takes away everything that moves something. It stands still from now on.
+    Command "motion.clear" => clear, Delete, Quick, ["움직임 지우기", "Make it stand still"],
+    Clear {
+        /// What stands still.
+        placement: PlacementId,
+        /// Where it stands, in meters. Without it where it stood before.
+        p: Option<[f64; 3]>,
+    }
+}
+
+fn clear(work: &mut Work, Clear { placement: id, p }: Clear) -> Done {
     let scene = work.placement(id)?.0;
     if work.project.motions.contains_key(&(scene, id)) {
         work.delete(Place::Motion(scene, id))?;
@@ -78,19 +109,19 @@ struct Ask {
     first: Option<PointId>,
 }
 
-pub fn set_point_at(work: &mut Work, args: &mut Args) -> Done {
-    let id: PlacementId = args.take("placement")?;
+fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
+    let id = args.placement;
     let (start, near) = seen(work);
     let ask = Ask {
         scene: work.placement(id)?.0,
         id,
-        t: args.take("t")?,
-        p: tidy(args.take("p")?),
+        t: args.t,
+        p: tidy(args.p),
         start,
-        take: args.maybe("take")?,
-        layer: args.maybe("layer")?,
-        point: args.maybe("point")?,
-        first: args.maybe("start")?,
+        take: args.take,
+        layer: args.layer,
+        point: args.point,
+        first: args.start,
     };
     let (t, at) = (ask.t, Place::Motion(ask.scene, id));
     let same = |a: Time, b: Time| a.flicks().abs_diff(b.flicks()) <= near;
@@ -122,7 +153,7 @@ pub fn set_point_at(work: &mut Work, args: &mut Args) -> Done {
     if t < earliest && start < earliest && !same(start, t) && !same(start, earliest) {
         // It stood where the path began. It still does, until it goes to the new point.
         points.push(new.point("start", ask.first, start, from)?);
-        points.sort_by_key(|point| point.t);
+        kino_math::sort_by(&mut points, |a, b| a.t.cmp(&b.t));
     }
     let next = timed().find(|(_, is, _)| *is > t);
     let index = next.map_or(there.len(), |(index, ..)| index);
@@ -147,7 +178,9 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
         new.point("start", ask.first, ask.start, from)?,
         new.point("point", ask.point, ask.t, ask.p)?,
     ];
-    both.sort_by_key(|point| point.t);
+    if both[1].t < both[0].t {
+        both.swap(0, 1);
+    }
     let at = Place::Motion(ask.scene, ask.id);
     let motion = work.project.motions.get(&(ask.scene, ask.id));
     let spot = motion.and_then(Spot::of);

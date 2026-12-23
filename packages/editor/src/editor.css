@@ -122,6 +122,19 @@ main [data-panel="view"] footer {
   padding: 4px;
 }
 
+main > [data-panel="all"] {
+  max-height: 40vh;
+}
+main [data-panel="all"] textarea {
+  display: block;
+  width: 100%;
+}
+main [data-panel="all"] pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 main .strip {
   position: relative;
   contain: layout paint;
@@ -208,6 +221,6 @@ main .edge[data-edge="bottom"] {
   height: 6px;
   cursor: ns-resize;
 }
-main > div:last-child:not(.middle) > * {
+main > .bottom > * {
   height: 100%;
 }

@@ -52,7 +52,7 @@ impl FilmFrames {
         let shots = shots.filter(|(_, (belongs_to, shot))| *belongs_to == film && !shot.off);
         let mut row: Vec<(&ShotId, &Shot)> = shots.map(|(id, (_, shot))| (id, shot)).collect();
         // They come by id, and equal ones stay that way.
-        row.sort_by_key(|(_, shot)| &shot.order);
+        kino_math::sort_by(&mut row, |a, b| a.1.order.cmp(&b.1.order));
         let mut start = 0_i64;
         let shots = row.into_iter().map(|(id, shot)| {
             let begins = Time::from_flicks(start);

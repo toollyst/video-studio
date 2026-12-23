@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Drag } from "../bridge/drag.ts";
-import type { Command, Look, Outline } from "../bridge/messages.ts";
+import type { Command, Look, Outline, Point } from "../bridge/messages.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
@@ -53,7 +53,9 @@ export function Values(props: ValuesProps) {
               labels={["Name"]}
               values={[entity.name]}
               does="entity.rename"
-              enter={([name]) => run({ name: "entity.rename", args: { entity: entity.id, name } })}
+              enter={([name = ""]) =>
+                run({ name: "entity.rename", args: { entity: entity.id, name } })
+              }
             />
             {entity.kind} · {entity.category}
           </p>
@@ -98,7 +100,7 @@ function Position({ id, scene, p, moves, outline, run, drag }: PositionProps) {
         values={p.map(String)}
         does="placement.move"
         enter={(texts) =>
-          run({ name: "placement.move", args: { placement: id, p: texts.map(numberIn) } })
+          run({ name: "placement.move", args: { placement: id, p: texts.map(numberIn) as Point } })
         }
         slide={(at) => {
           const held = drag("placement.move");

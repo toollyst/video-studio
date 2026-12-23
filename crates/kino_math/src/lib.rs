@@ -2,9 +2,11 @@
 //!
 //! Everything here gives the same bits on every system.
 
+mod rows;
 mod space;
 mod time;
 
+pub use rows::{map, set, sort_by};
 pub use space::{Mat3, Quat, add, cross, dot, length, subtract, unit};
 pub use time::{FLICKS_PER_SECOND, FrameRate, Time};
 

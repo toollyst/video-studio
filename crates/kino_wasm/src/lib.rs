@@ -252,10 +252,11 @@ pub fn new_project(project: &str) -> Result<String, JsError> {
     Ok(kino_engine::files_as_text(&files))
 }
 
-/// See `kino_engine::same_everywhere`.
+/// See `kino_engine::same_everywhere`. Only tests ask, so visitors do not download it.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
+#[cfg(feature = "checks")]
 #[wasm_bindgen(js_name = sameEverywhere)]
 pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, JsError> {
     Ok(kino_engine::same_everywhere(&files.0, commands)?)

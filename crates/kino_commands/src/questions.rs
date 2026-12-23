@@ -1,10 +1,9 @@
-use std::collections::BTreeSet;
-
 use kino_document::{Field, Is, Json, Place};
 
 use crate::args::Args;
 use crate::envelope::Refusal;
 use crate::history::{Entry, History};
+use crate::others::HistoryList;
 
 /// So many records of a step are named.
 const NAMED: usize = 8;
@@ -26,13 +25,15 @@ impl History {
     ///
     /// # Errors
     /// When there is no such question.
-    pub fn ask(&self, name: &str, mut args: Args) -> Result<Json, Refusal> {
-        let last: Option<u32> = match name {
-            "history.list" => args.maybe("last")?,
-            "history.size" => None,
+    pub fn ask(&self, name: &str, args: Args) -> Result<Json, Refusal> {
+        let last = match name {
+            "history.list" => HistoryList::read(args)?.last,
+            "history.size" => {
+                args.end()?;
+                None
+            }
             _ => return Err(Refusal::bad(format!("there is no question \"{name}\""))),
         };
-        args.end()?;
         if name == "history.size" {
             return Ok(object([
                 ("bytes", number(self.bytes)),
@@ -59,7 +60,7 @@ impl History {
 
 fn step(entry: &Entry, done: bool) -> Json {
     let mut records: Vec<String> = Vec::new();
-    for at in entry.touched.iter().copied().collect::<BTreeSet<Place>>() {
+    for at in kino_math::set::<Place>(entry.touched.iter().copied()) {
         let id = at.id();
         if !records.contains(&id) && records.len() < NAMED {
             records.push(id);

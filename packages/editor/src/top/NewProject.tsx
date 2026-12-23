@@ -1,8 +1,9 @@
 import { useState } from "react";
+import type { Color } from "../bridge/messages.ts";
 import { fromHex } from "../colors.ts";
 
 type Props = {
-  make: (kind: "3d" | "flat", color?: number[]) => void;
+  make: (kind: "3d" | "flat", color?: Color) => void;
   disabled: boolean;
 };
 
@@ -24,6 +25,7 @@ export function NewProject({ make, disabled }: Props) {
       </button>{" "}
       <input
         type="color"
+        data-do="project.new"
         aria-label="Color behind photos and text"
         value={color}
         onChange={({ target }) => setColor(target.value)}

@@ -1,0 +1,284 @@
+//! What can be done besides commands: going through the steps, dragging, asking, and what is
+//! about the program and not about the project. This only describes them. Whoever does them or
+//! answers reads the arguments from here.
+
+use kino_document::{FilmId, Json, PlacementId};
+use kino_math::Time;
+
+use crate::about::define;
+use crate::answers::{
+    CARD, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PLAY_STATE, PLAYS, REFUSED, STEPS, WHERE,
+};
+use crate::shape::Shape::Either;
+
+define! {
+    /// Takes back the last step.
+    History "history.undo", Edit, Quick, ["되돌리기", "Undo"],
+    Undo {}
+
+    /// Does the step again that was taken back last.
+    History "history.redo", Edit, Quick, ["다시 하기", "Redo"],
+    Redo {}
+
+    /// Takes back or does again until this step is the last one that is done.
+    History "history.goTo", Edit, Quick, ["이 단계로 가기", "Go to a step"],
+    GoTo {
+        /// The number of the step, or 0 for the beginning.
+        step: i64,
+    }
+
+    /// Takes back the last thing that was done to these records, and nothing that was done to
+    /// others since. It becomes a new step.
+    History "history.undoThis", Edit, Quick, ["이것만 되돌리기", "Undo only this"],
+    UndoThis {
+        /// The ids of the records.
+        records: Vec<String> => ["[\"en_…\"]"],
+    }
+
+    /// Begins to drag. Until it ends, the project only looks changed.
+    Drag "drag.begin", Edit, Quick, ["끌기 시작", "Begin to drag"],
+    DragBegin {
+        /// The command it will be in the end.
+        name: String => ["\"placement.move\""],
+    }
+
+    /// Says how it is now. Only the last time counts.
+    Drag "drag.update", Edit, Quick, ["끄는 중", "Go on dragging"],
+    DragUpdate {
+        /// All arguments of the command.
+        args: Json => [r#"{"placement":"pl_…","p":[1,0,2]}"#],
+    }
+
+    /// Runs the command as it was last, as one step.
+    Drag "drag.commit", Edit, Quick, ["놓기", "Let go"],
+    DragCommit {}
+
+    /// Ends it as if nothing had been.
+    Drag "drag.cancel", Edit, Quick, ["끌기 그만두기", "Give up dragging"],
+    DragCancel {}
+
+    /// Where something in a scene is at a moment, which way it faces and how fast it is.
+    Question "where" -> Either(&[WHERE, REFUSED]), See, Quick,
+        ["어디에 있나", "Where something is"],
+    WhereIs {
+        /// What stands in the scene.
+        placement: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+    }
+
+    /// How the frames of a film are spread over its shots.
+    Question "film.frames" -> Either(&[FILM_FRAMES, REFUSED]), See, Quick,
+        ["영화의 프레임", "The frames of a film"],
+    FramesOf {
+        /// The film.
+        film: FilmId,
+    }
+
+    /// What was done, the oldest step first.
+    Question "history.list" -> STEPS, See, Quick, ["한 일의 목록", "What was done"],
+    HistoryList {
+        /// So many of the newest steps. Without it 200.
+        last: Option<u32> => ["20"],
+    }
+
+    /// How much memory the steps need.
+    Question "history.size" -> HISTORY_SIZE, See, Quick,
+        ["한 일의 크기", "How big the history is"],
+    HistorySize {}
+
+    /// Everything that is in the project, one list for every kind of record.
+    Question "project.outline" -> OUTLINE, See, Quick,
+        ["프로젝트에 있는 것", "What is in the project"],
+    ProjectOutline {}
+
+    /// Which film plays, and the frame it is at.
+    Question "play.state" -> PLAY_STATE, See, Quick, ["재생 상태", "What plays"],
+    PlayStateIs {}
+
+    /// The graphics card, and how big a picture it can make.
+    Question "engine.card" -> CARD, See, Quick, ["그래픽카드", "The graphics card"],
+    EngineCard {}
+
+    /// Begins a new project with a camera and a shot, or one that is a single color.
+    App "project.new" -> NOTHING, Edit, Quick, ["새 프로젝트", "New project"],
+    NewProject {
+        /// With a scene in three dimensions, or flat.
+        kind: String where ["3d", "flat"],
+        /// The color of a flat one: red, green and blue from 0 to 1.
+        color: Option<[f64; 3]>,
+    }
+
+    /// Lets somebody choose a project, and opens it. Nothing is saved in it.
+    App "project.open" -> NOTHING, Person, Long, ["프로젝트 열기", "Open a project"],
+    OpenProject {}
+
+    /// Lets somebody choose a folder. From then on everything is saved there.
+    App "project.openFolder" -> NOTHING, Person, Long,
+        ["폴더 열고 저장", "Open a folder to save in"],
+    OpenFolder {}
+
+    /// Gives the project away as one file.
+    App "project.download" -> NOTHING, Export, Quick, ["프로젝트 내려받기", "Download the project"],
+    Download {}
+
+    /// Shows where and when the project was saved and how big it is, or hides it.
+    App "project.saved" -> NOTHING, See, Quick, ["저장 상태 보기", "Show how it is saved"],
+    ShowSaved {}
+
+    /// Starts the engine again after it stopped, with everything that was done.
+    App "engine.restart" -> NOTHING, See, Long, ["엔진 다시 켜기", "Restart the engine"],
+    Restart {}
+
+    /// Shows the panels for one sort of work.
+    App "room.enter" -> NOTHING, See, Quick, ["방 바꾸기", "Enter a room"],
+    EnterRoom {
+        /// The room.
+        room: String where ["make", "place", "move", "shoot", "join", "sound", "color"],
+    }
+
+    /// Chooses what the panels are about.
+    App "view.choose" -> NOTHING, See, Quick, ["고르기", "Choose"],
+    Choose {
+        /// An entity, something in a scene or a shot. An empty text is nothing.
+        id: String,
+    }
+
+    /// Goes to a frame of the film.
+    App "view.frame" -> NOTHING, See, Quick, ["프레임으로 가기", "Go to a frame"],
+    GoToFrame {
+        /// Its number. The first one is 0.
+        n: i64,
+    }
+
+    /// Goes to a moment of the scene.
+    App "view.time" -> NOTHING, See, Quick, ["순간으로 가기", "Go to a moment"],
+    GoToTime {
+        /// In seconds.
+        seconds: f64,
+    }
+
+    /// Looks at a scene, or at a film.
+    App "view.scene" -> NOTHING, See, Quick, ["씬이나 영화 보기", "Look at a scene"],
+    LookAt {
+        /// The scene or the film. An empty text is the first film.
+        id: String,
+    }
+
+    /// Looks through a camera of the scene.
+    App "view.camera" -> NOTHING, See, Quick, ["카메라로 보기", "Look through a camera"],
+    LookThrough {
+        /// The camera in the scene. An empty text is the one of the shot.
+        id: String,
+    }
+
+    /// Looks from somewhere else, around what is in the middle now. The project stays as it is.
+    App "view.look" -> NOTHING, See, Quick, ["둘러보기", "Look around"],
+    LookAround {
+        /// So many points of the screen to the right.
+        x: Option<f64> => ["40"],
+        /// So many points of the screen down.
+        y: Option<f64>,
+        /// How far the wheel goes. Less than 0 is nearer.
+        nearer: Option<f64>,
+    }
+
+    /// Goes back to what was seen before somebody looked around.
+    App "view.back" -> NOTHING, See, Quick, ["보던 곳으로", "Back to where you were"],
+    LookBack {}
+
+    /// Takes the tool that cuts a shot where it is pressed, or puts it away.
+    App "view.tool" -> NOTHING, See, Quick, ["자르기 도구", "Take the cut tool"],
+    TakeTool {}
+
+    /// Makes a panel bigger or smaller.
+    App "layout.resize" -> NOTHING, See, Quick, ["칸 크기 바꾸기", "Resize a panel"],
+    ResizePanel {
+        /// Which one.
+        edge: String where ["left", "right", "bottom"],
+        /// In points of the screen.
+        size: f64 => ["300"],
+    }
+
+    /// Shows what the program is busy with, or hides it.
+    App "jobs.show" -> NOTHING, See, Quick, ["하는 일 보기", "Show or hide the jobs"],
+    ShowJobs {}
+
+    /// Shows older steps.
+    App "history.more" -> NOTHING, See, Quick, ["기록 더 보기", "Show older steps"],
+    ShowMore {}
+
+    /// Shows this list of everything that can be done, or hides it.
+    App "all.show" -> NOTHING, See, Quick, ["모든 일 보기", "Show or hide all commands"],
+    ShowAll {}
+
+    /// Chooses something from the list of everything that can be done.
+    App "all.choose" -> NOTHING, See, Quick, ["모든 일에서 고르기", "Choose from all commands"],
+    ChooseName {
+        /// Its name.
+        name: String => ["\"shot.add\""],
+    }
+
+    /// Writes the arguments for what is chosen in that list.
+    App "all.type" -> NOTHING, See, Quick, ["인자 적기", "Write the arguments"],
+    TypeArgs {
+        /// As JSON.
+        text: String => ["\"{}\""],
+    }
+
+    /// Does what is chosen in that list.
+    App "all.do" -> NOTHING, See, Quick, ["고른 일 하기", "Do what is chosen"],
+    DoChosen {}
+
+    /// Plays a film from where it is, or stops it.
+    App "play.toggle" -> PLAYS, See, Quick, ["재생하고 멈추기", "Play or stop"],
+    Toggle {
+        /// The film.
+        film: FilmId,
+    }
+
+    /// Goes to a moment of a film, also while it plays.
+    App "play.seek" -> PLAYS, See, Quick, ["재생 머리 옮기기", "Go to a moment of a film"],
+    Seek {
+        /// The film.
+        film: FilmId,
+        /// The moment of the film.
+        t: Time,
+    }
+
+    /// Stops what plays.
+    App "play.stop" -> PLAYS, See, Quick, ["멈추기", "Stop"],
+    Stop {}
+
+    /// Shows how a film becomes a file, or hides it.
+    App "export.open" -> NOTHING, See, Quick, ["내보내기 열기", "Show or hide the export"],
+    OpenExport {}
+
+    /// Chooses how big the pictures of the file are.
+    App "export.size" -> NOTHING, See, Quick, ["내보낼 크기", "Choose the size to export"],
+    ExportSize {
+        /// How many points the shorter side has.
+        short: String where ["720", "1080"],
+    }
+
+    /// Begins to make the film into a video.
+    App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"],
+    ExportVideo {}
+
+    /// Begins to make the film into a zip with a PNG for every frame.
+    App "export.pictures" -> NOTHING, Export, Stoppable,
+        ["그림으로 내보내기", "Export the pictures"],
+    ExportPictures {}
+
+    /// Ends what is being exported. Nothing is left of it.
+    App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"],
+    StopExport {}
+
+    /// Makes the picture on screen into a file.
+    App "picture.save" -> NOTHING, Export, Long, ["사진 저장", "Save the picture"],
+    SavePicture {}
+
+    /// Calculates what takes long, like water or cloth.
+    App "calc.run" -> NOTHING, Calculate, Stoppable, ["계산하기", "Calculate"],
+    Calculate {}
+}

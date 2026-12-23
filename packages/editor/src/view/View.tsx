@@ -80,6 +80,7 @@ export function View(props: Props) {
     <Panel is="view" label="Picture">
       <div
         ref={place}
+        data-do="view.look"
         style={
           {
             "--width": width,

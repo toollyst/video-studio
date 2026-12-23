@@ -1,13 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use kino_commands::{Code, Envelope, History, Refusal, names, run_file};
+use kino_commands::{About, Code, Envelope, History, Kind, Refusal, Shape, about, names, run_file};
 use kino_document::{Files, Place, Project};
 
 use crate::Drag;
 
+// The tests here need only a part of it.
+#[allow(dead_code)]
 #[path = "../../kino_commands/src/random.rs"]
 pub mod random;
-use random::{Dice, some_command};
+use random::{Dice, some_args};
 
 const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
 
@@ -46,14 +48,17 @@ fn everything_can_be_taken_back_and_done_again() {
     let mut dice = Dice(11);
     let mut done = [0; 7];
     let mut commands: BTreeMap<&str, usize> = BTreeMap::new();
+    let all: Vec<&About> = about().filter(|one| one.kind == Kind::Command).collect();
     for round in 0..14_000 {
         if round % 500 == 0 {
             let again = Project::open(&world.project.to_files()).unwrap().0;
             assert!(again == world.project, "{round}");
         }
-        let Some((name, args)) = some_command(&world.project, &mut dice) else {
-            // Everything was deleted.
-            world.run("history.undo", "{}").unwrap();
+        let of = dice.pick(&all).unwrap();
+        let name = of.name;
+        let Some(args) = some_args(of, &world.project, &mut dice, 0) else {
+            // It needs something that was deleted.
+            _ = world.run("history.undo", "{}");
             continue;
         };
         let what = dice.below(16).saturating_sub(9);
@@ -65,9 +70,8 @@ fn everything_can_be_taken_back_and_done_again() {
                 let before = world.steps().0;
                 let mut updates = 0;
                 for _ in 0..1 + dice.below(5) {
-                    let others = (0..30).filter_map(|_| some_command(&world.project, &mut dice));
-                    let other = others.into_iter().find(|(other, _)| *other == name);
-                    let args = other.map_or(args.clone(), |(_, args)| args);
+                    let other = some_args(of, &world.project, &mut dice, 0);
+                    let args = other.unwrap_or_else(|| args.clone());
                     let update = format!(r#"{{"args":{args}}}"#);
                     updates += usize::from(world.run("drag.update", &update).is_ok());
                 }
@@ -94,7 +98,15 @@ fn everything_can_be_taken_back_and_done_again() {
                 world.run("history.undoThis", &args).is_ok()
             }
             _ => {
-                let ok = world.run(name, &args).is_ok();
+                // What does not go together is refused, so it is thrown again.
+                let mut ok = world.run(name, &args).is_ok();
+                for _ in 0..30 {
+                    let again = some_args(of, &world.project, &mut dice, 0);
+                    let Some(args) = again.filter(|_| !ok) else {
+                        break;
+                    };
+                    ok = world.run(name, &args).is_ok();
+                }
                 *commands.entry(name).or_default() += usize::from(ok);
                 ok
             }
@@ -102,7 +114,7 @@ fn everything_can_be_taken_back_and_done_again() {
         done[what] += usize::from(ok);
     }
     assert!(done.iter().all(|count| *count > 100), "{done:?}");
-    assert_eq!(commands.len(), names().count());
+    assert_eq!(commands.len(), all.len());
     assert!(commands.values().all(|count| *count > 100), "{commands:?}");
     while world.steps().1 > 0 {
         world.run("history.redo", "{}").unwrap();

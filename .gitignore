@@ -5,6 +5,8 @@
 /target/
 node_modules/
 dist/
+*.tsbuildinfo
 /packages/editor/wasm/
+/packages/editor/wasm-checks/
 /test-results/
 /playwright-report/

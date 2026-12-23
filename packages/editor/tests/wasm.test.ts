@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import { FLICKS_PER_SECOND } from "../src/bridge/time.ts";
-import { Files, flicksPerSecond, initSync, sameEverywhere } from "../wasm/kino.js";
+import { Files, flicksPerSecond, initSync, sameEverywhere } from "../wasm-checks/kino.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
 
 beforeAll(() => {
-  initSync({ module: read("../wasm/kino_bg.wasm") });
+  initSync({ module: read("../wasm-checks/kino_bg.wasm") });
 });
 
 test("the browser engine calculates like every other", () => {

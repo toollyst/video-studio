@@ -66,6 +66,7 @@ function Seconds({ seconds, go, disabled }: SecondsProps) {
       <input
         type="range"
         aria-label="Time"
+        data-do="view.time"
         min={0}
         max={10}
         step={0.01}

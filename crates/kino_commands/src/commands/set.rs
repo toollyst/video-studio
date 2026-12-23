@@ -7,7 +7,8 @@ use kino_document::{
     SceneId, SeedId, Step, is_id,
 };
 
-use crate::args::{Args, missing};
+use crate::about::define;
+use crate::args::Args;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, between};
 
@@ -42,7 +43,7 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
     let all = project.placements.values();
     let placed = all.filter(|(stands_in, _)| *stands_in == scene);
     let mut placed: Vec<&Placement> = placed.map(|(_, placement)| placement).collect();
-    placed.sort_by_key(|placement| (&placement.order, placement.id));
+    kino_math::sort_by(&mut placed, |a, b| (&a.order, a.id).cmp(&(&b.order, b.id)));
     let places: Vec<_> = placed
         .iter()
         .map(|p| Place::Placement(scene, p.id))
@@ -55,9 +56,11 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
         ));
     }
 
-    let used: BTreeSet<EntityId> = placed.iter().map(|placement| placement.entity).collect();
+    let used: BTreeSet<EntityId> = kino_math::set(placed.iter().map(|placement| placement.entity));
     let mut entities: Vec<&Entity> = used.iter().map(|id| &project.entities[id]).collect();
-    entities.sort_by_key(|entity| (&entity.order, entity.id));
+    kino_math::sort_by(&mut entities, |a, b| {
+        (&a.order, a.id).cmp(&(&b.order, b.id))
+    });
     let motions = placed
         .iter()
         .filter_map(|p| project.motions.get(&(scene, p.id)));
@@ -104,13 +107,33 @@ fn first_camera(project: &Project, placed: &[&Placement]) -> Option<PlacementId>
     shot.map(|(_, camera)| camera).or(cameras.first().copied())
 }
 
-/// Puts everything in a set into a scene, as something new. With `camera` the first camera of
-/// the set does not come as one more: that camera goes to where it stands.
-pub fn apply(work: &mut Work, args: &mut Args) -> Done {
-    let scene: SceneId = args.take("scene")?;
-    let mut set = args.raw("set").ok_or_else(|| missing("set"))?;
-    let seed: SeedId = args.take("seed")?;
-    let camera: Option<PlacementId> = args.maybe("camera")?;
+define! {
+    /// Puts everything in a set into a scene, as something new.
+    Command "scene.applySet" => apply, Edit, Quick,
+        ["세트 놓기", "Put a set into a scene"],
+    ApplySet {
+        /// The scene.
+        scene: SceneId,
+        /// The set, as `kino set` makes it.
+        set: Json => [
+            r#"{"format":"set/1","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/1","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+        ],
+        /// All ids of what is new are made from this one.
+        seed: SeedId = new,
+        /// A camera of the scene. It goes to where the first one of the set stands, and that
+        /// one does not come as one more.
+        camera: Option<PlacementId>,
+    }
+}
+
+fn apply(work: &mut Work, args: ApplySet) -> Done {
+    let ApplySet {
+        scene,
+        mut set,
+        seed,
+        camera,
+    } = args;
     work.scene(scene)?;
     if let Some(camera) = camera {
         work.camera(scene, camera)?;
@@ -172,7 +195,7 @@ pub fn apply(work: &mut Work, args: &mut Args) -> Done {
     let mut made = Vec::new();
     let all = work.project.entities.values().map(|entity| &entity.order);
     let mut order = at_the_end(all)?;
-    entities.sort_by(|a, b| a.order.cmp(&b.order));
+    kino_math::sort_by(&mut entities, |a, b| a.order.cmp(&b.order));
     for mut entity in entities {
         entity.order = next(&mut order)?;
         made.push(Place::Entity(entity.id));
@@ -181,7 +204,7 @@ pub fn apply(work: &mut Work, args: &mut Args) -> Done {
     let all = work.project.placements.values();
     let here = all.filter(|(stands_in, _)| *stands_in == scene);
     let mut order = at_the_end(here.map(|(_, placement)| &placement.order))?;
-    placements.sort_by(|a, b| a.order.cmp(&b.order));
+    kino_math::sort_by(&mut placements, |a, b| a.order.cmp(&b.order));
     for mut placement in placements {
         let at = Place::Placement(scene, placement.id);
         made.push(at);

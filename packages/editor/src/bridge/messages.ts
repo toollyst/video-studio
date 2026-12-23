@@ -1,152 +1,45 @@
+import type {
+  Answers as All,
+  Call,
+  CommandName,
+  DragName,
+  HistoryName,
+  Outline,
+  PlayState,
+  Point,
+  QuestionName,
+  Refused,
+  Turn,
+  Where,
+} from "@kopfkino/api";
 import type { Write } from "./disk.ts";
 
 /** One file of a project. `path` is its place inside the folder, with `/` between the parts. */
 export type ProjectFile = { path: string; bytes: Uint8Array };
 
-/** Every row says where in its list it stands: by `order`, and equal ones by `id`. */
-type Row = { id: string; order: string };
-export type Point = [x: number, y: number, z: number];
-export type Turn = [x: number, y: number, z: number, w: number];
-/** Red, green and blue as sRGB has them, from 0 to 1. */
-export type Color = [red: number, green: number, blue: number];
-
-/** What something is made of, with all its measures in meters. */
-export type Body =
-  | { shape: "box"; size: Point | null }
-  | { shape: "ball"; radius: number | null }
-  | { shape: "plane"; size: [x: number, z: number] | null }
-  | { shape: "sun"; power: number | null }
-  /** In millimeters. */
-  | { lens: number | null; sensor: [width: number, height: number] };
+export type {
+  Args,
+  Body,
+  Changed,
+  Color,
+  Done,
+  FilmFrames,
+  Name,
+  Outline,
+  PlayState,
+  Point,
+  QuestionName,
+  Recount,
+  Refused,
+  Steps,
+  Turn,
+} from "@kopfkino/api";
 
 /** What is in the open project, one list for every kind of record. */
-export type Lists = {
-  /**
-   * `body` is `null` when only a newer version knows it, and a measure in it when it changes
-   * with time. `color` is `null` when nobody gave it one.
-   */
-  entities: (Row & {
-    name: string;
-    kind: string;
-    category: string;
-    body: Body | null;
-    color: Color | null;
-  })[];
-  locations: (Row & { name: string })[];
-  /** `sky` is `null` when the scene does not say, or only a newer version knows it. */
-  scenes: (Row & {
-    name: string;
-    number: string;
-    sky: "day" | "color" | null;
-    skyColor: Color | null;
-  })[];
-  /** `size` is how many points a picture of the film has. */
-  films: (Row & {
-    name: string;
-    size: [width: number, height: number];
-    fps: [frames: number, seconds: number];
-    startTimecode: string;
-  })[];
-  /** `length` is in flicks. One that is `off` is not in the film, but keeps its place. */
-  shots: (Row & {
-    film: string;
-    number: string;
-    kind: string;
-    scene: string | null;
-    camera: string | null;
-    length: number;
-    name: string;
-    note: string;
-    off: boolean;
-  })[];
-  /**
-   * An entity in a scene. `label` is its own name there, when it has one. The position `p` is
-   * in meters, `q` is the direction as a quaternion and `s` how many times bigger it is. They
-   * are `null` when they change with time or are calculated. `moves` is whether it has a motion.
-   */
-  placements: (Row & {
-    scene: string;
-    entity: string;
-    label: string | null;
-    p: Point | null;
-    q: Turn | null;
-    s: Point | null;
-    moves: boolean;
-    pinned: boolean;
-  })[];
-};
-
-/** `shotNumbers` is how new shots are called: `tens` is 012-0030 and `letters` is 12A. */
-export type Settings = { name: string; shotNumbers: string };
-
-export type Outline = Lists &
-  Settings & {
-    /** What was kept but cannot be used yet. */
-    notices: { file: string; line: number; say: string }[];
-  };
+export type Lists = Omit<Outline, "name" | "shotNumbers" | "notices">;
 
 /** What to do with the project, by name: `entity.rename`, `history.undo`. */
-export type Command = { name: string; args?: object; seenShot?: string };
-
-/** A row as it is now, or `null` when it is gone. */
-export type Changed =
-  | {
-      [List in keyof Lists]: { list: List; id: string; row: Lists[List][number] | null };
-    }[keyof Lists]
-  | { list: "project"; id: ""; row: Settings };
-
-/** What a command did, and whether there is something to undo and redo now. */
-export type Done = {
-  changed: Changed[];
-  undo: boolean;
-  redo: boolean;
-  frames?: Recount;
-};
-
-/**
- * How many frames a film and its shots had and have, after `film.setFormat`. `shots` are those
- * with another number, and `unseen` all that have none now.
- */
-export type Recount = {
-  before: number;
-  after: number;
-  shots: { shot: string; before: number; after: number }[];
-  unseen: string[];
-};
-
-/** Why a command was not done. Nothing has changed then. */
-export type Refused = {
-  refused: {
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours";
-    say: string;
-    fix?: string;
-  };
-};
-
-/** What was done, the oldest step first. */
-export type Steps = {
-  /** The number of the last step that is done, or 0. Those after it were taken back. */
-  at: number;
-  /** Whether there are older ones. */
-  more: boolean;
-  steps: {
-    step: number;
-    name: string;
-    by: string;
-    /** In milliseconds since 1970. */
-    when?: number;
-    done: boolean;
-    /** The ids of what it changed, at most 8. */
-    records: string[];
-    /** The step that this one took back alone. */
-    takes?: number;
-    /** Who last took it back or did it again. */
-    turned?: { name: string; by: string; when?: number };
-  }[];
-};
-
-/** Where something is at one moment: in meters, a direction of length 1, meters per second. */
-export type Where = { p: Point; facing: Point; speed: number };
+export type Command = Call<CommandName | HistoryName | DragName> & { seenShot?: string };
 
 /** From where something is seen. `q` is turned as a camera is, `lens` and `sensor` in millimeters. */
 export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, height: number] };
@@ -173,17 +66,6 @@ export type Look = {
   where: Record<string, Where | Refused>;
 };
 
-/**
- * How the frames of a film are spread over its shots, one after another. `first` is the number
- * of the first frame of a shot. One that is too short has 0 frames. Times are in flicks.
- */
-export type FilmFrames = {
-  fps: [frames: number, seconds: number];
-  length: number;
-  frames: number;
-  shots: { shot: string; start: number; first: number; frames: number }[];
-};
-
 /** What to look at: frame `n` of a film, and where these placements are then. */
 export type FilmView = { film: string; n: number; placements: string[] };
 
@@ -200,26 +82,10 @@ export type FilmLook = Look & {
 };
 
 /**
- * Which film plays or was gone through last, and the number of the frame it is at. `missed` is
- * how many frames had to be left out since it began to play.
- */
-export type PlayState = { film: string | null; at: number; playing: boolean; missed: number };
-
-/**
  * Said by itself while a film plays, whenever another frame is on screen, and when it stops.
  * `look` is `null` when nothing new is on screen, and `why` says what went wrong.
  */
 export type Played = PlayState & { look: FilmLook | null; why?: string };
-
-/** The questions that can be asked by name, and what the answers are. */
-export type Answers = {
-  "project.outline": Outline;
-  "film.frames": FilmFrames | Refused;
-  "play.state": PlayState;
-  "history.list": Steps;
-  /** `side` is how many points a picture can have on its longer side. */
-  "engine.card": { name: string; side: number };
-};
 
 /** How many points the canvas has. */
 export type Size = [width: number, height: number];
@@ -355,3 +221,5 @@ export type Tell =
 export type Kept = { files: ProjectFile[]; folder: string; why: string; browser: boolean };
 export type Told =
   { files: ProjectFile[] } | { kept: Kept | undefined } | { failed: boolean } | { why: string };
+/** The questions that can be asked by name, and what the answers are. */
+export type Answers = Pick<All, QuestionName>;

@@ -1,6 +1,7 @@
 //! `kino`: Kopfkino without a window.
 
 mod args;
+mod help;
 mod new_file;
 mod picture;
 mod video;
@@ -23,6 +24,9 @@ const SAVE_EVERY: Duration = Duration::from_millis(20);
 
 const HELP: &str = "\
 kino <command>
+
+  help [<name>]
+        everything that can be done, or what one of these names needs and answers.
 
   run <project folder> <command file>
         runs the commands in the file, one on every line, on the project in the folder.
@@ -144,6 +148,14 @@ fn main() -> ExitCode {
             )),
         },
         Some("info") => info(&args[1..]),
+        Some("help") => match &args[1..] {
+            [] => {
+                print!("{}", help::all());
+                Ok(())
+            }
+            [name] => help::one(&name.to_string_lossy()).map(|text| print!("{text}")),
+            _ => Err(Stop::Unable("usage: kino help [<name>]".into())),
+        },
         Some("picture") => picture::picture(&args[1..]),
         Some("pictures") => picture::pictures(&args[1..]),
         Some("video") => video::video(&args[1..]),

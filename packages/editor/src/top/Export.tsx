@@ -1,10 +1,15 @@
-import { useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type App, refused } from "../all/app.ts";
 import { sizeFor } from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Exports, Lists } from "../bridge/messages.ts";
 import { saveAs } from "../save-as.ts";
 
+/** What can be done here, also from the list of all commands. */
+export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
+
 type Props = {
+  ref: Ref<Exporter>;
   engine: Engine | undefined;
   /** What the project is called. */
   name: string;
@@ -16,7 +21,7 @@ type Props = {
 const SHORT = [720, 1080];
 
 /** Makes a file of the whole film, while everything else goes on. */
-export function Export({ engine, name, film, disabled }: Props) {
+export function Export({ ref, engine, name, film, disabled }: Props) {
   const [open, setOpen] = useState(false);
   const [short, setShort] = useState(720);
   const [now, setNow] = useState<Exports & { done: number }>();
@@ -49,6 +54,22 @@ export function Export({ engine, name, film, disabled }: Props) {
     }
     setNow(undefined);
   }
+
+  /** It only begins here. How far it is stands beside the button. */
+  function begin(as: "video" | "pictures") {
+    if (disabled || !film) return refused("badValue", "there is no film to export yet");
+    if (now) return refused("badValue", "a film is being exported", "export.stop ends that");
+    make(as);
+  }
+  const does: Exporter = {
+    "export.open": () => setOpen(!open),
+    "export.size": ({ short }) => setShort(Number(short)),
+    "export.video": () => begin("video"),
+    "export.pictures": () => begin("pictures"),
+    "export.stop": () =>
+      now ? stop.current?.() : refused("badValue", "nothing is being exported"),
+  };
+  useImperativeHandle(ref, () => does);
 
   return (
     <span className="export">

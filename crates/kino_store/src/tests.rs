@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use kino_commands::{Args, Envelope, History, names, run_text};
+use kino_commands::{About, Args, Envelope, History, Shape, about, names, run_text};
 use kino_document::{Files, Is, Project};
 
 pub use self::random::Dice;
@@ -11,6 +11,8 @@ use crate::disk::{Disk, Listing, Result};
 use crate::journal::{JOURNAL, NEW, line};
 use crate::*;
 
+// The tests here need only a part of it.
+#[allow(dead_code)]
 #[path = "../../kino_commands/src/random.rs"]
 mod random;
 
@@ -563,7 +565,7 @@ fn a_disk_that_does_not_take_it_is_never_called_saved() {
         let disk = Memory::new(two_shots());
         let mut life = Life::new(Full { disk, left });
         let (mut saved, mut failed) = (0, None);
-        for _ in 0..60 {
+        for _ in 0..90 {
             let done = life.anything(&mut dice);
             match &failed {
                 None if done.is_ok() => saved = life.states.len() - 1,

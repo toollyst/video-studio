@@ -6,6 +6,7 @@ use kino_document::{Change, Is, Json, Place, Project};
 use crate::args::Args;
 use crate::commands;
 use crate::envelope::{Code, Envelope, Refusal};
+use crate::others::GoTo;
 use crate::work::{Work, Worked};
 
 /// So many steps always stay, however big they are.
@@ -105,10 +106,8 @@ impl History {
                 }
             }
             "history.goTo" => {
-                let mut args = Args::new(envelope.args.clone())?;
-                let step: i64 = args.take("step")?;
-                args.end()?;
-                self.after(step)?
+                let args = Args::new(envelope.args.clone())?;
+                self.after(GoTo::read(args)?.step)?
             }
             "history.undoThis" => return self.undo_this(project, envelope),
             _ => {

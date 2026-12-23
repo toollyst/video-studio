@@ -1,0 +1,141 @@
+import { TABLE } from "@kopfkino/api/table";
+import { useState } from "react";
+import type { Engine } from "../bridge/engine.ts";
+import { newId } from "../bridge/id.ts";
+import type { Command, Done, Name, QuestionName, Refused } from "../bridge/messages.ts";
+import { Panel } from "../Panel.tsx";
+import { type App, about, example, refused, wrong } from "./app.ts";
+
+const KINDS = ["command", "history", "drag", "question", "app"] as const;
+/** So many characters of an answer are shown. More would make the page slow. */
+const MOST = 20_000;
+
+type Mine = "all.show" | "all.choose" | "all.type" | "all.do";
+type Props = {
+  engine: Engine | undefined;
+  /** Runs a command the way every button does. Nothing when there was nobody to do it. */
+  tell: (command: Command) => Promise<Done | Refused | undefined>;
+  app: Omit<App, Mine>;
+  /** What is chosen or seen of every kind, by the first letters of its id. */
+  here: Record<string, string | undefined>;
+  /** Whether the engine runs. */
+  ready: boolean;
+};
+
+/** Everything that can be done, by name. What has no button yet can be done here. */
+export function All({ engine, tell, app, here, ready }: Props) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState<Name>("batch");
+  const [text, setText] = useState<string>();
+  const [said, setSaid] = useState("");
+  const is = about(name);
+  const args = text ?? (is ? example(is, here, newId) : "");
+
+  const mine: Pick<App, Mine> = {
+    "all.show": () => setOpen(!open),
+    "all.choose": ({ name }) => {
+      const is = about(name);
+      if (!is) return refused("badValue", `there is no "${name}"`);
+      setName(is.name);
+      // Kept from now on, so that a new id in it stays the same.
+      setText(example(is, here, newId));
+      setSaid("");
+    },
+    "all.type": ({ text }) => setText(text),
+    "all.do": () => refused("badValue", "this would do itself without an end"),
+  };
+  const all: App = { ...app, ...mine };
+
+  /** Nothing is waited for before it is called: a window to choose a file only opens then. */
+  function call(args: unknown): unknown {
+    if (is?.kind === "question") return engine?.ask(name as QuestionName, args as object);
+    if (is?.kind !== "app") return tell({ name, args } as Command);
+    // What was typed is looked at here, so from here on it is right.
+    return wrong(is, args) ?? all[name as keyof App](args as never);
+  }
+
+  async function run() {
+    let given: unknown;
+    try {
+      given = JSON.parse(args.trim() || "{}");
+    } catch (error) {
+      return setSaid(`This is not JSON: ${(error as Error).message}`);
+    }
+    try {
+      setSaid(words(await call(given)));
+    } catch (error) {
+      setSaid((error as Error).message);
+    }
+  }
+
+  return (
+    <Panel is="all" label="All commands">
+      <button type="button" data-do="all.show" aria-expanded={open} onClick={() => setOpen(!open)}>
+        All commands
+      </button>
+      {open && (
+        <>
+          <p>
+            <select
+              aria-label="Command"
+              data-do="all.choose"
+              value={name}
+              onChange={({ target }) => mine["all.choose"]({ name: target.value })}
+            >
+              {KINDS.map((kind) => (
+                <optgroup key={kind} label={kind}>
+                  {TABLE.filter((one) => one.kind === kind).map(({ name, title }) => (
+                    <option key={name} value={name}>
+                      {name} — {title.en}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>{" "}
+            {is?.help}
+          </p>
+          <ul>
+            {is?.args.map(({ name, is, needed, help }) => (
+              <li key={name}>
+                <b>{name}</b>: {is}
+                {!needed && ", can be left out"}. {help}
+              </li>
+            ))}
+          </ul>
+          <textarea
+            aria-label="Arguments"
+            data-do="all.type"
+            data-unsent={text !== undefined || undefined}
+            rows={3}
+            value={args}
+            onChange={({ target }) => setText(target.value)}
+          />
+          <button
+            type="button"
+            data-do="all.do"
+            disabled={!ready && name !== "engine.restart"}
+            onClick={run}
+          >
+            Do
+          </button>
+          <pre role="status" aria-label="Answer">
+            {said}
+          </pre>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/** What to say about an answer. */
+export function words(said: unknown): string {
+  if (typeof said !== "object" || !said) return "Done";
+  if ("refused" in said) {
+    const { say, fix } = (said as Refused).refused;
+    return fix ? `${say} (${fix})` : say;
+  }
+  if ("changed" in said) return `Done: ${(said as Done).changed.length} changed`;
+  const text = JSON.stringify(said);
+  if (text.length <= MOST) return text;
+  return `Only the first ${MOST} of ${text.length} characters:\n${text.slice(0, MOST)}`;
+}

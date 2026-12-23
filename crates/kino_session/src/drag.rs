@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::mem;
 
+use kino_commands::others::{DragBegin, DragUpdate};
 use kino_commands::{Args, Envelope, History, Refusal, names};
 use kino_document::{Place, Project};
 
@@ -44,9 +45,7 @@ impl Drag {
         let nothing = || Refusal::bad("nothing is being dragged");
         let places = match envelope.name.as_str() {
             "drag.begin" => {
-                let mut args = Args::new(envelope.args)?;
-                let name: String = args.take("name")?;
-                args.end()?;
+                let DragBegin { name } = DragBegin::read(Args::new(envelope.args)?)?;
                 if !names().any(|one| one == name) {
                     return Err(Refusal::bad(format!("there is no command \"{name}\"")));
                 }
@@ -54,10 +53,7 @@ impl Drag {
                 Vec::new()
             }
             "drag.update" => {
-                let mut all = Args::new(envelope.args)?;
-                let args = all.raw("args");
-                let args = args.ok_or_else(|| Refusal::bad("\"args\" is missing"))?;
-                all.end()?;
+                let DragUpdate { args } = DragUpdate::read(Args::new(envelope.args)?)?;
                 let held = self.held.as_mut().ok_or_else(nothing)?;
                 let update = Envelope {
                     name: held.name.clone(),
@@ -91,7 +87,7 @@ impl Drag {
         };
         let now = self.look(project, |_, touched| touched.to_vec());
         let before = mem::replace(&mut self.shown, now.clone());
-        Ok(places.into_iter().chain(before).chain(now).collect())
+        Ok(kino_math::set(places.into_iter().chain(before).chain(now)))
     }
 
     /// Lets `look` see the project as it looks with what is being dragged, and which records

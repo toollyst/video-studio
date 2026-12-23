@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
 import { useValue } from "../use.ts";
@@ -9,14 +8,16 @@ type Props = {
   store: Store;
   /** Whether there are folders to save in. */
   can: boolean;
+  /** How much room everything takes, while that is shown. */
+  used: Used | undefined;
+  show: () => void;
   download: () => void;
 };
 
 /** Whether everything is saved, where, and what to do when it may not stay there. */
-export function Saved({ store, can, download }: Props) {
+export function Saved({ store, can, used, show, download }: Props) {
   const saving = useValue(store.saving);
   const loose = useValue(store.loose);
-  const [used, setUsed] = useState<Used>();
   if (!saving) return null;
   const { state, why, folder, at, full, exported, left } = saving;
   const words = {
@@ -33,7 +34,6 @@ export function Saved({ store, can, download }: Props) {
     `this project ${size(used?.project)}`,
     `this browser uses ${size(used?.browser)}`,
   ];
-  const press = async () => setUsed(used ? undefined : await store.used());
   const mayGo = loose && !exported && !folder && state !== "none";
   const button = (
     <button type="button" data-do="project.download" onClick={download}>
@@ -49,7 +49,7 @@ export function Saved({ store, can, download }: Props) {
         data-in={folder}
         disabled={state === "none"}
         aria-expanded={used !== undefined}
-        onClick={press}
+        onClick={show}
       >
         {words[state]}
       </button>

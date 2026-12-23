@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use kino_commands::Refusal;
+use kino_commands::others::{Seek, Toggle};
 use kino_document::{Field, FilmId, Is, Json, Project};
 use kino_evaluate::{FilmFrames, FilmMoment};
 use kino_gpu::GpuError;
@@ -98,23 +99,24 @@ fn run(
     command: &str,
     frames_of: impl FnOnce(FilmId) -> Result<FilmFrames, Refusal>,
 ) -> Result<Json, Refusal> {
-    let (name, mut args) = read(command)?;
+    let (name, args) = read(command)?;
     if name == "play.stop" {
         args.end()?;
         play.stop();
         return Ok(state(play, None));
     }
-    let to: Option<Time> = match name.as_str() {
-        "play.toggle" => None,
-        "play.seek" => Some(args.take("t")?),
+    let (film, to) = match name.as_str() {
+        "play.toggle" => (Toggle::read(args)?.film, None),
+        "play.seek" => {
+            let Seek { film, t } = Seek::read(args)?;
+            (film, Some(t))
+        }
         _ => {
             let there = "play.toggle, play.seek, play.stop";
             let why = format!("there is no \"{name}\" for what plays, only {there}");
             return Err(Refusal::bad(why));
         }
     };
-    let film = args.take("film")?;
-    args.end()?;
     let all = frames_of(film)?;
     if all.frames <= 0 {
         return Err(Refusal::bad("the film has no frame"));

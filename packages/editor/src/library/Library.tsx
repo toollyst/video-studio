@@ -28,6 +28,7 @@ export function Library({ outline, quiet, chosen, choose, run, drop, disabled }:
             <li key={entity.id}>
               <button
                 type="button"
+                data-do="view.choose"
                 aria-pressed={entity.id === chosen}
                 onClick={() => choose(entity.id)}
               >

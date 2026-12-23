@@ -57,6 +57,25 @@ impl World {
 }
 
 #[test]
+fn everything_is_described() {
+    let said = |text: &str| !text.trim().is_empty();
+    for one in about() {
+        let name = one.name;
+        assert!(one.title.iter().all(|title| said(title)), "{name}");
+        assert!(said(one.help), "{name}");
+        for arg in one.args {
+            assert!(said(arg.help), "{name} {}", arg.name);
+            let free = matches!(arg.is, Shape::Any) && arg.examples.is_empty();
+            assert!(!free, "{name} {} needs an example", arg.name);
+            for example in arg.examples {
+                assert!(Json::read(example, 1).is_ok(), "{name} {example}");
+            }
+        }
+        assert!(Json::read(&one.example(), 1).is_ok(), "{}", one.example());
+    }
+}
+
+#[test]
 fn what_is_refused_leaves_no_trace() {
     let (mut world, mut dice) = (World::new(), Dice(2));
     let scene = *world.project.scenes.keys().next().unwrap();
@@ -78,7 +97,7 @@ fn what_is_refused_leaves_no_trace() {
     );
     let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
     let mut total = 0;
-    while total < 16_000 {
+    while total < 21_000 {
         let (name, args) = some_command(&world.project, &mut dice).unwrap();
         // Something in it goes wrong, sometimes only after a part of a batch is done.
         let args = match dice.below(4) {

@@ -208,7 +208,7 @@ fn fixed<T: Field>(value: &Value<T>) -> Json {
 
 /// They come by id, and equal ones stay that way.
 fn in_order(mut all: Vec<(&Order, Json)>) -> Json {
-    all.sort_by_key(|(order, _)| *order);
+    kino_math::sort_by(&mut all, |a, b| a.0.cmp(b.0));
     Is::List(all.into_iter().map(|(_, one)| one).collect()).into()
 }
 

@@ -1,9 +1,9 @@
-import type { Color } from "./bridge/messages.ts";
+import type { Color, Name } from "./bridge/messages.ts";
 import { fromHex, toHex } from "./colors.ts";
 
 type Props = {
   label: string;
-  does: string;
+  does: Name;
   color: Color;
   enter: (color: Color) => void;
 };

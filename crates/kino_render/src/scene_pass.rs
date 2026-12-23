@@ -149,7 +149,7 @@ impl ScenePass {
             }
             // Of two surfaces at the same depth the first one stays. So the order must not
             // depend on the order in which the things came.
-            ready.sort_by_key(|thing| thing.order);
+            kino_math::sort_by(&mut ready, |a, b| a.order.cmp(&b.order));
         } else {
             skipped.camera = true;
         }

@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use kino_commands::{Args, Refusal};
+use kino_commands::Refusal;
 use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
@@ -15,9 +15,7 @@ use crate::info::rate;
 use crate::outline::{object, or_nothing, text};
 
 /// The answer to `film.frames`, see `ask.rs`.
-pub fn answer_frames(project: &Project, args: &mut Args) -> Result<Json, Refusal> {
-    let id = args.take("film")?;
-    args.end()?;
+pub fn answer_frames(project: &Project, id: FilmId) -> Result<Json, Refusal> {
     let (film, all) = frames_of(project, id)?;
     let shots = all.shots.iter().map(|shot| {
         object([
@@ -125,7 +123,7 @@ pub fn camera_of_shot(
     let here = project.placements.values();
     let here = here.filter(|(stands_in, _)| *stands_in == scene);
     let mut here: Vec<_> = here.map(|(_, placement)| placement).collect();
-    here.sort_by_key(|placement| &placement.order);
+    kino_math::sort_by(&mut here, |a, b| a.order.cmp(&b.order));
     let id = PlacementId::parse(which);
     let called = |it: &&&Placement| id == Some(it.id) || is_called(project, it, which);
     let what = match here.iter().filter(called).collect::<Vec<_>>()[..] {

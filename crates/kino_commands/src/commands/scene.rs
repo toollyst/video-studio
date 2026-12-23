@@ -1,15 +1,59 @@
 use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Step};
 
-use crate::args::{Args, check_color, missing};
+use crate::about::define;
+use crate::args::check_color;
 use crate::commands::shot::spoken;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, there};
 
-pub fn create(work: &mut Work, args: &mut Args) -> Done {
-    let id: SceneId = args.take("id")?;
-    let name: String = args.take("name")?;
-    let old: Option<LocationId> = args.maybe("location")?;
-    let location = match (old, args.maybe("newLocation")?) {
+define! {
+    /// Makes a scene. It is somewhere, so it also needs a location: one that is there, or a new
+    /// one.
+    Command "scene.create" => create, Edit, Quick, ["씬 만들기", "Make a scene"],
+    Create {
+        /// The new scene.
+        id: SceneId = new,
+        /// What it is called.
+        name: String,
+        /// Where it is. Not together with `newLocation`.
+        location: Option<LocationId>,
+        /// A location that is made with it.
+        new_location as "newLocation": Option<LocationId> = new,
+        /// What the new location is called. Without it like the scene.
+        location_name as "locationName": Option<String>,
+        /// What is behind everything.
+        sky: Option<Json> => [
+            r#"{"kind":"day"}"#,
+            r#"{"kind":"color","color":{"space":"srgb","v":[0,0,0.2]}}"#,
+        ],
+    }
+
+    /// Gives a scene another number. Its shots keep theirs.
+    Command "scene.setNumber" => set_number, Edit, Quick,
+        ["씬 번호 바꾸기", "Change the number of a scene"],
+    SetNumber {
+        /// The scene.
+        scene: SceneId,
+        /// One line. Digits alone get zeros in front: 12 is 012.
+        number: String,
+    }
+
+    /// Changes what is behind everything in a scene.
+    Command "scene.setSky" => set_sky, Edit, Quick, ["하늘 바꾸기", "Change the sky"],
+    SetSky {
+        /// The scene.
+        scene: SceneId,
+        /// A day, or one color.
+        sky: Json => [
+            r#"{"kind":"color","color":{"space":"srgb","v":[0,0,0.2]}}"#,
+            r#"{"kind":"day"}"#,
+        ],
+    }
+}
+
+fn create(work: &mut Work, args: Create) -> Done {
+    let Create { id, name, .. } = args;
+    let location = match (args.location, args.new_location) {
         (Some(old), None) => {
             there(work.project.locations.get(&old), "location", old)?;
             old
@@ -18,7 +62,7 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
             let all = work.project.locations.values();
             let location = Location {
                 id,
-                name: args.maybe("locationName")?.unwrap_or_else(|| name.clone()),
+                name: args.location_name.unwrap_or_else(|| name.clone()),
                 order: at_the_end(all.map(|location| &location.order))?,
                 ..Location::default()
             };
@@ -39,7 +83,7 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
         number: format!("{:03}", number.saturating_add(1)),
         order: at_the_end(all.map(|scene| &scene.order))?,
         location,
-        sky: match args.raw("sky") {
+        sky: match args.sky {
             Some(sky) => known_sky(sky)?,
             None => Scene::default().sky,
         },
@@ -48,10 +92,8 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
     work.create(Place::Scene(id), &scene)
 }
 
-/// The shots of the scene keep their numbers.
-pub fn set_number(work: &mut Work, args: &mut Args) -> Done {
-    let id: SceneId = args.take("scene")?;
-    let mut number = spoken(args)?;
+fn set_number(work: &mut Work, SetNumber { scene: id, number }: SetNumber) -> Done {
+    let mut number = spoken(&number)?;
     work.scene(id)?;
     if number.bytes().all(|digit| digit.is_ascii_digit()) {
         number = format!("{number:0>3}");
@@ -59,10 +101,7 @@ pub fn set_number(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Scene(id), &[Step::Field("number")], &number)
 }
 
-/// What is behind everything.
-pub fn set_sky(work: &mut Work, args: &mut Args) -> Done {
-    let id: SceneId = args.take("scene")?;
-    let sky = args.raw("sky").ok_or_else(|| missing("sky"))?;
+fn set_sky(work: &mut Work, SetSky { scene: id, sky }: SetSky) -> Done {
     work.scene(id)?;
     let sky = known_sky(sky)?;
     work.set(Place::Scene(id), &[Step::Field("sky")], &sky)

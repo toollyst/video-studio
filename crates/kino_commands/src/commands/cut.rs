@@ -5,25 +5,59 @@ use kino_document::{FilmId, Origin, Place, PlacementId, Shot, ShotId, Span, Step
 use kino_evaluate::{FilmFrames, scene_time, spans, speed};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
-use crate::args::Args;
+use crate::about::define;
 use crate::commands::shot::{can_take, number, place, retire, row, scene_number};
 use crate::envelope::{Code, Refusal};
 use crate::work::{Done, Work};
 
-/// Cuts right before the frame that is on screen at the moment `t` of the film.
-pub fn split(work: &mut Work, args: &mut Args) -> Done {
-    let new = args.take("id")?;
-    let (shot, from) = on_screen(work, args)?;
+define! {
+    /// Cuts a shot in two, right before the frame that is on screen at this moment.
+    Command "shot.split" => split, Edit, Quick, ["샷 자르기", "Cut a shot in two"],
+    Split {
+        /// The new shot, which has the rest.
+        id: ShotId = new,
+        /// The film.
+        film: FilmId,
+        /// The moment of the film.
+        t: Time,
+    }
+
+    /// Goes on with another camera of the scene, from the frame that is on screen at this moment
+    /// to the end of the shot.
+    Command "shot.cutTo" => cut_to, Edit, Quick,
+        ["다른 카메라로 자르기", "Cut to another camera"],
+    CutTo {
+        /// The new shot, which has the rest.
+        id: ShotId = new,
+        /// The film.
+        film: FilmId,
+        /// The moment of the film.
+        t: Time,
+        /// The camera from there on.
+        camera: PlacementId,
+    }
+
+    /// Makes one shot of two that show the scene without a gap.
+    Command "shot.join" => join, Edit, Quick, ["샷 붙이기", "Join two shots"],
+    Join {
+        /// The one that stays.
+        front: ShotId,
+        /// The one right after it.
+        back: ShotId,
+    }
+}
+
+fn split(work: &mut Work, Split { id: new, film, t }: Split) -> Done {
+    let (shot, from) = on_screen(work, film, t)?;
     if from == Time::default() {
         return Ok(());
     }
     cut(work, shot, from, new, None)
 }
 
-/// From this frame on to the end of the shot, another camera of the scene.
-pub fn cut_to(work: &mut Work, args: &mut Args) -> Done {
-    let (new, camera): (ShotId, PlacementId) = (args.take("id")?, args.take("camera")?);
-    let (shot, from) = on_screen(work, args)?;
+fn cut_to(work: &mut Work, args: CutTo) -> Done {
+    let (new, camera) = (args.id, args.camera);
+    let (shot, from) = on_screen(work, args.film, args.t)?;
     can_take(work, shot, camera)?;
     let (film, is) = work.shot(shot)?;
     if is.camera == Some(camera) {
@@ -37,8 +71,7 @@ pub fn cut_to(work: &mut Work, args: &mut Args) -> Done {
 }
 
 /// The shot that is seen at the moment `t` of the film, and where in it that frame begins.
-fn on_screen(work: &Work, args: &mut Args) -> Done<(ShotId, Time)> {
-    let (film, t): (FilmId, Time) = (args.take("film")?, args.take("t")?);
+fn on_screen(work: &Work, film: FilmId, t: Time) -> Done<(ShotId, Time)> {
     work.film(film)?;
     let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
     let is = frames.at(frames.rate.frame_at(t));
@@ -79,10 +112,8 @@ fn cut(work: &mut Work, id: ShotId, from: Time, new: ShotId, camera: Option<Plac
     work.set(at, &[Step::Field("time")], &time)
 }
 
-/// Makes one shot of two that show the scene without a gap. What is not about time stays as it
-/// is in the front one.
-pub fn join(work: &mut Work, args: &mut Args) -> Done {
-    let (front, back): (ShotId, ShotId) = (args.take("front")?, args.take("back")?);
+/// What is not about time stays as it is in the front one.
+fn join(work: &mut Work, Join { front, back }: Join) -> Done {
     let (film, a) = work.shot(front)?.clone();
     let (other, b) = work.shot(back)?.clone();
     if film != other {

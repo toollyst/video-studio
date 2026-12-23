@@ -134,7 +134,10 @@ export function Strip(props: StripProps) {
           ["tens", "012-0030"],
           ["letters", "12A"],
         ]}
-        choose={(style) => run({ name: "project.setShotNumbers", args: { style } })}
+        choose={(to) => {
+          const style = to === "letters" ? to : "tens";
+          run({ name: "project.setShotNumbers", args: { style } });
+        }}
       />
     </fieldset>
   );
@@ -150,7 +153,7 @@ function whatIsSeen({ outline, film, seen, look, time, chosen }: StripProps) {
   const shot = seen.film
     ? shotAt(outline, seen.film, nearestFrame(time.moment, seen.film.fps))
     : undefined;
-  const scene = (shot ? shot.scene : seen.scene?.id) ?? outline.scenes[0]?.id;
+  const scene = (shot ? shot.scene : seen.scene?.id) ?? outline.scenes[0]?.id ?? "";
   const wanted = shot ? shot.camera : seen.camera?.id;
   const cameras = camerasIn(outline, scene);
   const camera = (cameras.find(({ id }) => id === wanted) ?? cameras[0])?.id;

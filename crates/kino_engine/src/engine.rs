@@ -19,6 +19,8 @@ use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
 use crate::sample::daylight;
 
+#[cfg(test)]
+mod answer_tests;
 pub mod export;
 pub mod play;
 

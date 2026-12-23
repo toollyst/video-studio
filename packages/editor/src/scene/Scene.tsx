@@ -34,7 +34,9 @@ export function Scene({ outline, scene, quiet, chosen, choose, run, children }: 
           labels={["Scene number"]}
           values={[now.number]}
           does="scene.setNumber"
-          enter={([number]) => run({ name: "scene.setNumber", args: { scene: now.id, number } })}
+          enter={([number = ""]) =>
+            run({ name: "scene.setNumber", args: { scene: now.id, number } })
+          }
         />
       )}
       {/* A new list for every scene: React is slow to put thousands of rows into an old one. */}
@@ -85,7 +87,12 @@ const Inside = memo(function Inside({ outline, scene, quiet, chosen, choose }: I
         .filter((placement) => placement.scene === scene && placement.entity !== quiet)
         .map(({ id, entity }) => (
           <li key={id}>
-            <button type="button" aria-pressed={id === chosen} onClick={() => choose(id)}>
+            <button
+              type="button"
+              data-do="view.choose"
+              aria-pressed={id === chosen}
+              onClick={() => choose(id)}
+            >
               {placementName(outline, id)}
               {byId(outline.entities, entity)?.kind === "camera" && " (camera)"}
             </button>

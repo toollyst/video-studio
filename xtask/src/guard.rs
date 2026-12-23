@@ -122,6 +122,14 @@ mod tests {
     }
 
     #[test]
+    fn what_the_type_check_leaves_is_ignored_by_the_repository_itself() {
+        // It names the file that says so, which could also be one that only this computer has.
+        let ask = ["check-ignore", "-v", "--no-index", "packages/a.tsbuildinfo"];
+        let said = output("git", &ask).unwrap();
+        assert!(said.starts_with(".gitignore:"), "{said}");
+    }
+
+    #[test]
     fn keys_are_found_but_words_that_look_a_little_like_them_are_not() {
         let key = format!("+++ b/a.txt\n+token = {}{}", "ghp_", "a1B2c3D4e5F6g7H8i9J0");
         assert_eq!(

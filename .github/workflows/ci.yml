@@ -87,6 +87,7 @@ jobs:
           tool: cargo-deny,zizmor
       - run: cargo fmt --all --check
       - run: cargo xtask layers
+      - run: cargo xtask api --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

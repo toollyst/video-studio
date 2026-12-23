@@ -1,17 +1,58 @@
 use kino_document::{Film, FilmId, Place, Step};
 
-use crate::args::Args;
+use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end};
 
-pub fn rename_project(work: &mut Work, args: &mut Args) -> Done {
-    let name: String = args.take("name")?;
+define! {
+    /// Gives the project another name.
+    Command "project.rename" => rename_project, Edit, Quick,
+        ["프로젝트 이름 바꾸기", "Rename the project"],
+    RenameProject {
+        /// What it is called from now on.
+        name: String,
+    }
+
+    /// Says how shots are numbered from now on. Those that are there keep their numbers.
+    Command "project.setShotNumbers" => set_shot_numbers, Edit, Quick,
+        ["샷 번호 매기는 법", "Choose how shots are numbered"],
+    SetShotNumbers {
+        /// `tens` is 012-0030, `letters` is 12A.
+        style: String where ["tens", "letters"],
+    }
+
+    /// Makes a film without any shot.
+    Command "film.create" => create, Edit, Quick, ["영화 만들기", "Make a film"],
+    Create {
+        /// The new film.
+        id: FilmId = new,
+        /// What it is called.
+        name: String,
+    }
+
+    /// Changes the size, the frame rate or the first timecode of a film. Only what is given
+    /// changes.
+    Command "film.setFormat" => set_format, Edit, Quick,
+        ["영화 규격 바꾸기", "Change the format of a film"],
+    SetFormat {
+        /// The film.
+        film: FilmId,
+        /// How many points a picture has, across and down.
+        size: Option<[u32; 2]> => ["[1920,1080]"],
+        /// The ratio of the sides. The size becomes the one with this ratio.
+        aspect: Option<[u32; 2]>,
+        /// So many frames in so many seconds.
+        fps: Option<[u32; 2]> => ["[24,1]", "[25,1]", "[30000,1001]"],
+        /// What the first frame is called: hours, minutes, seconds, frames.
+        start_timecode as "startTimecode": Option<String> => ["\"01:00:00:00\""],
+    }
+}
+
+fn rename_project(work: &mut Work, RenameProject { name }: RenameProject) -> Done {
     work.set(Place::Project, &[Step::Field("name")], &name)
 }
 
-/// How shots are called from now on. Those that are there keep their numbers.
-pub fn set_shot_numbers(work: &mut Work, args: &mut Args) -> Done {
-    let style: String = args.take("style")?;
+fn set_shot_numbers(work: &mut Work, SetShotNumbers { style }: SetShotNumbers) -> Done {
     if style != "tens" && style != "letters" {
         let why = format!("shots cannot be numbered in \"{style}\"");
         return Err(Refusal::bad(why).fix("tens is 012-0030, letters is 12A"));
@@ -19,32 +60,30 @@ pub fn set_shot_numbers(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Project, &[Step::Field("shotNumbers")], &style)
 }
 
-pub fn create(work: &mut Work, args: &mut Args) -> Done {
-    let id: FilmId = args.take("id")?;
+fn create(work: &mut Work, Create { id, name }: Create) -> Done {
     let film = Film {
         id,
-        name: args.take("name")?,
+        name,
         order: at_the_end(work.project.films.values().map(|film| &film.order))?,
         ..Film::default()
     };
     work.create(Place::Film(id), &film)
 }
 
-pub fn set_format(work: &mut Work, args: &mut Args) -> Done {
-    let id = args.take("film")?;
+fn set_format(work: &mut Work, args: SetFormat) -> Done {
+    let id = args.film;
     let old = work.film(id)?.size;
-    let (size, aspect) = (args.maybe("size")?, args.maybe("aspect")?);
-    let size = match aspect {
-        Some(aspect) => Some(framed(size.unwrap_or(old), aspect)?),
-        None => size,
+    let size = match args.aspect {
+        Some(aspect) => Some(framed(args.size.unwrap_or(old), aspect)?),
+        None => args.size,
     };
     if let Some(size) = size {
         work.set(Place::Film(id), &[Step::Field("size")], &size)?;
     }
-    if let Some(fps) = args.maybe::<[u32; 2]>("fps")? {
+    if let Some(fps) = args.fps {
         work.set(Place::Film(id), &[Step::Field("fps")], &fps)?;
     }
-    if let Some(start) = args.maybe::<String>("startTimecode")? {
+    if let Some(start) = args.start_timecode {
         let form = start.replace(|c: char| c.is_ascii_digit(), "0");
         if form != "00:00:00:00" && form != "00:00:00;00" {
             let why = format!("\"startTimecode\" should not be \"{start}\"");

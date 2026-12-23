@@ -37,6 +37,7 @@ cargo xtask test
 
 - **A picture changed?** The test says where the old and the new one are. If the new one is right, run `cargo xtask test --accept` and commit it.
 - **The `target` folder** is kept in check for you. It is cleared when Rust gets a new version, because nothing old can be used then, and when it grows over 6 GB.
+- **A new command, or another argument?** Say it once with `define!` in `crates/kino_commands`, then run `cargo xtask api`. The types of the web side, `kino help` and the random tests follow from there.
 - **What visitors download** has a budget. If your change needs more, raise the number in `xtask/src/sizes.rs` and say why.
 
 ## When you send a change

@@ -3,23 +3,123 @@ use kino_document::{
 };
 use kino_math::{FrameRate, Time};
 
-use crate::args::{Args, missing};
+use crate::about::define;
 use crate::commands::shot_number::{new_number, small};
 use crate::envelope::Refusal;
+use crate::shape::OrNull;
 use crate::work::{Done, Work, between, there};
 
-pub fn add(work: &mut Work, args: &mut Args) -> Done {
-    let id: ShotId = args.take("id")?;
-    let (film, scene): (FilmId, SceneId) = (args.take("film")?, args.take("scene")?);
-    let camera: Option<PlacementId> = args.maybe("camera")?;
-    let length = whole_frames(work.film(film)?, args.take("length")?)?;
-    let t: Time = args.maybe("t")?.unwrap_or_default();
+define! {
+    /// Puts a shot into a film: at its end, or right after another one.
+    Command "shot.add" => add, Edit, Quick, ["샷 더하기", "Add a shot"],
+    Add {
+        /// The new shot.
+        id: ShotId = new,
+        /// The film it belongs to.
+        film: FilmId,
+        /// The scene it shows.
+        scene: SceneId,
+        /// The camera of that scene it is taken with.
+        camera: Option<PlacementId>,
+        /// How long it is. It becomes whole frames.
+        length: Time,
+        /// The moment of the scene at which it begins. Without it at 0.
+        t: Option<Time>,
+        /// The shot before it. `null` is the beginning of the film.
+        after: Option<OrNull<ShotId>>,
+    }
+
+    /// Takes a shot with another camera of its scene, or with none.
+    Command "shot.setCamera" => set_camera, Edit, Quick,
+        ["샷의 카메라 바꾸기", "Choose the camera of a shot"],
+    SetCamera {
+        /// The shot.
+        shot: ShotId,
+        /// The camera. `null` takes it away.
+        camera: OrNull<PlacementId>,
+    }
+
+    /// Makes a second shot like this one, with a number of its own.
+    Command "shot.duplicate" => duplicate, Edit, Quick, ["샷 복제", "Duplicate a shot"],
+    Duplicate {
+        /// The new shot.
+        id: ShotId = new,
+        /// The one it is like.
+        shot: ShotId,
+        /// The shot before it, without this the one it is like. `null` is the beginning.
+        after: Option<OrNull<ShotId>>,
+    }
+
+    /// Puts a shot at another place of its film.
+    Command "shot.reorder" => reorder, Edit, Quick, ["샷 순서 바꾸기", "Move a shot in the film"],
+    Reorder {
+        /// The shot.
+        shot: ShotId,
+        /// The shot before it. `null` is the beginning of the film.
+        after: OrNull<ShotId>,
+    }
+
+    /// Takes a shot out of its film. Nobody gets its number again.
+    Command "shot.delete" => delete, Delete, Quick, ["샷 지우기", "Delete a shot"],
+    Remove {
+        /// The shot.
+        shot: ShotId,
+    }
+
+    /// Gives a shot a name besides its number.
+    Command "shot.rename" => rename, Edit, Quick, ["샷 이름 바꾸기", "Rename a shot"],
+    Rename {
+        /// The shot.
+        shot: ShotId,
+        /// What it is called from now on.
+        name: String,
+    }
+
+    /// Writes down something about a shot.
+    Command "shot.setNote" => set_note, Edit, Quick, ["샷에 메모", "Write a note on a shot"],
+    SetNote {
+        /// The shot.
+        shot: ShotId,
+        /// The whole note.
+        note: String,
+    }
+
+    /// Leaves a shot out of the film, or lets it in again. It keeps its place.
+    Command "shot.setEnabled" => set_enabled, Edit, Quick,
+        ["샷 켜고 끄기", "Turn a shot on or off"],
+    SetEnabled {
+        /// The shot.
+        shot: ShotId,
+        /// Whether it is in the film.
+        enabled: bool,
+    }
+
+    /// Gives a shot a number somebody chose. The one it had is not used again.
+    Command "shot.setNumber" => set_number, Edit, Quick,
+        ["샷 번호 바꾸기", "Change the number of a shot"],
+    SetNumber {
+        /// The shot.
+        shot: ShotId,
+        /// One line, which no other shot of the film has or had.
+        number: String,
+    }
+}
+
+fn add(work: &mut Work, args: Add) -> Done {
+    let Add {
+        id,
+        film,
+        scene,
+        camera,
+        ..
+    } = args;
+    let length = whole_frames(work.film(film)?, args.length)?;
     let called = work.scene(scene)?.number.clone();
     if let Some(camera) = camera {
         work.camera(scene, camera)?;
     }
     let row = row(work, film);
-    let (at, order) = place(work, film, &row, after(args)?)?;
+    let (at, order) = place(work, film, &row, args.after.map(|after| after.0))?;
     let shot = Shot {
         id,
         order,
@@ -29,7 +129,7 @@ pub fn add(work: &mut Work, args: &mut Args) -> Done {
         camera,
         length,
         time: vec![Span {
-            t: Some(t),
+            t: Some(args.t.unwrap_or_default()),
             ..Span::default()
         }],
         ..Shot::default()
@@ -37,14 +137,9 @@ pub fn add(work: &mut Work, args: &mut Args) -> Done {
     work.create(Place::Shot(film, id), &shot)
 }
 
-pub fn set_camera(work: &mut Work, args: &mut Args) -> Done {
-    let id = args.take("shot")?;
-    if !args.has("camera") {
-        return Err(missing("camera").fix("null takes the camera away"));
-    }
-    let camera: Option<PlacementId> = args.maybe("camera")?;
+fn set_camera(work: &mut Work, SetCamera { shot: id, camera }: SetCamera) -> Done {
     let at = Place::Shot(work.shot(id)?.0, id);
-    let Some(camera) = camera else {
+    let Some(camera) = camera.0 else {
         return work.clear(at, "camera");
     };
     can_take(work, id, camera)?;
@@ -84,21 +179,14 @@ pub(super) fn row(work: &Work, film: FilmId) -> Row {
     let mut row: Row = all
         .map(|(id, (_, shot))| (shot.order.clone(), *id))
         .collect();
-    row.sort_unstable();
+    kino_math::sort_by(&mut row, Ord::cmp);
     row
 }
 
-/// Which shot a new or moved one goes after: `None` when nothing is said, and `Some(None)`,
-/// which is `null`, for the beginning of the film.
-fn after(args: &mut Args) -> Done<Option<Option<ShotId>>> {
-    let said = args.has("after");
-    let after = args.maybe("after")?;
-    Ok(said.then_some(after))
-}
-
-/// How many shots of the row stand before the place that is meant, and an order for it. Shots
-/// can have the same order after one step alone was taken back. Those that are in the way then
-/// move on together, and look as they did.
+/// How many shots of the row stand before the place that is meant, and an order for it. That is
+/// the end when nothing is said about `after`, and for `Some(None)` the beginning. Shots can have
+/// the same order after one step alone was taken back. Those that are in the way then move on
+/// together, and look as they did.
 pub(super) fn place(
     work: &mut Work,
     film: FilmId,
@@ -156,10 +244,13 @@ pub(super) fn retire(work: &mut Work, film: FilmId, number: String) -> Done {
     work.set(Place::Film(film), &[Step::Field("retiredNumbers")], &all)
 }
 
-/// A second one like it, with a number of its own.
-pub fn duplicate(work: &mut Work, args: &mut Args) -> Done {
-    let (id, from): (ShotId, ShotId) = (args.take("id")?, args.take("shot")?);
-    let after = after(args)?.unwrap_or(Some(from));
+fn duplicate(work: &mut Work, args: Duplicate) -> Done {
+    let Duplicate {
+        id,
+        shot: from,
+        after,
+    } = args;
+    let after = after.map_or(Some(from), |after| after.0);
     let (film, shot) = work.shot(from)?.clone();
     let scene = scene_number(work, &shot);
     let row = row(work, film);
@@ -177,9 +268,8 @@ pub fn duplicate(work: &mut Work, args: &mut Args) -> Done {
     work.create(Place::Shot(film, id), &shot)
 }
 
-pub fn reorder(work: &mut Work, args: &mut Args) -> Done {
-    let id: ShotId = args.take("shot")?;
-    let after = after(args)?.ok_or_else(|| missing("after").fix("null is the beginning"))?;
+fn reorder(work: &mut Work, args: Reorder) -> Done {
+    let (id, after) = (args.shot, args.after.0);
     let film = work.shot(id)?.0;
     let mut row = row(work, film);
     let is = row.iter().position(|(_, one)| *one == id).unwrap_or(0);
@@ -192,38 +282,31 @@ pub fn reorder(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Shot(film, id), &[Step::Field("order")], &order)
 }
 
-pub fn delete(work: &mut Work, args: &mut Args) -> Done {
-    let id: ShotId = args.take("shot")?;
+fn delete(work: &mut Work, Remove { shot: id }: Remove) -> Done {
     let (film, shot) = work.shot(id)?.clone();
     work.delete(Place::Shot(film, id))?;
     retire(work, film, shot.number)
 }
 
-pub fn rename(work: &mut Work, args: &mut Args) -> Done {
-    let name: String = args.take("name")?;
-    set(work, args, "name", &name)
+fn rename(work: &mut Work, Rename { shot, name }: Rename) -> Done {
+    set(work, shot, "name", &name)
 }
 
-pub fn set_note(work: &mut Work, args: &mut Args) -> Done {
-    let note: String = args.take("note")?;
-    set(work, args, "note", &note)
+fn set_note(work: &mut Work, SetNote { shot, note }: SetNote) -> Done {
+    set(work, shot, "note", &note)
 }
 
-pub fn set_enabled(work: &mut Work, args: &mut Args) -> Done {
-    let enabled: bool = args.take("enabled")?;
-    set(work, args, "off", &!enabled)
+fn set_enabled(work: &mut Work, SetEnabled { shot, enabled }: SetEnabled) -> Done {
+    set(work, shot, "off", &!enabled)
 }
 
-fn set(work: &mut Work, args: &mut Args, field: &'static str, to: &dyn Field) -> Done {
-    let id: ShotId = args.take("shot")?;
+fn set(work: &mut Work, id: ShotId, field: &'static str, to: &dyn Field) -> Done {
     let at = Place::Shot(work.shot(id)?.0, id);
     work.set(at, &[Step::Field(field)], to)
 }
 
-/// A number somebody chose. The one it had is not used again.
-pub fn set_number(work: &mut Work, args: &mut Args) -> Done {
-    let id: ShotId = args.take("shot")?;
-    let number = spoken(args)?;
+fn set_number(work: &mut Work, SetNumber { shot: id, number }: SetNumber) -> Done {
+    let number = spoken(&number)?;
     let (film, shot) = work.shot(id)?;
     let (film, old) = (*film, shot.number.clone());
     if small(&old) != small(&number) {
@@ -246,8 +329,7 @@ pub fn set_number(work: &mut Work, args: &mut Args) -> Done {
 }
 
 /// A number that can be read out and written into the name of a file.
-pub fn spoken(args: &mut Args) -> Done<String> {
-    let number: String = args.take("number")?;
+pub fn spoken(number: &str) -> Done<String> {
     let number = number.trim();
     if number.is_empty() || number.contains(char::is_control) {
         let why = "\"number\" should be a text in one line that is not empty";

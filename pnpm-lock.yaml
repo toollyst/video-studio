@@ -225,8 +225,13 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
 
+  packages/api: {}
+
   packages/editor:
     dependencies:
+      '@kopfkino/api':
+        specifier: workspace:*
+        version: link:../api
       react:
         specifier: 19.3.1
         version: 19.3.1

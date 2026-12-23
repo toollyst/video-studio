@@ -57,6 +57,37 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 #[test]
+fn every_name_can_be_looked_up() {
+    let help = |args: &[&str]| {
+        let kino = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .arg("help")
+            .args(args)
+            .output();
+        let out = kino.unwrap();
+        (
+            out.status.code().unwrap(),
+            String::from_utf8(out.stdout).unwrap(),
+        )
+    };
+    let (number, all) = help(&[]);
+    assert_eq!(number, 0);
+    for one in kino_engine::about() {
+        let line = format!("  {:<24}{}", one.name, one.title[1]);
+        assert!(all.lines().any(|is| is == line), "{line}");
+    }
+    let (number, add) = help(&["shot.add"]);
+    assert_eq!((number, add.matches(", needed").count()), (0, 4), "{add}");
+    for arg in ["id", "film", "scene", "camera", "length", "t", "after"] {
+        assert!(add.contains(&format!("\n  {arg:<16}")), "{arg} {add}");
+    }
+    let (number, why) = kino(&["help", "shot.ad"].map(Path::new));
+    assert_eq!(
+        (number, why.trim()),
+        (2, "there is no \"shot.ad\". See: kino help")
+    );
+}
+
+#[test]
 fn a_text_makes_a_project_and_the_same_one_every_time() {
     let folder = fresh("same");
     let commands = root().join("tests/commands/two-shots.txt");

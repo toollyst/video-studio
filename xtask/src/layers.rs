@@ -129,7 +129,7 @@ fn uses(metadata: &Value) -> (Uses, Uses) {
 
 /// What people wrote in a folder: the path and the text of every file that ends like this.
 fn texts(folder: &str, ends: &[&str]) -> Vec<(PathBuf, String)> {
-    let skip = ["tests", "wasm", "dist", "node_modules"];
+    let skip = ["tests", "wasm", "wasm-checks", "dist", "node_modules"];
     let (mut texts, mut folders) = (Vec::new(), vec![root().join(folder)]);
     while let Some(folder) = folders.pop() {
         let entries = fs::read_dir(folder).into_iter().flatten().flatten();

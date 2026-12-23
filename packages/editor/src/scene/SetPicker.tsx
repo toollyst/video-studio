@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cameWith, newId } from "../bridge/id.ts";
-import type { Command, Outline } from "../bridge/messages.ts";
+import type { Args, Command, Outline } from "../bridge/messages.ts";
 import { kindOf } from "../names.ts";
 import blocks from "../sets/blocks.json";
 
@@ -85,8 +85,8 @@ export function putIn(outline: Outline, scene: string, set: SetFile, seed: strin
   const shots = outline.films.flatMap(({ id }) => outline.shots.filter((one) => one.film === id));
   const seenBy = shots.find((shot) => shot.scene === scene && shot.camera)?.camera;
   const camera = here.find(({ id, pinned, moves }) => id === seenBy && !pinned && !moves)?.id;
-  const commands = [
-    ...gone.map(({ id }) => ({ name: "placement.delete", args: { placement: id } })),
+  const commands: Args["batch"]["commands"] = [
+    ...gone.map(({ id }) => ({ name: "placement.delete" as const, args: { placement: id } })),
     { name: "scene.applySet", args: { scene, set, seed, camera } },
   ];
   return { name: "batch", args: { name: "Put in a set", commands } };

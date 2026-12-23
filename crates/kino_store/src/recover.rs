@@ -115,11 +115,12 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
 
     // A browser makes an empty file first and puts everything into it later.
     let not_yet = |path: &str, bytes: &[u8]| bytes.is_empty() && journal.table.may_be_missing(path);
-    let empty: BTreeSet<String> = files
-        .iter()
-        .filter(|(path, bytes)| not_yet(path, bytes))
-        .map(|(path, _)| path.clone())
-        .collect();
+    let empty: BTreeSet<String> = kino_math::set(
+        files
+            .iter()
+            .filter(|(path, bytes)| not_yet(path, bytes))
+            .map(|(path, _)| path.clone()),
+    );
     files.retain(|path, _| !empty.contains(path));
 
     if !files.contains_key("project.json") {
@@ -149,7 +150,7 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         let left = left.chain(empty.iter().filter(of_ours).map(|path| (path, hash(b""))));
         let on_disk = left.map(|(path, hash)| (path.clone(), Some(hash)));
         let behind = Behind {
-            on_disk: on_disk.collect(),
+            on_disk: kino_math::map(on_disk),
             ..Behind::default()
         };
         return Ok((found, behind));
@@ -176,11 +177,7 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
     let (mut outside, mut missed) = (Vec::new(), BTreeSet::new());
     let by_file = journal.by_file();
     let paths = files.keys().chain(journal.table.all.keys());
-    for path in paths
-        .chain(by_file.keys())
-        .cloned()
-        .collect::<BTreeSet<_>>()
-    {
+    for path in kino_math::set(paths.chain(by_file.keys()).cloned()) {
         let bytes = files.get(&path);
         let changes = by_file.get(&path).map_or(&[][..], Vec::as_slice);
         let known = journal.table.of(&path);

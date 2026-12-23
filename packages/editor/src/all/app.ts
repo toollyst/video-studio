@@ -1,0 +1,55 @@
+import type { AppName, Args, Refused } from "@kopfkino/api";
+import { type About, TABLE } from "@kopfkino/api/table";
+
+/** What the page does itself, by name. Without a handler for every one it is not even built. */
+export type App = { [Name in AppName]: (args: Args[Name]) => unknown };
+
+const ALL: readonly About[] = TABLE;
+
+export const about = (name: string) => ALL.find((one) => one.name === name);
+
+export function refused(code: Refused["refused"]["code"], say: string, fix?: string): Refused {
+  return { refused: fix ? { code, say, fix } : { code, say } };
+}
+
+export const unknownId = (id: string) => refused("unknownId", `"${id}" is not here`);
+
+/** Why these are not the arguments of something the page does, the way the engine says it. */
+export function wrong({ args }: About, given: unknown): Refused | undefined {
+  if (typeof given !== "object" || !given || Array.isArray(given)) {
+    return refused("badValue", "the arguments are not a group", "write them like { }");
+  }
+  const strange = Object.keys(given).find((name) => !args.some((arg) => arg.name === name));
+  if (strange) return refused("badValue", `"${strange}" is not known here`);
+  for (const { name, is, needed } of args) {
+    const value = (given as Record<string, unknown>)[name] ?? undefined;
+    if (value === undefined && !needed) continue;
+    if (value === undefined) return refused("badValue", `"${name}" is missing`);
+    if (!fits(is, value)) return refused("badValue", `"${name}" is not ${is}`);
+  }
+}
+
+/** Whether a value is what the table says. Only the few shapes that the page itself needs. */
+function fits(is: string, value: unknown): boolean {
+  if (is.startsWith('"')) return is.split(" or ").includes(JSON.stringify(value));
+  if (is === "a list of 3, each a number") {
+    return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+  }
+  if (is.startsWith("a whole number")) return Number.isSafeInteger(value);
+  if (is === "a number" || is === "a time in flicks") return Number.isFinite(value);
+  return typeof value === "string";
+}
+
+/** An example with ids in it: new ones, or those of what is chosen or seen, or none. */
+export function example(
+  { args, example }: About,
+  here: Record<string, string | undefined>,
+  make: (kind: string) => string,
+): string {
+  const news = new Set(args.filter(({ is }) => is.startsWith("a new ")).map(({ name }) => name));
+  return example
+    .replace(/"(\w+)":"(\w\w)_…"/g, (_, name, kind) => {
+      return `"${name}":${JSON.stringify(news.has(name) ? make(kind) : (here[kind] ?? ""))}`;
+    })
+    .replace(/"(\w\w)_…"/g, (_, kind) => JSON.stringify(here[kind] ?? ""));
+}

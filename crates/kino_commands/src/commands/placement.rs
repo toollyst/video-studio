@@ -2,7 +2,7 @@ use kino_document::{At, EntityId, Place, Placement, PlacementId, SceneId, Step, 
 use kino_math::{Quat, add, subtract};
 
 use super::motion::{carry, has_path};
-use crate::args::Args;
+use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, tidy};
 
@@ -10,19 +10,78 @@ pub const POSITION: [Step; 2] = [Step::Field("at"), Step::Field("p")];
 const DIRECTION: [Step; 2] = [Step::Field("at"), Step::Field("q")];
 const SIZE: [Step; 2] = [Step::Field("at"), Step::Field("s")];
 
-pub fn drop(work: &mut Work, args: &mut Args) -> Done {
-    let id: PlacementId = args.take("id")?;
-    let (scene, entity): (SceneId, EntityId) = (args.take("scene")?, args.take("entity")?);
+define! {
+    /// Puts an entity into a scene. The same one can stand in it many times.
+    Command "placement.drop" => drop, Edit, Quick, ["씬에 떨구기", "Put into a scene"],
+    Drop {
+        /// What stands there from now on.
+        id: PlacementId = new,
+        /// The scene.
+        scene: SceneId,
+        /// What is put there.
+        entity: EntityId,
+        /// Where, in meters. Without it in the middle.
+        p: Option<[f64; 3]>,
+        /// Its direction, as a quaternion.
+        q: Option<[f64; 4]>,
+        /// How many times bigger it is. Below 0 is mirrored.
+        s: Option<[f64; 3]>,
+    }
+
+    /// Moves something that stands in a scene. Its path comes along as a whole.
+    Command "placement.move" => go_to, Edit, Quick, ["옮기기", "Move"],
+    Move {
+        /// What is moved.
+        placement: PlacementId,
+        /// Where it goes, in meters.
+        p: [f64; 3],
+    }
+
+    /// Turns something that stands in a scene, and its path around it.
+    Command "placement.rotate" => rotate, Edit, Quick, ["돌리기", "Turn"],
+    Rotate {
+        /// What is turned.
+        placement: PlacementId,
+        /// Its new direction, as a quaternion.
+        q: [f64; 4],
+    }
+
+    /// Makes something in a scene bigger or smaller. Its path stays as it is.
+    Command "placement.scale" => scale, Edit, Quick, ["크기 바꾸기", "Resize"],
+    Scale {
+        /// What gets another size.
+        placement: PlacementId,
+        /// How many times bigger it is than the entity. Below 0 is mirrored.
+        s: [f64; 3],
+    }
+
+    /// Takes something out of its scene, with its motion. The entity stays.
+    Command "placement.delete" => delete, Delete, Quick, ["씬에서 빼기", "Take out of the scene"],
+    Remove {
+        /// What goes away.
+        placement: PlacementId,
+    }
+}
+
+fn drop(work: &mut Work, args: Drop) -> Done {
+    let Drop {
+        id,
+        scene,
+        entity,
+        p,
+        q,
+        s,
+    } = args;
     work.scene(scene)?;
     work.entity(entity)?;
     let mut at = At::default();
-    if let Some(p) = args.maybe("p")? {
+    if let Some(p) = p {
         at.p = Value::Fixed(tidy(p));
     }
-    if let Some(q) = args.maybe("q")? {
+    if let Some(q) = q {
         at.q = Value::Fixed(Turn(direction(q)?.0));
     }
-    if let Some(s) = args.maybe("s")? {
+    if let Some(s) = s {
         at.s = Value::Fixed(size(s)?);
     }
     put(work, id, scene, entity, at)
@@ -41,9 +100,8 @@ pub fn put(work: &mut Work, id: PlacementId, scene: SceneId, entity: EntityId, a
     work.create(Place::Placement(scene, id), &placement)
 }
 
-/// Moves it with everything it does: its path comes along as a whole.
-pub fn go_to(work: &mut Work, args: &mut Args) -> Done {
-    let (id, p) = (args.take("placement")?, tidy(args.take("p")?));
+fn go_to(work: &mut Work, Move { placement: id, p }: Move) -> Done {
+    let p = tidy(p);
     let (scene, placement) = work.placement(id)?;
     let (scene, old) = (*scene, placement.at.p.fixed().copied());
     if has_path(work, scene, id) {
@@ -53,9 +111,8 @@ pub fn go_to(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Placement(scene, id), &POSITION, &p)
 }
 
-/// Turns it, and its path around it.
-pub fn rotate(work: &mut Work, args: &mut Args) -> Done {
-    let (id, new) = (args.take("placement")?, direction(args.take("q")?)?);
+fn rotate(work: &mut Work, Rotate { placement: id, q }: Rotate) -> Done {
+    let new = direction(q)?;
     let (scene, placement) = work.placement(id)?;
     let (scene, at) = (*scene, placement.at.clone());
     if has_path(work, scene, id) {
@@ -68,15 +125,13 @@ pub fn rotate(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Placement(scene, id), &DIRECTION, &new.0)
 }
 
-/// How many times bigger it is. Its path stays as it is.
-pub fn scale(work: &mut Work, args: &mut Args) -> Done {
-    let (id, s) = (args.take("placement")?, size(args.take("s")?)?);
+fn scale(work: &mut Work, Scale { placement: id, s }: Scale) -> Done {
+    let s = size(s)?;
     let scene = work.placement(id)?.0;
     work.set(Place::Placement(scene, id), &SIZE, &s)
 }
 
-pub fn delete(work: &mut Work, args: &mut Args) -> Done {
-    let id: PlacementId = args.take("placement")?;
+fn delete(work: &mut Work, Remove { placement: id }: Remove) -> Done {
     let scene = work.placement(id)?.0;
     let project = &work.project;
     let shots = project.shots.iter();

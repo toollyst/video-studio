@@ -1,0 +1,10 @@
+{
+  "name": "@kopfkino/api",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/types.ts",
+    "./table": "./src/table.ts"
+  }
+}

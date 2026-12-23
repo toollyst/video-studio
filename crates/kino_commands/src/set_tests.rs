@@ -30,9 +30,12 @@ fn another_frame_rate_and_back_changes_no_byte_and_no_moment() {
             let some = some_command(&world.project, &mut dice);
             let _ = some.map(|(name, args)| world.run(name, &args));
         }
+        let films: Vec<FilmId> = world.project.films.keys().copied().collect();
+        for film in &films {
+            format(&mut world, *film, r#""size":[1920,1080],"fps":[24,1]"#).unwrap();
+        }
         let before = world.project.to_files();
         with_shots += usize::from(!world.project.shots.is_empty());
-        let films: Vec<FilmId> = world.project.films.keys().copied().collect();
         for (film, there) in films
             .iter()
             .flat_map(|film| [(film, "30,1"), (film, "30000,1001")])

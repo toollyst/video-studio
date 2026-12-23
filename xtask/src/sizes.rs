@@ -20,9 +20,11 @@ use crate::{run::Outcome, wasm};
 // changes and writing it as MP4 24. The panels of the editor, watching what the engine answers
 // and starting it again took 5 of the rest, playing 2, the strip of shots 3, making things,
 // looking around and packing the files 4, the keys and buttons that cut 2, feeding the encoder
-// of the browser 4, and keeping a project in the browser 3.
-const ENGINE_KB: usize = 396;
-const EVERYTHING_KB: usize = 508;
+// of the browser 4, and keeping a project in the browser 3. One way to sort for everything took
+// 33 away again, and saying once what every command needs 7 more of the engine. That list costs
+// the page 7.
+const ENGINE_KB: usize = 370;
+const EVERYTHING_KB: usize = 491;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

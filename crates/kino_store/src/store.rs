@@ -85,7 +85,7 @@ impl<D: Disk> Store<D> {
         if !self.stale.is_empty() {
             let stale = std::mem::take(&mut self.stale).into_iter();
             let files = stale.map(|path| (path.clone(), found.files.get(&path).cloned()));
-            self.put_files(files.collect())?;
+            self.put_files(kino_math::map(files))?;
         }
         self.put_head(found.history.last(), found.history.at(), steps)
     }
@@ -213,21 +213,21 @@ impl<D: Disk> Store<D> {
         let Some(new) = new else { return Ok(()) };
         // Some can be left of a project that never got as far as this.
         let left = self.on_disk.keys().map(|path| (path.clone(), None));
-        let mut files: BTreeMap<_, _> = left.collect();
+        let mut files: BTreeMap<_, _> = kino_math::map(left);
         files.extend(new.into_iter().map(|(path, bytes)| (path, Some(bytes))));
         // It is a project from here on, so all others have to be there for sure.
         let last = files.remove_entry(&Place::Project.file());
         if !files.is_empty() {
             self.put_files(files)?;
         }
-        self.put_files(last.into_iter().collect())
+        self.put_files(kino_math::map(last))
     }
 
     /// Replaces files. First the journal knows both what they were and what they will be.
     fn put_files(&mut self, mut files: BTreeMap<String, Option<Vec<u8>>>) -> Result<()> {
         let hashes = files.iter();
         let hashes = hashes.map(|(path, is)| (path.clone(), is.as_deref().map(hash)));
-        let (n, hashes) = (self.n, hashes.collect::<Hashes>());
+        let (n, hashes) = (self.n, kino_math::map::<_, Option<String>>(hashes));
         files.retain(|path, _| self.on_disk.get(path).cloned().flatten() != hashes[path]);
         let after = hashes.clone();
         let line = Line::Files { n, files: hashes };

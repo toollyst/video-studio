@@ -216,7 +216,7 @@ impl Script {
                 "\"{label}\" is already the name of something"
             )));
         }
-        let makes_one = |new: &[(&str, _)]| new.iter().any(|(field, _)| *field == "id");
+        let makes_one = |new: &[Option<(&str, _)>]| new.iter().flatten().any(|new| new.0 == "id");
         if command.starts_with("history.") || !makes_one(find(command)?.new) {
             let why = format!("{command} makes nothing that could have a name");
             return Err(Refusal::bad(why));
@@ -258,7 +258,8 @@ impl Script {
             return;
         };
         let has = |all: &[(String, Json)], name| all.iter().any(|(is, _)| is == name);
-        for (field, kind) in find(command).map(|command| command.new).unwrap_or_default() {
+        let new = find(command).map(|command| command.new).unwrap_or_default();
+        for (field, kind) in new.iter().flatten() {
             let instead = *field == "newLocation" && has(all, "location");
             if !instead && !has(all, field) {
                 let id = Is::Text(format!("{kind}_{}", self.new_id()));

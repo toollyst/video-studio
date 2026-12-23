@@ -1,16 +1,80 @@
 use kino_document::{Body, Entity, EntityId, Field, Is, Json, Place, Step};
 
-use crate::args::{Args, check_color, missing};
+use crate::about::define;
+use crate::args::{check_color, missing};
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end};
 
 type Group = Vec<(String, Json)>;
 
-pub fn create(work: &mut Work, args: &mut Args) -> Done {
-    let id: EntityId = args.take("id")?;
-    let name = args.take("name")?;
-    let kind: String = args.take("kind")?;
-    let body = args.raw("body");
+define! {
+    /// Makes something that can be put into scenes.
+    Command "entity.create" => create, Edit, Quick, ["엔티티 만들기", "Make an entity"],
+    Create {
+        /// The new entity.
+        id: EntityId = new,
+        /// What it is called.
+        name: String,
+        /// What sort of thing it is.
+        kind: String where ["shape", "camera", "light"],
+        /// What it is made of, with its measures in meters. A shape needs one.
+        body: Option<Json> => [
+            r#"{"shape":"box","params":{"size":[1,2,3]}}"#,
+            r#"{"shape":"ball","params":{"radius":0.5}}"#,
+            r#"{"shape":"plane"}"#,
+            r#"{"lens":50}"#,
+            r#"{"shape":"sun","params":{"power":50000}}"#,
+        ],
+        /// Where it is found in the library. Without one, what its kind says.
+        category: Option<String>,
+    }
+
+    /// Gives an entity another name.
+    Command "entity.rename" => rename, Edit, Quick, ["엔티티 이름 바꾸기", "Rename an entity"],
+    Rename {
+        /// The entity.
+        entity: EntityId,
+        /// What it is called from now on.
+        name: String,
+    }
+
+    /// Changes what an entity is made of. Only what is given changes. A new shape starts with
+    /// its usual size.
+    Command "entity.setBody" => set_body, Edit, Quick,
+        ["모양과 크기 바꾸기", "Change the shape of an entity"],
+    SetBody {
+        /// The entity.
+        entity: EntityId,
+        /// The part of its body that changes.
+        body: Json => [
+            r#"{"shape":"box","params":{"size":[1,2,3]}}"#,
+            r#"{"shape":"ball"}"#,
+            r#"{"lens":85}"#,
+            r#"{"params":{"power":80000}}"#,
+        ],
+    }
+
+    /// Changes how the surface of an entity looks. Only what is given changes.
+    Command "entity.setMaterial" => set_material, Edit, Quick,
+        ["색 바꾸기", "Change the color of an entity"],
+    SetMaterial {
+        /// The entity.
+        entity: EntityId,
+        /// Which part of it. A basic shape has only `main`.
+        slot: Option<String>,
+        /// What changes.
+        values: Json => [r#"{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}"#],
+    }
+}
+
+fn create(work: &mut Work, args: Create) -> Done {
+    let Create {
+        id,
+        name,
+        kind,
+        body,
+        category,
+    } = args;
     let (category_of_kind, body) = match kind.as_str() {
         "shape" => ("prop", body.ok_or_else(|| missing("body"))?),
         "camera" => (
@@ -31,7 +95,6 @@ pub fn create(work: &mut Work, args: &mut Args) -> Done {
             return Err(Refusal::bad(why).fix("the kinds are shape, camera and light"));
         }
     };
-    let category = args.maybe("category")?;
     let category = category.unwrap_or_else(|| category_of_kind.to_string());
     let body = known(&kind, body)?;
     add(work, id, name, kind, category, body)
@@ -57,17 +120,18 @@ pub fn add(
     work.create(Place::Entity(id), &entity)
 }
 
-pub fn rename(work: &mut Work, args: &mut Args) -> Done {
-    let id = args.take("entity")?;
-    let name: String = args.take("name")?;
+fn rename(work: &mut Work, Rename { entity: id, name }: Rename) -> Done {
     work.entity(id)?;
     work.set(Place::Entity(id), &[Step::Field("name")], &name)
 }
 
-/// Only what is given changes. A new shape starts with its usual size.
-pub fn set_body(work: &mut Work, args: &mut Args) -> Done {
-    let id = args.take("entity")?;
-    let given = args.raw("body").ok_or_else(|| missing("body"))?;
+fn set_body(
+    work: &mut Work,
+    SetBody {
+        entity: id,
+        body: given,
+    }: SetBody,
+) -> Done {
     let entity = work.entity(id)?;
     if matches!(entity.body, Body::Other(_)) {
         let why = "this version does not know what this entity is made of";
@@ -92,12 +156,10 @@ pub fn set_body(work: &mut Work, args: &mut Args) -> Done {
     work.set(Place::Entity(id), &[Step::Field("body")], &body)
 }
 
-/// Only what is given changes. A basic shape has one slot, and that is called `main`.
-pub fn set_material(work: &mut Work, args: &mut Args) -> Done {
-    let id = args.take("entity")?;
-    let slot = args.maybe("slot")?.unwrap_or_else(|| "main".to_string());
-    let values = args.raw("values").ok_or_else(|| missing("values"))?;
-    let Is::Object(values) = values.is else {
+fn set_material(work: &mut Work, args: SetMaterial) -> Done {
+    let id = args.entity;
+    let slot = args.slot.unwrap_or_else(|| "main".to_string());
+    let Is::Object(values) = args.values.is else {
         return Err(Refusal::bad("\"values\" should be a group in { }"));
     };
     let entity = work.entity(id)?;

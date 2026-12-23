@@ -1,15 +1,36 @@
-use kino_document::{At, Body, CameraBody, PlacementId, SceneId, Turn, Value, View};
+use kino_document::{At, Body, CameraBody, EntityId, PlacementId, SceneId, Turn, Value, View};
 
 use super::{entity, placement};
-use crate::args::Args;
+use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, tidy};
 
-/// Makes a camera that sees what is seen now, and puts it there.
-pub fn create_from_view(work: &mut Work, args: &mut Args) -> Done {
-    let (id, new): (PlacementId, _) = (args.take("id")?, args.take("newEntity")?);
-    let (scene, name): (SceneId, String) = (args.take("scene")?, args.take("name")?);
-    let view: View = args.take("view")?;
+define! {
+    /// Makes a camera that sees what is seen now, and puts it there.
+    Command "camera.createFromView" => create_from_view, Edit, Quick,
+        ["보는 곳에 카메라 놓기", "Place a camera where you look from"],
+    CreateFromView {
+        /// The camera in the scene.
+        id: PlacementId = new,
+        /// The camera itself.
+        new_entity as "newEntity": EntityId = new,
+        /// The scene it is put into.
+        scene: SceneId,
+        /// What it is called.
+        name: String,
+        /// From where one looks.
+        view: View,
+    }
+}
+
+fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
+    let CreateFromView {
+        id,
+        new_entity: new,
+        scene,
+        name,
+        view,
+    } = args;
     if let Some((name, _)) = view.unknown.first_key_value() {
         return Err(Refusal::bad(format!("\"{name}\" is not known in \"view\"")));
     }

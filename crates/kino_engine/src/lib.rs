@@ -18,7 +18,9 @@ pub use ask::{LeftOut, where_is};
 pub use engine::{Engine, export::Export};
 pub use film::{camera_of_shot, film_table, first_film, frame_of, placement_name, view};
 pub use info::{info, seconds};
-pub use kino_commands::{History, Ran, Refusal, Set, Wrong, new_project, run_file, run_text};
+pub use kino_commands::{
+    About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
+};
 pub use kino_document::{
     Field, Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId, View,
 };

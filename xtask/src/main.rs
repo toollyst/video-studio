@@ -1,5 +1,6 @@
 //! Every development command, in one place: `cargo xtask`.
 
+mod api;
 mod guard;
 mod layers;
 mod licenses;
@@ -18,6 +19,7 @@ cargo xtask <command>
 
   setup           check the tools, install packages, turn on the commit check
   dev             build the engine and open the page; run again after changing Rust
+  api             write what can be done for the web side      --check  is it up to date
   check           everything quick that CI checks
   test            tests without a browser      --accept  the new pictures are right
   browser         build the page and test it in a real browser
@@ -37,11 +39,13 @@ fn main() -> ExitCode {
         ["dev"] => room::make()
             .and_then(|()| wasm::build(Build::Quick))
             .and_then(|()| node(&["exec", "vite", "apps/web"])),
+        ["api"] => api::write(),
+        ["api", "--check"] => api::check(),
         ["check"] => check(),
         ["test"] => test(false),
         ["test", "--accept"] => test(true),
         ["browser"] => browser(),
-        ["wasm"] => wasm::build(Build::Finished),
+        ["wasm"] => wasm::build_with_checks(Build::Finished),
         ["sizes"] => sizes::check(),
         ["layers"] => layers::check(),
         ["licenses"] => licenses::check(),
@@ -102,6 +106,7 @@ fn check() -> Outcome {
     room::make()?;
     run("cargo", &["fmt", "--all", "--check"])?;
     layers::check()?;
+    api::check()?;
     run(
         "cargo",
         &[
@@ -131,7 +136,7 @@ fn test(accept: bool) -> Outcome {
     } else {
         run("cargo", &["nextest", "run", "--workspace", "--locked"])?;
     }
-    wasm::build(Build::Quick)?;
+    wasm::build_with_checks(Build::Quick)?;
     node(&["run", "test"])
 }
 
