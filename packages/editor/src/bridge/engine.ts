@@ -1,5 +1,7 @@
+import { EMPTY } from "./empty.ts";
 import { newId } from "./id.ts";
 import type {
+  Alone,
   Answer,
   Answers,
   Ask,
@@ -7,6 +9,8 @@ import type {
   Done,
   FilmLook,
   FilmView,
+  InTheWay,
+  LastOne,
   Look,
   Lost,
   Outline,
@@ -15,14 +19,13 @@ import type {
   PlayState,
   ProjectFile,
   Refused,
-  Saved,
-  Saving,
   Size,
   View,
 } from "./messages.ts";
 import { apply } from "./outline.ts";
 import { Past } from "./past.ts";
 import { ShotPictures, type Small } from "./shot-pictures.ts";
+import type { Store } from "./store.ts";
 import { Answered, Value, type Watched } from "./watch.ts";
 
 type Said = Extract<Answer, { ok: true }>;
@@ -37,7 +40,7 @@ type Next = {
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
-  onmessage: ((event: MessageEvent<Answer | Lost | Saved | Played>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost | Played>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
@@ -46,17 +49,23 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
  * button wait. Nothing outside this folder knows how the two talk.
  */
 export class Engine {
-  /** Called when the engine stops by itself and has to be started again. */
-  onlost: (why: string) => void = () => {};
+  /**
+   * Called when the engine stops by itself and has to be started again. `broke` is whether it
+   * was the engine, and not the graphics card, which may still be busy with coming back.
+   */
+  onlost: (why: string, broke: boolean) => void = () => {};
   /** Called with every new frame of a film that plays, and whenever how it plays changes. */
   onplay: (now: PlayState & Partial<Played>) => void = () => {};
 
-  /** What another engine has to be given to get to the same project. */
+  /** What another engine has to be given to get to the same project, when it is saved nowhere. */
   readonly past = new Past();
   /** What could not be done again, when this one was given the past of another. */
   missed = "";
 
   #line: Line;
+  #store: Store | undefined;
+  /** Whether the browser can keep projects. */
+  #keeps = false;
   #gone = "";
   #waiting: Waiting[] = [];
   #showing = false;
@@ -66,7 +75,6 @@ export class Engine {
   #wanted: Size | undefined;
   #size = new Value<Size | undefined>(undefined);
   #history = new Value({ undo: false, redo: false });
-  #saving = new Value<Saving>({ state: "none" });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
   /** Whether a hand moves something right now. */
@@ -77,62 +85,73 @@ export class Engine {
     () => this.#showing || this.#dragging || this.#playing,
   );
 
-  constructor(line: Line) {
+  constructor(line: Line, store?: Store) {
     this.#line = line;
+    this.#store = store;
     line.onmessage = ({ data }) => {
-      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`);
+      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`, false);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
-      if ("saving" in data) {
-        this.past.saving(data.saving.state === "saved");
-        this.#saving.value = data.saving;
-        return;
-      }
       if ("at" in data) return this.#played(data);
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
       if (data.size) this.#size.value = data.size;
+      if (data.sent !== undefined) store?.sent(data.sent);
       waiting?.resolve(data);
     };
     line.onerror = (event) => this.#lose(event.message || "the engine stopped");
   }
 
-  /**
-   * Starts an engine that draws on `canvas`. With the `past` of another one it goes to where
-   * that was, or as far as it gets: see `missed`.
-   */
-  static async start(canvas: HTMLCanvasElement, past?: Past): Promise<Engine> {
+  /** Starts an engine that draws on `canvas`, and what it does goes to `store`. */
+  static async start(canvas: HTMLCanvasElement, store: Store): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    const engine = new Engine(worker);
+    const engine = new Engine(worker, store);
     const offscreen = canvas.transferControlToOffscreen();
+    const { port, lock } = store.connect();
+    const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
+    store.ongone = alone;
     try {
-      await engine.#ask({ do: "start", canvas: offscreen }, [offscreen]);
-      if (past?.isOpen) await engine.goThrough(past);
+      const start: Ask = { do: "start", canvas: offscreen, saver: port, lock };
+      const started = engine.#ask(start, [offscreen, port]);
+      if (store.isGone) alone();
+      await started;
     } catch (error) {
       engine.close();
       throw error;
     }
+    // A worker can be gone without a word. Then this gets what it held.
+    navigator.locks?.request(lock, () => engine.#lose("the engine stopped"));
     return engine;
   }
 
   /**
-   * Does everything again that another engine did, up to the first command that is refused.
-   * What is in a folder is there already.
+   * Goes on with the project that was open last, also when that was in another engine. Where
+   * nothing can be saved, that takes the `past` of the other one. Without any a new project
+   * begins. Gives why it is not the last one, or not all of it.
    */
-  async goThrough({ files, changes, folder, saved }: Past): Promise<void> {
-    if (files.length > 0) await this.open(files, true);
+  async openLast(past?: Past): Promise<string> {
+    const last: LastOne | null = JSON.parse(await this.#ask({ do: "openLast" }));
+    if (last) {
+      this.#keeps = last.browser;
+      await this.#saved(last.outline);
+      if (!this.#store?.saving.value?.exported) await this.#store?.wasKept();
+      return last.why;
+    }
+    if (!past?.isOpen) await this.open(EMPTY);
+    else await this.goThrough(past);
+    return this.missed;
+  }
+
+  /** Does everything again that another engine did, up to the first command that is refused. */
+  async goThrough({ files, changes }: Past): Promise<void> {
+    await this.open(files, true);
     for (const [at, envelopes] of changes.entries()) {
       for (const envelope of envelopes) {
         const said = await this.#run(JSON.parse(envelope).name, envelope);
         if (!("refused" in said)) continue;
         this.missed = `could not get past ${at} of ${changes.length} changes: ${said.refused.say}`;
-        break;
+        return;
       }
-      if (this.missed) break;
     }
-    if (!folder) return;
-    // One that is empty still takes all of this. In any other, its own project counts.
-    if (!(await this.openToSave(folder))) await this.openToSave(folder, true);
-    this.missed = saved ? "" : "what was done last may not have been saved";
   }
 
   /**
@@ -157,30 +176,35 @@ export class Engine {
 
   /**
    * Opens a project and says what is in it. When that fails, the old one stays open. It also
-   * does when something was done to it that is saved nowhere: then this gives nothing, and
-   * whoever does not need that asks once more with `lose`.
+   * does when something is in the way: then this says what, and whoever does not mind asks once
+   * more with `lose`. Where the browser can keep projects, this one is saved there from now on.
    */
-  async open(files: ProjectFile[], lose = false): Promise<Outline | undefined> {
-    const outline: Outline | null = JSON.parse(await this.#ask({ do: "open", files, lose }));
-    if (!outline) return undefined;
-    this.past.opened(files);
-    this.#opened(outline, { undo: false, redo: false });
-    return outline;
+  async open(files: ProjectFile[], lose = false): Promise<Outline | InTheWay> {
+    const said: Outline | InTheWay = JSON.parse(await this.#ask({ do: "open", files, lose }));
+    if (typeof said === "string") return said;
+    this.past.opened(this.#keeps ? [] : files);
+    this.#opened(said, { undo: false, redo: false });
+    return said;
   }
 
   /**
    * The same for a folder that everything is saved in from now on. When no project is there,
-   * the open one goes there, and a new one begins when that has a folder already.
+   * the open one goes there, and a new one begins when that is saved in a folder already.
    */
-  async openToSave(folder: FileSystemDirectoryHandle, lose = false): Promise<Outline | undefined> {
-    const said = await this.#ask({ do: "openToSave", folder, lose });
-    const outline: Outline | null = JSON.parse(said);
-    if (!outline) return undefined;
-    this.past.openedToSave(folder, this.#saving.value.state === "saved");
-    // What was done to it before can still be taken back.
+  async openToSave(folder: FileSystemDirectoryHandle, lose = false): Promise<Outline | InTheWay> {
+    const said = JSON.parse(await this.#ask({ do: "openToSave", folder, lose }));
+    if (typeof said === "string") return said as InTheWay;
+    this.past.opened([]);
+    await this.#saved(said);
+    return said;
+  }
+
+  /** What was done to it before can still be taken back. */
+  async #saved(outline: Outline): Promise<void> {
+    // At once, because a command that is answered before the list changes this one already.
+    this.#opened(outline, { undo: false, redo: false });
     const { at, steps } = await this.ask("history.list", { last: 200 });
-    this.#opened(outline, { undo: at > 0, redo: steps.some(({ done }) => !done) });
-    return outline;
+    this.#history.value = { undo: at > 0, redo: steps.some(({ done }) => !done) };
   }
 
   #opened(outline: Outline, history: { undo: boolean; redo: boolean }): void {
@@ -200,6 +224,7 @@ export class Engine {
   }
 
   async #run(name: string, envelope: string): Promise<Done | Refused> {
+    this.#store?.ran();
     const said: Done | Refused = JSON.parse(await this.#ask({ do: "run", command: envelope }));
     this.past.add(name, envelope, "changed" in said);
     if ("refused" in said) return said;
@@ -267,11 +292,6 @@ export class Engine {
   /** Whether there is something to undo and redo. */
   get history(): Watched<{ undo: boolean; redo: boolean }> {
     return this.#history;
-  }
-
-  /** Whether what was done is saved. */
-  get saving(): Watched<Saving> {
-    return this.#saving;
   }
 
   /** How many points the picture has, which can be fewer than wanted. */
@@ -356,10 +376,11 @@ export class Engine {
     });
   }
 
-  #lose(why: string): void {
+  #lose(why: string, broke = true): void {
+    if (this.#gone) return;
     this.#line.terminate();
     this.#fail(why);
-    this.onlost(why);
+    this.onlost(why, broke);
   }
 
   #fail(why: string): void {

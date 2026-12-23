@@ -47,10 +47,10 @@ impl Engine {
         Ok(self.engine.open(&files.0)?)
     }
 
-    /// See `kino_engine::Engine::unsaved`.
+    /// See `kino_engine::Engine::touched`.
     #[must_use]
-    pub fn unsaved(&self) -> bool {
-        self.engine.unsaved()
+    pub fn touched(&self) -> bool {
+        self.engine.touched()
     }
 
     /// Opens a folder to save in it, see `kino_engine::Engine::open_to_save`.
@@ -58,8 +58,8 @@ impl Engine {
     /// # Errors
     /// When it is no project this version can read. The old one stays open.
     #[wasm_bindgen(js_name = openToSave)]
-    pub fn open_to_save(&mut self, files: Files, lose: bool) -> Result<bool, JsError> {
-        Ok(self.engine.open_to_save(files.0, lose)?)
+    pub fn open_to_save(&mut self, files: Files, take: bool, lose: bool) -> Result<bool, JsError> {
+        Ok(self.engine.open_to_save(files.0, take, lose)?)
     }
 
     /// See `kino_engine::Engine::tick`.
@@ -76,16 +76,15 @@ impl Engine {
     pub fn take_writes(&mut self) -> Array {
         let bytes = |bytes: Vec<u8>| Uint8Array::from(&bytes[..]).into();
         let writes = self.engine.take_writes().into_iter();
-        let writes = writes.filter_map(|write| {
+        let writes = writes.map(|write| {
             let (what, path, rest): (_, _, JsValue) = match write {
                 Write::Append { path, bytes: is } => ("append", path, bytes(is)),
                 Write::Write { path, bytes: is } => ("write", path, bytes(is)),
                 Write::Rename { from, to } => ("rename", from, to.into()),
                 Write::Remove { path } => ("remove", path, JsValue::UNDEFINED),
-                // A browser only says that it is done when it is.
-                Write::Sync { .. } => return None,
+                Write::Sync { path } => ("sync", path, JsValue::UNDEFINED),
             };
-            Some(Array::of3(&what.into(), &path.into(), &rest))
+            Array::of3(&what.into(), &path.into(), &rest)
         });
         writes.collect()
     }

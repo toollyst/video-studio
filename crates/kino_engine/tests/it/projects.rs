@@ -51,7 +51,7 @@ fn write(folder: &mut Files, engine: &mut Engine) {
 }
 
 #[test]
-fn a_project_moves_only_when_it_has_no_folder() {
+fn a_project_moves_only_when_it_is_taken_along() {
     let Some(mut engine) = engine() else { return };
     let names = |files: &Files| {
         let found = look(&Memory::new(files.clone())).unwrap();
@@ -69,16 +69,16 @@ fn a_project_moves_only_when_it_has_no_folder() {
         .open(&[("project.json".into(), begin.into())].into())
         .unwrap();
     let mut empty = Files::new();
-    assert!(engine.open_to_save(empty.clone(), false).unwrap());
+    assert!(engine.open_to_save(empty.clone(), true, false).unwrap());
     write(&mut empty, &mut engine);
     assert!(empty.is_empty());
     engine.run(r#"{"name":"project.rename","args":{"name":"First"},"by":"pe_me"}"#);
     write(&mut empty, &mut engine);
     assert_eq!(names(&empty), is("First", 0, 1));
 
-    // It has a folder, so in another empty one a new project begins.
+    // It is saved in a folder, so in another empty one a new project begins.
     let mut other = Files::new();
-    assert!(!engine.unsaved() && engine.open_to_save(other.clone(), false).unwrap());
+    assert!(engine.open_to_save(other.clone(), false, false).unwrap());
     assert!(
         engine
             .ask(r#"{"name":"project.outline"}"#)
@@ -87,7 +87,16 @@ fn a_project_moves_only_when_it_has_no_folder() {
 
     // One without a folder moves into an empty one, also when nothing was done to it.
     engine.open(&two_shots()).unwrap();
-    assert!(!engine.unsaved() && engine.open_to_save(other.clone(), false).unwrap());
+    assert!(!engine.touched() && engine.open_to_save(other.clone(), true, false).unwrap());
     write(&mut other, &mut engine);
     assert_eq!(names(&other), is("Two shots", 5, 0));
+
+    // One that cannot be saved where it is moves on, and is only left behind on purpose.
+    engine.run(r#"{"name":"project.rename","args":{"name":"Moved"},"by":"pe_me"}"#);
+    let mut third = Files::new();
+    assert!(!engine.open_to_save(empty.clone(), true, false).unwrap());
+    assert!(engine.open_to_save(third.clone(), true, false).unwrap());
+    write(&mut third, &mut engine);
+    assert_eq!(names(&third), is("Moved", 5, 1));
+    assert!(engine.open_to_save(empty, true, true).unwrap() && engine.touched());
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
-import type { Ask, Saving } from "../src/bridge/messages.ts";
+import type { Ask } from "../src/bridge/messages.ts";
 import { line } from "./line.ts";
 
 const FILES = [{ path: "project.json", bytes: new Uint8Array([1]) }];
@@ -12,7 +12,8 @@ function engine(refuse = /"name":"bad/) {
   const { asks, line: worker } = line();
   worker.postMessage = (ask: Ask) => {
     asks.push(ask);
-    const value = ask.do !== "run" ? "{}" : refuse.test(ask.command) ? REFUSED : DONE;
+    const nothing = ask.do === "ask" ? '{"at":0,"steps":[]}' : "{}";
+    const value = ask.do !== "run" ? nothing : refuse.test(ask.command) ? REFUSED : DONE;
     queueMicrotask(() => worker.onmessage?.({ data: { ok: true, value } } as MessageEvent));
   };
   const commands = () => asks.flatMap((ask) => (ask.do === "run" ? [ask.command] : []));
@@ -58,32 +59,14 @@ test("it stops at the first command that is refused, and says how far it came", 
   expect(again.past.changes).toEqual(first.past.changes.slice(0, 2));
 });
 
-test("what is saved in a folder comes from there, and what is not yet is done again", async () => {
-  const folder = {} as FileSystemDirectoryHandle;
-  for (const state of ["saved", "failed", "later"] as const) {
-    const { asks, line: worker } = line();
-    const answer = (data: object) => worker.onmessage?.({ data } as MessageEvent);
-    const say = (saving: Saving) => answer({ saving });
-    worker.postMessage = (ask: Ask) => {
-      asks.push(ask);
-      if (ask.do === "openToSave")
-        say(state === "failed" ? { state, why: "full" } : { state: "saved" });
-      const value = ask.do === "run" ? DONE : '{"at":0,"steps":[]}';
-      queueMicrotask(() => answer({ ok: true, value }));
-    };
-    const first = new Engine(worker);
-    await first.open(FILES);
-    await first.run({ name: "a" });
-    await first.openToSave(folder);
-    if (state === "later") say({ state: "failed", why: "full" });
-    await first.run({ name: "b" });
-    asks.length = 0;
-    const again = new Engine(worker);
-    await again.goThrough(first.past);
-    const all = state === "failed" ? ["open", "run", "run"] : [];
-    expect(asks.map((ask) => ask.do)).toEqual([...all, "openToSave", "ask"]);
-    expect(again.missed).toBe(
-      state === "saved" ? "" : "what was done last may not have been saved",
-    );
-  }
+test("what is saved somewhere is not kept here", async () => {
+  const { engine: one, commands } = engine();
+  await one.open(FILES);
+  await one.run({ name: "a" });
+  // The engine says what is in the folder, and then what was done to it.
+  await one.openToSave({} as FileSystemDirectoryHandle);
+  await one.run({ name: "b" });
+  expect(commands()).toHaveLength(2);
+  expect(one.past.isOpen).toBe(false);
+  expect(one.past.changes).toEqual([]);
 });

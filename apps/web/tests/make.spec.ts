@@ -64,7 +64,7 @@ const put = (page: Page, name: string) =>
 
 async function download(page: Page, info: TestInfo, as = "it.zip") {
   const coming = page.waitForEvent("download");
-  await press(page, "Download the project");
+  await page.locator("[data-do='project.download']").first().click();
   const file = await coming;
   expect(file.suggestedFilename()).toBe("Untitled.zip");
   await file.saveAs(info.outputPath(as));

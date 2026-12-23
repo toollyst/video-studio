@@ -188,6 +188,8 @@ fn saving_and_opening_changes_nothing() {
         let (again, _) = Project::open(&files).unwrap_or_else(|e| panic!("{seed}: {e}"));
         assert!(again == project, "{seed}: another project came back");
         assert!(again.to_files() == files, "{seed}: other bytes came back");
+        let kept = |path: &String| project.others.contains_key(path);
+        assert!(files.keys().all(|path| Project::knows(path) != kept(path)));
     };
     std::thread::scope(|scope| {
         for part in 0..4 {

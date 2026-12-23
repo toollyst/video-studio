@@ -18,10 +18,14 @@ async function openFolder(page: Page) {
   await chooses(page, "project");
   await page.goto("/");
   await page.getByRole("button", { name: "Open a folder" }).click();
-  await expect(page.locator("[data-saved]")).toHaveText("Saved");
-  const [worker] = page.workers();
-  if (!worker) throw new Error("the engine has no worker");
-  return worker;
+  await expect(page.locator("[data-in=project]")).toHaveText("Saved");
+}
+
+/** One of the two workers: the engine, or the one that saves. */
+function worker(page: Page, is: "worker" | "saver") {
+  const found = page.workers().find((worker) => worker.url().includes(`/${is}-`));
+  if (!found) throw new Error(`there is no ${is}`);
+  return found;
 }
 
 test("what is done in a folder is saved, or it says why not", async ({ page }) => {
@@ -34,10 +38,10 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   };
 
   // No button makes an entity yet, so the first command goes straight to the engine.
-  const first = await openFolder(page);
+  await openFolder(page);
   await expect(page.getByRole("status")).toHaveText("Untitled");
   await expect(page.locator(ENTITIES)).toHaveCount(0);
-  await first.evaluate(() => {
+  await worker(page, "worker").evaluate(() => {
     const args = {
       id: "en_01kdvdna05e008000000000005",
       name: "Box",
@@ -50,14 +54,15 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await expect(saved).toHaveText("Saving…");
   await expect(saved).toHaveText("Saved");
 
-  let worker = await openFolder(page);
+  await openFolder(page);
   await expect(list("History")).toHaveCount(2);
   await page.locator(ENTITIES).click();
   await rename("Crate");
   await expect(saved).toHaveText("Saved");
 
   // A slow disk, and then one that is full.
-  await worker.evaluate(() => {
+  const saver = worker(page, "saver");
+  await saver.evaluate(() => {
     const files = FileSystemFileHandle.prototype;
     const right = files.createWritable;
     const how = { right, wait: 1500, full: false };
@@ -72,7 +77,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await expect(saved).toHaveText("Saving…");
   await expect(saved).toHaveText("Saved");
   const make = (how: object) =>
-    worker.evaluate((how) => Object.assign(Reflect.get(self, "how"), how), how);
+    saver.evaluate((how) => Object.assign(Reflect.get(self, "how"), how), how);
   await make({ wait: 0, full: true });
   await rename("Full");
   await expect(saved).toHaveText("Could not save: the disk is full");
@@ -80,7 +85,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await rename("Last");
   await expect(saved).toHaveText("Saved");
 
-  worker = await openFolder(page);
+  await openFolder(page);
   await expect(page.locator(ENTITIES)).toHaveText(["Last (prop)"]);
   await expect(list("History")).toHaveCount(6);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -89,7 +94,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await expect(saved).toHaveText("Saved");
 });
 
-test("what was done without a folder moves into one, and is only lost on purpose", async ({
+test("where nothing can be saved, a project moves into a folder and is only lost on purpose", async ({
   page,
 }) => {
   const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
@@ -117,6 +122,11 @@ test("what was done without a folder moves into one, and is only lost on purpose
   };
 
   await chooses(page, "mine");
+  await page.route(/\/saver-.*\.js$/, async (route) => {
+    const none = "navigator.storage.getDirectory=()=>Promise.reject(new Error('no'));";
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${none}\n${await response.text()}` });
+  });
   await page.goto("/");
   await expect(saved).toHaveText(notSaved);
   await read();
@@ -175,11 +185,12 @@ test("a new project can still get a set after it moved into a folder", async ({ 
   const choose = page.getByRole("group", { name: "Choose a set" });
   await expect(choose).toBeVisible();
   await page.getByRole("button", { name: "Open a folder" }).click();
-  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  await expect(page.locator("[data-in=new]")).toHaveText("Saved");
   // It is the same when the project is opened another day.
   await page.reload();
   await expect(choose).toHaveCount(0);
   await page.getByRole("button", { name: "Open a folder" }).click();
+  await expect(page.locator("[data-in=new]")).toHaveText("Saved");
   await expect(page.getByRole("status")).toHaveText("Untitled 1");
   await choose.getByRole("button", { name: "Blocks" }).click();
   await expect(page.getByRole("list", { name: "Entities" }).getByRole("listitem")).toHaveCount(10);
@@ -188,6 +199,11 @@ test("a new project can still get a set after it moved into a folder", async ({ 
 
 test("a browser that cannot write to a folder does not promise to", async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, { showDirectoryPicker: undefined }));
+  await page.route(/\/saver-.*\.js$/, async (route) => {
+    const none = "navigator.storage.getDirectory=()=>Promise.reject(new Error('no'));";
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${none}\n${await response.text()}` });
+  });
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await expect(page.locator("[data-saved]")).toHaveText(

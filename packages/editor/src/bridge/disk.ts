@@ -1,26 +1,54 @@
-import type { ProjectFile, Saving } from "./messages.ts";
+import type { ProjectFile } from "./messages.ts";
 
 /** What has to be done to a folder, see `kino_store::Disk`. */
 export type Write = [what: string, path: string, rest?: Uint8Array | string];
 
 /** What was there before is only replaced when all of it is written. */
-const NEW = ".history/new";
-const JOURNAL = ".history/journal";
+export const NEW = ".history/new";
+export const JOURNAL = ".history/journal";
 /** Browsers refuse to read tens of thousands of files at once. */
 const AT_ONCE = 32;
 
-/** A folder on the computer of the visitor, and what still has to be done to it. */
-export class FolderDisk {
-  #root: FileSystemDirectoryHandle;
-  #say: (saving: Saving) => void;
-  #writes: Write[] = [];
-  #busy: Promise<void> | undefined;
-  #next: Uint8Array | undefined;
-  #journal = 0;
+/** Where a project is kept. Doing the same thing twice is the same as doing it once. */
+export interface Place {
+  /** The name of the folder, or nothing when it is inside the browser. */
+  readonly folder: string;
+  /** When something was saved there, in milliseconds since 1970, or 0. */
+  at: number;
+  /** How many bytes the project has. */
+  readonly size: number;
+  /** All of it as it is now, also what is not certain to stay. */
+  read(): Promise<ProjectFile[]>;
+  do(write: Write): Promise<void>;
+  /** Comes back when all that was done will still be there later. */
+  flush(): Promise<void>;
+  close(): void;
+}
 
-  constructor(root: FileSystemDirectoryHandle, say: (saving: Saving) => void) {
+/** Does the same with all of them, but only with some at a time. */
+export async function forEach<A, B>(all: A[], how: (one: A) => Promise<B>): Promise<B[]> {
+  const done: B[] = [];
+  for (let i = 0; i < all.length; i += AT_ONCE) {
+    done.push(...(await Promise.all(all.slice(i, i + AT_ONCE).map(how))));
+  }
+  return done;
+}
+
+/** A folder on the computer of the visitor. */
+export class FolderDisk implements Place {
+  readonly folder: string;
+  at = 0;
+  #root: FileSystemDirectoryHandle;
+  #next: Uint8Array | undefined;
+  #sizes = new Map<string, number>();
+
+  constructor(root: FileSystemDirectoryHandle) {
     this.#root = root;
-    this.#say = say;
+    this.folder = root.name || "folder";
+  }
+
+  get size(): number {
+    return [...this.#sizes.values()].reduce((all, one) => all + one, 0);
   }
 
   /** The records, our own hidden files, and of everything else only that it is there. */
@@ -39,69 +67,36 @@ export class FolderDisk {
     await walk(this.#root, "");
     const journal = await this.#file(JOURNAL, false).catch(() => undefined);
     if (journal) found.push({ path: JOURNAL, handle: journal });
-    const files: ProjectFile[] = [];
-    for (let i = 0; i < found.length; i += AT_ONCE) {
-      const some = found.slice(i, i + AT_ONCE).map(async ({ path, handle }) => {
-        const ours = path === JOURNAL || /\.jsonl?$/.test(path);
-        const bytes = ours ? await (await handle.getFile()).arrayBuffer() : new ArrayBuffer(0);
-        return { path, bytes: new Uint8Array(bytes) };
-      });
-      files.push(...(await Promise.all(some)));
-    }
-    this.#journal = files.find(({ path }) => path === JOURNAL)?.bytes.length ?? 0;
+    this.#sizes.clear();
+    const files = await forEach(found, async ({ path, handle }) => {
+      if (path !== JOURNAL && !/\.jsonl?$/.test(path)) return { path, bytes: new Uint8Array() };
+      const file = await handle.getFile();
+      if (path === JOURNAL) this.at = file.lastModified;
+      this.#sizes.set(path, file.size);
+      return { path, bytes: new Uint8Array(await file.arrayBuffer()) };
+    });
+    // It is not there yet, but whoever puts it into its place counts on it.
+    if (this.#next) files.push({ path: NEW, bytes: this.#next as Uint8Array<ArrayBuffer> });
     return files;
   }
 
-  /** Does these after all others. What failed before is tried again first. */
-  write(writes: Write[]): void {
-    if (writes.length === 0) return;
-    this.#writes.push(...writes);
-    this.#say({ state: "saving" });
-    this.#busy ??= this.#work().finally(() => {
-      this.#busy = undefined;
-    });
-  }
-
-  /** Comes back when everything is written, and throws when that is not possible. */
-  async finish(): Promise<void> {
-    await this.#busy;
-    if (this.#writes.length > 0) {
-      this.#busy = this.#work();
-      await this.#busy;
-      this.#busy = undefined;
-    }
-    if (this.#writes.length > 0) throw new Error("the last changes could not be saved");
-  }
-
-  async #work(): Promise<void> {
-    try {
-      for (let next = this.#writes[0]; next; next = this.#writes[0]) {
-        await this.#do(next);
-        this.#writes.shift();
-      }
-      this.#say({ state: "saved" });
-    } catch (error) {
-      const why = error instanceof Error ? error.message : String(error);
-      this.#say({ state: "failed", why });
-    }
-  }
-
-  /** Doing one of them twice is the same as once. */
-  async #do([what, path, rest]: Write): Promise<void> {
+  async do([what, path, rest]: Write): Promise<void> {
     if (what === "write" && path === NEW) this.#next = rest as Uint8Array;
     else if (what === "rename" && this.#next) {
-      const to = rest as string;
-      await this.#put(to, this.#next, 0);
-      if (to === JOURNAL) this.#journal = this.#next.length;
+      await this.#put(rest as string, this.#next, 0);
+      this.#next = undefined;
     } else if (what === "append") {
-      const bytes = rest as Uint8Array;
-      await this.#put(path, bytes, this.#journal);
-      this.#journal += bytes.length;
+      await this.#put(path, rest as Uint8Array, this.#sizes.get(path) ?? 0);
     } else if (what === "remove") {
       const folder = await this.#folder(path, false).catch(missing);
       await folder?.removeEntry(name(path)).catch(missing);
-    } else throw new Error(`cannot ${what} ${path}`);
+      this.#sizes.delete(path);
+    } else if (what !== "sync" && what !== "exported") throw new Error(`cannot ${what} ${path}`);
   }
+
+  // A file that is closed is there, and nobody can ask for more.
+  async flush(): Promise<void> {}
+  close(): void {}
 
   /** The file is changed as a whole when it is closed. */
   async #put(path: string, bytes: Uint8Array, position: number): Promise<void> {
@@ -109,6 +104,7 @@ export class FolderDisk {
     const writer = await file.createWritable({ keepExistingData: position > 0 });
     await writer.write({ type: "write", position, data: bytes as Uint8Array<ArrayBuffer> });
     await writer.close();
+    this.#sizes.set(path, position + bytes.length);
   }
 
   async #file(path: string, create: boolean): Promise<FileSystemFileHandle> {
@@ -128,6 +124,7 @@ function name(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function missing(error: Error): undefined {
+/** For what does not have to be there. */
+export function missing(error: Error): undefined {
   if (error.name !== "NotFoundError") throw error;
 }

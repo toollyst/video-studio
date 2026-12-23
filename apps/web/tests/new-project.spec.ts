@@ -72,7 +72,7 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
   await make.click();
   await expect(page.getByRole("status")).toHaveText("Untitled 2");
   await expect(width).toHaveValue("1920");
-  expect(asked[0]).toContain("not saved");
+  expect(asked[0]).toContain("stays in this browser");
   await make.click();
   await expect(page.getByRole("status")).toHaveText("Untitled 3");
   expect(asked).toHaveLength(2);

@@ -160,7 +160,8 @@ test("the time can be dragged faster than pictures come, and the last one stays"
   expect(asked).toBeLessThan(200);
   const dragged = await canvas.screenshot();
 
-  await open(page);
+  // The browser kept the project.
+  await page.goto("/");
   await chooseBox(page);
   await page.getByLabel("Frame", { exact: true }).fill("70");
   await expect(page.locator(BOX)).toHaveText(at70);
@@ -408,9 +409,7 @@ test("an engine that breaks down starts again too", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
   await x.fill("-7");
   await x.press("Enter");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "failed");
-  await expect(page.getByRole("alert")).toContainText("the engine stopped: unreachable");
-  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(page.locator("main")).toHaveAttribute("data-state", "reopening");
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(name).toHaveValue("Crate");

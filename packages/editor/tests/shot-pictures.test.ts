@@ -96,7 +96,8 @@ test("nothing is saved or played while a small picture is drawn, and both go on 
     next = then;
   });
   await import("../src/bridge/worker.ts");
-  for (const ask of [{ do: "start" }, { do: "run" }, { do: "play" }, { do: "shotPicture" }]) {
+  const start = { do: "start", saver: { postMessage: () => {} }, lock: "engine" };
+  for (const ask of [start, { do: "run" }, { do: "play" }, { do: "shotPicture" }]) {
     self.onmessage({ data: ask });
   }
   await vi.advanceTimersByTimeAsync(5000);

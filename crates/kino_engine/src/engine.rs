@@ -109,35 +109,35 @@ impl Engine {
         Ok(())
     }
 
-    /// Whether something was done that is saved nowhere, so that opening another project would
-    /// lose it.
+    /// Whether something was done to the open project that can be taken back.
     #[must_use]
-    pub fn unsaved(&self) -> bool {
-        self.store.is_none() && self.history.at() > 0
+    pub fn touched(&self) -> bool {
+        self.history.at() > 0
     }
 
     /// The same for a folder that everything is saved in from now on, and with what was done
-    /// before. `files` are all of it, also the hidden ones of ours. Where no project is, the
-    /// open one goes there, with all that was done to it. When it has a folder already, or
-    /// nothing is in it, a new one begins. What has to be done to the real folder comes out of
-    /// [`Engine::take_writes`].
+    /// before. `files` are all of it, also the hidden ones of ours. What has to be done to the
+    /// real folder comes out of [`Engine::take_writes`].
     ///
-    /// Says `false` and leaves everything as it is when there is a project in the folder while
-    /// the open one is [`Engine::unsaved`]. With `lose` it is opened all the same.
+    /// `take` is for an open project that would be gone, or could not be found again. Where no
+    /// project is, it goes there with all that was done to it. When there is one and this one
+    /// is [`Engine::touched`], this says `false` and leaves everything as it is, and with
+    /// `lose` the other is opened all the same. Without `take`, or when nothing is in the open
+    /// project, a new one begins where none is.
     ///
     /// # Errors
     /// When what is in the folder is no project this version can read.
-    pub fn open_to_save(&mut self, files: Files, lose: bool) -> Result<bool, Trouble> {
+    pub fn open_to_save(&mut self, files: Files, take: bool, lose: bool) -> Result<bool, Trouble> {
         let mut new = Project::default();
         new.settings.name = "Untitled".into();
         let open = self.project.to_files();
         let empty = open == Project::default().to_files() || open == new.to_files();
-        let moves = self.store.is_none() && (self.history.last() > 0 || !empty);
+        let moves = take && (self.history.last() > 0 || !empty);
         let new = if moves { &self.project } else { &new };
         let (mut store, found) = Store::open(Memory::new(files), new)?;
         if found.kind != Kind::Project && moves {
             store.begin(&mut self.project, &mut self.history)?;
-        } else if self.unsaved() && !lose {
+        } else if take && self.touched() && !lose {
             return Ok(false);
         } else {
             (self.project, self.remarks) = (found.project, found.remarks);

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import type { Engine } from "../bridge/engine.ts";
+import type { Store } from "../bridge/store.ts";
 import { Jobs } from "../jobs/Jobs.tsx";
 import { Panel } from "../Panel.tsx";
 import { ROOMS, type Room } from "../rooms.ts";
-import { useValue } from "../use.ts";
 import { NewProject } from "./NewProject.tsx";
+import { Saved } from "./Saved.tsx";
 
 /**
  * What went wrong. Some things only get better when the engine is started again. What was
@@ -16,7 +16,7 @@ type Props = {
   title: string;
   room: Room;
   enter: (room: Room) => void;
-  engine: Engine | undefined;
+  store: Store;
   make: (kind: "3d" | "flat", color?: number[]) => void;
   open: (files: File[]) => void;
   /** Opens a folder to save in it. Not every browser can write to one. */
@@ -31,7 +31,7 @@ type Props = {
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
-  const { title, room, enter, engine, make, open, openToSave, download } = props;
+  const { title, room, enter, store, make, open, openToSave, download } = props;
   const { disabled, trouble, restart, children } = props;
   return (
     <Panel is="top" label="Top">
@@ -75,7 +75,7 @@ export function Top(props: Props) {
         ))}
       </nav>
       {children}
-      <Saved engine={engine} can={openToSave !== undefined} />
+      <Saved store={store} can={openToSave !== undefined} download={download} />
       <Jobs />
       <button type="button" disabled title="Not here yet">
         Export
@@ -95,17 +95,4 @@ export function Top(props: Props) {
       )}
     </Panel>
   );
-}
-
-function Saved({ engine, can }: { engine: Engine | undefined; can: boolean }) {
-  const saving = useValue(engine?.saving) ?? { state: "none" };
-  const words = {
-    none: can
-      ? "Not saved: open an empty folder to keep your work"
-      : "Not saved: this browser cannot keep your work",
-    saving: "Saving…",
-    saved: "Saved",
-    failed: `Could not save: ${"why" in saving ? saving.why : ""}`,
-  };
-  return <span data-saved={saving.state}>{words[saving.state]}</span>;
 }

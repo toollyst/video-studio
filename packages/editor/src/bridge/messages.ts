@@ -1,3 +1,5 @@
+import type { Write } from "./disk.ts";
+
 /** One file of a project. `path` is its place inside the folder, with `/` between the parts. */
 export type ProjectFile = { path: string; bytes: Uint8Array };
 
@@ -243,7 +245,9 @@ export type ShotPicture = {
 
 /** What the editor asks of the engine. */
 export type Ask =
-  | { do: "start"; canvas: OffscreenCanvas }
+  /** `saver` leads to the one who saves. The engine holds `lock` for as long as it is there. */
+  | { do: "start"; canvas: OffscreenCanvas; saver: MessagePort; lock: string }
+  | { do: "openLast" }
   | { do: "create"; project: string }
   | { do: "files" }
   | { do: "open"; files: ProjectFile[]; lose: boolean }
@@ -254,13 +258,27 @@ export type Ask =
   | { do: "shotPicture"; shot: string; known: string | undefined }
   | Picture;
 
+/** Said to an engine when nobody saves any more. It is no ask and gets no answer. */
+export type Alone = { do: "alone" };
+
 /**
  * What the engine answers. Every ask gets exactly one answer, in the same order. `size` comes
  * with a picture for which it changed: the card may not be able to make as big a one as wanted.
- * `small` is the picture of a shot, when it is not the `known` one.
+ * `small` is the picture of a shot, when it is not the `known` one. `sent` is how much the one
+ * who saves was told so far.
  */
 export type Answer =
-  { ok: true; value: string; size?: Size; small?: ShotPicture } | { ok: false; why: string };
+  | { ok: true; value: string; size?: Size; small?: ShotPicture; sent?: number }
+  | { ok: false; why: string };
+
+/**
+ * What stands in the way of another project: what was done to the open one is `unsaved`, or it
+ * `stays` in the browser, where nothing can open it again yet.
+ */
+export type InTheWay = "unsaved" | "stays";
+
+/** The project that was open last. `why` says why it is another one. */
+export type LastOne = { outline: Outline; why: string; browser: boolean };
 
 /**
  * What the engine says without being asked: the graphics card is gone, or the engine broke down
@@ -268,8 +286,53 @@ export type Answer =
  */
 export type Lost = { lost: string } | { broken: string };
 
-/** Whether everything that was done is in the folder that was opened. */
-export type Saving = { state: "none" | "saving" | "saved" } | { state: "failed"; why: string };
+/** Whether everything that was done is saved, and where. Said whenever it changes. */
+export type Saving = {
+  /** `none` when there is no place to save anything in. */
+  state: "none" | "saving" | "saved" | "failed";
+  /** Why it failed. */
+  why: string;
+  /** The name of the folder it is in, or nothing when that is inside the browser. */
+  folder: string;
+  /** When it was saved last, in milliseconds since 1970, or 0. */
+  at: number;
+  /** Whether there is not enough room in the browser, or nearly so. */
+  full: boolean;
+  /** Whether nothing was done since the project was given out as one file. */
+  exported: boolean;
+  /**
+   * What nothing opens again, because the project of another page was saved later: `this` one,
+   * or the one that was open `before` in a page that is closed.
+   */
+  left: "" | "this" | "before";
+  /** How much the engine had said when it was like this. */
+  heard: number;
+};
 
-/** Said whenever it changes. */
-export type Saved = { saving: Saving };
+/** How many bytes the project has, and how many the browser uses for all of this page. */
+export type Used = { project: number; browser: number | undefined };
+
+/** What the page asks of the one who saves. */
+export type SaverAsk = { engine: MessagePort; lock: string } | { do: "used" };
+/** What it says to the page. */
+export type SaverSays = { saving: Saving } | { used: Used };
+
+/** What an engine tells the one who saves. Only the first three get an answer, in that order. */
+export type Tell =
+  /** For the project that is open there or was open last. Then it is the open one. */
+  | { do: "last" }
+  /** For what is in a folder, which can be used after that. */
+  | { do: "look"; folder: FileSystemDirectoryHandle }
+  /** Comes back when all is written or cannot be. */
+  | { do: "finish" }
+  /** From here on everything goes to the folder, to a new place in the browser or nowhere. */
+  | { do: "use"; place: "folder" | "new" | "nowhere"; writes: Write[] }
+  /** `run` is whether a command did this. */
+  | { do: "write"; writes: Write[]; run: boolean }
+  /** All of it was given out as one file. */
+  | { do: "exported" };
+
+/** The files of the last project, where it is, and whether the browser can keep one at all. */
+export type Kept = { files: ProjectFile[]; folder: string; why: string; browser: boolean };
+export type Told =
+  { files: ProjectFile[] } | { kept: Kept | undefined } | { failed: boolean } | { why: string };

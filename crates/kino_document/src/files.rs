@@ -86,6 +86,23 @@ impl Project {
         Ok((project, remarks))
     }
 
+    /// Whether a file at this place belongs to a project. All others are only kept.
+    #[must_use]
+    pub fn knows(path: &str) -> bool {
+        match path.split('/').collect::<Vec<_>>()[..] {
+            ["project.json"] => true,
+            ["entities", name] => file_id(name, EntityId::parse).is_some(),
+            ["locations", id, "location.json"] => LocationId::parse(id).is_some(),
+            ["scenes", id, "scene.json" | "placements.jsonl"] => SceneId::parse(id).is_some(),
+            ["scenes", id, "motion", name] => {
+                SceneId::parse(id).is_some() && file_id(name, PlacementId::parse).is_some()
+            }
+            ["films", id, "film.json" | "shots.jsonl"] => FilmId::parse(id).is_some(),
+            _ => false,
+        }
+    }
+
+    // What this reads and what `knows` says have to be the same places.
     fn read(&mut self, path: &str, bytes: &[u8], notes: &mut Notes) -> Result<(), Problem> {
         let parts: Vec<&str> = path.split('/').collect();
         match parts[..] {

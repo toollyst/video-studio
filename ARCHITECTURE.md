@@ -33,7 +33,33 @@ xtask/              every development command
 4. **One door to the engine.** Only `packages/editor/src/bridge` knows that the engine runs in a worker and how to talk to it. The screens can be replaced as a whole without the engine noticing. They show what the engine answers and keep no copy: whoever watches a question hears when its answer is another one.
 5. **One way to change a project.** Every change is a command with a name in `kino_commands`, whoever asks for it: the page, a text file run by `kino`, a program. It is done as a whole or not at all, and it can always be taken back. What is being dragged only looks changed (`kino_session`) and becomes one command when it is let go. Playing a film changes nothing, so it is no command: `kino_session` says which frame it is at a time, and whoever asks brings the clock.
 6. **The journal comes before the files.** `kino_store` writes every command into `.history/journal` before it is called saved. The files of the project follow later, and the journal says which commands each of them already holds. So a program that ends in the middle loses nothing.
-7. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
+7. **Who saves is not who calculates.** In the browser the engine runs in one worker and saving in another, which the page starts and which outlives every engine. The engine says what to write in which order; the other one does just that and then says it is saved. When the engine stops, the next one gets from there what the last one did.
+8. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
+
+## Kept inside the browser
+
+A project that nobody gave a folder is kept in the private files of the browser, below `kino/`:
+
+```text
+last.a, last.b                    which project opens by itself
+projects/<id>/table.a, table.b    which part is which file of the project
+projects/<id>/parts/<number>      the contents; a number is never used twice
+```
+
+Nothing there is renamed. A change writes new parts and then the table, into the one of its two files that is older. Each begins with the SHA-256 of the rest, so one that was cut off is seen, and the other one still counts. Parts are only removed when neither table names them. One page at a time has a project, by a Web Lock. With several pages open, the one in which something was done last says which project opens by itself the next time. The others hear that and tell that theirs does not.
+
+"Saved" means that `flush()` came back. That is enough when the page or the browser is killed. When the power goes, it is as good as the browser's `flush()`.
+
+| | Chromium | Firefox | Safari |
+|---|---|---|---|
+| Tried here | yes: killed pages, no room, stopped engines | not run here, from its source and documents | not run here, from its source and documents |
+| `createSyncAccessHandle` | since 102, only in workers, one per file | since 111, the same. Not in private windows | since 15.2, the same. Private windows: it was so in 2022 that it does not work |
+| What `flush()` does | `fdatasync`; on a Mac `F_BARRIERFSYNC`. The name of a new file can still be lost with the power, so the older table is kept with its parts | `fsync`, on Windows `FlushFileBuffers` | `fsync`, which on a Mac may come back before the disk has it |
+| `persist()` | decides by itself | asks the visitor | decides by itself |
+| Writing to a folder of the visitor | yes | no | no |
+| When it throws things away | when the disk is short of room, the site not used for longest first | the same | the same, and after 7 days of use without a visit to the site |
+
+Chromium always says that 10 GB more are free. Whether there is room is only known when a write fails.
 
 ## Same everywhere
 

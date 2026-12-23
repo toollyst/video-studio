@@ -6,6 +6,7 @@ import { newId } from "./bridge/id.ts";
 import type {
   Command,
   FilmLook,
+  InTheWay,
   Look,
   Outline,
   Played,
@@ -13,6 +14,7 @@ import type {
   Recount,
 } from "./bridge/messages.ts";
 import type { Past } from "./bridge/past.ts";
+import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf } from "./bridge/time.ts";
 import { zip } from "./bridge/zip.ts";
 import { Cameras } from "./cameras/Cameras.tsx";
@@ -43,6 +45,7 @@ import type { Joint } from "./timeline/Blocks.tsx";
 import { FilmSettings } from "./timeline/FilmSettings.tsx";
 import { Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
+import { STAYS } from "./top/Saved.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useWatch, useWatchEach } from "./use.ts";
 import { CutTo } from "./values/CutTo.tsx";
@@ -50,8 +53,6 @@ import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
 import { type Around, around, START } from "./view/around.ts";
 import { View } from "./view/View.tsx";
-
-const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
 
 const NOTHING: Look = { leftOut: [], camera: null, where: {} };
 
@@ -67,7 +68,13 @@ const FIRST_SHOT = 10 * FLICKS_PER_SECOND;
 type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
 const picker = () => (window as { showDirectoryPicker?: Picker }).showDirectoryPicker;
 
-const LOSE = "What you did here is not saved, and opening this project loses it. Open it?";
+const QUESTIONS: Record<InTheWay, string> = {
+  unsaved: "What you did here is not saved, and opening this project loses it. Open it?",
+  stays: `This project ${STAYS} Go on?`,
+};
+
+/** An engine that stops again so soon is not started again by itself, in milliseconds. */
+const SOON = 10_000;
 
 /**
  * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
@@ -91,7 +98,7 @@ export function Editor() {
   /** The frame that was on screen last while it plays. What is on the page can be older. */
   const heard = useRef(0);
 
-  const [state, setState] = useState<"starting" | "ready" | "failed">("starting");
+  const [state, setState] = useState<"starting" | "ready" | "failed" | "reopening">("starting");
   const [turn, setTurn] = useState(0);
   const [trouble, setTrouble] = useState<Trouble>();
   const [sizes, setSizes] = useState(remembered);
@@ -105,7 +112,10 @@ export function Editor() {
   const [engine, setEngine] = useState<Engine>();
   /** The engine that runs now. A stopped one is still shown, but has nothing to say any more. */
   const running = useRef<Engine>(undefined);
+  const [store] = useState(() => new Store());
   const past = useRef<Past>(undefined);
+  /** When the engine was last started again by itself. */
+  const again = useRef(Number.NEGATIVE_INFINITY);
   const held = useRef<Drag>(undefined);
 
   const outline = useWatch(engine, "project.outline");
@@ -120,26 +130,31 @@ export function Editor() {
 
   function start(canvas: HTMLCanvasElement) {
     let gone = false;
-    const fail = (why: string) => {
+    const fail = (why: string, broke = false) => {
       if (gone) return;
+      gone = true;
       running.current = undefined;
       held.current = undefined;
-      setTrouble({ why, restart: true });
       setPlaying(false);
-      setState("failed");
+      const reopens = broke && performance.now() - again.current > SOON;
+      setTrouble(reopens ? undefined : { why, restart: true });
+      setState(reopens ? "reopening" : "failed");
+      if (!reopens) return;
+      again.current = performance.now();
+      setTurn((turn) => turn + 1);
     };
     (async () => {
-      const started = await Engine.start(canvas, past.current);
+      const started = await Engine.start(canvas, store);
       if (gone) return started.close();
       running.current = started;
       started.onlost = fail;
-      if (!started.past.isOpen) {
-        await started.open([{ path: "project.json", bytes: EMPTY }]);
-        await started.showSample(0);
-      }
+      const why = await started.openLast(past.current);
+      if (!started.watch("project.outline").value?.scenes.length) await started.showSample(0);
       past.current = started.past;
+      // It counts from here, however long it took.
+      if (state === "reopening") again.current = performance.now();
       setEngine(started);
-      setTrouble(started.missed ? { why: started.missed, restart: false } : undefined);
+      setTrouble(why ? { why, restart: false } : undefined);
       setState("ready");
     })().catch((error: Error) => fail(error.message));
     return () => {
@@ -152,7 +167,7 @@ export function Editor() {
   function restart() {
     setState("starting");
     setTrouble(undefined);
-    setTurn(turn + 1);
+    setTurn((turn) => turn + 1);
   }
 
   // Whatever changes, the picture and the numbers follow together.
@@ -276,14 +291,17 @@ export function Editor() {
   }
 
   /** Opens another project. Nothing that was done is lost before somebody said so. */
-  async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | undefined>) {
+  async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | InTheWay>) {
     setTrouble(undefined);
     stop();
     try {
       if (!running.current) return;
       let opened = await how(running.current, false);
-      if (!opened && window.confirm(LOSE)) opened = await how(running.current, true);
-      if (!opened) return;
+      if (typeof opened === "string") {
+        if (!window.confirm(QUESTIONS[opened])) return;
+        opened = await how(running.current, true);
+      }
+      if (typeof opened === "string") return;
       names.current.push(opened.name);
       setRecount(undefined);
       lookAt({ show: "", camera: "" });
@@ -483,14 +501,23 @@ export function Editor() {
     // A hidden page gets no pictures, and all of them would count as missed.
     if (document.hidden) stop();
   });
+  const leave = useEffectEvent((event: BeforeUnloadEvent) => {
+    const { state: is, left } = store.saving.value ?? {};
+    const saves = is === "saving" || is === "failed";
+    const gone = is === "none" || left === "this";
+    if (saves || (gone && engine?.history.value.undo)) event.preventDefault();
+  });
   useEffect(() => {
+    const leaving = (event: BeforeUnloadEvent) => leave(event);
     const down = (event: KeyboardEvent) => press(event);
     const up = (event: KeyboardEvent) => release(event);
     const hidden = () => hide();
+    window.addEventListener("beforeunload", leaving);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     document.addEventListener("visibilitychange", hidden);
     return () => {
+      window.removeEventListener("beforeunload", leaving);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       document.removeEventListener("visibilitychange", hidden);
@@ -505,7 +532,12 @@ export function Editor() {
   const quiet = quietCamera(outline, inView)?.entity;
   const has = (panel: Is) => (ROOMS[room].panels as readonly Is[]).includes(panel);
   const undo = <Undo engine={engine} run={run} disabled={!ready} />;
-  const words = { starting: "Starting the engine…", ready: outline?.name, failed: trouble?.why };
+  const words = {
+    starting: "Starting the engine…",
+    ready: outline?.name,
+    failed: trouble?.why,
+    reopening: "Opening again…",
+  };
   const [left, right] = [has("library") || has("scene"), has("values") || has("empty")];
   const chooses = { chosen, choose };
   return (
@@ -514,11 +546,11 @@ export function Editor() {
         title={words[state] ?? ""}
         room={room}
         enter={setRoom}
-        engine={engine}
+        store={store}
         make={startNew}
-        download={download}
         open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
         openToSave={picker() && openToSave}
+        download={download}
         disabled={!ready}
         trouble={trouble?.refused && has("values") ? undefined : trouble}
         restart={restart}

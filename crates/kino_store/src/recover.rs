@@ -27,8 +27,8 @@ pub struct Found {
     pub history: History,
     /// The files of the project. Those on the disk may still be older.
     pub files: Files,
-    /// The files that somebody else changed. They are left as they are, and then nothing can
-    /// be taken back.
+    /// The files of the project that somebody else changed. They are left as they are, and then
+    /// nothing can be taken back.
     pub outside: Vec<String>,
     /// How many commands had changed these files and are not in them.
     pub missed: usize,
@@ -200,6 +200,10 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
             redo(&path, bytes, changes)
         });
         let Some(now) = now else {
+            // What the project only keeps can be anything. No step was ever about it.
+            if !Project::knows(&path) {
+                continue;
+            }
             let held = known.iter().map(|(_, n)| *n).max().unwrap_or_default();
             missed.extend(later(since.unwrap_or(held)).map(|(n, _)| *n));
             outside.push(path);

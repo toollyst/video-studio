@@ -414,6 +414,38 @@ fn what_somebody_else_changed_is_left_alone() {
 }
 
 #[test]
+fn a_file_that_is_not_of_the_project_changes_nothing() {
+    let mut begin = two_shots();
+    begin.insert("notes.json".into(), b"{\"todo\":1}".to_vec());
+    let mut life = Life::new(Memory::new(begin));
+    let id = *life.project.entities.keys().next().unwrap();
+    life.text(&format!(
+        r#"entity.rename {{"entity":"{id}","name":"First"}}"#
+    ));
+    life.rest();
+    let files: Files = life.store.disk().clone().into();
+    let new = Some(b"not even json".to_vec());
+    for (path, bytes) in [
+        ("notes.json", new.clone()),
+        ("notes.json", None),
+        ("more/notes.jsonl", new),
+    ] {
+        let mut files = files.clone();
+        files.remove(path);
+        files.extend(bytes.clone().map(|bytes| (path.into(), bytes)));
+        let mut again = Life::new(Memory::new(files.clone()));
+        let found = look(&Memory::new(files)).unwrap();
+        assert_eq!((found.outside, found.missed), (Vec::new(), 0));
+        assert_eq!(found.history.done().len(), 1);
+        assert_eq!(found.project.to_files().get(path), bytes.as_ref());
+        // Going on from there leaves it as it is.
+        again.go_to(0);
+        again.rest();
+        assert_eq!(again.files().get(path), bytes.as_ref());
+    }
+}
+
+#[test]
 fn what_was_done_can_still_be_taken_back() {
     let mut dice = Dice(7);
     for (steps, back) in [(200, 30), (250, 0), (250, 230)] {
