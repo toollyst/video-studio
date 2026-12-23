@@ -1,0 +1,49 @@
+name: Mac
+
+# Apart from CI because GitHub often has no Mac to give, sometimes for half an hour, and then
+# gives up. A test that fails here is just as real.
+on:
+  pull_request:
+    paths-ignore: ["**.md", "LICENSE-*", ".github/ISSUE_TEMPLATE/**"]
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "LICENSE-*", ".github/ISSUE_TEMPLATE/**"]
+  schedule:
+    # With CI's, so that the cache is not thrown away.
+    - cron: "23 4 */3 * *"
+
+permissions:
+  contents: read
+
+# Whoever is still waiting for a Mac makes room for the newer change, which contains the older.
+concurrency:
+  group: mac-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  KINO_GPU: required
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: nextest@0.9.154
+      - run: cargo nextest run --workspace --locked
+      - name: Keep the pictures that are different
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-macos
+          path: target/pictures
+          if-no-files-found: ignore
