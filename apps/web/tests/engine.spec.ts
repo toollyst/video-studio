@@ -184,7 +184,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
   await expect(scene.getByRole("option")).toHaveText(["Film", "001 Scene 1"]);
   await scene.selectOption("001 Scene 1");
-  await expect(camera.getByRole("option")).toHaveText(["Camera A", "Camera B"]);
+  await expect(camera.getByRole("option")).toHaveText(["1 Camera A", "2 Camera B"]);
 
   const slider = page.getByRole("slider");
   const seconds = page.getByLabel("Seconds");
@@ -213,9 +213,9 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await expect(seconds).toHaveValue("2");
   await same("two-shots.png");
   const middle = await other(start);
-  await camera.selectOption("Camera B");
+  await camera.selectOption("2 Camera B");
   await other(middle);
-  await camera.selectOption("Camera A");
+  await camera.selectOption("1 Camera A");
   await same("two-shots.png");
   await slider.fill("4");
   await expect(now).toContainText("now: 10.00, 0.70, -2.00 m");
@@ -376,7 +376,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
 
   // The same moment of the scene, through the same camera.
   await show.selectOption("001 Scene 1");
-  await page.getByRole("combobox", { name: "Camera" }).selectOption("Camera B");
+  await page.getByRole("combobox", { name: "Camera" }).selectOption("2 Camera B");
   await expect(line).toHaveCount(0);
   await picture(begins, false);
   await page.getByLabel("Seconds").fill("2.5");

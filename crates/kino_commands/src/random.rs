@@ -1,6 +1,6 @@
 //! Commands that anybody might give, in any order. `kino_session` uses this file too.
 
-use kino_document::{EntityId, Project};
+use kino_document::{EntityId, Project, ShotId};
 use kino_math::FLICKS_PER_SECOND;
 
 use super::names;
@@ -45,6 +45,10 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
     let entity = dice.pick(&entities)?;
     let (scene, film) = (dice.pick(&scenes)?, dice.pick(&films)?);
     let (placement, (stands_in, _)) = dice.pick(&placements)?;
+    let is_camera = |entity| {
+        let entity = project.entities.get(entity);
+        entity.is_some_and(|entity| entity.kind == "camera")
+    };
     let (n, p) = (dice.below(1000), dice.point());
     let q = format!("[{},{},0,{}]", dice.number(), dice.number(), dice.number());
     let name = dice.pick(&names().collect::<Vec<_>>())?;
@@ -52,6 +56,7 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
     let (name, n) = match name {
         "scene.applySet" if n % 2 == 0 => ("placement.move", n),
         "scene.applySet" => (name, n / 2),
+        "shot.join" if cut_in_two(project).next().is_none() => ("shot.split", n),
         _ => (name, n),
     };
     let args = match name {
@@ -104,8 +109,7 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
         "scene.setNumber" => format!(r#""scene":"{scene}","number":"{n}""#),
         "scene.applySet" => {
             let camera = placements.iter().find(|(_, (stands_in, placement))| {
-                let entity = project.entities.get(&placement.entity);
-                stands_in == scene && entity.is_some_and(|entity| entity.kind == "camera")
+                stands_in == scene && is_camera(&placement.entity)
             });
             let camera = camera.filter(|_| n % 2 == 0);
             let camera = camera.map(|(id, _)| format!(r#","camera":"{id}""#));
@@ -145,16 +149,32 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
                 after.unwrap_or_default()
             )
         }
+        "shot.split" | "shot.cutTo" => {
+            let mut row: Vec<_> = shots.iter().map(|(_, one)| one).collect();
+            row.retain(|(_, shot)| !shot.off);
+            row.sort_by_key(|(_, shot)| (&shot.order, shot.id));
+            let (film, shot) = dice.pick(&row)?;
+            let before = row.iter().filter(|(of, _)| of == film);
+            let before = before.take_while(|(_, one)| one.id != shot.id);
+            let start: i64 = before.map(|(_, one)| one.length.flicks()).sum();
+            let t = start + shot.length.flicks() / 1000 * n as i64;
+            let cameras = placements.iter().filter(|(_, (scene, placement))| {
+                Some(*scene) == shot.scene && is_camera(&placement.entity)
+            });
+            let camera = dice.pick(&cameras.collect::<Vec<_>>());
+            let camera = camera.filter(|_| name == "shot.cutTo");
+            let camera = camera.map(|(id, _)| format!(r#","camera":"{id}""#));
+            let (id, camera) = (dice.id("sh"), camera.unwrap_or_default());
+            format!(r#""id":{id},"film":"{film}","t":{t}{camera}"#)
+        }
+        "shot.join" => {
+            let (front, back) = dice.pick(&cut_in_two(project).collect::<Vec<_>>())?;
+            format!(r#""front":"{front}","back":"{back}""#)
+        }
         "shot.setCamera" => {
             let (shot, (_, record)) = dice.pick(&shots)?;
-            let camera = |entity| {
-                project
-                    .entities
-                    .get(entity)
-                    .is_some_and(|e| e.kind == "camera")
-            };
             let cameras = placements.iter().filter(|(_, (scene, placement))| {
-                Some(*scene) == record.scene && camera(&placement.entity)
+                Some(*scene) == record.scene && is_camera(&placement.entity)
             });
             let camera = dice.pick(&cameras.collect::<Vec<_>>());
             let camera = camera.filter(|_| n % 4 > 0);
@@ -186,6 +206,18 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
         }
     };
     Some((name, format!("{{{args}}}")))
+}
+
+/// Neighbors in a film that can be put together again.
+fn cut_in_two(project: &Project) -> impl Iterator<Item = (ShotId, ShotId)> {
+    let mut row: Vec<_> = project.shots.values().collect();
+    row.sort_by_key(|(film, shot)| (*film, &shot.order, shot.id));
+    let pairs: Vec<_> = row.windows(2).map(|two| (two[0], two[1])).collect();
+    let pairs = pairs.into_iter().filter(|((film, a), (other, b))| {
+        let end = a.skip.flicks() + a.length.flicks();
+        (film, a.scene, &a.time, a.off, end) == (other, b.scene, &b.time, b.off, b.skip.flicks())
+    });
+    pairs.map(|((_, a), (_, b))| (a.id, b.id))
 }
 
 /// Nothing but a sky, a camera, or a camera that has a motion.

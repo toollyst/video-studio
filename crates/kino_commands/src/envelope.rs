@@ -117,6 +117,8 @@ pub enum Code {
     OutOfRange,
     /// Something that was done later would be lost or broken.
     LaterChange,
+    /// The one does not go on where the other ends.
+    NotContinuous,
     /// Somebody else did it.
     NotYours,
 }
@@ -130,6 +132,7 @@ impl Code {
             Self::BadValue => "badValue",
             Self::OutOfRange => "outOfRange",
             Self::LaterChange => "laterChange",
+            Self::NotContinuous => "notContinuous",
             Self::NotYours => "notYours",
         }
     }

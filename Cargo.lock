@@ -605,6 +605,7 @@ name = "kino_commands"
 version = "0.0.0"
 dependencies = [
  "kino_document",
+ "kino_evaluate",
  "kino_math",
 ]
 

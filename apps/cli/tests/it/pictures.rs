@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use kino_media::read_png;
 
-use crate::{files, fresh, root};
+use crate::{files, fresh, root, run};
 
 const EMPTY: &str = r#"{"format":"project/1","name":""}"#;
 const CAMERA_B: &str = "pl_01kdvdna0de00800000000000d";
@@ -174,6 +174,33 @@ fn a_scene_made_by_hand_is_the_picture_it_was_there() {
     let far = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1);
     let points = is.chunks(4).zip(expected.chunks(4)).filter(far);
     assert!(points.count() <= 100);
+}
+
+#[test]
+fn a_film_that_was_only_cut_makes_the_same_files() {
+    let folder = fresh("cut");
+    let cuts = [7, 24, 70].map(|n| {
+        let t = n * 29_400_000;
+        format!("shot.split {{\"film\":\"fi_01kdvdna01e008000000000001\",\"t\":{t}}}\n")
+    });
+    fs::write(folder.join("cuts.txt"), cuts.concat()).unwrap();
+    for name in ["whole", "cut"] {
+        changed(&folder.join(name), &[]);
+    }
+    let done = run(&folder.join("cut"), &folder.join("cuts.txt"));
+    assert_eq!(done, (0, String::new()));
+    assert!(answer(&folder, "info cut").contains("shots: 5\n"));
+    if !has_card(&folder) {
+        return;
+    }
+    let [whole, cut] = ["whole", "cut"].map(|name| {
+        let words = format!("pictures {name} --from 20 --to 29 --size 160x90 -o {name}-row");
+        assert_eq!(answer(&folder, &words), "drawn: 10, already there: 0\n");
+        answer(&folder, &format!("video {name} --size 64x36 -o {name}.mp4"));
+        let film = fs::read(folder.join(name).with_extension("mp4")).unwrap();
+        (files(&folder.join(format!("{name}-row"))), film)
+    });
+    assert!(whole == cut);
 }
 
 #[test]

@@ -205,7 +205,7 @@ test("ten shots are mixed, and every number stays", async ({ page }, info) => {
     await expect(field(page, "Number")).toHaveValue(number);
   }
   const [first, ...others] = inScene(mixed);
-  expect(await numbers(page)).toEqual([first, "12A", "12", ...others]);
+  expect(await numbers(page)).toEqual([first, "12", "12A", ...others]);
   await expect(page.locator("[data-shot] canvas:not([data-drawn='0'])")).toHaveCount(12);
   await page.screenshot({ path: info.outputPath("ten.png") });
 });

@@ -1,5 +1,6 @@
 import { cameWith } from "./bridge/id.ts";
 import type { Lists, Outline } from "./bridge/messages.ts";
+import { nearestFrame } from "./bridge/time.ts";
 
 type Placement = Lists["placements"][number];
 
@@ -48,6 +49,10 @@ export function nextName(kind: string, names: string[]): string {
   return `${kind} ${number}`;
 }
 
+/**
+ * The cameras of a scene, in the order they came. The number of a camera is its place in here,
+ * counted from 1, and the first nine have a key.
+ */
 export function camerasIn(outline: Outline, scene: string | null | undefined): Placement[] {
   return outline.placements.filter(
     (one) => one.scene === scene && kindOf(outline, one.entity) === "camera",
@@ -65,6 +70,11 @@ export function cameraNames(outline: Outline, cameras: Placement[]): [id: string
     before.set(name, number);
     return [id, alike.get(name)?.length === 1 ? name : `${name} (${number})`];
   });
+}
+
+/** The number and the name of each. The number is also its key. */
+export function numbered(outline: Outline, cameras: Placement[]): [id: string, name: string][] {
+  return cameraNames(outline, cameras).map(([id, name], at) => [id, `${at + 1} ${name}`]);
 }
 
 /** The name of the next new project, one above all there are. */
@@ -87,4 +97,20 @@ export function quietCamera(outline: Outline | undefined, scene: string | null |
 
 export function kindOf(outline: Outline, entity: string): string | undefined {
   return byId(outline.entities, entity)?.kind;
+}
+
+/**
+ * The shot that frame `n` of a film belongs to, or the last one when there are fewer. The
+ * outline is up to date as soon as something is done, and other answers come a bit later.
+ */
+export function shotAt(outline: Outline, film: Lists["films"][number], n: number) {
+  let [start, is]: [number, Lists["shots"][number] | undefined] = [0, undefined];
+  for (const shot of outline.shots) {
+    if (shot.film !== film.id || shot.off) continue;
+    // Of those that begin with the same frame only the last one has any.
+    if (nearestFrame(start, film.fps) > n) break;
+    is = shot;
+    start += Math.max(shot.length, 0);
+  }
+  return is;
 }

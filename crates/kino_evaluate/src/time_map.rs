@@ -15,13 +15,7 @@ pub fn scene_time(shot: &Shot, in_shot: Time) -> Time {
     let v = within(skip + flicks(in_shot));
 
     let usual = Span::default();
-    let mut spans: Vec<&Span> = Vec::new();
-    for span in &shot.time {
-        // One that does not begin later than the one before it does not count.
-        if spans.last().is_none_or(|last| span.u > last.u) {
-            spans.push(span);
-        }
-    }
+    let mut spans = counting(&shot.time);
     if spans.is_empty() {
         spans.push(&usual);
     }
@@ -40,6 +34,51 @@ pub fn scene_time(shot: &Shot, in_shot: Time) -> Time {
         }
     }
     Time::from_flicks(t as i64)
+}
+
+/// One that does not begin later than the one before it does not count.
+fn counting(all: &[Span]) -> Vec<&Span> {
+    let mut spans: Vec<&Span> = Vec::new();
+    for span in all {
+        if spans.last().is_none_or(|last| span.u > last.u) {
+            spans.push(span);
+        }
+    }
+    spans
+}
+
+/// The speeds of a shot that count, at least one. Each that changes says for how long, so that
+/// it matters no more where the next one begins or the shot ends.
+#[must_use]
+pub fn spans(shot: &Shot) -> Vec<Span> {
+    let mut spans: Vec<Span> = counting(&shot.time).into_iter().cloned().collect();
+    if spans.is_empty() {
+        spans.push(Span::default());
+    }
+    let mut end = flicks(shot.skip) + flicks(shot.length);
+    for span in spans.iter_mut().rev() {
+        let begins = flicks(span.u);
+        // Without any time to change in, it has the second speed at once.
+        if span.to.is_some() && span.len.is_none() && end > begins {
+            span.len = Some(Time::from_flicks(within(end - begins) as i64));
+        }
+        end = begins;
+    }
+    spans
+}
+
+/// How fast the scene runs from this moment of the shot on, or `None` while that changes.
+#[must_use]
+pub fn speed(shot: &Shot, in_shot: Time) -> Option<Speed> {
+    let v = flicks(shot.skip) + flicks(in_shot);
+    let spans = spans(shot);
+    let after = spans.partition_point(|span| flicks(span.u) <= v);
+    let span = &spans[after.saturating_sub(1)];
+    let x = v - flicks(span.u);
+    match span.to {
+        Some(to) if x >= 0 => (x >= span.len.map_or(0, flicks)).then_some(to),
+        _ => Some(span.rate),
+    }
 }
 
 /// How far the scene runs in the first `x` flicks of `span`, which ends at `end`. Below zero it
@@ -179,6 +218,40 @@ pub mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_shot_runs_as_its_spans_say_wherever_it_ends() {
+        let mut dice = Dice(5);
+        let (mut steady, mut changing) = (0, 0);
+        for _ in 0..10_000 {
+            let mut whole = any_shot(&mut dice, 1 << 30);
+            for span in &mut whole.time {
+                span.len = span.len.filter(|_| dice.below(2) == 0);
+            }
+            let mut same = whole.clone();
+            same.time = spans(&whole);
+            same.length = time(dice.below(1 << 31) as i64);
+            let at = dice.below(1 << 30) as i64;
+            for at in [at, at + 1, at - (1 << 30)].map(time) {
+                assert_eq!(scene_time(&same, at), scene_time(&whole, at), "{whole:?}");
+            }
+            // As far as a hundred flicks go, no other span begins and rounding is no more than 1.
+            let [a, b] = [at, at + 100].map(|at| scene_time(&whole, time(at)).flicks());
+            let begins = |span: &Span| {
+                (at + 1..=at + 100).contains(&(span.u.flicks() - whole.skip.flicks()))
+            };
+            let Some(Speed(above, below)) = speed(&whole, time(at)) else {
+                changing += 1;
+                continue;
+            };
+            if !whole.time.iter().any(begins) {
+                let far = 100.0 * f64::from(above) / f64::from(below);
+                assert!(((b - a) as f64 - far).abs() <= 1.0, "{whole:?} {at}");
+                steady += 1;
+            }
+        }
+        assert!(steady > 5000 && changing > 1000, "{steady} {changing}");
     }
 
     /// The spans, `skip` and `length`, and for moments of the shot the moments of the scene. They

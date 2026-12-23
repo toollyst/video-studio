@@ -2,7 +2,7 @@ import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useRe
 import type { Engine } from "../bridge/engine.ts";
 import type { Look, Outline, Size } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
-import { cameraNames, placementName, quietCamera } from "../names.ts";
+import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
@@ -117,7 +117,7 @@ export function View(props: Props) {
             value={back ? "" : camera.id}
             options={[
               ...(back ? [["", "None"] as [string, string]] : []),
-              ...cameraNames(outline, cameras),
+              ...numbered(outline, cameras),
             ]}
             choose={(id) => show({ show: scene.id, camera: id })}
           />

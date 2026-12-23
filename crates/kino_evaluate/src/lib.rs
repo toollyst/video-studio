@@ -20,4 +20,4 @@ pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
 pub use scene::{SceneMoment, Shape, Through, Whereabouts, evaluate_scene, kind_of, whereabouts};
-pub use time_map::scene_time;
+pub use time_map::{scene_time, spans, speed};

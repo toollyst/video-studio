@@ -8,7 +8,7 @@
 
 kino_math:
 kino_document: kino_math
-kino_commands: kino_math kino_document
+kino_commands: kino_math kino_document kino_evaluate
 kino_session: kino_math kino_document kino_commands
 kino_store: kino_math kino_document kino_commands
 

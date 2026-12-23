@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Engine } from "./bridge/engine.ts";
 import type { Answers } from "./bridge/messages.ts";
 import type { Watched } from "./bridge/watch.ts";
@@ -45,4 +45,13 @@ export function useWatchEach<Name extends keyof Answers>(
     };
   }, [engine, name, key]);
   return useSyncExternalStore(all.subscribe, all.now);
+}
+
+/** Always the same function, which does what the newest one does. */
+export function useSteady<Args extends unknown[]>(does: (...args: Args) => void) {
+  const newest = useRef(does);
+  useLayoutEffect(() => {
+    newest.current = does;
+  });
+  return useCallback((...args: Args) => newest.current(...args), []);
 }

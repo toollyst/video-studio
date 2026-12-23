@@ -2,7 +2,7 @@
 //! be is calculated.
 
 use kino_commands::run_file;
-use kino_document::Files;
+use kino_document::{Files, PlacementId};
 use kino_math::FLICKS_PER_SECOND;
 
 use super::*;
@@ -189,6 +189,62 @@ fn what_is_done_and_what_is_said_are_the_same() {
         r#"{"refused":{"code":"badValue","say":"the film has no frame"}}"#
     );
     assert_eq!(state(&mut engine), nothing);
+}
+
+/// The clock of the screen trembles, and a hand presses keys at any time between its pictures.
+#[test]
+fn another_camera_begins_at_the_frame_that_was_on_screen() {
+    let (Some(mut engine), Some(mut other)) = (engine(), engine()) else {
+        return;
+    };
+    let (_, camera) = &engine.project.placements[&PlacementId::parse(CAMERA).unwrap()];
+    let third = "pl_00000000000000000000000009";
+    let third_camera = format!(
+        r#"{{"id":"{third}","scene":"{SCENE}","entity":"{}","p":[0,9,9]}}"#,
+        camera.entity
+    );
+    run(&mut engine, "placement.drop", &third_camera);
+    let cameras = [CAMERA, "pl_01kdvdna0de00800000000000d", third];
+    for engine in [&mut engine, &mut other] {
+        play(engine, "play.toggle", "");
+    }
+    let mut dice = 5_u64;
+    let mut below = |end: i64| {
+        let next = dice.wrapping_mul(6_364_136_223_846_793_005);
+        dice = next.wrapping_add(1);
+        (dice >> 33) as i64 % end
+    };
+    let millionths = |all: i64| Time::from_flicks(all * FLICKS_PER_SECOND / 1_000_000);
+    let begin = 2000;
+    let (mut pressed, mut cut) = (0, 0);
+    for n in 0..=605 {
+        let now = begin + n * 1_000_000 / 60 + if n == 0 { 0 } else { below(4001) - 2000 };
+        let [is, was] = [&mut engine, &mut other].map(|engine| {
+            let shown = engine.next_moment(millionths(now), 0);
+            shown.map(|Played(moment)| moment.map(|moment| moment.t))
+        });
+        assert_eq!(is, was, "{n}");
+        assert_eq!(state(&mut engine), state(&mut other));
+        if n >= 597 || pressed == 100 || below(5) > 0 {
+            continue;
+        }
+        let (when, at) = (now + below(12_000) - begin, engine.play.frame());
+        assert!((when * 24 / 1_000_000).abs_diff(at) <= 1, "{when} {at}");
+        let camera = cameras[below(3) as usize];
+        let shots = engine.project.shots.len();
+        let t = at * FLICKS_PER_SECOND / 24;
+        let args = format!(r#"{{"id":"sh_{n:026}","film":"{FILM}","t":{t},"camera":"{camera}"}}"#);
+        run(&mut engine, "shot.cutTo", &args);
+        let frames = FilmFrames::of(&engine.project, film()).unwrap();
+        let (shot, k) = frames.at(at).unwrap();
+        let taken = engine.project.shots[&shot.shot].1.camera.unwrap();
+        assert_eq!(taken.to_string(), camera);
+        let more = engine.project.shots.len() - shots;
+        assert!(more == 0 || (more == 1 && k == 0));
+        (pressed, cut) = (pressed + 1, cut + more);
+    }
+    assert!(pressed == 100 && cut > 40, "{pressed} {cut}");
+    assert_eq!(state(&mut engine), is(239, false, 0));
 }
 
 #[test]

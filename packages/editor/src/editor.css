@@ -124,11 +124,18 @@ main [data-panel="view"] footer {
 
 main .strip {
   position: relative;
+  contain: layout paint;
+}
+main .blocks {
+  position: relative;
+  /* Then nobody has to paint thousands of shots again because something around them moves. */
+  contain: strict;
+  will-change: transform;
   display: flex;
   height: 84px;
   white-space: nowrap;
 }
-main .strip > button {
+main .blocks > button {
   padding: 0;
   /* A border would take more room than a short shot has. */
   border: 0;
@@ -138,18 +145,52 @@ main .strip > button {
   text-align: left;
   touch-action: none;
 }
-main .strip > button[aria-current="true"] {
+main .blocks > button[aria-current="true"] {
   outline: 2px solid black;
   outline-offset: -2px;
+}
+main .blocks > button[data-joint] {
+  position: absolute;
+  height: 100%;
+  outline: 0;
+  background: none;
+}
+main .blocks > button[data-joint][aria-pressed="true"] {
+  background: black;
+}
+main .blocks[data-tool] > button {
+  cursor: crosshair;
+}
+main .blocks[data-tool] > button[data-joint] {
+  pointer-events: none;
 }
 main .strip canvas {
   display: block;
   height: 45px;
 }
-main .strip > i {
+main .blocks > i {
   position: absolute;
   height: 100%;
   border-left: 3px solid red;
+}
+main .strip > i {
+  box-sizing: border-box;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 84px;
+  border-left: 2px solid blue;
+  pointer-events: none;
+  will-change: transform;
+}
+main aside .cameras {
+  flex: none;
+  max-height: 96px;
+  overflow: auto;
+}
+main .cameras [aria-current="true"] {
+  font-weight: bold;
 }
 main .off {
   display: flex;

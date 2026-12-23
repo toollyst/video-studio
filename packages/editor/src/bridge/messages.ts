@@ -115,7 +115,7 @@ export type Recount = {
 /** Why a command was not done. Nothing has changed then. */
 export type Refused = {
   refused: {
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notYours";
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours";
     say: string;
     fix?: string;
   };

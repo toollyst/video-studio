@@ -94,6 +94,9 @@ pub struct Whereabouts {
 }
 
 /// Everything in `scene` at `time`, as seen through the placement or view `through`.
+///
+/// Whatever is made by chance here may follow from the scene and its time, and never from the
+/// shot: a shot that is cut in two shows the same pictures.
 #[must_use]
 pub fn evaluate_scene(
     project: &Project,

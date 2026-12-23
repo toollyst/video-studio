@@ -1,5 +1,6 @@
 import type { FilmFrames, Outline, Refused } from "./bridge/messages.ts";
 import { nearestFrame } from "./bridge/time.ts";
+import { camerasIn } from "./names.ts";
 
 /** What was chosen to look at: a film, or a scene and one of its cameras. */
 export type Show = { show: string; camera: string };
@@ -17,7 +18,7 @@ export function seen(
   { show, camera: wanted }: Show,
   moment: number,
 ) {
-  const { scenes = [], entities = [], placements = [] } = outline ?? {};
+  const scenes = outline?.scenes ?? [];
   const framesOf = new Map<string, FilmFrames>();
   const films = (outline?.films ?? []).filter(({ id }, at) => {
     const all = frames[at];
@@ -29,10 +30,7 @@ export function seen(
   const film = scene ? undefined : (films.find(({ id }) => id === show) ?? films[0]);
   const unknown = !scene && !film && frames.includes(undefined);
   if (!film && !unknown) scene ??= scenes[0];
-  const kinds = new Map(entities.map(({ id, kind }) => [id, kind]));
-  const cameras = placements.filter(
-    (one) => one.scene === scene?.id && kinds.get(one.entity) === "camera",
-  );
+  const cameras = outline && scene ? camerasIn(outline, scene.id) : [];
   const camera = cameras.find(({ id }) => id === wanted) ?? cameras[0];
   const all = film && framesOf.get(film.id);
   const waiting = unknown || (all !== undefined && all.fps.join() !== film?.fps.join());

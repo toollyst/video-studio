@@ -341,7 +341,7 @@ test("looking around changes nothing, and what is seen can become a camera", asy
   await expect(page.getByText("Free view")).toHaveCount(0);
   await shows(page, free);
   const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
-  await expect(cameras).toHaveText(["Camera A", "Camera B", "Camera 1"]);
+  await expect(cameras).toHaveText(["1 Camera A", "2 Camera B", "3 Camera 1"]);
   expect(await shots.allTextContents()).toEqual(old);
   await expect(history(page)).toHaveCount(2);
 });
@@ -354,12 +354,12 @@ test("cameras of one name can be told apart", async ({ page }) => {
   await enter(page, "x", "1");
   await press(page, "Shoot");
   const choice = page.getByRole("combobox", { name: "Camera" });
-  const names = ["Camera 1 (1)", "Camera 1 (2)"];
+  const names = ["1 Camera 1 (1)", "2 Camera 1 (2)"];
   await expect(choice.getByRole("option")).toHaveText(names);
   const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
   await expect(cameras).toHaveText(names);
   await cameras.nth(1).click();
-  await expect(choice.getByRole("option", { selected: true })).toHaveText("Camera 1 (2)");
+  await expect(choice.getByRole("option", { selected: true })).toHaveText("2 Camera 1 (2)");
   await expect(cameras.nth(1)).toHaveAttribute("aria-pressed", "true");
 });
 

@@ -1,8 +1,10 @@
-//! Shots are put in, moved, copied, switched off and taken out, and every number stays.
+//! Shots are put in, moved, copied, cut in two, put together, switched off and taken out, and
+//! every number stays.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{Field, FilmId, Order, Project, SceneId, ShotId};
+use kino_evaluate::FilmFrames;
 
 use crate::random::Dice;
 use crate::tests::{World, after};
@@ -10,7 +12,7 @@ use crate::tests::{World, after};
 const FIRST: &str = "sh_01kdvdna0pe00800000000000p";
 
 /// The shots of a film as they are seen, with their numbers.
-fn row(project: &Project, film: FilmId) -> Vec<(ShotId, String)> {
+pub fn row(project: &Project, film: FilmId) -> Vec<(ShotId, String)> {
     let shots = project.shots.iter().filter(|(_, (of, _))| *of == film);
     let mut row: Vec<_> = shots
         .map(|(id, (_, shot))| (&shot.order, *id, shot.number.clone()))
@@ -52,9 +54,27 @@ fn a_number_never_changes_and_never_comes_twice() {
         for _ in 0..1000 {
             let film = dice.pick(&films).unwrap();
             let shots = rows.get_mut(&film).unwrap();
-            let kind = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6][dice.below(13)];
+            let kind = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 7, 7, 8, 8, 8][dice.below(19)];
             let kind = if shots.is_empty() { 0 } else { kind };
-            let at = dice.below(shots.len().max(1));
+            let frames = FilmFrames::of(&world.project, film).unwrap();
+            let kind = if kind == 7 && frames.frames == 0 {
+                4
+            } else {
+                kind
+            };
+            let mut at = dice.below(shots.len().max(1));
+            if kind == 8 {
+                // Those that were cut in two and are still neighbors.
+                let shot = |at: usize| &world.project.shots[&shots[at].0].1;
+                let two = |at: &usize| {
+                    let (a, b) = (shot(*at), shot(at + 1));
+                    let end = a.skip.flicks() + a.length.flicks();
+                    b.skip.flicks() == end && (a.scene, a.off) == (b.scene, b.off)
+                };
+                let all: Vec<usize> = (0..shots.len() - 1).filter(two).collect();
+                let Some(one) = dice.pick(&all) else { continue };
+                at = one;
+            }
             let id = shots.get(at).map(|(id, _)| *id).unwrap_or_default();
             // After which one, or `null` at the very beginning.
             let to = dice.below(shots.len() + 1);
@@ -69,7 +89,9 @@ fn a_number_never_changes_and_never_comes_twice() {
                     shots.insert(to, (new_id, String::new()));
                     let after = format!(r#","after":{after}"#);
                     let after = if n == 0 { "" } else { &after };
-                    format!(r#"add "id":{new},"film":"{film}","scene":"{scene}","length":1{after}"#)
+                    format!(
+                        r#"add "id":{new},"film":"{film}","scene":"{scene}","length":300000000{after}"#
+                    )
                 }
                 1 => {
                     let one = shots.remove(at);
@@ -85,13 +107,28 @@ fn a_number_never_changes_and_never_comes_twice() {
                     format!(r#"delete "shot":"{id}""#)
                 }
                 4 => format!(r#"setEnabled "shot":"{id}","enabled":{}"#, n < 2),
+                7 => {
+                    let n = dice.below(frames.frames as usize) as i64;
+                    let (shot, k) = frames.at(n).unwrap();
+                    let at = shots.iter().position(|(id, _)| *id == shot.shot).unwrap();
+                    if k > 0 {
+                        shots.insert(at + 1, (new_id, String::new()));
+                    }
+                    let t = frames.rate.start_of(n).flicks();
+                    format!(r#"split "id":{new},"film":"{film}","t":{t}"#)
+                }
+                8 => {
+                    let (back, number) = shots.remove(at + 1);
+                    gone.insert((film, number.to_lowercase()));
+                    format!(r#"join "front":"{id}","back":"{back}""#)
+                }
                 5 => format!(r#"scene.setNumber "scene":"{scene}","number":"{n}""#),
                 _ => {
                     let style = ["tens", "letters"][n / 2];
                     format!(r#"project.setShotNumbers "style":"{style}""#)
                 }
             };
-            let shot = if kind < 5 { "shot." } else { "" };
+            let shot = if [5, 6].contains(&kind) { "" } else { "shot." };
             does(&mut world, &format!("{shot}{command}"));
             *done.entry(kind).or_default() += 1;
             for (film, shots) in &mut rows {
@@ -107,7 +144,7 @@ fn a_number_never_changes_and_never_comes_twice() {
             }
         }
         assert!(
-            done.len() == 7 && done.values().all(|n| *n > 20),
+            done.len() == 9 && done.values().all(|n| *n > 20),
             "{done:?}"
         );
 

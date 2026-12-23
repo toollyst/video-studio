@@ -43,14 +43,19 @@ pub fn set_camera(work: &mut Work, args: &mut Args) -> Done {
         return Err(missing("camera").fix("null takes the camera away"));
     }
     let camera: Option<PlacementId> = args.maybe("camera")?;
-    let (film, shot) = work.shot(id)?;
-    let (at, scene) = (Place::Shot(*film, id), shot.scene);
+    let at = Place::Shot(work.shot(id)?.0, id);
     let Some(camera) = camera else {
         return work.clear(at, "camera");
     };
-    let scene = scene.ok_or_else(|| Refusal::bad("this shot has no scene"))?;
-    work.camera(scene, camera)?;
+    can_take(work, id, camera)?;
     work.set(at, &[Step::Field("camera")], &camera)
+}
+
+/// Whether the shot can be taken with this camera.
+pub(super) fn can_take(work: &Work, shot: ShotId, camera: PlacementId) -> Done {
+    let scene = work.shot(shot)?.1.scene;
+    let scene = scene.ok_or_else(|| Refusal::bad("this shot has no scene"))?;
+    work.camera(scene, camera)
 }
 
 /// The nearest length that is made of whole frames, and at least one.
@@ -71,9 +76,9 @@ fn whole_frames(film: &Film, length: Time) -> Done<Time> {
 }
 
 /// The shots of a film from the first to the last.
-type Row = Vec<(Order, ShotId)>;
+pub(super) type Row = Vec<(Order, ShotId)>;
 
-fn row(work: &Work, film: FilmId) -> Row {
+pub(super) fn row(work: &Work, film: FilmId) -> Row {
     let all = work.project.shots.iter();
     let all = all.filter(|(_, (belongs_to, _))| *belongs_to == film);
     let mut row: Row = all
@@ -94,7 +99,7 @@ fn after(args: &mut Args) -> Done<Option<Option<ShotId>>> {
 /// How many shots of the row stand before the place that is meant, and an order for it. Shots
 /// can have the same order after one step alone was taken back. Those that are in the way then
 /// move on together, and look as they did.
-fn place(
+pub(super) fn place(
     work: &mut Work,
     film: FilmId,
     row: &Row,
@@ -125,7 +130,7 @@ fn place(
 }
 
 /// What a new shot is called that has `at` shots of the row before it.
-fn number(work: &Work, film: FilmId, scene: &str, row: &Row, at: usize) -> Done<String> {
+pub(super) fn number(work: &Work, film: FilmId, scene: &str, row: &Row, at: usize) -> Done<String> {
     let shots = &work.project.shots;
     let numbers = row.iter().filter_map(|(_, id)| shots.get(id));
     let numbers: Vec<&str> = numbers.map(|(_, shot)| shot.number.as_str()).collect();
@@ -134,8 +139,18 @@ fn number(work: &Work, film: FilmId, scene: &str, row: &Row, at: usize) -> Done<
     Ok(new_number(style, scene, &numbers, at, gone))
 }
 
+/// The number of the scene in the number of the next shot beside this one.
+pub(super) fn scene_number(work: &Work, shot: &Shot) -> String {
+    let scene = shot.scene.and_then(|scene| work.project.scenes.get(&scene));
+    match (scene, shot.number.split_once('-')) {
+        (Some(scene), _) => scene.number.clone(),
+        (None, Some((scene, _))) => scene.into(),
+        (None, None) => "000".into(),
+    }
+}
+
 /// Nobody gets this number again.
-fn retire(work: &mut Work, film: FilmId, number: String) -> Done {
+pub(super) fn retire(work: &mut Work, film: FilmId, number: String) -> Done {
     let mut all = work.film(film)?.retired_numbers.clone();
     all.insert(number);
     work.set(Place::Film(film), &[Step::Field("retiredNumbers")], &all)
@@ -146,14 +161,7 @@ pub fn duplicate(work: &mut Work, args: &mut Args) -> Done {
     let (id, from): (ShotId, ShotId) = (args.take("id")?, args.take("shot")?);
     let after = after(args)?.unwrap_or(Some(from));
     let (film, shot) = work.shot(from)?.clone();
-    let scene = shot.scene.and_then(|scene| work.project.scenes.get(&scene));
-    let scene = match scene {
-        Some(scene) => scene.number.clone(),
-        None => match shot.number.split_once('-') {
-            Some((scene, _)) => scene.into(),
-            None => "000".into(),
-        },
-    };
+    let scene = scene_number(work, &shot);
     let row = row(work, film);
     let (at, order) = place(work, film, &row, Some(after))?;
     let shot = Shot {

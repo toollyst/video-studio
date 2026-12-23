@@ -13,4 +13,5 @@ workspace = true
 
 [dependencies]
 kino_document.workspace = true
+kino_evaluate.workspace = true
 kino_math.workspace = true

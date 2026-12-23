@@ -1,22 +1,44 @@
-type Does = "undo" | "redo" | "undoThis" | "play";
+/** What a key can stand for. Those after the first line are for a film that is looked at. */
+export type Does =
+  "undo" | "redo" | "undoThis" | "play" | "split" | "tool" | "delete" | "cutTo" | "setCamera";
+
+/** `camera` is its number, from 1 to 9. */
+export type Pressed = { does: Does; camera?: number };
 
 /** What a key stands for, or nothing. */
-export function shortcut(event: KeyboardEvent): Does | undefined {
+export function shortcut(event: KeyboardEvent): Pressed | undefined {
   const mac = /Mac|iP/.test(navigator.platform);
   // AltGr writes signs, and on some systems it also counts as Ctrl and Alt.
   if (event.isComposing || event.getModifierState("AltGraph")) return;
-  if (event.code === "Space") {
-    const alone = !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
-    return alone && !takesText(event.target) ? "play" : undefined;
-  }
-  if (!(mac ? event.metaKey : event.ctrlKey)) return;
+  const { code, key, ctrlKey, metaKey, altKey, shiftKey } = event;
+  const alone = !(ctrlKey || metaKey || altKey || shiftKey);
+  const command = mac ? metaKey && !ctrlKey : ctrlKey && !metaKey;
   // By the letter where there are Latin ones, and by the place of the key where there are not.
-  const latin = /^[a-z]$/i.test(event.key);
-  if (latin ? event.key.toLowerCase() !== "z" : event.code !== "KeyZ") return;
-  // What was typed and not sent yet belongs to the field.
-  if (event.target instanceof HTMLElement && event.target.dataset.unsent) return;
-  if (event.altKey) return event.shiftKey ? undefined : "undoThis";
-  return event.shiftKey ? "redo" : "undo";
+  const latin = /^[a-z]$/i.test(key);
+  const is = (letter: string) =>
+    latin ? key.toLowerCase() === letter : code === `Key${letter.toUpperCase()}`;
+
+  if (is("z") && (mac ? metaKey : ctrlKey)) {
+    // What was typed and not sent yet belongs to the field.
+    if (event.target instanceof HTMLElement && event.target.dataset.unsent) return;
+    if (altKey) return shiftKey ? undefined : { does: "undoThis" };
+    return { does: shiftKey ? "redo" : "undo" };
+  }
+  if (takesText(event.target)) return;
+  if (code === "Space") return alone ? { does: "play" } : undefined;
+  // By their place, because not every keyboard writes numbers without Shift, and a Mac writes
+  // other signs with Alt. Without its lock the block of numbers moves the caret.
+  const [, block, number] = /^(Digit|Numpad)([1-9])$/.exec(code) ?? [];
+  if (number && (block === "Digit" || (alone && key === number))) {
+    if (alone) return { does: "cutTo", camera: Number(number) };
+    const alt = altKey && !(ctrlKey || metaKey || shiftKey);
+    return alt ? { does: "setCamera", camera: Number(number) } : undefined;
+  }
+  if (is("b") && !altKey && !shiftKey) {
+    if (command) return { does: "split" };
+    return alone ? { does: "tool" } : undefined;
+  }
+  return alone && (key === "Delete" || key === "Backspace") ? { does: "delete" } : undefined;
 }
 
 function takesText(target: EventTarget | null): boolean {

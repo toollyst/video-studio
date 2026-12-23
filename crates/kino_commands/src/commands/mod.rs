@@ -1,6 +1,7 @@
 //! Every command there is. One more is a line here and a function in one of the files.
 
 mod camera;
+mod cut;
 mod entity;
 mod film;
 mod motion;
@@ -40,7 +41,7 @@ const POINT: &[(&str, &str)] = &[
     ("start", "pt"),
 ];
 
-pub const ALL: [Command; 30] = [
+pub const ALL: [Command; 33] = [
     command("project.rename", &[], film::rename_project),
     command("project.setShotNumbers", &[], film::set_shot_numbers),
     command("film.create", &[("id", "fi")], film::create),
@@ -73,6 +74,9 @@ pub const ALL: [Command; 30] = [
     command("shot.setCamera", &[], shot::set_camera),
     command("shot.duplicate", &[("id", "sh")], shot::duplicate),
     command("shot.reorder", &[], shot::reorder),
+    command("shot.split", &[("id", "sh")], cut::split),
+    command("shot.cutTo", &[("id", "sh")], cut::cut_to),
+    command("shot.join", &[], cut::join),
     command("shot.delete", &[], shot::delete),
     command("shot.rename", &[], shot::rename),
     command("shot.setNote", &[], shot::set_note),

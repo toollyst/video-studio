@@ -4,6 +4,8 @@
 
 mod args;
 mod commands;
+#[cfg(test)]
+mod cut_tests;
 mod envelope;
 mod history;
 #[cfg(test)]

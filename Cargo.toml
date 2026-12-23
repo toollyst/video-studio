@@ -79,6 +79,9 @@ opt-level = 3
 opt-level = 1
 [profile.dev.package.kino_store]
 opt-level = 1
+# Tens of thousands of films are cut and looked at frame by frame.
+[profile.dev.package.kino_evaluate]
+opt-level = 1
 
 [profile.debugging]
 inherits = "dev"

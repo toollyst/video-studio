@@ -13,20 +13,21 @@ import type {
   Recount,
 } from "./bridge/messages.ts";
 import type { Past } from "./bridge/past.ts";
-import { FLICKS_PER_SECOND, flicks, startOf } from "./bridge/time.ts";
+import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf } from "./bridge/time.ts";
 import { zip } from "./bridge/zip.ts";
 import { Cameras } from "./cameras/Cameras.tsx";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
-import { shortcut } from "./keys.ts";
+import { type Pressed, shortcut } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import {
   byId,
-  cameraNames,
   camerasIn,
   chosenIn,
   nextName,
+  numbered,
   quietCamera,
+  shotAt,
   untitled,
 } from "./names.ts";
 import { Panel } from "./Panel.tsx";
@@ -38,11 +39,13 @@ import { Scene } from "./scene/Scene.tsx";
 import { SetPicker } from "./scene/SetPicker.tsx";
 import { type Show, seen as see } from "./seen.ts";
 import { remembered } from "./sizes.ts";
+import type { Joint } from "./timeline/Blocks.tsx";
 import { FilmSettings } from "./timeline/FilmSettings.tsx";
 import { Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
-import { useWatch, useWatchEach } from "./use.ts";
+import { useSteady, useWatch, useWatchEach } from "./use.ts";
+import { CutTo } from "./values/CutTo.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
 import { type Around, around, START } from "./view/around.ts";
@@ -72,6 +75,10 @@ const LOSE = "What you did here is not saved, and opening this project loses it.
  */
 export function Editor() {
   const [chosen, setChosen] = useState("");
+  /** What is between two shots, when that is chosen and nothing else. */
+  const [joint, setJoint] = useState<Joint>();
+  /** Whether a press on the strip cuts there. */
+  const [tool, setTool] = useState(false);
   const [time, setTime] = useState(BEGINNING);
   const [room, setRoom] = useState<Room>("place");
   const [show, setShow] = useState<Show>({ show: "", camera: "" });
@@ -81,6 +88,8 @@ export function Editor() {
   const [missed, setMissed] = useState(0);
   /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
   const going = useRef(0);
+  /** The frame that was on screen last while it plays. What is on the page can be older. */
+  const heard = useRef(0);
 
   const [state, setState] = useState<"starting" | "ready" | "failed">("starting");
   const [turn, setTurn] = useState(0);
@@ -104,6 +113,10 @@ export function Editor() {
   const frames = useWatchEach(engine, "film.frames", films);
   const seen = see(outline, frames, show, time.moment);
   const ready = state === "ready";
+  // Also a film without any shot has a format, and shots that are all off.
+  const format = Math.max(0, outline?.films.findIndex(({ id }) => id === seen.film?.id) ?? 0);
+  const [settings, settled] = [outline?.films[format], frames[format]];
+  const counted = settled && "shots" in settled ? settled : undefined;
 
   function start(canvas: HTMLCanvasElement) {
     let gone = false;
@@ -192,6 +205,7 @@ export function Editor() {
   const hear = useEffectEvent((now: PlayState & Partial<Played>) => {
     // As long as nothing plays, the time is what somebody made it.
     if ((playing || now.playing) && now.film === filmId && rate && going.current === 0) {
+      heard.current = now.at;
       setTime((old) => ({ ...old, moment: startOf(now.at, rate) }));
     }
     setPlaying(now.playing);
@@ -224,7 +238,8 @@ export function Editor() {
   function go(to: Partial<Time>) {
     setTime((old) => ({ ...old, ...to }));
     const engine = running.current;
-    if (!playing || !engine || !filmId || to.moment === undefined) return;
+    if (!playing || !engine || !filmId || !rate || to.moment === undefined) return;
+    heard.current = nearestFrame(to.moment, rate);
     going.current++;
     const there = () => {
       going.current--;
@@ -346,7 +361,7 @@ export function Editor() {
     const args = { id, scene, entity: entity.id, ...placeOf(entity, look.camera) };
     const command = { name: "placement.drop", args };
     setPutting(true);
-    if (await run(intoScene("Put in the scene", scene, [command]))) setChosen(id);
+    if (await run(intoScene("Put in the scene", scene, [command]))) choose(id);
     setPutting(false);
   }
 
@@ -392,10 +407,55 @@ export function Editor() {
     run({ name: "history.undoThis", args: { records } });
   }
 
-  /** What a key does here. A film plays whatever was clicked last, but letters stay letters. */
+  const choose = useCallback((id: string) => {
+    setChosen(id);
+    setJoint(undefined);
+  }, []);
+
+  /** The frame somebody sees who does something right now. */
+  const here = () => (playing ? heard.current : n);
+
+  /** Cuts right before a frame. From there on the shot has this camera, when one is meant. */
+  function cut(at: number, camera?: string) {
+    if (!settings) return;
+    const args = { id: newId("sh"), film: settings.id, t: startOf(at, settings.fps) };
+    if (camera) run({ name: "shot.cutTo", args: { ...args, camera } });
+    else run({ name: "shot.split", args });
+  }
+
+  const cutTo = useSteady((camera: string) => cut(here(), camera));
+
+  async function takeOut() {
+    const on = outline?.shots.filter((shot) => shot.film === settings?.id && !shot.off) ?? [];
+    // By now one of them can be gone, or something else stands between them.
+    const at = on.findIndex(({ id }) => id === joint?.front);
+    const together = joint && at >= 0 && on[at + 1]?.id === joint.back;
+    const two = together && { name: "shot.join", args: joint };
+    const one = byId(outline?.shots ?? [], chosen);
+    const command = two || (one && { name: "shot.delete", args: { shot: chosen } });
+    if (command && (await run(command))) choose("");
+  }
+
+  /** What a key does here. A film is there whatever was clicked last, but letters stay letters. */
   function keyOf(event: KeyboardEvent) {
-    const does = shortcut(event);
-    return does === "play" && !(ready && filmId) ? undefined : does;
+    const pressed = shortcut(event);
+    const always = /^(undo|redo|undoThis)$/.test(pressed?.does ?? "");
+    return always || (ready && filmId) ? pressed : undefined;
+  }
+
+  /** The keys that do nothing more as long as they are held down. */
+  function pressOnce({ does, camera = 0 }: Pressed) {
+    if (does === "play") toggle();
+    else if (does === "tool") setTool(!tool);
+    else if (does === "delete") takeOut();
+    else if (does === "split") cut(here());
+    else if (outline && film) {
+      const shot = shotAt(outline, film, here());
+      const wanted = camerasIn(outline, shot?.scene)[camera - 1]?.id;
+      if (!shot || !wanted) return;
+      if (does === "cutTo") cut(here(), wanted);
+      else run({ name: "shot.setCamera", args: { shot: shot.id, camera: wanted } });
+    }
   }
 
   const press = useEffectEvent((event: KeyboardEvent) => {
@@ -405,17 +465,19 @@ export function Editor() {
       held.current = undefined;
       return;
     }
-    const does = keyOf(event);
-    if (!does) return;
+    if (event.key === "Escape") setTool(false);
+    const pressed = keyOf(event);
+    if (!pressed) return;
+    // Right now, or the browser does something else with it.
     event.preventDefault();
-    if (does === "play") {
-      if (!event.repeat) toggle();
-    } else if (does === "undoThis") undoThis();
-    else run({ name: `history.${does}` });
+    const { does } = pressed;
+    if (does === "undoThis") undoThis();
+    else if (does === "undo" || does === "redo") run({ name: `history.${does}` });
+    else if (!event.repeat) pressOnce(pressed);
   });
   const release = useEffectEvent((event: KeyboardEvent) => {
     // This is when a button would be pressed.
-    if (keyOf(event) === "play") event.preventDefault();
+    if (keyOf(event)?.does === "play") event.preventDefault();
   });
   const hide = useEffectEvent(() => {
     // A hidden page gets no pictures, and all of them would count as missed.
@@ -441,16 +503,11 @@ export function Editor() {
   const where = Object.fromEntries(Object.entries(look.where).filter(near));
 
   const quiet = quietCamera(outline, inView)?.entity;
-  // Also a film without any shot has a format, and shots that are all off.
-  const format = Math.max(0, outline?.films.findIndex(({ id }) => id === filmId) ?? 0);
-  const [settings, settled] = [outline?.films[format], frames[format]];
-  const counted = settled && "shots" in settled ? settled : undefined;
-
   const has = (panel: Is) => (ROOMS[room].panels as readonly Is[]).includes(panel);
   const undo = <Undo engine={engine} run={run} disabled={!ready} />;
   const words = { starting: "Starting the engine…", ready: outline?.name, failed: trouble?.why };
   const [left, right] = [has("library") || has("scene"), has("values") || has("empty")];
-  const choose = { chosen, choose: setChosen };
+  const chooses = { chosen, choose };
   return (
     <main data-state={state}>
       <Top
@@ -475,7 +532,7 @@ export function Editor() {
               <Library
                 outline={outline}
                 quiet={quiet}
-                {...choose}
+                {...chooses}
                 run={run}
                 drop={drop}
                 disabled={!ready || putting}
@@ -487,7 +544,7 @@ export function Editor() {
                 scene={shot && film ? (shot.scene ?? "") : sceneId}
                 quiet={quiet}
                 run={run}
-                {...choose}
+                {...chooses}
               >
                 {inView && ready && (
                   <SetPicker outline={outline} scene={inView} run={run} refuse={refuse} />
@@ -497,7 +554,7 @@ export function Editor() {
             )}
             {outline && has("cameras") && (
               <Cameras
-                cameras={cameraNames(outline, camerasIn(outline, inView))}
+                cameras={numbered(outline, camerasIn(outline, inView))}
                 now={isFree ? undefined : (cameraId ?? shot?.camera ?? undefined)}
                 look={(camera) => {
                   setFree(undefined);
@@ -531,6 +588,9 @@ export function Editor() {
               width: `max(320px, min(${sizes.right}px, 100% - ${left ? sizes.left : 0}px - 252px))`,
             }}
           >
+            {outline && has("values") && film && shot && (
+              <CutTo outline={outline} shot={shot} cutTo={cutTo} />
+            )}
             {has("plan") && <Plan />}
             {has("empty") && (
               <Panel is="empty" label="Empty">
@@ -540,7 +600,7 @@ export function Editor() {
             {outline && has("values") && (
               <Values
                 outline={outline}
-                {...choose}
+                {...chooses}
                 where={where}
                 undoThis={undoThis}
                 refused={trouble?.refused ? trouble.why : undefined}
@@ -577,8 +637,18 @@ export function Editor() {
                     frames={counted}
                     seen={seen}
                     look={look}
-                    seconds={time.seconds}
-                    {...choose}
+                    time={time}
+                    playing={playing}
+                    {...chooses}
+                    joint={joint}
+                    chooseJoint={(joint) => {
+                      setChosen("");
+                      setJoint(joint);
+                    }}
+                    tool={tool}
+                    setTool={setTool}
+                    cut={cut}
+                    here={here}
                     go={(n) => {
                       lookAt({ show: settings.id, camera: "" });
                       go({ moment: startOf(n, settings.fps) });

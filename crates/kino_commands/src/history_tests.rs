@@ -397,7 +397,8 @@ fn two_hundred_steps_are_small_beside_a_big_project() {
         }
         let share = world.history.bytes as f64 / files as f64;
         println!("{share:.4} of {files} bytes");
-        assert!(share <= 0.1, "{share}");
+        // It was a tenth before shots could be cut and joined and cameras made from a view.
+        assert!(share <= 0.11, "{share}");
     }
 }
 
