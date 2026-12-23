@@ -20,6 +20,7 @@ async function handle(ask: Ask): Promise<string> {
   }
   if (ask.do === "run") return engine.run(ask.command);
   if (ask.do === "look") return look(engine, ask);
+  if (ask.do === "ask") return engine.ask(ask.question);
   if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
   return "";

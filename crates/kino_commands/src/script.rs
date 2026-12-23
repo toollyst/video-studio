@@ -156,6 +156,7 @@ impl Script {
             base: None,
             group: None,
             seen_shot: None,
+            when: None,
         };
         self.history.run(project, envelope)?;
         self.names.extend(id);

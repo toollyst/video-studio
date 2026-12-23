@@ -1,4 +1,4 @@
-use kino_document::{Is, Json, Problem, ShotId};
+use kino_document::{Field, Is, Json, Problem, ShotId};
 
 use crate::args::Args;
 
@@ -6,11 +6,12 @@ use crate::args::Args;
 ///
 /// ```json
 /// {"name":"placement.move", "args":{"placement":"pl_…", "p":[1,0,2]}, "by":"pe_me",
-///  "base":0, "group":"", "seenShot":"sh_…"}
+///  "base":0, "group":"", "seenShot":"sh_…", "when":1767225600000}
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Envelope {
-    /// One of the commands in `commands/mod.rs`, `history.undo` or `history.redo`.
+    /// One of the commands in `commands/mod.rs`, or `history.undo`, `history.redo`,
+    /// `history.goTo` and `history.undoThis`.
     pub name: String,
     /// What the command needs to know, a group.
     pub args: Json,
@@ -22,6 +23,8 @@ pub struct Envelope {
     pub group: Option<String>,
     /// The shot that was on screen.
     pub seen_shot: Option<ShotId>,
+    /// Milliseconds since 1970. Only the caller has a clock.
+    pub when: Option<i64>,
 }
 
 impl Envelope {
@@ -40,6 +43,7 @@ impl Envelope {
             base: all.maybe("base")?,
             group: all.maybe("group")?,
             seen_shot: all.maybe("seenShot")?,
+            when: all.maybe("when")?,
         };
         all.end()?;
         if !envelope.by.starts_with("pe_")
@@ -48,10 +52,38 @@ impl Envelope {
             let why = "\"by\" should be script, plugin, agent or an id that begins with \"pe_\"";
             return Err(Refusal::bad(why));
         }
-        if envelope.base.is_some_and(|base| base < 0) {
-            return Err(Refusal::bad("\"base\" should not be below 0"));
+        for (name, number) in [("base", envelope.base), ("when", envelope.when)] {
+            if number.is_some_and(|number| number < 0) {
+                return Err(Refusal::bad(format!("\"{name}\" should not be below 0")));
+            }
         }
         Ok(envelope)
+    }
+
+    /// As one line of JSON that [`Envelope::read`] takes.
+    #[must_use]
+    pub fn write(&self) -> String {
+        let mut all = vec![
+            ("name".into(), self.name.write()),
+            ("args".into(), self.args.clone()),
+            ("by".into(), self.by.write()),
+        ];
+        let others: [(&str, &dyn Field); 4] = [
+            ("base", &self.base),
+            ("group", &self.group),
+            ("seenShot", &self.seen_shot),
+            ("when", &self.when),
+        ];
+        let others = others.map(|(name, field)| (name.into(), field.write()));
+        all.extend(
+            others
+                .into_iter()
+                .filter(|(_, json)| json.is != Is::Nothing),
+        );
+        let mut line = String::new();
+        Json::from(Is::Object(all)).write_line(&mut line);
+        line.truncate(line.trim_end().len());
+        line
     }
 }
 
@@ -75,6 +107,10 @@ pub enum Code {
     BadValue,
     /// The type is right, but nothing can have this value.
     OutOfRange,
+    /// Something that was done later would be lost or broken.
+    LaterChange,
+    /// Somebody else did it.
+    NotYours,
 }
 
 impl Code {
@@ -85,12 +121,14 @@ impl Code {
             Self::UnknownId => "unknownId",
             Self::BadValue => "badValue",
             Self::OutOfRange => "outOfRange",
+            Self::LaterChange => "laterChange",
+            Self::NotYours => "notYours",
         }
     }
 }
 
 impl Refusal {
-    fn new(code: Code, say: impl Into<String>) -> Self {
+    pub(crate) fn new(code: Code, say: impl Into<String>) -> Self {
         let (say, fix) = (say.into(), None);
         Self { code, say, fix }
     }

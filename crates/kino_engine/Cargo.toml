@@ -20,6 +20,7 @@ kino_gpu.workspace = true
 kino_math.workspace = true
 kino_mesh.workspace = true
 kino_render.workspace = true
+kino_session.workspace = true
 
 [dev-dependencies]
 png.workspace = true

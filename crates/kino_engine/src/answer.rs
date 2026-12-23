@@ -1,43 +1,50 @@
+use std::collections::BTreeSet;
+
 use kino_commands::{Envelope, History, Refusal};
-use kino_document::{Is, Json, Project};
+use kino_document::{Is, Json, Place, Project};
+use kino_session::Drag;
 
 use crate::outline::{object, row, text};
 
 /// Runs a command and says what is different now, as rows of the outline, or why not. A row is
-/// `null` when the record is gone.
+/// `null` when the record is gone. While something is being dragged, the rows are as it looks.
 ///
 /// ```json
 /// {"changed":[{"list":"entities", "id":"en_…", "row":{}}], "undo":true, "redo":false}
 /// {"refused":{"code":"unknownId", "say":"there is no entity en_…", "fix":"…"}}
 /// ```
-pub fn answer(project: &mut Project, history: &mut History, command: &str) -> String {
-    let done = Envelope::read(command).and_then(|envelope| history.run(project, envelope));
-    let answer = match done {
-        Ok(places) => {
-            let mut rows: Vec<(&str, String, Option<Json>)> = Vec::new();
-            for place in places {
-                let new = row(project, place);
-                // A placement and its motion are one row.
-                if !rows.iter().any(|row| (row.0, &row.1) == (new.0, &new.1)) {
-                    rows.push(new);
-                }
-            }
-            let changed = rows.into_iter().map(|(list, id, row)| {
-                object([
-                    ("list", text(list)),
-                    ("id", text(id)),
-                    ("row", row.unwrap_or_else(|| Is::Nothing.into())),
-                ])
-            });
-            object([
-                ("changed", Is::List(changed.collect()).into()),
-                ("undo", Is::Bool(!history.done().is_empty()).into()),
-                ("redo", Is::Bool(!history.undone().is_empty()).into()),
-            ])
-        }
-        Err(refusal) => refused(refusal),
+pub fn answer(
+    project: &mut Project,
+    history: &mut History,
+    drag: &mut Drag,
+    command: &str,
+) -> String {
+    let done = Envelope::read(command).and_then(|envelope| drag.run(project, history, envelope));
+    let done = done.map(|places| {
+        object([
+            ("changed", drag.look(project, |it, _| changed(it, &places))),
+            ("undo", Is::Bool(history.done().len() > 0).into()),
+            ("redo", Is::Bool(history.undone().len() > 0).into()),
+        ])
+    });
+    line(&done.unwrap_or_else(refused))
+}
+
+fn changed(project: &Project, places: &BTreeSet<Place>) -> Json {
+    // A placement and its motion are one row.
+    let twice = |place: &&Place| match **place {
+        Place::Motion(scene, id) => places.contains(&Place::Placement(scene, id)),
+        _ => false,
     };
-    line(&answer)
+    let rows = places.iter().filter(|place| !twice(place)).map(|place| {
+        let (list, id, row) = row(project, *place);
+        object([
+            ("list", text(list)),
+            ("id", text(id)),
+            ("row", row.unwrap_or_else(|| Is::Nothing.into())),
+        ])
+    });
+    Is::List(rows.collect()).into()
 }
 
 /// Why a command was not done or a question not answered.
@@ -58,6 +65,8 @@ pub fn line(answer: &Json) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use kino_commands::run_file;
     use kino_document::{Entity, EntityId, Files};
 
@@ -116,9 +125,10 @@ mod tests {
             *project.scenes.keys().next().unwrap(),
             *project.films.keys().next().unwrap(),
         );
-        let mut history = History::default();
+        let (mut history, mut drag, mut held) = (History::default(), Drag::default(), false);
         let mut copy = read(&outline(&project, &[]));
-        for n in 0..1000_u64 {
+        let mut done: BTreeMap<String, usize> = BTreeMap::new();
+        for n in 0..2000_u64 {
             // Any number will do, as long as it jumps around.
             let dice = n.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
             let id = &EntityId::new(n + 1, [9; 10]).to_string()[2..];
@@ -127,7 +137,7 @@ mod tests {
             let placements = project.placements.len().max(1);
             let placement = project.placements.keys().nth(dice as usize % placements);
             let placement = placement.map(ToString::to_string).unwrap_or_default();
-            let (name, args) = match dice % 11 {
+            let (name, args) = match dice % 14 {
                 0 => ("project.rename", format!(r#""name":"{n}""#)),
                 1 => ("film.create", format!(r#""id":"fi{id}","name":"{n}""#)),
                 2 => (
@@ -155,27 +165,63 @@ mod tests {
                         r#""id":"sh{id}","film":"{film}","scene":"{scene}","length":{n}00000000,"after":"{shot}""#
                     ),
                 ),
-                9 => ("history.undo", String::new()),
-                _ => ("history.redo", String::new()),
+                9 => (
+                    "placement.move",
+                    format!(r#""placement":"{placement}","p":[{n},0,0]"#),
+                ),
+                10 => ("history.undo", String::new()),
+                11 => ("history.redo", String::new()),
+                12 => {
+                    let all = history.done().chain(history.undone());
+                    let step = all.rev().map(|entry| entry.step).nth(dice as usize % 20);
+                    ("history.goTo", format!(r#""step":{}"#, step.unwrap_or(0)))
+                }
+                _ => (
+                    "history.undoThis",
+                    format!(r#""records":["{entity}","{placement}"]"#),
+                ),
             };
-            let command = format!(r#"{{"name":"{name}","args":{{{args}}},"by":"pe_me"}}"#);
-            let said = answer(&mut project, &mut history, &command);
-            if said.starts_with(r#"{"refused""#) {
-                assert!(n == 0 || name == "motion.setPointAt", "{command}{said}");
-                continue;
+            let commands = match (dice / 14) % 8 {
+                0 | 1 if !name.starts_with("history.") => vec![
+                    ("drag.begin", format!(r#""name":"{name}""#)),
+                    ("drag.update", format!(r#""args":{{{args}}}"#)),
+                ],
+                2 if held => vec![("drag.commit", String::new())],
+                3 if held => vec![("drag.cancel", String::new())],
+                _ => vec![(name, args)],
+            };
+            for (name, args) in commands {
+                held = held && !["drag.commit", "drag.cancel"].contains(&name);
+                held |= name == "drag.update";
+                let command = format!(r#"{{"name":"{name}","args":{{{args}}},"by":"pe_me"}}"#);
+                let mut said = answer(&mut project, &mut history, &mut drag, &command);
+                if said.starts_with(r#"{"refused""#) {
+                    if name != "drag.commit" {
+                        continue;
+                    }
+                    let cancel = r#"{"name":"drag.cancel","by":"pe_me"}"#;
+                    said = answer(&mut project, &mut history, &mut drag, cancel);
+                }
+                put_in(&mut copy, &said);
+                let looks = drag.look(&mut project, |project, _| outline(project, &[]));
+                assert!(copy == read(&looks), "{command}{said}");
+                *done.entry(name.into()).or_default() += 1;
             }
-            put_in(&mut copy, &said);
-            assert!(copy == read(&outline(&project, &[])), "{command}{said}");
         }
+        assert!(
+            done.len() == 17 && done.values().all(|n| *n > 20),
+            "{done:?}"
+        );
         assert!(project.placements.len() > 20 && project.shots.len() > 20);
 
+        drag = Drag::default();
         let entity: Entity = project.entities.values().next().unwrap().clone();
         let command = format!(
             r#"{{"name":"entity.rename","args":{{"entity":"{}","name":"\""}},"by":"pe_me"}}"#,
             entity.id
         );
         assert_eq!(
-            answer(&mut project, &mut history, &command),
+            answer(&mut project, &mut history, &mut drag, &command),
             format!(
                 "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\"}}}}],\"undo\":true,\"redo\":false}}\n",
                 entity.id
@@ -185,6 +231,7 @@ mod tests {
             answer(
                 &mut project,
                 &mut history,
+                &mut drag,
                 r#"{"name":"history.jump","by":"pe_me"}"#
             )
             .split(r#","fix":"#)

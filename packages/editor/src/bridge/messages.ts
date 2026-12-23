@@ -41,7 +41,33 @@ export type Done = { changed: Changed[]; undo: boolean; redo: boolean };
 
 /** Why a command was not done. Nothing has changed then. */
 export type Refused = {
-  refused: { code: "unknownId" | "badValue" | "outOfRange"; say: string; fix?: string };
+  refused: {
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notYours";
+    say: string;
+    fix?: string;
+  };
+};
+
+/** What was done, the oldest step first. */
+export type Steps = {
+  /** The number of the last step that is done, or 0. Those after it were taken back. */
+  at: number;
+  /** Whether there are older ones. */
+  more: boolean;
+  steps: {
+    step: number;
+    name: string;
+    by: string;
+    /** In milliseconds since 1970. */
+    when?: number;
+    done: boolean;
+    /** The ids of what it changed, at most 8. */
+    records: string[];
+    /** The step that this one took back alone. */
+    takes?: number;
+    /** Who last took it back or did it again. */
+    turned?: { name: string; by: string; when?: number };
+  }[];
 };
 
 /** Where something is at one moment: in meters, a direction of length 1, meters per second. */
@@ -66,6 +92,7 @@ export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
   | { do: "open"; files: ProjectFile[] }
   | { do: "run"; command: string }
+  | { do: "ask"; question: string }
   | ({ do: "look" } & View)
   | { do: "show"; flicks: number }
   | { do: "showSample"; flicks: number };

@@ -375,6 +375,7 @@ dependencies = [
  "kino_math",
  "kino_mesh",
  "kino_render",
+ "kino_session",
  "png",
  "pollster",
 ]
@@ -428,6 +429,15 @@ dependencies = [
  "kino_gpu",
  "kino_math",
  "kino_mesh",
+]
+
+[[package]]
+name = "kino_session"
+version = "0.0.0"
+dependencies = [
+ "kino_commands",
+ "kino_document",
+ "kino_math",
 ]
 
 [[package]]

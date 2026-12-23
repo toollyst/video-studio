@@ -13,6 +13,7 @@ crates/kino_engine  the engine: where the two halves meet
   │  crates/kino_document           │  crates/kino_render
   │  crates/kino_commands           │  crates/kino_gpu
   │  crates/kino_evaluate           │
+  │  crates/kino_session            │
   ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
   ├── crates/kino_mesh ─────────────┤  shapes
   └── crates/kino_math ─────────────┘  time, space, arithmetic
@@ -28,7 +29,7 @@ xtask/              every development command
 2. **Who may use whom** is written in [`crates/layers.txt`](crates/layers.txt). A new line there is a decision, so it gets looked at.
 3. **One door to the graphics card.** Only `kino_gpu` names `wgpu`.
 4. **One door to the engine.** Only `packages/editor/src/bridge` knows that the engine runs in a worker and how to talk to it. The screens can be replaced as a whole without the engine noticing.
-5. **One way to change a project.** Every change is a command with a name in `kino_commands`, whoever asks for it: the page, a text file run by `kino`, a program. It is done as a whole or not at all, and it can always be taken back.
+5. **One way to change a project.** Every change is a command with a name in `kino_commands`, whoever asks for it: the page, a text file run by `kino`, a program. It is done as a whole or not at all, and it can always be taken back. What is being dragged only looks changed (`kino_session`) and becomes one command when it is let go.
 6. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
 
 ## Same everywhere

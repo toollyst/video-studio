@@ -36,7 +36,7 @@ impl Args {
     }
 
     /// Says whether it was there. Written once for all types, which keeps the engine small.
-    fn read(&mut self, name: &str, to: &mut dyn Field) -> Done<bool> {
+    fn read(&mut self, name: &str, to: &mut dyn Field) -> Result<bool, Refusal> {
         let Some(json) = self.raw(name) else {
             return Ok(false);
         };

@@ -115,6 +115,7 @@ pub fn write_record(record: &dyn Record, usual: &dyn Record) -> Json {
             .iter()
             .map(|(name, json)| (name.clone(), json.clone())),
     );
+    to.shrink_to_fit();
     Is::Object(to).into()
 }
 

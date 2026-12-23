@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
 import type { Command, Look, Outline } from "./bridge/messages.ts";
 import { apply } from "./bridge/outline.ts";
 import { flicks } from "./bridge/time.ts";
+import { History } from "./History.tsx";
+import { shortcut } from "./keys.ts";
 import { Lists } from "./Lists.tsx";
 
 const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
@@ -22,10 +25,12 @@ export function Editor() {
   const [outline, setOutline] = useState<Outline>();
   const [refused, setRefused] = useState("");
   const [can, setCan] = useState({ undo: false, redo: false });
+  const [changes, setChanges] = useState(0);
   const [chosen, setChosen] = useState("");
   const [view, setView] = useState({ scene: "", camera: "" });
   const [look, setLook] = useState(NOTHING);
   const { scene, cameras, camera } = seen(outline, view);
+  const held = useRef<Drag>(undefined);
 
   useEffect(() => {
     // A canvas can be handed to a worker only once, so every start gets a new one.
@@ -98,6 +103,7 @@ export function Editor() {
       if (!opened) return;
       setOutline(opened);
       setCan({ undo: false, redo: false });
+      setChanges((count) => count + 1);
     } catch (error) {
       setRefused(error instanceof Error ? error.message : String(error));
     }
@@ -113,15 +119,60 @@ export function Editor() {
         setRefused(fix ? `${say} (${fix})` : say);
         return false;
       }
-      setRefused("");
+      // This one only follows a refusal, or a key that has nothing to do with one.
+      if (command.name !== "drag.cancel") setRefused("");
       setOutline((old) => old && apply(old, said.changed));
       setCan(said);
+      const looks = ["drag.begin", "drag.update", "drag.cancel"].includes(command.name);
+      if (!looks) setChanges((count) => count + 1);
       return true;
     } catch (error) {
       setRefused(error instanceof Error ? error.message : String(error));
       return false;
     }
   }
+
+  const ask = useCallback(async (last: number) => {
+    // When the engine is gone, the page says so already.
+    return engine.current?.steps(last).catch(() => undefined);
+  }, []);
+
+  function startDrag(name: string): Drag {
+    const started = drag(run, name);
+    held.current = started;
+    const end = (how: () => Promise<void>) => () => {
+      if (held.current === started) held.current = undefined;
+      return how();
+    };
+    return { ...started, commit: end(started.commit), cancel: end(started.cancel) };
+  }
+
+  /** Takes back the last thing that was done to the chosen entity or where it stands. */
+  function undoThis() {
+    if (!outline?.entities.some(({ id }) => id === chosen)) return;
+    const places = outline.placements.filter(({ entity }) => entity === chosen);
+    const records = [chosen, ...places.map(({ id }) => id)];
+    run({ name: "history.undoThis", args: { records } });
+  }
+
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (held.current) {
+      if (event.key !== "Escape") return;
+      held.current.cancel();
+      held.current = undefined;
+      return;
+    }
+    const does = shortcut(event);
+    if (!does) return;
+    event.preventDefault();
+    if (does === "undoThis") undoThis();
+    else run({ name: `history.${does}` });
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => press(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
 
   const ready = state === "ready";
   return (
@@ -216,8 +267,17 @@ export function Editor() {
         </label>
       </p>
       {outline && (
-        <Lists outline={outline} run={run} chosen={chosen} choose={setChosen} where={look.where} />
+        <Lists
+          outline={outline}
+          chosen={chosen}
+          choose={setChosen}
+          where={look.where}
+          undoThis={undoThis}
+          drag={startDrag}
+          run={run}
+        />
       )}
+      {outline && <History outline={outline} changes={changes} ask={ask} run={run} />}
       {refused && <p role="alert">{refused}</p>}
     </main>
   );

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Engine, type Line } from "../src/bridge/engine.ts";
 import type { Ask } from "../src/bridge/messages.ts";
 
@@ -90,8 +90,10 @@ test("closing answers everyone who is still waiting", async () => {
 
 test("a command that is refused is an answer and not an error", async () => {
   const { asks, line: worker, answer } = line();
+  vi.spyOn(Date, "now").mockReturnValue(5);
   const said = new Engine(worker).run({ name: "history.undo" });
-  expect(asks).toEqual([{ do: "run", command: '{"name":"history.undo","by":"pe_me"}' }]);
+  const command = '{"name":"history.undo","by":"pe_me","when":5}';
+  expect(asks).toEqual([{ do: "run", command }]);
   await answer({ ok: true, value: '{"refused":{"code":"badValue","say":"no"}}' });
   expect(await said).toEqual({ refused: { code: "badValue", say: "no" } });
 });

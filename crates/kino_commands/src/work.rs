@@ -33,14 +33,22 @@ impl<'a> Work<'a> {
     /// right here.
     pub fn end(self, done: Done) -> Done<(Vec<Change>, Vec<Place>)> {
         if let Err(refusal) = done {
-            for change in self.back.into_iter().rev() {
-                // What was there a moment ago always fits.
-                let fits = self.project.apply(change);
-                debug_assert!(fits.is_ok(), "{fits:?}");
-            }
+            self.take_back();
             return Err(refusal);
         }
         Ok((self.back, self.touched))
+    }
+
+    pub fn take_back(self) {
+        for change in self.back.into_iter().rev() {
+            // What was there a moment ago always fits.
+            let fits = self.project.apply(change);
+            debug_assert!(fits.is_ok(), "{fits:?}");
+        }
+    }
+
+    pub fn touched(&self) -> &[Place] {
+        &self.touched
     }
 
     pub fn change(&mut self, change: Change) -> Done {
@@ -54,6 +62,12 @@ impl<'a> Work<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Does what a step needs to be taken back, or done again.
+    pub fn go_the_other_way(&mut self, changes: &[Change]) -> Done {
+        let mut changes = changes.iter().rev().cloned();
+        changes.try_for_each(|change| self.change(change))
     }
 
     pub fn create(&mut self, at: Place, record: &dyn Field) -> Done {

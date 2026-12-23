@@ -1,0 +1,202 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use kino_commands::{Code, Envelope, History, Refusal, names, run_file};
+use kino_document::{Files, Place, Project};
+
+use crate::Drag;
+
+#[path = "../../kino_commands/src/random.rs"]
+mod random;
+use random::{Dice, some_command};
+
+const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
+
+struct World {
+    project: Project,
+    history: History,
+    drag: Drag,
+}
+
+impl World {
+    fn new() -> Self {
+        let files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
+        Self {
+            project: Project::open(&files).unwrap().0,
+            history: History::default(),
+            drag: Drag::default(),
+        }
+    }
+
+    fn run(&mut self, name: &str, args: &str) -> Result<BTreeSet<Place>, Refusal> {
+        let text = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#);
+        let envelope = Envelope::read(&text)?;
+        self.drag
+            .run(&mut self.project, &mut self.history, envelope)
+    }
+
+    fn steps(&self) -> (usize, usize) {
+        (self.history.done().len(), self.history.undone().len())
+    }
+}
+
+#[test]
+fn everything_can_be_taken_back_and_done_again() {
+    let mut world = World::new();
+    let first = world.project.to_files();
+    let mut dice = Dice(11);
+    let mut done = [0; 7];
+    let mut commands: BTreeMap<&str, usize> = BTreeMap::new();
+    for round in 0..10_000 {
+        if round % 500 == 0 {
+            let again = Project::open(&world.project.to_files()).unwrap().0;
+            assert!(again == world.project, "{round}");
+        }
+        let Some((name, args)) = some_command(&world.project, &mut dice) else {
+            // Everything was deleted.
+            world.run("history.undo", "{}").unwrap();
+            continue;
+        };
+        let what = dice.below(16).saturating_sub(9);
+        let ok = match what {
+            // Something is dragged to and fro.
+            1 | 2 => {
+                let begin = format!(r#"{{"name":"{name}"}}"#);
+                world.run("drag.begin", &begin).unwrap();
+                let before = world.steps().0;
+                let mut updates = 0;
+                for _ in 0..1 + dice.below(5) {
+                    let others = (0..30).filter_map(|_| some_command(&world.project, &mut dice));
+                    let other = others.into_iter().find(|(other, _)| *other == name);
+                    let args = other.map_or(args.clone(), |(_, args)| args);
+                    let update = format!(r#"{{"args":{args}}}"#);
+                    updates += usize::from(world.run("drag.update", &update).is_ok());
+                }
+                let end = ["drag.commit", "drag.cancel"][what - 1];
+                world.run(end, "{}").unwrap();
+                let more = world.steps().0 - before;
+                assert!(more <= 1 && (what == 1 || more == 0));
+                updates > 0
+            }
+            3 => world.run("history.undo", "{}").is_ok(),
+            4 => world.run("history.redo", "{}").is_ok(),
+            5 => {
+                let all: Vec<_> = world.history.done().chain(world.history.undone()).collect();
+                let near = world.steps().0.saturating_sub(dice.below(10));
+                let step = all.get(near).map_or(0, |entry| entry.step);
+                let args = format!(r#"{{"step":{step}}}"#);
+                world.run("history.goTo", &args).is_ok()
+            }
+            6 => {
+                let ids: Vec<_> = world.project.placements.keys().collect();
+                let id = dice.pick(&ids).map(ToString::to_string);
+                let id = id.unwrap_or_default();
+                let args = format!(r#"{{"records":["{id}"]}}"#);
+                world.run("history.undoThis", &args).is_ok()
+            }
+            _ => {
+                let ok = world.run(name, &args).is_ok();
+                *commands.entry(name).or_default() += usize::from(ok);
+                ok
+            }
+        };
+        done[what] += usize::from(ok);
+    }
+    assert!(done.iter().all(|count| *count > 100), "{done:?}");
+    assert_eq!(commands.len(), names().count());
+    assert!(commands.values().all(|count| *count > 100), "{commands:?}");
+    while world.steps().1 > 0 {
+        world.run("history.redo", "{}").unwrap();
+    }
+    let (last, (steps, _)) = (world.project.to_files(), world.steps());
+    for _ in 0..steps {
+        world.run("history.undo", "{}").unwrap();
+    }
+    assert!(world.project.to_files() == first);
+    for _ in 0..steps {
+        world.run("history.redo", "{}").unwrap();
+    }
+    assert!(world.project.to_files() == last);
+}
+
+#[test]
+fn a_drag_is_one_step_or_none() {
+    let mut world = World::new();
+    let id = *world.project.placements.keys().nth(1).unwrap();
+    let to = |x: f64| format!(r#"{{"placement":"{id}","p":[{x},0,0]}}"#);
+    world.run("placement.move", &to(-1.0)).unwrap();
+    world.run("placement.move", &to(-2.0)).unwrap();
+    world.run("history.undo", "{}").unwrap();
+    let (before, steps) = (world.project.to_files(), world.steps());
+    assert_eq!(steps, (1, 1));
+    let seen = |world: &mut World| {
+        let World { project, drag, .. } = world;
+        drag.look(project, |project, _| {
+            project.placements[&id].1.at.p.fixed().unwrap()[0]
+        })
+    };
+    let begin = r#"{"name":"placement.move"}"#;
+    let drag = |world: &mut World| {
+        world.run("drag.begin", begin).unwrap();
+        for n in 1..=500 {
+            let x = f64::from(n) / 8.0;
+            let update = format!(r#"{{"args":{}}}"#, to(x));
+            let places = world.run("drag.update", &update).unwrap();
+            assert_eq!(places.len(), 2, "itself and its path");
+            assert_eq!(seen(world), x);
+            assert!(world.project.to_files() == before);
+            assert_eq!(world.steps(), steps);
+        }
+    };
+
+    drag(&mut world);
+    // What cannot be done leaves what was shown before.
+    let wrong = world.run("drag.update", r#"{"args":{"p":[1,2,3]}}"#);
+    assert_eq!(wrong.unwrap_err().code, Code::BadValue);
+    assert_eq!(seen(&mut world), 62.5);
+    assert_eq!(world.run("drag.cancel", "{}").unwrap().len(), 2);
+    assert_eq!(seen(&mut world), -1.0);
+    assert!(world.project.to_files() == before);
+    assert_eq!(world.steps(), steps);
+    assert_eq!(world.run("drag.cancel", "{}"), Ok(BTreeSet::new()));
+
+    // Let go without having moved, or where it was.
+    world.run("drag.begin", begin).unwrap();
+    assert_eq!(world.run("drag.commit", "{}"), Ok(BTreeSet::new()));
+    world.run("drag.begin", begin).unwrap();
+    for x in [5.0, -1.0] {
+        let update = format!(r#"{{"args":{}}}"#, to(x));
+        world.run("drag.update", &update).unwrap();
+    }
+    world.run("drag.commit", "{}").unwrap();
+    assert!(world.project.to_files() == before);
+    assert_eq!(world.steps(), steps);
+
+    // It goes away while it is held. The commit is refused, and then the page hears about it.
+    world.run("drag.begin", begin).unwrap();
+    let update = format!(r#"{{"args":{}}}"#, to(3.0));
+    world.run("drag.update", &update).unwrap();
+    world.project.placements.remove(&id);
+    let without = world.project.to_files();
+    let refusal = world.run("drag.commit", "{}").unwrap_err();
+    assert_eq!(refusal.code, Code::UnknownId);
+    assert!(world.project.to_files() == without);
+    assert_eq!(world.steps(), steps);
+    assert_eq!(world.run("drag.cancel", "{}").unwrap().len(), 2);
+    for (name, args) in [("drag.commit", "{}"), ("drag.update", r#"{"args":{}}"#)] {
+        assert_eq!(world.run(name, args).unwrap_err().code, Code::BadValue);
+    }
+    for name in ["placement.fly", "history.undo", "drag.begin"] {
+        let begin = world.run("drag.begin", &format!(r#"{{"name":"{name}"}}"#));
+        assert_eq!(begin.unwrap_err().code, Code::BadValue);
+    }
+
+    // The same as the last place in one command.
+    world.project = Project::open(&before).unwrap().0;
+    drag(&mut world);
+    world.run("drag.commit", "{}").unwrap();
+    assert_eq!(world.steps(), (steps.0 + 1, 0));
+    let mut other = World::new();
+    other.run("placement.move", &to(-1.0)).unwrap();
+    other.run("placement.move", &to(62.5)).unwrap();
+    assert!(world.project.to_files() == other.project.to_files());
+}

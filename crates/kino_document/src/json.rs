@@ -205,6 +205,22 @@ impl Json {
         made(self, &mut Vec::new())
     }
 
+    /// The bytes it holds besides itself.
+    #[must_use]
+    pub fn heap(&self) -> usize {
+        match &self.is {
+            Is::Nothing | Is::Bool(_) => 0,
+            Is::Number(text) | Is::Text(text) => text.capacity(),
+            Is::List(all) => {
+                all.capacity() * size_of::<Self>() + all.iter().map(Self::heap).sum::<usize>()
+            }
+            Is::Object(all) => {
+                let inside = all.iter().map(|(name, one)| name.capacity() + one.heap());
+                all.capacity() * size_of::<(String, Self)>() + inside.sum::<usize>()
+            }
+        }
+    }
+
     /// Writes everything on one line, without spaces.
     pub fn write_line(&self, out: &mut String) {
         self.write(out, None);

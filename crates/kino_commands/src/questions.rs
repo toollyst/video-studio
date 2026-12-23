@@ -1,0 +1,95 @@
+use std::collections::BTreeSet;
+
+use kino_document::{Field, Is, Json, Place};
+
+use crate::args::Args;
+use crate::envelope::Refusal;
+use crate::history::{Entry, History};
+
+/// So many records of a step are named.
+const NAMED: usize = 8;
+
+impl History {
+    /// Answers a question about what was done.
+    ///
+    /// ```json
+    /// {"name":"history.list", "args":{"last":200}}
+    /// {"at":12, "more":false, "steps":[{"step":12, "name":"placement.move", "by":"pe_me",
+    ///  "when":1767225600000, "done":true, "records":["pl_…"], "takes":9,
+    ///  "turned":{"name":"history.undo", "by":"pe_me", "when":1767225609000}}]}
+    ///
+    /// {"name":"history.size"}
+    /// {"bytes":48210, "limit":67108864, "steps":137}
+    /// ```
+    ///
+    /// `at` is the last step that is done, or 0. `more` says whether there are older ones.
+    ///
+    /// # Errors
+    /// When there is no such question.
+    pub fn ask(&self, name: &str, mut args: Args) -> Result<Json, Refusal> {
+        let last: Option<u32> = match name {
+            "history.list" => args.maybe("last")?,
+            "history.size" => None,
+            _ => return Err(Refusal::bad(format!("there is no question \"{name}\""))),
+        };
+        args.end()?;
+        if name == "history.size" {
+            return Ok(object([
+                ("bytes", number(self.bytes)),
+                ("limit", number(self.limit)),
+                ("steps", number(self.entries.len())),
+            ]));
+        }
+        let older = self
+            .entries
+            .len()
+            .saturating_sub(last.unwrap_or(200) as usize);
+        let steps = self.entries.iter().enumerate().skip(older);
+        let steps = steps.map(|(at, entry)| step(entry, at < self.done));
+        Ok(object([
+            (
+                "at",
+                number(self.done().last().map_or(0, |entry| entry.step)),
+            ),
+            ("more", (older > 0).write()),
+            ("steps", Is::List(steps.collect()).into()),
+        ]))
+    }
+}
+
+fn step(entry: &Entry, done: bool) -> Json {
+    let mut records: Vec<String> = Vec::new();
+    for at in entry.touched.iter().copied().collect::<BTreeSet<Place>>() {
+        let id = at.id();
+        if !records.contains(&id) && records.len() < NAMED {
+            records.push(id);
+        }
+    }
+    let turned = entry.turned.as_ref().map_or(Is::Nothing.into(), |turned| {
+        object([
+            ("name", turned.name.to_string().write()),
+            ("by", turned.by.to_string().write()),
+            ("when", turned.when.write()),
+        ])
+    });
+    object([
+        ("step", number(entry.step)),
+        ("name", entry.name.to_string().write()),
+        ("by", entry.by.to_string().write()),
+        ("when", entry.when.write()),
+        ("done", done.write()),
+        ("records", records.write()),
+        ("takes", entry.takes.map_or(Is::Nothing.into(), number)),
+        ("turned", turned),
+    ])
+}
+
+fn number(number: impl ToString) -> Json {
+    Is::Number(number.to_string()).into()
+}
+
+/// What is nothing is left out.
+fn object<const N: usize>(all: [(&str, Json); N]) -> Json {
+    let there = all.into_iter().filter(|(_, json)| json.is != Is::Nothing);
+    Is::Object(there.map(|(name, json)| (name.into(), json)).collect()).into()
+}

@@ -80,6 +80,41 @@ impl Change {
             | Self::Move { at, .. } => *at,
         }
     }
+
+    /// Whether both are about the same value, or one is about a part of the other. What puts
+    /// into a list or takes out of it is about the whole list, because the others move.
+    #[must_use]
+    pub fn meets(&self, other: &Self) -> bool {
+        let paths = self
+            .path()
+            .into_iter()
+            .flatten()
+            .zip(other.path().into_iter().flatten());
+        self.at() == other.at() && paths.into_iter().all(|(a, b)| a == b)
+    }
+
+    /// `None` stands for the whole record.
+    fn path(&self) -> Option<&Vec<Step>> {
+        match self {
+            Self::Create { .. } | Self::Delete { .. } => None,
+            Self::Set { path, .. }
+            | Self::Insert { path, .. }
+            | Self::Remove { path, .. }
+            | Self::Move { path, .. } => Some(path),
+        }
+    }
+
+    /// The bytes it holds besides itself.
+    #[must_use]
+    pub fn heap(&self) -> usize {
+        let json = match self {
+            Self::Create { is, .. } | Self::Insert { is, .. } => Some(is),
+            Self::Set { to, .. } => to.as_ref(),
+            _ => None,
+        };
+        let path = self.path().map_or(0, Vec::capacity);
+        path * size_of::<Step>() + json.map_or(0, Json::heap)
+    }
 }
 
 impl Project {
@@ -97,7 +132,7 @@ impl Project {
                     _ => self.record(&at).is_some(),
                 };
                 if taken {
-                    return Err(wrong(format!("{} is already used", at.id())));
+                    return Err(wrong(format!("{} is already used", at.what())));
                 }
                 self.put(&at, is)?;
                 Ok(Change::Delete { at })
@@ -119,7 +154,9 @@ impl Project {
             Change::Set { at, path, to } => {
                 whole(&at, &path, true)?;
                 let mut json = self.there(&at)?;
-                let (path, to) = set(&mut json, &path, to)?;
+                let (mut path, to) = set(&mut json, &path, to)?;
+                // Many of these are kept for a long time.
+                path.shrink_to_fit();
                 self.put(&at, json)?;
                 Ok(Change::Set { at, path, to })
             }
@@ -184,7 +221,7 @@ impl Project {
     }
 
     fn there(&self, at: &Place) -> Result<Json, Problem> {
-        let none = || wrong(format!("there is no {}", at.id()));
+        let none = || wrong(format!("there is no {}", at.what()));
         let mut json = self.record(at).ok_or_else(none)?;
         // The only list that is usually not empty. It has to be seen to be changed.
         if let (Place::Shot(_, id), Is::Object(all)) = (at, &mut json.is)
@@ -261,7 +298,16 @@ impl Project {
 }
 
 impl Place {
-    fn id(&self) -> String {
+    /// The id of the record. A motion has the one of what it moves.
+    #[must_use]
+    pub fn id(&self) -> String {
+        match self {
+            Self::Motion(_, id) => id.to_string(),
+            _ => self.what(),
+        }
+    }
+
+    fn what(&self) -> String {
         match self {
             Self::Project => "project".into(),
             Self::Entity(id) => id.to_string(),

@@ -20,6 +20,7 @@ kino_gpu = { path = "crates/kino_gpu" }
 kino_math = { path = "crates/kino_math" }
 kino_mesh = { path = "crates/kino_mesh" }
 kino_render = { path = "crates/kino_render" }
+kino_session = { path = "crates/kino_session" }
 
 flate2 = "1.1"
 libm = "0.2.16"

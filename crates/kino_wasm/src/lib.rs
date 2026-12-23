@@ -56,8 +56,7 @@ impl Engine {
     }
 
     /// See `kino_engine::Engine::ask`.
-    #[must_use]
-    pub fn ask(&self, question: &str) -> String {
+    pub fn ask(&mut self, question: &str) -> String {
         self.engine.ask(question)
     }
 

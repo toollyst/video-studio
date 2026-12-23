@@ -60,11 +60,16 @@ pub const ALL: [Command; 16] = [
     command("batch", &[], batch),
 ];
 
+/// The names of all commands that can be run on a project.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    ALL.iter().map(|command| command.name)
+}
+
 pub fn find(name: &str) -> Done<&'static Command> {
     ALL.iter()
         .find(|command| command.name == name)
         .ok_or_else(|| {
-            let names: Vec<_> = ALL.iter().map(|command| command.name).collect();
+            let names: Vec<_> = names().collect();
             Refusal::bad(format!("there is no command \"{name}\""))
                 .fix(format!("the commands are {}", names.join(", ")))
         })

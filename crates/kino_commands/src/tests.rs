@@ -1,149 +1,25 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, EntityId, Files, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId,
-    ShotId, TakeId, Value,
+    At, Body, Files, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId, ShotId,
+    TakeId, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
+use crate::random::{Dice, some_command};
 use crate::*;
 
 const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
 const SECOND: i64 = FLICKS_PER_SECOND;
 
-/// Random numbers that are the same in every run (SplitMix64).
-struct Dice(u64);
-
-impl Dice {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let x = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        let x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        x ^ (x >> 31)
-    }
-    fn below(&mut self, end: usize) -> usize {
-        (self.next() % end as u64) as usize
-    }
-    fn pick<T: Copy>(&mut self, all: &[T]) -> Option<T> {
-        (!all.is_empty()).then(|| all[self.below(all.len())])
-    }
-    fn number(&mut self) -> f64 {
-        self.below(40_000) as f64 / 1000.0 - 20.0
-    }
-    fn point(&mut self) -> String {
-        format!("[{},{},{}]", self.number(), self.number(), self.number())
-    }
-    fn id(&mut self, kind: &str) -> String {
-        let id = EntityId::new(self.next(), [7; 10]).to_string();
-        format!("\"{kind}{}\"", &id[2..])
-    }
-}
-
-/// A command that is possible most of the time, and its arguments.
-fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str, String)> {
-    let entities: Vec<_> = project.entities.keys().collect();
-    let scenes: Vec<_> = project.scenes.keys().collect();
-    let films: Vec<_> = project.films.keys().collect();
-    let shots: Vec<_> = project.shots.iter().collect();
-    let placements: Vec<_> = project.placements.iter().collect();
-    let entity = dice.pick(&entities)?;
-    let (scene, film) = (dice.pick(&scenes)?, dice.pick(&films)?);
-    let (placement, (stands_in, _)) = dice.pick(&placements)?;
-    let (n, p) = (dice.below(1000), dice.point());
-    let q = format!("[{},{},0,{}]", dice.number(), dice.number(), dice.number());
-    let name = commands::ALL[dice.below(commands::ALL.len())].name;
-    let args = match name {
-        "project.rename" => format!(r#""name":"Film {n}""#),
-        "film.create" => format!(r#""id":{},"name":"Film {n}""#, dice.id("fi")),
-        "film.setFormat" => {
-            format!(
-                r#""film":"{film}","size":[{},1080],"startTimecode":"01:00:00:{:02}""#,
-                n + 1,
-                n % 24
-            )
-        }
-        "entity.create" if n % 3 == 0 => {
-            format!(r#""id":{},"name":"C","kind":"camera""#, dice.id("en"))
-        }
-        "entity.create" => format!(
-            r#""id":{},"name":"Ball","kind":"shape","body":{{"shape":"ball","params":{{"radius":{n}.5}}}}"#,
-            dice.id("en")
-        ),
-        "entity.rename" => format!(r#""entity":"{entity}","name":"Thing {n}""#),
-        "entity.setBody" => match project.entities[entity].kind.as_str() {
-            "camera" => format!(r#""entity":"{entity}","body":{{"lens":{}}}"#, n + 10),
-            _ => format!(
-                r#""entity":"{entity}","body":{{"shape":"box","params":{{"size":[{n}.5,1,2]}}}}"#
-            ),
-        },
-        "scene.create" => format!(
-            r#""id":{},"name":"Scene {n}","newLocation":{}"#,
-            dice.id("sc"),
-            dice.id("lo")
-        ),
-        "placement.drop" => format!(
-            r#""id":{},"scene":"{scene}","entity":"{entity}","p":{p},"q":{q}"#,
-            dice.id("pl")
-        ),
-        "placement.move" => format!(r#""placement":"{placement}","p":{p}"#),
-        "placement.rotate" => format!(r#""placement":"{placement}","q":{q}"#),
-        "placement.delete" => format!(r#""placement":"{placement}""#),
-        "motion.setPointAt" => format!(
-            r#""placement":"{placement}","t":{},"p":{p},"take":{},"layer":{},"point":{},"start":{}"#,
-            (dice.below(200) as i64 - 20) * SECOND / 24,
-            dice.id("tk"),
-            dice.id("ly"),
-            dice.id("pt"),
-            dice.id("pt")
-        ),
-        "motion.clear" => format!(r#""placement":"{placement}""#),
-        "shot.add" => {
-            let after = dice
-                .pick(&shots)
-                .filter(|(_, (of, _))| of == film && n % 2 == 0);
-            let after = after.map(|(id, _)| format!(r#","after":"{id}""#));
-            format!(
-                r#""id":{},"film":"{film}","scene":"{stands_in}","length":{}{}"#,
-                dice.id("sh"),
-                (n as i64 + 1) * 10_000_000,
-                after.unwrap_or_default()
-            )
-        }
-        "shot.setCamera" => {
-            let (shot, (_, record)) = dice.pick(&shots)?;
-            let camera = |entity| {
-                project
-                    .entities
-                    .get(entity)
-                    .is_some_and(|e| e.kind == "camera")
-            };
-            let cameras = placements.iter().filter(|(_, (scene, placement))| {
-                Some(*scene) == record.scene && camera(&placement.entity)
-            });
-            let camera = dice.pick(&cameras.collect::<Vec<_>>());
-            let camera = camera.filter(|_| n % 4 > 0);
-            let camera = camera.map_or("null".into(), |(id, _)| format!("\"{id}\""));
-            format!(r#""shot":"{shot}","camera":{camera}"#)
-        }
-        _ => {
-            let some = (0..1 + dice.below(4)).filter_map(|_| some_command(project, dice));
-            let some: Vec<_> = some
-                .map(|(name, args)| format!(r#"{{"name":"{name}","args":{args}}}"#))
-                .collect();
-            format!(r#""name":"Several","commands":[{}]"#, some.join(","))
-        }
-    };
-    Some((name, format!("{{{args}}}")))
-}
-
-struct World {
-    project: Project,
-    history: History,
+pub struct World {
+    pub project: Project,
+    pub history: History,
 }
 
 impl World {
     /// The two shots, and in them what a newer version may have written.
-    fn new() -> Self {
+    pub fn new() -> Self {
         let mut files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
         for bytes in files.values_mut() {
             let text = String::from_utf8(bytes.clone()).unwrap();
@@ -170,45 +46,14 @@ impl World {
         world
     }
 
-    fn run(&mut self, name: &str, args: &str) -> Result<Vec<Place>, Refusal> {
+    pub fn run(&mut self, name: &str, args: &str) -> Result<Vec<Place>, Refusal> {
         let text = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#);
         self.history.run(&mut self.project, Envelope::read(&text)?)
     }
 
-    fn steps(&self) -> (usize, usize) {
+    pub fn steps(&self) -> (usize, usize) {
         (self.history.done().len(), self.history.undone().len())
     }
-}
-
-#[test]
-fn everything_can_be_taken_back_and_done_again() {
-    let mut world = World::new();
-    let (first, mut dice) = (world.project.to_files(), Dice(1));
-    let mut done: BTreeMap<&str, usize> = BTreeMap::new();
-    for round in 0..10_000 {
-        let (name, args) = some_command(&world.project, &mut dice).unwrap();
-        if world.run(name, &args).is_ok() {
-            *done.entry(name).or_default() += 1;
-        }
-        if round % 500 == 0 {
-            let again = Project::open(&world.project.to_files()).unwrap().0;
-            assert!(again == world.project, "{round}");
-        }
-    }
-    assert_eq!(done.len(), 16);
-    assert!(done.values().all(|count| *count > 100), "{done:?}");
-    let (last, (steps, _)) = (world.project.to_files(), world.steps());
-    for _ in 0..steps {
-        world.run("history.undo", "{}").unwrap();
-    }
-    assert!(world.project.to_files() == first);
-    assert_eq!(world.steps(), (0, steps));
-    assert_eq!(world.run("history.undo", "{}"), Ok(vec![]));
-    for _ in 0..steps {
-        world.run("history.redo", "{}").unwrap();
-    }
-    assert!(world.project.to_files() == last);
-    assert_eq!(world.run("history.redo", "{}"), Ok(vec![]));
 }
 
 #[test]

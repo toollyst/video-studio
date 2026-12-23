@@ -1,6 +1,6 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
-use kino_commands::{Args, Refusal};
+use kino_commands::{Args, History, Refusal};
 use kino_document::{Entity, Field, Files, Is, Json, PlacementId, Project};
 use kino_evaluate::whereabouts;
 use kino_math::Time;
@@ -19,18 +19,26 @@ pub type LeftOut = Vec<(PlacementId, String)>;
 /// {"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}
 /// {"refused":{"code":"unknownId", "say":"there is no placement pl_…"}}
 /// ```
-pub fn ask(project: &Project, question: &str) -> String {
-    line(&answer(project, question).unwrap_or_else(refused))
+///
+/// `kino_commands::History::ask` has those about what was done.
+pub fn ask(project: &Project, history: &History, question: &str) -> String {
+    line(&answer(project, history, question).unwrap_or_else(refused))
 }
 
-fn answer(project: &Project, question: &str) -> Result<Json, Refusal> {
+fn answer(project: &Project, history: &History, question: &str) -> Result<Json, Refusal> {
     let mut all = Args::new(Json::read(question, 1)?)?;
     let name: String = all.take("name")?;
     let args = all.raw("args");
     let mut args = Args::new(args.unwrap_or_else(|| Is::Object(Vec::new()).into()))?;
     all.end()?;
-    if name != "where" {
-        return Err(Refusal::bad(format!("there is no question \"{name}\"")));
+    match name.as_str() {
+        "where" => {}
+        "history.list" | "history.size" => return history.ask(&name, args),
+        _ => {
+            let there = "where, history.list, history.size";
+            let why = format!("there is no question \"{name}\", only {there}");
+            return Err(Refusal::bad(why));
+        }
     }
     let (id, time) = (args.take("placement")?, args.take("t")?);
     args.end()?;
@@ -99,8 +107,9 @@ pub fn left_out(all: &LeftOut) -> String {
 
 #[cfg(test)]
 mod tests {
-    use kino_commands::{History, run_file};
+    use kino_commands::run_file;
     use kino_document::{Motion, TakeId};
+    use kino_session::Drag;
 
     use super::*;
     use crate::answer::answer;
@@ -137,7 +146,12 @@ mod tests {
             let command = format!(
                 r#"{{"name":"motion.setPointAt","by":"pe_me","args":{{"placement":"{id}","t":705600000,"p":[3,4,5],"point":"pt_00000000000000000000000009"}}}}"#
             );
-            let said = answer(&mut project, &mut History::default(), &command);
+            let said = answer(
+                &mut project,
+                &mut History::default(),
+                &mut Drag::default(),
+                &command,
+            );
             assert!(said.starts_with(r#"{"changed":[{"#), "{said}");
             let mut after = motion(&project);
             assert_ne!(
@@ -149,7 +163,7 @@ mod tests {
 
             let question =
                 format!(r#"{{"name":"where","args":{{"placement":"{id}","t":705600000}}}}"#);
-            let is = ask(&project, &question);
+            let is = ask(&project, &History::default(), &question);
             assert!(is.starts_with(r#"{"p":[3,4,5],"facing":["#), "{is}");
         }
     }
@@ -188,12 +202,16 @@ mod tests {
                 r#"unknownId","say":"there is no placement pl_"#,
             ),
         ] {
-            let said = ask(&project, &question);
+            let said = ask(&project, &History::default(), &question);
             let begin = r#"{"refused":{"code":""#.to_string() + expected;
             assert!(said.starts_with(&begin), "{said}");
         }
         project.entities.remove(&entity);
-        let said = ask(&project, &where_(&format!(r#""placement":"{id}","t":0"#)));
+        let said = ask(
+            &project,
+            &History::default(),
+            &where_(&format!(r#""placement":"{id}","t":0"#)),
+        );
         let expected = r#"{"refused":{"code":"badValue","say":"its entity is not there"}}"#;
         assert_eq!(said.trim_end(), expected);
     }

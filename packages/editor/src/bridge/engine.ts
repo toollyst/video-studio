@@ -8,6 +8,7 @@ import type {
   Outline,
   ProjectFile,
   Refused,
+  Steps,
   View,
 } from "./messages.ts";
 
@@ -67,8 +68,14 @@ export class Engine {
   /** Runs a command on the open project. One that is refused is an answer and not an error. */
   async run(command: Command): Promise<Done | Refused> {
     // Whose hands these are gets known when there are accounts.
-    const envelope = JSON.stringify({ ...command, by: "pe_me" });
+    const envelope = JSON.stringify({ ...command, by: "pe_me", when: Date.now() });
     return JSON.parse(await this.#ask({ do: "run", command: envelope }));
+  }
+
+  /** What was done since the project was opened: the newest `last` steps. */
+  async steps(last: number): Promise<Steps> {
+    const question = JSON.stringify({ name: "history.list", args: { last } });
+    return JSON.parse(await this.#ask({ do: "ask", question }));
   }
 
   /**

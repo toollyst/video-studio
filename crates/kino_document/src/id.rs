@@ -7,7 +7,9 @@ const LETTERS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
 /// The name of a record that never changes: two letters for its kind, `_`, and a `UUIDv7`
 /// as 26 letters. Ids sort by the moment they were made.
+// Packed, because lists of ids and changes would otherwise be a quarter gaps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(Rust, packed(8))]
 pub struct Id<const KIND: u16>(u128);
 
 macro_rules! ids {

@@ -6,6 +6,7 @@ use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
 use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
+use kino_session::Drag;
 
 use crate::answer::answer;
 use crate::ask::{LeftOut, ask};
@@ -19,6 +20,7 @@ const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
 pub struct Engine {
     project: Project,
     history: History,
+    drag: Drag,
     remarks: Vec<Remark>,
     gpu: Gpu,
     screen: Option<OnScreen>,
@@ -42,6 +44,7 @@ impl Engine {
         Ok(Self {
             project: Project::default(),
             history: History::default(),
+            drag: Drag::default(),
             remarks: Vec::new(),
             gpu: Gpu::open().await?,
             screen: None,
@@ -68,6 +71,7 @@ impl Engine {
         Ok(Self {
             project: Project::default(),
             history: History::default(),
+            drag: Drag::default(),
             remarks: Vec::new(),
             gpu,
             screen: Some(on_screen),
@@ -83,20 +87,27 @@ impl Engine {
     pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
         (self.project, self.remarks) = Project::open(files)?;
         self.history = History::default();
+        self.drag = Drag::default();
         Ok(())
     }
 
     /// Runs a command on the open project. The command and the answer are JSON: see
-    /// `kino_commands::Envelope` and `answer.rs`.
+    /// `kino_commands::Envelope`, `kino_session::Drag` and `answer.rs`.
     pub fn run(&mut self, command: &str) -> String {
-        answer(&mut self.project, &mut self.history, command)
+        answer(
+            &mut self.project,
+            &mut self.history,
+            &mut self.drag,
+            command,
+        )
     }
 
-    /// Answers a question about the open project, which stays as it is. Both are JSON: see
-    /// `ask.rs`.
-    #[must_use]
-    pub fn ask(&self, question: &str) -> String {
-        ask(&self.project, question)
+    /// Answers a question about the open project as it looks now, which stays as it is. Both
+    /// are JSON: see `ask.rs`.
+    pub fn ask(&mut self, question: &str) -> String {
+        self.drag.look(&mut self.project, |project, _| {
+            ask(project, &self.history, question)
+        })
     }
 
     /// The names of what is in the open project, as JSON: see `outline.rs`.
@@ -181,7 +192,9 @@ impl Engine {
         camera: Option<PlacementId>,
         time: Time,
     ) -> (Moment, LeftOut) {
-        let mut all = evaluate_scene(&self.project, scene, camera, time);
+        let mut all = self.drag.look(&mut self.project, |project, _| {
+            evaluate_scene(project, scene, camera, time)
+        });
         for (key, shape) in all.shapes {
             if !self.meshes.has(key) {
                 self.put_mesh(key, &mesh(shape));

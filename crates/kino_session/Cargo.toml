@@ -1,0 +1,19 @@
+[package]
+name = "kino_session"
+description = "What goes on around an open project and is never part of it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kino_commands.workspace = true
+kino_document.workspace = true
+
+[dev-dependencies]
+kino_math.workspace = true

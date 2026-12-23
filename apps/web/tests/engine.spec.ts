@@ -85,7 +85,7 @@ test("names and places can be changed, taken back and done again", async ({ page
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await page.goto("/");
-  const undo = page.getByRole("button", { name: "Undo" });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
   const redo = page.getByRole("button", { name: "Redo" });
   const box = page.getByRole("list", { name: "Entities" }).getByRole("button").nth(1);
   const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
@@ -223,9 +223,103 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await y.press("Enter");
   await expect(now).toContainText("now: 0.00, 3.20, 2.00 m");
   await other(middle);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(now).toContainText("now: 0.00, 0.70, 2.00 m");
   await same("two-shots.png");
   await expect(page.getByText("Not shown yet")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("what was done is a list to go through, and one thing can be taken back alone", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  await page.goto("/");
+  const lines = page.getByRole("list", { name: "History" }).getByRole("listitem");
+  const entity = page.getByRole("list", { name: "Entities" }).getByRole("button");
+  const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
+  const here = async (at: number, count: number) => {
+    await expect(lines).toHaveCount(count);
+    await expect(lines.nth(at)).toHaveAttribute("aria-current", "step");
+  };
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(entity.nth(1)).toHaveText("Box (prop)");
+  await here(0, 1);
+
+  await entity.nth(1).click();
+  await name.fill("Crate");
+  await name.press("Enter");
+  await here(1, 2);
+  await expect(lines.nth(1)).toHaveText(/^entity\.rename · Crate · .*\d/);
+
+  // Dragging the name of a number changes it at once, and is one step or none.
+  const drag = async (by: number) => {
+    const label = page.locator("[data-do='drag.begin']").first();
+    await label.scrollIntoViewIfNeeded();
+    const handle = await label.boundingBox();
+    const [left, top] = [(handle?.x ?? 0) + 2, (handle?.y ?? 0) + 5];
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(left + by, top + 40, { steps: 20 });
+  };
+  const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
+  const canvas = page.locator("canvas");
+  await expect(now).toContainText("now: -10.00,");
+  const before = await canvas.screenshot();
+  await drag(300);
+  await expect(x).toHaveValue("-7");
+  await expect(now).toContainText("now: -7.00,");
+  await expect(async () => {
+    expect((await canvas.screenshot()).equals(before)).toBe(false);
+  }).toPass({ timeout: 10_000 });
+  await here(1, 2);
+  await page.mouse.up();
+  await here(2, 3);
+  await drag(-200);
+  await expect(x).toHaveValue("-9");
+  await page.keyboard.press("Escape");
+  await expect(x).toHaveValue("-7");
+  await page.mouse.up();
+  await here(2, 3);
+
+  await lines.nth(1).getByRole("button").click();
+  await here(1, 3);
+  await expect(x).toHaveValue("-10");
+  await lines.nth(0).getByRole("button").click();
+  await expect(name).toHaveValue("Box");
+  await lines.nth(2).getByRole("button").click();
+  await here(2, 3);
+  await expect(x).toHaveValue("-7");
+
+  await entity.nth(2).click();
+  await name.fill("Orb");
+  await name.press("Enter");
+  await here(3, 4);
+  await entity.nth(1).click();
+  await page.getByRole("button", { name: "Undo only this" }).click();
+  await here(4, 5);
+  await expect(x).toHaveValue("-10");
+  await expect(entity.nth(1)).toHaveText("Crate (prop)");
+  await expect(entity.nth(2)).toHaveText("Orb (prop)");
+
+  await page.keyboard.press("Control+z");
+  await here(3, 5);
+  await expect(x).toHaveValue("-7");
+  await page.keyboard.press("Control+Shift+Z");
+  await here(4, 5);
+  await expect(x).toHaveValue("-10");
+  await page.keyboard.press("Control+Alt+z");
+  await here(5, 6);
+  await expect(entity.nth(1)).toHaveText("Box (prop)");
+  await expect(entity.nth(2)).toHaveText("Orb (prop)");
+
+  // What is typed and not sent yet is taken back by the field itself.
+  await name.pressSequentially("es");
+  await name.press("Control+z");
+  await expect(name).not.toHaveValue("Boxes");
+  await here(5, 6);
   expect(errors).toEqual([]);
 });
