@@ -32,19 +32,18 @@ impl Engine {
         future_to_promise(async move { Ok(lost.await.into()) })
     }
 
-    /// Opens the text of a project file.
+    /// Opens a project. Keeps the old one when that fails.
     ///
     /// # Errors
     /// When this version cannot read it.
-    pub fn open(&mut self, text: &str) -> Result<(), JsError> {
-        Ok(self.0.open(text)?)
+    pub fn open(&mut self, files: &Files) -> Result<(), JsError> {
+        Ok(self.0.open(&files.0)?)
     }
 
-    /// The name of the open project.
-    #[wasm_bindgen(getter, js_name = projectName)]
+    /// See `kino_engine::Engine::outline`.
     #[must_use]
-    pub fn project_name(&self) -> String {
-        self.0.project().name.clone()
+    pub fn outline(&self) -> String {
+        self.0.outline()
     }
 
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.
@@ -56,11 +55,33 @@ impl Engine {
     }
 }
 
+/// The files of a project.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Files(kino_engine::Files);
+
+#[wasm_bindgen]
+impl Files {
+    /// No files yet.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> Files {
+        Files::default()
+    }
+
+    /// Adds one. `path` is the place inside the folder of the project.
+    pub fn add(&mut self, path: String, bytes: Vec<u8>) {
+        self.0.insert(path, bytes);
+    }
+}
+
 /// See `kino_engine::same_everywhere`.
+///
+/// # Errors
+/// When `files` is not a project.
 #[wasm_bindgen(js_name = sameEverywhere)]
-#[must_use]
-pub fn same_everywhere() -> String {
-    kino_engine::same_everywhere()
+pub fn same_everywhere(files: &Files) -> Result<String, JsError> {
+    Ok(kino_engine::same_everywhere(&files.0)?)
 }
 
 /// How many flicks a second has.

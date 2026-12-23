@@ -1,0 +1,83 @@
+use std::fmt;
+
+use crate::field::Plain;
+use crate::json::Is;
+
+const LETTERS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
+
+/// The name of a record that never changes: two letters for its kind, `_`, and a `UUIDv7`
+/// as 26 letters. Ids sort by the moment they were made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Id<const KIND: u16>(u128);
+
+macro_rules! ids {
+    ($($name:ident $letters:literal)*) => { $(
+        #[allow(missing_docs)]
+        pub type $name = Id<{ u16::from_be_bytes(*$letters) }>;
+    )* };
+}
+ids! {
+    EntityId b"en"
+    LocationId b"lo"
+    SceneId b"sc"
+    PlacementId b"pl"
+    TakeId b"tk"
+    LayerId b"ly"
+    PointId b"pt"
+    FilmId b"fi"
+    ShotId b"sh"
+}
+
+impl<const KIND: u16> Id<KIND> {
+    /// A new id. The caller brings the time, in milliseconds since 1970, and 74 random bits:
+    /// all of `random` but its first six.
+    #[must_use]
+    pub fn new(unix_ms: u64, random: [u8; 10]) -> Self {
+        let random = random
+            .iter()
+            .fold(0, |all, byte| all << 8 | u128::from(*byte));
+        let time = u128::from(unix_ms & 0xffff_ffff_ffff);
+        let (high, low) = (random >> 62 & 0xfff, random & 0x3fff_ffff_ffff_ffff);
+        Self(time << 80 | 7 << 76 | high << 64 | 2 << 62 | low)
+    }
+
+    /// `None` when it is not an id of this kind.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let letters = text
+            .as_bytes()
+            .strip_prefix(&KIND.to_be_bytes())?
+            .strip_prefix(b"_")?;
+        if letters.len() != 26 || letters[0] > b'7' {
+            return None;
+        }
+        let number = letters.iter().try_fold(0, |all, byte| {
+            Some(all << 5 | LETTERS.iter().position(|letter| letter == byte)? as u128)
+        })?;
+        Some(Self(number))
+    }
+}
+
+impl<const KIND: u16> fmt::Display for Id<KIND> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [a, b] = KIND.to_be_bytes().map(char::from);
+        write!(f, "{a}{b}_")?;
+        (0..26).rev().try_for_each(|i| {
+            let letter = LETTERS[(self.0 >> (5 * i) & 31) as usize];
+            write!(f, "{}", char::from(letter))
+        })
+    }
+}
+
+impl<const KIND: u16> Plain for Id<KIND> {
+    fn wanted() -> String {
+        let [a, b] = KIND.to_be_bytes().map(char::from);
+        format!("an id that begins with \"{a}{b}_\"")
+    }
+    fn of(is: &Is) -> Option<Self> {
+        Self::parse(is.text()?)
+    }
+    fn to(&self) -> Is {
+        Is::Text(self.to_string())
+    }
+}

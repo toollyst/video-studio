@@ -1,0 +1,100 @@
+use kino_math::Time;
+
+use crate::field::{Field, Notes, made, record};
+use crate::json::{Is, Json, Problem};
+
+/// A value that may change with time. Only the fixed one is calculated so far.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub enum Value<T> {
+    Fixed(T),
+    Keys(Keys<T>),
+    Formula(Formula),
+    Rule(FromRule),
+}
+
+record! {
+    /// Values at moments, and what is between them follows.
+    Keys<T> { keys: Vec<Key<T>>, }
+    /// The value `v` at the moment `t`.
+    Key<T> { t: Time, v: T, }
+    /// An expression such as `sin(t*2)*0.3`. Its text is not checked yet.
+    Formula { f: String, }
+    /// The result of the rule with this id.
+    FromRule { from: String, }
+}
+
+impl<T> Value<T> {
+    /// The value, when it is the same at any time.
+    #[must_use]
+    pub fn fixed(&self) -> Option<&T> {
+        if let Self::Fixed(value) = self {
+            Some(value)
+        } else {
+            None
+        }
+    }
+}
+
+impl<T: Default> Default for Value<T> {
+    fn default() -> Self {
+        Self::Fixed(T::default())
+    }
+}
+
+/// Which field says how a value changes, if it does, and notes that this is not calculated yet.
+fn change(json: &Json, notes: &mut Notes) -> Result<Option<&'static str>, Problem> {
+    let kinds = [
+        ("keys", "is made of keys"),
+        ("f", "is an expression"),
+        ("from", "comes from a rule"),
+    ];
+    let has =
+        |kind| matches!(&json.is, Is::Object(all) if all.iter().any(|(name, _)| name == kind));
+    let mut found = kinds.into_iter().filter(|(kind, _)| has(*kind));
+    let Some((kind, what)) = found.next() else {
+        return Ok(None);
+    };
+    if found.next().is_some() {
+        return Err(Problem::new(
+            json.line,
+            "should have only one of keys, f and from",
+        ));
+    }
+    notes.push(Problem::new(
+        json.line,
+        format!("{what}, which is not calculated yet"),
+    ));
+    Ok(Some(kind))
+}
+
+impl<T: Field + Default> Field for Value<T> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        *self = match change(&json, notes)? {
+            None => Self::Fixed(made(json, notes)?),
+            Some("keys") => Self::Keys(made(json, notes)?),
+            Some("f") => Self::Formula(made(json, notes)?),
+            Some(_) => Self::Rule(made(json, notes)?),
+        };
+        Ok(())
+    }
+
+    fn write(&self) -> Json {
+        match self {
+            Self::Fixed(value) => value.write(),
+            Self::Keys(keys) => keys.write(),
+            Self::Formula(formula) => formula.write(),
+            Self::Rule(rule) => rule.write(),
+        }
+    }
+
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut crate::tests::Random) {
+        *self = match random.below(4) {
+            0 => Self::Fixed(random.any()),
+            1 => Self::Keys(random.any()),
+            2 => Self::Formula(random.any()),
+            _ => Self::Rule(random.any()),
+        };
+    }
+}

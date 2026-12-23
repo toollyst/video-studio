@@ -1,11 +1,13 @@
-use kino_document::Project;
+use kino_document::{Files, Project, Remark};
 use kino_math::{FrameRate, Time, cos, sin};
 
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
-/// project would look different on the two.
-#[must_use]
-pub fn same_everywhere() -> String {
+/// project would look different on the two. `files` is a project to open and write again.
+///
+/// # Errors
+/// When `files` is not a project.
+pub fn same_everywhere(files: &Files) -> Result<String, Remark> {
     let mut sum = Sum(0xcbf2_9ce4_8422_2325);
     let film = FrameRate::new(24000, 1001);
     let mut angle = 0.1;
@@ -16,8 +18,11 @@ pub fn same_everywhere() -> String {
         sum.add(&angle.to_bits().to_le_bytes());
         sum.add(&(angle as f32).to_bits().to_le_bytes());
     }
-    sum.add(Project::new("머릿속의 영화").to_text().as_bytes());
-    format!("{:016x}", sum.0)
+    for (path, bytes) in Project::open(files)?.0.to_files() {
+        sum.add(path.as_bytes());
+        sum.add(&bytes);
+    }
+    Ok(format!("{:016x}", sum.0))
 }
 
 /// FNV-1a: short, and good enough to notice a single different bit.

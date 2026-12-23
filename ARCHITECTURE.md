@@ -12,7 +12,7 @@ crates/kino_engine  the engine: where the two halves meet
   │  crates/kino_document           │  crates/kino_render
   │                                 │  crates/kino_gpu
   └──────────── crates/kino_math ───┘
-tests/              pictures and numbers that everything is checked against
+tests/              projects, pictures and numbers that everything is checked against
 xtask/              every development command
 ```
 

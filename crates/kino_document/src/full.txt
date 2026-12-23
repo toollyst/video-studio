@@ -1,0 +1,117 @@
+=== entities/en_00000000000000000000000001.json
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000001",
+  "name": "상자 \"A\"",
+  "order": "a0",
+  "kind": "shape",
+  "category": "prop",
+  "body": {
+    "shape": "box",
+    "params": {"size":[2,1.4,4.2]}
+  },
+  "forward": [1,0,0],
+  "pivot": [0,-0.5,0],
+  "scale": 2,
+  "cruise": 12.5,
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[1,0,0]},
+        "base_weight": 0.5
+      }
+    }
+  },
+  "added": [1.0,true,null],
+  "newer": {"b":1,"a":2}
+}
+=== entities/en_00000000000000000000000002.json
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000002",
+  "name": "Camera",
+  "order": "a1",
+  "kind": "camera",
+  "category": "camera",
+  "body": {
+    "sensor": [24,18],
+    "lens": {
+      "keys": [
+        {"t":0,"v":35},
+        {"t":705600000,"v":50,"in":"slow"}
+      ]
+    }
+  }
+}
+=== films/fi_00000000000000000000000001/film.json
+{
+  "format": "film/1",
+  "id": "fi_00000000000000000000000001",
+  "name": "Film",
+  "order": "a0",
+  "fps": [30000,1001],
+  "size": [1080,1920],
+  "startTimecode": "01:00:00;00",
+  "lastShotAuto": true,
+  "retiredNumbers": ["001-0030","001-0040"]
+}
+=== films/fi_00000000000000000000000001/shots.jsonl
+{"format":"shots/1","sorted":true}
+{"id":"sh_00000000000000000000000001","order":"a0","number":"001-0010","origin":{"shot":"sh_00000000000000000000000009","at":-5},"kind":"live","scene":"sc_00000000000000000000000001","camera":"pl_00000000000000000000000002","length":1764000000,"time":[{"u":0,"len":10,"rate":[1,2],"to":[-1,1],"t":3}],"skip":7}
+{"id":"sh_00000000000000000000000002","order":"a1","number":"","kind":"blank","length":1}
+{"id":"xx_1", "of a kind": "nobody knows"}
+=== locations/lo_00000000000000000000000001/location.json
+{
+  "format": "location/1",
+  "id": "lo_00000000000000000000000001",
+  "name": "Stage",
+  "order": "a0"
+}
+=== project.json
+{
+  "format": "project/1",
+  "name": "Every field"
+}
+=== scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
+{
+  "format": "motion/1",
+  "placement": "pl_00000000000000000000000001",
+  "active": "tk_00000000000000000000000001",
+  "takes": [
+    {
+      "id": "tk_00000000000000000000000001",
+      "name": "First",
+      "range": [0,2822400000],
+      "layers": [
+        {
+          "id": "ly_00000000000000000000000001",
+          "from": "story",
+          "mode": "add",
+          "position": {
+            "path": {
+              "points": [
+                {"id":"pt_00000000000000000000000001","name":"Door","p":[-10,0.7,0],"t":0},
+                {"id":"pt_00000000000000000000000002","p":[0,0.7,2],"stay":3}
+              ]
+            }
+          },
+          "facing": {"along":{"reach":1,"backwards":true,"tilt":false}}
+        }
+      ]
+    }
+  ]
+}
+=== scenes/sc_00000000000000000000000001/placements.jsonl
+{"format":"placements/1"}
+{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
+{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof"},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2]},"pinned":true}
+=== scenes/sc_00000000000000000000000001/scene.json
+{
+  "format": "scene/1",
+  "id": "sc_00000000000000000000000001",
+  "name": "Scene",
+  "number": "1",
+  "order": "a0",
+  "location": "lo_00000000000000000000000001",
+  "length": 5
+}

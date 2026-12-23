@@ -1,0 +1,325 @@
+//! How a value becomes JSON and back, and the one list of fields that makes a record.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use kino_math::Time;
+
+use crate::json::{Is, Json, Problem};
+#[cfg(test)]
+use crate::tests::Random;
+
+/// What a newer version wrote and this one does not know, by name. Kept and written back.
+pub type Unknown = BTreeMap<String, Json>;
+
+/// What was read but is not calculated yet.
+pub type Notes = Vec<Problem>;
+
+/// Something that can be written to a file and read back. Records use it as `dyn Field`, so
+/// that a new record costs a list of names and not another copy of the code.
+pub trait Field {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem>;
+    fn write(&self) -> Json;
+    /// Makes it any value it can have.
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random);
+}
+
+pub fn made<T: Field + Default>(json: Json, notes: &mut Notes) -> Result<T, Problem> {
+    let mut value = T::default();
+    value.read(json, notes)?;
+    Ok(value)
+}
+
+fn should_be(wanted: String, line: u32) -> Problem {
+    Problem::new(line, format!("should be {wanted}"))
+}
+
+/// A value without fields of its own.
+pub trait Plain: Sized {
+    /// The end of "should be …".
+    const WANTED: &str = "";
+    fn wanted() -> String {
+        Self::WANTED.into()
+    }
+    fn of(is: &Is) -> Option<Self>;
+    fn to(&self) -> Is;
+}
+
+impl<T: Plain> Field for T {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+        *self = T::of(&json.is).ok_or_else(|| should_be(T::wanted(), json.line))?;
+        Ok(())
+    }
+    fn write(&self) -> Json {
+        self.to().into()
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random) {
+        *self = random.plain();
+    }
+}
+
+/// The fields of a record in the order of the file: the name, whether it has to be there, and
+/// the value.
+pub type Fields<'a> = Vec<(&'static str, bool, &'a dyn Field)>;
+pub type FieldsMut<'a> = Vec<(&'static str, bool, &'a mut dyn Field)>;
+
+pub trait Record {
+    fn fields(&self) -> (Fields<'_>, &Unknown);
+    fn fields_mut(&mut self) -> (FieldsMut<'_>, &mut Unknown);
+}
+
+pub fn object(json: Json) -> Result<Vec<(String, Json)>, Problem> {
+    match json.is {
+        Is::Object(all) => Ok(all),
+        _ => Err(Problem::new(json.line, "should be a group in { }")),
+    }
+}
+
+pub fn read_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+    let line = json.line;
+    let mut from: Unknown = object(json)?.into_iter().collect();
+    let (fields, unknown) = to.fields_mut();
+    for (name, needed, field) in fields {
+        let noted = notes.len();
+        match from.remove(name).filter(|json| json.is != Is::Nothing) {
+            Some(json) => field.read(json, notes).map_err(|p| p.named(name))?,
+            None if needed => return Err(Problem::new(line, "is missing").named(name)),
+            None => {}
+        }
+        for note in &mut notes[noted..] {
+            note.name.get_or_insert_with(|| name.into());
+        }
+    }
+    *unknown = from;
+    Ok(())
+}
+
+/// `usual` is the same record with nothing in it.
+pub fn write_record(record: &dyn Record, usual: &dyn Record) -> Json {
+    let (fields, unknown) = record.fields();
+    let mut to = Vec::new();
+    for ((name, needed, field), (_, _, usual)) in fields.into_iter().zip(usual.fields().0) {
+        let json = field.write();
+        if needed || json != usual.write() {
+            to.push((name.into(), json));
+        }
+    }
+    to.extend(
+        unknown
+            .iter()
+            .map(|(name, json)| (name.clone(), json.clone())),
+    );
+    Is::Object(to).into()
+}
+
+/// Writes down records once: the fields in the order of the file, each with its usual value.
+/// Reading, writing, leaving out what is usual and keeping what is unknown all come from it.
+///
+/// `name: Type` has to be in the file. `name: Type = usual` is left out when it is `usual`;
+/// changing a usual value therefore changes what existing files mean, and needs a new format
+/// number. `as "name"` is for names that are written differently in the file.
+macro_rules! record {
+    ($($(#[$about:meta])* $record:ident $(<$t:ident>)? {
+        $($field:ident $(as $name:literal)?: $type:ty $(= $usual:expr)?,)*
+    })*) => { $(
+        $(#[$about])*
+        #[derive(Clone, Debug, PartialEq)]
+        #[allow(missing_docs)]
+        pub struct $record $(<$t>)? {
+            $(pub $field: $type,)*
+            pub unknown: $crate::field::Unknown,
+        }
+        impl $(<$t: Default>)? Default for $record $(<$t>)? {
+            fn default() -> Self {
+                Self { $($field: record!(@usual $($usual)?),)* unknown: Default::default() }
+            }
+        }
+        impl $(<$t: $crate::field::Field + Default>)? $crate::field::Record for $record $(<$t>)? {
+            fn fields(&self) -> ($crate::field::Fields<'_>, &$crate::field::Unknown) {
+                let all: $crate::field::Fields<'_> = vec![$((
+                    record!(@name $field $($name)?), record!(@needed $($usual)?), &self.$field,
+                ),)*];
+                (all, &self.unknown)
+            }
+            fn fields_mut(&mut self) -> ($crate::field::FieldsMut<'_>, &mut $crate::field::Unknown) {
+                let all: $crate::field::FieldsMut<'_> = vec![$((
+                    record!(@name $field $($name)?), record!(@needed $($usual)?), &mut self.$field,
+                ),)*];
+                (all, &mut self.unknown)
+            }
+        }
+        impl $(<$t: $crate::field::Field + Default>)? $crate::field::Field for $record $(<$t>)? {
+            fn read(
+                &mut self, json: $crate::json::Json, notes: &mut $crate::field::Notes,
+            ) -> Result<(), $crate::json::Problem> {
+                $crate::field::read_record(self, json, notes)
+            }
+            fn write(&self) -> $crate::json::Json {
+                $crate::field::write_record(self, &Self::default())
+            }
+            #[cfg(test)]
+            fn scramble(&mut self, random: &mut $crate::tests::Random) {
+                random.record(self);
+            }
+        }
+    )* };
+    (@name $field:ident) => { stringify!($field) };
+    (@name $field:ident $name:literal) => { $name };
+    (@needed) => { true };
+    (@needed $usual:expr) => { false };
+    (@usual) => { Default::default() };
+    (@usual $usual:expr) => { $usual };
+}
+pub(crate) use record;
+
+/// Kept as it is, not understood.
+impl Field for Json {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+        *self = json;
+        Ok(())
+    }
+    fn write(&self) -> Json {
+        self.clone()
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random) {
+        *self = random.json();
+    }
+}
+
+impl<T: Field + Default> Field for Option<T> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        self.insert(T::default()).read(json, notes)
+    }
+    fn write(&self) -> Json {
+        self.as_ref().map_or(Is::Nothing.into(), Field::write)
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random) {
+        self.insert(T::default()).scramble(random);
+    }
+}
+
+impl<T: Field + Default> Field for Vec<T> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        let Is::List(all) = json.is else {
+            return Err(Problem::new(json.line, "should be a list in [ ]"));
+        };
+        *self = all
+            .into_iter()
+            .map(|one| made(one, notes))
+            .collect::<Result<_, _>>()?;
+        Ok(())
+    }
+    fn write(&self) -> Json {
+        Is::List(self.iter().map(Field::write).collect()).into()
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random) {
+        self.clear();
+        for _ in 0..random.below(4) {
+            let mut one = T::default();
+            one.scramble(random);
+            self.push(one);
+        }
+    }
+}
+
+impl Plain for String {
+    const WANTED: &str = "a text";
+    fn of(is: &Is) -> Option<Self> {
+        is.text().map(Into::into)
+    }
+    fn to(&self) -> Is {
+        Is::Text(self.clone())
+    }
+}
+
+impl Plain for bool {
+    const WANTED: &str = "true or false";
+    fn of(is: &Is) -> Option<Self> {
+        if let Is::Bool(yes) = is {
+            Some(*yes)
+        } else {
+            None
+        }
+    }
+    fn to(&self) -> Is {
+        Is::Bool(*self)
+    }
+}
+
+impl Plain for f64 {
+    const WANTED: &str = "a number below 1.8e308";
+    fn of(is: &Is) -> Option<Self> {
+        let value: f64 = is.number()?.parse().ok()?;
+        // Zero has no sign, in memory as in the file.
+        value.is_finite().then_some(value + 0.0)
+    }
+    /// The shortest text that reads back as the same number.
+    fn to(&self) -> Is {
+        let text = format!("{:?}", self + 0.0);
+        Is::Number(text.strip_suffix(".0").unwrap_or(&text).into())
+    }
+}
+
+impl Plain for i64 {
+    const WANTED: &str = "a whole number";
+    /// Takes `3.0` and `3e9` too, as far as such a number is exact.
+    fn of(is: &Is) -> Option<Self> {
+        let text = is.number()?;
+        text.parse().ok().or_else(|| {
+            let value: f64 = text.parse().ok()?;
+            let exact = value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_992.0;
+            exact.then_some(value as i64)
+        })
+    }
+    fn to(&self) -> Is {
+        Is::Number(self.to_string())
+    }
+}
+
+/// Counts start at 1: a picture without width or a film without frames is none.
+impl Plain for u32 {
+    const WANTED: &str = "a whole number from 1 to 4294967295";
+    fn of(is: &Is) -> Option<Self> {
+        u32::try_from(i64::of(is)?).ok().filter(|v| *v > 0)
+    }
+    fn to(&self) -> Is {
+        Is::Number(self.to_string())
+    }
+}
+
+impl Plain for Time {
+    const WANTED: &str = "a whole number of flicks";
+    fn of(is: &Is) -> Option<Self> {
+        i64::of(is).map(Time::from_flicks)
+    }
+    fn to(&self) -> Is {
+        self.flicks().to()
+    }
+}
+
+impl<T: Plain, const N: usize> Plain for [T; N] {
+    fn wanted() -> String {
+        format!("a list of {N}, each {}", T::wanted())
+    }
+    fn of(is: &Is) -> Option<Self> {
+        let all = is.list()?.iter().map(|one| T::of(&one.is));
+        all.collect::<Option<Vec<T>>>()?.try_into().ok()
+    }
+    fn to(&self) -> Is {
+        Is::List(self.iter().map(|one| one.to().into()).collect())
+    }
+}
+
+impl Plain for BTreeSet<String> {
+    const WANTED: &str = "a list of texts";
+    fn of(is: &Is) -> Option<Self> {
+        is.list()?.iter().map(|one| Plain::of(&one.is)).collect()
+    }
+    fn to(&self) -> Is {
+        Is::List(self.iter().map(Field::write).collect())
+    }
+}

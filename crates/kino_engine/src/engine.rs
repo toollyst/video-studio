@@ -1,7 +1,9 @@
-use kino_document::{OpenError, Project};
+use kino_document::{Files, Project, Remark};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
 use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_render::TestCard;
+
+use crate::outline::outline;
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
@@ -9,6 +11,7 @@ const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
 /// One open project and the card it is drawn with.
 pub struct Engine {
     project: Project,
+    remarks: Vec<Remark>,
     gpu: Gpu,
     screen: Option<(Screen, TestCard)>,
 }
@@ -20,7 +23,8 @@ impl Engine {
     /// When there is no card this system can use.
     pub async fn without_screen() -> Result<Self, GpuError> {
         Ok(Self {
-            project: Project::new(""),
+            project: Project::default(),
+            remarks: Vec::new(),
             gpu: Gpu::open().await?,
             screen: None,
         })
@@ -38,25 +42,26 @@ impl Engine {
         let (gpu, screen) = Gpu::open_with_screen(target, width, height).await?;
         let card = TestCard::new(&gpu, screen.format());
         Ok(Self {
-            project: Project::new(""),
+            project: Project::default(),
+            remarks: Vec::new(),
             gpu,
             screen: Some((screen, card)),
         })
     }
 
-    /// Replaces the open project with the one in `text`. Keeps the old one when that fails.
+    /// Replaces the open project with the one in `files`. Keeps the old one when that fails.
     ///
     /// # Errors
-    /// When the text is not a project this version can read.
-    pub fn open(&mut self, text: &str) -> Result<(), OpenError> {
-        self.project = Project::open(text)?;
+    /// When the files are not a project this version can read.
+    pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
+        (self.project, self.remarks) = Project::open(files)?;
         Ok(())
     }
 
-    /// The open project.
+    /// The names of what is in the open project, as JSON: see `outline.rs`.
     #[must_use]
-    pub fn project(&self) -> &Project {
-        &self.project
+    pub fn outline(&self) -> String {
+        outline(&self.project, &self.remarks)
     }
 
     /// The name of the graphics card, for problem reports.

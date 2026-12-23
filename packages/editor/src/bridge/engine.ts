@@ -1,4 +1,4 @@
-import type { Answer, Ask, Lost } from "./messages.ts";
+import type { Answer, Ask, Lost, Outline, ProjectFile } from "./messages.ts";
 
 type Waiting = { resolve: (value: string) => void; reject: (error: Error) => void };
 
@@ -46,9 +46,9 @@ export class Engine {
     return engine;
   }
 
-  /** Opens the text of a project file and gives back the project's name. */
-  open(text: string): Promise<string> {
-    return this.#ask({ do: "open", text });
+  /** Opens a project and says what is in it. When that fails, the old one stays open. */
+  async open(files: ProjectFile[]): Promise<Outline> {
+    return JSON.parse(await this.#ask({ do: "open", files }));
   }
 
   /**
@@ -77,8 +77,9 @@ export class Engine {
 
   #ask(ask: Ask, transfer: Transferable[] = []): Promise<string> {
     return new Promise((resolve, reject) => {
-      this.#waiting.push({ resolve, reject });
+      // This throws when the message is too big. Then no answer comes, so nobody may wait for it.
       this.#line.postMessage(ask, transfer);
+      this.#waiting.push({ resolve, reject });
     });
   }
 

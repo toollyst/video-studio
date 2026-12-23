@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import { FLICKS_PER_SECOND } from "../src/bridge/time.ts";
-import { flicksPerSecond, initSync, sameEverywhere } from "../wasm/kino.js";
+import { Files, flicksPerSecond, initSync, sameEverywhere } from "../wasm/kino.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
 
@@ -10,7 +10,14 @@ beforeAll(() => {
 });
 
 test("the browser engine calculates like every other", () => {
-  expect(sameEverywhere()).toBe(read("../../../tests/same-everywhere.txt").toString().trim());
+  const folder = "../../../tests/projects/two-shots/";
+  const files = new Files();
+  const names = readdirSync(new URL(folder, import.meta.url), { recursive: true }).map(String);
+  for (const name of names.map((name) => name.replaceAll("\\", "/"))) {
+    if (/\.jsonl?$/.test(name)) files.add(name, read(folder + name));
+  }
+  const expected = read("../../../tests/same-everywhere.txt").toString().trim();
+  expect(sameEverywhere(files)).toBe(expected);
 });
 
 test("the editor and the engine count time the same way", () => {

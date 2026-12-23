@@ -1,0 +1,556 @@
+use crate::field::{Field, Plain, Record};
+use crate::json::read;
+use crate::*;
+
+/// Makes anything a project can hold. The same start gives the same project.
+pub struct Random {
+    state: u64,
+    /// Whether it also makes what this version does not know.
+    unknown: bool,
+}
+
+impl Random {
+    pub fn next(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (self.state ^ self.state >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ z >> 31
+    }
+    pub fn below(&mut self, end: usize) -> usize {
+        (self.next() % end as u64) as usize
+    }
+    pub fn any<T: Field + Default>(&mut self) -> T {
+        let mut value = T::default();
+        value.scramble(self);
+        value
+    }
+    pub fn record(&mut self, record: &mut dyn Record) {
+        let (fields, unknown) = record.fields_mut();
+        for (_, needed, field) in fields {
+            if needed || self.below(2) == 0 {
+                field.scramble(self);
+            }
+        }
+        if self.unknown && self.below(3) == 0 {
+            unknown.insert(format!("new{}", self.below(9)), self.value(3));
+        }
+    }
+    /// Tries values until one is of this type.
+    pub fn plain<T: Plain>(&mut self) -> T {
+        let wanted = T::wanted();
+        let id = wanted
+            .split_once("begins with \"")
+            .map(|(_, kind)| &kind[..3]);
+        loop {
+            let is = match (id, self.below(5)) {
+                (Some(kind), _) => {
+                    let number = u128::from(self.next()) << 64 | u128::from(self.next());
+                    let new =
+                        EntityId::new(self.next(), number.to_be_bytes()[..10].try_into().unwrap());
+                    Is::Text(kind.to_string() + &new.to_string()[3..])
+                }
+                (_, 0) => Is::Bool(self.below(2) == 0),
+                (_, 1) => Is::Text(self.text()),
+                (_, 2) => Is::Text(["auto", "a0", "a1V", "Zz", "b00"][self.below(5)].into()),
+                (_, 3) => self.number(self.state.is_multiple_of(2)),
+                _ => {
+                    let (count, whole) = (self.below(5), self.below(2) == 0);
+                    Is::List((0..count).map(|_| self.number(whole).into()).collect())
+                }
+            };
+            if let Some(value) = T::of(&is) {
+                return value;
+            }
+        }
+    }
+    fn number(&mut self, whole: bool) -> Is {
+        let any = self.next();
+        let text = match self.below(6) {
+            0 if whole => [i64::MIN, i64::MAX, 0, -7][self.below(4)].to_string(),
+            1 if whole => (any as i64).to_string(),
+            _ if whole => (any as u32).to_string(),
+            0 => ["0", "5e-324", "1.7976931348623157e308", "-1e21", "1e-7"][self.below(5)].into(),
+            1 => format!("{:?}", f64::from_bits(any >> 2)),
+            _ => format!("{:?}", (any % 100_000) as f64 / 1000.0 - 50.0),
+        };
+        Is::Number(text)
+    }
+    fn text(&mut self) -> String {
+        let parts = [
+            "a",
+            "머릿속",
+            "\"",
+            "\\",
+            "\n",
+            "\r\t",
+            "\u{0}\u{1f}",
+            "🎬",
+            "/",
+            "\u{7f}",
+        ];
+        (0..self.below(5))
+            .map(|_| parts[self.below(parts.len())])
+            .collect()
+    }
+    pub fn json(&mut self) -> Json {
+        let most = if self.unknown { 3 } else { 1 };
+        let one = |i| (format!("k{i}{}", self.text()), self.value(2));
+        Is::Object((0..most).map(one).collect()).into()
+    }
+    fn value(&mut self, deep: usize) -> Json {
+        let numbers = [
+            "1.0",
+            "123456789012345678901234567890",
+            "-0",
+            "1E+400",
+            "0.10",
+        ];
+        Json::from(match self.below(if deep == 0 { 4 } else { 6 }) {
+            0 => Is::Nothing,
+            1 => Is::Bool(true),
+            2 => Is::Number(numbers[self.below(5)].into()),
+            3 => Is::Text(self.text()),
+            4 => Is::List((0..self.below(3)).map(|_| self.value(deep - 1)).collect()),
+            _ => return self.json(),
+        })
+    }
+}
+
+fn some_project(seed: u64, unknown: bool) -> Project {
+    let mut random = Random {
+        state: seed,
+        unknown,
+    };
+    let random = &mut random;
+    let mut all = Project {
+        settings: random.any(),
+        ..Project::default()
+    };
+    for _ in 0..random.below(4) {
+        let mut entity: Entity = random.any();
+        let (kind, shape) = match &mut entity.body {
+            Body::Box(body) => ("shape", Some((&mut body.shape, "box"))),
+            Body::Ball(body) => ("shape", Some((&mut body.shape, "ball"))),
+            Body::Plane(body) => ("shape", Some((&mut body.shape, "plane"))),
+            Body::Camera(_) => ("camera", None),
+            Body::Other(_) => (["shape", "smoke"][random.below(2)], None),
+        };
+        if let Some((shape, name)) = shape {
+            *shape = name.into();
+        }
+        entity.kind = kind.into();
+        all.entities.insert(entity.id, entity);
+        let location: Location = random.any();
+        all.locations.insert(location.id, location);
+    }
+    let mut lined = Vec::new();
+    for _ in 0..random.below(3) {
+        let (scene, film): (Scene, Film) = (random.any(), random.any());
+        for _ in 0..random.below(4) {
+            let (placement, shot): (Placement, Shot) = (random.any(), random.any());
+            let motion = Motion {
+                placement: placement.id,
+                ..random.any()
+            };
+            all.motions.insert((scene.id, placement.id), motion);
+            all.placements.insert(placement.id, (scene.id, placement));
+            all.shots.insert(shot.id, (film.id, shot));
+        }
+        lined.push(format!("scenes/{}/placements.jsonl", scene.id));
+        lined.push(format!("films/{}/shots.jsonl", film.id));
+        all.scenes.insert(scene.id, scene);
+        all.films.insert(film.id, film);
+    }
+    if unknown {
+        for (i, path) in lined.into_iter().enumerate() {
+            let mut kept = crate::files::KeptLines::default();
+            kept.first.insert("new".into(), random.json());
+            kept.records.insert(
+                format!("xy_{i}"),
+                format!("{{ \"id\":\"xy_{i}\",  \"n\":1.0 }}"),
+            );
+            all.lines.insert(path, kept);
+        }
+        all.others
+            .insert("assets/a b.bin".into(), random.next().to_le_bytes().into());
+        all.others
+            .insert("scenes/without a file/placements.jsonl".into(), b"{".into());
+    }
+    all
+}
+
+#[test]
+fn saving_and_opening_changes_nothing() {
+    let check = |seed| {
+        let project = some_project(seed, true);
+        let files = project.to_files();
+        let (again, _) = Project::open(&files).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        assert!(again == project, "{seed}: another project came back");
+        assert!(again.to_files() == files, "{seed}: other bytes came back");
+    };
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            scope.spawn(move || (part * 2_500..(part + 1) * 2_500).for_each(check));
+        }
+    });
+}
+
+type Change<'a> = &'a mut dyn FnMut(&mut Vec<(String, Json)>);
+
+/// Changes every group in every file and writes the files again.
+fn change(files: &Files, change: Change<'_>) -> Files {
+    fn inside(json: &mut Json, change: Change<'_>) {
+        match &mut json.is {
+            Is::List(all) => all.iter_mut().for_each(|one| inside(one, change)),
+            Is::Object(all) => {
+                all.iter_mut().for_each(|(_, one)| inside(one, change));
+                change(all);
+            }
+            _ => {}
+        }
+    }
+    let mut changed = Files::new();
+    for (path, bytes) in files {
+        let text = str::from_utf8(bytes).unwrap();
+        let mut out = String::new();
+        if path.ends_with(".jsonl") {
+            for line in text.lines() {
+                let mut json = read(line, 1).unwrap();
+                inside(&mut json, change);
+                json.write_line(&mut out);
+            }
+        } else {
+            let mut json = read(text, 1).unwrap();
+            inside(&mut json, change);
+            json.write_file(&mut out);
+        }
+        changed.insert(path.clone(), out.into_bytes());
+    }
+    changed
+}
+
+#[test]
+fn what_a_newer_version_wrote_is_kept_everywhere() {
+    for seed in 0..1_000 {
+        let mut planted = 0;
+        let mut files = change(&some_project(seed, false).to_files(), &mut |fields| {
+            planted += 1;
+            let new = r#"{"b":1.0,"a":[123456789012345678901234567890,null]}"#;
+            fields.push(("~new".into(), read(new, 1).unwrap()));
+        });
+        for (path, bytes) in &mut files {
+            if path.ends_with(".jsonl") {
+                bytes.extend(format!("{{\"id\":\"xy_{path}\", \"~new\" : 1.0}}\n").bytes());
+                planted += 1;
+            }
+        }
+        files.insert("contacts.jsonl".into(), vec![0xff, 0, b'\n']);
+        let again = Project::open(&files).unwrap().0.to_files();
+        assert!(again == files, "{seed}");
+        let found = again
+            .values()
+            .map(|b| String::from_utf8_lossy(b).matches("~new").count());
+        assert_eq!(found.sum::<usize>(), planted);
+    }
+}
+
+#[test]
+fn the_same_content_gives_the_same_bytes() {
+    for seed in 0..1_000 {
+        let files = some_project(seed, false).to_files();
+        let mut random = Random {
+            state: seed,
+            unknown: false,
+        };
+        let mut mixed = change(&files, &mut |fields| {
+            for i in 1..fields.len() {
+                fields.swap(i, random.below(i + 1));
+            }
+        });
+        for (_, bytes) in mixed
+            .iter_mut()
+            .filter(|(path, _)| path.ends_with(".jsonl"))
+        {
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            let mut lines: Vec<&str> = text.lines().collect();
+            lines[1..].reverse();
+            *bytes = lines.join("\r\n\n").into_bytes();
+        }
+        assert!(
+            Project::open(&mixed).unwrap().0.to_files() == files,
+            "{seed}"
+        );
+    }
+}
+
+#[test]
+fn a_damaged_file_is_named_with_its_line_and_never_crashes() {
+    for seed in 0..10_000 {
+        let mut random = Random {
+            state: seed,
+            unknown: false,
+        };
+        let mut files = if seed % 2 == 0 {
+            full()
+        } else {
+            some_project(seed, true).to_files()
+        };
+        let paths: Vec<String> = files
+            .keys()
+            .filter(|path| path.contains(".json"))
+            .cloned()
+            .collect();
+        let path = &paths[random.below(paths.len())];
+        let bytes = files.get_mut(path).unwrap();
+        let at = random.below(bytes.len());
+        let end = bytes.iter().rposition(|byte| *byte == b'}').unwrap_or(0);
+        let byte = [random.next() as u8, b"\"{}[],:-0\n\\"[random.below(11)]][random.below(2)];
+        let cut = random.below(4);
+        match cut {
+            0 => bytes.truncate(at),
+            1 => bytes[at] = byte,
+            2 => _ = bytes.remove(at),
+            _ => bytes.insert(at, byte),
+        }
+        let lines = 1 + bytes.iter().filter(|byte| **byte == b'\n').count() as u32;
+        match Project::open(&files) {
+            Err(e) => {
+                assert_eq!(&e.file, path, "{seed}: {e}");
+                assert!((1..=lines).contains(&e.line), "{seed}: {e}");
+            }
+            Ok(_) => assert!(
+                cut > 0 || at > end || path.ends_with(".jsonl"),
+                "{seed}: {path}"
+            ),
+        }
+    }
+}
+
+/// A project in which every field stands somewhere, exactly as it is written.
+fn full() -> Files {
+    let text = include_str!("full.txt");
+    let files = text
+        .split("=== ")
+        .skip(1)
+        .map(|file| file.split_once('\n').unwrap());
+    files
+        .map(|(path, text)| (path.into(), text.into()))
+        .collect()
+}
+
+#[test]
+fn files_look_exactly_like_this() {
+    let (project, notices) = Project::open(&full()).unwrap();
+    let again = project.to_files();
+    for (path, bytes) in full() {
+        assert_eq!(
+            str::from_utf8(&again[&path]),
+            str::from_utf8(&bytes),
+            "{path}"
+        );
+    }
+    assert_eq!(again.len(), full().len());
+    let placement = &project.placements.values().last().unwrap().1;
+    assert_eq!(
+        (placement.at.p.fixed(), placement.at.s.fixed()),
+        (None, Some(&[2.0; 3]))
+    );
+    let said: Vec<_> = notices
+        .iter()
+        .map(|n| (&n.file[..9], n.line, n.say.as_str()))
+        .collect();
+    let not = ", which is not calculated yet";
+    assert_eq!(
+        said,
+        [
+            (
+                "entities/",
+                10,
+                format!("\"lens\" is made of keys{not}").as_str()
+            ),
+            ("scenes/sc", 3, &format!("\"p\" is an expression{not}")),
+            ("scenes/sc", 3, &format!("\"q\" comes from a rule{not}")),
+        ]
+    );
+}
+
+/// `usual.txt` has every file twice: with all that is usual spelled out, and as it is written.
+#[test]
+fn what_is_usual_is_not_written() {
+    let (mut spelled, mut short) = (Files::new(), Files::new());
+    for file in include_str!("usual.txt").split("=== ").skip(1) {
+        let (path, both) = file.split_once('\n').unwrap();
+        let (long, written) = both.split_once("--->\n").unwrap();
+        spelled.insert(path.into(), long.into());
+        short.insert(path.into(), written.into());
+    }
+    let (project, _) = Project::open(&spelled).unwrap();
+    let again = project.to_files();
+    for (path, bytes) in &short {
+        assert_eq!(
+            str::from_utf8(&again[path]),
+            str::from_utf8(bytes),
+            "{path}"
+        );
+    }
+    assert_eq!(again.len(), short.len());
+    assert!(Project::open(&short).unwrap().0 == project);
+    // Two origins and parents, two paths, one `along` with its `facing`, and the usual time
+    // of a shot. Everything else that may be missing is missing.
+    let there = format!("{project:?}").matches("Some(").count();
+    assert_eq!(there, 9);
+}
+
+/// The file, what is changed in it and to what, the line, and what is said.
+const REFUSED: &str = r#"
+scene.json       | "1",             | "1"              | 6 | expected `,` or `}`
+scene.json       | "1"              | NaN              | 5 | expected value
+scene.json       | scene/1          | film/1           | 2 | this should be "scene/1", not "film/1"
+scene.json       | scene/1          | scene/2          | 2 | a newer version made this (scene/2, this one reads up to scene/1)
+scene.json       | "format"         | "form"           | 1 | "format" is missing
+scene.json       | "number"         | "name"           | 5 | "name" is there twice
+scene.json       | "sc_000          | "sc_001          | 3 | the id in the file and the name of the file are different
+scene.json       | 5                | 2.5              | 8 | "length" should be "auto" or a whole number of flicks
+placements.jsonl | [2,2,2]          | [2,2]            | 3 | "s" should be a list of 3, each a number below 1.8e308
+placements.jsonl | [2,2,2]          | [2,1e999,2]      | 3 | "s" should be a list of 3, each a number below 1.8e308
+placements.jsonl | {"from":"rs_1"}  | [0,1e-200,0,0]   | 3 | "q" should be a list of 4 numbers with a length that is neither zero nor endless
+placements.jsonl | "rs_1"           | "rs_1","f":"1"   | 3 | "q" should have only one of keys, f and from
+placements.jsonl | "entity":        | "thing":         | 2 | "entity" is missing
+placements.jsonl | "entity":"en_    | "entity":"sc_    | 2 | "entity" should be an id that begins with "en_"
+placements.jsonl | "a0"             | "a0-"            | 2 | "order" should be a place in a row, such as "a0"
+placements.jsonl | 0002","entity"   | 0001","entity"   | 3 | pl_00000000000000000000000001 is already used
+placements.jsonl | [2,2,2]          | DEEP             | 3 | nested too deeply
+project.json     | project/1        | project/2        | 2 | a newer version made this (project/2, this one reads up to project/1)
+project.json     | Every            | \ud800           | 3 | unexpected end of hex escape
+"#;
+
+#[test]
+fn a_file_that_cannot_be_read_says_why() {
+    for row in REFUSED.trim().lines() {
+        let row: Vec<&str> = row.split(" | ").map(str::trim).collect();
+        let [name, from, to, line, why] = row[..] else {
+            panic!("{row:?}")
+        };
+        let mut files = full();
+        let path = files
+            .keys()
+            .find(|path| path.ends_with(name))
+            .unwrap()
+            .clone();
+        let text = String::from_utf8(files[&path].clone()).unwrap();
+        assert!(text.contains(from), "{from}");
+        let deep = "[".repeat(200) + &"]".repeat(200);
+        let text = text.replacen(from, &to.replace("DEEP", &deep), 1);
+        files.insert(path.clone(), text.into_bytes());
+        let said = Project::open(&files).unwrap_err().to_string();
+        assert_eq!(said, format!("{path}, line {line}: {why}"));
+    }
+    let open = |bytes: &[u8]| Project::open(&[("project.json".into(), bytes.into())].into());
+    let said = open(b"{\n\xff").unwrap_err().to_string();
+    assert_eq!(said, "project.json, line 2: this is not readable text");
+    let (project, remarks) = open(br#"{"format":"project/1","name":"n"}"#).unwrap();
+    assert_eq!((project.settings.name.as_str(), remarks), ("n", vec![]));
+    let missing = "this file is missing, so the folder is not a project";
+    let said = Project::open(&Files::new()).unwrap_err().say;
+    assert_eq!(said, missing);
+}
+
+#[test]
+fn an_id_is_a_time_and_chance() {
+    // The example of RFC 9562.
+    let random = 0xCC3_u128 << 62 | 0x18C4_DC0C_0C07_398F;
+    let random: [u8; 10] = random.to_be_bytes()[6..].try_into().unwrap();
+    let id = EntityId::new(0x017F_22E2_79B0, random);
+    assert_eq!(id.to_string(), "en_01fwhe4ydgfk1shh6w1g60eecf");
+    assert_eq!(EntityId::parse(&id.to_string()), Some(id));
+    let id = PlacementId::new(1_767_225_600_001, [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    assert_eq!(id.to_string(), "pl_01kdvdna01e008000000000001");
+    for wrong in [
+        "pl_01KDVDNA01E008000000000001",
+        "pl_01kdvdna01e00800000000000i",
+        "pl_81kdvdna01e008000000000001",
+        "pl_01kdvdna01e00800000000001",
+        "pl_01kdvdna01e0080000000000001",
+        "en_01kdvdna01e008000000000001",
+    ] {
+        assert_eq!(PlacementId::parse(wrong), None, "{wrong}");
+    }
+}
+
+#[test]
+fn numbers_are_as_short_as_they_can_be() {
+    let text = |v: f64| {
+        if let Is::Number(text) = v.to() {
+            text
+        } else {
+            String::new()
+        }
+    };
+    assert_eq!(
+        [40.0, -0.0, 0.1, 1e21, 5e-324].map(text),
+        ["40", "0", "0.1", "1e21", "5e-324"]
+    );
+    let mut random = Random {
+        state: 1,
+        unknown: false,
+    };
+    for v in (0..10_000)
+        .map(|_| f64::from_bits(random.next()))
+        .filter(|v| v.is_finite())
+    {
+        assert_eq!(read(&text(v), 1).unwrap().is, Is::Number(text(v)));
+        assert_eq!(
+            text(v).parse::<f64>().unwrap().to_bits(),
+            (v + 0.0).to_bits()
+        );
+    }
+    for wrong in ["01", "1.", ".5", "+1", "1e", "- 1", "0x1", "inf"] {
+        assert!(read(wrong, 1).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn there_is_always_room_between_two_orders() {
+    let order = |text: &str| Order::parse(text).unwrap();
+    let between = |a: Option<&Order>, b: Option<&Order>| {
+        let new = Order::between(a, b).unwrap();
+        assert!(
+            a.is_none_or(|a| *a < new) && b.is_none_or(|b| new < *b),
+            "{a:?} {new:?} {b:?}"
+        );
+        assert_eq!(Order::parse(new.as_str()).as_ref(), Some(&new));
+        new
+    };
+    let mut random = Random {
+        state: 1,
+        unknown: false,
+    };
+    let mut all: Vec<Order> = Vec::new();
+    for _ in 0..10_000 {
+        let at = random.below(all.len() + 1);
+        let new = between(at.checked_sub(1).map(|before| &all[before]), all.get(at));
+        all.insert(at, new);
+    }
+    assert!(all.windows(2).all(|two| two[0] < two[1]));
+
+    for (from, to) in [("a0", "a1"), ("Zz", "a-"), ("a0", "a0-1")] {
+        for way in 0..3 {
+            let (mut a, mut b) = (order(from), order(to));
+            for i in 0..1_000 {
+                let new = between(Some(&a), Some(&b));
+                assert!(new.as_str().len() < 200);
+                if way == 0 || way == 2 && i % 2 == 0 {
+                    b = new
+                } else {
+                    a = new
+                }
+            }
+        }
+    }
+    let (a, b) = (order("a0"), order("a1"));
+    assert_eq!(Order::between(Some(&b), Some(&a)), None);
+    assert_eq!(Order::between(Some(&a), Some(&a)), None);
+    for wrong in ["", "a", "b0", "a0-", "0", "a0 ", "한"] {
+        assert_eq!(Order::parse(wrong), None, "{wrong}");
+    }
+}

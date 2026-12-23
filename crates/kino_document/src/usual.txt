@@ -1,0 +1,130 @@
+=== entities/en_00000000000000000000000001.json
+{"format":"entity/1","id":"en_00000000000000000000000001","name":"Box","order":"a0","kind":"shape","category":"prop","body":{"shape":"box","params":{"size":[1,1,1]}},"forward":[-0,0,1.0],"pivot":[0,0,0],"scale":1e0,"cruise":null,"materials":{}}
+--->
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000001",
+  "name": "Box",
+  "order": "a0",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"box"}
+}
+=== entities/en_00000000000000000000000002.json
+{"format":"entity/1","id":"en_00000000000000000000000002","name":"Ball","order":"a1","kind":"shape","category":"prop","body":{"shape":"ball","params":{"radius":0.5}}}
+--->
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000002",
+  "name": "Ball",
+  "order": "a1",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"ball"}
+}
+=== entities/en_00000000000000000000000003.json
+{"format":"entity/1","id":"en_00000000000000000000000003","name":"Plane","order":"a2","kind":"shape","category":"prop","body":{"shape":"plane","params":{"size":[1,1]}}}
+--->
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000003",
+  "name": "Plane",
+  "order": "a2",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"plane"}
+}
+=== entities/en_00000000000000000000000004.json
+{"format":"entity/1","id":"en_00000000000000000000000004","name":"Camera","order":"a3","kind":"camera","category":"camera","body":{"sensor":[36.0,20.25],"lens":35}}
+--->
+{
+  "format": "entity/1",
+  "id": "en_00000000000000000000000004",
+  "name": "Camera",
+  "order": "a3",
+  "kind": "camera",
+  "category": "camera",
+  "body": {}
+}
+=== films/fi_00000000000000000000000001/film.json
+{"format":"film/1","id":"fi_00000000000000000000000001","name":"Film","order":"a0","fps":[24,1],"size":[1920,1080],"startTimecode":"00:00:00:00","lastShotAuto":false,"retiredNumbers":[]}
+--->
+{
+  "format": "film/1",
+  "id": "fi_00000000000000000000000001",
+  "name": "Film",
+  "order": "a0"
+}
+=== films/fi_00000000000000000000000001/shots.jsonl
+{"format":"shots/1"}
+{"id":"sh_00000000000000000000000001","order":"a0","number":"1","origin":null,"kind":"live","scene":null,"camera":null,"length":1,"time":[{"u":0,"t":0}],"skip":0}
+{"id":"sh_00000000000000000000000002","order":"a1","number":"2","origin":{"shot":"sh_00000000000000000000000001","at":null},"kind":"live","length":1,"time":[{"u":0,"len":null,"rate":[1,1],"to":null,"t":null}]}
+--->
+{"format":"shots/1"}
+{"id":"sh_00000000000000000000000001","order":"a0","number":"1","kind":"live","length":1}
+{"id":"sh_00000000000000000000000002","order":"a1","number":"2","origin":{"shot":"sh_00000000000000000000000001"},"kind":"live","length":1,"time":[{"u":0}]}
+=== project.json
+{"format":"project/1","name":"Usual"}
+--->
+{
+  "format": "project/1",
+  "name": "Usual"
+}
+=== scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
+{"format":"motion/1","placement":"pl_00000000000000000000000001","active":null,"takes":[{"id":"tk_00000000000000000000000001","name":"","range":[0,1],"layers":[{"id":"ly_00000000000000000000000001","from":"hand","mode":"over","position":null,"facing":null},{"id":"ly_00000000000000000000000002","position":{"path":{"points":[]}},"facing":{"along":{"reach":2.5,"backwards":false,"tilt":true}}},{"id":"ly_00000000000000000000000003","position":{"path":{"points":[{"id":"pt_00000000000000000000000001","name":null,"p":[0,0,0],"t":null}]}}}]},{"id":"tk_00000000000000000000000002","range":[0,1],"layers":[]}]}
+--->
+{
+  "format": "motion/1",
+  "placement": "pl_00000000000000000000000001",
+  "takes": [
+    {
+      "id": "tk_00000000000000000000000001",
+      "range": [0,1],
+      "layers": [
+        {"id":"ly_00000000000000000000000001"},
+        {
+          "id": "ly_00000000000000000000000002",
+          "position": {"path":{}},
+          "facing": {"along":{}}
+        },
+        {
+          "id": "ly_00000000000000000000000003",
+          "position": {
+            "path": {
+              "points": [
+                {"id":"pt_00000000000000000000000001","p":[0,0,0]}
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {"id":"tk_00000000000000000000000002","range":[0,1]}
+  ]
+}
+=== scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000002.json
+{"format":"motion/1","placement":"pl_00000000000000000000000002","takes":[]}
+--->
+{
+  "format": "motion/1",
+  "placement": "pl_00000000000000000000000002"
+}
+=== scenes/sc_00000000000000000000000001/placements.jsonl
+{"format":"placements/1"}
+{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","label":null,"parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"pinned":false}
+{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001","part":null}}
+--->
+{"format":"placements/1"}
+{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
+{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001"}}
+=== scenes/sc_00000000000000000000000001/scene.json
+{"format":"scene/1","id":"sc_00000000000000000000000001","name":"Scene","number":"1","order":"a0","location":"lo_00000000000000000000000001","length":"auto"}
+--->
+{
+  "format": "scene/1",
+  "id": "sc_00000000000000000000000001",
+  "name": "Scene",
+  "number": "1",
+  "order": "a0",
+  "location": "lo_00000000000000000000000001"
+}

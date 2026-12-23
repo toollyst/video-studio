@@ -7,7 +7,7 @@
 *Kopfkino* is German for the movie that plays in your mind (*Kopf*, head + *Kino*, cinema).
 This project is an open-source tool for getting that movie out, from the first idea to the finished video, in one place.
 
-> **Status: just started.** The skeleton stands: a project goes in and a test picture comes out, the same one in the browser and on the desktop. There is nothing to make videos with yet.
+> **Status: just started.** The skeleton stands: a project goes in and a test picture comes out, the same one in the browser and on the desktop. A project folder can be opened, and its entities, scenes and shots are listed. There is nothing to make videos with yet.
 
 ## How it will work
 

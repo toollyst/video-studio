@@ -1,2 +1,2 @@
 [files]
-extend-exclude = ["LICENSE-*", "*.ko.md", "pnpm-lock.yaml"]
+extend-exclude = ["LICENSE-*", "*.ko.md", "pnpm-lock.yaml", "tests/projects/"]

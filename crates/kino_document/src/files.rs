@@ -1,0 +1,318 @@
+//! A project as a folder of texts, and back. Knows no disk: a folder is a table of paths.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::field::{Field, Notes, Unknown, made, object};
+use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::json::{self, Is, Json, Problem};
+use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
+
+/// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
+pub type Files = BTreeMap<String, Vec<u8>>;
+
+/// The version of every format this program writes, and the newest it can read.
+const VERSION: u32 = 1;
+
+/// A whole project.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[allow(missing_docs)]
+pub struct Project {
+    pub settings: Settings,
+    pub entities: BTreeMap<EntityId, Entity>,
+    pub locations: BTreeMap<LocationId, Location>,
+    pub scenes: BTreeMap<SceneId, Scene>,
+    /// Each with the scene it stands in.
+    pub placements: BTreeMap<PlacementId, (SceneId, Placement)>,
+    pub motions: BTreeMap<(SceneId, PlacementId), Motion>,
+    pub films: BTreeMap<FilmId, Film>,
+    /// Each with the film it belongs to.
+    pub shots: BTreeMap<ShotId, (FilmId, Shot)>,
+    pub(crate) lines: BTreeMap<String, KeptLines>,
+    /// The files this version does not know.
+    pub(crate) others: Files,
+}
+
+/// What this version does not know in a file with a record on every line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct KeptLines {
+    /// Further fields of the first line.
+    pub first: Unknown,
+    /// Records of other kinds, by id.
+    pub records: BTreeMap<String, String>,
+}
+
+/// What is wrong in a file, or kept but not usable yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub struct Remark {
+    pub file: String,
+    pub line: u32,
+    pub say: String,
+}
+
+impl fmt::Display for Remark {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}, line {}: {}", self.file, self.line, self.say)
+    }
+}
+
+impl std::error::Error for Remark {}
+
+impl Project {
+    /// Reads the files of a project, and says what in them cannot be used yet. What this version
+    /// does not know is kept.
+    ///
+    /// # Errors
+    /// When a file is damaged, or a newer version of its format wrote it.
+    pub fn open(files: &Files) -> Result<(Self, Vec<Remark>), Remark> {
+        let remark = |path: &str, problem: &Problem| {
+            let (file, line, say) = (path.into(), problem.line, problem.to_string());
+            Remark { file, line, say }
+        };
+        if !files.contains_key("project.json") {
+            let why = "this file is missing, so the folder is not a project";
+            return Err(remark("project.json", &Problem::new(1, why)));
+        }
+        let mut project = Self::default();
+        let mut remarks = Vec::new();
+        for (path, bytes) in files {
+            let mut notes = Notes::new();
+            let read = project.read(path, bytes, &mut notes);
+            read.map_err(|problem| remark(path, &problem))?;
+            notes.sort_by_key(|note| note.line);
+            remarks.extend(notes.iter().map(|note| remark(path, note)));
+        }
+        Ok((project, remarks))
+    }
+
+    fn read(&mut self, path: &str, bytes: &[u8], notes: &mut Notes) -> Result<(), Problem> {
+        let parts: Vec<&str> = path.split('/').collect();
+        match parts[..] {
+            ["project.json"] => self.settings = made(one(bytes, "project", "")?, notes)?,
+            ["entities", name] if let Some((id, key)) = file_id(name, EntityId::parse) => {
+                let mut entity: Entity = made(one(bytes, "entity", id)?, notes)?;
+                entity.read_body(notes)?;
+                self.entities.insert(key, entity);
+            }
+            ["locations", id, "location.json"] if let Some(key) = LocationId::parse(id) => {
+                self.locations
+                    .insert(key, made(one(bytes, "location", id)?, notes)?);
+            }
+            ["scenes", id, "scene.json"] if let Some(key) = SceneId::parse(id) => {
+                self.scenes
+                    .insert(key, made(one(bytes, "scene", id)?, notes)?);
+            }
+            ["films", id, "film.json"] if let Some(key) = FilmId::parse(id) => {
+                self.films
+                    .insert(key, made(one(bytes, "film", id)?, notes)?);
+            }
+            ["scenes", scene, "motion", name]
+                if let Some(scene) = SceneId::parse(scene)
+                    && let Some((id, key)) = file_id(name, PlacementId::parse) =>
+            {
+                self.motions
+                    .insert((scene, key), made(one(bytes, "motion", id)?, notes)?);
+            }
+            ["scenes", id, "placements.jsonl"] if let Some(scene) = SceneId::parse(id) => {
+                for json in self.read_lines(path, bytes, "placements", "pl_")? {
+                    let line = json.line;
+                    let placement: Placement = made(json, notes)?;
+                    let id = placement.id;
+                    let old = self.placements.insert(id, (scene, placement));
+                    only_once(old, &id, line)?;
+                }
+            }
+            ["films", id, "shots.jsonl"] if let Some(film) = FilmId::parse(id) => {
+                for json in self.read_lines(path, bytes, "shots", "sh_")? {
+                    let line = json.line;
+                    let shot: Shot = made(json, notes)?;
+                    let id = shot.id;
+                    only_once(self.shots.insert(id, (film, shot)), &id, line)?;
+                }
+            }
+            _ => _ = self.others.insert(path.into(), bytes.into()),
+        }
+        Ok(())
+    }
+
+    /// Reads a file with a record on every line. Gives back those whose id begins with `known`
+    /// and keeps the others.
+    fn read_lines(
+        &mut self,
+        path: &str,
+        bytes: &[u8],
+        format: &str,
+        known: &str,
+    ) -> Result<Vec<Json>, Problem> {
+        let lines = text(bytes)?.split('\n').map(str::trim_ascii).zip(1..);
+        let mut lines = lines.filter(|(line, _)| !line.is_empty());
+        let (line, number) = lines.next().unwrap_or(("", 1));
+        let mut first = object(json::read(line, number)?)?;
+        check_format(&mut first, format, number)?;
+        let mut kept = KeptLines {
+            first: first.into_iter().collect(),
+            ..Default::default()
+        };
+        let mut mine = Vec::new();
+        for (line, number) in lines {
+            let json = json::read(line, number)?;
+            match id_of(&json) {
+                Some(id) if !id.starts_with(known) => {
+                    let id = id.to_string();
+                    let old = kept.records.insert(id.clone(), line.into());
+                    only_once(old, &id, number)?;
+                }
+                _ => mine.push(json),
+            }
+        }
+        if kept != KeptLines::default() {
+            self.lines.insert(path.into(), kept);
+        }
+        Ok(mine)
+    }
+
+    /// The files to write. The same project always gives the same bytes.
+    #[must_use]
+    pub fn to_files(&self) -> Files {
+        let mut to = self.others.clone();
+        let mut add = |path: String, format: &str, record: &dyn Field| {
+            let mut json = record.write();
+            if let Is::Object(fields) = &mut json.is {
+                fields.insert(0, format_field(format));
+            }
+            let mut text = String::new();
+            json.write_file(&mut text);
+            to.insert(path, text.into_bytes());
+        };
+        add("project.json".into(), "project", &self.settings);
+        for (id, entity) in &self.entities {
+            add(format!("entities/{id}.json"), "entity", entity);
+        }
+        for (id, location) in &self.locations {
+            add(
+                format!("locations/{id}/location.json"),
+                "location",
+                location,
+            );
+        }
+        for (id, scene) in &self.scenes {
+            add(format!("scenes/{id}/scene.json"), "scene", scene);
+        }
+        for ((scene, id), motion) in &self.motions {
+            add(format!("scenes/{scene}/motion/{id}.json"), "motion", motion);
+        }
+        for (id, film) in &self.films {
+            add(format!("films/{id}/film.json"), "film", film);
+        }
+
+        // Lines stand in the order of their ids, so that a new place in the row changes one line.
+        let mut files = self.lines.clone();
+        let mut add = |path: String, id: String, record: &dyn Field| {
+            let mut line = String::new();
+            record.write().write_line(&mut line);
+            files.entry(path).or_default().records.insert(id, line);
+        };
+        for (id, (scene, placement)) in &self.placements {
+            add(
+                format!("scenes/{scene}/placements.jsonl"),
+                id.to_string(),
+                placement,
+            );
+        }
+        for (id, (film, shot)) in &self.shots {
+            add(format!("films/{film}/shots.jsonl"), id.to_string(), shot);
+        }
+        for (path, lines) in files {
+            let format = if path.starts_with("films/") {
+                "shots"
+            } else {
+                "placements"
+            };
+            let first = std::iter::once(format_field(format))
+                .chain(lines.first)
+                .collect();
+            let mut text = String::new();
+            Json::from(Is::Object(first)).write_line(&mut text);
+            for line in lines.records.values() {
+                text += line.trim_end();
+                text.push('\n');
+            }
+            to.insert(path, text.into_bytes());
+        }
+        to
+    }
+}
+
+/// The id in the name of a file, as it stands there and as a key.
+fn file_id<T>(name: &str, parse: impl Fn(&str) -> Option<T>) -> Option<(&str, T)> {
+    let id = name.strip_suffix(".json")?;
+    Some((id, parse(id)?))
+}
+
+fn id_of(json: &Json) -> Option<&str> {
+    let Is::Object(fields) = &json.is else {
+        return None;
+    };
+    fields.iter().find(|(name, _)| name == "id")?.1.is.text()
+}
+
+fn only_once<T>(old: Option<T>, id: &dyn fmt::Display, line: u32) -> Result<(), Problem> {
+    let why = || Problem::new(line, format!("{id} is already used"));
+    old.map_or(Ok(()), |_| Err(why()))
+}
+
+fn text(bytes: &[u8]) -> Result<&str, Problem> {
+    let text = str::from_utf8(bytes).map_err(|e| {
+        let before = bytes.iter().take(e.valid_up_to());
+        let line = 1 + before.filter(|byte| **byte == b'\n').count() as u32;
+        Problem::new(line, "this is not readable text")
+    })?;
+    Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
+}
+
+/// Reads a file that holds one record. `name` is the id its path says.
+fn one(bytes: &[u8], format: &str, name: &str) -> Result<Json, Problem> {
+    let json = json::read(text(bytes)?, 1)?;
+    let line = json.line;
+    let mut fields = object(json)?;
+    check_format(&mut fields, format, line)?;
+    let key = match format {
+        "project" => "",
+        "motion" => "placement",
+        _ => "id",
+    };
+    if let Some((_, id)) = fields.iter().find(|(field, _)| field == key)
+        && id.is.text().is_some_and(|id| id != name)
+    {
+        let why = "the id in the file and the name of the file are different";
+        return Err(Problem::new(id.line, why));
+    }
+    let is = Is::Object(fields);
+    Ok(Json { line, is })
+}
+
+fn format_field(format: &str) -> (String, Json) {
+    let format = Is::Text(format!("{format}/{VERSION}"));
+    ("format".into(), format.into())
+}
+
+/// Takes the format out of `fields`, when it is one this version can read.
+fn check_format(fields: &mut Vec<(String, Json)>, wanted: &str, line: u32) -> Result<(), Problem> {
+    let Some(at) = fields.iter().position(|(name, _)| name == "format") else {
+        return Err(Problem::new(line, "is missing").named("format"));
+    };
+    let (_, Json { line, is }) = fields.remove(at);
+    let found = is.text().unwrap_or_default();
+    let version = found
+        .strip_prefix(wanted)
+        .and_then(|rest| rest.strip_prefix('/'));
+    let why = match version.and_then(|version| version.parse::<u32>().ok()) {
+        Some(1..=VERSION) => return Ok(()),
+        Some(1..) => {
+            format!("a newer version made this ({found}, this one reads up to {wanted}/{VERSION})")
+        }
+        _ => format!("this should be \"{wanted}/{VERSION}\", not \"{found}\""),
+    };
+    Err(Problem::new(line, why))
+}

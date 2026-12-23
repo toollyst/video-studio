@@ -343,7 +343,7 @@ dependencies = [
 name = "kino_document"
 version = "0.0.0"
 dependencies = [
- "proptest",
+ "kino_math",
  "serde",
  "serde_json",
 ]

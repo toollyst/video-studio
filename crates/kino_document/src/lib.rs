@@ -1,7 +1,23 @@
-//! What a project is and how it is written to a file.
+//! What a project is and how it is written to files.
 //!
-//! Nothing here knows about graphics cards, windows, files on disk or clocks.
+//! Nothing here knows about graphics cards, windows, files on disk, clocks or chance.
 
-mod project;
+mod field;
+mod files;
+mod id;
+mod json;
+mod order;
+mod records;
+#[cfg(test)]
+mod tests;
+mod value;
 
-pub use project::{OpenError, Project};
+pub use field::Unknown;
+pub use files::{Files, Project, Remark};
+pub use id::{
+    EntityId, FilmId, Id, LayerId, LocationId, PlacementId, PointId, SceneId, ShotId, TakeId,
+};
+pub use json::{Is, Json};
+pub use order::Order;
+pub use records::*;
+pub use value::{Formula, FromRule, Key, Keys, Value};

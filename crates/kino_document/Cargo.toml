@@ -1,6 +1,6 @@
 [package]
 name = "kino_document"
-description = "What a project is and how it is written to a file"
+description = "What a project is and how it is written to files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+kino_math.workspace = true
 serde.workspace = true
-serde_json.workspace = true
-
-[dev-dependencies]
-proptest.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
