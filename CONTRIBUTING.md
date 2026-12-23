@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your interest. Kopfkino is at the design stage, so there is no code to change yet.
+Thank you for your interest. Kopfkino has just started: the skeleton is there, and the parts that make videos come next.
 English and Korean are both welcome. 한국어로 쓰셔도 됩니다.
 
 ## What helps now
@@ -9,7 +9,35 @@ English and Korean are both welcome. 한국어로 쓰셔도 됩니다.
 - **"Could it make this?"**: describe a video, in a sentence or two, that a tool like this should be able to make.
 - **Questions** about anything that is unclear.
 
-Please open an [issue](https://github.com/toollyst/video-studio/issues). Build and test instructions will be added here together with the first code.
+Please open an [issue](https://github.com/toollyst/video-studio/issues).
+
+## Building it
+
+You need [Rust](https://rustup.rs), [Node](https://nodejs.org) 26 or newer and `pnpm` (`npm install --global pnpm`). Then:
+
+```bash
+cargo xtask setup
+```
+
+It says what is still missing and how to get it. After that:
+
+```bash
+cargo xtask dev
+```
+
+opens the page. `cargo xtask` alone lists every command. Before you send a change, run:
+
+```bash
+cargo xtask check
+```
+
+```bash
+cargo xtask test
+```
+
+- **A picture changed?** The test says where the old and the new one are. If the new one is right, run `cargo xtask test --accept` and commit it.
+- **The `target` folder** is kept in check for you. It is cleared when Rust gets a new version, because nothing old can be used then, and when it grows over 6 GB.
+- **What visitors download** has a budget. If your change needs more, raise the number in `xtask/src/sizes.rs` and say why.
 
 ## When you send a change
 

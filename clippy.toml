@@ -1,0 +1,16 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+# The standard library's versions differ in the last bits between systems, so the
+# same project would look different on another computer. kino_math's do not.
+disallowed-methods = [
+  { path = "f64::sin", reason = "use kino_math::sin" },
+  { path = "f64::cos", reason = "use kino_math::cos" },
+  { path = "f64::tan", reason = "add it to kino_math" },
+  { path = "f64::exp", reason = "add it to kino_math" },
+  { path = "f64::ln", reason = "add it to kino_math" },
+  { path = "f64::powf", reason = "add it to kino_math" },
+  { path = "f64::atan2", reason = "add it to kino_math" },
+  { path = "f32::sin", reason = "calculate in f64 with kino_math" },
+  { path = "f32::cos", reason = "calculate in f64 with kino_math" },
+]

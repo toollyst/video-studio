@@ -7,7 +7,7 @@
 *Kopfkino*는 독일어로 "머릿속에서 돌아가는 영화"라는 뜻입니다(*Kopf* 머리 + *Kino* 영화관).
 그 영화를 처음 떠오른 생각부터 완성된 영상까지 한곳에서 만드는 오픈소스 영상 제작 툴입니다.
 
-> **지금은 설계 단계입니다.** 아직 내려받거나 실행할 것이 없습니다. 프로젝트 구조를 먼저 잡고 코드를 시작합니다.
+> **이제 막 시작했습니다.** 뼈대가 섰습니다. 작품 파일을 넣으면 시험 그림이 나오고, 브라우저와 데스크톱에서 같은 그림이 나옵니다. 아직 영상을 만들 수는 없습니다.
 
 ## 이렇게 쓰게 됩니다
 
@@ -34,7 +34,7 @@
 
 ## 함께하기
 
-생각, 질문, "이런 것도 만들 수 있나요?" 모두 [이슈](https://github.com/toollyst/video-studio/issues)로 남겨 주세요. 한국어도 좋습니다. 자세한 것은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+생각, 질문, "이런 것도 만들 수 있나요?" 모두 [이슈](https://github.com/toollyst/video-studio/issues)로 남겨 주세요. 한국어도 좋습니다. 빌드하는 법은 [CONTRIBUTING.md](CONTRIBUTING.md)에, 어떻게 짜여 있는지는 [ARCHITECTURE.md](ARCHITECTURE.md)에 있습니다.
 
 ## 라이선스
 

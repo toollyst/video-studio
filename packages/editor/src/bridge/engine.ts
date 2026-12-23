@@ -1,0 +1,84 @@
+import type { Answer, Ask } from "./messages.ts";
+
+type Waiting = { resolve: (value: string) => void; reject: (error: Error) => void };
+
+/** The part of a `Worker` that is needed here, so that tests can stand in for it. */
+export type Line = Pick<Worker, "postMessage" | "terminate"> & {
+  onmessage: ((event: MessageEvent<Answer>) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+};
+
+/**
+ * The engine as the editor sees it. It runs in a worker, so a heavy picture never makes a
+ * button wait. Nothing outside this folder knows how the two talk.
+ */
+export class Engine {
+  #line: Line;
+  #waiting: Waiting[] = [];
+  #showing = false;
+  #next: number | undefined;
+
+  constructor(line: Line) {
+    this.#line = line;
+    line.onmessage = ({ data }) => {
+      const waiting = this.#waiting.shift();
+      if (data.ok) waiting?.resolve(data.value);
+      else waiting?.reject(new Error(data.why));
+    };
+    line.onerror = (event) => this.#fail(event.message || "the engine stopped");
+  }
+
+  /** Starts an engine that draws on `canvas`. */
+  static async start(canvas: HTMLCanvasElement): Promise<Engine> {
+    const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    const engine = new Engine(worker);
+    const offscreen = canvas.transferControlToOffscreen();
+    try {
+      await engine.#ask({ do: "start", canvas: offscreen }, [offscreen]);
+    } catch (error) {
+      engine.close();
+      throw error;
+    }
+    return engine;
+  }
+
+  /** Opens the text of a project file and gives back the project's name. */
+  open(text: string): Promise<string> {
+    return this.#ask({ do: "open", text });
+  }
+
+  /**
+   * Shows the picture at this time. When asked faster than the engine can draw, the times in
+   * between are left out and the newest one always comes on screen.
+   */
+  async show(flicks: number): Promise<void> {
+    this.#next = flicks;
+    if (this.#showing) return;
+    this.#showing = true;
+    try {
+      while (this.#next !== undefined) {
+        const now = this.#next;
+        this.#next = undefined;
+        await this.#ask({ do: "show", flicks: now });
+      }
+    } finally {
+      this.#showing = false;
+    }
+  }
+
+  close(): void {
+    this.#line.terminate();
+    this.#fail("the engine was closed");
+  }
+
+  #ask(ask: Ask, transfer: Transferable[] = []): Promise<string> {
+    return new Promise((resolve, reject) => {
+      this.#waiting.push({ resolve, reject });
+      this.#line.postMessage(ask, transfer);
+    });
+  }
+
+  #fail(why: string): void {
+    for (const waiting of this.#waiting.splice(0)) waiting.reject(new Error(why));
+  }
+}

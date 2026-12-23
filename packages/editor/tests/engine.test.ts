@@ -1,0 +1,49 @@
+import { expect, test } from "vitest";
+import { Engine, type Line } from "../src/bridge/engine.ts";
+import type { Ask } from "../src/bridge/messages.ts";
+
+function line() {
+  const asks: Ask[] = [];
+  const line: Line = {
+    postMessage: (ask: Ask) => asks.push(ask),
+    terminate: () => {},
+    onmessage: null,
+    onerror: null,
+  };
+  const answer = async (data: { ok: true; value: string } | { ok: false; why: string }) => {
+    line.onmessage?.({ data } as MessageEvent);
+    await new Promise((done) => setTimeout(done));
+  };
+  return { asks, line, answer };
+}
+
+test("times that come too fast are left out, the newest is always shown", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const shown = engine.show(1);
+  for (let flicks = 2; flicks <= 50; flicks++) engine.show(flicks);
+  await answer({ ok: true, value: "" });
+  await answer({ ok: true, value: "" });
+  await shown;
+  expect(asks).toEqual([
+    { do: "show", flicks: 1 },
+    { do: "show", flicks: 50 },
+  ]);
+});
+
+test("a failed picture does not block the next one", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const first = expect(engine.show(1)).rejects.toThrow("no luck");
+  await answer({ ok: false, why: "no luck" });
+  await first;
+  engine.show(2);
+  expect(asks).toHaveLength(2);
+});
+
+test("closing answers everyone who is still waiting", async () => {
+  const engine = new Engine(line().line);
+  const open = expect(engine.open("{}")).rejects.toThrow("closed");
+  engine.close();
+  await open;
+});

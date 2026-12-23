@@ -1,0 +1,33 @@
+import init, { Engine } from "../../wasm/kino.js";
+import type { Answer, Ask } from "./messages.ts";
+
+let engine: Engine | undefined;
+
+async function handle(ask: Ask): Promise<string> {
+  if (ask.do === "start") {
+    await init();
+    engine = await Engine.start(ask.canvas);
+    return "";
+  }
+  if (!engine) throw new Error("the engine has not started");
+  if (ask.do === "open") {
+    engine.open(ask.text);
+    return engine.projectName;
+  }
+  engine.show(ask.flicks);
+  return "";
+}
+
+// One after another, so that answers come back in the order of the asks.
+let last = Promise.resolve();
+self.onmessage = (event: MessageEvent<Ask>) => {
+  last = last.then(async () => {
+    let answer: Answer;
+    try {
+      answer = { ok: true, value: await handle(event.data) };
+    } catch (error) {
+      answer = { ok: false, why: error instanceof Error ? error.message : String(error) };
+    }
+    self.postMessage(answer);
+  });
+};

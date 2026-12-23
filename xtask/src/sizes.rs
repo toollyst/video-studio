@@ -1,0 +1,78 @@
+//! What a visitor downloads. Growing is allowed, but only on purpose: whoever needs more
+//! raises the number here in the same change, where everybody sees it.
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+use flate2::{Compression, write::GzEncoder};
+
+use crate::{run::Outcome, wasm};
+
+/// Compressed, in thousands of bytes.
+const ENGINE_KB: usize = 100;
+const EVERYTHING_KB: usize = 200;
+
+pub fn check() -> Outcome {
+    let mut files = Vec::new();
+    collect(&wasm::page(), &mut files)?;
+    if files.is_empty() {
+        return Err("there is no page yet. First: cargo xtask browser".into());
+    }
+    files.sort_by_key(|(_, _, packed)| std::cmp::Reverse(*packed));
+
+    let mut text = String::from("| file | on disk | compressed |\n|---|--:|--:|\n");
+    for (name, full, packed) in &files {
+        text += &format!("| {name} | {} KB | {} KB |\n", kb(*full), kb(*packed));
+    }
+    let engine = sum(files.iter().filter(|(name, ..)| name.ends_with(".wasm")));
+    let all = sum(files.iter());
+    text +=
+        &format!("\nengine {engine} KB of {ENGINE_KB}, everything {all} KB of {EVERYTHING_KB}\n");
+    println!("\n{text}");
+    if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        let written = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(summary)
+            .and_then(|mut file| write!(file, "### What a visitor downloads\n\n{text}\n"));
+        written.map_err(|e| format!("the summary could not be written: {e}"))?;
+    }
+    if engine > ENGINE_KB || all > EVERYTHING_KB {
+        return Err(
+            "over the budget. If it is worth it, raise the number in xtask/src/sizes.rs".into(),
+        );
+    }
+    Ok(())
+}
+
+type File = (String, usize, usize);
+
+fn collect(folder: &Path, files: &mut Vec<File>) -> Outcome {
+    let problem = |e: std::io::Error| format!("{}: {e}", folder.display());
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry.map_err(problem)?.path();
+        if path.is_dir() {
+            collect(&path, files)?;
+            continue;
+        }
+        let bytes = fs::read(&path).map_err(problem)?;
+        let mut packer = GzEncoder::new(Vec::new(), Compression::best());
+        packer.write_all(&bytes).map_err(problem)?;
+        let packed = packer.finish().map_err(problem)?.len();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        files.push((name.into_owned(), bytes.len(), packed));
+    }
+    Ok(())
+}
+
+fn sum<'a>(files: impl Iterator<Item = &'a File>) -> usize {
+    kb(files.map(|(_, _, packed)| packed).sum())
+}
+
+fn kb(bytes: usize) -> usize {
+    bytes.div_ceil(1000)
+}

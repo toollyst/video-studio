@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+  - packages/*
+
+# A package that was published an hour ago may be an attack nobody has noticed yet.
+minimumReleaseAge: 4320

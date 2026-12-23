@@ -1,2 +1,10 @@
 # Private working notes. Never commit.
 /.internal/
+
+# Built by the tools in this repository.
+/target/
+node_modules/
+dist/
+/packages/editor/wasm/
+/test-results/
+/playwright-report/

@@ -1,0 +1,7 @@
+//! Every test of the engine as a whole lives in this one program. A second file next to this
+//! folder would be a second program to link, and the `target` folder grows with each.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod pictures;
+mod same_everywhere;

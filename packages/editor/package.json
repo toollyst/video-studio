@@ -1,0 +1,12 @@
+{
+  "name": "@kopfkino/editor",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "react": "19.3.1"
+  }
+}

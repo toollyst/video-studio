@@ -7,7 +7,7 @@
 *Kopfkino* is German for the movie that plays in your mind (*Kopf*, head + *Kino*, cinema).
 This project is an open-source tool for getting that movie out, from the first idea to the finished video, in one place.
 
-> **Status: design stage.** There is nothing to download or run yet. The project structure comes next, then the code.
+> **Status: just started.** The skeleton stands: a project goes in and a test picture comes out, the same one in the browser and on the desktop. There is nothing to make videos with yet.
 
 ## How it will work
 
@@ -34,7 +34,7 @@ Dialogue, sound effects, music, subtitles, colour and editing happen in the same
 
 ## Taking part
 
-Ideas, questions and "could it make this?" examples are welcome as [issues](https://github.com/toollyst/video-studio/issues). See [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas, questions and "could it make this?" examples are welcome as [issues](https://github.com/toollyst/video-studio/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build it, and [ARCHITECTURE.md](ARCHITECTURE.md) for how it is put together.
 
 ## License
 

@@ -1,0 +1,6 @@
+[profile.default]
+# A test that needs longer than this is a bug, not a slow test.
+slow-timeout = { period = "20s", terminate-after = 3 }
+fail-fast = false
+# Flaky tests get fixed or removed. They never get retried into passing.
+retries = 0
