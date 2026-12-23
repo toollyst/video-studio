@@ -1,5 +1,7 @@
 //! Playing a film. It changes nothing in the project and leaves no step to take back.
 
+use std::sync::Arc;
+
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project};
 use kino_evaluate::{FilmFrames, FilmMoment};
@@ -15,7 +17,7 @@ use crate::outline::or_nothing;
 
 #[cfg(test)]
 #[path = "play_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 /// What a film that plays shows next. Nothing when it only stopped.
 struct Played(Option<FilmMoment>);
@@ -26,7 +28,7 @@ impl Engine {
     pub fn play(&mut self, command: &str) -> String {
         let done = run(&mut self.play, command, |film| {
             let look = |project: &Project, _: &[_]| frames_of(project, film).map(|(_, all)| all);
-            self.drag.look(&mut self.project, look)
+            self.drag.look(Arc::make_mut(&mut self.project), look)
         });
         line(&done.unwrap_or_else(refused))
     }
@@ -65,9 +67,11 @@ impl Engine {
             return None;
         }
         let film = self.play.film().filter(|_| self.play.playing())?;
-        let frames = self.drag.look(&mut self.project, |project, _| {
-            FilmFrames::of(project, film).ok()
-        });
+        let frames = self
+            .drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                FilmFrames::of(project, film).ok()
+            });
         let Some(frames) = frames.filter(|all| all.frames > 0) else {
             self.play.stop();
             return Some(Played(None));

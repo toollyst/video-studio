@@ -28,6 +28,7 @@ export function zip(files: ProjectFile[]): Uint8Array<ArrayBuffer>[] {
   const sorted = files.toSorted((a, b) => (a.path < b.path ? -1 : 1));
   const [out, list]: [Uint8Array[], Uint8Array[]] = [[], []];
   const size = (all: Uint8Array[]) => all.reduce((sum, { length }) => sum + length, 0);
+  let at = 0;
   for (const { path, bytes } of sorted) {
     const name = new TextEncoder().encode(path);
     const about = numbers(
@@ -42,10 +43,11 @@ export function zip(files: ProjectFile[]): Uint8Array<ArrayBuffer>[] {
       [name.length, 2],
       [0, 2],
     );
-    const at = size(out);
     list.push(numbers([0x02014b50, 4], [20, 2]), about);
     list.push(numbers([0, 2], [0, 2], [0, 2], [0, 4], [at, 4]), name);
-    out.push(numbers([0x04034b50, 4]), about, name, bytes);
+    const file = [numbers([0x04034b50, 4]), about, name, bytes];
+    out.push(...file);
+    at += size(file);
   }
   const count = sorted.length;
   const end = numbers(
@@ -55,7 +57,7 @@ export function zip(files: ProjectFile[]): Uint8Array<ArrayBuffer>[] {
     [count, 2],
     [count, 2],
     [size(list), 4],
-    [size(out), 4],
+    [at, 4],
     [0, 2],
   );
   return [...out, ...list, end] as Uint8Array<ArrayBuffer>[];

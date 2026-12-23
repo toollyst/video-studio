@@ -155,8 +155,49 @@ fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
     assert!(row[0] != row[40]);
 }
 
-/// The browser is checked against the same picture. Cards cut edges differently, so a few points
-/// may be another color.
+/// Cards cut edges differently, so a few points may be another color.
+fn is_nearly(is: &Path, expected: &Path, size: (u32, u32)) {
+    let read = |path: &Path| read_png(Cursor::new(fs::read(path).unwrap())).unwrap();
+    let ((width, height, is), (_, _, expected)) = (read(is), read(expected));
+    assert_eq!(((width, height), is.len()), (size, expected.len()));
+    let far = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1);
+    let points = is.chunks(4).zip(expected.chunks(4)).filter(far);
+    assert!(points.count() <= 100);
+}
+
+/// The films that the browser makes are checked against the same pictures.
+#[test]
+fn a_film_is_what_the_browser_exports() {
+    let folder = fresh("export");
+    if !has_card(&folder) {
+        return;
+    }
+    let length = (SHOTS, "\"length\":1058400000", "\"length\":1764000000");
+    // At its own height the horizon is in the middle of a row, where every card rounds differently.
+    let lower = (PLACEMENTS, "[0,2.2,14]", "[0,2.18,14]");
+    let ball = "entities/en_01kdvdna06e008000000000006.json";
+    let old = r#""params":{"radius":1}}"#;
+    let red = r#"{"main":{"base":{"base_color":{"space":"srgb","v":[1,0,0]}}}}"#;
+    let new = format!("{old},\"materials\":{red}");
+    changed(&folder.join("film"), &[length, lower]);
+    let red = [length, lower, (ball, old, &*new)];
+    changed(&folder.join("red"), &red);
+    let pictures = root().join("tests/images/export");
+    for entry in fs::read_dir(pictures).unwrap() {
+        let expected = entry.unwrap().path();
+        let name = expected.file_stem().unwrap().to_str().unwrap();
+        let (film, n) = if name == "red" {
+            ("red", "0")
+        } else {
+            ("film", name)
+        };
+        let words = format!("picture {film} --frame {n} --size 1280x720 -o a.PNG");
+        answer(&folder, &words);
+        is_nearly(&folder.join("a.PNG"), &expected, (1280, 720));
+    }
+}
+
+/// The browser is checked against the same picture.
 #[test]
 fn a_scene_made_by_hand_is_the_picture_it_was_there() {
     let folder = fresh("by-hand-picture");
@@ -167,13 +208,8 @@ fn a_scene_made_by_hand_is_the_picture_it_was_there() {
     let words = "--frame 0 --size 960x540 -o a.PNG";
     let (number, _, beside) = said(kino(&folder, "picture").arg(project).args(words.split(' ')));
     assert_eq!((number, beside.as_str()), (0, ""));
-    let read = |path: &Path| read_png(Cursor::new(fs::read(path).unwrap())).unwrap();
-    let (width, height, is) = read(&folder.join("a.PNG"));
-    let (_, _, expected) = read(&root().join("tests/images/by-hand.png"));
-    assert_eq!((width, height, is.len()), (960, 540, expected.len()));
-    let far = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1);
-    let points = is.chunks(4).zip(expected.chunks(4)).filter(far);
-    assert!(points.count() <= 100);
+    let expected = root().join("tests/images/by-hand.png");
+    is_nearly(&folder.join("a.PNG"), &expected, (960, 540));
 }
 
 #[test]

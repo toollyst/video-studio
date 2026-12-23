@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use kino_commands::History;
 use kino_document::{Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
@@ -17,6 +19,7 @@ use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
 use crate::sample::daylight;
 
+pub mod export;
 pub mod play;
 
 /// How long the line on the test card takes from left to right.
@@ -27,7 +30,8 @@ const SMALL: u32 = 160;
 
 /// One open project and the card it is drawn with.
 pub struct Engine {
-    project: Project,
+    /// Copied when it changes while a film of it is being exported, and otherwise never.
+    project: Arc<Project>,
     history: History,
     drag: Drag,
     play: Play,
@@ -54,7 +58,7 @@ impl Engine {
     /// When there is no card this system can use.
     pub async fn without_screen() -> Result<Self, GpuError> {
         Ok(Self {
-            project: Project::default(),
+            project: Arc::default(),
             history: History::default(),
             drag: Drag::default(),
             play: Play::default(),
@@ -83,7 +87,7 @@ impl Engine {
             screen,
         };
         Ok(Self {
-            project: Project::default(),
+            project: Arc::default(),
             history: History::default(),
             drag: Drag::default(),
             play: Play::default(),
@@ -101,7 +105,8 @@ impl Engine {
     /// # Errors
     /// When the files are not a project this version can read.
     pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
-        (self.project, self.remarks) = Project::open(files)?;
+        let (project, remarks) = Project::open(files)?;
+        (self.project, self.remarks) = (Arc::new(project), remarks);
         self.history = History::default();
         self.drag = Drag::default();
         self.play = Play::default();
@@ -136,11 +141,11 @@ impl Engine {
         let new = if moves { &self.project } else { &new };
         let (mut store, found) = Store::open(Memory::new(files), new)?;
         if found.kind != Kind::Project && moves {
-            store.begin(&mut self.project, &mut self.history)?;
+            store.begin(Arc::make_mut(&mut self.project), &mut self.history)?;
         } else if take && self.touched() && !lose {
             return Ok(false);
         } else {
-            (self.project, self.remarks) = (found.project, found.remarks);
+            (self.project, self.remarks) = (Arc::new(found.project), found.remarks);
             self.history = found.history;
         }
         let say = |file: String, say: String| Remark { file, line: 1, say };
@@ -169,7 +174,7 @@ impl Engine {
     /// `kino_commands::Envelope`, `kino_session::Drag` and `answer.rs`.
     pub fn run(&mut self, command: &str) -> String {
         let answer = answer(
-            &mut self.project,
+            Arc::make_mut(&mut self.project),
             &mut self.history,
             &mut self.drag,
             command,
@@ -208,9 +213,10 @@ impl Engine {
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
             play: &self.play,
         };
-        self.drag.look(&mut self.project, |project, _| {
-            ask(project, &around, question)
-        })
+        self.drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                ask(project, &around, question)
+            })
     }
 
     /// The files of the open project, see [`files_as_text`]. What is being dragged is where it
@@ -324,10 +330,12 @@ impl Engine {
 
     /// The frame `n` of a film, with everything it needs on the card.
     fn film_moment(&mut self, film: FilmId, n: i64) -> Option<FilmMoment> {
-        let mut is = self.drag.look(&mut self.project, |project, _| {
-            let frames = FilmFrames::of(project, film).ok()?;
-            evaluate_film(project, &frames, n, 0.0)
-        })?;
+        let mut is = self
+            .drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                let frames = FilmFrames::of(project, film).ok()?;
+                evaluate_film(project, &frames, n, 0.0)
+            })?;
         // What is only a colour has no lights either, and has to stay that colour.
         self.ready(&mut is.at, is.scene.is_some());
         Some(is)
@@ -347,15 +355,26 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> Result<Option<(Picture, FilmMoment)>, GpuError> {
-        let is = self.drag.look(&mut self.project, |project, _| {
-            let mut is = evaluate_film(project, frames, n, 0.0)?;
-            let scene = scene_of(project, &project.shots.get(&is.shot)?.1);
-            if let (Some(_), Some(scene)) = (camera, scene) {
-                is.at = evaluate_scene(project, scene, camera, is.t);
-                (is.scene, is.nothing) = (Some(scene), None);
-            }
-            Some(is)
-        });
+        let is = self
+            .drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                let mut is = evaluate_film(project, frames, n, 0.0)?;
+                let scene = scene_of(project, &project.shots.get(&is.shot)?.1);
+                if let (Some(_), Some(scene)) = (camera, scene) {
+                    is.at = evaluate_scene(project, scene, camera, is.t);
+                    (is.scene, is.nothing) = (Some(scene), None);
+                }
+                Some(is)
+            });
+        self.picture_of_moment(is, width, height).await
+    }
+
+    async fn picture_of_moment(
+        &mut self,
+        is: Option<FilmMoment>,
+        width: u32,
+        height: u32,
+    ) -> Result<Option<(Picture, FilmMoment)>, GpuError> {
         let Some(mut is) = is else { return Ok(None) };
         self.ready(&mut is.at, is.scene.is_some());
         let (picture, _) = self.picture_of(&is.at.moment, width, height).await?;
@@ -373,13 +392,15 @@ impl Engine {
         shot: ShotId,
         known: Option<u64>,
     ) -> Result<Option<(u64, Picture)>, GpuError> {
-        let is = self.drag.look(&mut self.project, |project, _| {
-            let (film, of) = project.shots.get(&shot)?;
-            let film = project.films.get(film)?;
-            let rate = FrameRate::new(film.fps[0], film.fps[1])?;
-            let middle = rate.frame_at(of.length) / 2;
-            Some((film.size, evaluate_shot(project, shot, rate, middle, 0.0)?))
-        });
+        let is = self
+            .drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                let (film, of) = project.shots.get(&shot)?;
+                let film = project.films.get(film)?;
+                let rate = FrameRate::new(film.fps[0], film.fps[1])?;
+                let middle = rate.frame_at(of.length) / 2;
+                Some((film.size, evaluate_shot(project, shot, rate, middle, 0.0)?))
+            });
         let Some(([width, height], mut is)) = is else {
             return Ok(None);
         };
@@ -397,9 +418,11 @@ impl Engine {
     }
 
     fn moment(&mut self, scene: SceneId, through: Through, time: Time) -> SceneMoment {
-        let mut all = self.drag.look(&mut self.project, |project, _| {
-            evaluate_scene(project, scene, through.clone(), time)
-        });
+        let mut all = self
+            .drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                evaluate_scene(project, scene, through.clone(), time)
+            });
         self.ready(&mut all, true);
         all
     }

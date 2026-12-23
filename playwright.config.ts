@@ -28,6 +28,7 @@ export default defineConfig({
         "browser-store",
         "cut",
         "engine",
+        "export",
         "make",
         "new-project",
         "play",

@@ -1,12 +1,15 @@
 /// Brightness for every point, and the two colour differences for every two by two points.
 pub struct Yuv {
+    /// The brightness.
     pub y: Vec<u8>,
+    /// How much bluer it is than its brightness.
     pub cb: Vec<u8>,
+    /// How much redder.
     pub cr: Vec<u8>,
 }
 
 /// BT.709 with 16 for black and 235 for white, in whole numbers, so that it is the same on every
-/// computer. The width and the height have to be even.
+/// computer: what [`crate::Color::SRGB`] says. The width and the height have to be even.
 pub fn from_rgba(width: usize, rgba: &[u8]) -> Yuv {
     let mut yuv = Yuv {
         y: Vec::with_capacity(rgba.len() / 4),

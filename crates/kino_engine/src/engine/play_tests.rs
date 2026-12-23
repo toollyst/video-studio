@@ -23,7 +23,7 @@ fn ten_seconds() -> Files {
 }
 
 /// `None` where there is no graphics card. CI does not allow that.
-fn engine() -> Option<Engine> {
+pub fn engine() -> Option<Engine> {
     match pollster::block_on(Engine::without_screen()) {
         Ok(mut engine) => {
             engine.open(&ten_seconds()).unwrap();
@@ -34,7 +34,7 @@ fn engine() -> Option<Engine> {
     }
 }
 
-fn film() -> FilmId {
+pub fn film() -> FilmId {
     FilmId::parse(FILM).unwrap()
 }
 

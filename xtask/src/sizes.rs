@@ -16,12 +16,13 @@ use crate::{run::Outcome, wasm};
 // frames of a film 10, new projects, sets and a sun 21, keeping a project in a folder and
 // finding it again after a crash 43, playing a film 3, changing the row of shots, numbering them
 // and drawing them small 20, colors, sizes, seeing a scene from anywhere and giving its files
-// away 7, cutting shots in two and joining them 5. The panels of the editor, watching what the
-// engine answers and starting it again took 5 of the rest, playing 2, the strip of shots 3, making
-// things, looking around and packing the files 4, the keys and buttons that cut 2, and keeping a
-// project in the browser 3.
-const ENGINE_KB: usize = 372;
-const EVERYTHING_KB: usize = 480;
+// away 7, cutting shots in two and joining them 5, keeping a film as it is while the project
+// changes and writing it as MP4 24. The panels of the editor, watching what the engine answers
+// and starting it again took 5 of the rest, playing 2, the strip of shots 3, making things,
+// looking around and packing the files 4, the keys and buttons that cut 2, feeding the encoder
+// of the browser 4, and keeping a project in the browser 3.
+const ENGINE_KB: usize = 396;
+const EVERYTHING_KB: usize = 508;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

@@ -1,7 +1,8 @@
 use rav1e::prelude::*;
 
+use crate::codec::sequence_header;
 use crate::yuv::from_rgba;
-use crate::{Encoder, Piece, Source};
+use crate::{Codec, Encoder, Piece, Source};
 
 /// AV1, calculated by the processor. The same pictures give the same bytes, however many cores
 /// there are.
@@ -123,8 +124,7 @@ impl Av1 {
                 Err(EncoderStatus::NeedMoreData | EncoderStatus::LimitReached) => break,
                 Err(e) => return Err(e.to_string()),
             };
-            // In a file the pieces are apart, so the mark between them is left out.
-            let data = packet.data.strip_prefix(&[0x12, 0]).unwrap_or(&packet.data);
+            let data = Codec::Av1.stored(&packet.data);
             if packet.input_frameno == 0 {
                 self.description.extend(sequence_header(data));
             }
@@ -135,14 +135,5 @@ impl Av1 {
             });
         }
         Ok(pieces)
-    }
-}
-
-/// The first unit of a film that begins with a key frame: a head, how long it is, and the rest.
-fn sequence_header(data: &[u8]) -> &[u8] {
-    match data {
-        // It is always a few bytes long, so its length is one byte.
-        [0x0a, length @ 0..=0x7f, ..] => data.get(..2 + usize::from(*length)).unwrap_or(&[]),
-        _ => &[],
     }
 }

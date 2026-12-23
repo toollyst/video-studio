@@ -15,7 +15,7 @@ mod set;
 
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
-pub use engine::Engine;
+pub use engine::{Engine, export::Export};
 pub use film::{camera_of_shot, film_table, first_film, frame_of, placement_name, view};
 pub use info::{info, seconds};
 pub use kino_commands::{History, Ran, Refusal, Set, Wrong, new_project, run_file, run_text};

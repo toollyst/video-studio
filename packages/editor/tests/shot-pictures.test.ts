@@ -105,7 +105,6 @@ test("nothing is saved or played while a small picture is drawn, and both go on 
   expect(calls).toEqual(["tick", "draws"]);
   finish();
   await vi.advanceTimersByTimeAsync(0);
-  next();
   expect(calls).toEqual(["tick", "draws", "drawn", "tick", "plays"]);
   expect(self.postMessage).toHaveBeenCalledTimes(4);
 });

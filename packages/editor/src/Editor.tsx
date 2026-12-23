@@ -36,6 +36,7 @@ import { Panel } from "./Panel.tsx";
 import { placeOf } from "./place.ts";
 import { Plan } from "./plan/Plan.tsx";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
+import { saveAs } from "./save-as.ts";
 import { History } from "./scene/History.tsx";
 import { Scene } from "./scene/Scene.tsx";
 import { SetPicker } from "./scene/SetPicker.tsx";
@@ -45,6 +46,7 @@ import type { Joint } from "./timeline/Blocks.tsx";
 import { FilmSettings } from "./timeline/FilmSettings.tsx";
 import { Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
+import { Export } from "./top/Export.tsx";
 import { STAYS } from "./top/Saved.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useWatch, useWatchEach } from "./use.ts";
@@ -127,6 +129,12 @@ export function Editor() {
   const format = Math.max(0, outline?.films.findIndex(({ id }) => id === seen.film?.id) ?? 0);
   const [settings, settled] = [outline?.films[format], frames[format]];
   const counted = settled && "shots" in settled ? settled : undefined;
+
+  /** The first film in which there is something to see. */
+  const first = outline?.films.find((_, at) => {
+    const count = frames[at];
+    return count && "frames" in count && count.frames > 0;
+  });
 
   function start(canvas: HTMLCanvasElement) {
     let gone = false;
@@ -321,12 +329,8 @@ export function Editor() {
     try {
       const files = await running.current?.files();
       if (!files) return;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob(zip(files), { type: "application/zip" }));
-      link.download = `${outline?.name || "project"}.zip`;
-      link.click();
-      // The browser still reads it when this is over.
-      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      const file = new Blob(zip(files), { type: "application/zip" });
+      saveAs(file, `${outline?.name || "project"}.zip`);
     } catch (error) {
       refuse(error);
     }
@@ -554,6 +558,14 @@ export function Editor() {
         disabled={!ready}
         trouble={trouble?.refused && has("values") ? undefined : trouble}
         restart={restart}
+        end={
+          <Export
+            engine={engine}
+            name={outline?.name ?? ""}
+            film={film ?? first ?? outline?.films[0]}
+            disabled={!ready}
+          />
+        }
       >
         {!has("values") && undo}
       </Top>

@@ -26,13 +26,15 @@ type Props = {
   disabled: boolean;
   trouble: Trouble | undefined;
   restart: () => void;
+  /** What stands at the end of it. */
+  end: ReactNode;
   children: ReactNode;
 };
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
   const { title, room, enter, store, make, open, openToSave, download } = props;
-  const { disabled, trouble, restart, children } = props;
+  const { disabled, trouble, restart, end, children } = props;
   return (
     <Panel is="top" label="Top">
       <strong role="status">{title}</strong>
@@ -77,9 +79,7 @@ export function Top(props: Props) {
       {children}
       <Saved store={store} can={openToSave !== undefined} download={download} />
       <Jobs />
-      <button type="button" disabled title="Not here yet">
-        Export
-      </button>
+      {end}
       {trouble && (
         <p role="alert">
           {trouble.why}

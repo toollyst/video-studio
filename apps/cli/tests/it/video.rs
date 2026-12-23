@@ -92,6 +92,16 @@ fn one_picture_is_a_film_and_none_as_well() {
     assert_eq!(line, "frames 0 of 0, 0.000 s, 64x36: none.mp4\n");
     let none = head(&folder.join("none.mp4"));
     assert_eq!((none.frames, none.duration, none.width), (0, 0, 64));
+    // That is said before anything is drawn, not after hours.
+    fs::create_dir_all(folder.join("folder.mp4")).unwrap();
+    for words in ["video {} -o folder.mp4", "video empty -o folder.mp4"] {
+        let (number, _, beside) = said(without_card(&mut kino(&folder, words)));
+        assert_eq!(number, 2);
+        assert!(
+            beside.contains("folder.mp4 cannot be written\n"),
+            "{beside}"
+        );
+    }
     let words = "video empty --from 0 -o no.mp4";
     assert_eq!(said(&mut kino(&folder, words)).0, 1);
     assert!(!folder.join("no.mp4").exists());

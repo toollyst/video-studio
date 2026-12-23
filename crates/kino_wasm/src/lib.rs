@@ -1,6 +1,8 @@
 //! The engine as the browser sees it. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
+mod film;
+
 use kino_engine::{FilmId, PlacementId, SceneId, ShotId, Through, Time, Write};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{

@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-# Films as AV1. Only for the program: the page in the browser never gets it.
+# Makes films by itself, as AV1. Only for the program: a browser brings its own encoders.
 av1 = ["dep:rav1e"]
 
 [dependencies]

@@ -5,7 +5,8 @@ mod boxes;
 mod read;
 mod write;
 
-pub use read::{Mp4Head, read_mp4_head};
+pub use read::{Mp4Head, look_again, read_mp4_head};
+pub(crate) use write::DESCRIPTION;
 pub use write::Mp4Writer;
 
 /// What a film is like.
@@ -18,7 +19,7 @@ pub struct Track {
     /// `(24000, 1001)` is 24000 pictures in 1001 seconds.
     pub rate: (u32, u32),
     /// The names of two boxes: the one that says how the pieces are encoded and the one with the
-    /// description from the encoder. `av01` and `av1C` for AV1.
+    /// description from the encoder: see [`crate::Codec::boxes`].
     pub codec: [[u8; 4]; 2],
     /// What the numbers in the pictures mean.
     pub color: Color,

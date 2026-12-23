@@ -243,6 +243,23 @@ export type ShotPicture = {
   points: Uint8Array<ArrayBuffer>;
 };
 
+/** A film, and what file to make of it: a video, or a zip with a PNG for every frame. */
+export type Export = { film: string; width: number; height: number; as: "video" | "pictures" };
+
+/**
+ * The answer to `export`: how many frames there will be, and which codec is used for a video.
+ * When it was refused, nothing has begun.
+ */
+export type Exports = { frames: number; codec: "H.264" | "VP9" | "AV1" | null };
+
+/** The file that was made of a film. A video is looked at again for the numbers. */
+export type Exported = { file: Blob; frames: number; seconds: number };
+
+/** Said by itself while a film is exported: how many frames are done, and how it ended. */
+export type Exporting = {
+  exporting: { id: number } & ({ done: number } | Exported | { failed: string });
+};
+
 /** What the editor asks of the engine. */
 export type Ask =
   /** `saver` leads to the one who saves. The engine holds `lock` for as long as it is there. */
@@ -256,6 +273,8 @@ export type Ask =
   | { do: "ask"; question: string }
   | { do: "play"; command: string }
   | { do: "shotPicture"; shot: string; known: string | undefined }
+  | ({ do: "export"; id: number } & Export)
+  | { do: "stopExport"; id: number }
   | Picture;
 
 /** Said to an engine when nobody saves any more. It is no ask and gets no answer. */

@@ -1,10 +1,15 @@
-import init, { Engine, Files, newProject } from "../../wasm/kino.js";
+import init, { Engine, Files, newProject, Video } from "../../wasm/kino.js";
+import { chooseCodec } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
+import { type Film, makePictures, makeVideo, ZIP } from "./export.ts";
 import type {
   Alone,
   Answer,
   Ask,
+  Exported,
+  Exporting,
+  Exports,
   FilmLook,
   FilmView,
   InTheWay,
@@ -22,6 +27,7 @@ import type {
   Told,
   View,
 } from "./messages.ts";
+import type { Rate } from "./time.ts";
 
 /** When nothing was done for so long, in milliseconds, the engine writes the files. */
 const REST = 2000;
@@ -44,8 +50,10 @@ let wanted = "";
 let playing: PlayState | undefined;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
 let due = false;
-/** Whether the engine draws a small picture. Until it has, nobody can call it. */
+/** Whether the engine draws a picture for somebody else than the screen. Nobody can call it then. */
 let drawing = false;
+/** The film that is made into a file, and what stops that. */
+let exporting: { id: number; stop: AbortController } | undefined;
 /** The placements that somebody wants to know the place of. */
 let near: string[] = [];
 
@@ -120,6 +128,14 @@ async function handle(ask: Ask): Promise<Handled> {
     const [print, width, height, bytes] = drawn;
     const points = bytes as Uint8Array<ArrayBuffer>;
     return { value: "", small: { print, width, height, points } };
+  }
+  if (ask.do === "export") return { value: JSON.stringify(await startExport(engine, ask)) };
+  if (ask.do === "stopExport") {
+    if (exporting?.id === ask.id) {
+      exporting.stop.abort();
+      exporting = undefined;
+    }
+    return { value: "" };
   }
 
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
@@ -255,7 +271,9 @@ function playOn(now: number): void {
   due = false;
   if (!engine || !playing?.playing) return;
   if (drawing) {
-    wait();
+    // While a film is exported something is always drawn, so this has to stand in the row too.
+    due = true;
+    inTurn(async () => playOn(now));
     return;
   }
   try {
@@ -291,8 +309,85 @@ function tell(what: Answer | Lost | Played, transfer: Transferable[] = []): void
   self.postMessage(what, { transfer });
 }
 
+const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue", say, fix } });
+
+/** Begins to make a file of a film as it is now. What is asked for after this changes nothing. */
+async function startExport(
+  engine: Engine,
+  { id, film, width, height, as }: Extract<Ask, { do: "export" }>,
+): Promise<Exports | Refused> {
+  if (exporting) return no("a film is being exported already", "stop that one first");
+  const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
+  if (Math.max(width, height) > side) {
+    const say = `the graphics card makes up to ${side} points on a side, not ${width} × ${height}`;
+    return no(say, "take a smaller size");
+  }
+  const kept = engine.export(film);
+  const { frames } = kept;
+  const cannot = (refused: Refused) => {
+    kept.free();
+    return refused;
+  };
+  if (frames === 0) return cannot(no("the film has no frames", "make one of its shots longer"));
+  if (as === "pictures" && frames > ZIP.files) {
+    const say = `a zip holds up to ${ZIP.files} pictures, and the film has ${frames}`;
+    return cannot(no(say, "make a video"));
+  }
+  const rate = [...kept.rate] as Rate;
+  const about: Film = { frames, rate, cuts: [...kept.cuts], size: [width, height] };
+  const codec = as === "video" ? await chooseCodec(about.size, rate) : null;
+  if (codec && "refused" in codec) return cannot(codec);
+
+  const stop = new AbortController();
+  const { signal } = stop;
+  const mine = { id, stop };
+  exporting = mine;
+  const say = (what: { done: number } | Exported | { failed: string }) => {
+    if (!signal.aborted) self.postMessage({ exporting: { id, ...what } } satisfies Exporting);
+  };
+  const draw = (n: number) =>
+    inTurn(async () => {
+      signal.throwIfAborted();
+      drawing = true;
+      const drawn = engine.pictureOf(kept, n, width, height, codec !== null);
+      return (await drawn.finally(() => {
+        drawing = false;
+      })) as Uint8Array<ArrayBuffer>;
+    });
+  const way = { draw, done: (done: number) => say({ done }), signal };
+  (async () => {
+    if (!codec) return say(await makePictures(about, way));
+    const mp4 = new Video(codec.name, codec.level, width, height, rate, frames);
+    try {
+      say(await makeVideo(about, codec, mp4, way));
+    } finally {
+      mp4.free();
+    }
+  })()
+    .catch((error) => {
+      if (isBroken(error)) tell({ broken: whatOf(error) });
+      else say({ failed: whatOf(error) });
+    })
+    .finally(() => {
+      if (exporting === mine) exporting = undefined;
+      kept.free();
+    });
+  return { frames, codec: codec?.name ?? null };
+}
+
 // One after another, so that answers come back in the order of the asks.
 let last: Promise<void> = Promise.resolve();
+
+/** Does something with the engine when everything before it is done. */
+function inTurn<T>(does: () => Promise<T>): Promise<T> {
+  const done = last.then(does);
+  last = done.then(
+    () => {},
+    () => {},
+  );
+  return done;
+}
+
 self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
   if (data.do === "alone") {
     [saver, browser, place] = [undefined, false, "nowhere"];

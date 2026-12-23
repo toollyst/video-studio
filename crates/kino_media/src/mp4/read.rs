@@ -1,6 +1,6 @@
 use std::io::{Read, Seek, SeekFrom};
 
-use super::Color;
+use super::{Color, Track};
 
 /// What the head of a film says about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +56,31 @@ pub fn read_mp4_head(mut from: impl Read + Seek) -> Result<Mp4Head, String> {
         at += size;
     }
     Err("there is no head in it".into())
+}
+
+/// Whether a film says of itself what was put into it. Gives what it says.
+///
+/// # Errors
+/// When it does not, with both.
+pub fn look_again(
+    mut film: impl Read + Seek,
+    track: &Track,
+    frames: u64,
+) -> Result<Mp4Head, String> {
+    let length = film.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
+    let head = read_mp4_head(film)?;
+    let (scale, step) = track.rate;
+    let end = head.samples.last();
+    let end = end.map_or(length, |(at, size)| at + u64::from(*size));
+    let is = [head.frames, head.duration, head.timescale.into(), end];
+    let expected = [frames, frames * u64::from(step), scale.into(), length];
+    let is = (is, [head.width, head.height], head.color);
+    let expected = (expected, [track.width, track.height], Some(track.color));
+    if is == expected {
+        return Ok(head);
+    }
+    let what = "how many pictures, steps, steps in a second and bytes, which size and colours";
+    Err(format!("{what}: it says {is:?} instead of {expected:?}"))
 }
 
 fn head_in(moov: Bytes) -> Result<Mp4Head, String> {

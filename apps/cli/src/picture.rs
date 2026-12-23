@@ -88,8 +88,13 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     studio.report(&args, kept)
 }
 
-/// Whether the folder that a file goes into is there.
+/// Whether a file can be there: its folder is, and no other folder has its name.
 pub fn has_place(to: &Path) -> Result<(), Stop> {
+    if to.is_dir() {
+        let what = format!("{} cannot be written", to.display());
+        let fix = "put the name of a file behind -o";
+        return Err(Stop::unable(what, "it is a folder", fix));
+    }
     let folder = to.parent().filter(|folder| !folder.as_os_str().is_empty());
     let folder = folder.unwrap_or(Path::new("."));
     if folder.is_dir() {

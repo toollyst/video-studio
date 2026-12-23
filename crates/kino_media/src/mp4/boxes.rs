@@ -14,8 +14,15 @@ pub fn boxed(name: [u8; 4], inside: &[&[u8]]) -> Result<Vec<u8>, String> {
     Ok([&length.to_be_bytes()[..], &name, &inside].concat())
 }
 
-pub fn ftyp() -> Result<Vec<u8>, String> {
-    let inside = [&b"isom"[..], &512_u32.to_be_bytes(), b"isomiso2av01mp41"];
+pub fn ftyp(track: &Track) -> Result<Vec<u8>, String> {
+    let version = 512_u32.to_be_bytes();
+    let inside = [
+        &b"isom"[..],
+        &version,
+        b"isomiso2",
+        &track.codec[0],
+        b"mp41",
+    ];
     boxed(*b"ftyp", &inside)
 }
 

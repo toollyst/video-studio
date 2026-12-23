@@ -22,7 +22,7 @@ kino_gpu: kino_math
 kino_render: kino_math kino_frame kino_mesh kino_gpu
 
 kino_engine: kino_math kino_document kino_commands kino_session kino_store kino_evaluate kino_frame kino_mesh kino_gpu kino_render
-kino_wasm: kino_engine
+kino_wasm: kino_engine kino_media
 kino_cli: kino_engine kino_media
 
 # Crates of others that only these of ours may name.

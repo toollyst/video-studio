@@ -175,10 +175,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.browser.outputs.version }}
+      - name: A second opinion on the films that the page makes
+        run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends ffmpeg
       - run: pnpm run browser
         env:
           # How often a page is killed while it saves.
           KINO_KILLS: ${{ github.event_name == 'schedule' && 200 || 20 }}
+          KINO_FFMPEG: required
       - name: Keep what the browser showed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -11,14 +11,14 @@ use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use kino_media::{Av1, Color, Encoder, Mp4Writer, Source, Track};
+use kino_media::{Av1, Codec, Color, Encoder, Mp4Writer, Source, Track};
 
 fn track([width, height]: [u32; 2], rate: (u32, u32)) -> Track {
     Track {
         width,
         height,
         rate,
-        codec: [*b"av01", *b"av1C"],
+        codec: Codec::Av1.boxes(),
         color: Color::SRGB,
     }
 }

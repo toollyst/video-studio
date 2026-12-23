@@ -7,6 +7,10 @@ import type {
   Ask,
   Command,
   Done,
+  Export,
+  Exported,
+  Exporting,
+  Exports,
   FilmLook,
   FilmView,
   InTheWay,
@@ -38,9 +42,16 @@ type Next = {
   leave: () => void;
 };
 
+/** Who made a film into a file hears here what comes of it. */
+type Making = {
+  done: (count: number) => void;
+  resolve: (file: Exported | null) => void;
+  reject: (error: Error) => void;
+};
+
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
-  onmessage: ((event: MessageEvent<Answer | Lost | Played>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost | Played | Exporting>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
@@ -77,6 +88,9 @@ export class Engine {
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
+  /** The films that are made into files, by their number. */
+  #exports = new Map<number, Making>();
+  #exported = 0;
   /** Whether a hand moves something right now. */
   #dragging = false;
   #playing = false;
@@ -92,6 +106,7 @@ export class Engine {
       if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`, false);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
       if ("at" in data) return this.#played(data);
+      if ("exporting" in data) return this.#heard(data.exporting);
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
       if (data.size) this.#size.value = data.size;
@@ -271,6 +286,50 @@ export class Engine {
     return said;
   }
 
+  /**
+   * Makes a file of a film as it is now, while everything else goes on. `heard` is told whenever
+   * another frame is done. It ends with the file, with an error that says why there is none, or
+   * with nothing when it was stopped.
+   */
+  export(
+    ask: Export,
+    heard: (now: Exports & { done: number }) => void,
+  ): { finished: Promise<Exported | null>; stop: () => void } {
+    const id = ++this.#exported;
+    const { promise: finished, resolve, reject } = Promise.withResolvers<Exported | null>();
+    let about: Exports = { frames: 0, codec: null };
+    const done = (done: number) => heard({ ...about, done });
+    this.#exports.set(id, { done, resolve, reject });
+    const begun = this.#ask({ do: "export", id, ...ask }).then((text) => {
+      const said: Exports | Refused = JSON.parse(text);
+      if (!this.#exports.has(id)) return;
+      if ("refused" in said) {
+        const { say, fix } = said.refused;
+        this.#heard({ id, failed: fix ? `${say} (${fix})` : say });
+      } else {
+        about = said;
+        done(0);
+      }
+    });
+    begun.catch((error: Error) => this.#heard({ id, failed: error.message }));
+    const stop = () => {
+      // A file that is on its way already is not wanted any more either.
+      if (!this.#exports.delete(id)) return;
+      resolve(null);
+      this.#ask({ do: "stopExport", id }).catch(() => {});
+    };
+    return { finished, stop };
+  }
+
+  #heard({ id, ...what }: Exporting["exporting"]): void {
+    const making = this.#exports.get(id);
+    if (!making) return;
+    if (!("done" in what)) this.#exports.delete(id);
+    if ("done" in what) making.done(what.done);
+    else if ("failed" in what) making.reject(new Error(what.failed));
+    else making.resolve(what);
+  }
+
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
   async ask<Name extends keyof Answers>(name: Name, args?: object): Promise<Answers[Name]> {
     return JSON.parse(await this.#ask({ do: "ask", question: JSON.stringify({ name, args }) }));
@@ -389,5 +448,6 @@ export class Engine {
     this.#next = undefined;
     for (const waiting of this.#waiting.splice(0)) waiting.reject(new Error(why));
     next?.reject(new Error(why));
+    for (const id of [...this.#exports.keys()]) this.#heard({ id, failed: why });
   }
 }

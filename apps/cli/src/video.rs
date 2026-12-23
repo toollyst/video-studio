@@ -3,9 +3,8 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::BufWriter;
-use std::path::Path;
 
-use kino_media::{Av1, Color, Encoder, Mp4Writer, Piece, Source, Track, read_mp4_head};
+use kino_media::{Av1, Codec, Color, Encoder, Mp4Writer, Piece, Source, Track, look_again};
 
 use crate::args::Args;
 use crate::new_file::NewFile;
@@ -40,7 +39,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         width,
         height,
         rate: film.rate.into(),
-        codec: [*b"av01", *b"av1C"],
+        codec: Codec::Av1.boxes(),
         color: Color::SRGB,
     };
     let (first, end) = (range.start, range.end);
@@ -71,7 +70,9 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     put(encoder.finish().map_err(not_encoded)?).map_err(not_written)?;
     let file = mp4.finish(&encoder.description()).map_err(not_written)?;
     let file = file.into_inner().map_err(|e| not_written(e.to_string()))?;
-    look_again(&new.beside, &track, frames).map_err(|why| {
+    let again = File::open(&new.beside).map_err(|e| e.to_string());
+    let again = again.and_then(|film| look_again(film, &track, frames));
+    again.map_err(|why| {
         let what = format!("{} did not become what it should be", to.display());
         let fix = "this is a mistake in kino, please report it with this message";
         Stop::unable(what, why, fix)
@@ -107,25 +108,6 @@ fn does_not_fit(size: [u32; 2]) -> Option<(String, &'static str, String)> {
 
 fn not_encoded(why: String) -> Stop {
     Stop::unable("the film cannot be encoded", why, "try another --size")
-}
-
-/// Whether the file says of itself what was put into it.
-fn look_again(file: &Path, track: &Track, frames: u64) -> Result<(), String> {
-    let file = File::open(file).map_err(|e| e.to_string())?;
-    let length = file.metadata().map_err(|e| e.to_string())?.len();
-    let head = read_mp4_head(file)?;
-    let (scale, step) = track.rate;
-    let end = head.samples.last();
-    let end = end.map_or(length, |(at, size)| at + u64::from(*size));
-    let is = [head.frames, head.duration, head.timescale.into(), end];
-    let expected = [frames, frames * u64::from(step), scale.into(), length];
-    let is = (is, [head.width, head.height], head.color);
-    let expected = (expected, [track.width, track.height], Some(track.color));
-    if is == expected {
-        return Ok(());
-    }
-    let what = "how many pictures, steps, steps in a second and bytes, which size and colours";
-    Err(format!("{what}: it says {is:?} instead of {expected:?}"))
 }
 
 /// With three digits after the point, in whole numbers.

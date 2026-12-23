@@ -4,14 +4,18 @@
 
 #[cfg(feature = "av1")]
 mod av1;
+mod codec;
 mod encoder;
 mod mp4;
+mod parts;
 mod png;
-#[cfg(feature = "av1")]
 mod yuv;
 
 #[cfg(feature = "av1")]
 pub use crate::av1::Av1;
+pub use crate::codec::Codec;
 pub use crate::encoder::{Encoder, Piece, Source};
-pub use crate::mp4::{Color, Mp4Head, Mp4Writer, Track, read_mp4_head};
+pub use crate::mp4::{Color, Mp4Head, Mp4Writer, Track, look_again, read_mp4_head};
+pub use crate::parts::Parts;
 pub use crate::png::{PngWriter, read_png};
+pub use crate::yuv::{Yuv, from_rgba};

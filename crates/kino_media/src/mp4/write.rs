@@ -5,7 +5,7 @@ use super::{Sample, Track};
 use crate::Piece;
 
 /// The description from the encoder is only known at the end. This much fits.
-const DESCRIPTION: usize = 256;
+pub const DESCRIPTION: usize = 256;
 
 /// Writes a film as MP4, piece by piece. The part that a player needs first is at the front:
 /// there is room left for it, and it is filled in at the end.
@@ -32,7 +32,7 @@ impl<W: Write + Seek> Mp4Writer<W> {
         if track.rate.0 == 0 || track.rate.1 == 0 {
             return Err("a film needs a frame rate".into());
         }
-        let head = ftyp()?;
+        let head = ftyp(&track)?;
         let start = head.len() as u64;
         // The most that can be needed. Every picture: a row of 8 bytes in `ctts`, 4 in `stss`
         // and 4 in `stsz`. Once: a row in `stts`, two in `stsc`, the beginning of `ctts`, and
@@ -56,6 +56,11 @@ impl<W: Write + Seek> Mp4Writer<W> {
             samples: Vec::new(),
             chunks: Vec::new(),
         })
+    }
+
+    /// What it is written to.
+    pub fn to(&mut self) -> &mut W {
+        &mut self.to
     }
 
     /// The next piece.

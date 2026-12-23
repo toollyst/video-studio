@@ -720,6 +720,7 @@ name = "kino_wasm"
 version = "0.0.0"
 dependencies = [
  "kino_engine",
+ "kino_media",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
