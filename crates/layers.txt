@@ -8,6 +8,7 @@
 
 kino_math:
 kino_document: kino_math
+kino_commands: kino_math kino_document
 
 kino_frame: kino_math
 kino_mesh: kino_math
@@ -15,8 +16,9 @@ kino_mesh: kino_math
 kino_gpu: kino_math
 kino_render: kino_math kino_frame kino_mesh kino_gpu
 
-kino_engine: kino_math kino_document kino_frame kino_mesh kino_gpu kino_render
+kino_engine: kino_math kino_document kino_commands kino_frame kino_mesh kino_gpu kino_render
 kino_wasm: kino_engine
+kino_cli: kino_engine
 
 # Crates of others that only these of ours may name.
 only wgpu: kino_gpu
@@ -25,4 +27,4 @@ only wasm-bindgen: kino_wasm
 only wasm-bindgen-futures: kino_wasm
 
 # These never get a graphics card, not even through something they use.
-without wgpu: kino_math kino_document kino_frame kino_mesh
+without wgpu: kino_math kino_document kino_commands kino_frame kino_mesh

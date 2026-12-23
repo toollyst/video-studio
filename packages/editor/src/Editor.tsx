@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
-import type { Outline } from "./bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "./bridge/time.ts";
+import type { Command, Outline } from "./bridge/messages.ts";
+import { apply } from "./bridge/outline.ts";
+import { flicks } from "./bridge/time.ts";
+import { Lists } from "./Lists.tsx";
 
 const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
 
@@ -15,6 +17,7 @@ export function Editor() {
   const [seconds, setSeconds] = useState(0);
   const [outline, setOutline] = useState<Outline>();
   const [refused, setRefused] = useState("");
+  const [can, setCan] = useState({ undo: false, redo: false });
 
   useEffect(() => {
     // A canvas can be handed to a worker only once, so every start gets a new one.
@@ -40,7 +43,6 @@ export function Editor() {
       const empty = await started.open([{ path: "project.json", bytes: EMPTY }]);
       await started.showSample(0);
       setOutline(empty);
-      setMessage(empty.name);
       setState("ready");
     })().catch((error: Error) => fail(error.message));
 
@@ -72,15 +74,55 @@ export function Editor() {
       const opened = await engine.current?.open(await readFolder(chosen));
       if (!opened) return;
       setOutline(opened);
-      setMessage(opened.name);
+      setCan({ undo: false, redo: false });
     } catch (error) {
       setRefused(error instanceof Error ? error.message : String(error));
     }
   }
 
+  /** Everything that changes the project goes through here. Says whether it was done. */
+  async function run(command: Command): Promise<boolean> {
+    try {
+      const said = await engine.current?.run(command);
+      if (!said) return false;
+      if ("refused" in said) {
+        const { say, fix } = said.refused;
+        setRefused(fix ? `${say} (${fix})` : say);
+        return false;
+      }
+      setRefused("");
+      setOutline((old) => old && apply(old, said.changed));
+      setCan(said);
+      return true;
+    } catch (error) {
+      setRefused(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  }
+
+  const ready = state === "ready";
   return (
     <main data-state={state}>
-      <p role="status">{message}</p>
+      <p role="status">{ready ? outline?.name : message}</p>
+      <p>
+        <button
+          type="button"
+          data-do="history.undo"
+          disabled={!ready || !can.undo}
+          onClick={() => run({ name: "history.undo" })}
+        >
+          Undo
+        </button>{" "}
+        <button
+          type="button"
+          data-do="history.redo"
+          disabled={!ready || !can.redo}
+          onClick={() => run({ name: "history.redo" })}
+        >
+          Redo
+        </button>{" "}
+        Changes are not saved yet.
+      </p>
       <div ref={place} />
       <label>
         Time{" "}
@@ -90,7 +132,7 @@ export function Editor() {
           max={10}
           step={0.01}
           value={seconds}
-          disabled={state !== "ready"}
+          disabled={!ready}
           onChange={(event) => goTo(event.target.valueAsNumber)}
         />{" "}
         {seconds.toFixed(2)} s
@@ -103,50 +145,13 @@ export function Editor() {
             multiple
             webkitdirectory=""
             data-do="project.open"
-            disabled={state !== "ready"}
+            disabled={!ready}
             onChange={(event) => openFolder(event.target)}
           />
         </label>
       </p>
+      {outline && <Lists outline={outline} run={run} />}
       {refused && <p role="alert">{refused}</p>}
-      {outline && <Lists outline={outline} />}
     </main>
-  );
-}
-
-function Lists({ outline }: { outline: Outline }) {
-  const shots = outline.films.flatMap((film) => film.shots);
-  return (
-    <>
-      <h2>Entities</h2>
-      <ul aria-label="Entities">
-        {outline.entities.map(({ id, name, category }) => (
-          <li key={id}>
-            {name} ({category})
-          </li>
-        ))}
-      </ul>
-      <h2>Scenes</h2>
-      <ul aria-label="Scenes">
-        {outline.scenes.map(({ id, number, name }) => (
-          <li key={id}>
-            {number} {name}
-          </li>
-        ))}
-      </ul>
-      <h2>Shots</h2>
-      <ul aria-label="Shots">
-        {shots.map(({ id, number, length }) => (
-          <li key={id}>
-            {number} · {(length / FLICKS_PER_SECOND).toFixed(2)} s
-          </li>
-        ))}
-      </ul>
-      {outline.notices.map(({ file, line, say }) => (
-        <p key={`${file} ${line} ${say}`}>
-          {file}, line {line}: {say}
-        </p>
-      ))}
-    </>
   );
 }

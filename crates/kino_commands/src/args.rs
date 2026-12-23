@@ -1,0 +1,56 @@
+use kino_document::{Field, Is, Json};
+
+use crate::envelope::Refusal;
+use crate::work::Done;
+
+/// The fields of a group, taken out one after another. What is left at the end is a mistake.
+pub struct Args(Vec<(String, Json)>);
+
+impl Args {
+    pub fn new(json: Json) -> Done<Self> {
+        match json.is {
+            Is::Object(all) => Ok(Self(all)),
+            _ => Err(Refusal::bad("what a command needs is a group in { }")),
+        }
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.0.iter().any(|(is, _)| is == name)
+    }
+
+    /// As it came. `null` is the same as nothing.
+    pub fn raw(&mut self, name: &str) -> Option<Json> {
+        let at = self.0.iter().position(|(is, _)| is == name)?;
+        Some(self.0.remove(at).1).filter(|json| json.is != Is::Nothing)
+    }
+
+    pub fn maybe<T: Field + Default>(&mut self, name: &str) -> Done<Option<T>> {
+        let mut value = T::default();
+        Ok(self.read(name, &mut value)?.then_some(value))
+    }
+
+    /// Says whether it was there. Written once for all types, which keeps the engine small.
+    fn read(&mut self, name: &str, to: &mut dyn Field) -> Done<bool> {
+        let Some(json) = self.raw(name) else {
+            return Ok(false);
+        };
+        let read = to.read(json, &mut Vec::new());
+        read.map_err(|problem| problem.named(name))?;
+        Ok(true)
+    }
+
+    pub fn take<T: Field + Default>(&mut self, name: &str) -> Done<T> {
+        self.maybe(name)?.ok_or_else(|| missing(name))
+    }
+
+    pub fn end(&self) -> Done {
+        match self.0.first() {
+            Some((name, _)) => Err(Refusal::bad(format!("\"{name}\" is not known here"))),
+            None => Ok(()),
+        }
+    }
+}
+
+pub fn missing(name: &str) -> Refusal {
+    Refusal::bad(format!("\"{name}\" is missing"))
+}

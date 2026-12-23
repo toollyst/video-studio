@@ -10,9 +10,10 @@ use flate2::{Compression, write::GzEncoder};
 use crate::{run::Outcome, wasm};
 
 /// Compressed, in thousands of bytes.
-// Reading and writing every record of a project took 80 of these, drawing a scene of shapes 18.
-const ENGINE_KB: usize = 180;
-const EVERYTHING_KB: usize = 260;
+// Reading and writing every record of a project took 80 of these, drawing a scene of shapes 18,
+// changing any record by commands and taking that back 47.
+const ENGINE_KB: usize = 240;
+const EVERYTHING_KB: usize = 320;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

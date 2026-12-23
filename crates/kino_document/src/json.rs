@@ -7,6 +7,8 @@ use serde::Deserializer;
 use serde::de::{MapAccess, Visitor};
 use serde_json::value::RawValue;
 
+use crate::field::{Field, made};
+
 /// A value, and the line of the file it began on.
 #[derive(Clone, Debug)]
 pub struct Json {
@@ -31,7 +33,9 @@ pub enum Is {
 }
 
 impl Is {
-    pub(crate) fn text(&self) -> Option<&str> {
+    /// The text, when it is one.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
         if let Self::Text(text) = self {
             Some(text)
         } else {
@@ -70,19 +74,22 @@ impl From<Is> for Json {
 /// Why something could not be read, or was read but cannot be used yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
+    /// Counted from 1. It is 0 when it is not about a file.
     pub line: u32,
     /// The field it is about.
     pub name: Option<String>,
+    /// The end of the sentence that begins with the name.
     pub why: String,
 }
 
 impl Problem {
-    pub fn new(line: u32, why: impl Into<String>) -> Self {
+    pub(crate) fn new(line: u32, why: impl Into<String>) -> Self {
         let (name, why) = (None, why.into());
         Self { line, name, why }
     }
 
     /// Says which field it is about. The innermost one wins.
+    #[must_use]
     pub fn named(mut self, name: &str) -> Self {
         self.name.get_or_insert_with(|| name.into());
         self
@@ -182,6 +189,22 @@ impl<'a> Visitor<'a> for Fields {
 }
 
 impl Json {
+    /// Reads one value. `line` is the number of the first line of `text`.
+    ///
+    /// # Errors
+    /// When it is not JSON.
+    pub fn read(text: &str, line: u32) -> Result<Self, Problem> {
+        read(text, line)
+    }
+
+    /// The value this stands for.
+    ///
+    /// # Errors
+    /// When it is no such value.
+    pub fn to<T: Field + Default>(self) -> Result<T, Problem> {
+        made(self, &mut Vec::new())
+    }
+
     /// Writes everything on one line, without spaces.
     pub fn write_line(&self, out: &mut String) {
         self.write(out, None);

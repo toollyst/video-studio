@@ -1,49 +1,37 @@
-use kino_document::{Is, Json, Order, Project, Remark};
+use kino_document::{
+    Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order, Place, Placement,
+    PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
+};
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
 /// ```json
-/// {"name":"", "entities":[{"id":"", "name":"", "kind":"", "category":""}],
-///  "scenes":[{"id":"", "name":"", "number":""}],
-///  "films":[{"id":"", "name":"", "shots":[{"id":"", "number":"", "kind":"", "length":0}]}],
+/// {"name":"",
+///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":""}],
+///  "locations":[{"id":"", "order":"", "name":""}],
+///  "scenes":[{"id":"", "order":"", "name":"", "number":""}],
+///  "films":[{"id":"", "order":"", "name":""}],
+///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "length":0}],
+///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "p":[0,0,0], "moves":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}]}
 /// ```
+///
+/// `p` is `null` when it changes with time or is calculated; `moves` says whether there is a
+/// motion.
 pub fn outline(project: &Project, remarks: &[Remark]) -> String {
-    let entities = project.entities.iter().map(|(id, entity)| {
-        let fields = object([
-            ("id", text(id)),
-            ("name", text(&entity.name)),
-            ("kind", text(&entity.kind)),
-            ("category", text(&entity.category)),
-        ]);
-        (&entity.order, fields)
-    });
-    let scenes = project.scenes.iter().map(|(id, scene)| {
-        let fields = object([
-            ("id", text(id)),
-            ("name", text(&scene.name)),
-            ("number", text(&scene.number)),
-        ]);
-        (&scene.order, fields)
-    });
-    let films = project.films.iter().map(|(id, film)| {
-        let shots = project.shots.iter().filter(|(_, (film, _))| film == id);
-        let shots = shots.map(|(id, (_, shot))| {
-            let fields = object([
-                ("id", text(id)),
-                ("number", text(&shot.number)),
-                ("kind", text(&shot.kind)),
-                ("length", number(shot.length.flicks())),
-            ]);
-            (&shot.order, fields)
-        });
-        let fields = object([
-            ("id", text(id)),
-            ("name", text(&film.name)),
-            ("shots", in_order(shots.collect())),
-        ]);
-        (&film.order, fields)
-    });
+    let entities = project.entities.iter();
+    let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
+    let locations = project.locations.iter();
+    let locations = locations.map(|(id, it)| (&it.order, location(*id, it)));
+    let scenes = project.scenes.iter();
+    let scenes = scenes.map(|(id, it)| (&it.order, scene(*id, it)));
+    let films = project.films.iter();
+    let films = films.map(|(id, it)| (&it.order, film(*id, it)));
+    let shots = project.shots.iter();
+    let shots = shots.map(|(id, (film, it))| (&it.order, shot(*id, *film, it)));
+    let placements = project.placements.iter();
+    let placements =
+        placements.map(|(id, (scene, it))| (&it.order, placement(project, *id, *scene, it)));
     let notices = remarks.iter().map(|remark| {
         object([
             ("file", text(&remark.file)),
@@ -54,13 +42,112 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> String {
     let all = object([
         ("name", text(&project.settings.name)),
         ("entities", in_order(entities.collect())),
+        ("locations", in_order(locations.collect())),
         ("scenes", in_order(scenes.collect())),
         ("films", in_order(films.collect())),
+        ("shots", in_order(shots.collect())),
+        ("placements", in_order(placements.collect())),
         ("notices", Is::List(notices.collect()).into()),
     ]);
     let mut out = String::new();
     all.write_line(&mut out);
     out
+}
+
+/// In which list of the outline a record is, its id there, and its row as it is now. A motion
+/// is part of the row of what it moves.
+pub fn row(project: &Project, at: Place) -> (&'static str, String, Option<Json>) {
+    match at {
+        Place::Project => {
+            let name = object([("name", text(&project.settings.name))]);
+            ("project", String::new(), Some(name))
+        }
+        Place::Entity(id) => {
+            let row = project.entities.get(&id).map(|it| entity(id, it));
+            ("entities", id.to_string(), row)
+        }
+        Place::Location(id) => {
+            let row = project.locations.get(&id).map(|it| location(id, it));
+            ("locations", id.to_string(), row)
+        }
+        Place::Scene(id) => {
+            let row = project.scenes.get(&id).map(|it| scene(id, it));
+            ("scenes", id.to_string(), row)
+        }
+        Place::Film(id) => {
+            let row = project.films.get(&id).map(|it| film(id, it));
+            ("films", id.to_string(), row)
+        }
+        Place::Shot(_, id) => {
+            let row = project.shots.get(&id);
+            let row = row.map(|(film, it)| shot(id, *film, it));
+            ("shots", id.to_string(), row)
+        }
+        Place::Placement(_, id) | Place::Motion(_, id) => {
+            let row = project.placements.get(&id);
+            let row = row.map(|(scene, it)| placement(project, id, *scene, it));
+            ("placements", id.to_string(), row)
+        }
+    }
+}
+
+fn entity(id: EntityId, entity: &Entity) -> Json {
+    object([
+        ("id", text(id)),
+        ("order", text(entity.order.as_str())),
+        ("name", text(&entity.name)),
+        ("kind", text(&entity.kind)),
+        ("category", text(&entity.category)),
+    ])
+}
+
+fn location(id: LocationId, location: &Location) -> Json {
+    object([
+        ("id", text(id)),
+        ("order", text(location.order.as_str())),
+        ("name", text(&location.name)),
+    ])
+}
+
+fn scene(id: SceneId, scene: &Scene) -> Json {
+    object([
+        ("id", text(id)),
+        ("order", text(scene.order.as_str())),
+        ("name", text(&scene.name)),
+        ("number", text(&scene.number)),
+    ])
+}
+
+fn film(id: FilmId, film: &Film) -> Json {
+    object([
+        ("id", text(id)),
+        ("order", text(film.order.as_str())),
+        ("name", text(&film.name)),
+    ])
+}
+
+fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
+    object([
+        ("id", text(id)),
+        ("order", text(shot.order.as_str())),
+        ("film", text(film)),
+        ("number", text(&shot.number)),
+        ("kind", text(&shot.kind)),
+        ("length", number(shot.length.flicks())),
+    ])
+}
+
+fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Placement) -> Json {
+    let p = placement.at.p.fixed();
+    let moves = project.motions.contains_key(&(scene, id));
+    object([
+        ("id", text(id)),
+        ("order", text(placement.order.as_str())),
+        ("scene", text(scene)),
+        ("entity", text(placement.entity)),
+        ("p", p.map_or(Is::Nothing.into(), Field::write)),
+        ("moves", Is::Bool(moves).into()),
+    ])
 }
 
 /// They come by id, and equal ones stay that way.
@@ -69,11 +156,11 @@ fn in_order(mut all: Vec<(&Order, Json)>) -> Json {
     Is::List(all.into_iter().map(|(_, one)| one).collect()).into()
 }
 
-fn object<const N: usize>(fields: [(&str, Json); N]) -> Json {
+pub fn object<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Is::Object(fields.map(|(name, value)| (name.into(), value)).into()).into()
 }
 
-fn text(text: impl ToString) -> Json {
+pub fn text(text: impl ToString) -> Json {
     Is::Text(text.to_string()).into()
 }
 

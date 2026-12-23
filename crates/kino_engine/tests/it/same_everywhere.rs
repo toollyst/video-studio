@@ -1,10 +1,16 @@
+use kino_engine::{Files, run_file, same_everywhere};
+
 use crate::projects::two_shots;
+
+const COMMANDS: &str = include_str!("../../../../tests/commands/two-shots.txt");
 
 #[test]
 fn this_system_calculates_like_every_other() {
     let expected = include_str!("../../../../tests/same-everywhere.txt").trim();
-    assert_eq!(
-        kino_engine::same_everywhere(&two_shots()).unwrap(),
-        expected
-    );
+    assert_eq!(same_everywhere(&two_shots(), COMMANDS).unwrap(), expected);
+}
+
+#[test]
+fn a_text_of_commands_makes_the_whole_project() {
+    assert!(run_file(&Files::new(), COMMANDS).unwrap().files == two_shots());
 }

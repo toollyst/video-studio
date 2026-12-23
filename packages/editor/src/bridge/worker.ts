@@ -18,6 +18,7 @@ async function handle(ask: Ask): Promise<string> {
     files.free();
     return engine.outline();
   }
+  if (ask.do === "run") return engine.run(ask.command);
   if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
   return "";

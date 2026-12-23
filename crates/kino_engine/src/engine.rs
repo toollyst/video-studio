@@ -1,3 +1,4 @@
+use kino_commands::History;
 use kino_document::{Files, Project, Remark};
 use kino_frame::{MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, Screen, wgpu};
@@ -5,6 +6,7 @@ use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_mesh::Mesh;
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
 
+use crate::answer::answer;
 use crate::outline::outline;
 
 /// How long the line on the test card takes from left to right.
@@ -13,6 +15,7 @@ const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
 /// One open project and the card it is drawn with.
 pub struct Engine {
     project: Project,
+    history: History,
     remarks: Vec<Remark>,
     gpu: Gpu,
     screen: Option<OnScreen>,
@@ -35,6 +38,7 @@ impl Engine {
     pub async fn without_screen() -> Result<Self, GpuError> {
         Ok(Self {
             project: Project::default(),
+            history: History::default(),
             remarks: Vec::new(),
             gpu: Gpu::open().await?,
             screen: None,
@@ -60,6 +64,7 @@ impl Engine {
         };
         Ok(Self {
             project: Project::default(),
+            history: History::default(),
             remarks: Vec::new(),
             gpu,
             screen: Some(on_screen),
@@ -74,7 +79,14 @@ impl Engine {
     /// When the files are not a project this version can read.
     pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
         (self.project, self.remarks) = Project::open(files)?;
+        self.history = History::default();
         Ok(())
+    }
+
+    /// Runs a command on the open project. The command and the answer are JSON: see
+    /// `kino_commands::Envelope` and `answer.rs`.
+    pub fn run(&mut self, command: &str) -> String {
+        answer(&mut self.project, &mut self.history, command)
     }
 
     /// The names of what is in the open project, as JSON: see `outline.rs`.

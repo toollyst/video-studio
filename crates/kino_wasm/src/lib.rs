@@ -50,6 +50,11 @@ impl Engine {
         self.engine.outline()
     }
 
+    /// See `kino_engine::Engine::run`.
+    pub fn run(&mut self, command: &str) -> String {
+        self.engine.run(command)
+    }
+
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.
     ///
     /// # Errors
@@ -99,10 +104,10 @@ impl Files {
 /// See `kino_engine::same_everywhere`.
 ///
 /// # Errors
-/// When `files` is not a project.
+/// When `files` is not a project, or a command is refused.
 #[wasm_bindgen(js_name = sameEverywhere)]
-pub fn same_everywhere(files: &Files) -> Result<String, JsError> {
-    Ok(kino_engine::same_everywhere(&files.0)?)
+pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, JsError> {
+    Ok(kino_engine::same_everywhere(&files.0, commands)?)
 }
 
 /// How many flicks a second has.

@@ -340,6 +340,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kino_cli"
+version = "0.0.0"
+dependencies = [
+ "kino_engine",
+]
+
+[[package]]
+name = "kino_commands"
+version = "0.0.0"
+dependencies = [
+ "kino_document",
+ "kino_math",
+]
+
+[[package]]
 name = "kino_document"
 version = "0.0.0"
 dependencies = [
@@ -352,6 +367,7 @@ dependencies = [
 name = "kino_engine"
 version = "0.0.0"
 dependencies = [
+ "kino_commands",
  "kino_document",
  "kino_frame",
  "kino_gpu",

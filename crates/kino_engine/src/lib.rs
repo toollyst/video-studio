@@ -3,12 +3,14 @@
 //! The half that knows projects and the half that draws meet here and nowhere else.
 //! The browser and every other program go through this crate.
 
+mod answer;
 mod engine;
 mod outline;
 mod same_everywhere;
 mod sample;
 
 pub use engine::Engine;
+pub use kino_commands::{Ran, Wrong, run_file};
 pub use kino_document::{Files, Project, Remark};
 pub use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};

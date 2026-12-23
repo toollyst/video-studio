@@ -1,0 +1,24 @@
+# Two shots of one scene: a box drives through, seen by two cameras.
+# Times and lengths are in flicks, 705600000 in a second.
+seed 1767225600000
+project.rename {"name":"Two shots"}
+film = film.create {"name":"Film"}
+set = scene.create {"name":"Scene 1","locationName":"Stage"}
+
+floor = entity.create {"name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[40,40]}}}
+box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box","params":{"size":[2,1.4,4.2]}}}
+ball = entity.create {"name":"Ball","kind":"shape","body":{"shape":"ball","params":{"radius":1}}}
+a = entity.create {"name":"Camera A","kind":"camera"}
+b = entity.create {"name":"Camera B","kind":"camera","body":{"lens":50}}
+
+placement.drop {"scene":"$set","entity":"$floor"}
+moving = placement.drop {"scene":"$set","entity":"$box","p":[-10,0.7,0]}
+placement.drop {"scene":"$set","entity":"$ball","p":[3,1,-4]}
+wide = placement.drop {"scene":"$set","entity":"$a","p":[0,2.2,14]}
+side = placement.drop {"scene":"$set","entity":"$b","p":[12,2,7],"q":[0,0.5,0,0.8660254037844386]}
+
+motion.setPointAt {"placement":"$moving","t":1411200000,"p":[0,0.7,2]}
+motion.setPointAt {"placement":"$moving","t":2822400000,"p":[10,0.7,-2]}
+
+shot.add {"film":"$film","scene":"$set","camera":"$wide","length":1764000000}
+shot.add {"film":"$film","scene":"$set","camera":"$side","length":1058400000,"t":1764000000}

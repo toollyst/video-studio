@@ -195,11 +195,11 @@ fn saving_and_opening_changes_nothing() {
     });
 }
 
-type Change<'a> = &'a mut dyn FnMut(&mut Vec<(String, Json)>);
+type Edit<'a> = &'a mut dyn FnMut(&mut Vec<(String, Json)>);
 
 /// Changes every group in every file and writes the files again.
-fn change(files: &Files, change: Change<'_>) -> Files {
-    fn inside(json: &mut Json, change: Change<'_>) {
+fn change(files: &Files, change: Edit<'_>) -> Files {
+    fn inside(json: &mut Json, change: Edit<'_>) {
         match &mut json.is {
             Is::List(all) => all.iter_mut().for_each(|one| inside(one, change)),
             Is::Object(all) => {
@@ -552,5 +552,257 @@ fn there_is_always_room_between_two_orders() {
     assert_eq!(Order::between(Some(&a), Some(&a)), None);
     for wrong in ["", "a", "b0", "a0-", "0", "a0 ", "한"] {
         assert_eq!(Order::parse(wrong), None, "{wrong}");
+    }
+}
+
+/// Any change to any record of the project, most of them possible.
+fn some_change(project: &Project, random: &mut Random) -> Change {
+    let mut all = vec![Place::Project];
+    all.extend(project.entities.keys().map(|id| Place::Entity(*id)));
+    all.extend(project.locations.keys().map(|id| Place::Location(*id)));
+    all.extend(project.scenes.keys().map(|id| Place::Scene(*id)));
+    let placements = project.placements.iter();
+    all.extend(placements.map(|(id, (scene, _))| Place::Placement(*scene, *id)));
+    // More often than the others, because they hold most of the lists.
+    for _ in 0..6 {
+        let motions = project.motions.keys();
+        all.extend(motions.map(|(scene, id)| Place::Motion(*scene, *id)));
+    }
+    all.extend(project.films.keys().map(|id| Place::Film(*id)));
+    let shots = project.shots.iter();
+    all.extend(shots.map(|(id, (film, _))| Place::Shot(*film, *id)));
+    let at = all[random.below(all.len())];
+
+    // What is already in the record, so that numbers, texts and groups are of the right type.
+    let (mut lists, mut values) = (Vec::new(), Vec::new());
+    let mut open = vec![(Vec::new(), project.record(&at).unwrap())];
+    while let Some((path, json)) = open.pop() {
+        let steps: Vec<(Step, Json)> = match json.is.clone() {
+            Is::List(all) => {
+                if all.iter().any(|one| matches!(one.is, Is::Object(_))) {
+                    lists.push((path.clone(), all.clone()));
+                }
+                (0..).map(Step::At).zip(all).collect()
+            }
+            Is::Object(all) => all
+                .into_iter()
+                .map(|(name, one)| (Step::Field(name.leak()), one))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let inside = steps.into_iter().map(|(step, one)| {
+            let path = path.iter().copied().chain([step]);
+            (path.collect(), one)
+        });
+        open.extend(inside);
+        values.push((path, json));
+    }
+    let new: Location = random.any();
+    let list = lists.get(random.below(lists.len().max(1))).cloned();
+    match (random.below(12), list) {
+        (0, _) => Change::Create {
+            at: Place::Location(new.id),
+            is: new.write(),
+        },
+        (1, _) if random.below(3) == 0 => Change::Delete { at },
+        (kind @ 2..11, Some((path, all))) => {
+            let (index, other) = (random.below(all.len()), random.below(all.len()));
+            match kind % 3 {
+                0 => Change::Remove { at, path, index },
+                1 => Change::Insert {
+                    at,
+                    path,
+                    index: random.below(all.len() + 2),
+                    is: all[index].clone(),
+                },
+                _ => Change::Move {
+                    at,
+                    path,
+                    from: index,
+                    to: other,
+                },
+            }
+        }
+        _ => {
+            let (mut path, _) = values[random.below(values.len())].clone();
+            let (_, mut to) = values[random.below(values.len())].clone();
+            if let Place::Placement(..) = at
+                && random.below(2) == 0
+            {
+                path = vec![Step::Field("at"), Step::Field(["p", "s"][random.below(2)])];
+                to = random.any::<[f64; 3]>().write();
+            }
+            let kept = path.len() > 1 && path[0] == Step::Field("materials");
+            let to = (kept || random.below(4) > 0).then_some(to);
+            Change::Set { at, path, to }
+        }
+    }
+}
+
+#[test]
+fn every_change_can_be_taken_back() {
+    let mut done = [0; 6];
+    for seed in 0..100 {
+        let mut project = some_project(seed, false);
+        let mut random = Random {
+            state: seed,
+            unknown: false,
+        };
+        for round in 0..60 {
+            let before = project.to_files();
+            let change = some_change(&project, &mut random);
+            let kind = match &change {
+                Change::Create { .. } => 0,
+                Change::Delete { .. } => 1,
+                Change::Set { .. } => 2,
+                Change::Insert { .. } => 3,
+                Change::Remove { .. } => 4,
+                Change::Move { .. } => 5,
+            };
+            let said = format!("{seed}: {change:?}");
+            if let Ok(back) = project.apply(change) {
+                let after = project.to_files();
+                if round % 5 == 0 {
+                    assert!(Project::open(&after).unwrap().0 == project, "{said}");
+                }
+                let again = project.apply(back).unwrap();
+                assert!(project.to_files() == before, "{said}");
+                project.apply(again).unwrap();
+                assert!(project.to_files() == after, "{said}");
+                done[kind] += 1;
+            } else {
+                assert!(project.to_files() == before, "{said}");
+            }
+        }
+    }
+    assert!(done.iter().all(|count| *count > 100), "{done:?}");
+}
+
+#[test]
+fn changes_that_are_easy_to_get_wrong() {
+    fn check(project: &mut Project, change: Change, wanted: &str) {
+        let back = project.apply(change).unwrap();
+        let files = project.to_files();
+        let has = |bytes: &Vec<u8>| str::from_utf8(bytes).unwrap().contains(wanted);
+        assert!(files.values().any(has), "{wanted}");
+        project.apply(back).unwrap();
+        assert!(project.to_files() == full(), "{wanted}");
+    }
+    let (mut project, _) = Project::open(&full()).unwrap();
+    let (scene, other) = (*project.scenes.keys().next().unwrap(), SceneId::default());
+    let ids: Vec<PlacementId> = project.placements.keys().copied().collect();
+    let moving = Place::Motion(scene, ids[0]);
+    let field = Step::Field;
+    let json = |text: &str| read(text, 1).unwrap();
+    // Groups on the way that are not there.
+    check(
+        &mut project,
+        Change::Set {
+            at: Place::Placement(scene, ids[0]),
+            path: vec![field("parent"), field("placement")],
+            to: Some(ids[1].write()),
+        },
+        r#""parent":{"placement":"pl_00000000000000000000000002"}}"#,
+    );
+    // A list that is usually not empty, and is not in the file.
+    let film = *project.films.keys().next().unwrap();
+    let blank = *project.shots.keys().last().unwrap();
+    check(
+        &mut project,
+        Change::Insert {
+            at: Place::Shot(film, blank),
+            path: vec![field("time")],
+            index: 1,
+            is: json(r#"{"u":7}"#),
+        },
+        r#""time":[{"u":0,"t":0},{"u":7}]"#,
+    );
+
+    // A shape nobody here knows is written back as it was.
+    let id = *project.entities.keys().next().unwrap();
+    let odd = r#"{"size":1.0,"shape":"torus"}"#;
+    let set = |text: &str| Change::Set {
+        at: Place::Entity(id),
+        path: vec![field("body")],
+        to: Some(json(text)),
+    };
+    project.apply(set(odd)).unwrap();
+    let before = project.to_files();
+    let back = project.apply(set(r#"{"shape":"ball"}"#)).unwrap();
+    assert!(matches!(project.entities[&id].body, Body::Ball(_)));
+    project.apply(back).unwrap();
+    assert!(project.to_files() == before);
+
+    // Refused, each for its own reason.
+    let same = project.record(&Place::Placement(scene, ids[0])).unwrap();
+    let motion = project.record(&moving).unwrap();
+    let not = Json::from(Is::Number("NaN".into()));
+    let at = Place::Entity(id);
+    let film = Place::Film(film);
+    let (path, index) = (vec![field("retiredNumbers")], 0);
+    for (change, why) in [
+        (
+            Change::Create {
+                at: Place::Placement(other, ids[0]),
+                is: same.clone(),
+            },
+            "is already used",
+        ),
+        (
+            Change::Delete {
+                at: Place::Placement(other, ids[0]),
+            },
+            "there is no",
+        ),
+        (
+            Change::Create {
+                at: Place::Placement(scene, PlacementId::default()),
+                is: same,
+            },
+            "another id",
+        ),
+        (
+            Change::Create {
+                at: Place::Motion(scene, ids[1]),
+                is: motion,
+            },
+            "another id",
+        ),
+        (
+            Change::Set {
+                at,
+                path: vec![field("kind")],
+                to: Some(json("\"camera\"")),
+            },
+            "cannot change",
+        ),
+        (
+            Change::Set {
+                at,
+                path: vec![field("body"), field("shape")],
+                to: None,
+            },
+            "as a whole",
+        ),
+        (
+            Change::Set {
+                at,
+                path: vec![field("materials"), field("main")],
+                to: Some(not),
+            },
+            "not a number",
+        ),
+        (
+            Change::Remove {
+                at: film,
+                path,
+                index,
+            },
+            "as a whole",
+        ),
+    ] {
+        let said = project.apply(change).unwrap_err().to_string();
+        assert!(said.contains(why), "{said}, not {why}");
+        assert!(project.to_files() == before);
     }
 }

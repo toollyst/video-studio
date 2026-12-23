@@ -138,22 +138,35 @@ impl Field for Body {
     }
 }
 
-impl Entity {
-    /// Reads the body, which is possible only when the kind is known.
-    pub(crate) fn read_body(&mut self, notes: &mut Notes) -> Result<(), Problem> {
-        let json = self.body.write();
+impl Body {
+    /// Reads the body of an entity of this kind. One nobody here knows is [`Body::Other`].
+    ///
+    /// # Errors
+    /// When a value in it is wrong.
+    pub fn of(kind: &str, json: Json) -> Result<Self, Problem> {
+        Self::made(kind, json, &mut Notes::new())
+    }
+
+    fn made(kind: &str, json: Json, notes: &mut Notes) -> Result<Self, Problem> {
         let shape = match &json.is {
             Is::Object(all) => all.iter().find(|(name, _)| name == "shape"),
             _ => return Err(Problem::new(json.line, "should be a group in { }").named("body")),
         };
         let shape = shape.and_then(|(_, shape)| <String as Plain>::of(&shape.is));
-        self.body = match (self.kind.as_str(), shape.as_deref()) {
-            ("shape", Some("box")) => Body::Box(made(json, notes)?),
-            ("shape", Some("ball")) => Body::Ball(made(json, notes)?),
-            ("shape", Some("plane")) => Body::Plane(made(json, notes)?),
-            ("camera", _) => Body::Camera(made(json, notes)?),
-            _ => Body::Other(json),
-        };
+        Ok(match (kind, shape.as_deref()) {
+            ("shape", Some("box")) => Self::Box(made(json, notes)?),
+            ("shape", Some("ball")) => Self::Ball(made(json, notes)?),
+            ("shape", Some("plane")) => Self::Plane(made(json, notes)?),
+            ("camera", _) => Self::Camera(made(json, notes)?),
+            _ => Self::Other(json),
+        })
+    }
+}
+
+impl Entity {
+    /// Reads the body, which is possible only when the kind is known.
+    pub(crate) fn read_body(&mut self, notes: &mut Notes) -> Result<(), Problem> {
+        self.body = Body::made(&self.kind, self.body.write(), notes)?;
         Ok(())
     }
 }

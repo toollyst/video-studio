@@ -2,6 +2,7 @@
 //!
 //! Nothing here knows about graphics cards, windows, files on disk, clocks or chance.
 
+mod change;
 mod field;
 mod files;
 mod id;
@@ -12,12 +13,13 @@ mod records;
 mod tests;
 mod value;
 
-pub use field::Unknown;
+pub use change::{Change, Place, Step};
+pub use field::{Field, Notes, Unknown};
 pub use files::{Files, Project, Remark};
 pub use id::{
     EntityId, FilmId, Id, LayerId, LocationId, PlacementId, PointId, SceneId, ShotId, TakeId,
 };
-pub use json::{Is, Json};
+pub use json::{Is, Json, Problem};
 pub use order::Order;
 pub use records::*;
 pub use value::{Formula, FromRule, Key, Keys, Value};

@@ -27,7 +27,7 @@ pub struct Skipped {
     pub hidden: u32,
     /// Things with a value that is not a number, or too large for the card.
     pub not_a_number: u32,
-    /// Things that are flat in every direction or have an empty shape.
+    /// Things that are flat in at least one direction or have an empty shape.
     pub no_size: u32,
     /// Things whose shape was never put on the card.
     pub no_mesh: u32,

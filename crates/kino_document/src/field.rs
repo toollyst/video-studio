@@ -17,7 +17,12 @@ pub type Notes = Vec<Problem>;
 /// Something that can be written to a file and read back. Records use it as `dyn Field`, so
 /// that a new record costs a list of names and not another copy of the code.
 pub trait Field {
+    /// Becomes what `json` says.
+    ///
+    /// # Errors
+    /// When that is no such value.
     fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem>;
+    /// As it stands in a file.
     fn write(&self) -> Json;
     /// Makes it any value it can have.
     #[cfg(test)]

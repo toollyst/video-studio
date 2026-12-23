@@ -55,6 +55,40 @@ impl Quat {
         Some(Self([x * s, y * s, z * s, cos(angle / 2.0)]))
     }
 
+    /// The turn back.
+    #[must_use]
+    pub fn back(self) -> Self {
+        let [x, y, z, w] = self.0;
+        Self([-x, -y, -z, w])
+    }
+
+    /// The same turn with length 1. `None` when its length is zero.
+    #[must_use]
+    pub fn unit(self) -> Option<Self> {
+        let largest = self
+            .0
+            .iter()
+            .fold(0.0_f64, |most, part| most.max(part.abs()));
+        // First about 1, so that the squares neither vanish nor overflow.
+        let near = self.0.map(|part| part / largest);
+        let length = sqrt(near.iter().map(|part| part * part).sum());
+        (largest > 0.0 && length.is_finite()).then(|| Self(near.map(|part| part / length)))
+    }
+
+    /// Where `v` is after the turn, as exact as `v` itself. It stays when the length is zero.
+    #[must_use]
+    pub fn turn(self, v: [f64; 3]) -> [f64; 3] {
+        let Some(Self([x, y, z, w])) = self.unit() else {
+            return v;
+        };
+        let axis = [x, y, z];
+        let side = cross(axis, v);
+        add(
+            v,
+            add(side.map(|x| x * w), cross(axis, side)).map(|x| x * 2.0),
+        )
+    }
+
     /// Where the three axes point after the turn. `None` when its length is zero.
     #[must_use]
     pub fn to_mat3(self) -> Option<Mat3> {
@@ -176,6 +210,12 @@ mod tests {
     fn nothing_comes_from_no_direction() {
         assert_eq!(Quat::about([0.0; 3], 1.0), None);
         assert_eq!(Quat([0.0; 4]).to_mat3(), None);
+        assert_eq!(Quat([0.0; 4]).unit(), None);
+        assert_eq!(Quat([0.0, f64::NAN, 0.0, 1.0]).unit(), None);
+        assert_eq!(
+            Quat([0.0, 1e-200, 0.0, 0.0]).unit(),
+            Some(Quat([0., 1., 0., 0.]))
+        );
         assert_eq!(unit([f64::NAN, 0.0, 1.0]), None);
     }
 
@@ -206,6 +246,15 @@ mod tests {
             let (one, two) = (a.to_mat3().unwrap(), b.to_mat3().unwrap());
             prop_assert!(close((a * b).to_mat3().unwrap(), one * two));
             prop_assert!(close(one * one.transposed(), Mat3::IDENTITY));
+            // A point turned by itself, and by a turn of another length, is where the axes say.
+            let v = [3.0, -700.0, 20.0];
+            let there = Quat((a * b).0.map(|part| part * 5.0)).turn(v);
+            let same = a.turn(b.turn(v));
+            prop_assert!(length(subtract(there, same)) < 1e-11);
+            let [x, y, z] = (a * b).to_mat3().unwrap().columns();
+            let axes = [0, 1, 2].map(|i| x[i] * v[0] + y[i] * v[1] + z[i] * v[2]);
+            prop_assert!(length(subtract(there, axes)) < 1e-3);
+            prop_assert!(length(subtract(a.back().turn(a.turn(v)), v)) < 1e-11);
             prop_assert!((one.determinant() - 1.0).abs() < 1e-6);
         }
     }

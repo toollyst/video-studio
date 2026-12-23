@@ -1,0 +1,304 @@
+//! Commands as a text, one on every line:
+//!
+//! ```text
+//! # Two shots of one box.
+//! seed 1767225600000
+//! box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box"}}
+//! entity.rename {"entity":"$box","name":"Crate"}
+//! ```
+//!
+//! What begins with `$` is the id of what an earlier line made (`$$` stands for one `$`). Ids of
+//! new records may be left out. They come from the seed and from how many there were before, so
+//! the same text always makes the same project.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use kino_document::{EntityId, Files, Is, Json, Project, Remark};
+
+use crate::commands::find;
+use crate::envelope::{Envelope, Refusal};
+use crate::history::History;
+use crate::work::Done;
+
+/// What came out of a text of commands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ran {
+    /// The project afterwards.
+    pub files: Files,
+    /// How many commands ran.
+    pub commands: usize,
+}
+
+/// Why it could not be done.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Wrong {
+    /// The project cannot be read.
+    Project(Remark),
+    /// A command was refused.
+    Command {
+        /// Counted from 1.
+        line: u32,
+        /// Why.
+        refusal: Refusal,
+    },
+}
+
+impl From<Remark> for Wrong {
+    fn from(remark: Remark) -> Self {
+        Self::Project(remark)
+    }
+}
+
+impl fmt::Display for Wrong {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Project(remark) => remark.fmt(f),
+            Self::Command { line, refusal } => {
+                write!(f, "line {line}: {}", refusal.say)?;
+                let mut fix = refusal.fix.iter();
+                fix.try_for_each(|fix| write!(f, "\n  {fix}"))
+            }
+        }
+    }
+}
+
+impl std::error::Error for Wrong {}
+
+/// Runs the commands in `text` on the project in `files`, or on an empty one when there are no
+/// files.
+///
+/// # Errors
+/// When the project cannot be read, or at the first line that is refused.
+pub fn run_file(files: &Files, text: &str) -> Result<Ran, Wrong> {
+    let mut project = if files.is_empty() {
+        Project::default()
+    } else {
+        Project::open(files)?.0
+    };
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut script = Script::new(files, text);
+    for (text, line) in text.lines().zip(1..) {
+        let done = script.line(&mut project, text);
+        done.map_err(|refusal| Wrong::Command { line, refusal })?;
+    }
+    Ok(Ran {
+        files: project.to_files(),
+        commands: script.commands,
+    })
+}
+
+struct Script {
+    seed: u64,
+    seeded: bool,
+    /// How many new ids there were.
+    count: u64,
+    /// The letters of ids that are taken.
+    taken: BTreeSet<String>,
+    /// What the lines before have made.
+    names: BTreeMap<String, String>,
+    history: History,
+    commands: usize,
+}
+
+impl Script {
+    fn new(files: &Files, text: &str) -> Self {
+        // FNV-1a, not over the ends of the lines, because those differ between systems.
+        let bytes = text.lines().flat_map(|line| line.bytes().chain(*b"\n"));
+        let hash = bytes.fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        let mut taken = BTreeSet::new();
+        let paths = files.keys().map(String::as_bytes);
+        for bytes in paths.chain(files.values().map(Vec::as_slice)) {
+            ids_in(bytes, &mut taken);
+        }
+        Self {
+            seed: hash & 0xffff_ffff_ffff,
+            seeded: false,
+            count: 0,
+            taken,
+            names: BTreeMap::new(),
+            history: History::default(),
+            commands: 0,
+        }
+    }
+
+    fn line(&mut self, project: &mut Project, line: &str) -> Done {
+        let line = without_note(line).trim();
+        if line.is_empty() {
+            return Ok(());
+        }
+        let (head, args) = line.split_at(line.find('{').unwrap_or(line.len()));
+        let (label, command) = match head.split_once('=') {
+            Some((label, command)) => (Some(label.trim()), command.trim()),
+            None => (None, head.trim()),
+        };
+        if let (None, Some(seed)) = (label, command.strip_prefix("seed ")) {
+            return self.seed(seed.trim());
+        }
+        if command.is_empty() || command.contains(|c: char| c.is_whitespace() || c == '"') {
+            let why = "this is not a command";
+            return Err(Refusal::bad(why).fix("a line looks like: name = command {\"…\":…}"));
+        }
+        let mut args = match args {
+            "" => Is::Object(Vec::new()).into(),
+            args => Json::read(args, 1)?,
+        };
+        self.put_ids(&mut args)?;
+        self.add_ids(command, &mut args);
+        let id = label.map(|label| self.label(label, command, &args));
+        let id = id.transpose()?;
+        let envelope = Envelope {
+            name: command.into(),
+            args,
+            by: "script".into(),
+            base: None,
+            group: None,
+            seen_shot: None,
+        };
+        self.history.run(project, envelope)?;
+        self.names.extend(id);
+        self.commands += 1;
+        Ok(())
+    }
+
+    fn seed(&mut self, seed: &str) -> Done {
+        if self.seeded || self.commands > 0 {
+            let why = "the seed has to come once, before the first command";
+            return Err(Refusal::bad(why));
+        }
+        let seed = seed.parse().ok().filter(|seed| *seed < 1 << 48);
+        let why = "the seed should be a whole number from 0 to 281474976710655";
+        self.seed = seed.ok_or_else(|| Refusal::bad(why))?;
+        self.seeded = true;
+        Ok(())
+    }
+
+    /// The name at the beginning of a line, and the id it stands for.
+    fn label(&self, label: &str, command: &str, args: &Json) -> Done<(String, String)> {
+        if label.is_empty() || !label.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            let why = format!("\"{label}\" is not a name");
+            return Err(Refusal::bad(why).fix("names are made of letters, digits and _"));
+        }
+        if self.names.contains_key(label) {
+            return Err(Refusal::bad(format!(
+                "\"{label}\" is already the name of something"
+            )));
+        }
+        let makes_one = |new: &[(&str, _)]| new.iter().any(|(field, _)| *field == "id");
+        if command.starts_with("history.") || !makes_one(find(command)?.new) {
+            let why = format!("{command} makes nothing that could have a name");
+            return Err(Refusal::bad(why));
+        }
+        let id = match &args.is {
+            Is::Object(all) => all.iter().find(|(name, _)| name == "id"),
+            _ => None,
+        };
+        // When this is not an id, the command says so.
+        let id = id.and_then(|(_, id)| id.is.text()).unwrap_or_default();
+        Ok((label.into(), id.into()))
+    }
+
+    /// Puts ids where the text has names.
+    fn put_ids(&self, json: &mut Json) -> Done {
+        match &mut json.is {
+            Is::Text(text) => {
+                if let Some(name) = text.strip_prefix('$') {
+                    *text = match self.names.get(name) {
+                        _ if name.starts_with('$') => name.into(),
+                        Some(id) => id.clone(),
+                        None => {
+                            let why = format!("no line before this one makes \"{name}\"");
+                            return Err(Refusal::unknown(why));
+                        }
+                    };
+                }
+                Ok(())
+            }
+            Is::List(all) => all.iter_mut().try_for_each(|one| self.put_ids(one)),
+            Is::Object(all) => all.iter_mut().try_for_each(|(_, one)| self.put_ids(one)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Adds the ids of new records that were left out. What is wrong here is refused later.
+    fn add_ids(&mut self, command: &str, args: &mut Json) {
+        let Is::Object(all) = &mut args.is else {
+            return;
+        };
+        let has = |all: &[(String, Json)], name| all.iter().any(|(is, _)| is == name);
+        for (field, kind) in find(command).map(|command| command.new).unwrap_or_default() {
+            let instead = *field == "newLocation" && has(all, "location");
+            if !instead && !has(all, field) {
+                let id = Is::Text(format!("{kind}_{}", self.new_id()));
+                all.push(((*field).into(), id.into()));
+            }
+        }
+        let commands = all.iter_mut().find(|(name, _)| name == "commands");
+        let Some((
+            _,
+            Json {
+                is: Is::List(inside),
+                ..
+            },
+        )) = commands.filter(|_| command == "batch")
+        else {
+            return;
+        };
+        for one in inside {
+            let Is::Object(one) = &mut one.is else {
+                continue;
+            };
+            let name = one.iter().find(|(name, _)| name == "name");
+            let name = name.and_then(|(_, name)| name.is.text()).map(String::from);
+            if !has(one, "args") {
+                one.push(("args".into(), Is::Object(Vec::new()).into()));
+            }
+            if let (Some(name), Some((_, args))) =
+                (name, one.iter_mut().find(|(name, _)| name == "args"))
+            {
+                self.add_ids(&name, args);
+            }
+        }
+    }
+
+    fn new_id(&mut self) -> String {
+        loop {
+            self.count += 1;
+            let mut random = [0; 10];
+            random[2..].copy_from_slice(&self.count.to_be_bytes());
+            let id = EntityId::new(self.seed + self.count, random).to_string();
+            let letters = id[3..].to_string();
+            if self.taken.insert(letters.clone()) {
+                return letters;
+            }
+        }
+    }
+}
+
+/// The line up to a `#` that is not inside a text.
+fn without_note(line: &str) -> &str {
+    let (mut text, mut escaped) = (false, false);
+    for (at, c) in line.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if text => escaped = true,
+            '"' => text = !text,
+            '#' if !text => return &line[..at],
+            _ => {}
+        }
+    }
+    line
+}
+
+/// Collects what looks like the letters of an id.
+fn ids_in(bytes: &[u8], ids: &mut BTreeSet<String>) {
+    for part in bytes.split(|byte| *byte == b'_').skip(1) {
+        if let Some(Ok(letters)) = part.get(..26).map(str::from_utf8)
+            && letters.bytes().all(|b| b.is_ascii_alphanumeric())
+        {
+            ids.insert(letters.into());
+        }
+    }
+}

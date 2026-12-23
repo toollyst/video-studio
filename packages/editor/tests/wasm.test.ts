@@ -17,7 +17,8 @@ test("the browser engine calculates like every other", () => {
     if (/\.jsonl?$/.test(name)) files.add(name, read(folder + name));
   }
   const expected = read("../../../tests/same-everywhere.txt").toString().trim();
-  expect(sameEverywhere(files)).toBe(expected);
+  const commands = read("../../../tests/commands/two-shots.txt").toString();
+  expect(sameEverywhere(files, commands)).toBe(expected);
 });
 
 test("the editor and the engine count time the same way", () => {

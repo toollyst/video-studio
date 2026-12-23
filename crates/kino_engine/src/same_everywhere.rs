@@ -1,13 +1,15 @@
-use kino_document::{Files, Project, Remark};
+use kino_commands::{Wrong, run_file};
+use kino_document::{Files, Project};
 use kino_math::{FrameRate, Quat, Time, atan, atan2, cos, pow, sin, sqrt, tan};
 
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
-/// project would look different on the two. `files` is a project to open and write again.
+/// project would look different on the two. `files` is a project to open and write again, and
+/// `commands` a text that makes a new one.
 ///
 /// # Errors
-/// When `files` is not a project.
-pub fn same_everywhere(files: &Files) -> Result<String, Remark> {
+/// When `files` is not a project, or a command is refused.
+pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, Wrong> {
     let mut sum = Sum(0xcbf2_9ce4_8422_2325);
     let film = FrameRate::new(24000, 1001);
     let mut angle = 0.1;
@@ -30,7 +32,9 @@ pub fn same_everywhere(files: &Files) -> Result<String, Remark> {
             sum.add(&x.to_bits().to_le_bytes());
         }
     }
-    for (path, bytes) in Project::open(files)?.0.to_files() {
+    let again = Project::open(files)?.0.to_files();
+    let made = run_file(&Files::new(), commands)?.files;
+    for (path, bytes) in again.into_iter().chain(made) {
         sum.add(path.as_bytes());
         sum.add(&bytes);
     }

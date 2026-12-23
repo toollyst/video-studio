@@ -1,0 +1,387 @@
+//! Changes to a project, in pieces so small that each has an exact opposite. Only the one
+//! record they are about is written, changed and read again. Nothing copies the whole project.
+
+use crate::field::{Field, Notes, made};
+use crate::files::Project;
+use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::json::{Is, Json, Problem};
+use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
+
+/// Which record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[allow(missing_docs)]
+pub enum Place {
+    Project,
+    Entity(EntityId),
+    Location(LocationId),
+    Scene(SceneId),
+    Placement(SceneId, PlacementId),
+    Motion(SceneId, PlacementId),
+    Film(FilmId),
+    Shot(FilmId, ShotId),
+}
+
+/// One step on the way to a value inside a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum Step {
+    Field(&'static str),
+    At(usize),
+}
+
+/// The pieces every change is made of.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub enum Change {
+    Create {
+        at: Place,
+        is: Json,
+    },
+    Delete {
+        at: Place,
+    },
+    /// `None` takes the field out, which means its usual value. Groups on the way that are not
+    /// there are made. Only for fields this version knows: in a group that is kept as it came,
+    /// such as `materials`, a field that was taken out comes back as the last one.
+    Set {
+        at: Place,
+        path: Vec<Step>,
+        to: Option<Json>,
+    },
+    Insert {
+        at: Place,
+        path: Vec<Step>,
+        index: usize,
+        is: Json,
+    },
+    Remove {
+        at: Place,
+        path: Vec<Step>,
+        index: usize,
+    },
+    Move {
+        at: Place,
+        path: Vec<Step>,
+        from: usize,
+        to: usize,
+    },
+}
+
+impl Change {
+    /// The record it is about.
+    #[must_use]
+    pub fn at(&self) -> Place {
+        match self {
+            Self::Create { at, .. }
+            | Self::Delete { at }
+            | Self::Set { at, .. }
+            | Self::Insert { at, .. }
+            | Self::Remove { at, .. }
+            | Self::Move { at, .. } => *at,
+        }
+    }
+}
+
+impl Project {
+    /// Makes the change and gives back the one that undoes it.
+    ///
+    /// # Errors
+    /// When it does not fit what is there. Then nothing has changed.
+    pub fn apply(&mut self, change: Change) -> Result<Change, Problem> {
+        match change {
+            Change::Create { at, is } => {
+                let taken = match at {
+                    // These are found by their id alone, wherever they stand.
+                    Place::Placement(_, id) => self.placements.contains_key(&id),
+                    Place::Shot(_, id) => self.shots.contains_key(&id),
+                    _ => self.record(&at).is_some(),
+                };
+                if taken {
+                    return Err(wrong(format!("{} is already used", at.id())));
+                }
+                self.put(&at, is)?;
+                Ok(Change::Delete { at })
+            }
+            Change::Delete { at } => {
+                let is = self.there(&at)?;
+                match at {
+                    Place::Project => return Err(wrong("a project cannot delete itself")),
+                    Place::Entity(id) => _ = self.entities.remove(&id),
+                    Place::Location(id) => _ = self.locations.remove(&id),
+                    Place::Scene(id) => _ = self.scenes.remove(&id),
+                    Place::Placement(_, id) => _ = self.placements.remove(&id),
+                    Place::Motion(scene, id) => _ = self.motions.remove(&(scene, id)),
+                    Place::Film(id) => _ = self.films.remove(&id),
+                    Place::Shot(_, id) => _ = self.shots.remove(&id),
+                }
+                Ok(Change::Create { at, is })
+            }
+            Change::Set { at, path, to } => {
+                whole(&at, &path, true)?;
+                let mut json = self.there(&at)?;
+                let (path, to) = set(&mut json, &path, to)?;
+                self.put(&at, json)?;
+                Ok(Change::Set { at, path, to })
+            }
+            Change::Insert {
+                at,
+                path,
+                index,
+                is,
+            } => {
+                self.edit(&at, &path, |all| {
+                    if index > all.len() {
+                        return Err(nothing_at(index));
+                    }
+                    all.insert(index, is);
+                    Ok(())
+                })?;
+                Ok(Change::Remove { at, path, index })
+            }
+            Change::Remove { at, path, index } => {
+                let is = self.edit(&at, &path, |all| take(all, index))?;
+                Ok(Change::Insert {
+                    at,
+                    path,
+                    index,
+                    is,
+                })
+            }
+            Change::Move { at, path, from, to } => {
+                self.edit(&at, &path, |all| {
+                    if to >= all.len() {
+                        return Err(nothing_at(to));
+                    }
+                    let one = take(all, from)?;
+                    all.insert(to, one);
+                    Ok(())
+                })?;
+                let (from, to) = (to, from);
+                Ok(Change::Move { at, path, from, to })
+            }
+        }
+    }
+
+    /// The record as it stands in its file.
+    #[must_use]
+    pub fn record(&self, at: &Place) -> Option<Json> {
+        Some(match at {
+            Place::Project => self.settings.write(),
+            Place::Entity(id) => self.entities.get(id)?.write(),
+            Place::Location(id) => self.locations.get(id)?.write(),
+            Place::Scene(id) => self.scenes.get(id)?.write(),
+            Place::Placement(scene, id) => {
+                let (stands_in, placement) = self.placements.get(id)?;
+                (stands_in == scene).then(|| placement.write())?
+            }
+            Place::Motion(scene, id) => self.motions.get(&(*scene, *id))?.write(),
+            Place::Film(id) => self.films.get(id)?.write(),
+            Place::Shot(film, id) => {
+                let (belongs_to, shot) = self.shots.get(id)?;
+                (belongs_to == film).then(|| shot.write())?
+            }
+        })
+    }
+
+    fn there(&self, at: &Place) -> Result<Json, Problem> {
+        let none = || wrong(format!("there is no {}", at.id()));
+        let mut json = self.record(at).ok_or_else(none)?;
+        // The only list that is usually not empty. It has to be seen to be changed.
+        if let (Place::Shot(_, id), Is::Object(all)) = (at, &mut json.is)
+            && all.iter().all(|(name, _)| name != "time")
+            && let Some((_, shot)) = self.shots.get(id)
+        {
+            all.push(("time".into(), shot.time.write()));
+        }
+        Ok(json)
+    }
+
+    fn put(&mut self, at: &Place, json: Json) -> Result<(), Problem> {
+        written(&json)?;
+        let notes = &mut Notes::new();
+        let same = |same| {
+            let why = || wrong("another id is in the record than on its place");
+            if same { Ok(()) } else { Err(why()) }
+        };
+        match *at {
+            Place::Project => self.settings = made(json, notes)?,
+            Place::Entity(id) => {
+                let mut entity: Entity = made(json, notes)?;
+                entity.read_body(notes)?;
+                same(entity.id == id)?;
+                self.entities.insert(id, entity);
+            }
+            Place::Location(id) => {
+                let location: Location = made(json, notes)?;
+                same(location.id == id)?;
+                self.locations.insert(id, location);
+            }
+            Place::Scene(id) => {
+                let scene: Scene = made(json, notes)?;
+                same(scene.id == id)?;
+                self.scenes.insert(id, scene);
+            }
+            Place::Placement(scene, id) => {
+                let placement: Placement = made(json, notes)?;
+                same(placement.id == id)?;
+                self.placements.insert(id, (scene, placement));
+            }
+            Place::Motion(scene, id) => {
+                let motion: Motion = made(json, notes)?;
+                same(motion.placement == id)?;
+                self.motions.insert((scene, id), motion);
+            }
+            Place::Film(id) => {
+                let film: Film = made(json, notes)?;
+                same(film.id == id)?;
+                self.films.insert(id, film);
+            }
+            Place::Shot(film, id) => {
+                let shot: Shot = made(json, notes)?;
+                same(shot.id == id)?;
+                self.shots.insert(id, (film, shot));
+            }
+        }
+        Ok(())
+    }
+
+    /// Changes the list at the end of `path`.
+    fn edit<T>(
+        &mut self,
+        at: &Place,
+        path: &[Step],
+        change: impl FnOnce(&mut Vec<Json>) -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
+        whole(at, path, false)?;
+        let mut json = self.there(at)?;
+        let done = change(list(&mut json, path)?)?;
+        self.put(at, json)?;
+        Ok(done)
+    }
+}
+
+impl Place {
+    fn id(&self) -> String {
+        match self {
+            Self::Project => "project".into(),
+            Self::Entity(id) => id.to_string(),
+            Self::Location(id) => id.to_string(),
+            Self::Scene(id) => id.to_string(),
+            Self::Placement(_, id) => id.to_string(),
+            Self::Motion(_, id) => format!("motion of {id}"),
+            Self::Film(id) => id.to_string(),
+            Self::Shot(_, id) => id.to_string(),
+        }
+    }
+}
+
+/// What can only be set as a whole, or not at all: a set has no order to insert at, and one
+/// value put back into a body would not bring back how the rest of it was written.
+fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem> {
+    let alone = set && path.len() == 1;
+    match (at, path.first()) {
+        (_, None) => Err(does_not_fit()),
+        (Place::Entity(_), Some(Step::Field("kind"))) => Err(wrong("cannot change").named("kind")),
+        (Place::Entity(_), Some(Step::Field(name @ "body")))
+        | (Place::Film(_), Some(Step::Field(name @ "retiredNumbers")))
+            if !alone =>
+        {
+            Err(wrong("can only be set as a whole").named(name))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Sets what is at the end of `path` inside `json`. Gives the path and the value that bring
+/// back what was there.
+fn set(
+    json: &mut Json,
+    path: &[Step],
+    to: Option<Json>,
+) -> Result<(Vec<Step>, Option<Json>), Problem> {
+    let Some((step, rest)) = path.split_first() else {
+        let to = to.ok_or_else(does_not_fit)?;
+        return Ok((Vec::new(), Some(std::mem::replace(json, to))));
+    };
+    let (mut back, old) = match (step, &mut json.is) {
+        (Step::At(index), Is::List(all)) => {
+            let one = all.get_mut(*index).ok_or_else(|| nothing_at(*index))?;
+            set(one, rest, to)?
+        }
+        (Step::Field(name), Is::Object(all)) => {
+            match all.iter().position(|(is, _)| is == name) {
+                Some(at) if rest.is_empty() && to.is_none() => (Vec::new(), Some(all.remove(at).1)),
+                Some(at) => set(&mut all[at].1, rest, to)?,
+                None if to.is_none() => return Ok((path.into(), None)),
+                None => {
+                    let mut new = Is::Object(Vec::new()).into();
+                    set(&mut new, rest, to)?;
+                    all.push(((*name).into(), new));
+                    // Taking out only the innermost would leave an empty group behind.
+                    (Vec::new(), None)
+                }
+            }
+        }
+        _ => return Err(does_not_fit()),
+    };
+    back.insert(0, *step);
+    Ok((back, old))
+}
+
+/// The list at the end of `path`. One that is not in the file is empty.
+fn list<'a>(json: &'a mut Json, path: &[Step]) -> Result<&'a mut Vec<Json>, Problem> {
+    let mut inside = json;
+    for (i, step) in path.iter().enumerate() {
+        inside = match (step, &mut inside.is) {
+            (Step::At(index), Is::List(all)) => {
+                all.get_mut(*index).ok_or_else(|| nothing_at(*index))?
+            }
+            (Step::Field(name), Is::Object(all)) => {
+                let at = match all.iter().position(|(is, _)| is == name) {
+                    None if i + 1 == path.len() => {
+                        all.push(((*name).into(), Is::List(Vec::new()).into()));
+                        all.len() - 1
+                    }
+                    at => at.ok_or_else(|| wrong("is missing").named(name))?,
+                };
+                &mut all[at].1
+            }
+            _ => return Err(does_not_fit()),
+        };
+    }
+    match &mut inside.is {
+        Is::List(all) => Ok(all),
+        _ => Err(does_not_fit()),
+    }
+}
+
+fn take(all: &mut Vec<Json>, index: usize) -> Result<Json, Problem> {
+    let there = index < all.len();
+    there
+        .then(|| all.remove(index))
+        .ok_or_else(|| nothing_at(index))
+}
+
+/// Refuses numbers that a file cannot hold.
+fn written(json: &Json) -> Result<(), Problem> {
+    match &json.is {
+        Is::Number(text) if !text.trim_start_matches('-').starts_with(char::is_numeric) => {
+            Err(wrong(format!("{text} is not a number")))
+        }
+        Is::List(all) => all.iter().try_for_each(written),
+        Is::Object(all) => all.iter().try_for_each(|(_, one)| written(one)),
+        _ => Ok(()),
+    }
+}
+
+fn wrong(why: impl Into<String>) -> Problem {
+    Problem::new(0, why)
+}
+
+fn nothing_at(index: usize) -> Problem {
+    wrong(format!("nothing is at {index}"))
+}
+
+fn does_not_fit() -> Problem {
+    wrong("this change does not fit what is there")
+}

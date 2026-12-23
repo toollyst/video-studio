@@ -163,8 +163,14 @@ fn bad_values_are_left_out_and_counted() {
         assert_eq!(skipped, expected, "{moment:?}");
         assert_eq!(picture.rgba.len(), 64 * 36 * 4);
         if round % 10 == 0 {
-            let first = color(&picture, 0, 0);
-            assert!((0..64 * 36).all(|i| color(&picture, i % 64, i / 64) == first));
+            let background = if moment.background[1].is_nan() {
+                [0; 3]
+            } else {
+                [137, 170, 203]
+            };
+            for i in 0..64 * 36 {
+                assert_near(color(&picture, i % 64, i / 64), background, "no camera");
+            }
         }
     }
     let (after, _) = draw(&mut engine, &sample_at_3(), 960, 540);
@@ -250,7 +256,8 @@ fn break_camera(camera: &mut Camera, way: usize) {
 /// of it with what comes out when the same is calculated here. Gives how many it compared.
 fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
     let (albedo, toward) = ([0.6, 0.35, 0.15], [0.4, 0.7, 0.5]);
-    let (sun_lux, around_lux, around_color) = (90_000.0, 12_000.0, [0.7, 0.9, 1.0]);
+    let (sun_lux, sun_color) = (90_000.0, [1.0, 0.8, 0.55]);
+    let (around_lux, around_color) = (12_000.0, [0.7, 0.9, 1.0]);
     engine.put_mesh(MeshKey(1), &ball(1.0, 256, 128));
     let [w, h, d] = size.map(|x| x as f32);
     let turn = Mat3([[w, 0.0, 0.0], [0.0, h, 0.0], [0.0, 0.0, d]]);
@@ -258,7 +265,11 @@ fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
     let moment = Moment {
         things: vec![thing(1, at, turn, albedo.map(|x| x as f32))],
         lights: vec![
-            sun(toward.map(|x| x as f32), sun_lux as f32),
+            Light::Sun {
+                toward: toward.map(|x| x as f32),
+                lux: sun_lux as f32,
+                color: sun_color.map(|x| x as f32),
+            },
             Light::Around {
                 lux: around_lux as f32,
                 color: around_color.map(|x| x as f32),
@@ -293,7 +304,7 @@ fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
             continue;
         }
         let expected = [0, 1, 2].map(|i| {
-            let light = sun_lux * cos + around_lux * around_color[i];
+            let light = sun_lux * sun_color[i] * cos + around_lux * around_color[i];
             to_srgb(albedo[i] / PI * light / (1.2 * 32768.0))
         });
         assert_near(color(&picture, x, y), expected, &format!("at {x}, {y}"));

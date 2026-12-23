@@ -7,10 +7,11 @@ apps/web            the page in the browser
 packages/editor     the editor's screens
   src/bridge        the only place that knows how to reach the engine
 crates/kino_wasm    the engine as the browser sees it
+apps/cli            the program `kino`: the engine without a window
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
-  │                                 │  crates/kino_gpu
+  │  crates/kino_commands           │  crates/kino_gpu
   ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
   ├── crates/kino_mesh ─────────────┤  shapes
   └── crates/kino_math ─────────────┘  time, space, arithmetic
@@ -26,7 +27,8 @@ xtask/              every development command
 2. **Who may use whom** is written in [`crates/layers.txt`](crates/layers.txt). A new line there is a decision, so it gets looked at.
 3. **One door to the graphics card.** Only `kino_gpu` names `wgpu`.
 4. **One door to the engine.** Only `packages/editor/src/bridge` knows that the engine runs in a worker and how to talk to it. The screens can be replaced as a whole without the engine noticing.
-5. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
+5. **One way to change a project.** Every change is a command with a name in `kino_commands`, whoever asks for it: the page, a text file run by `kino`, a program. It is done as a whole or not at all, and it can always be taken back.
+6. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
 
 ## Same everywhere
 
@@ -40,6 +42,7 @@ Time is counted in flicks, whole numbers of 1/705,600,000 of a second. Every com
 |---|---|
 | One function, or thousands of random inputs | next to the code, in `mod tests` |
 | The engine as a whole, with pictures | `crates/kino_engine/tests/it` |
+| The program `kino` | `apps/cli/tests/it` |
 | The bridge, and the browser build of the engine | `packages/editor/tests` |
 | The page in a real browser | `apps/web/tests` |
 

@@ -1,0 +1,16 @@
+[package]
+name = "kino_commands"
+description = "The commands that change a project, and taking them back"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kino_document.workspace = true
+kino_math.workspace = true

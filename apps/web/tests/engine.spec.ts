@@ -79,3 +79,82 @@ test("a project folder opens, and a damaged one says where", async ({ page }, in
   await choose.setInputFiles("tests/projects/two-shots");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("names and places can be changed, taken back and done again", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  await page.goto("/");
+  const undo = page.getByRole("button", { name: "Undo" });
+  const redo = page.getByRole("button", { name: "Redo" });
+  const box = page.getByRole("list", { name: "Entities" }).getByRole("button").nth(1);
+  const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(box).toHaveText("Box (prop)");
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+
+  await box.click();
+  await expect(name).toHaveValue("Box");
+  await expect(x).toHaveValue("-10");
+  await expect(page.getByText("moves the whole path")).toBeVisible();
+  await name.fill("상자 1");
+  await name.press("Enter");
+  await expect(box).toHaveText("상자 1 (prop)");
+  await x.fill("-7.25");
+  await x.press("Enter");
+  await expect(undo).toBeEnabled();
+  await expect(x).toHaveValue("-7.25");
+
+  await undo.click();
+  await expect(x).toHaveValue("-10");
+  await expect(box).toHaveText("상자 1 (prop)");
+  await undo.click();
+  await expect(box).toHaveText("Box (prop)");
+  await expect(name).toHaveValue("Box");
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect(box).toHaveText("상자 1 (prop)");
+  await expect(redo).toBeEnabled();
+
+  // What cannot be a place is refused by the engine. The number stays as it was.
+  for (const wrong of ["1e999", "", "far"]) {
+    await x.fill(wrong);
+    await x.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(/^"p" should be a list of 3/);
+    await expect(x).toHaveValue("-10");
+    await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  }
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  await expect(x).toHaveValue("-7.25");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Three numbers are one place: each stays while the next is typed, and Enter sends them all.
+  const [y, z] = [page.getByLabel("y", { exact: true }), page.getByLabel("z", { exact: true })];
+  const place = async (...is: [string, string, string]) => {
+    await expect(x).toHaveValue(is[0]);
+    await expect(y).toHaveValue(is[1]);
+    await expect(z).toHaveValue(is[2]);
+  };
+  await x.fill("5");
+  await x.press("Tab");
+  await page.keyboard.type("6");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("7");
+  await place("5", "6", "7");
+  await page.keyboard.press("Enter");
+  await expect(redo).toBeDisabled();
+  await place("5", "6", "7");
+  // What was typed and not sent does not hide what is there.
+  await y.fill("9");
+  await undo.click();
+  await place("-7.25", "0.7", "0");
+
+  // Another project has nothing to take back.
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(box).toHaveText("Box (prop)");
+  await expect(undo).toBeDisabled();
+  expect(errors).toEqual([]);
+});

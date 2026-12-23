@@ -74,3 +74,11 @@ test("closing answers everyone who is still waiting", async () => {
   engine.close();
   await open;
 });
+
+test("a command that is refused is an answer and not an error", async () => {
+  const { asks, line: worker, answer } = line();
+  const said = new Engine(worker).run({ name: "history.undo" });
+  expect(asks).toEqual([{ do: "run", command: '{"name":"history.undo","by":"pe_me"}' }]);
+  await answer({ ok: true, value: '{"refused":{"code":"badValue","say":"no"}}' });
+  expect(await said).toEqual({ refused: { code: "badValue", say: "no" } });
+});

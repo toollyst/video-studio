@@ -1,4 +1,13 @@
-import type { Answer, Ask, Lost, Outline, ProjectFile } from "./messages.ts";
+import type {
+  Answer,
+  Ask,
+  Command,
+  Done,
+  Lost,
+  Outline,
+  ProjectFile,
+  Refused,
+} from "./messages.ts";
 
 type Waiting = { resolve: (value: string) => void; reject: (error: Error) => void };
 
@@ -49,6 +58,13 @@ export class Engine {
   /** Opens a project and says what is in it. When that fails, the old one stays open. */
   async open(files: ProjectFile[]): Promise<Outline> {
     return JSON.parse(await this.#ask({ do: "open", files }));
+  }
+
+  /** Runs a command on the open project. One that is refused is an answer and not an error. */
+  async run(command: Command): Promise<Done | Refused> {
+    // Whose hands these are gets known when there are accounts.
+    const envelope = JSON.stringify({ ...command, by: "pe_me" });
+    return JSON.parse(await this.#ask({ do: "run", command: envelope }));
   }
 
   /**
