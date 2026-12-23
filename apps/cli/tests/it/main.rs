@@ -354,7 +354,7 @@ fn a_scene_becomes_a_set() {
 fn kill_it(times: usize, commands: usize) {
     use std::io::{BufRead, BufReader, Read};
     use std::process::Stdio;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use kino_engine::{Files, Folder, History, Project, look, run_text};
 
@@ -395,9 +395,14 @@ fn kill_it(times: usize, commands: usize) {
         let (mut out, mut said) = (BufReader::new(kino.stdout.take().unwrap()), String::new());
         let mut later = whole * i as u32 / times as u32;
         if i % 2 == 1 {
-            // From when something is saved, because after that it does not take long.
+            // From when something is saved, because after that it does not take long. Every
+            // other time at once: the whole may have been measured while the machine was busy.
             out.read_line(&mut said).unwrap();
-            later /= 4;
+            later = if i % 4 == 1 {
+                Duration::ZERO
+            } else {
+                later / 4
+            };
         }
         std::thread::sleep(later);
         kino.kill().unwrap();
