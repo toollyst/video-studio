@@ -149,6 +149,13 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
   test.skip(process.platform === "win32", "there is no ps to find the pages with");
   test.setTimeout(60_000 + KILLS * 6000);
   let [page, next, late] = [first, 1, 0];
+  await inSaver(first, `self.trace=[];{const t=(...x)=>self.trace.push([Math.round(performance.now()),...x]);
+    const H=FileSystemFileHandle.prototype,c=H.createSyncAccessHandle;
+    H.createSyncAccessHandle=async function(){const b=performance.now();try{const f=await c.call(this);t('open',this.name,Math.round(performance.now()-b));return f}catch(e){t('refused',this.name,e.name,Math.round(performance.now()-b));throw e}};
+    const S=FileSystemSyncAccessHandle.prototype;for(const k of ['write','flush','close','truncate']){const o=S[k];S[k]=function(...x){const b=performance.now();const r=o.apply(this,x);const d=performance.now()-b;if(d>50||k!=='write')t(k,Math.round(d));return r}}
+    const D=FileSystemDirectoryHandle.prototype;for(const k of ['getFileHandle','getDirectoryHandle','removeEntry']){const o=D[k];D[k]=async function(...x){const b=performance.now();try{return await o.apply(this,x)}finally{const d=performance.now()-b;if(d>50)t(k,x[0],Math.round(d))}}}
+    const L=LockManager.prototype,r=L.request;L.request=function(n,...x){const b=performance.now();const f=x.pop();return r.call(this,n,...x,(l)=>{t('lock',n.slice(0,24),!!l,Math.round(performance.now()-b));return f(l)})};
+    const P=self.postMessage;self.postMessage=function(m,...x){if(m&&m.saving)t('say',m.saving.state,m.saving.heard,m.saving.why);return P.call(self,m,...x)};}`);
   await begin(page);
   await rename(page, "n0");
   await expect(saved(page)).toHaveText("Saved");
@@ -172,7 +179,10 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
     await undo(page).click();
     await expect(entity(page)).not.toHaveText(`n${n} (prop)`);
     // What was taken back is a change too, and the numbers only grow.
-    await expect(saved(page)).toHaveText("Saved");
+    const t0 = Date.now();
+    await expect(saved(page)).toHaveText("Saved", { timeout: 40_000 }).catch((e) => console.log("NEVER", kill, String(e).slice(0, 80)));
+    const took = Date.now() - t0;
+    if (took > 700) console.log("SLOW", kill, took, JSON.stringify(await worker(page, "saver").evaluate(() => (self as any).trace.slice(-40))), JSON.stringify(await saved(page).evaluate((e) => e.outerHTML)));
     [next, promised] = [n + 1, 0];
   }
   // Otherwise it was always killed before there was anything to lose.

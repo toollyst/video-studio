@@ -1,0 +1,52 @@
+name: Try saving
+
+# Only for this branch: kills the page thousands of times to find out what a slow save waits for.
+on:
+  push:
+    branches: [try-saving]
+
+permissions:
+  contents: read
+
+jobs:
+  kill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        disk: [quiet, busy]
+        turn: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo xtask wasm
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - id: browser
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: kept
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.browser.outputs.version }}
+      - run: pnpm exec playwright install --with-deps --no-shell chromium
+      - env:
+          KINO_KILLS: 700
+          DISK: ${{ matrix.disk }}
+        run: |
+          if [ "$DISK" = busy ]; then
+            (while :; do dd if=/dev/zero of="$RUNNER_TEMP/load" bs=4M count=300 conv=fsync 2>/dev/null; done) &
+          fi
+          timeout 1700 pnpm exec playwright test --project=webgpu browser-store.spec.ts -g "is killed loses"
