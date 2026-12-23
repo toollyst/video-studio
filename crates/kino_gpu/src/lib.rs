@@ -131,6 +131,19 @@ impl Screen {
         self.config.format
     }
 
+    /// How many points it has now.
+    #[must_use]
+    pub fn size(&self) -> [u32; 2] {
+        [self.config.width, self.config.height]
+    }
+
+    /// Gives it another size, from 1 to [`Gpu::largest_side`] on each side. It is empty until
+    /// the next picture.
+    pub fn resize(&mut self, gpu: &Gpu, [width, height]: [u32; 2]) {
+        (self.config.width, self.config.height) = (width, height);
+        self.surface.configure(&gpu.device, &self.config);
+    }
+
     /// Shows what `draw` draws. Skips this once when the screen is not ready for a picture.
     ///
     /// # Errors

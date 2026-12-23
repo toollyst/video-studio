@@ -1,0 +1,137 @@
+/* Only where things are. How they look comes later, all at once. */
+body {
+  margin: 0;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 1024px;
+  font:
+    13px system-ui,
+    sans-serif;
+}
+main > * {
+  flex: none;
+  min-width: 0;
+}
+main aside > * {
+  flex: 1;
+}
+main .middle > * {
+  flex: none;
+  min-width: 0;
+}
+main .middle {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+main aside {
+  display: flex;
+  flex-direction: column;
+}
+main [data-panel="plan"] {
+  flex: none;
+  height: 96px;
+}
+main [data-panel] {
+  box-sizing: border-box;
+  overflow: auto;
+  min-height: 0;
+  padding: 4px;
+  border: 1px solid gray;
+}
+main [data-panel] :is(h2, p, ul, ol) {
+  margin: 4px 0;
+  font-size: inherit;
+}
+main fieldset {
+  /* Without this it grows until all of its text fits. */
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+main input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+main [data-panel="values"] input {
+  width: 80px;
+}
+main [aria-pressed="true"] {
+  font-weight: bold;
+}
+
+main [data-panel="top"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  /* What opens from here lies over the rest. */
+  overflow: visible;
+}
+main [data-panel="top"] [role="alert"] {
+  flex-basis: 100%;
+}
+main .jobs {
+  position: relative;
+}
+main [data-panel="jobs"] {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  width: 200px;
+  background: white;
+}
+
+main [data-panel="view"] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border-width: 1px 0;
+}
+main [data-panel="view"] > div {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: start;
+  container-type: size;
+}
+/* Its own number of points follows from this, and never the other way round. */
+main canvas {
+  --wide: min(100cqw, 100cqh * var(--width) / var(--height));
+  --high: calc(var(--wide) * var(--height) / var(--width));
+  display: block;
+  width: var(--wide);
+  aspect-ratio: var(--width) / var(--height);
+  /* In the middle, but never in between two points of the screen. */
+  margin-top: round(down, (100cqh - var(--high)) / 2, 1px);
+  margin-left: round(down, (100cqw - var(--wide)) / 2, 1px);
+}
+main [data-panel="view"] footer {
+  box-sizing: border-box;
+  /* Always the same, so that a line more does not make the picture smaller. */
+  height: 48px;
+  overflow: auto;
+  padding: 4px;
+}
+
+main .edge {
+  width: 6px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+main .edge[data-edge="bottom"] {
+  width: auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+main > div:last-child:not(.middle) > * {
+  height: 100%;
+}

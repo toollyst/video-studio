@@ -1,7 +1,7 @@
-import type { Command, FilmFrames, Outline, Recount } from "./bridge/messages.ts";
-import { FLICKS_PER_SECOND } from "./bridge/time.ts";
-import { Choice } from "./Choice.tsx";
-import { Fields } from "./Lists.tsx";
+import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
+import { Choice } from "../Choice.tsx";
+import { Fields } from "../values/Values.tsx";
 
 type Pair = [number, number];
 type Options = [id: string, name: string][];

@@ -1,0 +1,9 @@
+{"format":"placements/1"}
+{"id":"pl_01kdvdna09e008000000000009","entity":"en_01kdvdna04e008000000000004","order":"a0"}
+{"id":"pl_01kdvdna0ae00800000000000a","entity":"en_01kdvdna05e008000000000005","order":"a1","at":{"p":[-2,0.5,0]}}
+{"id":"pl_01kdvdna0be00800000000000b","entity":"en_01kdvdna05e008000000000005","order":"a2","at":{"p":[0,0.5,0]}}
+{"id":"pl_01kdvdna0ce00800000000000c","entity":"en_01kdvdna05e008000000000005","order":"a3","label":"Top crate","at":{"p":[0,1.5,0],"q":[0,0.38268343236508984,0,0.9238795325112867]}}
+{"id":"pl_01kdvdna0de00800000000000d","entity":"en_01kdvdna06e008000000000006","order":"a4","at":{"p":[2,0.6,0]}}
+{"id":"pl_01kdvdna0ee00800000000000e","entity":"en_01kdvdna06e008000000000006","order":"a5","at":{"p":[3.5,1.2,-1],"s":[2,2,2]}}
+{"id":"pl_01kdvdna0fe00800000000000f","entity":"en_01kdvdna07e008000000000007","order":"a6","at":{"p":[0,1.8,9]}}
+{"id":"pl_01kdvdna0ge00800000000000g","entity":"en_01kdvdna08e008000000000008","order":"a7","at":{"p":[1,1,5]}}

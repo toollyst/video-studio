@@ -11,6 +11,7 @@ export type Lists = {
   locations: (Row & { name: string })[];
   /** `sky` is `null` when the scene does not say, or only a newer version knows it. */
   scenes: (Row & { name: string; number: string; sky: "day" | "color" | null })[];
+  /** `size` is how many points a picture of the film has. */
   films: (Row & {
     name: string;
     size: [width: number, height: number];
@@ -27,14 +28,17 @@ export type Lists = {
     length: number;
   })[];
   /**
-   * An entity in a scene. `label` is its own name there, when it has one. `p` is in meters, and
-   * `null` when it changes with time or is calculated. `moves` is whether it has a motion.
+   * An entity in a scene. `label` is its own name there, when it has one. The position `p` is
+   * in meters, `q` is the direction as a quaternion and `s` how many times bigger it is. They
+   * are `null` when they change with time or are calculated. `moves` is whether it has a motion.
    */
   placements: (Row & {
     scene: string;
     entity: string;
     label: string | null;
     p: Point | null;
+    q: [x: number, y: number, z: number, w: number] | null;
+    s: Point | null;
     moves: boolean;
     pinned: boolean;
   })[];
@@ -149,6 +153,26 @@ export type FilmLook = Look & {
   nothing: string | null;
 };
 
+/** The questions that can be asked by name, and what the answers are. */
+export type Answers = {
+  "project.outline": Outline;
+  "film.frames": FilmFrames | Refused;
+  "history.list": Steps;
+  /** `side` is how many points a picture can have on its longer side. */
+  "engine.card": { name: string; side: number };
+};
+
+/** How many points the canvas has. */
+export type Size = [width: number, height: number];
+
+/** The asks for a picture. Each brings the size it should have by then. */
+export type Picture = { size?: Size } & (
+  | ({ do: "look" } & View)
+  | ({ do: "lookFilm" } & FilmView)
+  | { do: "show"; flicks: number }
+  | { do: "showSample"; flicks: number }
+);
+
 /** What the editor asks of the engine. */
 export type Ask =
   | { do: "start"; canvas: OffscreenCanvas }
@@ -157,16 +181,19 @@ export type Ask =
   | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
-  | ({ do: "look" } & View)
-  | ({ do: "lookFilm" } & FilmView)
-  | { do: "show"; flicks: number }
-  | { do: "showSample"; flicks: number };
+  | Picture;
 
-/** What the engine answers. Every ask gets exactly one answer, in the same order. */
-export type Answer = { ok: true; value: string } | { ok: false; why: string };
+/**
+ * What the engine answers. Every ask gets exactly one answer, in the same order. `size` comes
+ * with a picture for which it changed: the card may not be able to make as big a one as wanted.
+ */
+export type Answer = { ok: true; value: string; size?: Size } | { ok: false; why: string };
 
-/** What the engine says without being asked: the graphics card is gone, and with it the engine. */
-export type Lost = { lost: string };
+/**
+ * What the engine says without being asked: the graphics card is gone, or the engine broke down
+ * and nothing it says after that can be trusted.
+ */
+export type Lost = { lost: string } | { broken: string };
 
 /** Whether everything that was done is in the folder that was opened. */
 export type Saving = { state: "none" | "saving" | "saved" } | { state: "failed"; why: string };

@@ -110,6 +110,11 @@ film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
     assert_eq!(info("info {}"), text);
     let json = r#"{"name":"Two shots","format":"project/1","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
     assert_eq!(info("info --json {}").trim_end(), json);
+    // The page is checked against the same file.
+    let eight = root().join("tests/projects/eight-placed");
+    let is = said(kino(&folder, "info --json").arg(eight)).1;
+    let expected = fs::read_to_string(root().join("tests/info/eight-placed.json"));
+    assert_eq!(is, expected.unwrap());
 
     fs::create_dir_all(folder.join("empty")).unwrap();
     fs::write(folder.join("empty/project.json"), EMPTY).unwrap();

@@ -90,10 +90,9 @@ impl Engine {
         writes.collect()
     }
 
-    /// See `kino_engine::Engine::outline`.
-    #[must_use]
-    pub fn outline(&self) -> String {
-        self.engine.outline()
+    /// See `kino_engine::Engine::resize`.
+    pub fn resize(&mut self, width: u32, height: u32) -> Vec<u32> {
+        self.engine.resize(width, height).into()
     }
 
     /// See `kino_engine::Engine::run`.

@@ -1,11 +1,9 @@
 use kino_document::{
-    Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order, Place, Placement,
-    PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
+    At, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order, Place,
+    Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value,
 };
 
 use kino_evaluate::kind_of;
-
-use crate::answer::line;
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
@@ -19,14 +17,15 @@ use crate::answer::line;
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
 ///            "length":0}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
-///                 "moves":false, "pinned":false}],
+///                 "q":[0,0,0,1], "s":[1,1,1], "moves":false, "pinned":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}]}
 /// ```
 ///
-/// `scene`, `camera` and `label` are `null` when there is none, and `p` when it changes with
-/// time or is calculated; `moves` says whether there is a motion. `sky` is `day`, `color`, or
-/// `null` when the scene does not say or only a newer version knows it.
-pub fn outline(project: &Project, remarks: &[Remark]) -> String {
+/// `scene`, `camera` and `label` are `null` when there is none. So are the position `p`, the
+/// direction `q` and the size `s` when they change with time or are calculated. `moves` says
+/// whether there is a motion. `sky` is `day`, `color`, or `null` when the scene does not say or
+/// only a newer version knows it.
+pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
     let entities = project.entities.iter();
     let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
     let locations = project.locations.iter();
@@ -47,7 +46,7 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> String {
             ("say", text(&remark.say)),
         ])
     });
-    let all = object([
+    object([
         ("name", text(&project.settings.name)),
         ("entities", in_order(entities.collect())),
         ("locations", in_order(locations.collect())),
@@ -56,8 +55,7 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> String {
         ("shots", in_order(shots.collect())),
         ("placements", in_order(placements.collect())),
         ("notices", Is::List(notices.collect()).into()),
-    ]);
-    line(&all)
+    ])
 }
 
 /// In which list of the outline a record is, its id there, and its row as it is now. A motion
@@ -151,7 +149,7 @@ fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
 }
 
 fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Placement) -> Json {
-    let p = placement.at.p.fixed();
+    let At { p, q, s, .. } = &placement.at;
     let moves = project.motions.contains_key(&(scene, id));
     object([
         ("id", text(id)),
@@ -159,10 +157,16 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("scene", text(scene)),
         ("entity", text(placement.entity)),
         ("label", or_nothing(placement.label.as_ref())),
-        ("p", p.map_or(Is::Nothing.into(), Field::write)),
+        ("p", fixed(p)),
+        ("q", fixed(q)),
+        ("s", fixed(s)),
         ("moves", Is::Bool(moves).into()),
         ("pinned", Is::Bool(placement.pinned).into()),
     ])
+}
+
+fn fixed<T: Field>(value: &Value<T>) -> Json {
+    value.fixed().map_or(Is::Nothing.into(), Field::write)
 }
 
 /// They come by id, and equal ones stay that way.

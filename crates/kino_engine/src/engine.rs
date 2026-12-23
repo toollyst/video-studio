@@ -12,9 +12,8 @@ use kino_session::Drag;
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
 use crate::answer::answer;
-use crate::ask::{LeftOut, ask};
+use crate::ask::{Around, LeftOut, ask};
 use crate::film::shown;
-use crate::outline::outline;
 use crate::sample::daylight;
 
 /// How long the line on the test card takes from left to right.
@@ -192,15 +191,14 @@ impl Engine {
     /// Answers a question about the open project as it looks now, which stays as it is. Both
     /// are JSON: see `ask.rs`.
     pub fn ask(&mut self, question: &str) -> String {
+        let around = Around {
+            history: &self.history,
+            remarks: &self.remarks,
+            card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
+        };
         self.drag.look(&mut self.project, |project, _| {
-            ask(project, &self.history, question)
+            ask(project, &around, question)
         })
-    }
-
-    /// The names of what is in the open project, as JSON: see `outline.rs`.
-    #[must_use]
-    pub fn outline(&self) -> String {
-        outline(&self.project, &self.remarks)
     }
 
     /// The name of the graphics card, for problem reports.
@@ -219,6 +217,20 @@ impl Engine {
     /// started again then. Only one can wait.
     pub fn card_lost(&self) -> impl Future<Output = String> + use<> {
         self.gpu.lost()
+    }
+
+    /// Gives the screen another size and says what it is then. A size that is too big for the
+    /// card becomes smaller in the same shape, and one without any points changes nothing. The
+    /// screen is empty until the next picture. Without a screen this is `[0, 0]`.
+    pub fn resize(&mut self, width: u32, height: u32) -> [u32; 2] {
+        let Some(OnScreen { screen, .. }) = &mut self.screen else {
+            return [0, 0];
+        };
+        match fitting([width, height], self.gpu.largest_side()) {
+            Some(size) if size != screen.size() => screen.resize(&self.gpu, size),
+            _ => {}
+        }
+        screen.size()
     }
 
     /// Shows the picture at `time`. Does nothing without a screen.
@@ -403,4 +415,25 @@ fn mesh(shape: Shape) -> Mesh {
 
 fn line_at(time: Time) -> f32 {
     time.phase(SWEEP) as f32
+}
+
+/// The size itself, or the biggest one of the same shape with no side longer than `most`.
+fn fitting(size: [u32; 2], most: u32) -> Option<[u32; 2]> {
+    let longer = u64::from(size[0].max(size[1]).max(most));
+    let side = |side: u32| (u64::from(side) * u64::from(most) / longer).max(1) as u32;
+    (!size.contains(&0)).then(|| size.map(side))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_screen_never_gets_a_size_the_card_cannot_take() {
+        assert_eq!(fitting([0, 5], 8192), None);
+        assert_eq!(fitting([5, 0], 8192), None);
+        assert_eq!(fitting([1920, 1080], 8192), Some([1920, 1080]));
+        assert_eq!(fitting([16384, 8192], 8192), Some([8192, 4096]));
+        assert_eq!(fitting([1, u32::MAX], 8192), Some([1, 8192]));
+    }
 }

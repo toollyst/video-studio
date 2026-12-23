@@ -79,7 +79,11 @@ fn a_project_moves_only_when_it_has_no_folder() {
     // It has a folder, so in another empty one a new project begins.
     let mut other = Files::new();
     assert!(!engine.unsaved() && engine.open_to_save(other.clone(), false).unwrap());
-    assert!(engine.outline().contains("Untitled"));
+    assert!(
+        engine
+            .ask(r#"{"name":"project.outline"}"#)
+            .contains("Untitled")
+    );
 
     // One without a folder moves into an empty one, also when nothing was done to it.
     engine.open(&two_shots()).unwrap();

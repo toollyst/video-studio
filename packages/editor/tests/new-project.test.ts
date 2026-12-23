@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 import { newId } from "../src/bridge/id.ts";
 import type { Outline } from "../src/bridge/messages.ts";
 import { flicks, nearestFrame, startOf } from "../src/bridge/time.ts";
-import { aspectOf, RATES } from "../src/FilmSettings.tsx";
 import { quietCamera, untitled } from "../src/names.ts";
-import { isEmpty, putIn } from "../src/SetPicker.tsx";
+import { isEmpty, putIn } from "../src/scene/SetPicker.tsx";
+import { aspectOf, RATES } from "../src/timeline/FilmSettings.tsx";
 
 test("a new project gets the next number", () => {
   expect(untitled([])).toBe("Untitled 1");
@@ -58,7 +58,7 @@ function newProject(sky: "day" | "color"): Outline {
     return { id, order: id, name: id, kind, category };
   };
   const placed = (id: string) => {
-    const at = { scene: "sc", label: null, p: null, moves: false, pinned: false };
+    const at = { scene: "sc", label: null, p: null, q: null, s: null, moves: false, pinned: false };
     return { id: `pl_${id}`, order: id, entity: id, ...at };
   };
   const shot = { order: "a0", number: "1", kind: "live", scene: "sc", length: 1 };

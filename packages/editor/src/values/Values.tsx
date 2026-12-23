@@ -1,42 +1,29 @@
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
-import type { Drag } from "./bridge/drag.ts";
-import type { Command, Look, Outline } from "./bridge/messages.ts";
-import { FLICKS_PER_SECOND } from "./bridge/time.ts";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
+import type { Drag } from "../bridge/drag.ts";
+import type { Command, Look, Outline } from "../bridge/messages.ts";
+import { chosenIn } from "../names.ts";
+import { Panel } from "../Panel.tsx";
 
 type Does = {
   outline: Outline;
   run: (command: Command) => Promise<boolean>;
   drag: (name: string) => Drag;
 };
-type ListsProps = Does & {
+type ValuesProps = Does & {
   chosen: string;
-  choose: (entity: string) => void;
   undoThis: () => void;
-  /** An entity that is not spoken of. */
-  quiet: string | undefined;
   /** Where things are at the time that is on screen. */
   where: Look["where"];
+  children: ReactNode;
 };
 
-/** What is in the project. An entity that is chosen can be changed. */
-export function Lists(props: ListsProps) {
-  const { outline, run, drag, chosen, choose, undoThis, quiet, where } = props;
-  const entity = outline.entities.find(({ id }) => id === chosen);
+/** What there is to know and to change about what is chosen. */
+export function Values({ outline, run, drag, chosen, undoThis, where, children }: ValuesProps) {
+  const { entity, placements } = chosenIn(outline, chosen);
   return (
-    <>
-      <h2>Entities</h2>
-      <ul aria-label="Entities">
-        {outline.entities
-          .filter(({ id }) => id !== quiet)
-          .map(({ id, name, category }) => (
-            <li key={id}>
-              <button type="button" aria-pressed={id === chosen} onClick={() => choose(id)}>
-                {name} ({category})
-              </button>
-            </li>
-          ))}
-      </ul>
-      {entity && (
+    <Panel is="values" label="Values">
+      {children}
+      {entity ? (
         <fieldset>
           <legend>Chosen</legend>
           <p>
@@ -47,45 +34,33 @@ export function Lists(props: ListsProps) {
               does="entity.rename"
               enter={([name]) => run({ name: "entity.rename", args: { entity: entity.id, name } })}
             />
+            {entity.kind} · {entity.category}
           </p>
-          {outline.placements
-            .filter((placement) => placement.entity === entity.id)
-            .map((placement) => (
-              <div key={placement.id}>
-                <Position {...placement} outline={outline} run={run} drag={drag} />
-                <Now id={placement.id} is={where[placement.id]} />
-              </div>
-            ))}
+          {placements.map((placement) => (
+            <div key={placement.id} data-placement={placement.id}>
+              <Position {...placement} outline={outline} run={run} drag={drag} />
+              <p>
+                direction {numbers(placement.q)} · size {numbers(placement.s)}
+              </p>
+              <Now id={placement.id} is={where[placement.id]} />
+            </div>
+          ))}
           <button type="button" data-do="history.undoThis" onClick={undoThis}>
             Undo only this
           </button>
         </fieldset>
+      ) : (
+        <p>Nothing is chosen</p>
       )}
-      <h2>Scenes</h2>
-      <ul aria-label="Scenes">
-        {outline.scenes.map(({ id, number, name }) => (
-          <li key={id}>
-            {number} {name}
-          </li>
-        ))}
-      </ul>
-      <h2>Shots</h2>
-      <ul aria-label="Shots">
-        {outline.films
-          .flatMap((film) => outline.shots.filter((shot) => shot.film === film.id))
-          .map(({ id, number, length }) => (
-            <li key={id}>
-              {number} · {(length / FLICKS_PER_SECOND).toFixed(2)} s
-            </li>
-          ))}
-      </ul>
-      {outline.notices.map(({ file, line, say }) => (
-        <p key={`${file} ${line} ${say}`}>
-          {file}, line {line}: {say}
-        </p>
-      ))}
-    </>
+    </Panel>
   );
+}
+
+// Rounded first, so that nothing is ever shown as -0.00.
+const short = (x: number) => (Math.round(x * 100) / 100 + 0).toFixed(2);
+
+function numbers(all: number[] | null): string {
+  return all?.map(short).join(", ") ?? "not a fixed value";
 }
 
 type PositionProps = Outline["placements"][number] & Does;
@@ -122,13 +97,10 @@ function Position({ id, scene, p, moves, outline, run, drag }: PositionProps) {
 /** Where it is at the time that is on screen. */
 function Now({ id, is }: { id: string; is: Look["where"][string] | undefined }) {
   if (!is) return null;
-  // Rounded first, so that nothing is ever shown as -0.00.
-  const short = (x: number) => (Math.round(x * 100) / 100 + 0).toFixed(2);
-  const all = (numbers: number[]) => numbers.map(short).join(", ");
   const text =
     "refused" in is
       ? is.refused.say
-      : `${all(is.p)} m · facing ${all(is.facing)} · ${short(is.speed)} m/s`;
+      : `${numbers(is.p)} m · facing ${numbers(is.facing)} · ${short(is.speed)} m/s`;
   return <p data-now={id}>now: {text}</p>;
 }
 

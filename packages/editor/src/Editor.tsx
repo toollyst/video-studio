@@ -1,31 +1,36 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
-import type {
-  Command,
-  FilmFrames,
-  FilmLook,
-  Look,
-  Outline,
-  Recount,
-  Saving,
-} from "./bridge/messages.ts";
-import { apply } from "./bridge/outline.ts";
-import { flicks, nearestFrame, startOf } from "./bridge/time.ts";
-import { Choice } from "./Choice.tsx";
-import { FilmBar } from "./FilmBar.tsx";
-import { FilmSettings } from "./FilmSettings.tsx";
-import { History } from "./History.tsx";
+import type { Command, FilmLook, Look, Outline, Recount } from "./bridge/messages.ts";
+import type { Past } from "./bridge/past.ts";
+import { flicks } from "./bridge/time.ts";
+import { Edge } from "./Edge.tsx";
+import "./editor.css";
 import { shortcut } from "./keys.ts";
-import { Lists } from "./Lists.tsx";
-import { NewProject } from "./NewProject.tsx";
-import { kindOf, quietCamera, untitled } from "./names.ts";
-import { SetPicker } from "./SetPicker.tsx";
+import { Library } from "./library/Library.tsx";
+import { byId, chosenIn, kindOf, quietCamera, untitled } from "./names.ts";
+import { Panel } from "./Panel.tsx";
+import { Plan } from "./plan/Plan.tsx";
+import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
+import { History } from "./scene/History.tsx";
+import { Scene } from "./scene/Scene.tsx";
+import { SetPicker } from "./scene/SetPicker.tsx";
+import { seen as see } from "./seen.ts";
+import { remembered } from "./sizes.ts";
+import { FilmSettings } from "./timeline/FilmSettings.tsx";
+import { type Time, Timeline } from "./timeline/Timeline.tsx";
+import { Top, type Trouble } from "./top/Top.tsx";
+import { useWatch, useWatchEach } from "./use.ts";
+import { Undo } from "./values/Undo.tsx";
+import { Values } from "./values/Values.tsx";
+import { View } from "./view/View.tsx";
 
 const EMPTY = new TextEncoder().encode('{"format":"project/1","name":"Untitled"}');
 
 const NOTHING: Look = { leftOut: [], where: {} };
+
+const BEGINNING: Time = { moment: 0, seconds: 0 };
 
 /** Not every browser can write to a folder. */
 type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
@@ -33,31 +38,20 @@ const picker = () => (window as { showDirectoryPicker?: Picker }).showDirectoryP
 
 const LOSE = "What you did here is not saved, and opening this project loses it. Open it?";
 
-/** A project, together with how the frames of its films are spread over their shots. */
-type Shown = { outline: Outline; films: Map<string, FilmFrames> };
-
-/** A bare page that proves the engine runs. The real editor replaces it. */
+/**
+ * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
+ * that is on the page is an answer of the engine, or belongs to one panel alone.
+ */
 export function Editor() {
-  const place = useRef<HTMLDivElement>(null);
-  const engine = useRef<Engine>(undefined);
-  const [state, setState] = useState("starting");
-  const [message, setMessage] = useState("Starting the engine…");
-  const [seconds, setSeconds] = useState(0);
-  /** What stands in the box for the time while it is typed. */
-  const [typed, setTyped] = useState<string>();
-  const [outline, setOutline] = useState<Outline>();
-  const [refused, setRefused] = useState("");
-  const [saving, setSaving] = useState<Saving>({ state: "none" });
-  const [can, setCan] = useState({ undo: false, redo: false });
-  const [changes, setChanges] = useState(0);
   const [chosen, setChosen] = useState("");
-  const [view, setView] = useState({ show: "", camera: "" });
-  /**
-   * The moment of the film, in flicks. The number of its frame follows from it, because at
-   * another rate the same moment has another number.
-   */
-  const [moment, setMoment] = useState(0);
-  const [shown, setShown] = useState<Shown>();
+  const [time, setTime] = useState(BEGINNING);
+  const [room, setRoom] = useState<Room>("place");
+  const [show, setShow] = useState({ show: "", camera: "" });
+
+  const [state, setState] = useState<"starting" | "ready" | "failed">("starting");
+  const [turn, setTurn] = useState(0);
+  const [trouble, setTrouble] = useState<Trouble>();
+  const [sizes, setSizes] = useState(remembered);
   const [look, setLook] = useState<Look | FilmLook>(NOTHING);
   /** What the last command made of the numbers of frames, when it was about them. */
   const [recount, setRecount] = useState<Recount>();
@@ -65,106 +59,104 @@ export function Editor() {
   const [made, setMade] = useState<string[]>([]);
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
-  const { films, film, frames, scene, cameras, camera } = seen(shown, view);
-  const n = frames ? Math.min(nearestFrame(moment, frames.fps), frames.frames - 1) : 0;
+  const [engine, setEngine] = useState<Engine>();
+  /** The engine that runs now. A stopped one is still shown, but has nothing to say any more. */
+  const running = useRef<Engine>(undefined);
+  const past = useRef<Past>(undefined);
   const held = useRef<Drag>(undefined);
-  /** Which change was the last to be asked about, and to be answered. */
-  const asked = useRef(0);
-  const known = useRef(0);
 
-  useEffect(() => {
-    // A canvas can be handed to a worker only once, so every start gets a new one.
-    const canvas = document.createElement("canvas");
-    canvas.width = 960;
-    canvas.height = 540;
-    canvas.style.width = "960px";
-    canvas.style.height = "540px";
-    place.current?.append(canvas);
+  const outline = useWatch(engine, "project.outline");
+  const films = outline?.films.map(({ id }) => ({ film: id })) ?? [];
+  const frames = useWatchEach(engine, "film.frames", films);
+  const seen = see(outline, frames, show, time.moment);
+  const ready = state === "ready";
+
+  function start(canvas: HTMLCanvasElement) {
     let gone = false;
     const fail = (why: string) => {
       if (gone) return;
-      engine.current = undefined;
-      setMessage(why);
+      running.current = undefined;
+      held.current = undefined;
+      setTrouble({ why, restart: true });
       setState("failed");
     };
-
     (async () => {
-      const started = await Engine.start(canvas);
+      const started = await Engine.start(canvas, past.current);
       if (gone) return started.close();
-      engine.current = started;
+      running.current = started;
       started.onlost = fail;
-      started.onsaving = (now) => gone || setSaving(now);
-      const empty = await started.open([{ path: "project.json", bytes: EMPTY }]);
-      await started.showSample(0);
-      setOutline(empty);
+      if (!started.past.isOpen) {
+        await started.open([{ path: "project.json", bytes: EMPTY }]);
+        await started.showSample(0);
+      }
+      past.current = started.past;
+      setEngine(started);
+      setTrouble(started.missed ? { why: started.missed, restart: false } : undefined);
       setState("ready");
     })().catch((error: Error) => fail(error.message));
-
     return () => {
       gone = true;
-      engine.current?.close();
-      engine.current = undefined;
-      canvas.remove();
+      running.current?.close();
+      running.current = undefined;
     };
-  }, []);
+  }
 
-  const fail = useCallback((error: Error) => {
-    setMessage(error.message);
-    setState("failed");
-  }, []);
-
-  // Any change can move the frames of a film. What is shown waits until they are known.
-  useEffect(() => {
-    if (state !== "ready" || !outline) return;
-    const turn = ++asked.current;
-    const ask = async ({ id }: { id: string }) => [id, await engine.current?.film(id)] as const;
-    Promise.all(outline.films.map(ask)).then((all) => {
-      const films = new Map<string, FilmFrames>();
-      for (const [id, film] of all) if (film && "shots" in film) films.set(id, film);
-      // During a drag the next change is there before the answer, which still counts then.
-      if (turn < known.current) return;
-      known.current = turn;
-      setShown({ outline, films });
-    }, fail);
-  }, [state, outline, fail]);
+  function restart() {
+    setState("starting");
+    setTrouble(undefined);
+    setTurn(turn + 1);
+  }
 
   // Whatever changes, the picture and the numbers follow together.
+  const { film, n, scene, camera, waiting } = seen;
+  const [filmId, sceneId, cameraId] = [film?.id, scene?.id, camera?.id];
   useEffect(() => {
-    if (state !== "ready" || !shown) return;
-    const placements = shown.outline.placements.filter(({ entity }) => entity === chosen);
-    const show = async () => {
-      if (film) {
-        return engine.current?.lookFilm({
-          film: film.id,
-          n,
-          placements: placements.map(({ id }) => id),
-        });
-      }
-      if (!scene) {
-        await engine.current?.showSample(flicks(seconds));
-        return NOTHING;
-      }
-      return engine.current?.look({
-        scene: scene.id,
-        camera: camera?.id,
-        flicks: flicks(seconds),
-        placements: placements.map(({ id }) => id),
-      });
+    if (!ready || !engine || !outline || waiting) return;
+    const placements = chosenIn(outline, chosen).placements.map(({ id }) => id);
+    const at = flicks(time.seconds);
+    const draw = async () => {
+      if (filmId) return engine.lookFilm({ film: filmId, n, placements });
+      if (sceneId) return engine.look({ scene: sceneId, camera: cameraId, flicks: at, placements });
+      await engine.showSample(at);
+      return NOTHING;
     };
-    show().then((seen) => seen && setLook(seen), fail);
-  }, [state, shown, chosen, film, n, scene, camera, seconds, fail]);
+    const fail = (error: Error) => {
+      if (running.current === engine) setTrouble({ why: error.message, restart: true });
+    };
+    draw().then((seen) => seen && setLook(seen), fail);
+  }, [ready, engine, outline, waiting, chosen, filmId, n, sceneId, cameraId, time.seconds]);
 
-  async function openFolder(input: HTMLInputElement) {
-    const chosen = [...(input.files ?? [])];
-    // So that choosing the same folder again counts as a change.
-    input.value = "";
-    if (chosen.length === 0) return;
-    await show(async (engine, lose) => engine.open(await readFolder(chosen), lose));
+  const refuse = (error: unknown) => {
+    // When the engine stopped, the page says so already.
+    if (!running.current) return;
+    const why = error instanceof Error ? error.message : String(error);
+    setTrouble({ why, restart: false });
+  };
+
+  /** Opens another project. Nothing that was done is lost before somebody said so. */
+  async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | undefined>) {
+    setTrouble(undefined);
+    try {
+      if (!running.current) return;
+      let opened = await how(running.current, false);
+      if (!opened && window.confirm(LOSE)) opened = await how(running.current, true);
+      if (!opened) return;
+      const { name, placements } = opened;
+      names.current.push(name);
+      setRecount(undefined);
+      // They are still there when the same project only moved into a folder.
+      setMade((ids) => ids.filter((id) => byId(placements, id)));
+      setShow({ show: "", camera: "" });
+      setTime(BEGINNING);
+      return opened;
+    } catch (error) {
+      refuse(error);
+    }
   }
 
   async function startNew(kind: "3d" | "flat", color?: number[]) {
     const name = untitled(names.current);
-    const opened = await show(async (engine, lose) =>
+    const opened = await open(async (engine, lose) =>
       engine.open(await engine.create(kind, name, color), lose),
     );
     const came = opened?.placements.filter(({ entity }) => kindOf(opened, entity) !== "camera");
@@ -178,63 +170,28 @@ export function Editor() {
   async function openToSave() {
     // Nothing is said when nobody chose one.
     const folder = await picker()?.({ mode: "readwrite" }).catch(() => undefined);
-    if (folder) await show((engine, lose) => engine.openToSave(folder, lose));
-  }
-
-  /** Nothing that was done is lost before somebody said so. */
-  async function show(open: (engine: Engine, lose: boolean) => Promise<Outline | undefined>) {
-    setRefused("");
-    try {
-      if (!engine.current) return;
-      let opened = await open(engine.current, false);
-      if (!opened && window.confirm(LOSE)) {
-        opened = await open(engine.current, true);
-      }
-      if (!opened) return;
-      const { at = 0, steps = [] } = (await engine.current?.steps(200)) ?? {};
-      names.current.push(opened.name);
-      setOutline(opened);
-      setCan({ undo: at > 0, redo: steps.some(({ done }) => !done) });
-      setRecount(undefined);
-      // They are still there when the same project only moved into a folder.
-      setMade((ids) => ids.filter((id) => opened.placements.some((one) => one.id === id)));
-      setView({ show: "", camera: "" });
-      setMoment(0);
-      setChanges((count) => count + 1);
-      return opened;
-    } catch (error) {
-      setRefused(error instanceof Error ? error.message : String(error));
-    }
+    if (folder) await open((engine, lose) => engine.openToSave(folder, lose));
   }
 
   /** Everything that changes the project goes through here. Says whether it was done. */
   async function run(command: Command): Promise<boolean> {
     try {
-      const said = await engine.current?.run(command);
+      const said = await running.current?.run(command);
       if (!said) return false;
       if ("refused" in said) {
         const { say, fix } = said.refused;
-        setRefused(fix ? `${say} (${fix})` : say);
+        refuse(fix ? `${say} (${fix})` : say);
         return false;
       }
       // This one only follows a refusal, or a key that has nothing to do with one.
-      if (command.name !== "drag.cancel") setRefused("");
-      setOutline((old) => old && apply(old, said.changed));
-      setCan(said);
+      if (command.name !== "drag.cancel") setTrouble(undefined);
       setRecount(said.frames);
-      const looks = ["drag.begin", "drag.update", "drag.cancel"].includes(command.name);
-      if (!looks) setChanges((count) => count + 1);
       return true;
     } catch (error) {
-      setRefused(error instanceof Error ? error.message : String(error));
+      refuse(error);
       return false;
     }
   }
-
-  const ask = useCallback(async (last: number) => {
-    // When the engine is gone, the page says so already.
-    return engine.current?.steps(last).catch(() => undefined);
-  }, []);
 
   function startDrag(name: string): Drag {
     const started = drag(run, name);
@@ -246,11 +203,11 @@ export function Editor() {
     return { ...started, commit: end(started.commit), cancel: end(started.cancel) };
   }
 
-  /** Takes back the last thing that was done to the chosen entity or where it stands. */
+  /** Takes back the last thing that was done to what is chosen or where it stands. */
   function undoThis() {
-    if (!outline?.entities.some(({ id }) => id === chosen)) return;
-    const places = outline.placements.filter(({ entity }) => entity === chosen);
-    const records = [chosen, ...places.map(({ id }) => id)];
+    const { entity, placements } = chosenIn(outline, chosen);
+    if (!entity) return;
+    const records = [entity.id, ...placements.map(({ id }) => id)];
     run({ name: "history.undoThis", args: { records } });
   }
 
@@ -273,190 +230,127 @@ export function Editor() {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const ready = state === "ready";
   // Things in another scene than that of the shot are nowhere at this moment.
-  const shot = "shot" in look && outline?.shots.find(({ id }) => id === look.shot);
+  const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
   const near = ([id]: [string, unknown]) =>
-    !shot || outline?.placements.find((one) => one.id === id)?.scene === shot.scene;
+    !shot || (outline && byId(outline.placements, id)?.scene === shot.scene);
   const where = Object.fromEntries(Object.entries(look.where).filter(near));
-  const inView = scene?.id ?? (shot ? shot.scene : outline?.scenes[0]?.id);
-  const quiet = quietCamera(outline, inView);
+
+  const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
+  const quiet = quietCamera(outline, inView)?.entity;
   // Also a film without any shot has a format.
-  const settings = outline?.films.find(({ id }) => id === film?.id) ?? outline?.films[0];
+  const format = Math.max(0, outline?.films.findIndex(({ id }) => id === filmId) ?? 0);
+  const [settings, settled] = [outline?.films[format], frames[format]];
+
+  const has = (panel: Is) => (ROOMS[room].panels as readonly Is[]).includes(panel);
+  const undo = <Undo engine={engine} run={run} disabled={!ready} />;
+  const words = { starting: "Starting the engine…", ready: outline?.name, failed: trouble?.why };
+  const [left, right] = [has("library") || has("scene"), has("values") || has("empty")];
+  const choose = { chosen, choose: setChosen };
   return (
     <main data-state={state}>
-      <p role="status">{ready ? outline?.name : message}</p>
-      <p>
-        <button
-          type="button"
-          data-do="history.undo"
-          disabled={!ready || !can.undo}
-          onClick={() => run({ name: "history.undo" })}
-        >
-          Undo
-        </button>{" "}
-        <button
-          type="button"
-          data-do="history.redo"
-          disabled={!ready || !can.redo}
-          onClick={() => run({ name: "history.redo" })}
-        >
-          Redo
-        </button>{" "}
-        <span data-saved={saving.state}>
-          {saving.state === "none" &&
-            (picker()
-              ? "Not saved: open an empty folder to keep your work"
-              : "Not saved: this browser cannot keep your work")}
-          {saving.state === "saving" && "Saving…"}
-          {saving.state === "saved" && "Saved"}
-          {saving.state === "failed" && `Could not save: ${saving.why}`}
-        </span>
-      </p>
-      <NewProject make={startNew} disabled={!ready} />
-      <div ref={place} />
-      {shown && film && frames ? (
-        <FilmBar
-          outline={shown.outline}
-          frames={frames}
-          n={n}
-          look={look}
-          go={(n) => setMoment(startOf(n, frames.fps))}
-          disabled={!ready}
-        />
-      ) : (
-        <>
-          <label>
-            Time{" "}
-            <input
-              type="range"
-              min={0}
-              max={10}
-              step={0.01}
-              value={seconds}
-              disabled={!ready}
-              onChange={(event) => setSeconds(event.target.valueAsNumber)}
-            />
-          </label>{" "}
-          <input
-            type="number"
-            step={0.01}
-            aria-label="Seconds"
-            data-do="view.time"
-            value={typed ?? seconds}
-            disabled={!ready}
-            onChange={({ target }) => {
-              setTyped(target.value);
-              if (Number.isFinite(target.valueAsNumber)) setSeconds(target.valueAsNumber);
-            }}
-            onBlur={() => setTyped(undefined)}
-          />{" "}
-          s
-        </>
-      )}
-      {shown && (film || scene) && (
-        <p>
-          <Choice
-            label="Show"
-            does="view.scene"
-            value={film?.id ?? scene?.id ?? ""}
-            options={[
-              ...films.map(({ id, name }): [string, string] => [id, name]),
-              ...shown.outline.scenes.map(({ id, number, name }): [string, string] => [
-                id,
-                `${number} ${name}`,
-              ]),
-            ]}
-            choose={(id) => setView({ show: id, camera: "" })}
-          />{" "}
-          {scene &&
-            !quiet &&
-            (camera ? (
-              <Choice
-                label="Camera"
-                does="view.camera"
-                value={camera.id}
-                options={cameras.map(({ id, entity }) => [id, nameOf(outline, entity)])}
-                choose={(id) => setView({ show: scene.id, camera: id })}
-              />
-            ) : (
-              "This scene has no camera"
-            ))}
-        </p>
-      )}
-      {outline && inView && ready && (
-        <SetPicker outline={outline} scene={inView} made={made} run={run} refuse={setRefused} />
-      )}
-      {outline && settings && (
-        <FilmSettings
-          film={settings}
-          shots={outline.shots}
-          frames={shown?.films.get(settings.id)}
-          recount={recount}
-          run={run}
-        />
-      )}
-      {(film || scene) &&
-        look.leftOut.map(({ placement, say }) => (
-          <p key={placement + say}>
-            Not shown yet:{" "}
-            {nameOf(outline, outline?.placements.find(({ id }) => id === placement)?.entity)}: {say}
-          </p>
-        ))}
-      <p>
-        {picker() && (
-          <button type="button" data-do="project.openFolder" disabled={!ready} onClick={openToSave}>
-            Open a folder
-          </button>
-        )}{" "}
-        <label>
-          Open a project folder{" "}
-          <input
-            type="file"
-            multiple
-            webkitdirectory=""
-            data-do="project.open"
-            disabled={!ready}
-            onChange={(event) => openFolder(event.target)}
-          />
-        </label>
-      </p>
-      {outline && (
-        <Lists
+      <Top
+        title={words[state] ?? ""}
+        room={room}
+        enter={setRoom}
+        engine={engine}
+        make={startNew}
+        open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
+        openToSave={picker() && openToSave}
+        disabled={!ready}
+        trouble={trouble}
+        restart={restart}
+      >
+        {!has("values") && undo}
+      </Top>
+      <div className="middle">
+        {left && (
+          <aside style={{ width: `max(180px, min(${sizes.left}px, 100% - 572px))` }}>
+            {outline && has("library") && <Library outline={outline} quiet={quiet} {...choose} />}
+            {outline && has("scene") && (
+              <Scene
+                outline={outline}
+                scene={shot && film ? (shot.scene ?? "") : sceneId}
+                quiet={quiet}
+                {...choose}
+              >
+                {inView && ready && (
+                  <SetPicker
+                    outline={outline}
+                    scene={inView}
+                    made={made}
+                    run={run}
+                    refuse={refuse}
+                  />
+                )}
+                <History engine={engine} outline={outline} run={run} />
+              </Scene>
+            )}
+          </aside>
+        )}
+        {left && <Edge of="left" sizes={sizes} change={setSizes} />}
+        <View
+          start={start}
+          turn={turn}
+          engine={engine}
           outline={outline}
-          chosen={chosen}
-          choose={setChosen}
-          where={where}
-          quiet={quiet?.entity}
-          undoThis={undoThis}
-          drag={startDrag}
-          run={run}
+          seen={seen}
+          look={look}
+          show={setShow}
         />
+        {right && <Edge of="right" sizes={sizes} change={setSizes} />}
+        {right && (
+          <aside
+            style={{
+              width: `max(320px, min(${sizes.right}px, 100% - ${left ? sizes.left : 0}px - 252px))`,
+            }}
+          >
+            {has("plan") && <Plan />}
+            {has("empty") && (
+              <Panel is="empty" label="Empty">
+                Not here yet
+              </Panel>
+            )}
+            {outline && has("values") && (
+              <Values
+                outline={outline}
+                chosen={chosen}
+                where={where}
+                undoThis={undoThis}
+                drag={startDrag}
+                run={run}
+              >
+                {undo}
+              </Values>
+            )}
+          </aside>
+        )}
+      </div>
+      {has("timeline") && <Edge of="bottom" sizes={sizes} change={setSizes} />}
+      {has("timeline") && (
+        <div style={{ height: `min(${sizes.bottom}px, 50vh)` }}>
+          {outline && (
+            <Timeline
+              outline={outline}
+              seen={seen}
+              look={look}
+              seconds={time.seconds}
+              go={(to) => setTime((old) => ({ ...old, ...to }))}
+              disabled={!ready}
+            >
+              {settings && (
+                <FilmSettings
+                  film={settings}
+                  shots={outline.shots}
+                  frames={settled && "shots" in settled ? settled : undefined}
+                  recount={recount}
+                  run={run}
+                />
+              )}
+            </Timeline>
+          )}
+        </div>
       )}
-      {outline && <History outline={outline} changes={changes} ask={ask} run={run} />}
-      {refused && <p role="alert">{refused}</p>}
     </main>
   );
-}
-
-/**
- * The film that was chosen, or the scene and its camera. When it is not there, the first film
- * that has a frame, and without any the first scene.
- */
-function seen(shown: Shown | undefined, view: { show: string; camera: string }) {
-  const { scenes = [], entities = [], placements = [] } = shown?.outline ?? {};
-  const films = shown?.outline.films.filter(({ id }) => shown.films.get(id)?.frames) ?? [];
-  let scene = scenes.find(({ id }) => id === view.show);
-  const film = scene ? undefined : (films.find(({ id }) => id === view.show) ?? films[0]);
-  if (!film) scene ??= scenes[0];
-  const kinds = new Map(entities.map(({ id, kind }) => [id, kind]));
-  const cameras = placements.filter(
-    (one) => one.scene === scene?.id && kinds.get(one.entity) === "camera",
-  );
-  const camera = cameras.find(({ id }) => id === view.camera) ?? cameras[0];
-  return { films, film, frames: film && shown?.films.get(film.id), scene, cameras, camera };
-}
-
-function nameOf(outline: Outline | undefined, entity: string | undefined): string {
-  return outline?.entities.find(({ id }) => id === entity)?.name ?? "";
 }

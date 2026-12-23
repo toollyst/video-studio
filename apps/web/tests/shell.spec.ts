@@ -1,0 +1,427 @@
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { ROOMS } from "../../../packages/editor/src/rooms.ts";
+
+const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
+
+let errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+async function open(page: Page, project = "tests/projects/two-shots") {
+  await page.goto("/");
+  const choose = page.getByLabel("Open a project folder");
+  await expect(choose).toBeEnabled();
+  await choose.setInputFiles(project);
+  await expect(page.getByLabel("Frame", { exact: true })).toBeVisible();
+}
+
+/** A copy of a project in which one file is another one. */
+function changed(
+  info: TestInfo,
+  project: string,
+  ending: string,
+  change: (text: string) => string,
+) {
+  const folder = info.outputPath("changed");
+  cpSync(`tests/projects/${project}`, folder, { recursive: true });
+  const names = readdirSync(folder, { recursive: true }).map(String);
+  const file = join(folder, names.find((name) => name.endsWith(ending)) ?? "");
+  writeFileSync(file, change(readFileSync(file, "utf8")));
+  return folder;
+}
+
+/** Runs this in every worker before the engine is there. Counts the workers. */
+async function inWorkers(page: Page, code: string) {
+  const count = { workers: 0 };
+  await page.route(/worker-.*\.js$/, async (route) => {
+    count.workers++;
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${code}\n${await response.text()}` });
+  });
+  return count;
+}
+
+const chooseBox = (page: Page) => page.getByRole("button", { name: "Box (prop)" }).click();
+const room = (page: Page, name: string) => page.locator(`[data-do="room.${name}"]`);
+
+/** Waits until the canvas shows this picture, or any other. */
+async function shows(page: Page, picture: Buffer, wanted = true) {
+  await expect(async () => {
+    expect((await page.locator("canvas").screenshot()).equals(picture)).toBe(wanted);
+  }).toPass({ timeout: 10_000 });
+}
+
+test("a room only changes which panels are there", async ({ page }) => {
+  await open(page);
+  await chooseBox(page);
+  await page.getByRole("slider").fill("40");
+  await page.locator("canvas").evaluate((canvas) => canvas.setAttribute("data-first", ""));
+  for (const [name, { panels }] of [...Object.entries(ROOMS), ["place", ROOMS.place] as const]) {
+    await room(page, name).click();
+    await expect(room(page, name)).toHaveAttribute("aria-pressed", "true");
+    const there = await page
+      .locator("[data-panel]")
+      .evaluateAll((all) => all.map((panel) => panel.getAttribute("data-panel")));
+    expect(there.sort()).toEqual(["top", "view", ...panels].sort());
+    await expect(page.locator("canvas[data-first]")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
+    const has = (panel: string) => (panels as readonly string[]).includes(panel);
+    if (has("timeline")) await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
+    if (has("values")) await expect(page.getByLabel("Name")).toHaveValue("Box");
+    if (has("empty")) await expect(page.getByText("Not here yet")).toBeVisible();
+  }
+});
+
+test("everything in a project is in the lists", async ({ page }) => {
+  // What `kino info` says about it, which is checked where that is.
+  const info = JSON.parse(readFileSync("tests/info/eight-placed.json", "utf8"));
+  await open(page, "tests/projects/eight-placed");
+  await expect(page.getByRole("status")).toHaveText(info.name);
+  const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
+  await expect(list("Entities")).toHaveText([
+    "Floor (background)",
+    "Crate (prop)",
+    "Ball (prop)",
+    "Camera A (camera)",
+    "Camera B (camera)",
+  ]);
+  await expect(list("Entities")).toHaveCount(info.entities);
+  await expect(page.getByRole("heading", { name: "In 001 Yard" })).toBeVisible();
+  await expect(list("In this scene")).toHaveText([
+    "Floor",
+    "Crate",
+    "Crate",
+    "Top crate",
+    "Ball",
+    "Ball",
+    "Camera A (camera)",
+    "Camera B (camera)",
+  ]);
+  await expect(list("In this scene")).toHaveCount(info.placements);
+  await expect(list("In this scene").filter({ hasText: "(camera)" })).toHaveCount(info.cameras);
+  await expect(list("Scenes")).toHaveCount(info.scenes);
+  await expect(page.locator("[data-shot]")).toHaveCount(info.shots);
+  await expect(page.getByRole("slider")).toHaveAttribute("max", `${info.films[0].frames - 1}`);
+
+  // Another project begins at its beginning.
+  await page.getByRole("slider").fill("40");
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(page.getByRole("status")).toHaveText("Two shots");
+  await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("0");
+});
+
+test("the time can be dragged faster than pictures come, and the last one stays", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Object.assign(window, { pictures: 0 });
+    Worker.prototype.postMessage = function (this: Worker, ...all: unknown[]) {
+      if ((all[0] as { do: string }).do === "lookFilm") (window as never as Counted).pictures++;
+      return send.apply(this, all as Parameters<typeof send>);
+    };
+  });
+  const canvas = page.locator("canvas");
+  const at70 = /^now: 5\.78, /;
+  await open(page);
+  await chooseBox(page);
+  await expect(page.locator(BOX)).toContainText("now: -10.00");
+  const begin = await canvas.screenshot();
+  const before = await page.evaluate(() => (window as never as Counted).pictures);
+  await page.getByRole("slider").evaluate(async (slider: HTMLInputElement) => {
+    // The page overwrites `value` on the element itself to notice what a program puts in.
+    const put = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    for (let n = 1; n <= 200; n++) {
+      put?.call(slider, n === 200 ? 70 : (n * 37) % 96);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((next) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = next;
+        port2.postMessage(0);
+      });
+    }
+  });
+  await expect(page.locator(BOX)).toHaveText(at70);
+  const asked = (await page.evaluate(() => (window as never as Counted).pictures)) - before;
+  expect(asked).toBeGreaterThan(1);
+  expect(asked).toBeLessThan(200);
+  const dragged = await canvas.screenshot();
+
+  await open(page);
+  await chooseBox(page);
+  await page.getByLabel("Frame", { exact: true }).fill("70");
+  await expect(page.locator(BOX)).toHaveText(at70);
+  await shows(page, begin, false);
+  await shows(page, dragged);
+});
+type Counted = { pictures: number };
+
+/** The canvas on the page and how many points it really has. The engine has to say the same. */
+async function picture(page: Page) {
+  const is = await page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas.getBoundingClientRect();
+    const { width: across, height: down } = canvas;
+    return { width, height, across, down, scale: devicePixelRatio, said: canvas.dataset.size };
+  });
+  expect(is.said).toBe(`${is.across}x${is.down}`);
+  return is;
+}
+
+/** No panel covers another, and the picture has as many points as the canvas covers. */
+async function fits(page: Page, scale: number) {
+  const { boxes, width, height } = await page.evaluate(() => {
+    const panels = [...document.querySelectorAll("[data-panel]")];
+    const boxes = panels.map((panel) => {
+      const { left, top, right, bottom } = panel.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
+    return { boxes, width: innerWidth, height: innerHeight };
+  });
+  expect(boxes).toHaveLength(7);
+  for (const [at, a] of boxes.entries()) {
+    expect(Math.min(a.left, a.top)).toBeGreaterThanOrEqual(0);
+    expect(a.right).toBeLessThanOrEqual(width);
+    expect(a.bottom).toBeLessThanOrEqual(height);
+    for (const b of boxes.slice(at + 1)) {
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      expect(Math.min(across, down)).toBeLessThanOrEqual(0.01);
+    }
+  }
+  await expect(async () => {
+    const is = await picture(page);
+    expect(is.scale).toBe(scale);
+    expect(Math.abs(is.across - is.width * scale)).toBeLessThanOrEqual(1);
+    expect(Math.abs(is.down - is.height * scale)).toBeLessThanOrEqual(1);
+    expect(Math.abs(is.down - (is.across * 1080) / 1920)).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 10_000 });
+  return width;
+}
+
+test("in a window of any width everything has its place", async ({ page }) => {
+  await open(page);
+  for (const width of [1024, 1280, 1920, 3840]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await fits(page, 1)).toBe(width);
+  }
+});
+
+test("a screen with finer points gets more of them", async ({ playwright, launchOptions }) => {
+  // A page that only pretends to have finer points tells the canvas something else.
+  const finer = ["--force-device-scale-factor=2", "--window-size=1280,1000"];
+  const args = [...(launchOptions.args ?? []), ...finer];
+  const browser = await playwright.chromium.launch({ ...launchOptions, args });
+  const page = await browser.newPage({ viewport: null });
+  await open(page);
+  expect(await fits(page, 2)).toBe(1280);
+  await browser.close();
+});
+
+test("a film that is higher than wide is shown that way", async ({ page }, info) => {
+  const size = '"size": [1080, 1920],\n  "order"';
+  const high = changed(info, "two-shots", "film.json", (film) => film.replace('"order"', size));
+  await open(page, high);
+  await expect(async () => {
+    const is = await picture(page);
+    expect(is.down).toBeGreaterThan(300);
+    expect(Math.abs(is.across - (is.down * 1080) / 1920)).toBeLessThanOrEqual(1);
+    expect(Math.abs(is.down - is.height)).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 10_000 });
+});
+
+test("a slow picture keeps no button waiting", async ({ page }, info) => {
+  const slow = `{const say=self.postMessage.bind(self);self.postMessage=(m,...a)=>{
+    const end=performance.now()+300;while(performance.now()<end);say(m,...a)}}`;
+  const slowed = await inWorkers(page, slow);
+  await open(page);
+  await page.getByRole("slider").fill("30");
+  const times = await page.evaluate(async () => {
+    const times: { changed: number; painted: number }[] = [];
+    for (let n = 0; n < 20; n++) {
+      const to = n % 2 ? "place" : "move";
+      const slider = document.querySelector<HTMLInputElement>("input[type=range]");
+      slider?.stepUp();
+      slider?.dispatchEvent(new Event("change", { bubbles: true }));
+      const begin = performance.now();
+      document.querySelector<HTMLButtonElement>(`[data-do="room.${to}"]`)?.click();
+      while (!!document.querySelector("[data-panel=library]") !== (to === "place")) {
+        await new Promise((later) => setTimeout(later));
+      }
+      const changed = performance.now() - begin;
+      await new Promise((next) => requestAnimationFrame(next));
+      times.push({ changed, painted: performance.now() - begin });
+    }
+    return times;
+  });
+  expect(slowed.workers).toBe(1);
+  await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("50");
+  expect(Math.max(...times.map(({ changed }) => changed))).toBeLessThan(50);
+  const painted = Math.max(...times.map(({ painted }) => painted));
+  info.annotations.push({ type: "until the screen follows", description: `${painted} ms` });
+});
+
+test("thousands of things in a scene do not slow down a hand", async ({ page }, info) => {
+  // Cameras, because no picture gets slower by them.
+  const cameras = Array.from({ length: 20_000 }, (_, n) => {
+    const id = `pl_01kdvdna0h${String(n).padStart(16, "0")}`;
+    return `{"id":"${id}","entity":"en_01kdvdna07e008000000000007","order":"a8"}\n`;
+  });
+  const add = (placements: string) => placements + cameras.join("");
+  const many = changed(info, "eight-placed", "placements.jsonl", add);
+  await page.addInitScript(() => {
+    const tasks: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      tasks.push(...list.getEntries().map(({ duration }) => duration));
+    });
+    observer.observe({ type: "longtask" });
+    Object.assign(window, { tasks });
+  });
+  await page.goto("/");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  // Nothing is looked for by its label or role here. That alone makes such a long page slow.
+  await page.locator('[data-do="project.open"]').setInputFiles(many);
+  await expect(page.locator('[aria-label="In this scene"] li')).toHaveCount(20_008);
+  await expect(page.locator('[aria-label="Frame"]')).toBeVisible();
+  const busy = await page.evaluate(async () => {
+    const opening = Math.max(0, ...(window as never as { tasks: number[] }).tasks);
+    /** How long the editor works on this, without what the browser does then. The middle one. */
+    const after = async (does: (n: number) => void) => {
+      const times: number[] = [];
+      for (let n = 0; n < 9; n++) {
+        const begin = performance.now();
+        does(n);
+        // React changes the page right after the event.
+        await null;
+        times.push(performance.now() - begin);
+        await new Promise((later) => setTimeout(later, 100));
+      }
+      return times.sort((a, b) => a - b)[4] ?? 0;
+    };
+    const slider = document.querySelector<HTMLInputElement>("input[type=range]");
+    const rows = document.querySelectorAll<HTMLElement>('[aria-label="In this scene"] button');
+    const time = await after(() => {
+      slider?.stepUp();
+      slider?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    return { opening, time, choosing: await after((n) => rows[n]?.click()) };
+  });
+  info.annotations.push({ type: "busy", description: JSON.stringify(busy) });
+  await expect(page.locator('[aria-label="Frame"]')).toHaveValue("9");
+  await expect(page.locator('[aria-label="In this scene"] [aria-pressed=true]')).toHaveCount(1);
+  expect(busy.time).toBeLessThan(10);
+  expect(busy.opening).toBeLessThan(1000);
+  expect(busy.choosing).toBeLessThan(300);
+});
+
+test("the edges can be dragged, and this device remembers where they are", async ({ page }) => {
+  await open(page);
+  const left = page.locator("aside").first();
+  const drag = async (by: number) => {
+    const box = await page.locator("[data-edge=left]").boundingBox();
+    const [x, y] = [(box?.x ?? 0) + 3, (box?.y ?? 0) + 50];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await expect(left).toHaveCSS("width", "237px");
+  await drag(60);
+  await expect(left).toHaveCSS("width", "297px");
+  await open(page);
+  await expect(left).toHaveCSS("width", "297px");
+  await drag(500);
+  await expect(left).toHaveCSS("width", "360px");
+  await page.evaluate(() => localStorage.setItem("kopfkino.sizes", '{"left":"x"}'));
+  await open(page);
+  await expect(left).toHaveCSS("width", "237px");
+});
+
+test("a stopped engine starts again with everything that was done", async ({ page, browser }) => {
+  await open(page);
+  await chooseBox(page);
+  await page.getByRole("slider").fill("40");
+  const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
+  await name.fill("Crate");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
+  await x.fill("-7");
+  await x.press("Enter");
+  await expect(page.locator(BOX)).toContainText("now: 1.03,");
+  await x.fill("-6");
+  await x.press("Enter");
+  await expect(page.locator(BOX)).toContainText("now: 2.03,");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(BOX)).toContainText("now: 1.03,");
+  const before = await page.locator("canvas").screenshot();
+
+  const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
+  await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
+  await expect(main).toHaveAttribute("data-state", "failed");
+  await expect(page.getByRole("alert")).toContainText("the graphics card stopped");
+  // The first try fails, and nothing is lost by that.
+  await page.route(/worker-.*\.js$/, (route) => route.abort());
+  await restart.click();
+  await expect(page.getByRole("alert")).toContainText("the engine stopped");
+  await expect(main).toHaveAttribute("data-state", "failed");
+  await page.unroute(/worker-.*\.js$/);
+  await restart.click();
+  await expect(main).toHaveAttribute("data-state", "ready");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
+  await expect(name).toHaveValue("Crate");
+  await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
+  await shows(page, before);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(page.locator(BOX)).toContainText("now: 2.03,");
+  // The browser itself writes down that the card and the file were gone.
+  errors = [];
+});
+
+test("an engine that breaks down starts again too", async ({ page }) => {
+  // The second command stops in the middle, the way it is when something in the engine panics.
+  const breaks = `{const begin=WebAssembly.instantiateStreaming;let n=0;
+    WebAssembly.instantiateStreaming=async(...all)=>{const {module,instance}=await begin(...all);
+    const run=(...a)=>{if(++n===2)throw new WebAssembly.RuntimeError("unreachable");
+      return instance.exports.engine_run(...a)};
+    return {module,instance:{exports:{...instance.exports,engine_run:run}}}}}`;
+  await inWorkers(page, breaks);
+  await open(page);
+  await chooseBox(page);
+  const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
+  await name.fill("Crate");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
+  await x.fill("-7");
+  await x.press("Enter");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "failed");
+  await expect(page.getByRole("alert")).toContainText("the engine stopped: unreachable");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(name).toHaveValue("Crate");
+  await expect(x).toHaveValue("-10");
+});
+
+test("the values are those of what is chosen", async ({ page }) => {
+  await open(page);
+  const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
+  await page.getByRole("slider").fill("40");
+  await chooseBox(page);
+  await expect(name).toHaveValue("Box");
+  await expect(page.locator(BOX)).toContainText("now: -1.97,");
+  const here = page.getByRole("list", { name: "In this scene" });
+  await here.getByRole("button", { name: "Camera B (camera)" }).click();
+  await expect(name).toHaveValue("Camera B");
+  await expect(x).toHaveValue("12");
+  await expect(page.getByText("direction 0.00, 0.50, 0.00, 0.87 · size 1.00")).toBeVisible();
+  await here.getByRole("button", { name: "Box" }).click();
+  await expect(name).toHaveValue("Box");
+  await expect(x).toHaveValue("-10");
+  await expect(page.locator(BOX)).toContainText("now: -1.97,");
+});

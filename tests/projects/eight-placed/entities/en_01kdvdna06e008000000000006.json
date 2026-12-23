@@ -1,0 +1,9 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna06e008000000000006",
+  "name": "Ball",
+  "order": "a2",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"ball","params":{"radius":0.6}}
+}

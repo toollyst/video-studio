@@ -54,7 +54,11 @@ fn a_new_project_shows_its_floor_below_the_sky() {
         b.abs_diff(r) <= 12 && g.abs_diff(r) <= 12 && r != 137,
         "the floor is grey: {r} {g} {b}"
     );
-    assert!(engine.outline().contains(r#""sky":"day""#));
+    assert!(
+        engine
+            .ask(r#"{"name":"project.outline"}"#)
+            .contains(r#""sky":"day""#)
+    );
     let undo = engine.run(r#"{"name":"history.undo","by":"pe_me"}"#);
     assert_eq!(
         undo.trim_end(),
@@ -106,7 +110,11 @@ fn a_flat_project_is_one_color() {
         for n in [0, 239] {
             assert!(is_only(&frame(&mut engine, &files, n), wanted), "{color}");
         }
-        assert!(engine.outline().contains(r#""sky":"color""#));
+        assert!(
+            engine
+                .ask(r#"{"name":"project.outline"}"#)
+                .contains(r#""sky":"color""#)
+        );
     }
 }
 

@@ -4,7 +4,7 @@ One idea carries everything: **a project and a time go in, a picture comes out.*
 
 ```text
 apps/web            the page in the browser
-packages/editor     the editor's screens
+packages/editor     the editor's screens: a folder for each panel, and `rooms.ts` says where it is seen
   src/bridge        the only place that knows how to reach the engine
 crates/kino_wasm    the engine as the browser sees it
 apps/cli            the program `kino`: the engine without a window
@@ -30,7 +30,7 @@ xtask/              every development command
 1. **Two halves.** One half knows what a project is and never touches the graphics card. The other draws and never sees a project file. They meet in `kino_engine` and nowhere else, in the words of `kino_frame`: a `Moment` says what is where, how it is lit and where it is seen from. This is why the file format can change without touching the drawing, and why most tests need no graphics card.
 2. **Who may use whom** is written in [`crates/layers.txt`](crates/layers.txt). A new line there is a decision, so it gets looked at.
 3. **One door to the graphics card.** Only `kino_gpu` names `wgpu`.
-4. **One door to the engine.** Only `packages/editor/src/bridge` knows that the engine runs in a worker and how to talk to it. The screens can be replaced as a whole without the engine noticing.
+4. **One door to the engine.** Only `packages/editor/src/bridge` knows that the engine runs in a worker and how to talk to it. The screens can be replaced as a whole without the engine noticing. They show what the engine answers and keep no copy: whoever watches a question hears when its answer is another one.
 5. **One way to change a project.** Every change is a command with a name in `kino_commands`, whoever asks for it: the page, a text file run by `kino`, a program. It is done as a whole or not at all, and it can always be taken back. What is being dragged only looks changed (`kino_session`) and becomes one command when it is let go.
 6. **The journal comes before the files.** `kino_store` writes every command into `.history/journal` before it is called saved. The files of the project follow later, and the journal says which commands each of them already holds. So a program that ends in the middle loses nothing.
 7. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.

@@ -28,6 +28,15 @@ fn the_same_time_gives_the_same_picture_in_any_order() {
     assert_ne!(first, other);
 }
 
+#[test]
+fn it_knows_its_card() {
+    let Some(mut engine) = engine() else { return };
+    let side = format!(r#","side":{}}}"#, engine.largest_side());
+    let said = engine.ask(r#"{"name":"engine.card"}"#);
+    assert!(said.trim_end().ends_with(&side), "{said}");
+    assert!(engine.largest_side() > 0);
+}
+
 /// `None` on a computer without a usable card, so that the other tests can still run there.
 /// CI sets `KINO_GPU=required`, and then a missing card is a failure.
 pub fn engine() -> Option<Engine> {

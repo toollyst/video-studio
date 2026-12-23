@@ -1,0 +1,48 @@
+import { useMemo, useSyncExternalStore } from "react";
+import type { Engine } from "./bridge/engine.ts";
+import type { Answers } from "./bridge/messages.ts";
+import type { Watched } from "./bridge/watch.ts";
+
+const NOTHING: Watched<undefined> = { value: undefined, subscribe: () => () => {} };
+
+/** A value of the engine as it is now. */
+export function useValue<T>(watched: Watched<T> | undefined): T | undefined {
+  const { subscribe } = watched ?? NOTHING;
+  return useSyncExternalStore<T | undefined>(subscribe, () => watched?.value);
+}
+
+/** The answer to a question as it is now. */
+export function useWatch<Name extends keyof Answers>(
+  engine: Engine | undefined,
+  name: Name,
+  args?: object,
+): Answers[Name] | undefined {
+  return useValue(engine?.watch(name, args));
+}
+
+/** The answers to the same question about many things. */
+export function useWatchEach<Name extends keyof Answers>(
+  engine: Engine | undefined,
+  name: Name,
+  each: object[],
+): (Answers[Name] | undefined)[] {
+  const key = JSON.stringify(each);
+  const all = useMemo(() => {
+    const all = (JSON.parse(key) as object[]).map((args) => engine?.watch(name, args) ?? NOTHING);
+    let last: (Answers[Name] | undefined)[] = all.map(({ value }) => value);
+    return {
+      subscribe: (hear: () => void) => {
+        const stops = all.map(({ subscribe }) => subscribe(hear));
+        return () => {
+          for (const stop of stops) stop();
+        };
+      },
+      // React wants the same list as long as nothing in it is new.
+      now: () => {
+        if (all.some(({ value }, at) => value !== last[at])) last = all.map(({ value }) => value);
+        return last;
+      },
+    };
+  }, [engine, name, key]);
+  return useSyncExternalStore(all.subscribe, all.now);
+}

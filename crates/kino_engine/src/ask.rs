@@ -1,16 +1,25 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::{Args, History, Refusal};
-use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project};
+use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
 use kino_evaluate::whereabouts;
 use kino_math::Time;
 
 use crate::answer::{line, refused};
 use crate::film;
-use crate::outline::{object, text};
+use crate::outline::{object, outline, text};
 
 /// What is not in a picture because it could not be calculated, and why.
 pub type LeftOut = Vec<(PlacementId, String)>;
+
+/// What can be asked about besides the project itself.
+pub struct Around<'a> {
+    pub history: &'a History,
+    /// What was found when the project was opened.
+    pub remarks: &'a [Remark],
+    /// The name of the graphics card and the longest side of a picture.
+    pub card: &'a dyn Fn() -> (String, u32),
+}
 
 /// Answers a question. Lengths are in metres, `facing` has length 1, `speed` is in metres per
 /// second and `t` in flicks.
@@ -23,14 +32,18 @@ pub type LeftOut = Vec<(PlacementId, String)>;
 /// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
 ///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
+///
+/// {"name":"engine.card"}
+/// {"name":"…", "side":8192}
 /// ```
 ///
-/// `kino_commands::History::ask` has those about what was done.
-pub fn ask(project: &Project, history: &History, question: &str) -> String {
-    line(&answer(project, history, question).unwrap_or_else(refused))
+/// `side` is how many points a picture can have on its longer side. The answer to
+/// `project.outline` is in `outline.rs`, and `kino_commands::History::ask` has those about what was done.
+pub fn ask(project: &Project, around: &Around, question: &str) -> String {
+    line(&answer(project, around, question).unwrap_or_else(refused))
 }
 
-fn answer(project: &Project, history: &History, question: &str) -> Result<Json, Refusal> {
+fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Refusal> {
     let mut all = Args::new(Json::read(question, 1)?)?;
     let name: String = all.take("name")?;
     let args = all.raw("args");
@@ -39,9 +52,19 @@ fn answer(project: &Project, history: &History, question: &str) -> Result<Json, 
     match name.as_str() {
         "where" => answer_where(project, &mut args),
         "film.frames" => film::answer_frames(project, &mut args),
-        "history.list" | "history.size" => history.ask(&name, args),
+        "history.list" | "history.size" => around.history.ask(&name, args),
+        "project.outline" => {
+            args.end()?;
+            Ok(outline(project, around.remarks))
+        }
+        "engine.card" => {
+            args.end()?;
+            let (name, side) = (around.card)();
+            Ok(object([("name", text(name)), ("side", side.write())]))
+        }
         _ => {
-            let there = "where, film.frames, history.list, history.size";
+            let there = "where, film.frames, history.list, history.size, project.outline, \
+                         engine.card";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -135,6 +158,15 @@ mod tests {
     use super::*;
     use crate::answer::answer;
 
+    fn ask(project: &Project, history: &History, question: &str) -> String {
+        let around = Around {
+            history,
+            remarks: &[],
+            card: &|| ("card".into(), 8192),
+        };
+        super::ask(project, &around, question)
+    }
+
     const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
 
     fn two_shots() -> Project {
@@ -218,6 +250,28 @@ mod tests {
             said.contains(r#""badValue","say":"a film cannot have 0 frames"#),
             "{said}"
         );
+    }
+
+    #[test]
+    fn what_is_in_a_project_and_the_card_can_be_asked_for() {
+        let project = two_shots();
+        let ask = |question: &str| ask(&project, &History::default(), question);
+        let outline = ask(r#"{"name":"project.outline"}"#);
+        for part in [
+            r#"{"name":"Two shots","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background"},"#,
+            r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00"}]"#,
+            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"moves":true,"pinned":false},"#,
+            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[]}"#,
+        ] {
+            assert!(outline.contains(part), "{part} {outline}");
+        }
+        let card = ask(r#"{"name":"engine.card"}"#);
+        assert_eq!(card.trim_end(), r#"{"name":"card","side":8192}"#);
+        for name in ["project.outline", "engine.card"] {
+            let said = ask(&format!(r#"{{"name":"{name}","args":{{"of":1}}}}"#));
+            let expected = r#"{"refused":{"code":"badValue","say":"\"of\" is not known"#;
+            assert!(said.starts_with(expected), "{said}");
+        }
     }
 
     #[test]

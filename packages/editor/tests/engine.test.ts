@@ -1,21 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { Engine, type Line } from "../src/bridge/engine.ts";
-import type { Ask } from "../src/bridge/messages.ts";
-
-function line() {
-  const asks: Ask[] = [];
-  const line: Line = {
-    postMessage: (ask: Ask) => asks.push(ask),
-    terminate: () => {},
-    onmessage: null,
-    onerror: null,
-  };
-  const answer = async (data: { ok: true; value: string } | { ok: false; why: string }) => {
-    line.onmessage?.({ data } as MessageEvent);
-    await new Promise((done) => setTimeout(done));
-  };
-  return { asks, line, answer };
-}
+import { Engine } from "../src/bridge/engine.ts";
+import { line } from "./line.ts";
 
 test("times that come too fast are left out, the newest is always shown", async () => {
   const { asks, line: worker, answer } = line();
@@ -107,4 +92,53 @@ test("a command that is refused is an answer and not an error", async () => {
   expect(asks).toEqual([{ do: "run", command }]);
   await answer({ ok: true, value: '{"refused":{"code":"badValue","say":"no"}}' });
   expect(await said).toEqual({ refused: { code: "badValue", say: "no" } });
+});
+
+test("the last size is always drawn, and only when there is something to draw", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  engine.resize(100, 50);
+  expect(asks).toEqual([]);
+  engine.show(1);
+  engine.resize(200, 100);
+  engine.resize(300, 150);
+  engine.show(2);
+  engine.resize(400, 200);
+  await answer({ ok: true, value: "", size: [100, 50] });
+  expect(engine.size.value).toEqual([100, 50]);
+  await answer({ ok: true, value: "", size: [400, 200] });
+  // Nobody waits for a picture now, so the last one comes again.
+  engine.resize(500, 250);
+  engine.resize(0, 250);
+  await answer({ ok: true, value: "", size: [250, 125] });
+  expect(engine.size.value).toEqual([250, 125]);
+  expect(asks).toEqual([
+    { do: "show", flicks: 1, size: [100, 50] },
+    { do: "show", flicks: 2, size: [400, 200] },
+    { do: "show", flicks: 2, size: [500, 250] },
+  ]);
+});
+
+test("a question goes by its name", async () => {
+  const { asks, line: worker, answer } = line();
+  const card = new Engine(worker).ask("engine.card");
+  await answer({ ok: true, value: '{"name":"n","side":8192}' });
+  expect(await card).toEqual({ name: "n", side: 8192 });
+  expect(asks).toEqual([{ do: "ask", question: '{"name":"engine.card"}' }]);
+});
+
+test("an engine that broke down is gone, and one that says no is not", async () => {
+  const { line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const said: string[] = [];
+  engine.onlost = (why) => said.push(why);
+  const refused = expect(engine.open([])).rejects.toThrow("line 3");
+  await answer({ ok: false, why: "line 3" });
+  await refused;
+  expect(said).toEqual([]);
+  const open = expect(engine.open([])).rejects.toThrow("unreachable");
+  worker.onmessage?.({ data: { broken: "unreachable" } } as MessageEvent);
+  await open;
+  expect(said).toEqual(["the engine stopped: unreachable"]);
+  await expect(engine.show(1)).rejects.toThrow("unreachable");
 });

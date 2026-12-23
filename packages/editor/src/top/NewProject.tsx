@@ -10,7 +10,7 @@ export function NewProject({ make, disabled }: Props) {
   const [color, setColor] = useState("#000000");
   const parts = [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16) / 255);
   return (
-    <p>
+    <span>
       <button type="button" data-do="project.new" disabled={disabled} onClick={() => make("3d")}>
         New: 3D
       </button>{" "}
@@ -28,6 +28,6 @@ export function NewProject({ make, disabled }: Props) {
         value={color}
         onChange={({ target }) => setColor(target.value)}
       />
-    </p>
+    </span>
   );
 }

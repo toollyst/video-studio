@@ -247,7 +247,7 @@ mod tests {
             *project.films.keys().next().unwrap(),
         );
         let (mut history, mut drag, mut held) = (History::default(), Drag::default(), false);
-        let mut copy = read(&outline(&project, &[]));
+        let mut copy = read(&line(&outline(&project, &[])));
         let mut done: BTreeMap<String, usize> = BTreeMap::new();
         for n in 0..2000_u64 {
             // Any number will do, as long as it jumps around.
@@ -324,7 +324,7 @@ mod tests {
                     said = answer(&mut project, &mut history, &mut drag, cancel);
                 }
                 put_in(&mut copy, &said);
-                let looks = drag.look(&mut project, |project, _| outline(project, &[]));
+                let looks = drag.look(&mut project, |project, _| line(&outline(project, &[])));
                 assert!(copy == read(&looks), "{command}{said}");
                 *done.entry(name.into()).or_default() += 1;
             }

@@ -2,6 +2,9 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
+// Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
+test.use({ viewport: { width: 1601, height: 1200 } });
+
 test("a project goes in and the right picture comes out", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -72,6 +75,7 @@ test("a project folder opens, and a damaged one says where", async ({ page }, in
   writeFileSync(file, lines.join("\n"));
   await choose.setInputFiles(damaged);
   await expect(page.getByRole("alert")).toContainText(/^scenes\/.*\/placements\.jsonl, line 3: /);
+  await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
   await twoShots();
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   expect(errors).toEqual([]);
@@ -391,7 +395,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await expect(now).toContainText("now: 3.07, 0.70, 1.23 m");
   await picture(begins, true);
 
-  // Forty shots of the same length share the width of the picture, and the slider keeps it.
+  // Forty shots of the same length share the width of the slider, which stays in the window.
   const many = info.outputPath("many");
   cpSync("tests/projects/two-shots", many, { recursive: true });
   const shots = Array.from({ length: 40 }, (_, at) => {
@@ -400,7 +404,9 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   const file = join(many, "films/fi_01kdvdna01e008000000000001/shots.jsonl");
   writeFileSync(file, `{"format":"shots/1"}\n${shots.join("")}`);
   await page.getByLabel("Open a project folder").setInputFiles(many);
-  await expect(blocks.last()).toHaveCSS("width", "24px");
-  await expect(slider).toHaveCSS("width", "960px");
+  await expect(blocks).toHaveCount(40);
+  const wide = (await slider.boundingBox())?.width ?? 0;
+  expect(wide).toBeLessThan(1601);
+  expect((await blocks.last().boundingBox())?.width).toBeCloseTo(wide / 40, 1);
   expect(errors).toEqual([]);
 });

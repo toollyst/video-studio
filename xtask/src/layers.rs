@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -150,13 +150,33 @@ fn texts(folder: &str, ends: &[&str]) -> Vec<(PathBuf, String)> {
 
 /// The page can be replaced as a whole because only `bridge/` knows how to reach the engine.
 fn around_the_bridge(folder: &str, wrong: &mut Vec<String>) {
-    for (path, text) in texts(folder, &[".ts", ".tsx"]) {
-        let bridge = path.iter().any(|part| part == "bridge");
-        if !bridge && (text.contains("/wasm/") || text.contains("worker.ts")) {
-            let path = path.display();
-            wrong.push(format!("{path} goes around packages/editor/src/bridge"));
-        }
+    let texts = texts(folder, &[".ts", ".tsx"]);
+    wrong.extend(
+        texts
+            .iter()
+            .filter_map(|(path, text)| goes_around(path, text)),
+    );
+}
+
+/// What only the bridge may do: start a worker, or load and draw with the engine by itself.
+const BRIDGE_ONLY: [&str; 6] = [
+    "new Worker(",
+    "SharedWorker",
+    "/wasm/",
+    "worker.ts",
+    "WebAssembly",
+    "transferControlToOffscreen",
+];
+
+fn goes_around(path: &Path, text: &str) -> Option<String> {
+    if path.iter().any(|part| part == "bridge") {
+        return None;
     }
+    let what = BRIDGE_ONLY.iter().find(|what| text.contains(**what))?;
+    let path = path.display();
+    Some(format!(
+        "{path} goes around packages/editor/src/bridge: {what}"
+    ))
 }
 
 /// How wide a lens sees is calculated in `kino_frame` alone. Two places would drift apart, and
@@ -222,6 +242,25 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn only_the_bridge_reaches_the_engine() {
+        for text in [
+            "new Worker(url)",
+            "new SharedWorker(url)",
+            r#"import init from "../wasm/kino.js""#,
+            r#"import "./bridge/worker.ts""#,
+            "WebAssembly.compile(bytes)",
+            "canvas.transferControlToOffscreen()",
+        ] {
+            let said = goes_around(Path::new("src/view/View.tsx"), text);
+            assert!(said.is_some_and(|said| said.starts_with("src/view/View.tsx goes around")));
+            assert_eq!(goes_around(Path::new("src/bridge/engine.ts"), text), None);
+        }
+        let fine = r#"import { Engine } from "../bridge/engine.ts""#;
+        assert_eq!(goes_around(Path::new("src/Editor.tsx"), fine), None);
+    }
+
     #[test]
     fn a_lens_is_calculated_in_one_place() {
         let fine = "Camera { focal_mm: 35.0, sensor_mm, ..camera }\natan2(y, x)";

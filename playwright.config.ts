@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [
     {
       name: "webgpu",
-      testMatch: ["engine.spec.ts", "new-project.spec.ts", "saving.spec.ts"],
+      testMatch: ["engine.spec.ts", "new-project.spec.ts", "saving.spec.ts", "shell.spec.ts"],
       use: {
         launchOptions: {
           ...launch,

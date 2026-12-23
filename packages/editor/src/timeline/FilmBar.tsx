@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { FilmFrames, FilmLook, Look, Outline } from "./bridge/messages.ts";
-import { quietCamera } from "./names.ts";
+import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
+import { placementName, quietCamera } from "../names.ts";
 
 type FilmBarProps = {
   outline: Outline;
@@ -21,18 +21,13 @@ export function FilmBar({ outline, frames, n, look, go, disabled }: FilmBarProps
   const shots = new Map(outline.shots.map((shot) => [shot.id, shot]));
   const now = "shot" in look ? shots.get(look.shot) : undefined;
   return (
-    // Without a `minWidth` a fieldset grows until all of its text fits.
-    <fieldset
-      disabled={disabled}
-      style={{ width: 960, minWidth: 0, margin: 0, padding: 0, border: 0 }}
-    >
+    <fieldset disabled={disabled}>
       <input
         type="range"
         aria-label="Time"
         min={0}
         max={last}
         value={n}
-        style={{ width: "100%", margin: 0 }}
         onChange={({ target }) => go(target.valueAsNumber)}
       />
       <div style={{ display: "flex" }}>
@@ -97,6 +92,5 @@ function shows(
   if (nothing) return nothing;
   if (kind === "blank") return "blank";
   if (quietCamera(outline, scene)?.id === camera) return undefined;
-  const placement = outline.placements.find(({ id }) => id === camera);
-  return placement?.label ?? outline.entities.find(({ id }) => id === placement?.entity)?.name;
+  return placementName(outline, camera);
 }

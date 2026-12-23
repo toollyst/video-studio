@@ -1,7 +1,7 @@
-import { newId } from "./bridge/id.ts";
-import type { Command, Outline } from "./bridge/messages.ts";
-import { kindOf } from "./names.ts";
-import blocks from "./sets/blocks.json";
+import { newId } from "../bridge/id.ts";
+import type { Command, Outline } from "../bridge/messages.ts";
+import { kindOf } from "../names.ts";
+import blocks from "../sets/blocks.json";
 
 const SETS: SetFile[] = [blocks];
 
