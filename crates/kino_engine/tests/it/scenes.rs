@@ -1,7 +1,8 @@
 //! Scenes of a project, drawn.
 
 use kino_engine::{
-    Camera, Engine, FLICKS_PER_SECOND, FilmId, Picture, Place, PlacementId, SceneId, Time,
+    Camera, Engine, FLICKS_PER_SECOND, Files, FilmFrames, FilmId, Picture, Place, PlacementId,
+    Project, SceneId, Time, frame_of,
 };
 
 use crate::pictures::{compare, different_points, engine};
@@ -55,27 +56,37 @@ fn a_scene_is_drawn_as_its_camera_sees_it() {
     }
 }
 
-fn frame(engine: &mut Engine, n: i64) -> (Option<Picture>, String) {
-    let film = FilmId::parse(FILM).unwrap();
-    pollster::block_on(engine.picture_of_film(film, n, 960, 540)).unwrap()
+fn frames(files: &Files) -> FilmFrames {
+    let project = Project::open(files).unwrap().0;
+    FilmFrames::of(&project, FilmId::parse(FILM).unwrap()).unwrap()
+}
+
+/// The frame `n` as a picture, and what is said when it is shown.
+fn frame(engine: &mut Engine, files: &Files, n: i64) -> (Option<Picture>, String) {
+    let said = engine.show_film(FilmId::parse(FILM).unwrap(), n).unwrap();
+    let frames = frames(files);
+    let drawn = engine.picture_of_film(&frames, n, None, 960, 540);
+    let drawn = pollster::block_on(drawn).unwrap();
+    (drawn.map(|(picture, _)| picture), said)
 }
 
 #[test]
 fn a_frame_of_a_film_is_its_shot_seen_by_its_camera() {
     let Some(mut engine) = engine() else { return };
-    engine.open(&two_shots()).unwrap();
-    let (last, said) = frame(&mut engine, 59);
+    let files = two_shots();
+    engine.open(&files).unwrap();
+    let (last, said) = frame(&mut engine, &files, 59);
     assert_eq!(
         said.trim_end(),
         r#"{"shot":"sh_01kdvdna0pe00800000000000p","k":59,"t":1734600000,"scene":"sc_01kdvdna02e008000000000002","nothing":null,"leftOut":[]}"#
     );
-    let (first, said) = frame(&mut engine, 60);
+    let (first, said) = frame(&mut engine, &files, 60);
     let begin = r#"{"shot":"sh_01kdvdna0qe00800000000000q","k":0,"t":1764000000,"#;
     assert!(said.starts_with(begin), "{said}");
     assert_eq!(first, Some(draw(&mut engine, Some(OTHER_CAMERA), 5)));
     assert_ne!(first, last);
     for n in [-1, 96] {
-        assert_eq!(frame(&mut engine, n), (None, "null\n".into()));
+        assert_eq!(frame(&mut engine, &files, n), (None, "null\n".into()));
     }
 }
 
@@ -108,7 +119,7 @@ fn a_shot_without_a_scene_is_one_color() {
 {"id":"sh_01kdvdna0pe00800000000000p","order":"a0","number":"1","length":1764000000,"#;
         files.insert(shots, format!("{shot}{kind}}}\n").into_bytes());
         engine.open(&files).unwrap();
-        let (picture, said) = frame(&mut engine, 0);
+        let (picture, said) = frame(&mut engine, &files, 0);
         let expected = format!(r#""scene":null,"nothing":{nothing},"leftOut":[]}}"#);
         assert!(said.trim_end().ends_with(&expected), "{said}");
         for point in picture.unwrap().rgba.as_chunks::<4>().0 {
@@ -117,4 +128,54 @@ fn a_shot_without_a_scene_is_one_color() {
             assert!(same, "{kind} {point:?}");
         }
     }
+}
+
+#[test]
+fn a_frame_can_be_seen_by_another_camera_and_in_another_size() {
+    let Some(mut engine) = engine() else { return };
+    let mut film = |files: &Files, camera: Option<&str>| {
+        engine.open(files).unwrap();
+        let (frames, camera) = (frames(files), camera.and_then(PlacementId::parse));
+        let drawn = engine.picture_of_film(&frames, 48, camera, 320, 180);
+        pollster::block_on(drawn).unwrap().unwrap()
+    };
+    let files = two_shots();
+    let (own, is) = film(&files, None);
+    let time = Time::from_flicks(2 * FLICKS_PER_SECOND);
+    assert_eq!((is.t, is.nothing), (time, None));
+    let (other, is) = film(&files, Some(OTHER_CAMERA));
+    assert_eq!((is.k, is.t), (48, time));
+
+    // A shot that has a scene and no camera is grey, and can be seen by one all the same.
+    let mut without = files.clone();
+    let camera = format!("\"camera\":\"{CAMERA}\",");
+    for file in without.values_mut() {
+        *file = str::from_utf8(file).unwrap().replace(&camera, "").into();
+    }
+    let (grey, is) = film(&without, None);
+    assert_eq!(is.nothing.as_deref(), Some("this shot has no camera"));
+    assert!(grey != own && film(&without, Some(CAMERA)).0 == own);
+
+    for (picture, camera) in [(own, CAMERA), (other, OTHER_CAMERA)] {
+        let (scene, camera) = (SceneId::parse(SCENE).unwrap(), PlacementId::parse(camera));
+        let drawn = engine.picture_of_scene(scene, camera, time, 320, 180);
+        assert!(pollster::block_on(drawn).unwrap().0 == picture);
+    }
+}
+
+#[test]
+fn a_moment_belongs_to_the_frame_on_screen_and_the_rest_to_the_last_one() {
+    let mut all = frames(&two_shots());
+    let at = |all: &FilmFrames, thousandths: i64| {
+        let time = Time::from_flicks(thousandths * FLICKS_PER_SECOND / 1000);
+        frame_of(all, time)
+    };
+    let seen = [2499, 2500, 3999].map(|t| at(&all, t));
+    assert_eq!(seen, [59, 60, 95].map(Some));
+    assert_eq!([-1, 4000].map(|t| at(&all, t)), [None; 2]);
+    // 1.01 seconds are 24 frames and a rest.
+    (all.length, all.frames) = (Time::from_flicks(FLICKS_PER_SECOND * 101 / 100), 24);
+    assert_eq!([1005, 1010].map(|t| at(&all, t)), [Some(23), None]);
+    (all.length, all.frames) = (Time::from_flicks(1), 0);
+    assert_eq!(at(&all, 0), None);
 }

@@ -92,6 +92,12 @@ impl Gpu {
     pub fn card_name(&self) -> String {
         self.adapter.get_info().name
     }
+
+    /// How many points a picture can have on its longer side.
+    #[must_use]
+    pub fn largest_side(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
+    }
 }
 
 fn instance() -> wgpu::Instance {
@@ -179,13 +185,26 @@ impl std::error::Error for GpuError {}
 mod tests {
     use super::*;
 
+    fn open() -> Option<Gpu> {
+        match pollster::block_on(Gpu::open()) {
+            Ok(gpu) => Some(gpu),
+            Err(_) if std::env::var_os("KINO_GPU").is_none() => None,
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn what_the_card_cannot_do_is_an_error_and_the_next_picture_is_fine() {
+        let Some(gpu) = open() else { return };
+        let too_wide = gpu.largest_side() + 1;
+        let picture = |width| pollster::block_on(gpu.picture(width, 1, |_| {}));
+        assert!(matches!(picture(too_wide), Err(GpuError::NotReadBack(_))));
+        assert_eq!(picture(1).unwrap().rgba.len(), 4);
+    }
+
     #[test]
     fn whoever_waits_hears_that_the_card_is_gone() {
-        let gpu = match pollster::block_on(Gpu::open()) {
-            Ok(gpu) => gpu,
-            Err(_) if std::env::var_os("KINO_GPU").is_none() => return,
-            Err(e) => panic!("{e}"),
-        };
+        let Some(gpu) = open() else { return };
         let lost = gpu.lost();
         gpu.device.destroy();
         let _ = gpu.device.poll(wgpu::PollType::Poll);

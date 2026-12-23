@@ -1,0 +1,321 @@
+//! `kino info`, `kino picture` and `kino pictures`.
+
+use std::fs;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use kino_media::read_png;
+
+use crate::{files, fresh, root};
+
+const EMPTY: &str = r#"{"format":"project/1","name":""}"#;
+const CAMERA_B: &str = "pl_01kdvdna0de00800000000000d";
+const FILM: &str = "films/fi_01kdvdna01e008000000000001/film.json";
+const SHOTS: &str = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
+const PLACEMENTS: &str = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
+
+/// The program, called with these words: `{}` is the project with two shots, and `~` is a space
+/// in a name.
+fn kino(folder: &Path, words: &str) -> Command {
+    let mut kino = Command::new(env!("CARGO_BIN_EXE_kino"));
+    let project = root().join("tests/projects/two-shots");
+    kino.current_dir(folder);
+    for word in words.split_whitespace() {
+        match word {
+            "{}" => kino.arg(&project),
+            _ => kino.arg(word.replace('~', " ")),
+        };
+    }
+    kino
+}
+
+/// The number it ends with, what it answers, and what it says beside that.
+fn said(kino: &mut Command) -> (i32, String, String) {
+    let out = kino.output().unwrap();
+    let [answer, beside] = [out.stdout, out.stderr].map(|text| String::from_utf8(text).unwrap());
+    (out.status.code().unwrap(), answer, beside)
+}
+
+/// The answer to a call that has to go well and has nothing to say beside it.
+fn answer(folder: &Path, words: &str) -> String {
+    let (number, answer, beside) = said(&mut kino(folder, words));
+    assert_eq!((number, beside.as_str()), (0, ""), "{words}");
+    answer
+}
+
+/// The file that `kino picture` makes, and the number of the frame it says.
+fn draw(folder: &Path, words: &str) -> (Vec<u8>, String) {
+    let said = answer(folder, &format!("picture {{}} {words} -o a.PNG"));
+    let n = said.strip_prefix("frame ").unwrap();
+    let n = n.strip_suffix(" of 96: a.PNG\n").unwrap();
+    (fs::read(folder.join("a.PNG")).unwrap(), n.into())
+}
+
+/// Where only Linux looks for its graphics cards, so that there are none.
+fn without_card(kino: &mut Command) -> &mut Command {
+    kino.env("VK_DRIVER_FILES", "/nowhere")
+        .env("VK_ICD_FILENAMES", "/nowhere")
+}
+
+/// Without a usable card the tests that draw are skipped, unless `KINO_GPU` is set.
+fn has_card(folder: &Path) -> bool {
+    let words = "picture {} --frame 0 --size 1x1 -o a.PNG";
+    let (number, _, beside) = said(&mut kino(folder, words));
+    let missing = beside.starts_with("there is no graphics card");
+    if missing && std::env::var_os("KINO_GPU").is_none() {
+        eprintln!("skipped, {beside}");
+        return false;
+    }
+    assert_eq!((number, beside.as_str()), (0, ""));
+    true
+}
+
+/// A copy of the project with two shots, in which these texts are replaced.
+fn changed(to: &Path, changes: &[(&str, &str, &str)]) {
+    for (name, bytes) in files(&root().join("tests/projects/two-shots")) {
+        let path = to.join(&name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    for (name, old, new) in changes {
+        let text = fs::read_to_string(to.join(name)).unwrap();
+        assert!(text.contains(old), "{name} {old}");
+        fs::write(to.join(name), text.replace(old, new)).unwrap();
+    }
+}
+
+fn size(png: &[u8]) -> [u32; 2] {
+    let (width, height, _) = read_png(Cursor::new(png)).unwrap();
+    [width, height]
+}
+
+#[test]
+fn it_says_how_much_there_is() {
+    let folder = fresh("info");
+    let info = |words: &str| {
+        let (number, answer, beside) = said(without_card(&mut kino(&folder, words)));
+        assert_eq!((number, &*beside), (0, ""));
+        answer
+    };
+    let text = "name: Two shots
+format: project/1
+entities: 5
+scenes: 1
+placements: 5 (cameras: 2)
+shots: 2
+film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
+";
+    assert_eq!(info("info {}"), text);
+    let json = r#"{"name":"Two shots","format":"project/1","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
+    assert_eq!(info("info --json {}").trim_end(), json);
+
+    fs::create_dir_all(folder.join("empty")).unwrap();
+    fs::write(folder.join("empty/project.json"), EMPTY).unwrap();
+    let text = "entities: 0\nscenes: 0\nplacements: 0 (cameras: 0)\nshots: 0\n";
+    assert!(info("info empty").ends_with(text));
+    assert!(info("info empty --json").ends_with("\"films\":[]}\n"));
+
+    let order = "\"order\": \"a0\"";
+    let fps = format!("{order}, \"fps\": [30000,1001]");
+    changed(&folder.join("ntsc"), &[(FILM, order, &fps)]);
+    let text = "film \"Film\": 120 frames, 4.000 s, 30000/1001 fps, 1920x1080\n";
+    assert!(info("info ntsc").ends_with(text));
+}
+
+#[test]
+fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
+    let folder = fresh("picture");
+    if !has_card(&folder) {
+        return;
+    }
+    let draw = |words: &str| draw(&folder, &format!("--size 320x180 {words}"));
+    let first = draw("--frame 60");
+    assert_eq!((size(&first.0), &*first.1), ([320, 180], "60"));
+    assert!(draw("--frame 60") == first && draw("--at 2.5s") == first);
+    for (at, n) in [("1764000000", "60"), ("2.499s", "59"), ("3.999s", "95")] {
+        assert_eq!(draw(&format!("--at {at}")).1, n);
+    }
+
+    let row = "pictures {} --from 0 --to 47 --size 320x180 -o row";
+    assert_eq!(answer(&folder, row), "drawn: 48, already there: 0\n");
+    let row = files(&folder.join("row"));
+    let names = (0..48).map(|n| PathBuf::from(format!("film-{n:06}.png")));
+    assert!(row.keys().cloned().eq(names));
+    let row: Vec<_> = row.into_values().collect();
+    for n in [24, 3, 40] {
+        assert!(draw(&format!("--frame {n}")).0 == row[n], "{n}");
+    }
+    assert!(row[0] != row[40]);
+}
+
+#[test]
+fn another_camera_and_another_size_can_be_asked_for() {
+    let folder = fresh("camera");
+    if !has_card(&folder) {
+        return;
+    }
+    let draw = |words: &str| draw(&folder, words).0;
+    let small = |words: &str| draw(&format!("--size 320x180 {words}"));
+    let by_name = small("--frame 0 --camera Camera~B");
+    let by_id = small(&format!("--frame 0 --camera {CAMERA_B}"));
+    assert!(by_name == by_id && by_name != small("--frame 0"));
+    assert!(small("--frame 60") == small("--frame 60 --camera Camera~B"));
+
+    assert_eq!(size(&draw("--frame 0")), [1920, 1080]);
+    for [width, height] in [[960, 540], [1, 1], [333, 77]] {
+        let words = format!("--frame 0 --size {width}x{height}");
+        assert_eq!(size(&draw(&words)), [width, height]);
+    }
+}
+
+/// The number it ends with, a word that has to be in what it says, and how it is called.
+const WRONG: &str = "\
+2 | --at | picture {} -o out/a.png
+2 | --frame | picture {} --at 2s --frame 3 -o out/a.png
+2 | 0x540 | picture {} --frame 0 --size 0x540 -o out/a.png
+2 | 960 | picture {} --frame 0 --size 960 -o out/a.png
+2 | 2x | picture {} --at 2x -o out/a.png
+2 | -o | picture {} --frame 0
+2 | --wide | picture {} --frame 0 --wide 1x1 -o out/a.png
+2 | a.jpg | picture {} --frame 0 -o out/a.jpg
+2 | -1 | picture {} --frame -1 -o out/a.png
+2 | --from | pictures {} --from 5 --to 3 -o out
+2 | twice | picture {} --frame 0 --frame 1 -o out/a.png
+2 | behind -o | picture {} --frame 0 -o
+1 | film.json | picture damaged --frame 0 -o out/a.png
+1 | project.json | picture nothing --frame 0 -o out/a.png
+1 | Kamera | picture {} --frame 0 --camera Kamera -o out/a.png
+1 | Box | picture {} --frame 0 --camera Box -o out/a.png
+1 | 96 | picture {} --frame 96 -o out/a.png
+1 | pl_01kdvdna0ce00800000000000c, pl_01kdvdna0de00800000000000d | picture same --frame 0 --camera Camera~A -o out/a.png
+1 | 4s | picture {} --at 4s -o out/a.png
+1 | 96 | pictures {} --to 96 -o out
+1 | film | picture no-film --frame 0 -o out/a.png
+2 | nowhere | picture nowhere --frame 0 -o out/a.png
+2 | file | picture {} --frame 0 -o file/a.png
+2 | 99999x9 | picture {} --frame 0 --size 99999x9 -o out/a.png
+2 | graphics card | picture {} --frame 0 -o out/a.png
+";
+
+#[test]
+fn it_says_what_is_wrong_why_and_what_to_do() {
+    let folder = fresh("wrong-pictures");
+    let place = |name: &str| folder.join(name);
+    for name in ["out", "nothing", "no-film"] {
+        fs::create_dir_all(place(name)).unwrap();
+    }
+    fs::write(place("file"), "").unwrap();
+    fs::write(place("no-film/project.json"), EMPTY).unwrap();
+    changed(&place("damaged"), &[(FILM, "}", "")]);
+    let entity = "entities/en_01kdvdna08e008000000000008.json";
+    changed(&place("same"), &[(entity, "Camera B", "Camera A")]);
+
+    let has_card = has_card(&folder);
+    for line in WRONG.lines() {
+        let [expected, word, words] = line.split(" | ").collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let mut kino = kino(&folder, words);
+        match word {
+            "graphics card" if cfg!(target_os = "linux") => _ = without_card(&mut kino),
+            "graphics card" => continue,
+            "99999x9" if !has_card => continue,
+            _ => {}
+        }
+        let (number, answer, beside) = said(&mut kino);
+        assert_eq!((number.to_string(), &*answer), (expected.into(), ""));
+        let lines: Vec<_> = beside.lines().collect();
+        assert_eq!(lines.len(), 3, "{words}\n{beside}");
+        assert!(lines[1].starts_with("  why: ") && lines[2].starts_with("  fix: "));
+        assert!(beside.contains(word), "{words}\n{beside}");
+    }
+    assert!(files(&place("out")).is_empty());
+}
+
+#[test]
+fn a_picture_that_is_there_is_not_drawn_again() {
+    let folder = fresh("again");
+    if !has_card(&folder) {
+        return;
+    }
+    let row = folder.join("row");
+    let words = "pictures {} --from 0 --to 4 --size 64x36 -o row";
+    assert_eq!(answer(&folder, words), "drawn: 5, already there: 0\n");
+    let first = files(&row);
+    fs::remove_file(row.join("film-000002.png")).unwrap();
+    fs::write(row.join("film-000001.png"), "mine").unwrap();
+    let line = "drawn: 1, already there: 4 (--again draws them again)\n";
+    assert_eq!(answer(&folder, words), line);
+    assert_eq!(files(&row)[Path::new("film-000001.png")], b"mine");
+    // With nothing to draw it needs no card.
+    let words = format!("{words} --report");
+    let (number, line, _) = said(without_card(&mut kino(&folder, &words)));
+    let report = "{\"card\":null,\"drawn\":0,\"kept\":5,\"seconds\":0.000}\n";
+    assert!(number == 0 && line.starts_with("drawn: 0, ") && line.ends_with(report));
+
+    let line = answer(&folder, &format!("{words} --again"));
+    assert!(files(&row) == first);
+    let report = line.strip_prefix("drawn: 5, already there: 0\n{\"card\":\"");
+    let (card, rest) = report.unwrap().split_once("\",\"drawn\":5,").unwrap();
+    let seconds = rest.strip_prefix("\"kept\":0,\"seconds\":").unwrap();
+    let seconds: f64 = seconds.strip_suffix("}\n").unwrap().parse().unwrap();
+    assert!(!card.is_empty() && seconds > 0.0, "{line}");
+}
+
+#[test]
+fn what_is_not_in_a_picture_is_said_once() {
+    let folder = fresh("notes");
+    if !has_card(&folder) {
+        return;
+    }
+    let order = "\"order\":\"a1\"";
+    let parent = format!("{order},\"parent\":{{\"placement\":\"pl_01kdvdna0be00800000000000b\"}}");
+    let camera = format!("\"camera\":\"{CAMERA_B}\",");
+    let changes = [(PLACEMENTS, order, &*parent), (SHOTS, &*camera, "")];
+    changed(&folder.join("project"), &changes);
+    let words = "pictures project --from 58 --to 61 --size 64x36 -o row";
+    let expected = "not shown: Box: it goes along with something else, which is not calculated yet
+not shown: shot 001-0020: this shot has no camera
+";
+    let (number, answer, beside) = said(&mut kino(&folder, words));
+    assert_eq!((number, &*beside), (0, expected));
+    assert_eq!(answer, "drawn: 4, already there: 0\n");
+}
+
+#[test]
+fn there_is_never_half_a_picture() {
+    let folder = fresh("stopped");
+    if !has_card(&folder) {
+        return;
+    }
+    let row = folder.join("row");
+    fs::create_dir_all(&row).unwrap();
+    let is_new = |path: &PathBuf| path.extension().is_some_and(|end| end == "new");
+    let (mut stopped, mut halves, mut dice) = (0, 0, 1_u64);
+    for _ in 0..50 {
+        for path in files(&row).into_keys().filter(is_new) {
+            fs::remove_file(row.join(path)).unwrap();
+        }
+        let mut kino = kino(&folder, "pictures {} --again --size 640x360 -o row");
+        let mut kino = kino.stdout(Stdio::null()).spawn().unwrap();
+        let mut begun = false;
+        while !begun && kino.try_wait().unwrap().is_none() {
+            let mut names = fs::read_dir(&row).unwrap().flatten();
+            begun = names.any(|entry| is_new(&entry.path()));
+        }
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        std::thread::sleep(Duration::from_millis((dice >> 33) % 201));
+        kino.kill().unwrap();
+        stopped += usize::from(!kino.wait().unwrap().success());
+        let all = files(&row);
+        halves += usize::from(all.keys().any(is_new));
+        for (path, bytes) in all.iter().filter(|(path, _)| !is_new(path)) {
+            let picture = read_png(Cursor::new(bytes));
+            assert!(picture.is_ok(), "{path:?}");
+        }
+    }
+    let counts = (stopped, halves);
+    assert!(stopped > 40 && halves > 0, "{counts:?}");
+}

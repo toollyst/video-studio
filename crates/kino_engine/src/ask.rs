@@ -1,7 +1,7 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::{Args, History, Refusal};
-use kino_document::{Entity, Field, Files, Is, Json, PlacementId, Project};
+use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project};
 use kino_evaluate::whereabouts;
 use kino_math::Time;
 
@@ -88,13 +88,16 @@ fn find(project: &Project, which: &str) -> Result<PlacementId, String> {
             .then_some(id)
             .ok_or_else(|| format!("there is no placement {id}"));
     }
-    let name = |entity: &Entity| entity.name == which;
-    let all = project.placements.iter().filter(|(_, (_, placement))| {
-        placement.label.as_deref() == Some(which)
-            || project.entities.get(&placement.entity).is_some_and(name)
-    });
+    let all = project.placements.iter();
+    let all = all.filter(|(_, (_, placement))| is_called(project, placement, which));
     let all = all.map(|(id, _)| *id).collect();
     the_only(all, which, "nothing in a scene is called")
+}
+
+/// Whether this is its label, or the name of its entity.
+pub fn is_called(project: &Project, placement: &Placement, which: &str) -> bool {
+    let entity = project.entities.get(&placement.entity);
+    placement.label.as_deref() == Some(which) || entity.is_some_and(|it| it.name == which)
 }
 
 /// The one that is called `which`. `none` begins what is said when there is none.

@@ -1,13 +1,15 @@
 //! `kino`: Kopfkino without a window.
 
+mod args;
 mod folder;
+mod picture;
 
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use kino_engine::{FLICKS_PER_SECOND, Time, film_table, run_file, where_is};
+use kino_engine::{Files, Project, film_table, run_file, where_is};
 
 const HELP: &str = "\
 kino <command>
@@ -27,16 +29,48 @@ kino <command>
         is, and the moment of the scene in flicks and in seconds.
         <film> is the id of a film or its name. Without it, it is the first one.
 
+  info <project folder> [--json]
+        how much there is in the project and how long its films are.
+
+  picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
+          [--camera <which>] [--report] -o <file.png>
+        one frame of the first film as a PNG. The first frame is 0.
+        <which> is another camera in the scene of that shot: its id, its label or its name.
+        Without --size, the picture is as large as the film.
+
+  pictures <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
+           [--again] [--report] -o <folder>
+        these frames and all in between, as film-000000.png and so on. A picture that is
+        there already stays as it is, whatever is in it, unless --again is given.
+
+        --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
+
 It ends with 0 when all is done, with 1 when something in the project or in the commands is
-wrong, and with 2 when it was called the wrong way or a file cannot be read or written.
+wrong, and with 2 when it was called the wrong way, a file cannot be read or written, or this
+computer has no graphics card that can do it.
 ";
 
 /// Why it stops. Every command ends with one of these numbers.
 enum Stop {
     /// Something in the project, a command or a value is wrong.
     Wrong(String),
-    /// It was called the wrong way, or a file cannot be read or written.
+    /// It was called the wrong way, a file cannot be read or written, or this computer has no
+    /// graphics card for it.
     Unable(String),
+}
+
+impl Stop {
+    fn wrong(what: impl AsRef<str>, why: impl AsRef<str>, fix: impl AsRef<str>) -> Self {
+        Self::Wrong(three_lines(what.as_ref(), why.as_ref(), fix.as_ref()))
+    }
+    fn unable(what: impl AsRef<str>, why: impl AsRef<str>, fix: impl AsRef<str>) -> Self {
+        Self::Unable(three_lines(what.as_ref(), why.as_ref(), fix.as_ref()))
+    }
+}
+
+fn three_lines(what: &str, why: &str, fix: &str) -> String {
+    let one = |text: &str| text.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+    format!("{}\n  why: {}\n  fix: {}", one(what), one(why), one(fix))
 }
 
 fn main() -> ExitCode {
@@ -76,6 +110,9 @@ fn main() -> ExitCode {
                 "usage: kino frames <project folder> [<film>]".into(),
             )),
         },
+        Some("info") => info(&args[1..]),
+        Some("picture") => picture::picture(&args[1..]),
+        Some("pictures") => picture::pictures(&args[1..]),
         Some(other) => Err(Stop::Unable(format!(
             "there is no command \"{other}\". See: kino --help"
         ))),
@@ -108,7 +145,7 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
 fn ask(project: &Path, what: &str, times: &[OsString]) -> Result<(), Stop> {
     let times = times.iter().map(|text| {
         let text = text.to_string_lossy();
-        time(&text).ok_or_else(|| Stop::Unable(format!("\"{text}\" is no time. Try 2.5s")))
+        args::time(&text).ok_or_else(|| Stop::Unable(format!("\"{text}\" is no time. Try 2.5s")))
     });
     let times = times.collect::<Result<Vec<_>, _>>()?;
     let files = folder::read(project).map_err(Stop::Unable)?;
@@ -122,23 +159,57 @@ fn frames(project: &Path, film: Option<&str>) -> Result<(), Stop> {
     let files = folder::read(project).map_err(Stop::Unable)?;
     let (table, note) = film_table(&files, film)
         .map_err(|why| Stop::Wrong(format!("{}, {why}", project.display())))?;
-    match std::io::stdout().write_all(table.as_bytes()) {
-        // Whoever reads it has seen enough, as `head` does.
-        Err(e) if e.kind() == ErrorKind::BrokenPipe => {}
-        written => written.map_err(|e| Stop::Unable(format!("the table: {e}")))?,
-    }
+    print(&table, "the table")?;
     if let Some(note) = note {
         eprintln!("{note}");
     }
     Ok(())
 }
 
-/// Seconds with an `s` at the end, or flicks.
-fn time(text: &str) -> Option<Time> {
-    let Some(seconds) = text.strip_suffix('s') else {
-        return text.parse().ok().map(Time::from_flicks);
+fn info(args: &[OsString]) -> Result<(), Stop> {
+    let args = args::Args::read(args, &[], &["--json"])?;
+    let (files, project) = open(&args.project)?;
+    let text = kino_engine::info(&files, &project, args.has("--json"));
+    print(&text.map_err(film_is_wrong)?, "the answer")
+}
+
+fn film_is_wrong(why: String) -> Stop {
+    let fix = "correct the film, or take an older copy of its file";
+    Stop::wrong("the frames of a film cannot be counted", why, fix)
+}
+
+/// Says `text`, which is `what`, to whoever called.
+fn print(text: &str, what: &str) -> Result<(), Stop> {
+    match std::io::stdout().write_all(text.as_bytes()) {
+        // Whoever reads it has seen enough, as `head` does.
+        Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
+        written => written.map_err(|e| Stop::Unable(format!("{what}: {e}"))),
+    }
+}
+
+/// Opens the project in a folder that has to be there, and says what in it cannot be used yet.
+fn open(folder: &Path) -> Result<(Files, Project), Stop> {
+    let files = if folder.is_dir() {
+        folder::read(folder)
+    } else {
+        Err("there is no such folder".into())
     };
-    let flicks = seconds.parse::<f64>().ok()? * FLICKS_PER_SECOND as f64;
-    // Further away there are no flicks to count.
-    (flicks.abs() < i64::MAX as f64).then(|| Time::from_flicks(flicks.round() as i64))
+    let files = files.map_err(|why| {
+        let what = format!("the project {} cannot be read", folder.display());
+        let fix = "look whether the folder is there and may be read";
+        Stop::unable(what, why, fix)
+    })?;
+    let (project, remarks) = Project::open(&files).map_err(|remark| {
+        let fix = if files.contains_key("project.json") {
+            "correct this line, or take an older copy of the file"
+        } else {
+            "give the folder that has a project.json in it"
+        };
+        let what = format!("{} cannot be opened", folder.display());
+        Stop::wrong(what, remark.to_string(), fix)
+    })?;
+    for remark in remarks {
+        eprintln!("{remark}");
+    }
+    Ok((files, project))
 }

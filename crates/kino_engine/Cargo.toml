@@ -23,5 +23,5 @@ kino_render.workspace = true
 kino_session.workspace = true
 
 [dev-dependencies]
-png.workspace = true
+kino_media.workspace = true
 pollster.workspace = true

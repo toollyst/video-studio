@@ -1,6 +1,6 @@
 [package]
 name = "kino_cli"
-description = "Kopfkino without a window: runs commands on a project"
+description = "Kopfkino without a window: runs commands on a project and makes its pictures"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,3 +17,5 @@ path = "src/main.rs"
 
 [dependencies]
 kino_engine.workspace = true
+kino_media.workspace = true
+pollster.workspace = true

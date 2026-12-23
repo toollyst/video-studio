@@ -3,11 +3,15 @@
 use std::fmt::Write;
 
 use kino_commands::{Args, Refusal};
-use kino_document::{Field, Files, Film, FilmId, Is, Json, Project};
+use kino_document::{
+    Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId,
+};
 use kino_evaluate::{FilmFrames, FilmMoment, scene_of, scene_time, time_in_shot};
+use kino_math::Time;
 
 use crate::answer::line;
-use crate::ask::{left_out_rows, the_only};
+use crate::ask::{is_called, left_out_rows, the_only};
+use crate::info::rate;
 use crate::outline::{object, or_nothing, text};
 
 /// The answer to `film.frames`, see `ask.rs`.
@@ -53,6 +57,73 @@ pub fn shown(is: Option<&FilmMoment>) -> String {
     ]))
 }
 
+/// The first film of a project.
+#[must_use]
+pub fn first_film(project: &Project) -> Option<FilmId> {
+    let films = project.films.iter();
+    films.min_by_key(|(_, film)| &film.order).map(|(id, _)| *id)
+}
+
+/// The frame of a film that is on screen at `time`. `None` before and after the film. What is
+/// left of a film after its last whole frame belongs to that one.
+#[must_use]
+pub fn frame_of(frames: &FilmFrames, time: Time) -> Option<i64> {
+    let inside = frames.frames > 0 && time >= Time::default() && time < frames.length;
+    inside.then(|| frames.rate.frame_at(time).min(frames.frames - 1))
+}
+
+/// The camera in the scene of a shot that is called `which`: its id, its label, or the name of
+/// its entity.
+///
+/// # Errors
+/// When there is not exactly one, or it is something else. Says what is wrong, and why.
+pub fn camera_of_shot(
+    project: &Project,
+    shot: ShotId,
+    which: &str,
+) -> Result<PlacementId, (String, String)> {
+    let shot = project.shots.get(&shot);
+    let scene = shot.and_then(|(_, shot)| scene_of(project, shot));
+    let scene = scene.ok_or_else(|| {
+        let what = format!("the camera \"{which}\" has nothing to see in this shot");
+        (what, "the shot shows no scene".into())
+    })?;
+    let here = project.placements.values();
+    let here = here.filter(|(stands_in, _)| *stands_in == scene);
+    let mut here: Vec<_> = here.map(|(_, placement)| placement).collect();
+    here.sort_by_key(|placement| &placement.order);
+    let id = PlacementId::parse(which);
+    let called = |it: &&&Placement| id == Some(it.id) || is_called(project, it, which);
+    let what = match here.iter().filter(called).collect::<Vec<_>>()[..] {
+        [] => format!("there is no camera \"{which}\" in this shot's scene"),
+        [one] if is_camera(project, one) => return Ok(one.id),
+        [_] => format!("\"{which}\" is not a camera"),
+        ref all => {
+            let ids: Vec<_> = all.iter().map(|it| it.id.to_string()).collect();
+            let what = format!("several in this shot's scene are called \"{which}\"");
+            return Err((what, format!("their ids are: {}", ids.join(", "))));
+        }
+    };
+    let cameras = here.iter().filter(|it| is_camera(project, it));
+    let names: Vec<_> = cameras.map(|it| placement_name(project, it.id)).collect();
+    Err((what, format!("the cameras there are: {}", names.join(", "))))
+}
+
+pub fn is_camera(project: &Project, placement: &Placement) -> bool {
+    let entity = project.entities.get(&placement.entity);
+    entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_)))
+}
+
+/// What people call a placement: its label, or the name of its entity.
+#[must_use]
+pub fn placement_name(project: &Project, id: PlacementId) -> String {
+    let placement = project.placements.get(&id).map(|(_, placement)| placement);
+    let entity = placement.and_then(|it| project.entities.get(&it.entity));
+    let label = placement.and_then(|it| it.label.clone());
+    let name = label.or_else(|| entity.map(|entity| entity.name.clone()));
+    name.unwrap_or_else(|| id.to_string())
+}
+
 /// Every frame of a film as a table with tabs in between: its number, the number of its shot,
 /// which picture of the shot it is, and the moment of the scene in flicks and in seconds, or
 /// `-` when there is no scene. `which` is the id or the name of the film, and `None` stands for
@@ -78,10 +149,7 @@ pub fn film_table(files: &Files, which: Option<&str>) -> Result<(String, Option<
     }
     let unseen = all.unseen().map(|id| project.shots[&id].1.number.as_str());
     let unseen: Vec<&str> = unseen.collect();
-    let rate = match project.films[&id].fps {
-        [frames, 1] => frames.to_string(),
-        [frames, seconds] => format!("{frames}/{seconds}"),
-    };
+    let rate = rate(project.films[&id].fps);
     let note = format!(
         "not seen at {rate} frames per second: {}",
         unseen.join(", ")
@@ -90,13 +158,10 @@ pub fn film_table(files: &Files, which: Option<&str>) -> Result<(String, Option<
 }
 
 fn find(project: &Project, which: Option<&str>) -> Result<FilmId, String> {
-    let films = project.films.iter();
     let Some(which) = which else {
-        let first = films.min_by_key(|(_, film)| &film.order);
-        return first
-            .map(|(id, _)| *id)
-            .ok_or_else(|| "there is no film in it".into());
+        return first_film(project).ok_or_else(|| "there is no film in it".into());
     };
+    let films = project.films.iter();
     let is = |id: &FilmId, film: &Film| film.name == which || id.to_string() == which;
     let all = films.filter(|(id, film)| is(id, film)).map(|(id, _)| *id);
     the_only(all.collect(), which, "there is no film called")

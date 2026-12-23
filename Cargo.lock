@@ -344,6 +344,8 @@ name = "kino_cli"
 version = "0.0.0"
 dependencies = [
  "kino_engine",
+ "kino_media",
+ "pollster",
 ]
 
 [[package]]
@@ -373,10 +375,10 @@ dependencies = [
  "kino_frame",
  "kino_gpu",
  "kino_math",
+ "kino_media",
  "kino_mesh",
  "kino_render",
  "kino_session",
- "png",
  "pollster",
 ]
 
@@ -411,6 +413,14 @@ name = "kino_math"
 version = "0.0.0"
 dependencies = [
  "libm",
+ "proptest",
+]
+
+[[package]]
+name = "kino_media"
+version = "0.0.0"
+dependencies = [
+ "png",
  "proptest",
 ]
 

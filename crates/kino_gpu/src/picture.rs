@@ -30,6 +30,23 @@ impl Gpu {
         height: u32,
         draw: impl FnOnce(&wgpu::TextureView),
     ) -> Result<Picture, GpuError> {
+        // Without this, too little memory on the card ends the whole program.
+        let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let other = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let picture = self.drawn(width, height, draw).await;
+        let (other, memory) = (other.pop().await, memory.pop().await);
+        match memory.or(other) {
+            Some(why) => Err(GpuError::NotReadBack(why.to_string())),
+            None => picture,
+        }
+    }
+
+    async fn drawn(
+        &self,
+        width: u32,
+        height: u32,
+        draw: impl FnOnce(&wgpu::TextureView),
+    ) -> Result<Picture, GpuError> {
         let (width, height) = (width.max(1), height.max(1));
         let size = wgpu::Extent3d {
             width,

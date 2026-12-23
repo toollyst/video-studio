@@ -8,6 +8,7 @@ packages/editor     the editor's screens
   src/bridge        the only place that knows how to reach the engine
 crates/kino_wasm    the engine as the browser sees it
 apps/cli            the program `kino`: the engine without a window
+crates/kino_media   finished pictures as files; only `kino` uses it, the browser never gets it
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render

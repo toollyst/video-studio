@@ -1,0 +1,139 @@
+//! What stands behind a command: a project folder, and options in any order.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use kino_engine::{FLICKS_PER_SECOND, Time};
+
+use crate::Stop;
+
+pub struct Args {
+    pub project: PathBuf,
+    given: BTreeMap<&'static str, OsString>,
+}
+
+impl Args {
+    /// Something stands behind the options in `with` and nothing behind those in `without`.
+    pub fn read(
+        args: &[OsString],
+        with: &[&'static str],
+        without: &[&'static str],
+    ) -> Result<Self, Stop> {
+        let (mut project, mut given) = (None, BTreeMap::new());
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let text = arg.to_string_lossy();
+            if !text.starts_with('-') {
+                if project.replace(arg).is_some() {
+                    let what = format!("there is something too much: \"{text}\"");
+                    let why = "only one project folder can be given, the rest are options";
+                    let fix = "put a name that has a space in it into quotes";
+                    return Err(Stop::unable(what, why, fix));
+                }
+                continue;
+            }
+            let known = [with, without].concat();
+            let Some(name) = known.iter().find(|name| **name == text) else {
+                let why = format!("this command knows {}", known.join(", "));
+                let what = format!("there is no option \"{text}\"");
+                return Err(Stop::unable(what, why, "kino --help says what they mean"));
+            };
+            let nothing = OsString::new();
+            let value = if with.contains(name) {
+                args.next()
+            } else {
+                Some(&nothing)
+            };
+            let value = value.ok_or_else(|| {
+                let what = format!("nothing stands behind {name}");
+                Stop::unable(what, "it needs a value", "kino --help says which")
+            })?;
+            if given.insert(*name, value.clone()).is_some() {
+                let what = format!("{name} is given twice");
+                let why = "only one of them can count";
+                return Err(Stop::unable(what, why, "leave one of them out"));
+            }
+        }
+        // An empty one is usually a variable in a shell that was never set.
+        let project = project.filter(|project| !project.is_empty());
+        let project = project.ok_or_else(|| {
+            let what = "no project folder is given";
+            let fix = "kino <command> <project folder> ...";
+            Stop::unable(what, "it is missing or its name is empty", fix)
+        });
+        Ok(Self {
+            project: project?.into(),
+            given,
+        })
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.given.contains_key(name)
+    }
+
+    pub fn text(&self, name: &str) -> Option<String> {
+        Some(self.given.get(name)?.to_string_lossy().into_owned())
+    }
+
+    /// Where the picture or the pictures go.
+    pub fn to(&self, example: &str) -> Result<PathBuf, Stop> {
+        let to = self.given.get("-o").filter(|to| !to.is_empty());
+        to.map(PathBuf::from).ok_or_else(|| {
+            let why = "it says where the picture goes";
+            Stop::unable("-o is missing", why, format!("add -o {example}"))
+        })
+    }
+
+    /// The number of a frame.
+    pub fn frame(&self, name: &str) -> Result<Option<i64>, Stop> {
+        let read = |text: &str| text.parse().ok().filter(|n| *n >= 0);
+        let why = "frames are whole numbers, and the first one is 0";
+        self.value(name, read, why, "60")
+    }
+
+    /// A moment of the film.
+    pub fn time(&self, name: &str) -> Result<Option<Time>, Stop> {
+        let read = |text: &str| time(text).filter(|time| *time >= Time::default());
+        let why = "a time is seconds with an s behind them, or a whole number of flicks, and not before 0";
+        self.value(name, read, why, "2.5s")
+    }
+
+    /// Points from left to right and from top to bottom.
+    pub fn size(&self, name: &str) -> Result<Option<[u32; 2]>, Stop> {
+        let read = |text: &str| {
+            let (width, height) = text.split_once('x')?;
+            let size = [width.parse().ok()?, height.parse().ok()?];
+            (!size.contains(&0)).then_some(size)
+        };
+        let why = "a size is the width and the height in points with an x in between";
+        self.value(name, read, why, "960x540")
+    }
+
+    fn value<T>(
+        &self,
+        name: &str,
+        read: impl Fn(&str) -> Option<T>,
+        why: &str,
+        example: &str,
+    ) -> Result<Option<T>, Stop> {
+        let Some(text) = self.text(name) else {
+            return Ok(None);
+        };
+        let value = read(&text).ok_or_else(|| {
+            let what = format!("{name} cannot be \"{text}\"");
+            Stop::unable(what, why, format!("try {name} {example}"))
+        });
+        value.map(Some)
+    }
+}
+
+/// Seconds with an `s` at the end, or flicks.
+pub fn time(text: &str) -> Option<Time> {
+    let Some(seconds) = text.strip_suffix('s') else {
+        return text.parse().ok().map(Time::from_flicks);
+    };
+    let flicks = seconds.parse::<f64>().ok()? * FLICKS_PER_SECOND as f64;
+    // Further away there are no flicks to count.
+    (flicks.abs() < i64::MAX as f64).then(|| Time::from_flicks(flicks.round() as i64))
+}

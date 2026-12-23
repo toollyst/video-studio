@@ -1,8 +1,9 @@
 use std::fs::File;
-use std::io::BufWriter;
+use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use kino_engine::{Engine, FLICKS_PER_SECOND, GpuError, Picture, Time};
+use kino_media::{PngWriter, read_png};
 
 /// Cards round differently. One step out of 255 is not a different picture.
 const ALLOWED_DIFFERENCE: u8 = 1;
@@ -78,13 +79,10 @@ pub fn different_points(a: &Picture, b: &Picture) -> usize {
 }
 
 fn read(path: &PathBuf) -> Option<Picture> {
-    let decoder = png::Decoder::new(std::io::BufReader::new(File::open(path).ok()?));
-    let mut reader = decoder.read_info().unwrap();
-    let mut rgba = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut rgba).unwrap();
+    let (width, height, rgba) = read_png(BufReader::new(File::open(path).ok()?)).unwrap();
     Some(Picture {
-        width: info.width,
-        height: info.height,
+        width,
+        height,
         rgba,
     })
 }
@@ -92,9 +90,9 @@ fn read(path: &PathBuf) -> Option<Picture> {
 fn write(path: &PathBuf, picture: &Picture) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let file = BufWriter::new(File::create(path).unwrap());
-    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(&picture.rgba).unwrap();
+    let mut png = PngWriter::new(file, picture.width, picture.height).unwrap();
+    for row in picture.rgba.chunks_exact(4 * picture.width as usize) {
+        png.row(row).unwrap();
+    }
+    png.finish().unwrap().flush().unwrap();
 }
