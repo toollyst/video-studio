@@ -53,7 +53,10 @@ pub(crate) enum Sort {
 }
 
 pub(crate) fn sort(path: &str) -> Sort {
-    let ours = |path: &str| path.ends_with(".json") || path.ends_with(".jsonl");
+    let ours = |path: &str| {
+        let code = path.starts_with("entities/") && path.ends_with(".wgsl");
+        path.ends_with(".json") || path.ends_with(".jsonl") || code
+    };
     // `shots.jsonl.crswap`, and `shots.jsonl.1.crswap` when that is taken.
     let swapped = path.strip_suffix(".crswap");
     let swapped = swapped.map(|path| path.trim_end_matches(|c: char| c.is_ascii_digit()));

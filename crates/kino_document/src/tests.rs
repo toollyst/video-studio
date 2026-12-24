@@ -149,12 +149,25 @@ fn some_project(seed: u64, unknown: bool) -> Project {
             Body::Plane(body) => ("shape", Some((&mut body.shape, "plane"))),
             Body::Camera(_) => ("camera", None),
             Body::Sun(body) => ("light", Some((&mut body.shape, "sun"))),
+            Body::Drawing(_) => ("drawing", None),
             Body::Other(_) => (["shape", "smoke"][random.below(2)], None),
         };
         if let Some((shape, name)) = shape {
             *shape = name.into();
         }
         entity.kind = kind.into();
+        for code in &entity.code {
+            all.codes.insert((entity.id, code.id), random.text());
+        }
+        for _ in 0..random.below(6) / 4 {
+            let placement: Placement = random.any();
+            let motion = Motion {
+                placement: placement.id,
+                ..random.any()
+            };
+            all.within_motions.insert((entity.id, placement.id), motion);
+            all.within.insert(placement.id, (entity.id, placement));
+        }
         all.entities.insert(entity.id, entity);
         let location: Location = random.any();
         all.locations.insert(location.id, location);
@@ -207,8 +220,9 @@ fn some_project(seed: u64, unknown: bool) -> Project {
 
 /// Every name a field has.
 fn names() -> Vec<&'static str> {
-    use crate::{film_records, records, scene_records};
-    [records::NAMES, scene_records::NAMES, film_records::NAMES].concat()
+    use crate::{entity_records, film_records, records, scene_records};
+    let all = [records::NAMES, scene_records::NAMES, film_records::NAMES];
+    [all.concat(), entity_records::NAMES.to_vec()].concat()
 }
 
 #[test]
@@ -221,12 +235,14 @@ fn saving_and_opening_changes_nothing() {
         assert!(again.to_files() == files, "{seed}: other bytes came back");
         let kept = |path: &String| project.others.contains_key(path);
         assert!(files.keys().all(|path| Project::knows(path) != kept(path)));
+        project.entities.len()
     };
-    std::thread::scope(|scope| {
-        for part in 0..4 {
-            scope.spawn(move || (part * 2_500..(part + 1) * 2_500).for_each(check));
-        }
+    let entities: usize = std::thread::scope(|scope| {
+        let part = |n: u64| move || (n * 1_700..(n + 1) * 1_700).map(check).sum::<usize>();
+        let parts = [0, 1, 2, 3].map(|n| scope.spawn(part(n)));
+        parts.into_iter().map(|part| part.join().unwrap()).sum()
     });
+    assert!(entities > 10_000, "{entities}");
     // Every field is among them.
     let mut missing = names();
     for seed in 0..10_000 {
@@ -259,6 +275,10 @@ fn change(files: &Files, change: Edit<'_>) -> Files {
     }
     let mut changed = Files::new();
     for (path, bytes) in files {
+        if path.ends_with(".wgsl") {
+            changed.insert(path.clone(), bytes.clone());
+            continue;
+        }
         let text = str::from_utf8(bytes).unwrap();
         let mut out = String::new();
         if path.ends_with(".jsonl") {
@@ -760,6 +780,11 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
         all.extend(motions.map(|(scene, id)| Place::Motion(*scene, *id)));
     }
     all.extend(project.films.keys().map(|id| Place::Film(*id)));
+    all.extend(project.codes.keys().map(|(of, id)| Place::Code(*of, *id)));
+    let within = project.within.iter();
+    all.extend(within.map(|(id, (group, _))| Place::Within(*group, *id)));
+    let motions = project.within_motions.keys();
+    all.extend(motions.map(|(group, id)| Place::WithinMotion(*group, *id)));
     let at = all[random.below(all.len())];
 
     // What is already in the record, so that numbers, texts and groups are of the right type.
@@ -773,14 +798,21 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
                 }
                 (0..).map(Step::At).zip(all).collect()
             }
-            Is::Object(all) => all
-                .into_iter()
-                .map(|(name, one)| (Step::Field(name.leak()), one))
-                .collect(),
+            Is::Object(all) => {
+                let chosen = ["parts", "materials"].map(Step::Field);
+                let chosen = path.len() == 1 && chosen.contains(&path[0]);
+                let step = |name: String| match chosen {
+                    true => Step::Name(name.into()),
+                    false => Step::Field(name.leak()),
+                };
+                all.into_iter()
+                    .map(|(name, one)| (step(name), one))
+                    .collect()
+            }
             _ => Vec::new(),
         };
         let inside = steps.into_iter().map(|(step, one)| {
-            let path = path.iter().copied().chain([step]);
+            let path = path.iter().cloned().chain([step]);
             (path.collect(), one)
         });
         open.extend(inside);
@@ -822,7 +854,7 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
                 to = random.any::<[f64; 3]>().write();
             }
             // What is only kept has an order of its own, and a value put back goes to its end.
-            let loose = ["materials", "sky"].map(Step::Field);
+            let loose = ["materials", "sky", "fx", "solve", "ground", "light"].map(Step::Field);
             let kept = path.len() > 1 && loose.contains(&path[0]);
             let to = (kept || random.below(4) > 0).then_some(to);
             Change::Set { at, path, to }
@@ -1057,7 +1089,7 @@ fn a_change_is_the_same_after_being_written() {
     }
     let mut all = kinds.iter().chain(&emptied);
     assert!(
-        all.all(|count| *count > 50) && places.len() == 16,
+        all.all(|count| *count > 50) && places.len() == 20,
         "{places:?}"
     );
 

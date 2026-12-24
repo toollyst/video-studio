@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kino_math::Time;
 
-use crate::field::{Field, Inside, Notes, Plain, made, record};
+use crate::entity_records::{
+    CameFrom, Code, DrawingBody, Edit, Material, Part, Physics, Standin, Variants, Wearing,
+};
+use crate::field::{Field, Inside, Names, Notes, Plain, made, record};
 use crate::film_records::{
     Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, Panel, Parked, Performed, Pin,
     Print, Section, ShotLayer, Source, StoryPart,
@@ -27,11 +30,20 @@ record! {
     Settings { name: String, shot_numbers as "shotNumbers": String = "tens".into(), }
 
     /// Something that can be put into a scene: a shape, a camera, later a text or a sound.
-    /// Lengths are in meters, `cruise` in meters per second.
+    /// Lengths are in meters, `cruise` in meters per second. `materials` go by the place on it
+    /// that they are for, `parts` by their short names, and `rigMap` says which part is what we
+    /// call an arm.
     Entity {
         id: EntityId, name: String, order: Order, kind: String, category: String, body: Body,
         forward: [f64; 3] = [0.0, 0.0, 1.0], pivot: [f64; 3] = [0.0; 3], scale: f64 = 1.0,
-        cruise: Option<f64> = None, materials: Json = empty(),
+        cruise: Option<f64> = None, materials: Names<Material> = Names::default(),
+        parts: Names<Part> = Names::default() => asleep, edits: Vec<Edit> = vec![] => asleep,
+        releases: Vec<Release> = vec![] => asleep,
+        variants: Variants = Variants::default() => asleep, wearing: Vec<Wearing> = vec![] => asleep,
+        rig_map as "rigMap": BTreeMap<String, String> = BTreeMap::new() => asleep,
+        standin: Option<Standin> = None => asleep, physics: Option<Physics> = None => asleep,
+        locked: bool = false => asleep, source: CameFrom = CameFrom::default(),
+        code: Vec<Code> = vec![] => asleep,
     }
     /// `shape` says which one, and that decides the parameters.
     ShapeBody<P> { shape: String, params: P = P::default(), }
@@ -248,6 +260,7 @@ pub enum Body {
     Plane(ShapeBody<PlaneSize>),
     Camera(CameraBody),
     Sun(ShapeBody<SunBody>),
+    Drawing(DrawingBody),
     /// Kept as it is.
     Other(Json),
 }
@@ -270,6 +283,7 @@ impl Field for Body {
             Self::Plane(body) => body.write(),
             Self::Camera(body) => body.write(),
             Self::Sun(body) => body.write(),
+            Self::Drawing(body) => body.write(),
             Self::Other(json) => json.clone(),
         }
     }
@@ -280,17 +294,19 @@ impl Field for Body {
             Self::Plane(body) => body.inside(),
             Self::Camera(body) => body.inside(),
             Self::Sun(body) => body.inside(),
+            Self::Drawing(body) => body.inside(),
             Self::Other(json) => json.inside(),
         }
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
-        *self = match random.below(6) {
+        *self = match random.below(7) {
             0 => Self::Box(random.any()),
             1 => Self::Ball(random.any()),
             2 => Self::Plane(random.any()),
             3 => Self::Camera(random.any()),
             4 => Self::Sun(random.any()),
+            5 => Self::Drawing(random.any()),
             _ => Self::Other(random.json()),
         };
     }
@@ -317,6 +333,7 @@ impl Body {
             ("shape", Some("plane")) => Self::Plane(made(json, notes)?),
             ("camera", _) => Self::Camera(made(json, notes)?),
             ("light", Some("sun")) => Self::Sun(made(json, notes)?),
+            ("drawing", _) => Self::Drawing(made(json, notes)?),
             _ => Self::Other(json),
         })
     }

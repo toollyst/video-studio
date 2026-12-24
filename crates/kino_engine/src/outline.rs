@@ -75,7 +75,9 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
 /// is part of the row of what it moves. `None` when no list has such records.
 pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option<Json>)> {
     Some(match at {
-        Place::Row(..) => return None,
+        Place::Row(..) | Place::Code(..) | Place::Within(..) | Place::WithinMotion(..) => {
+            return None;
+        }
         Place::Project => {
             let settings = object([
                 ("name", text(&project.settings.name)),
@@ -120,7 +122,10 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
         ("kind", text(&entity.kind)),
         ("category", text(&entity.category)),
         ("body", body(&entity.body)),
-        ("color", as_written(base_color(entity))),
+        (
+            "color",
+            as_written(base_color(entity).and_then(Value::fixed)),
+        ),
     ])
 }
 
@@ -134,7 +139,7 @@ fn body(body: &Body) -> Json {
         Body::Camera(body) => {
             object([("lens", fixed(&body.lens)), ("sensor", body.sensor.write())])
         }
-        Body::Other(_) => Is::Nothing.into(),
+        Body::Drawing(_) | Body::Other(_) => Is::Nothing.into(),
     }
 }
 

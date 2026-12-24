@@ -115,6 +115,71 @@ fn the_sun_and_the_color_are_what_the_numbers_say() {
 }
 
 #[test]
+fn what_nobody_knows_is_a_grey_box_in_its_place() {
+    let Some(mut engine) = engine() else { return };
+    let files = run_file(&Files::new(), "scene.create {\"name\":\"a\"}").unwrap();
+    let scene = scene_of(&files.files);
+    let mut files = files.files;
+    let mut lines = String::from("{\"format\":\"placements/1\"}\n");
+    let at = |n: usize| {
+        [
+            (n % 10) as f64 * 2.0 - 9.0,
+            (n / 10) as f64 * 2.0 - 9.0,
+            -0.25,
+        ]
+    };
+    for n in 0..100 {
+        let entity = format!(
+            "{{\n  \"format\": \"entity/1\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
+        );
+        files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
+        lines += &format!(
+            "{{\"id\":\"pl_{n:026}\",\"entity\":\"en_{n:026}\",\"order\":\"a0\",\"at\":{{\"p\":{}}}}}\n",
+            format!("{:?}", at(n)).replace(' ', "").replace(".0", "")
+        );
+    }
+    let name = format!("scenes/{scene}/placements.jsonl");
+    files.insert(name, lines.into_bytes());
+    let project = Project::open(&files).unwrap().0;
+    assert!(project.to_files() == files);
+    engine.open(&files).unwrap();
+
+    let view = kino_engine::view(r#"{"p":[0,0,40]}"#).unwrap();
+    let is = evaluate_scene(
+        &project,
+        scene,
+        Through::View(view.clone()),
+        Time::default(),
+    );
+    assert_eq!((is.left_out.len(), is.boxes.len()), (100, 100));
+    for (n, thing) in is.moment.things.iter().enumerate() {
+        let id = is.numbers[thing.number as usize];
+        let middle = is.boxes[&id];
+        let number: usize = id.to_string()[3..].parse().unwrap();
+        for i in 0..3 {
+            assert!((middle[i] - at(number)[i]).abs() < 1e-6 && middle[i] == thing.place.at[i]);
+        }
+        assert_eq!(
+            is.left_out[n].1,
+            "\"새것\" is not known here, so it is a grey box"
+        );
+    }
+    let (picture, left_out) = draw(&mut engine, scene, Through::View(view.clone()));
+    assert_eq!(left_out, is.left_out);
+    // One that is seen from the front stands out against what is behind it.
+    let camera = &is.moment.camera;
+    let color = |p: [f64; 3]| {
+        let [x, y] = camera.point(p, 160.0 / 90.0).unwrap();
+        let at = ((y * 90.0) as usize * 160 + (x * 160.0) as usize) * 4;
+        &picture.rgba[at..at + 3]
+    };
+    let empty = color([12.0, 12.0, 0.0]);
+    assert!((0..100).all(|n| color(at(n)) != empty));
+    let shown = engine.show_scene(scene, Through::View(view), Time::default());
+    assert_eq!(shown.matches(r#""box":["#).count(), 100, "{shown}");
+}
+
+#[test]
 fn whatever_cannot_be_drawn_is_named_before() {
     let Some(mut engine) = engine() else { return };
     let mut dice = Dice(3);

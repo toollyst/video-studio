@@ -7,6 +7,7 @@ export type CommandName =
   | "entity.rename"
   | "entity.setBody"
   | "entity.setMaterial"
+  | "entity.setSourceInfo"
   | "film.create"
   | "film.setFormat"
   | "film.setGrade"
@@ -232,6 +233,21 @@ export type Args = {
     slot?: string | null | undefined;
     /** What changes. */
     values: unknown;
+  };
+  /** Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there. */
+  "entity.setSourceInfo": {
+    /** The entity. */
+    entity: string;
+    /** Who made it. */
+    by?: string | null | undefined;
+    /** What it may be used for: a name of SPDX such as `CC-BY-4.0`, or any other text. */
+    license?: string | null | undefined;
+    /** The address where it was found. */
+    url?: string | null | undefined;
+    /** When it was received, such as `2026-12-23`. */
+    date?: string | null | undefined;
+    /** Whether people made it, a model, or both. */
+    made?: "human" | "mixed" | "ai" | "unknown" | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -653,7 +669,7 @@ export type Args = {
   };
   /** Puts a value into any field of any record. */
   "value.set": {
-    /** The id of the record, `pl_…/motion` for how something moves, or `project`. */
+    /** The id of the record, `pl_…/motion` for how something moves, `cd_…` for the text of a program, or `project`. */
     of: string;
     /** Names and numbers that lead to the field. The first entry of a list is 0. */
     path: unknown[];
@@ -790,6 +806,7 @@ export type Answers = {
   "entity.rename": Done | Refused;
   "entity.setBody": Done | Refused;
   "entity.setMaterial": Done | Refused;
+  "entity.setSourceInfo": Done | Refused;
   "export.open": Record<string, never> | Refused;
   "export.pictures": Record<string, never> | Refused;
   "export.size": Record<string, never> | Refused;
@@ -1149,7 +1166,7 @@ export type Refused = {
   /** Why it was not done or not answered. Nothing has changed then. */
   refused: {
     /** For programs. */
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours";
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "wrongSlot";
     /** For people. */
     say: string;
     /** What to do instead. */

@@ -4,15 +4,16 @@
 //! ["set", "sc_…/pl_…", ["at","p"], [1,0,2]]      without the last one the field is taken out
 //! ["create", "sc_…/pl_…/motion", {}]             ["delete", "en_…"]
 //! ["insert", "fi_…", ["list",0,"points"], 3, {}]
+//! ["set", "en_…", ["parts",["p2"],"size"], [1,2,1]]      a name somebody chose is a list
 //! ["remove", "fi_…", ["list"], 3]                ["move", "fi_…", ["list"], 3, 1]
 //! ```
 
 use crate::change::{Change, Place, Step};
 use crate::field::Plain;
-use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json};
 use crate::scene_records::{self, Home, RowId};
-use crate::{film_records, records, value};
+use crate::{entity_records, film_records, records, value};
 
 impl Place {
     /// As it stands in a journal.
@@ -24,6 +25,9 @@ impl Place {
             Self::Shot(film, id) => format!("{film}/{id}"),
             Self::Row(Home::Scene(scene), id) => format!("{scene}/{id}"),
             Self::Row(Home::Film(film), id) => format!("{film}/{id}"),
+            Self::Code(entity, id) => format!("{entity}/{id}"),
+            Self::Within(group, id) => format!("{group}/{id}"),
+            Self::WithinMotion(group, id) => format!("{group}/{id}/motion"),
             Self::Project => "project".into(),
             _ => self.id(),
         }
@@ -40,6 +44,12 @@ impl Place {
                 .or_else(|| SceneId::parse(id).map(Self::Scene))
                 .or_else(|| FilmId::parse(id).map(Self::Film))
                 .or_else(|| Self::row(Home::Project, id))?,
+            [in_, id] if let Some(entity) = EntityId::parse(in_) => CodeId::parse(id)
+                .map(|id| Self::Code(entity, id))
+                .or_else(|| PlacementId::parse(id).map(|id| Self::Within(entity, id)))?,
+            [group, id, "motion"] if let Some(group) = EntityId::parse(group) => {
+                Self::WithinMotion(group, PlacementId::parse(id)?)
+            }
             [in_, id] => match SceneId::parse(in_) {
                 Some(scene) => PlacementId::parse(id)
                     .map(|id| Self::Placement(scene, id))
@@ -85,6 +95,9 @@ impl Place {
                     Home::Film(film) => format!("films/{film}/{file}"),
                 }
             }
+            Self::Code(entity, id) => format!("entities/{entity}/{id}.wgsl"),
+            Self::Within(group, _) => format!("entities/{group}/placements.jsonl"),
+            Self::WithinMotion(group, id) => format!("entities/{group}/motion/{id}.json"),
         }
     }
 }
@@ -96,6 +109,7 @@ impl Change {
         let steps = |path: &[Step]| {
             let step = |step: &Step| match step {
                 Step::Field(name) => Is::Text((*name).into()),
+                Step::Name(name) => Is::List(vec![Is::Text((&**name).into()).into()]),
                 Step::At(index) => number(*index),
             };
             Is::List(path.iter().map(|one| step(one).into()).collect())
@@ -185,6 +199,7 @@ fn known(name: &str) -> Option<&'static str> {
         value::NAMES,
         scene_records::NAMES,
         film_records::NAMES,
+        entity_records::NAMES,
     ];
     let mut all = all.into_iter().flatten();
     all.find(|is| **is == name).copied()
@@ -193,6 +208,10 @@ fn known(name: &str) -> Option<&'static str> {
 fn path(json: &Json) -> Option<Vec<Step>> {
     let step = |one: &Json| match &one.is {
         Is::Text(text) => known(text).map(Step::Field),
+        Is::List(one) => match &one[..] {
+            [name] => name.is.text().map(|name| Step::Name(name.into())),
+            _ => None,
+        },
         _ => index(one).map(Step::At),
     };
     json.is.list()?.iter().map(step).collect()

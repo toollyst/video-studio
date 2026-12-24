@@ -1,3 +1,4 @@
+import { OURS } from "./folder.ts";
 import type { ProjectFile } from "./messages.ts";
 
 /** What has to be done to a folder, see `kino_store::Disk`. */
@@ -69,7 +70,7 @@ export class FolderDisk implements Place {
     if (journal) found.push({ path: JOURNAL, handle: journal });
     this.#sizes.clear();
     const files = await forEach(found, async ({ path, handle }) => {
-      if (path !== JOURNAL && !/\.jsonl?$/.test(path)) return { path, bytes: new Uint8Array() };
+      if (path !== JOURNAL && !OURS.test(path)) return { path, bytes: new Uint8Array() };
       const file = await handle.getFile();
       if (path === JOURNAL) this.at = file.lastModified;
       this.#sizes.set(path, file.size);

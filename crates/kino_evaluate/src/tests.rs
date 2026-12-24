@@ -343,7 +343,10 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
             "its position",
         ),
         (
-            &|world| world.entity(BOX).body = Body::Other(Json::from(Is::Nothing)),
+            &|world| {
+                world.entity(BOX).body = Body::Other(Json::from(Is::Nothing));
+                world.entity(BOX).kind = "sound".into();
+            },
             "of this sort",
         ),
         (
@@ -379,7 +382,7 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
     // One with a color that cannot be read is there all the same.
     let mut world = World::new();
     let paint = r#"{"main":{"base":{"base_color":{"space":"?","v":[1,0,0]}}}}"#;
-    world.entity(BOX).materials = Json::read(paint, 1).unwrap();
+    world.entity(BOX).materials = Json::read(paint, 1).unwrap().to().unwrap();
     let all = world.at(None, at(1.0));
     assert_eq!(all.moment.things[BOX].color, [0.5; 3]);
     assert!(all.left_out[0].1.contains("so it is grey"));

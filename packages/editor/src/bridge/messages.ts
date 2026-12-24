@@ -68,11 +68,12 @@ export type SceneView = {
 };
 
 /**
- * What is not in the picture and why, from where it is seen when it shows something, and for
+ * What is not in the picture and why, or where the middle of the grey box is that stands there
+ * instead, from where it is seen when it shows something, and for
  * every placement that was asked for where it is.
  */
 export type Look = {
-  leftOut: { placement: string; say: string }[];
+  leftOut: { placement: string; say: string; box?: Point }[];
   camera: Sight | null;
   where: Record<string, Where | Refused>;
 };

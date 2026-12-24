@@ -1,4 +1,4 @@
-use kino_document::{Body, Entity, EntityId, Field, Is, Json, Place, Step};
+use kino_document::{Body, CameFrom, Entity, EntityId, Field, Is, Json, Place, Step, Value};
 
 use crate::about::define;
 use crate::args::{check_color, missing};
@@ -64,6 +64,25 @@ define! {
         slot: Option<String>,
         /// What changes.
         values: Json => [r#"{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}"#],
+    }
+
+    /// Writes down where an entity came from. Only what is given changes, and an empty text
+    /// takes out what was there.
+    Command "entity.setSourceInfo" => set_source, Edit, Quick,
+        ["어디서 왔는지 적기", "Say where an entity came from"],
+    SetSource {
+        /// The entity.
+        entity: EntityId,
+        /// Who made it.
+        by: Option<String>,
+        /// What it may be used for: a name of SPDX such as `CC-BY-4.0`, or any other text.
+        license: Option<String>,
+        /// The address where it was found.
+        url: Option<String>,
+        /// When it was received, such as `2026-12-23`.
+        date: Option<String>,
+        /// Whether people made it, a model, or both.
+        made: Option<String> where ["human", "mixed", "ai", "unknown"],
     }
 }
 
@@ -133,7 +152,7 @@ fn set_body(
     }: SetBody,
 ) -> Done {
     let entity = work.entity(id)?;
-    if matches!(entity.body, Body::Other(_)) {
+    if matches!(entity.body, Body::Drawing(_) | Body::Other(_)) {
         let why = "this version does not know what this entity is made of";
         return Err(Refusal::bad(why));
     }
@@ -174,23 +193,31 @@ fn set_material(work: &mut Work, args: SetMaterial) -> Done {
             return Err(Refusal::bad(why).fix("what can be set is base_color"));
         }
         check_color(Some(&value), true)?;
-        let base = inside(inside(&mut materials, &slot)?, "base")?;
-        *inside(base, &name)? = value;
+        let material = materials.entry(slot.clone()).or_default();
+        material.base.insert(name, Value::Fixed(value));
     }
     work.set(Place::Entity(id), &[Step::Field("materials")], &materials)
 }
 
-/// What a group has under this name, which is an empty group when there was nothing.
-fn inside<'a>(json: &'a mut Json, name: &str) -> Done<&'a mut Json> {
-    let Is::Object(all) = &mut json.is else {
-        return Err(Refusal::bad("the materials there cannot be read"));
-    };
-    let at = all.iter().position(|(is, _)| is == name);
-    let at = at.unwrap_or_else(|| {
-        all.push((name.into(), Is::Object(Vec::new()).into()));
-        all.len() - 1
-    });
-    Ok(&mut all[at].1)
+fn set_source(work: &mut Work, args: SetSource) -> Done {
+    let id = args.entity;
+    let mut source = work.entity(id)?.source.clone();
+    if let Some(made) = &args.made
+        && !CameFrom::MADE.contains(&made.as_str())
+    {
+        let why = format!("\"made\" cannot be \"{made}\"");
+        return Err(Refusal::bad(why).fix(format!("it is one of {}", CameFrom::MADE.join(", "))));
+    }
+    for (to, is) in [
+        (&mut source.by, args.by),
+        (&mut source.license, args.license),
+        (&mut source.url, args.url),
+        (&mut source.date, args.date),
+        (&mut source.made, args.made),
+    ] {
+        *to = is.unwrap_or_else(|| std::mem::take(to));
+    }
+    work.set(Place::Entity(id), &[Step::Field("source")], &source)
 }
 
 fn group(json: Json) -> Done<Group> {
@@ -236,7 +263,7 @@ fn known(kind: &str, json: Json) -> Done<Body> {
             }
             [&body.unknown, &body.params.unknown]
         }
-        Body::Other(_) => {
+        Body::Drawing(_) | Body::Other(_) => {
             let why = "there is no such \"shape\" in the body";
             return Err(
                 Refusal::bad(why).fix("the shapes are box, ball and plane, and sun for a light")
@@ -259,7 +286,7 @@ pub fn has_size(body: &Body) -> Done {
         Body::Ball(body) => ("radius", body.params.radius.fixed().map(|r| vec![*r])),
         Body::Camera(body) if body.sensor.iter().any(|x| *x <= 0.0) => ("sensor", Some(vec![0.0])),
         Body::Camera(body) => ("lens", body.lens.fixed().map(|lens| vec![*lens])),
-        Body::Sun(_) | Body::Other(_) => return Ok(()),
+        Body::Sun(_) | Body::Drawing(_) | Body::Other(_) => return Ok(()),
     };
     if all.is_some_and(|all| all.iter().any(|x| *x <= 0.0)) {
         return Err(Refusal::range(format!("\"{name}\" has to be more than 0")));

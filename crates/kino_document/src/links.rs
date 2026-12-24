@@ -2,7 +2,8 @@
 
 use crate::change::Place;
 use crate::files::Project;
-use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId};
+use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId};
+use crate::records::{Entity, Placement};
 use crate::scene_records::{Home, Row, RowId};
 
 impl Place {
@@ -19,16 +20,22 @@ impl Place {
             .or_else(|| FilmId::parse(id).map(Self::Film))
             .or_else(|| ShotId::parse(id).map(|id| Self::Shot(FilmId::default(), id)))
             .or_else(|| RowId::parse(id).map(|id| Self::Row(Home::Project, id)))
+            .or_else(|| CodeId::parse(id).map(|id| Self::Code(EntityId::default(), id)))
     }
 
     /// Whether both have the same id, wherever they stand. A placement and its motion are one.
     #[must_use]
     pub fn same(&self, other: &Self) -> bool {
+        let placement = |at: &Self| match at {
+            Self::Placement(_, id) | Self::Motion(_, id) => Some(*id),
+            Self::Within(_, id) | Self::WithinMotion(_, id) => Some(*id),
+            _ => None,
+        };
+        if let (Some(a), Some(b)) = (placement(self), placement(other)) {
+            return a == b;
+        }
         match (*self, *other) {
-            (
-                Self::Placement(_, a) | Self::Motion(_, a),
-                Self::Placement(_, b) | Self::Motion(_, b),
-            ) => a == b,
+            (Self::Code(_, a), Self::Code(_, b)) => a == b,
             (Self::Shot(_, a), Self::Shot(_, b)) => a == b,
             (Self::Row(_, a), Self::Row(_, b)) => a == b,
             (a, b) => a == b,
@@ -53,6 +60,14 @@ impl Project {
         for (id, (home, _)) in &self.rows {
             all.push(Place::Row(*home, *id));
         }
+        all.extend(self.entities.keys().map(|id| Place::Entity(*id)));
+        for (id, (group, _)) in &self.within {
+            all.push(Place::Within(*group, *id));
+        }
+        for (group, id) in self.within_motions.keys() {
+            all.push(Place::WithinMotion(*group, *id));
+        }
+        all.extend(self.codes.keys().map(|(of, id)| Place::Code(*of, *id)));
         all
     }
 
@@ -65,9 +80,21 @@ impl Project {
         if let Some(id) = of.strip_suffix("/motion") {
             let id = PlacementId::parse(id)?;
             let mut all = self.motions.keys().filter(|(_, is)| *is == id);
-            return all.next().map(|(scene, id)| Place::Motion(*scene, *id));
+            let scene = all.next().map(|(scene, id)| Place::Motion(*scene, *id));
+            let mut all = self.within_motions.keys().filter(|(_, is)| *is == id);
+            let group = all.next().map(|(of, id)| Place::WithinMotion(*of, *id));
+            return scene.or(group);
         }
         let place = match Place::of(of)? {
+            // One without a text can still get one.
+            Place::Code(_, id) => {
+                let has = |entity: &&Entity| entity.code.iter().any(|code| code.id == id);
+                let entity = self.entities.values().find(has)?.id;
+                return Some(Place::Code(entity, id));
+            }
+            Place::Placement(_, id) if let Some((group, _)) = self.within.get(&id) => {
+                Place::Within(*group, id)
+            }
             Place::Placement(_, id) => Place::Placement(self.placements.get(&id)?.0, id),
             Place::Shot(_, id) => Place::Shot(self.shots.get(&id)?.0, id),
             Place::Row(_, id) => Place::Row(self.rows.get(&id)?.0, id),
@@ -104,12 +131,25 @@ impl Project {
             }
             Place::Placement(scene, id) => {
                 if let Some((_, placement)) = self.placements.get(&id).filter(|_| self.has(from)) {
-                    to.extend([Place::Scene(scene), Place::Entity(placement.entity)]);
-                    to.extend(placement.was.map(Place::Entity));
-                    if let Some(parent) = &placement.parent {
-                        to.push(Place::Placement(scene, parent.placement));
-                    }
+                    to.push(Place::Scene(scene));
+                    placed(placement, |parent| Place::Placement(scene, parent), &mut to);
                 }
+            }
+            Place::Within(group, id) => {
+                if let Some((_, placement)) = self.within.get(&id).filter(|_| self.has(from)) {
+                    to.push(Place::Entity(group));
+                    placed(placement, |parent| Place::Within(group, parent), &mut to);
+                }
+            }
+            Place::WithinMotion(group, id) if self.has(from) => to.push(Place::Within(group, id)),
+            Place::Code(entity, _) if self.has(from) => to.push(Place::Entity(entity)),
+            Place::Entity(id) => {
+                let worn = self.entities.get(&id).map(|entity| &entity.wearing);
+                to.extend(
+                    worn.into_iter()
+                        .flatten()
+                        .map(|one| Place::Entity(one.entity)),
+                );
             }
             Place::Motion(scene, id) if self.has(from) => to.push(Place::Placement(scene, id)),
             Place::Shot(film, id) => {
@@ -166,8 +206,18 @@ impl Project {
             Place::Film(id) => self.films.contains_key(&id),
             Place::Shot(film, id) => self.shots.get(&id).is_some_and(|(is, _)| *is == film),
             Place::Row(home, id) => self.rows.get(&id).is_some_and(|(is, _)| *is == home),
+            Place::Code(entity, id) => self.codes.contains_key(&(entity, id)),
+            Place::Within(group, id) => self.within.get(&id).is_some_and(|(is, _)| *is == group),
+            Place::WithinMotion(group, id) => self.within_motions.contains_key(&(group, id)),
         }
     }
+}
+
+/// What a placement needs besides that in which it stands.
+fn placed(placement: &Placement, parent: impl Fn(PlacementId) -> Place, to: &mut Vec<Place>) {
+    to.push(Place::Entity(placement.entity));
+    to.extend(placement.was.map(Place::Entity));
+    to.extend(placement.parent.as_ref().map(|is| parent(is.placement)));
 }
 
 fn story(id: StorySceneId) -> Place {

@@ -13,6 +13,8 @@ type FieldsProps = {
   enter: (texts: string[]) => Promise<boolean>;
   /** Numbers can also be changed by dragging their names, by so much from where they were. */
   slide?: (at: number) => Slide;
+  /** The id of a `datalist` with texts to choose from. */
+  list?: string | undefined;
 };
 type Slide = Pick<Drag, "commit" | "cancel"> & { update: (by: number) => void };
 
@@ -20,7 +22,7 @@ type Slide = Pick<Drag, "commit" | "cancel"> & { update: (by: number) => void };
  * Texts that belong together. Enter in any of them sends them all. After that, and when the
  * values change in another way, the fields show what is there.
  */
-export function Fields({ labels, values, does, enter, slide }: FieldsProps) {
+export function Fields({ labels, values, does, enter, slide, list }: FieldsProps) {
   const [typed, setTyped] = useState<{ over: string; texts: string[] }>();
   const over = values.join();
   const texts = typed?.over === over ? typed.texts : values;
@@ -35,6 +37,7 @@ export function Fields({ labels, values, does, enter, slide }: FieldsProps) {
       <input
         aria-label={label}
         value={texts[at]}
+        list={list}
         data-do={does}
         data-unsent={texts.some((text, i) => text !== values[i]) || undefined}
         onChange={({ target }) => setTyped({ over, texts: texts.with(at, target.value) })}

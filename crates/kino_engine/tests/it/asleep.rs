@@ -10,8 +10,27 @@ const CAMERA: &str = "pl_01kdvdna0ce00800000000000c";
 const BOX: &str = "pl_01kdvdna0ae00800000000000a";
 
 /// The fields that do nothing yet: in which file, and where in a record. `*` is every entry of
-/// a list. Of the files at the end it is every record, by this name.
+/// a list, and every name that somebody chose. Of the files at the end it is every record, by
+/// this name.
 const ASLEEP: &[(&str, &str)] = &[
+    (
+        "entities/en_01kdvdna20e008000000000020.json",
+        "body materials/*/base/coat_weight materials/*/layers materials/*/maps materials/*/look \
+         parts edits releases variants wearing rigMap standin physics locked source/notice \
+         source/changed code",
+    ),
+    ("entities/en_01kdvdna21e008000000000021.json", "body"),
+    ("entities/en_01kdvdna22e008000000000022.json", "body"),
+    (
+        "entities/en_01kdvdna22e008000000000022/placements.jsonl",
+        "all in a group",
+    ),
+    (
+        "entities/en_01kdvdna22e008000000000022/motion/",
+        "all motion in a group",
+    ),
+    ("plates.jsonl", "all plate"),
+    ("results.jsonl", "all result"),
     ("location.json", "sky north latlong releases"),
     (
         "scene.json",
@@ -72,12 +91,21 @@ fn take(json: &mut Json, way: &[&str], path: &[String], found: &mut Vec<String>)
             let each = all.iter_mut().enumerate();
             each.for_each(|(at, one)| into(one, at.to_string()));
         }
+        Is::Object(all) if way[0] == "*" => {
+            all.iter_mut()
+                .for_each(|(name, one)| into(one, format!("\"{name}\"")));
+        }
         Is::Object(all) => {
             let name = format!("\"{}\"", way[0]);
             let at = all.iter().position(|(is, _)| is == way[0]);
             match at {
                 Some(at) if way.len() == 1 => {
-                    all.remove(at);
+                    let (_, was) = all.remove(at);
+                    // Without a body it is no entity.
+                    if name == "\"body\"" && path.is_empty() {
+                        assert!(was.is != Is::Object(Vec::new()));
+                        all.insert(at, ("body".into(), Is::Object(Vec::new()).into()));
+                    }
                     let path = [path, std::slice::from_ref(&name)].concat().join(",");
                     found.push(format!(r#""path":[{path}],"name":{name}"#));
                 }
@@ -93,6 +121,13 @@ fn take(json: &mut Json, way: &[&str], path: &[String], found: &mut Vec<String>)
 fn without(files: &Files) -> (Files, Vec<String>) {
     let (mut kept, mut found) = (Files::new(), Vec::new());
     for (path, bytes) in files {
+        if let Some(code) = path.strip_suffix(".wgsl") {
+            let id = code.split('/').next_back().unwrap();
+            found.push(format!(
+                r#""of":"{id}","path":[],"name":"code","film":null"#
+            ));
+            continue;
+        }
         let text = str::from_utf8(bytes).unwrap();
         let ways = ASLEEP.iter().find(|(file, _)| path.contains(file));
         let (first, lines) = match (ways, path.ends_with(".jsonl")) {
@@ -156,7 +191,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 105);
+    assert_eq!(wanted.len(), 131);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

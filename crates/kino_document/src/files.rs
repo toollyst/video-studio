@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::change::Place;
+use crate::entity_records::too_long;
 use crate::field::{Field, Notes, Unknown, made, object};
-use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{self, Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
 use crate::scene_records::{Home, Kind, Row, RowId};
@@ -32,6 +33,11 @@ pub struct Project {
     pub shots: BTreeMap<ShotId, (FilmId, Shot)>,
     /// Each with whose it is.
     pub rows: BTreeMap<RowId, (Home, Row)>,
+    /// The texts of the programs of entities, each as it is in its file.
+    pub codes: BTreeMap<(EntityId, CodeId), String>,
+    /// What stands in a group instead of a scene, each with that group.
+    pub within: BTreeMap<PlacementId, (EntityId, Placement)>,
+    pub within_motions: BTreeMap<(EntityId, PlacementId), Motion>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
     /// The files this version does not know.
     pub(crate) others: Files,
@@ -87,7 +93,32 @@ impl Project {
             kino_math::sort_by(&mut notes, |a, b| a.line.cmp(&b.line));
             remarks.extend(notes.iter().map(|note| remark(path, note)));
         }
+        remarks.extend(project.codes_apart(files));
         Ok((project, remarks))
+    }
+
+    /// The programs without a text, and the texts without a program.
+    fn codes_apart(&self, files: &Files) -> Vec<Remark> {
+        let mut all = Vec::new();
+        for entity in self.entities.values() {
+            for code in &entity.code {
+                if !files.contains_key(&Place::Code(entity.id, code.id).file()) {
+                    let file = Place::Entity(entity.id).file();
+                    let line = files.get(&file).map_or(1, |bytes| line_of(bytes, &code.id));
+                    let say = "the text of this code is missing".into();
+                    all.push(Remark { file, line, say });
+                }
+            }
+        }
+        for (entity, id) in self.codes.keys() {
+            let has = |is: &Entity| is.code.iter().any(|code| code.id == *id);
+            if !self.entities.get(entity).is_some_and(has) {
+                let (file, line) = (Place::Code(*entity, *id).file(), 1);
+                let say = "no entity has this code any more, so it is only kept".into();
+                all.push(Remark { file, line, say });
+            }
+        }
+        all
     }
 
     /// Whether a file at this place belongs to a project. All others are only kept.
@@ -101,6 +132,11 @@ impl Project {
             ["scenes", id, "motion", name] => {
                 SceneId::parse(id).is_some() && file_id(name, PlacementId::parse).is_some()
             }
+            ["entities", id, "placements.jsonl"] => EntityId::parse(id).is_some(),
+            ["entities", id, "motion", name] => {
+                EntityId::parse(id).is_some() && file_id(name, PlacementId::parse).is_some()
+            }
+            ["entities", id, name] => EntityId::parse(id).is_some() && code_id(name).is_some(),
             ["films", id, "film.json" | "shots.jsonl"] => FilmId::parse(id).is_some(),
             _ => Kind::at(path).is_some(),
         }
@@ -114,7 +150,48 @@ impl Project {
             ["entities", name] if let Some((id, key)) = file_id(name, EntityId::parse) => {
                 let mut entity: Entity = made(one(bytes, "entity", id)?, notes)?;
                 entity.read_body(notes)?;
+                if let Some([edit, later]) = entity.wrong_order() {
+                    let why = format!(
+                        "\"{}\" has to come before \"{}\" in the list of edits",
+                        edit.slot, later.slot
+                    );
+                    notes.push(Problem::new(line_of(bytes, &edit.id), why));
+                }
                 self.entities.insert(key, entity);
+            }
+            ["entities", id, name]
+                if let Some(entity) = EntityId::parse(id)
+                    && let Some(code) = code_id(name) =>
+            {
+                // To the last byte as somebody saved it, whatever wrote it.
+                match utf8(bytes) {
+                    Ok(text) => {
+                        notes.extend(too_long(text).map(|line| {
+                            let why = "the code goes on past 256 KB here, more than can be used";
+                            Problem::new(line, why)
+                        }));
+                        self.codes.insert((entity, code), text.into());
+                    }
+                    Err(problem) => {
+                        notes.push(problem);
+                        self.others.insert(path.into(), bytes.into());
+                    }
+                }
+            }
+            ["entities", id, "placements.jsonl"] if let Some(group) = EntityId::parse(id) => {
+                for (line, placement) in self.read_placements(path, bytes, notes)? {
+                    let id = placement.id;
+                    let old = self.within.insert(id, (group, placement)).map(|_| ());
+                    let stands = self.placements.get(&id).map(|_| ());
+                    only_once(old.or(stands), &id, line)?;
+                }
+            }
+            ["entities", group, "motion", name]
+                if let Some(group) = EntityId::parse(group)
+                    && let Some((id, key)) = file_id(name, PlacementId::parse) =>
+            {
+                self.within_motions
+                    .insert((group, key), made(one(bytes, "motion", id)?, notes)?);
             }
             ["locations", id, "location.json"] if let Some(key) = LocationId::parse(id) => {
                 self.locations
@@ -145,12 +222,11 @@ impl Project {
                     .insert((scene, key), made(one(bytes, "motion", id)?, notes)?);
             }
             ["scenes", id, "placements.jsonl"] if let Some(scene) = SceneId::parse(id) => {
-                for json in self.read_lines(path, bytes, "pl_")? {
-                    let line = json.line;
-                    let placement: Placement = made(json, notes)?;
+                for (line, placement) in self.read_placements(path, bytes, notes)? {
                     let id = placement.id;
-                    let old = self.placements.insert(id, (scene, placement));
-                    only_once(old, &id, line)?;
+                    let old = self.placements.insert(id, (scene, placement)).map(|_| ());
+                    let stands = self.within.get(&id).map(|_| ());
+                    only_once(old.or(stands), &id, line)?;
                 }
             }
             ["films", id, "shots.jsonl"] if let Some(film) = FilmId::parse(id) => {
@@ -173,6 +249,18 @@ impl Project {
             },
         }
         Ok(())
+    }
+
+    /// Each with its line.
+    fn read_placements(
+        &mut self,
+        path: &str,
+        bytes: &[u8],
+        notes: &mut Notes,
+    ) -> Result<Vec<(u32, Placement)>, Problem> {
+        let all = self.read_lines(path, bytes, "pl_")?.into_iter();
+        all.map(|json| Ok((json.line, made(json, notes)?)))
+            .collect()
     }
 
     fn read_rows(
@@ -274,6 +362,9 @@ impl Project {
         for (id, entity) in &self.entities {
             add(format!("entities/{id}.json"), "entity", entity);
         }
+        for ((group, id), motion) in &self.within_motions {
+            add(Place::WithinMotion(*group, *id).file(), "motion", motion);
+        }
         for (id, location) in &self.locations {
             add(
                 format!("locations/{id}/location.json"),
@@ -295,6 +386,12 @@ impl Project {
         for (id, (home, row)) in alone {
             add(Place::Row(*home, *id).file(), id.name(), row.field());
         }
+        for ((entity, id), text) in &self.codes {
+            let path = Place::Code(*entity, *id).file();
+            if wanted(&path) {
+                to.insert(path, text.clone().into_bytes());
+            }
+        }
 
         // Lines stand in the order of their ids, so that a new place in the row changes one line.
         let lines = self.lines.iter().filter(|(path, _)| wanted(path));
@@ -312,6 +409,9 @@ impl Project {
         for (id, (scene, placement)) in &self.placements {
             let path = format!("scenes/{scene}/placements.jsonl");
             add(path, id, &|| placement.write());
+        }
+        for (id, (group, placement)) in &self.within {
+            add(Place::Within(*group, *id).file(), id, &|| placement.write());
         }
         for (id, (film, shot)) in &self.shots {
             add(format!("films/{film}/shots.jsonl"), id, &|| shot.write());
@@ -347,6 +447,18 @@ fn file_id<T>(name: &str, parse: impl Fn(&str) -> Option<T>) -> Option<(&str, T)
     Some((id, parse(id)?))
 }
 
+/// The id in the name of the text of a program.
+fn code_id(name: &str) -> Option<CodeId> {
+    CodeId::parse(name.strip_suffix(".wgsl")?)
+}
+
+/// The first line on which this id is.
+fn line_of(bytes: &[u8], id: &dyn fmt::Display) -> u32 {
+    let text = String::from_utf8_lossy(bytes);
+    let before = text.split_once(&id.to_string());
+    1 + before.map_or(0, |(before, _)| before.matches('\n').count() as u32)
+}
+
 fn id_of(json: &Json) -> Option<&str> {
     let Is::Object(fields) = &json.is else {
         return None;
@@ -359,12 +471,16 @@ fn only_once<T>(old: Option<T>, id: &dyn fmt::Display, line: u32) -> Result<(), 
     old.map_or(Ok(()), |_| Err(why()))
 }
 
-fn text(bytes: &[u8]) -> Result<&str, Problem> {
-    let text = str::from_utf8(bytes).map_err(|e| {
+fn utf8(bytes: &[u8]) -> Result<&str, Problem> {
+    str::from_utf8(bytes).map_err(|e| {
         let before = bytes.iter().take(e.valid_up_to());
         let line = 1 + before.filter(|byte| **byte == b'\n').count() as u32;
         Problem::new(line, "this is not readable text")
-    })?;
+    })
+}
+
+fn text(bytes: &[u8]) -> Result<&str, Problem> {
+    let text = utf8(bytes)?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 

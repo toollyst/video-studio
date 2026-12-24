@@ -65,6 +65,16 @@ A file that an older version wrote stays the same to the byte, and what a newer 
 
 `=> asleep` in `record!` marks a field that is kept and does nothing yet. Whoever makes it work takes the mark away. `project.sleeping` lists all of them in a project.
 
+An entity is one file, `entities/<id>.json`, however many parts it has. What would be too long in it, or is easier to edit alone, is beside it:
+
+```text
+entities/<id>/<code>.wgsl          the text of a program, exactly as it was written
+entities/<id>/placements.jsonl     what stands inside a group
+entities/<id>/motion/<id>.json     how one of those moves
+```
+
+Each of these files is a record of its own (`Place`), so a change and the journal never deal with half a file. An entity of a kind that nobody here knows is kept as it is and shown as a grey box.
+
 ## Kept inside the browser
 
 A project that nobody gave a folder is kept in the private files of the browser, below `kino/`:

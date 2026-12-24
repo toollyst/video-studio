@@ -148,7 +148,12 @@ export function View(props: Props) {
   useEffect(() => () => letGo.current(), [turn, filmed]);
 
   const size = shapeOf(props.size);
-  const over = filmed && <Overlay sight={look.camera} size={size} paths={paths} hand={said} />;
+  const boxes = look.leftOut.flatMap(({ placement, box }) =>
+    box && outline ? [{ id: placement, name: placementName(outline, placement), p: box }] : [],
+  );
+  const over = filmed && (
+    <Overlay sight={look.camera} size={size} paths={paths} boxes={boxes} hand={said} />
+  );
   const cursor = placing ? "crosshair" : "grab";
   return (
     <Panel is="view" label="Picture">
@@ -211,9 +216,10 @@ export function View(props: Props) {
         )}
         {outline &&
           (film || scene) &&
-          look.leftOut.map(({ placement, say }) => (
+          look.leftOut.map(({ placement, say, box }) => (
             <p key={placement + say}>
-              Not shown yet: {placementName(outline, placement)}: {say}
+              {!box && "Not shown yet: "}
+              {placementName(outline, placement)}: {say}
             </p>
           ))}
       </footer>

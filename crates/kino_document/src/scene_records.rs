@@ -10,14 +10,15 @@ use std::collections::BTreeMap;
 use kino_math::Time;
 
 use crate::change::Place;
+use crate::entity_records::{Calculated, Plate};
 use crate::field::{Field, Inside, Notes, Said, made, record};
 use crate::film_records::{
     Approval, Edition, Line, Marker, Note, Score, Sound, Task, Title, Transition,
 };
 use crate::id::{
     ActId, ApprovalId, BeatId, ChangeId, ClipId, ContactId, ContinuityId, CrowdId, EditionId,
-    EntityId, EventId, FilmId, HitId, LineId, MarkerId, NoteId, PlacementId, SceneId, ScoreId,
-    SoundId, StorySceneId, TaskId, TitleId, TransitionId,
+    EntityId, EventId, FilmId, HitId, LineId, MarkerId, NoteId, PlacementId, PlateId, ResultId,
+    SceneId, ScoreId, SoundId, StorySceneId, TaskId, TitleId, TransitionId,
 };
 use crate::json::{Is, Json, Problem};
 use crate::order::Order;
@@ -393,4 +394,6 @@ rows! {
     Approval ApprovalId "ap_" "approval" "" "approvals.jsonl"
     Note NoteId "nt_" "note" "" "notes.jsonl"
     Task TaskId "ts_" "task" "" "tasks.jsonl"
+    Plate PlateId "pp_" "plate" "" "plates.jsonl"
+    Calculated ResultId "re_" "result" "" "results.jsonl"
 }

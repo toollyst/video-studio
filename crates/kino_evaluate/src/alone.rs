@@ -77,9 +77,11 @@ pub fn evaluate_entity(project: &Project, id: EntityId, aspect: f64) -> SceneMom
 
 fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Result<(), String> {
     let entity = project.entities.get(&id).ok_or("it is not there")?;
-    let What::Shape(shape, color) = what(entity)? else {
+    let What::Shape(shape, color, instead) = what(entity)? else {
         return Err("it has no shape".into());
     };
+    let nowhere = PlacementId::default();
+    to.left_out.extend(instead.map(|why| (nowhere, why)));
     let half = |size: [f64; 3]| sqrt(size.iter().map(|x| x * x).sum()) / 2.0;
     let far = match shape {
         Shape::Block(size) => half(size),

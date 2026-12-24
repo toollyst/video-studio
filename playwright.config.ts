@@ -29,6 +29,7 @@ export default defineConfig({
         "color",
         "cut",
         "engine",
+        "entity",
         "export",
         "films",
         "find",

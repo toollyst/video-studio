@@ -32,6 +32,7 @@ export function Inside(props: Props) {
     <Fold label="Inside the project">
       <Here {...props} />
       <Films {...props} />
+      <Entities {...props} />
       <Sleeping {...props} />
       <Language engine={props.engine} />
     </Fold>
@@ -57,6 +58,68 @@ function Here({ outline, scene = "", ...rows }: Props) {
       ))}
     </ul>
   );
+}
+
+function Entities({ outline, scene: _, ...rows }: Props) {
+  return (
+    <Fold label="Entities">
+      <ul aria-label="Entities inside">
+        {outline.entities.map(({ id, name }) => (
+          <Row key={id} {...rows} of={id} path={[]} label={name}>
+            <Fold label={`Inside ${name}`}>
+              <Entity {...rows} of={id} />
+            </Fold>
+          </Row>
+        ))}
+      </ul>
+    </Fold>
+  );
+}
+
+type One = Partial<Record<"id" | "name" | "slot" | "op" | "note" | "kind", string>> & {
+  number?: number;
+  layers?: One[];
+};
+
+/** The lists of an entity, where each stands, and what to call one of it. */
+const LISTS: [label: string, field: string, call: (one: One, key: string) => string][] = [
+  ["Parts", "parts", ({ name }, key) => name || key],
+  ["Edits", "edits", ({ slot, op = "", name }) => name || `${slot} ${op}`],
+  ["Releases", "releases", ({ number, note = "" }) => `${number} ${note}`],
+  ["Materials", "materials", (_, key) => key],
+  ["Code", "code", ({ id = "", name }) => name || id],
+];
+
+/** What an entity says besides its shape. A list with nothing in it is not there. */
+function Entity({ of, ...rows }: Rows & { of: string }) {
+  const fields = useFields(rows.engine, { of, path: [] });
+  return LISTS.map(([label, field, call]) => {
+    const is = fields.find(({ name }) => name === field)?.is ?? [];
+    const all: [string, One][] = Object.entries(is);
+    if (all.length === 0) return null;
+    return (
+      <Fold key={field} label={`${label} (${all.length})`}>
+        <ul aria-label={label}>
+          {all.slice(0, MOST).map(([key, one]) => {
+            const path = [field, Array.isArray(is) ? Number(key) : key];
+            return (
+              <Row key={key} {...rows} of={of} path={path} label={call(one, key)}>
+                <ul>
+                  {one.layers?.map(({ id, name, kind }, at) => {
+                    const layer = [...path, "layers", at];
+                    const label = `Layer ${name || kind || at + 1}`;
+                    return <Row key={id} {...rows} of={of} path={layer} label={label} />;
+                  })}
+                  {field === "code" && <Row {...rows} of={one.id ?? ""} path={[]} label="Text" />}
+                </ul>
+              </Row>
+            );
+          })}
+        </ul>
+        {all.length > MOST && <p>and {all.length - MOST} more</p>}
+      </Fold>
+    );
+  });
 }
 
 /** What is in it is only asked for while it is open. */

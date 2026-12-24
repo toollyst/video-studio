@@ -1,0 +1,200 @@
+//! What an entity can say besides its shape, and the files beside its own.
+
+use std::collections::BTreeSet;
+use std::fmt::Write;
+
+use crate::*;
+
+const ENTITY: &str = "en_00000000000000000000000001";
+const CODE: &str = "entities/en_00000000000000000000000001/cd_00000000000000000000000001.wgsl";
+const JSON: &str = "entities/en_00000000000000000000000001.json";
+const WITHIN: &str = "entities/en_00000000000000000000000001/placements.jsonl";
+const PROGRAM: &str = "\"code\":[\n{\"id\":\"cd_00000000000000000000000001\"}]";
+
+/// One entity on its own, with these fields besides those that have to be there.
+fn with(more: &str) -> Files {
+    let entity = format!(
+        r#"{{"format":"entity/1","id":"{ENTITY}","name":"A","order":"a0","kind":"group","category":"prop","body":{{}},{more}}}"#
+    );
+    let project = r#"{"format":"project/1","name":"n"}"#;
+    [
+        ("project.json".into(), project.into()),
+        (JSON.into(), entity.into()),
+    ]
+    .into()
+}
+
+fn open(files: &Files) -> (Project, Vec<String>) {
+    let (project, remarks) = Project::open(files).unwrap();
+    (project, remarks.iter().map(ToString::to_string).collect())
+}
+
+fn path(text: &str) -> Vec<Json> {
+    Json::read(text, 1).unwrap().is.list().unwrap().to_vec()
+}
+
+#[test]
+fn ten_thousand_parts_are_one_entity() {
+    let mut parts = r#""parts":{"#.to_string();
+    for n in 0..10_108 {
+        let begin = if n > 0 { ",\n" } else { "" };
+        write!(
+            parts,
+            r#"{begin}"p{n:05}":{{"name":"Bolt {n}","parent":"p{:05}","size":[0.1,0.2,{n}]}}"#,
+            n / 8
+        )
+        .unwrap();
+    }
+    let files = with(&(parts + "}"));
+    let (mut project, said) = open(&files);
+    assert_eq!((project.entities.len(), said.len()), (1, 0));
+    let written = project.to_files();
+    let text = str::from_utf8(&written[JSON]).unwrap();
+    let lines = text.lines().filter(|line| line.contains("\"Bolt "));
+    assert!(lines.clone().count() == 10_108);
+    assert!(lines.clone().all(|line| line.contains("parent")));
+
+    let at = Place::Entity(EntityId::parse(ENTITY).unwrap());
+    let to = Json::read("[1,2,3]", 1).unwrap();
+    let change = project.change_of(at, &path(r#"["parts","p00007","size"]"#), Some(to));
+    let back = project.apply(change.unwrap()).unwrap();
+    assert!(size_of::<Change>() + back.heap() < 1024, "{back:?}");
+    assert!(
+        project.entities.values().next().unwrap().parts["p00007"].size == Some([1.0, 2.0, 3.0])
+    );
+    project.apply(back).unwrap();
+    assert!(project.to_files() == written);
+}
+
+#[test]
+fn edits_that_stand_the_wrong_way_round_are_kept_and_said() {
+    let edit = |n: usize, slot: &str| format!("\n{{\"id\":\"md_{n:026}\",\"slot\":\"{slot}\"}}");
+    let edits = |slots: &[&str]| {
+        let all: Vec<String> = slots
+            .iter()
+            .enumerate()
+            .map(|(n, slot)| edit(n, slot))
+            .collect();
+        with(&format!("\"edits\":[{}]", all.join(",")))
+    };
+    let (_, said) = open(&edits(&SLOTS));
+    assert_eq!(said, [""; 0]);
+    let (_, said) = open(&edits(&["hair", "later", "hair", "moment", "new"]));
+    assert_eq!(said, [""; 0]);
+    let files = edits(&["shape", "hair", "new", "shape", "skin"]);
+    let (project, said) = open(&files);
+    let wanted = "line 5: \"shape\" has to come before \"hair\" in the list of edits";
+    assert_eq!(said, [format!("{JSON}, {wanted}")]);
+    assert_eq!(project.entities.values().next().unwrap().edits.len(), 5);
+}
+
+#[test]
+fn the_text_of_a_program_stays_as_it_is() {
+    let mut files = with(PROGRAM);
+    let missing = format!("{JSON}, line 2: the text of this code is missing");
+    assert_eq!(open(&files).1, [missing]);
+    let long = "\n\n".to_string() + &"// 한글\n".repeat(30_000);
+    let (just, more) = (&long[..LONGEST_CODE], &long[..=LONGEST_CODE]);
+    let over = 1 + just.matches('\n').count();
+    let too_long =
+        format!("{CODE}, line {over}: the code goes on past 256 KB here, more than can be used");
+    let unread = format!("{CODE}, line 2: this is not readable text");
+    for (bytes, wanted) in [
+        ("\u{feff}// 녹\r\nfn a() {}\r\n\n// no end".as_bytes(), None),
+        (b"", None),
+        (just.as_bytes(), None),
+        (more.as_bytes(), Some(too_long)),
+        (b"fn a() {\n\xff\xfe}", Some(unread)),
+    ] {
+        files.insert(CODE.into(), bytes.into());
+        let (project, said) = open(&files);
+        assert_eq!(said, wanted.into_iter().collect::<Vec<_>>());
+        let again = project.to_files();
+        assert!(again[CODE] == bytes);
+        assert!(!str::from_utf8(&again[JSON]).unwrap().contains("text"));
+    }
+    // One that belongs to nobody.
+    let mut files = with(r#""locked":true"#);
+    files.insert(CODE.into(), "a".into());
+    let (project, said) = open(&files);
+    let wanted = "line 1: no entity has this code any more, so it is only kept";
+    assert_eq!(said, [format!("{CODE}, {wanted}")]);
+    assert!(project.to_files().contains_key(CODE));
+}
+
+#[test]
+fn what_stands_in_a_group_stays_there() {
+    let mut files = with(r#""releases":[]"#);
+    let mut lines = "{\"format\":\"placements/1\"}\n".to_string();
+    for n in 1..6 {
+        let color = format!(
+            r#"{{"id":"ch_{n:026}","field":"color","value":{{"space":"srgb","v":[0.{n},0,1]}}}}"#
+        );
+        writeln!(lines, r#"{{"id":"pl_{n:026}","entity":"{ENTITY}","order":"a{n}","at":{{"p":[{n},0,0]}},"overrides":[{color}]}}"#).unwrap();
+    }
+    files.insert(WITHIN.into(), lines.clone().into());
+    for n in 1..3 {
+        let motion = format!(
+            r#"{{"format":"motion/1","placement":"pl_{n:026}","takes":[{{"id":"tk_{n:026}","range":[0,9],"layers":[{{"id":"ly_{n:026}","position":{{"path":{{"points":[{{"id":"pt_{n:026}","p":[1,2,3],"t":0}}]}}}}}}]}}]}}"#
+        );
+        let path = format!("entities/{ENTITY}/motion/pl_{n:026}.json");
+        files.insert(path, motion.into());
+    }
+    let first = open(&files).0.to_files();
+    assert_eq!(first[WITHIN], files[WITHIN]);
+    let mut now = first.clone();
+    for _ in 0..1_000 {
+        now = open(&now).0.to_files();
+    }
+    assert!(now == first && now.len() == 5);
+
+    // Nothing stands in two places.
+    let (mut project, _) = open(&first);
+    let id = PlacementId::parse("pl_00000000000000000000000003").unwrap();
+    let group = EntityId::parse(ENTITY).unwrap();
+    assert_eq!(
+        project.place(&id.to_string()),
+        Some(Place::Within(group, id))
+    );
+    let is = project.record(&Place::Within(group, id)).unwrap();
+    let at = Place::Placement(SceneId::default(), id);
+    let said = project.apply(Change::Create { at, is }).unwrap_err();
+    assert!(said.to_string().ends_with("is already used"));
+    assert!(project.to_files() == first);
+    let mut twice = first;
+    let scene = "scenes/sc_00000000000000000000000001/placements.jsonl";
+    twice.insert(scene.into(), lines.into());
+    let said = Project::open(&twice).unwrap_err().to_string();
+    let wanted = "line 2: pl_00000000000000000000000001 is already used";
+    assert_eq!(said, format!("{scene}, {wanted}"));
+}
+
+#[test]
+fn what_an_edit_was_about_can_be_gone() {
+    let nobody = "00000000000000000000000009";
+    let files = with(&format!(
+        r#""edits":[{{"id":"md_00000000000000000000000001","slot":"shape","target":{{"lost":true}},"scope":{{"scene":"sc_{nobody}","placement":"pl_{nobody}"}}}}],"wearing":[{{"slot":"head","entity":"en_{nobody}"}}]"#
+    ));
+    let (project, said) = open(&files);
+    assert_eq!(said, [""; 0]);
+    let text = String::from_utf8(project.to_files()[JSON].clone()).unwrap();
+    assert!(text.contains("\"lost\":true") && text.contains(&format!("\"scene\":\"sc_{nobody}\"")));
+    // What it wears has to be there.
+    let loose = project.loose(&project.pointing());
+    let loose: Vec<String> = loose.iter().map(|(_, to)| to.id()).collect();
+    assert_eq!(loose, [format!("en_{nobody}")]);
+}
+
+#[test]
+fn every_value_of_a_material_has_one_name() {
+    let names: BTreeSet<&str> = OPENPBR.iter().map(|(name, ..)| *name).collect();
+    assert_eq!(names.len(), 41);
+    for (name, sort, _, usual) in OPENPBR {
+        let count = match sort {
+            Sort::Number | Sort::Switch => 1,
+            Sort::Color | Sort::Factor => 3,
+            Sort::Direction => 0,
+        };
+        assert_eq!(usual.len(), count, "{name}");
+    }
+}

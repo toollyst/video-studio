@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
-    Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement, PlacementId, Project,
-    SceneId, SeedId, Sky, Step, is_id, own_ids,
+    Change, Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement, PlacementId,
+    Project, SceneId, SeedId, Sky, Step, is_id, own_ids,
 };
 
 use crate::about::define;
@@ -24,7 +24,7 @@ pub struct Set {
     /// How many entities these are.
     pub entities: usize,
     /// How many lines of the scene, and lights of its sky, are not in it, because they are about
-    /// something else than what stands there.
+    /// something else than what stands there, and how many things that stand in its groups.
     pub left_out: usize,
 }
 
@@ -33,7 +33,7 @@ pub struct Set {
 ///
 /// ```json
 /// {"format":"set/1", "name":"Blocks", "sky":{"kind":"day"}, "camera":"pl_…",
-///  "entities":[], "placements":[], "motions":[]}
+///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
 /// # Errors
@@ -57,12 +57,20 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
         ));
     }
 
-    let used: BTreeSet<EntityId> = kino_math::set(
-        placed
-            .iter()
-            .flat_map(|placement| [Some(placement.entity), placement.was])
-            .flatten(),
-    );
+    let mut used: BTreeSet<EntityId> = BTreeSet::new();
+    let of = placed.iter().flat_map(|one| [Some(one.entity), one.was]);
+    let mut open: Vec<EntityId> = of.flatten().collect();
+    while let Some(id) = open.pop() {
+        if !used.insert(id) {
+            continue;
+        }
+        for one in &project.entities[&id].wearing {
+            if !project.entities.contains_key(&one.entity) {
+                return Err(format!("{id} needs {}, which is not there", one.entity));
+            }
+            open.push(one.entity);
+        }
+    }
     let mut entities: Vec<&Entity> = used.iter().map(|id| &project.entities[id]).collect();
     kino_math::sort_by(&mut entities, |a, b| {
         (&a.order, a.id).cmp(&(&b.order, b.id))
@@ -89,13 +97,21 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
     if !motions.is_empty() {
         set.push(("motions".into(), list(&motions)));
     }
+    let codes = project.codes.iter().filter(|(at, _)| used.contains(&at.0));
+    let codes = codes.map(|((_, id), text)| (id.to_string(), text.write()));
+    let codes: Vec<(String, Json)> = codes.collect();
+    if !codes.is_empty() {
+        set.push(("codes".into(), Is::Object(codes).into()));
+    }
+    let within = project.within.values();
+    let within = within.filter(|(group, _)| used.contains(group)).count();
     let mut text = String::new();
     Json::from(Is::Object(set)).write_file(&mut text);
     Ok(Set {
         text,
         placed: placed.len(),
         entities: entities.len(),
-        left_out: project.more_in(scene) + gone.into_iter().flatten().count(),
+        left_out: project.more_in(scene) + gone.into_iter().flatten().count() + within,
     })
 }
 
@@ -189,6 +205,8 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
             }
         });
     }
+    // These are no ids inside of a text, but the names of texts.
+    let codes = set.get("codes").cloned();
     put_ids(&mut set, &ids);
 
     // What else a newer version wrote about the set as a whole has no place in a project.
@@ -226,6 +244,16 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
         entity.order = next(&mut order)?;
         made.push(Place::Entity(entity.id));
         work.create(Place::Entity(entity.id), &entity)?;
+        for code in &entity.code {
+            let text = codes
+                .as_ref()
+                .and_then(|all| all.get(&old(&code.id.to_string())));
+            if let Some(text) = text {
+                let is = Is::Object(vec![("text".into(), text.clone())]).into();
+                let at = Place::Code(entity.id, code.id);
+                work.change(Change::Create { at, is })?;
+            }
+        }
     }
     let all = work.project.placements.values();
     let here = all.filter(|(stands_in, _)| *stands_in == scene);

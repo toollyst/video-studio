@@ -98,6 +98,7 @@ const aspects = ASPECTS.map(([name, one]): [string, string] => [one.join("/"), n
 const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "film.setGrade": which("film.setGrade"),
   "view.look": which("view.look"),
+  "entity.setSourceInfo": which("entity.setSourceInfo"),
   "help.show": anyName,
   "all.choose": anyName,
   "camera.createFromView": nothing,

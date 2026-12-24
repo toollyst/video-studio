@@ -1,9 +1,10 @@
 //! Changes to a project, in pieces so small that each has an exact opposite. Only the one
 //! record they are about is written, changed and read again. Nothing copies the whole project.
 
+use crate::entity_records::CodeText;
 use crate::field::{Field, Inside, Notes, made};
 use crate::files::Project;
-use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
 use crate::scene_records::{Home, RowId};
@@ -22,14 +23,31 @@ pub enum Place {
     Shot(FilmId, ShotId),
     /// What has a line or a file of its own in a scene, in a film or beside them.
     Row(Home, RowId),
+    /// The text of a program of an entity.
+    Code(EntityId, CodeId),
+    /// What stands in a group, and how it moves there.
+    Within(EntityId, PlacementId),
+    WithinMotion(EntityId, PlacementId),
 }
 
 /// One step on the way to a value inside a record.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub enum Step {
     Field(&'static str),
+    /// One that somebody chose, in [`crate::field::Names`].
+    Name(Box<str>),
     At(usize),
+}
+
+impl Step {
+    fn name(&self) -> &str {
+        match self {
+            Self::Field(name) => name,
+            Self::Name(name) => name,
+            Self::At(_) => "",
+        }
+    }
 }
 
 /// The pieces every change is made of.
@@ -45,7 +63,7 @@ pub enum Change {
     },
     /// `None` takes the field out, which means its usual value. Groups on the way that are not
     /// there are made. Only for fields this version knows: in a group that is kept as it came,
-    /// such as `materials`, a field that was taken out comes back as the last one.
+    /// such as `content`, a field that was taken out comes back as the last one.
     Set {
         at: Place,
         path: Vec<Step>,
@@ -115,8 +133,14 @@ impl Change {
             Self::Set { to, .. } => to.as_ref(),
             _ => None,
         };
-        let path = self.path().map_or(0, Vec::capacity);
-        path * size_of::<Step>() + json.map_or(0, Json::heap)
+        let path = self.path().map_or(0, |path| {
+            let names = path.iter().map(|step| match step {
+                Step::Name(name) => name.len(),
+                _ => 0,
+            });
+            path.capacity() * size_of::<Step>() + names.sum::<usize>()
+        });
+        path + json.map_or(0, Json::heap)
     }
 }
 
@@ -130,7 +154,9 @@ impl Project {
             Change::Create { at, is } => {
                 let taken = match at {
                     // These are found by their id alone, wherever they stand.
-                    Place::Placement(_, id) => self.placements.contains_key(&id),
+                    Place::Placement(_, id) | Place::Within(_, id) => {
+                        self.placements.contains_key(&id) || self.within.contains_key(&id)
+                    }
                     Place::Shot(_, id) => self.shots.contains_key(&id),
                     Place::Row(_, id) => self.rows.contains_key(&id),
                     _ => self.record(&at).is_some(),
@@ -153,6 +179,11 @@ impl Project {
                     Place::Film(id) => _ = self.films.remove(&id),
                     Place::Shot(_, id) => _ = self.shots.remove(&id),
                     Place::Row(_, id) => _ = self.rows.remove(&id),
+                    Place::Code(entity, id) => _ = self.codes.remove(&(entity, id)),
+                    Place::Within(_, id) => _ = self.within.remove(&id),
+                    Place::WithinMotion(group, id) => {
+                        _ = self.within_motions.remove(&(group, id));
+                    }
                 }
                 Ok(Change::Create { at, is })
             }
@@ -227,6 +258,16 @@ impl Project {
                 let (stands_in, row) = self.rows.get(id)?;
                 (stands_in == home).then(|| row.field().write())?
             }
+            Place::Code(entity, id) => {
+                let text = Some(self.codes.get(&(*entity, *id))?.clone());
+                let (text, unknown) = (text, Default::default());
+                CodeText { text, unknown }.write()
+            }
+            Place::Within(group, id) => {
+                let (stands_in, placement) = self.within.get(id)?;
+                (stands_in == group).then(|| placement.write())?
+            }
+            Place::WithinMotion(group, id) => self.within_motions.get(&(*group, *id))?.write(),
         })
     }
 
@@ -292,6 +333,26 @@ impl Project {
                 same(row.id() == id)?;
                 self.rows.insert(id, (home, row));
             }
+            Place::Code(entity, id) => {
+                if self.others.contains_key(&at.file()) {
+                    let why = "the text of this code cannot be read, so it would be lost: save it \
+                               as UTF-8 and open the project again";
+                    return Err(wrong(why));
+                }
+                let CodeText { text, .. } = made(json, notes)?;
+                self.codes
+                    .insert((entity, id), text.ok_or_else(does_not_fit)?);
+            }
+            Place::Within(group, id) => {
+                let placement: Placement = made(json, notes)?;
+                same(placement.id == id)?;
+                self.within.insert(id, (group, placement));
+            }
+            Place::WithinMotion(group, id) => {
+                let motion: Motion = made(json, notes)?;
+                same(motion.placement == id)?;
+                self.within_motions.insert((group, id), motion);
+            }
         }
         Ok(())
     }
@@ -316,7 +377,7 @@ impl Place {
     #[must_use]
     pub fn id(&self) -> String {
         match self {
-            Self::Motion(_, id) => id.to_string(),
+            Self::Motion(_, id) | Self::WithinMotion(_, id) => id.to_string(),
             _ => self.what(),
         }
     }
@@ -327,11 +388,12 @@ impl Place {
             Self::Entity(id) => id.to_string(),
             Self::Location(id) => id.to_string(),
             Self::Scene(id) => id.to_string(),
-            Self::Placement(_, id) => id.to_string(),
-            Self::Motion(_, id) => format!("motion of {id}"),
+            Self::Placement(_, id) | Self::Within(_, id) => id.to_string(),
+            Self::Motion(_, id) | Self::WithinMotion(_, id) => format!("motion of {id}"),
             Self::Film(id) => id.to_string(),
             Self::Shot(_, id) => id.to_string(),
             Self::Row(_, id) => id.to_string(),
+            Self::Code(_, id) => id.to_string(),
         }
     }
 }
@@ -373,6 +435,11 @@ fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
                 spell(field, json, rest);
             }
         }
+        (Step::Name(name), Inside::Named(it), Is::Object(all)) => {
+            if let Some((_, json)) = all.iter_mut().find(|(is, _)| **is == **name) {
+                spell(it.one(name), json, rest);
+            }
+        }
         (Step::At(at), Inside::List(fields), Is::List(all)) => {
             if let Some((field, json)) = fields.into_iter().zip(all).nth(*at) {
                 spell(field, json, rest);
@@ -398,15 +465,15 @@ fn set(
             let one = all.get_mut(*index).ok_or_else(|| nothing_at(*index))?;
             set(one, rest, to)?
         }
-        (Step::Field(name), Is::Object(all)) => {
-            match all.iter().position(|(is, _)| is == name) {
+        (Step::Field(_) | Step::Name(_), Is::Object(all)) => {
+            match all.iter().position(|(is, _)| is == step.name()) {
                 Some(at) if rest.is_empty() && to.is_none() => (Vec::new(), Some(all.remove(at).1)),
                 Some(at) => set(&mut all[at].1, rest, to)?,
                 None if to.is_none() => return Ok((path.into(), None)),
                 None => {
                     let mut new = Is::Object(Vec::new()).into();
                     set(&mut new, rest, to)?;
-                    all.push(((*name).into(), new));
+                    all.push((step.name().into(), new));
                     // Taking out only the innermost would leave an empty group behind.
                     (Vec::new(), None)
                 }
@@ -414,7 +481,7 @@ fn set(
         }
         _ => return Err(does_not_fit()),
     };
-    back.insert(0, *step);
+    back.insert(0, step.clone());
     Ok((back, old))
 }
 
@@ -426,10 +493,11 @@ fn list<'a>(json: &'a mut Json, path: &[Step]) -> Result<&'a mut Vec<Json>, Prob
             (Step::At(index), Is::List(all)) => {
                 all.get_mut(*index).ok_or_else(|| nothing_at(*index))?
             }
-            (Step::Field(name), Is::Object(all)) => {
+            (Step::Field(_) | Step::Name(_), Is::Object(all)) => {
+                let name = step.name();
                 let at = match all.iter().position(|(is, _)| is == name) {
                     None if i + 1 == path.len() => {
-                        all.push(((*name).into(), Is::List(Vec::new()).into()));
+                        all.push((name.into(), Is::List(Vec::new()).into()));
                         all.len() - 1
                     }
                     at => at.ok_or_else(|| wrong("is missing").named(name))?,

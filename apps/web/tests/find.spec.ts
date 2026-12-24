@@ -144,6 +144,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "entity.rename": [box, types("Name", "A"), ["A"]],
   "entity.setBody": [box, types("width", "3"), ["3 1.4 4.2"]],
   "entity.setMaterial": [box, colors("entity.setMaterial"), sameColor],
+  "entity.setSourceInfo": [box, types("Made by", "A"), ["by", "A"]],
   "camera.createFromView": [clicks("[data-room=shoot]"), presses("Place a camera here")],
   "scene.create": [null, { name: "A", sky: undefined }, ["A"]],
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],

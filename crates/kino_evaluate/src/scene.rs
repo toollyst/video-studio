@@ -30,6 +30,8 @@ pub struct SceneMoment {
     /// What is not in the moment as it should be, and why. A view that cannot be used has the
     /// id that is all zeros.
     pub left_out: Vec<(PlacementId, String)>,
+    /// The middle of every grey box that stands for something of those.
+    pub boxes: BTreeMap<PlacementId, [f64; 3]>,
 }
 
 /// What a scene is seen through.
@@ -136,10 +138,14 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
             }
         };
         match stands.what {
-            What::Shape(shape, color) => {
+            What::Shape(shape, color, instead) => {
                 if let Some(why) = no_picture(shape, &stands.place) {
                     all.left_out.push((*id, why.into()));
                     continue;
+                }
+                if let Some(why) = instead {
+                    all.left_out.push((*id, why));
+                    all.boxes.insert(*id, stands.place.at);
                 }
                 if color.is_none() {
                     let why = "its color cannot be read, so it is grey";
@@ -186,11 +192,12 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
         }
     }
     let from = all.moment.camera.place.at;
-    let (numbers, left_out) = (&all.numbers, &mut all.left_out);
+    let (numbers, left_out, boxes) = (&all.numbers, &mut all.left_out, &mut all.boxes);
     all.moment.things.retain(|thing| {
         let near = subtract(thing.place.at, from).iter().all(|x| fits(*x));
         if !near {
             let id = numbers[thing.number as usize];
+            boxes.remove(&id);
             left_out.push((id, "it is too far away to be drawn".into()));
         }
         near
@@ -275,6 +282,9 @@ pub fn whereabouts(project: &Project, id: PlacementId, time: Time) -> Result<Whe
     Ok(stands(project, *scene, placement, time)?.whereabouts)
 }
 
+/// These kinds have no shape of their own, so a box would say something wrong.
+const NOTHING_TO_SEE: [&str; 5] = ["camera", "light", "sound", "group", "point"];
+
 /// One placement at one moment.
 struct Stands {
     what: What,
@@ -285,8 +295,9 @@ struct Stands {
 }
 
 pub(crate) enum What {
-    /// And its color, when that can be read.
-    Shape(Shape, Option<[f32; 3]>),
+    /// And its color, when that can be read. When it only stands for something of which nobody
+    /// knows yet how it looks, the text says why.
+    Shape(Shape, Option<[f32; 3]>, Option<String>),
     Camera(Camera),
     /// How bright, in lux.
     Sun(f64),
@@ -357,7 +368,7 @@ fn stands(
 }
 
 pub(crate) fn what(entity: &Entity) -> Result<What, String> {
-    let shape = |shape| What::Shape(shape, sends_back(entity));
+    let shape = |shape| What::Shape(shape, sends_back(entity), None);
     Ok(match &entity.body {
         Body::Box(body) => shape(Shape::Block(*fixed(&body.params.size, "shape")?)),
         Body::Ball(body) => shape(Shape::Ball(*fixed(&body.params.radius, "shape")?)),
@@ -368,11 +379,16 @@ pub(crate) fn what(entity: &Entity) -> Result<What, String> {
             ..Camera::default()
         }),
         Body::Sun(body) => What::Sun(*fixed(&body.params.power, "brightness")?),
-        Body::Other(_) => {
-            return Err(format!(
-                "a \"{}\" of this sort cannot be shown yet",
-                entity.kind
-            ));
+        Body::Drawing(_) | Body::Other(_) => {
+            let kind = &entity.kind;
+            if NOTHING_TO_SEE.contains(&kind.as_str()) {
+                return Err(format!("a \"{kind}\" of this sort cannot be shown yet"));
+            }
+            let why = match Entity::KINDS.contains(&kind.as_str()) {
+                true => format!("a \"{kind}\" cannot be shown yet, so it is a grey box"),
+                false => format!("\"{kind}\" is not known here, so it is a grey box"),
+            };
+            What::Shape(Shape::Block([1.0; 3]), Some([0.5; 3]), Some(why))
         }
     })
 }

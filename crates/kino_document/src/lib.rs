@@ -5,12 +5,16 @@
 mod asleep;
 mod change;
 mod change_json;
+mod entity_records;
+#[cfg(test)]
+mod entity_tests;
 mod field;
 mod files;
 mod film_records;
 mod id;
 mod json;
 mod links;
+mod openpbr;
 mod order;
 mod records;
 mod scene_records;
@@ -20,7 +24,13 @@ mod value;
 
 pub use asleep::{Inner, Missing, own_ids};
 pub use change::{Change, Place, Step};
-pub use field::{Field, Notes, Unknown};
+pub use entity_records::{
+    Axis, Calculated, CameFrom, Code, CodeText, Dot, Drawing, DrawingBody, DrawnLine, DrawnLook,
+    Edit, Exposed, Input, Knob, LONGEST_CODE, LayerMask, Lines, Map, Mark, Material, MaterialLayer,
+    Part, Physics, Pick, Plate, PlateLens, SLOTS, Scope, Shade, Spot, Standin, Stroke, Tile,
+    VariantSet, Variants, Wearing, too_long,
+};
+pub use field::{Field, Names, Notes, Unknown};
 pub use files::{Files, Project, Remark};
 pub use film_records::{
     Alternate, Approval, Audio, BasedOn, Bus, Cdl, Edition, Fade, Framing, GradeStep, LayerRow,
@@ -30,6 +40,7 @@ pub use film_records::{
 };
 pub use id::*;
 pub use json::{Is, Json, Problem};
+pub use openpbr::{OPENPBR, Sort};
 pub use order::Order;
 pub use records::*;
 pub use scene_records::{

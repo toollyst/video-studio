@@ -327,6 +327,8 @@ test("what failed is done again with the film as it is now", async ({ page }, in
   // In another project there is no such film. Both say so, and nothing else is made instead.
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "New: 3D" }).click();
+  // Until it is open the other film is still there, and is made once more.
+  await expect(page.locator("[data-shot]")).toHaveCount(1);
   for (const name of ["Retry", "Download the pictures"]) {
     await alert.getByRole("button", { name }).click();
     await expect(alert.last()).toContainText("there is no film");

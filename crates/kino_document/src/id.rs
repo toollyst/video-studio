@@ -59,6 +59,14 @@ ids! {
     ApprovalId b"ap"
     NoteId b"nt"
     TaskId b"ts"
+    EditId b"md"
+    MaterialLayerId b"ml"
+    MaskId b"ms"
+    CodeId b"cd"
+    KnobId b"kn"
+    DrawingId b"dr"
+    PlateId b"pp"
+    ResultId b"re"
 }
 
 const LOW: u128 = 0x3fff_ffff_ffff_ffff;

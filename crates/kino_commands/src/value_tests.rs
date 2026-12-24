@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use kino_document::{Change, Field, Files, Is, Json, Place, PlacementId, Project, SceneId, is_id};
+use kino_document::{
+    Change, Field, Files, Is, Json, Place, PlacementId, Project, SceneId, Value, is_id,
+};
 
 use crate::tests::World;
 use crate::*;
@@ -11,6 +13,8 @@ use crate::*;
 const SCENE: &str = "sc_01kdvdna02e008000000000002";
 const BALL: &str = "pl_01kdvdna0be00800000000000b";
 const CAMERA: &str = "pl_01kdvdna0ce00800000000000c";
+const TRUCK: &str = "en_01kdvdna20e008000000000020";
+const CODE: &str = "entities/en_01kdvdna20e008000000000020/cd_00000000000000000000000001.wgsl";
 const MOVING: &str = "pl_01kdvdna0ae00800000000000a";
 
 fn read_all(folder: &Path, begin: &str, files: &mut Files) {
@@ -63,7 +67,12 @@ fn other(json: &Json, ids: &[String]) -> Json {
             Err(_) => (text.parse::<f64>().unwrap() + 1.0).to_string(),
         }),
         Is::Text(text) if is_id(&text) => {
-            let other = ids.iter().find(|id| id[..2] == text[..2] && **id != text);
+            // Better one from the same place: a group is not a scene.
+            let other = |same: usize| {
+                let mut all = ids.iter();
+                all.find(|id| id[..same] == text[..same] && **id != text)
+            };
+            let other = other(8).or_else(|| other(2));
             Is::Text(other.cloned().unwrap_or(text))
         }
         Is::Text(text) => Is::Text(text + "x"),
@@ -122,17 +131,28 @@ fn field_of(of: &str, path: &[Json]) -> String {
 
 #[test]
 fn every_field_can_be_changed_and_taken_back() {
+    change_every(false, 700, 400);
+}
+
+#[test]
+fn every_field_of_an_entity_can_be_changed_and_taken_back() {
+    change_every(true, 250, 120);
+}
+
+fn change_every(entities: bool, least_set: usize, least_out: usize) {
     let mut world = world(&every_field());
     let first = world.project.to_files();
     let ids = ids_in(&first);
     let mut records = vec!["project".to_string()];
-    records.extend(world.project.entities.keys().map(ToString::to_string));
     records.extend(world.project.locations.keys().map(ToString::to_string));
     records.extend(world.project.films.keys().map(ToString::to_string));
     records.extend(world.project.pointing().iter().map(|at| match at {
-        Place::Motion(_, id) => format!("{id}/motion"),
+        Place::Motion(_, id) | Place::WithinMotion(_, id) => format!("{id}/motion"),
         _ => at.id(),
     }));
+    records.retain(|of| entities == ["en_", "cd_"].contains(&&of[..3]));
+    // Without its program a text is gone.
+    records.sort_by_key(|of| !of.starts_with("cd_"));
     let mut fields = Vec::new();
     // Everything that a record can say, also what is not written.
     let mut left = BTreeSet::new();
@@ -173,7 +193,7 @@ fn every_field_can_be_changed_and_taken_back() {
         let args = format!(r#"{begin},"to":{to}}}"#);
         // What is said in a language is changed as a whole.
         if fixed || last == Some("id") && first != Some("says") {
-            let refusal = world.run("value.set", &args).unwrap_err();
+            let refusal = world.run("value.set", &args).expect_err(&args);
             assert_eq!(refusal.code, Code::BadValue, "{args}");
             left.remove(&field_of(of, path));
             continue;
@@ -226,7 +246,10 @@ fn every_field_can_be_changed_and_taken_back() {
         }
     }
     assert!(left.is_empty(), "never changed: {left:?}");
-    assert!(set > 700 && taken_out > 400, "{set} {taken_out}");
+    assert!(
+        set > least_set && taken_out > least_out,
+        "{set} {taken_out}"
+    );
     let last = world.project.to_files();
     // What stands on a line or in a file of its own, as a whole.
     for at in world.project.pointing() {
@@ -272,6 +295,10 @@ const REFUSED: &str = r#"
 {"of":"en_01kdvdna05e008000000000005","path":["kind"],"to":"camera"} | badValue | "kind" cannot change
 {"of":"sh_01kdvdna0pe00800000000000p","path":["number"],"to":"9"} | badValue | "number" cannot change here
 {"of":"fi_01kdvdna01e008000000000001","path":["retiredNumbers"]} | badValue | "retiredNumbers" cannot change here
+{"of":"TRUCK","path":["wearing",0,"entity"],"to":"en_00000000000000000000000000"} | unknownId | there is no en_0
+{"of":"TRUCK","path":["edits",0,"slot"],"to":"moment"} | wrongSlot | "hair" md_00000000000000000000000002 has to come before "moment" md_00000000000000000000000001
+{"of":"TRUCK","path":["parts","name","wings"],"to":1} | badValue | "wings" is not known here
+{"of":"cd_00000000000000000000000001","path":["text"],"to":1} | badValue | "text" should be
 "#;
 
 #[test]
@@ -279,7 +306,10 @@ fn what_would_break_the_files_is_refused() {
     let mut world = world(&every_field());
     let before = world.project.to_files();
     for row in REFUSED.trim().lines() {
-        let row = row.replace("PL", MOVING).replace("SC", SCENE);
+        let row = row
+            .replace("PL", MOVING)
+            .replace("SC", SCENE)
+            .replace("TRUCK", TRUCK);
         let row: Vec<&str> = row.split(" | ").collect();
         let refusal = world.run("value.set", row[0]).unwrap_err();
         assert_eq!(refusal.code.as_str(), row[1], "{}", row[0]);
@@ -292,6 +322,73 @@ fn what_would_break_the_files_is_refused() {
         assert_eq!(refusal.fix.is_some(), row[2].ends_with("change here"));
         assert!(world.project.to_files() == before);
     }
+}
+
+#[test]
+fn edits_stay_in_the_order_of_their_slots() {
+    let mut world = world(&every_field());
+    let edit = |n: usize, slot: &str| format!(r#"{{"id":"md_{n:026}","slot":"{slot}"}}"#);
+    let edits = |slots: &[&str]| {
+        let all: Vec<_> = slots
+            .iter()
+            .enumerate()
+            .map(|(n, slot)| edit(n, slot))
+            .collect();
+        format!(
+            r#"{{"of":"{TRUCK}","path":["edits"],"to":[{}]}}"#,
+            all.join(",")
+        )
+    };
+    let slots = kino_document::SLOTS;
+    world.run("value.set", &edits(&slots)).unwrap();
+    world
+        .run("value.set", &edits(&["shape", "shape", "hair"]))
+        .unwrap();
+    let before = world.project.to_files();
+    let refusal = world
+        .run("value.set", &edits(&["hair", "shape"]))
+        .unwrap_err();
+    assert_eq!(refusal.code, Code::WrongSlot);
+    assert!(world.project.to_files() == before);
+    // One that is in the wrong order already can still be changed.
+    let id = kino_document::EntityId::parse(TRUCK).unwrap();
+    world
+        .project
+        .entities
+        .get_mut(&id)
+        .unwrap()
+        .edits
+        .swap(0, 2);
+    let args = format!(r#"{{"of":"{TRUCK}","path":["edits",0,"weight"],"to":0.5}}"#);
+    world.run("value.set", &args).unwrap();
+    let edits = &world.project.entities[&id].edits;
+    assert_eq!(
+        (edits[0].slot.as_str(), &edits[0].weight),
+        ("hair", &Value::Fixed(0.5))
+    );
+}
+
+#[test]
+fn a_program_cannot_be_longer_than_can_be_used() {
+    let mut world = world(&every_field());
+    let first = world.project.to_files();
+    let set = |size: usize| {
+        let of = "cd_00000000000000000000000001";
+        format!(
+            r#"{{"of":"{of}","path":["text"],"to":"{}"}}"#,
+            "a".repeat(size)
+        )
+    };
+    let refusal = world.run("value.set", &set(262_145)).unwrap_err();
+    assert_eq!(refusal.code, Code::OutOfRange);
+    assert!(
+        refusal
+            .say
+            .starts_with("line 1 of the code goes past 256 KB")
+    );
+    assert!(world.project.to_files() == first);
+    world.run("value.set", &set(262_144)).unwrap();
+    assert_eq!(world.project.to_files()[CODE].len(), 262_144);
 }
 
 #[test]
@@ -312,6 +409,7 @@ fn a_set_with_every_field_points_only_at_itself() {
     // What is in the script and what happens stay behind, so nothing in the set points there.
     for (path, bytes) in files
         .iter_mut()
+        .filter(|(path, _)| path.starts_with("scenes/"))
         .filter(|(path, _)| path.contains("/motion/") || path.ends_with("/placements.jsonl"))
     {
         let text = String::from_utf8(bytes.clone()).unwrap();

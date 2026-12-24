@@ -644,6 +644,41 @@ fn a_folder_is_what_is_in_it() {
 }
 
 #[test]
+fn the_text_of_a_program_is_a_file_like_any_other() {
+    let mut life = Life::new(Memory::new(two_shots()));
+    let entity = *life.project.entities.keys().next().unwrap();
+    let code = "cd_00000000000000000000000001";
+    let file = format!("entities/{entity}/{code}.wgsl");
+    let set = |life: &mut Life<Memory>, of: &str, path: &str, to: &str| {
+        let args = format!(r#"{{"of":"{of}","path":["{path}"],"to":{to}}}"#);
+        life.run("value.set", &args).unwrap();
+    };
+    let entity = entity.to_string();
+    set(
+        &mut life,
+        &entity,
+        "code",
+        &format!(r#"[{{"id":"{code}"}}]"#),
+    );
+    set(&mut life, code, "text", "\"fn a() {}\"");
+    life.rest();
+    assert!(life.files()[&file] == b"fn a() {}");
+    // The computer stops before the new text is in its file.
+    set(&mut life, code, "text", "\"// 새 글\\r\\n\"");
+    assert!(life.files()[&file] == b"fn a() {}");
+    life.again();
+    life.rest();
+    assert!(life.files()[&file] == "// 새 글\r\n".as_bytes());
+    // Without its program the file is gone, and it comes back with it.
+    set(&mut life, &entity, "code", "[]");
+    life.rest();
+    assert!(!life.files().contains_key(&file));
+    life.run("history.undo", "{}").unwrap();
+    life.rest();
+    assert!(life.files()[&file] == "// 새 글\r\n".as_bytes());
+}
+
+#[test]
 fn a_damaged_line_ends_the_journal() {
     let mut dice = Dice(11);
     let mut life = Life::new(Memory::new(two_shots()));

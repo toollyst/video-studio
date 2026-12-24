@@ -210,6 +210,21 @@ export const TABLE = [
     example: "{\"entity\":\"en_…\",\"values\":{\"base_color\":{\"space\":\"srgb\",\"v\":[0.8,0.2,0.1]}}}",
   },
   {
+    name: "entity.setSourceInfo", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "어디서 왔는지 적기", en: "Say where an entity came from" },
+    help: "Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there.",
+    args: [
+      { name: "entity", is: "en_…", needed: true, help: "The entity." },
+      { name: "by", is: "a text", needed: false, help: "Who made it." },
+      { name: "license", is: "a text", needed: false, help: "What it may be used for: a name of SPDX such as `CC-BY-4.0`, or any other text." },
+      { name: "url", is: "a text", needed: false, help: "The address where it was found." },
+      { name: "date", is: "a text", needed: false, help: "When it was received, such as `2026-12-23`." },
+      { name: "made", is: "\"human\" or \"mixed\" or \"ai\" or \"unknown\"", needed: false, help: "Whether people made it, a model, or both." },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\"}",
+  },
+  {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보내기 열기", en: "Show or hide the export" },
     help: "Shows how a film becomes a file, or hides it.",
@@ -924,7 +939,7 @@ export const TABLE = [
     title: { ko: "칸 하나 바꾸기", en: "Change any field" },
     help: "Puts a value into any field of any record.",
     args: [
-      { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, or `project`." },
+      { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, `cd_…` for the text of a program, or `project`." },
       { name: "path", is: "a list, each as in the example", needed: true, help: "Names and numbers that lead to the field. The first entry of a list is 0." },
       { name: "to", is: "as in the example", needed: false, help: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole." },
     ],

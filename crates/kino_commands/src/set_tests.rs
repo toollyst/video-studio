@@ -256,6 +256,71 @@ fn a_set_can_come_twice_and_is_taken_back_at_once() {
     }
 }
 
+#[test]
+fn what_somebody_wears_and_its_programs_come_along() {
+    let begin = "a = scene.create {\"name\":\"A\"}\nb = entity.create {\"name\":\"Man\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\"}}\nc = entity.create {\"name\":\"Hat\",\"kind\":\"shape\",\"body\":{\"shape\":\"ball\"}}\nplacement.drop {\"scene\":\"$a\",\"entity\":\"$b\"}\n";
+    let world_of = |text: &str| World {
+        project: Project::open(&run_file(&Files::new(), text).unwrap().files)
+            .unwrap()
+            .0,
+        history: History::default(),
+    };
+    let mut from = world_of(begin);
+    let named = |world: &World, name: &str| {
+        let mut all = world.project.entities.values();
+        all.find(|one| one.name == name).unwrap().id
+    };
+    let (man, hat) = (named(&from, "Man"), named(&from, "Hat"));
+    let code = "cd_00000000000000000000000001";
+    for (of, path, to) in [
+        (
+            man.to_string(),
+            "wearing",
+            format!(r#"[{{"slot":"head","entity":"{hat}"}}]"#),
+        ),
+        (
+            man.to_string(),
+            "code",
+            format!(r#"[{{"id":"{code}","slot":"main"}}]"#),
+        ),
+        (code.into(), "text", "\"// 색\\r\\nfn a() {}\"".into()),
+        (
+            man.to_string(),
+            "source",
+            r#"{"by":"Me","from":"Lib#en_1","made":"human"}"#.into(),
+        ),
+    ] {
+        let args = format!(r#"{{"of":"{of}","path":["{path}"],"to":{to}}}"#);
+        from.run("value.set", &args).unwrap();
+    }
+    let scene = *from.project.scenes.keys().next().unwrap();
+    let set = set_of(&from.project, scene).unwrap();
+    let mut world = world_of("scene.create {\"name\":\"A\"}\n");
+    let scene = *world.project.scenes.keys().next().unwrap();
+    for seed in [SEED, OTHER_SEED] {
+        put(&mut world, scene, &set.text, &with(seed)).unwrap();
+    }
+    assert_eq!(
+        (world.project.entities.len(), world.project.codes.len()),
+        (4, 2)
+    );
+    assert_eq!(world.project.loose(&world.project.pointing()), []);
+    let men = world
+        .project
+        .entities
+        .values()
+        .filter(|one| one.name == "Man");
+    for one in men {
+        let hat = &world.project.entities[&one.wearing[0].entity];
+        assert_eq!(hat.name, "Hat");
+        let text = &world.project.codes[&(one.id, one.code[0].id)];
+        assert!(text == "// 색\r\nfn a() {}" && one.code[0].id.to_string() != code);
+        assert_eq!(one.source.from, "Lib#en_1");
+    }
+    let after = world.project.to_files();
+    assert!(Project::open(&after).unwrap().1.is_empty());
+}
+
 /// A camera that goes along with a ball, and a color behind it.
 const SMALL: &str = r#"{"format":"set/1","name":"Small","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0]}},"camera":"pl_00000000000000000000000002","entities":[{"id":"en_00000000000000000000000001","name":"Ball","order":"a0","kind":"shape","category":"prop","body":{"shape":"ball"}},{"id":"en_00000000000000000000000002","name":"Eye","order":"a1","kind":"camera","category":"camera","body":{"lens":85}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"},{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[]}]}"#;
 

@@ -31,9 +31,11 @@ use crate::{run::Outcome, wasm};
 // what is missing, and saying of every button why it is off costs the page 8.
 // Every field of a film, with the records that are only about it or about the whole project and
 // counting the texts that miss a language, took 44 of the engine, and choosing a film and showing
-// all of that 2 of the page.
-const ENGINE_KB: usize = 531;
-const EVERYTHING_KB: usize = 675;
+// all of that 2 of the page. The same for all that an entity can say, about thirty records with
+// parts, edits, materials, drawings and programs, took 46 of the engine, and showing that 2 of
+// the page.
+const ENGINE_KB: usize = 577;
+const EVERYTHING_KB: usize = 723;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

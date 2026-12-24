@@ -1,0 +1,289 @@
+//! What an entity can say besides its shape: its parts, what was done to it, how its surface
+//! looks and where it came from. Most of it is only kept so far.
+//!
+//! Assets are named by their hash, and an empty text is none. As in `scene_records.rs`, kinds of
+//! something are texts, and one that nobody here knows is kept.
+
+use std::collections::BTreeMap;
+
+use kino_math::Time;
+
+use crate::field::{Field, Plain, record};
+use crate::id::{
+    CodeId, DrawingId, EditId, EntityId, KnobId, MaskId, MaterialLayerId, PlacementId, PlateId,
+    ResultId, SceneId, ShotId,
+};
+use crate::json::{Is, Json};
+use crate::records::{Body, Entity, empty};
+use crate::scene_records::{Override, Surface, Target};
+use crate::value::Value;
+
+type Any = Value<Json>;
+
+record! {
+    /// A piece of an entity, found by its short name there. `kind` is `part`, `bone`, `slot`,
+    /// `expression` or `control`, and `size` is in meters.
+    Part {
+        name: String = String::new(), kind: String = "part".into(), parent: Option<String> = None,
+        size: Option<[f64; 3]> = None,
+    }
+    /// One thing that was done to an entity. `slot` is one of [`SLOTS`], and `map` an asset that
+    /// says which point became which.
+    Edit {
+        id: EditId, name: String = String::new(), slot: String, op: String = String::new(),
+        op_version as "opVersion": i64 = 1, value: Json = empty(), seed: i64 = 0,
+        target: Option<Pick> = None, on: bool = true, weight: Value<f64> = Value::Fixed(1.0),
+        scope: Option<Scope> = None, map: String = String::new(),
+    }
+    /// The places that something is about: the rule that chose them, and where they were. What is
+    /// not found any more is `lost`, and stays.
+    Pick { rule: Json = empty(), spots: Vec<Spot> = vec![], lost: bool = false, }
+    Spot { at: Surface, lost: bool = false, }
+    /// Where and when an edit counts. `in` and `out` are how long it takes to come and go.
+    Scope {
+        shot: Option<ShotId> = None, scene: Option<SceneId> = None,
+        placement: Option<PlacementId> = None, variant: BTreeMap<String, String> = BTreeMap::new(),
+        at: Option<Time> = None, r#in as "in": Time = Time::default(), out: Time = Time::default(),
+    }
+    /// The versions of an entity. A set beats what the entity itself says, and `overrides` of a
+    /// placement beat a set. Among sets, the one with the later axis in `axes` wins, then the one
+    /// with more axes, then the last one. In USD the first one wins, so that has to be turned
+    /// around on the way.
+    Variants { axes: Vec<Axis> = vec![], sets: Vec<VariantSet> = vec![], }
+    Axis { name: String, values: Vec<String> = vec![], }
+    VariantSet {
+        when: BTreeMap<String, String> = BTreeMap::new(), changes: Vec<Override> = vec![],
+    }
+    /// Another entity that goes with this one, such as a coat.
+    Wearing { slot: String, entity: EntityId, order: i64 = 0, release: Option<i64> = None, }
+    /// What is shown while the real thing is not ready.
+    Standin { build: String = String::new(), color: Option<Json> = None, }
+    /// `mass` is in kilograms.
+    Physics {
+        mass: Option<Value<f64>> = None, friction: Option<Value<f64>> = None,
+        bounce: Option<Value<f64>> = None,
+    }
+    /// Where it came from. `license` is a name or an expression of SPDX, but any text is kept.
+    /// `date` is when it was received, and `from` says of which project or library it is. `made`
+    /// is one of [`CameFrom::MADE`]. `notice` is the text of the copyright, and `changed` whether
+    /// it is not as it was received.
+    CameFrom {
+        by: String = String::new(), license: String = String::new(), url: String = String::new(),
+        date: String = String::new(), from: String = String::new(), release: Option<i64> = None,
+        made: String = "unknown".into(), notice: String = String::new() => asleep,
+        changed: bool = false => asleep,
+    }
+    /// A program of an entity. Its text is a file of its own. `seat` is `shape`, `paint`, `push`,
+    /// `move`, `step` or `sound`, and `slot` the material it paints.
+    Code {
+        id: CodeId, name: String = String::new(), seat: String = String::new(),
+        slot: String = String::new(), lang: String = "wgsl/1".into(), knobs: Vec<Knob> = vec![],
+        steps: Option<Json> = None, reads: Vec<String> = vec![], from: String = String::new(),
+    }
+    /// Something that can be turned in a program. `def` is what it is when nobody did.
+    Knob {
+        id: KnobId, name: String = String::new(), kind: String = "number".into(),
+        min: Option<f64> = None, max: Option<f64> = None, unit: String = String::new(),
+        def: Any, value: Option<Any> = None,
+    }
+    /// What the file of a program becomes while it is changed.
+    CodeText { text: Option<String> = None => asleep, }
+
+    /// How a surface looks. The names in `base` are those of [`crate::OPENPBR`], and the layers
+    /// lie on top of it, the last one uppermost.
+    Material {
+        base: BTreeMap<String, Any> = BTreeMap::new(),
+        layers: Vec<MaterialLayer> = vec![] => asleep,
+        maps: BTreeMap<String, Map> = BTreeMap::new() => asleep, look: Option<DrawnLook> = None => asleep,
+    }
+    /// `in` is the layer that holds it, when that is a group. `blend` is `mix`, or `layer` when
+    /// only the light that got through it reaches what is below.
+    MaterialLayer {
+        id: MaterialLayerId, name: String = String::new(), kind: String = String::new(),
+        r#in as "in": Option<MaterialLayerId> = None, on: bool = true, locked: bool = false,
+        weight: Value<f64> = Value::Fixed(1.0), blend: String = "mix".into(),
+        values: BTreeMap<String, Any> = BTreeMap::new(),
+        maps: BTreeMap<String, Map> = BTreeMap::new(), mask: Vec<LayerMask> = vec![],
+        code: Option<CodeId> = None,
+    }
+    LayerMask {
+        id: MaskId, kind: String = String::new(), r#in as "in": Option<MaskId> = None,
+        on: bool = true, weight: Value<f64> = Value::Fixed(1.0), blend: String = "mix".into(),
+        value: Json = empty(),
+    }
+    /// A picture that a value comes from. `channel` is `r`, `g`, `b`, `a` or all of them, and
+    /// `space` is `srgb`, `p3`, `linear` with the primaries of Rec. 709, `acescg`, `data`, or
+    /// not known.
+    Map {
+        asset: String = String::new(), tiles: Vec<Tile> = vec![], uv: i64 = 0,
+        channel: String = String::new(), space: String = String::new(),
+    }
+    /// `tile` is 1001 for the first one, one more to the right and ten more upwards.
+    Tile { tile: i64, asset: String, }
+    /// A drawn look: steps of light, and lines.
+    DrawnLook {
+        kind: String = String::new(), shades: Vec<Shade> = vec![], shadow: String = String::new(),
+        lines: Lines = Lines::default(),
+    }
+    Shade { at: f64, color: Option<Json> = None, }
+    Lines {
+        outer: Option<DrawnLine> = None, crease: Option<DrawnLine> = None, material: Option<DrawnLine> = None,
+        shadow: Option<DrawnLine> = None,
+    }
+    DrawnLine { width: Value<f64> = Value::Fixed(1.0), color: Option<Json> = None, taper: f64 = 0.0, }
+
+    /// Drawings and when each is seen. `rate` is what a frame on the sheet is. Every palette has
+    /// the same names of colors.
+    DrawingBody {
+        rate: [u32; 2] = [24, 1], drawings: Vec<Drawing> = vec![], sheet: Vec<Exposed> = vec![],
+        palettes: BTreeMap<String, BTreeMap<String, Json>> = BTreeMap::new(),
+        palette: String = String::new(),
+    }
+    /// One with many strokes has them in the asset.
+    Drawing {
+        id: DrawingId, name: String = String::new(), asset: String = String::new(),
+        strokes: Vec<Stroke> = vec![],
+    }
+    /// The drawings one after another, each for `hold` frames, and all that `repeat` times. An
+    /// empty text is nothing, and so are no drawings at all. The lines of one layer follow each
+    /// other.
+    Exposed {
+        layer: String = String::new(), drawings: Vec<String> = vec![], hold: u32 = 1,
+        repeat: u32 = 1, marks: Vec<Mark> = vec![],
+    }
+    /// About the frame `at` of its line on the sheet, counted from 0: `key`, `breakdown`,
+    /// `inbetween` or `reverse`.
+    Mark { at: i64, kind: String, }
+    /// In meters around the middle of the picture, with y upwards.
+    Stroke {
+        layer: String = "line".into(), color: String = String::new(), width: f64 = 0.005,
+        points: Vec<Dot> = vec![],
+    }
+
+    /// Something that was filmed or painted and stands behind or among what is made here.
+    Plate {
+        id: PlateId, name: String = String::new(), media: String = String::new(),
+        r#in as "in": Time = Time::default(), rate: [u32; 2] = [24, 1],
+        lens: PlateLens = PlateLens::default(), tracks: String = String::new(),
+        solve: Option<Json> = None, ground: Option<Json> = None, light: Option<Json> = None,
+    }
+    PlateLens {
+        fov: Option<f64> = None, k: Vec<f64> = vec![], found_fov as "foundFov": Option<f64> = None,
+        found_k as "foundK": Vec<f64> = vec![],
+    }
+    /// What was calculated once and is kept: `physics`, `fire`, `crowd`, `shake`, `mouth`,
+    /// `picture` or `light`. `step` is how far its samples are apart, `version` which formula
+    /// made it, and `velocity` whether the asset also knows how fast things go, which slow motion
+    /// needs.
+    Calculated {
+        id: ResultId, what: String = String::new(), owner: Target, range: [Time; 2],
+        step: Option<Time> = None, inputs: Vec<Input> = vec![], version: i64 = 1, seed: i64 = 0,
+        asset: String = String::new(), velocity: bool = false, keep: bool = false, stars: i64 = 0,
+        fixes: Vec<Override> = vec![],
+    }
+    /// What it was calculated from, as it was then.
+    Input { of: String, group: String = String::new(), hash: String = String::new(), }
+}
+
+/// One point of a stroke: x, y, how hard the pen pressed, the time in seconds, how far it leaned
+/// to x and to y and how it was turned, in degrees. What is missing at the end is 0, and the
+/// pressure 1.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Dot(pub Vec<f64>);
+
+impl Plain for Dot {
+    const WANTED: &str = "a list of 2 to 7 numbers";
+    fn of(is: &Is) -> Option<Self> {
+        let all = is.list()?.iter().map(|one| f64::of(&one.is));
+        let all: Vec<f64> = all.collect::<Option<_>>()?;
+        (2..=7).contains(&all.len()).then_some(Self(all))
+    }
+    fn to(&self) -> Is {
+        Is::List(self.0.iter().map(Field::write).collect())
+    }
+}
+
+/// The order in which edits are made, whatever the order somebody thought of them: the shape, its
+/// expression, how skin bends, what corrects that, flesh, clothes, hair, and one moment alone.
+pub const SLOTS: [&str; 8] = [
+    "shape",
+    "expression",
+    "skin",
+    "correct",
+    "flesh",
+    "wear",
+    "hair",
+    "moment",
+];
+
+/// So many bytes can the text of a program have.
+pub const LONGEST_CODE: usize = 262_144;
+
+/// The line on which a text gets longer than [`LONGEST_CODE`].
+#[must_use]
+pub fn too_long(code: &str) -> Option<u32> {
+    let before = code.as_bytes().get(..LONGEST_CODE)?;
+    let lines = before.iter().filter(|byte| **byte == b'\n').count() as u32;
+    (code.len() > LONGEST_CODE).then_some(1 + lines)
+}
+
+impl CameFrom {
+    /// Who made it: people, people and a model, a model, or nobody knows.
+    pub const MADE: [&str; 4] = ["human", "mixed", "ai", "unknown"];
+}
+
+impl Entity {
+    /// The kinds there are, of which most cannot be shown yet.
+    pub const KINDS: [&str; 14] = [
+        "model",
+        "shape",
+        "image",
+        "text",
+        "light",
+        "camera",
+        "sound",
+        "group",
+        "point",
+        "effect",
+        "drawing",
+        "rig2d",
+        "data",
+        "character",
+    ];
+
+    /// An edit, and one before it that has to come later. Slots nobody knows can be anywhere.
+    #[must_use]
+    pub fn wrong_order(&self) -> Option<[&Edit; 2]> {
+        let rank = |edit: &Edit| SLOTS.iter().position(|slot| *slot == edit.slot);
+        let mut last: Option<(usize, &Edit)> = None;
+        for edit in &self.edits {
+            let Some(rank) = rank(edit) else { continue };
+            match last {
+                Some((before, later)) if rank < before => return Some([edit, later]),
+                _ => last = Some((rank, edit)),
+            }
+        }
+        None
+    }
+
+    /// What does nothing yet, though a field around it does something.
+    pub(crate) fn asleep(&self) -> Vec<Vec<Json>> {
+        let path = |names: &[&str]| -> Vec<Json> {
+            let names = names.iter().map(|name| Is::Text((*name).into()));
+            names.map(Json::from).collect()
+        };
+        let mut all = Vec::new();
+        let nothing = self.body.write() == empty();
+        if !nothing && matches!(self.body, Body::Drawing(_) | Body::Other(_)) {
+            all.push(path(&["body"]));
+        }
+        for (slot, material) in self.materials.iter() {
+            for (name, value) in &material.base {
+                if name != "base_color" || value.fixed().is_none() {
+                    all.push(path(&["materials", slot, "base", name]));
+                }
+            }
+        }
+        all
+    }
+}

@@ -45,6 +45,8 @@ pub enum Inside<'a> {
     Changing(&'a mut dyn Record),
     /// A list, each with something inside.
     List(Vec<&'a mut dyn Field>),
+    /// Names that anybody can choose, each with fields that are known.
+    Named(&'a mut dyn Named),
     /// Names that anybody can choose. A change replaces all of it.
     Free,
     /// Nothing that could be changed alone.
@@ -312,6 +314,62 @@ impl<T: Field + Default> Field for BTreeMap<String, T> {
         for name in 0..=random.below(2) {
             self.insert(format!("n{name}"), random.any());
         }
+    }
+}
+
+/// The same, but a change can go on into each of them, because there can be thousands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Names<T>(pub BTreeMap<String, T>);
+
+impl<T> Default for Names<T> {
+    fn default() -> Self {
+        Self(BTreeMap::new())
+    }
+}
+
+impl<T> std::ops::Deref for Names<T> {
+    type Target = BTreeMap<String, T>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<T> std::ops::DerefMut for Names<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+/// What [`Names`] are, whatever is behind them.
+pub trait Named {
+    fn all(&mut self) -> Vec<(&str, &mut dyn Field)>;
+    /// One that is not there is made for that.
+    fn one(&mut self, name: &str) -> &mut dyn Field;
+}
+
+impl<T: Field + Default> Named for Names<T> {
+    fn all(&mut self) -> Vec<(&str, &mut dyn Field)> {
+        let all = self.0.iter_mut();
+        all.map(|(name, one)| (name.as_str(), one as _)).collect()
+    }
+    fn one(&mut self, name: &str) -> &mut dyn Field {
+        self.0.entry(name.into()).or_default()
+    }
+}
+
+impl<T: Field + Default> Field for Names<T> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        self.0.read(json, notes)
+    }
+    fn write(&self) -> Json {
+        self.0.write()
+    }
+    fn inside(&mut self) -> Inside<'_> {
+        Inside::Named(self)
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random) {
+        self.0.scramble(random);
     }
 }
 

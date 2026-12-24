@@ -109,7 +109,9 @@ fn every_answer_looks_as_described() {
             .open(&files(["two-shots", "eight-placed"][round % 2]))
             .unwrap();
         let placement = engine.project.placements.keys().next().unwrap().to_string();
-        let drag = [
+        let (film, shot) = engine.project.shots.values().next().unwrap();
+        let camera = shot.camera.unwrap();
+        let some = [
             ("drag.begin", r#"{"name":"placement.move"}"#),
             ("drag.update", &MOVE.replace("PL", &placement)),
             [("drag.commit", "{}"), ("drag.cancel", "{}")][round / 2 % 2],
@@ -117,8 +119,13 @@ fn every_answer_looks_as_described() {
                 "history.undoThis",
                 &format!(r#"{{"records":["{placement}"]}}"#),
             ),
+            // By chance the shots or the cameras are mostly gone before.
+            (
+                "shot.cutTo",
+                &format!(r#"{{"id":"sh_{round:026}","film":"{film}","t":0,"camera":"{camera}"}}"#),
+            ),
         ];
-        for (name, args) in drag {
+        for (name, args) in some {
             *done.entry(name).or_default() += usize::from(call(&mut engine, find(name), args));
         }
         for one in &all {

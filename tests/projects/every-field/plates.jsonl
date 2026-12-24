@@ -1,0 +1,2 @@
+{"format":"plates/1"}
+{"id":"pp_00000000000000000000000001","name":"Street","media":"ab55","in":5,"rate":[25,1],"lens":{"fov":50,"k":[0.1],"foundFov":49.5,"foundK":[0.11,0.2]},"tracks":"ab66","solve":{"error":0.3},"ground":{"y":0},"light":{"sun":[0,1,0]}}

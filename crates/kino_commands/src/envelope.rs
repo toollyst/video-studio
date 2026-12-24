@@ -121,6 +121,8 @@ pub enum Code {
     NotContinuous,
     /// Somebody else did it.
     NotYours,
+    /// The edits of an entity would not stand in the order in which they are made.
+    WrongSlot,
 }
 
 impl Code {
@@ -134,6 +136,7 @@ impl Code {
             Self::LaterChange => "laterChange",
             Self::NotContinuous => "notContinuous",
             Self::NotYours => "notYours",
+            Self::WrongSlot => "wrongSlot",
         }
     }
 }

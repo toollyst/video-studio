@@ -9,6 +9,7 @@ import { Fields, numberIn } from "./Fields.tsx";
 import { Made } from "./Made.tsx";
 import { Points } from "./Points.tsx";
 import { ShotValues } from "./ShotValues.tsx";
+import { Source } from "./Source.tsx";
 import { Angles, Size } from "./Turned.tsx";
 
 type Does = {
@@ -76,6 +77,7 @@ export function Values(props: ValuesProps) {
           {undo}
         </fieldset>
       )}
+      {entity && <Source key={entity.id} engine={engine} entity={entity.id} run={run} />}
       {!entity && !shot && <p>Nothing is chosen</p>}
       {refused && <p role="alert">{refused}</p>}
     </Panel>

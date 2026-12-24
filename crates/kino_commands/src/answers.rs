@@ -19,7 +19,7 @@ pub(crate) const REFUSED: Shape = named!["Refused":
     /// Why it was not done or not answered. Nothing has changed then.
     refused: Group(group![
         /// For programs.
-        code: Word(&["unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours"]),
+        code: Word(&["unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours", "wrongSlot"]),
         /// For people.
         say: Text,
         /// What to do instead.

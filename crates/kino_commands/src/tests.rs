@@ -340,7 +340,8 @@ fn what_a_hand_makes_keeps_everything_else() {
     let (id, (scene, _)) = world.project.placements.iter().nth(1).unwrap();
     let (id, scene, entity) = (*id, *scene, world.project.placements[id].1.entity);
     let metal = r#"{"main":{"base":{"x":1,"base_color":"?"},"y":[2]},"z":{}}"#;
-    world.project.entities.get_mut(&entity).unwrap().materials = Json::read(metal, 1).unwrap();
+    world.project.entities.get_mut(&entity).unwrap().materials =
+        Json::read(metal, 1).unwrap().to().unwrap();
     let (before, motions) = (world.project.to_files(), world.project.motions.clone());
 
     let args = format!(r#"{{"placement":"{id}","s":[1,-2,3]}}"#);
@@ -353,7 +354,8 @@ fn what_a_hand_makes_keeps_everything_else() {
     let args = format!(r#"{{"entity":"{entity}","values":{{"base_color":{red}}}}}"#);
     world.run("entity.setMaterial", &args).unwrap();
     let is = world.project.entities[&entity].materials.clone();
-    assert!(is == Json::read(&metal.replace("\"?\"", red), 1).unwrap());
+    let wanted = Json::read(&metal.replace("\"?\"", red), 1).unwrap();
+    assert!(is == wanted.to().unwrap());
 
     let view = r#"{"p":[4,3,6.0000004],"q":[0,3,0,4],"lens":50}"#;
     let args = format!(

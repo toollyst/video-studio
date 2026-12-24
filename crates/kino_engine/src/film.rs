@@ -67,14 +67,14 @@ pub fn shown(is: Option<&FilmMoment>, aspect: f64) -> Json {
         ("still", Is::Bool(is.still).into()),
         ("scene", or_nothing(is.scene)),
         ("nothing", or_nothing(is.nothing.as_ref())),
-        ("leftOut", left_out_rows(&is.at.left_out)),
+        ("leftOut", left_out_rows(&is.at)),
         ("camera", camera(&is.at, aspect)),
     ])
 }
 
 /// The same for a scene, which only has `leftOut` and `camera`.
 pub fn seen(is: &SceneMoment, aspect: f64) -> String {
-    let left_out = left_out_rows(&is.left_out);
+    let left_out = left_out_rows(is);
     line(&object([
         ("leftOut", left_out),
         ("camera", camera(is, aspect)),

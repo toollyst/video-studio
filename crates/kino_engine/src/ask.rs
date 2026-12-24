@@ -7,7 +7,7 @@ use kino_commands::{Args, History, Refusal};
 use kino_document::{
     Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
 };
-use kino_evaluate::{Through, evaluate_scene, way_of, whereabouts};
+use kino_evaluate::{SceneMoment, Through, evaluate_scene, way_of, whereabouts};
 use kino_math::{Time, color::Space};
 use kino_session::Play;
 
@@ -177,12 +177,15 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
 fn sleeping(project: &Project) -> Json {
     let all = project.sleeping().into_iter().map(|(at, path)| {
         let of = match at {
-            Place::Motion(_, id) => format!("{id}/motion"),
+            Place::Motion(_, id) | Place::WithinMotion(_, id) => format!("{id}/motion"),
             _ => at.id(),
         };
         let mut names = path.iter().rev().filter_map(|step| step.is.text());
         let name = names.next().unwrap_or(match &at {
             Place::Row(_, id) => id.name(),
+            Place::Code(..) => "code",
+            Place::Within(..) => "in a group",
+            Place::WithinMotion(..) => "motion in a group",
             _ => "",
         });
         let film = match at {
@@ -347,11 +350,15 @@ pub fn the_only<T: Copy + ToString>(all: Vec<T>, which: &str, none: &str) -> Res
     }
 }
 
-/// `[{"placement":"pl_…", "say":"its lens …"}]`
-pub fn left_out_rows(all: &LeftOut) -> Json {
-    let all = all
-        .iter()
-        .map(|(id, say)| object([("placement", text(id)), ("say", text(say))]));
+/// `[{"placement":"pl_…", "say":"its lens …"}]`. When there is a grey box instead, `box` is
+/// its middle.
+pub fn left_out_rows(is: &SceneMoment) -> Json {
+    let all = is.left_out.iter().map(|(id, say)| {
+        let mut row = vec![("placement".into(), text(id)), ("say".into(), text(say))];
+        let grey = is.boxes.get(id);
+        row.extend(grey.map(|p| ("box".into(), p.write())));
+        Is::Object(row).into()
+    });
     Is::List(all.collect()).into()
 }
 
