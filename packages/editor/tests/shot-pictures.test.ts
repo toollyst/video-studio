@@ -61,6 +61,7 @@ afterEach(() => {
 test("everything goes on while a small picture is drawn, and none begins while a hand moves", async () => {
   const calls: string[] = [];
   let finish = (_?: unknown[]) => {};
+  let settle = () => {};
   class Fake {
     static start = async () => new Fake();
     cardLost = () => new Promise(() => {});
@@ -70,6 +71,18 @@ test("everything goes on while a small picture is drawn, and none begins while a
     playOn = () => calls.push("plays") && undefined;
     takeWrites = () => [];
     tick = () => calls.push("tick");
+    ask = () => '{"side":64}';
+    export = () => ({ frames: 1, rate: [24, 1], cuts: [0], free: () => {} });
+    pictureOf = () => {
+      calls.push("draws a film");
+      throw new Error("no card");
+    };
+    settled = () => {
+      calls.push("waits");
+      return new Promise<void>((done) => {
+        settle = done;
+      });
+    };
     smallPicture = () =>
       new Promise((resolve) => {
         calls.push("draws");
@@ -98,15 +111,25 @@ test("everything goes on while a small picture is drawn, and none begins while a
   };
   const run = (name: string) => ({ do: "run", command: JSON.stringify({ name }) });
   const want = { do: "wantSmall", all: [{ of: { shot: "a" } }, { of: { shot: "b" } }] };
-  await say(start, run("drag.begin"), want);
+  const film = { do: "addJob", id: "jb_1", title: "Film", film: "fi_1", width: 2, height: 2 };
+  await say(start, { ...film, as: "pictures" });
+  // Before all surfaces are ready, some of them look simple.
+  expect(calls).toEqual(["waits"]);
+  settle();
+  await say();
+  expect(calls.splice(0)).toEqual(["waits", "draws a film"]);
+  await say(run("drag.begin"), want);
   expect(calls).toEqual(["tick"]);
   await say(run("drag.commit"));
-  expect(calls).toEqual(["tick", "tick", "draws"]);
+  expect(calls).toEqual(["tick", "tick", "waits"]);
+  settle();
+  await say();
+  expect(calls).toEqual(["tick", "tick", "waits", "draws"]);
   // It is saved after a rest, and a film begins to play, although the picture is not there yet.
   await vi.advanceTimersByTimeAsync(5000);
   await say({ do: "play" });
   next();
-  expect(calls.splice(0)).toEqual(["tick", "tick", "draws", "tick", "plays"]);
+  expect(calls.splice(0)).toEqual(["tick", "tick", "waits", "draws", "tick", "plays"]);
   // The next one waits until the film stands.
   finish(["1", 1, 1, new Uint8Array(4)]);
   await say();

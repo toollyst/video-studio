@@ -29,6 +29,21 @@ fn open(files: &Files) -> (Project, Vec<String>) {
     (project, remarks.iter().map(ToString::to_string).collect())
 }
 
+#[test]
+fn a_material_keeps_everything_that_is_written() {
+    let all = include_str!("../../../tests/values/every-material-value.json").trim();
+    let all = all.replacen('{', r#"{"newer_weight":[1,{"a":1.50}],"#, 1);
+    let files = with(&format!(r#""materials":{{"main":{{"base":{all}}}}}"#));
+    let (project, _) = open(&files);
+    let base = &project.entities.values().next().unwrap().materials["main"].base;
+    assert_eq!(base.len(), 42);
+    assert!(OPENPBR.iter().all(|one| base.contains_key(one.name)));
+    let written = project.to_files();
+    let (again, _) = open(&written);
+    assert!(again.entities == project.entities && again.to_files() == written);
+    assert!(str::from_utf8(&written[JSON]).unwrap().contains("1.50"));
+}
+
 fn path(text: &str) -> Vec<Json> {
     Json::read(text, 1).unwrap().is.list().unwrap().to_vec()
 }
@@ -187,14 +202,16 @@ fn what_an_edit_was_about_can_be_gone() {
 
 #[test]
 fn every_value_of_a_material_has_one_name() {
-    let names: BTreeSet<&str> = OPENPBR.iter().map(|(name, ..)| *name).collect();
+    let names: BTreeSet<&str> = OPENPBR.iter().map(|one| one.name).collect();
     assert_eq!(names.len(), 41);
-    for (name, sort, _, usual) in OPENPBR {
-        let count = match sort {
+    assert_eq!(OPENPBR.iter().filter(|one| one.drawn).count(), 13);
+    for one in &OPENPBR {
+        let count = match one.sort {
             Sort::Number | Sort::Switch => 1,
             Sort::Color | Sort::Factor => 3,
             Sort::Direction => 0,
         };
-        assert_eq!(usual.len(), count, "{name}");
+        assert_eq!(one.usual.len(), count, "{}", one.name);
+        assert!(one.usual.iter().all(|x| *x == one.within(*x)));
     }
 }

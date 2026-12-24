@@ -705,6 +705,8 @@ dependencies = [
  "kino_gpu",
  "kino_math",
  "kino_mesh",
+ "kino_shade",
+ "pollster",
 ]
 
 [[package]]
@@ -714,6 +716,13 @@ dependencies = [
  "kino_commands",
  "kino_document",
  "kino_math",
+]
+
+[[package]]
+name = "kino_shade"
+version = "0.0.0"
+dependencies = [
+ "naga",
 ]
 
 [[package]]

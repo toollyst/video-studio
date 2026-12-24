@@ -125,7 +125,7 @@ fn known_sky(sky: Json) -> Done<Sky> {
         return Err(Refusal::bad("something in this \"sky\" is not known"));
     }
     if has_color {
-        check_color(sky.get("color"), false)?;
+        check_color("color", sky.get("color"), false)?;
     }
     Ok(sky.to()?)
 }

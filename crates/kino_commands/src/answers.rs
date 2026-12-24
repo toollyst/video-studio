@@ -383,7 +383,61 @@ pub(crate) const VIEWS: Shape = named!["Views":
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),
     ])),
+    /// How many surfaces are drawn in a simple way because their shaders are not ready. The same
+    /// picture is another one a little later.
+    waiting: Whole,
+    /// The shaders of surfaces that cannot be used. What has them is grey squares.
+    wrong: List(&Group(group![
+        /// What the shader is called.
+        name: Text,
+        /// The line in its text, from 1.
+        line: Whole,
+        why: Text,
+    ])),
 ];
+
+pub(crate) const SURFACE: Shape = Either(&[
+    named!["SurfaceValues":
+        all: List(&Named("SurfaceValue", &Group(group![
+            /// As OpenPBR Surface 1.1 calls it.
+            name: Text,
+            /// `switch` is 1 or 0, `factor` three numbers and `direction` a way in space.
+            kind: Word(&["number", "color", "factor", "switch", "direction"]),
+            /// The unit, or nothing.
+            unit: Text,
+            /// The usual value, or `null` when it comes from the shape.
+            default: OrNull(&Any),
+            /// The least it can be.
+            min: Number => maybe,
+            /// The most it can be.
+            max: Number => maybe,
+            /// As it is written, or the usual one.
+            value: OrNull(&Any),
+            /// Whether it is written.
+            set: Yes,
+            /// Whether it is seen in pictures yet.
+            drawn: Yes,
+            /// Why `value` is not one of this kind: it changes with time or is calculated, or it
+            /// cannot be read. The usual one is drawn then.
+            why: Word(&["changes", "badValue"]) => maybe,
+        ]))),
+    ],
+    REFUSED,
+]);
+
+pub(crate) const NOT_DRAWN: Shape = Either(&[
+    named!["NotDrawn":
+        all: List(&Group(group![
+            entity: Text,
+            slot: Text,
+            name: Text,
+            /// It is only kept so far, it changes with time or is calculated, nobody knows this
+            /// name, or it cannot be read.
+            why: Word(&["notYet", "changes", "unknown", "badValue"]),
+        ])),
+    ],
+    REFUSED,
+]);
 
 pub(crate) const FIELDS: Shape = Either(&[
     named!["Fields":

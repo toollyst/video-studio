@@ -356,6 +356,7 @@ function addJob(
   const rate = [...kept.rate] as Rate;
   const about: Film = { frames, rate, cuts: [...kept.cuts], size: [width, height] };
   const source: Source = {
+    ready: () => engine.settled(),
     draw: (n) => engine.pictureOf(kept, n, width, height),
     free: () => kept.free(),
   };
@@ -384,6 +385,7 @@ function wantSmall(engine: Engine, all: Wanted[]): void {
 }
 
 async function drawSmall(engine: Engine, { of, known }: Wanted): Promise<() => void> {
+  await engine.settled();
   const drawn = await engine.smallPicture(JSON.stringify(of), known);
   if (!drawn) return () => tell({ small: { of } });
   const [print, width, height, points] = drawn;

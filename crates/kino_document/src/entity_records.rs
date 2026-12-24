@@ -14,6 +14,7 @@ use crate::id::{
     ResultId, SceneId, ShotId,
 };
 use crate::json::{Is, Json};
+use crate::openpbr::Property;
 use crate::records::{Body, Entity, empty};
 use crate::scene_records::{Override, Surface, Target};
 use crate::value::Value;
@@ -279,7 +280,8 @@ impl Entity {
         }
         for (slot, material) in self.materials.iter() {
             for (name, value) in &material.base {
-                if name != "base_color" || value.fixed().is_none() {
+                let drawn = Property::named(name).is_some_and(|known| known.drawn);
+                if !drawn || value.fixed().is_none() {
                     all.push(path(&["materials", slot, "base", name]));
                 }
             }

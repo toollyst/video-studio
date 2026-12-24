@@ -20,7 +20,12 @@ export type Drawn = {
 };
 
 /** Where the pictures come from. It holds the film as it was when somebody asked for it. */
-export type Source = { draw: (n: number) => Promise<Drawn>; free: () => void };
+export type Source = {
+  /** Until then some surfaces look simple. */
+  ready: () => Promise<void>;
+  draw: (n: number) => Promise<Drawn>;
+  free: () => void;
+};
 
 /** The part of the `Video` of the engine that is needed here. */
 export type Mp4 = {
@@ -61,6 +66,8 @@ class Frames {
   }
 
   protected async draw(): Promise<void> {
+    await this.#source.ready();
+    if (this.freed) return;
     const drawn = await this.#source.draw(this.n);
     if (this.freed) drawn.free();
     else this.drawn = drawn;

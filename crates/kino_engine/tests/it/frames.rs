@@ -3,8 +3,8 @@
 use std::f64::consts::PI;
 
 use kino_engine::{
-    Behind, Camera, Engine, FLICKS_PER_SECOND, Light, Mat3, Mesh, MeshKey, Moment, Picture, Place,
-    Quat, Skipped, Thing, Time, ball, block, plane, sample, sample_meshes,
+    Behind, Camera, Engine, FLICKS_PER_SECOND, Light, Mat3, Mesh, MeshKey, Moment, PaintKey,
+    Picture, Place, Quat, Skipped, Surface, Thing, Time, ball, block, plane, sample, sample_meshes,
 };
 use kino_math::{add, color::Space, dot, subtract, unit};
 
@@ -18,6 +18,8 @@ const NONE: Skipped = Skipped {
     no_mesh: 0,
     lights: 0,
     camera: false,
+    waiting: 0,
+    wrong: Vec::new(),
 };
 
 #[test]
@@ -91,7 +93,7 @@ fn the_order_of_things_does_not_change_the_picture() {
     // Exactly where the floor is.
     moment.things.push(Thing {
         number: 99,
-        color: [0.0, 1.0, 0.0],
+        surface: matte([0.0, 1.0, 0.0]),
         ..moment.things[0].clone()
     });
     let (first, _) = draw(&mut engine, &moment, 480, 270);
@@ -204,7 +206,7 @@ fn bad_moment(dice: &mut Dice) -> (Moment, Skipped) {
             match dice.below(3) {
                 0 => thing.place.at[i] = wrong(dice),
                 1 => thing.place.turn.0[i][j] = wrong(dice) as f32,
-                _ => thing.color[i] = wrong(dice) as f32,
+                _ => thing.surface.base_color[i] = wrong(dice) as f32,
             }
         }
         if empty || unknown {
@@ -335,8 +337,18 @@ fn thing(mesh: u64, at: [f64; 3], turn: Mat3, color: [f32; 3]) -> Thing {
         number: 0,
         mesh: MeshKey(mesh),
         place: Place { at, turn },
-        color,
+        surface: matte(color),
+        paint: PaintKey::default(),
         seen: true,
+    }
+}
+
+/// What sends the same back to everywhere, so that it is easy to calculate.
+pub fn matte(base_color: [f32; 3]) -> Surface {
+    Surface {
+        base_color,
+        specular_weight: 0.0,
+        ..Surface::default()
     }
 }
 

@@ -103,6 +103,8 @@ const views = (stamp: number, ids: string[], gone: string[] = []): Views => ({
   shapes: { count: 1, bytes: 9 },
   gone,
   views: ids.map((id) => ({ id, size: [1, 1], stamp, drawn: 1, say: null })),
+  waiting: 0,
+  wrong: [],
 });
 const canvas = (width: number, height: number) =>
   ({ width, height, transferControlToOffscreen: () => "canvas" }) as never;

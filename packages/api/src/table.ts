@@ -187,6 +187,17 @@ export const TABLE = [
     example: "{\"entity\":\"en_…\",\"name\":\"A\"}",
   },
   {
+    name: "entity.resetMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "재질을 처음으로", en: "Reset the material of an entity" },
+    help: "Takes out what is written about the surface of an entity. It is grey plastic then.",
+    args: [
+      { name: "entity", is: "en_…", needed: true, help: "The entity." },
+      { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
+    ],
+    when: ["engine", "entity", "shape"],
+    example: "{\"entity\":\"en_…\"}",
+  },
+  {
     name: "entity.setBody", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "모양과 크기 바꾸기", en: "Change the shape of an entity" },
     help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size.",
@@ -199,12 +210,12 @@ export const TABLE = [
   },
   {
     name: "entity.setMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,
-    title: { ko: "색 바꾸기", en: "Change the color of an entity" },
-    help: "Changes how the surface of an entity looks. Only what is given changes.",
+    title: { ko: "재질 바꾸기", en: "Change the material of an entity" },
+    help: "Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1.",
     args: [
       { name: "entity", is: "en_…", needed: true, help: "The entity." },
       { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
-      { name: "values", is: "as in the example", needed: true, help: "What changes." },
+      { name: "values", is: "as in the example", needed: true, help: "What changes. `material.values` has all names, and how far each number can go." },
     ],
     when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\",\"values\":{\"base_color\":{\"space\":\"srgb\",\"v\":[0.8,0.2,0.1]}}}",
@@ -479,6 +490,27 @@ export const TABLE = [
     ],
     when: [],
     example: "{\"edge\":\"left\",\"size\":300}",
+  },
+  {
+    name: "material.notDrawn", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "겉에서 아직 안 보이는 것", en: "What is not seen of a surface" },
+    help: "What is written about surfaces and is not seen in pictures.",
+    args: [
+      { name: "entity", is: "en_…", needed: false, help: "Only this entity, and otherwise all of them." },
+    ],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
+    name: "material.values", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "겉의 값 모두", en: "All values of a surface" },
+    help: "Everything that can be said about the surface of an entity, and what it is now.",
+    args: [
+      { name: "entity", is: "en_…", needed: true, help: "The entity." },
+      { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\"}",
   },
   {
     name: "motion.clear", kind: "command", permission: "delete", cost: "quick", cancel: false,

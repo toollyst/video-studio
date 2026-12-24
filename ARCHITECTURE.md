@@ -14,8 +14,8 @@ crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
   │  crates/kino_commands           │  crates/kino_finish   from light to the colors of a screen
-  │  crates/kino_evaluate           │  crates/kino_gpu
-  │  crates/kino_session            │
+  │  crates/kino_evaluate           │  crates/kino_shade    what surfaces do with light, as shaders
+  │  crates/kino_session            │  crates/kino_gpu
   │  crates/kino_store              │
   ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
   ├── crates/kino_mesh ─────────────┤  shapes
@@ -38,6 +38,10 @@ xtask/              every development command
 8. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
 9. **One engine, any number of pictures.** Every picture on screen is a view of the one moment the engine works out: as it is filmed, from above, or one thing alone (`crates/kino_engine/src/engine/views.rs`). They share what is on the graphics card. A second window has no engine and no project of its own: the page draws its panels there and hands its canvas to the engine it has.
 10. **What takes long stands in a row.** In the browser every such thing is a job in `packages/editor/src/bridge/jobs.ts` and works in pieces of a few milliseconds, so what somebody does goes first. Whoever waits for the graphics card or an encoder never keeps the engine from others.
+
+## Surfaces and light
+
+A paint says what a surface is like. It never sees a light. It is one text in WGSL whose function `surface` gets what the material says and gives back what it is like at one point, in the words of OpenPBR Surface 1.1. `kino_shade` first puts it into a small program of its own in which nothing about lights, cameras and pictures has a name, and only then into the one that draws. So a new light needs no change in any paint. Numbers never make a shader: a thousand materials of one paint share a single pipeline. While the card still reads a paint, what has it is drawn in a simple way, and whatever is kept as a file waits for it.
 
 ## From light to colors
 

@@ -1,6 +1,6 @@
 //! From a color as it is written down to how much light that is.
 
-use kino_document::{Color, Entity, Film, FilmId, Json, Output, Project, Value};
+use kino_document::{Color, Film, FilmId, Json, Output, Project};
 use kino_frame::{Finish, Transform};
 use kino_math::color::Space;
 
@@ -26,23 +26,6 @@ fn on_screen(color: Color) -> [f32; 3] {
 
 fn unread() -> String {
     "this color cannot be read".into()
-}
-
-/// What the material of a basic shape says about its color. `None` when it says nothing.
-#[must_use]
-pub fn base_color(entity: &Entity) -> Option<&Value<Json>> {
-    entity.materials.get("main")?.base.get("base_color")
-}
-
-/// How much of the light that falls on it a shape sends back, in ACEScg. Half of it when nobody
-/// said.
-pub fn sends_back(entity: &Entity) -> Option<[f32; 3]> {
-    let Some(color) = base_color(entity) else {
-        return Some([0.5; 3]);
-    };
-    let Color { space, v, .. } = Color::of(color.fixed()?)?;
-    let light = space.to_acescg(v.map(|x| x.clamp(0.0, 1.0)));
-    Some(light.map(|x| x.clamp(0.0, 1.0) as f32))
 }
 
 /// Halfway between dark and full on a screen, where nothing can be shown.

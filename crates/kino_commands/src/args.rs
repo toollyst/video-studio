@@ -64,21 +64,21 @@ impl Args {
 }
 
 /// Whether `json` is a color this version can read. That of a `surface` only says how much of the
-/// light it sends back.
-pub fn check_color(json: Option<&Json>, surface: bool) -> Done {
+/// light it sends back. `name` is what the color is called where it is written.
+pub fn check_color(name: &str, json: Option<&Json>, surface: bool) -> Done {
     let Some(color) = json.and_then(Color::of) else {
-        let why = "\"color\" cannot be read";
+        let why = format!("\"{name}\" cannot be read");
         let fix =
             r#"{"space":"srgb","v":[0,0.5,1]}, and the spaces are srgb, p3, acescg and linear"#;
         return Err(Refusal::bad(why).fix(fix));
     };
     if color.nits.is_some_and(|nits| surface || nits <= 0.0) {
-        let why = "\"nits\" is how bright a color on the screen is, and more than 0";
-        return Err(Refusal::bad(why));
+        let why = "is how bright a color on the screen is, and more than 0";
+        return Err(Refusal::bad(format!("\"nits\" in \"{name}\" {why}")));
     }
     let light = color.space.is_light() && !surface;
     if color.v.iter().any(|x| *x < 0.0 || (*x > 1.0 && !light)) {
-        let why = "each number of a \"color\" goes from 0 to 1";
+        let why = format!("each number of \"{name}\" goes from 0 to 1");
         return Err(Refusal::range(why));
     }
     Ok(())

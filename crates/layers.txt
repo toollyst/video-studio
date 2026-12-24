@@ -15,11 +15,12 @@ kino_store: kino_math kino_document kino_commands
 kino_frame: kino_math
 kino_mesh: kino_math
 kino_media:
+kino_shade:
 
 kino_evaluate: kino_math kino_document kino_frame
 
 kino_gpu: kino_math
-kino_render: kino_math kino_frame kino_mesh kino_gpu
+kino_render: kino_math kino_frame kino_mesh kino_gpu kino_shade
 kino_finish: kino_math kino_frame kino_gpu
 
 kino_engine: kino_math kino_document kino_commands kino_session kino_store kino_evaluate kino_frame kino_mesh kino_gpu kino_render kino_finish
@@ -35,4 +36,4 @@ only wasm-bindgen: kino_wasm
 only wasm-bindgen-futures: kino_wasm
 
 # These never get a graphics card, not even through something they use.
-without wgpu: kino_math kino_document kino_commands kino_session kino_store kino_evaluate kino_frame kino_mesh kino_media
+without wgpu: kino_math kino_document kino_commands kino_session kino_store kino_evaluate kino_frame kino_mesh kino_media kino_shade

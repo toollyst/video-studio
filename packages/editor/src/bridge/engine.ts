@@ -338,6 +338,8 @@ export class Engine {
   #shown(views: Views): void {
     for (const id of views.gone) this.#forget(id);
     this.#views.value = views;
+    // Some shaders are not ready. The same moment is another picture when they are.
+    if (views.waiting > 0) setTimeout(() => this.#showAgain(), 50);
   }
 
   #forget(id: string): void {

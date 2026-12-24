@@ -36,8 +36,11 @@ use crate::{run::Outcome, wasm};
 // the page. The first film is 3 of the page.
 // The shape of a path at each of its points, changing, adding and taking points away with that,
 // and what a hand takes of a path took 15 of the engine, and doing it in the picture 3 of the page.
-const ENGINE_KB: usize = 575;
-const EVERYTHING_KB: usize = 727;
+// What surfaces are like, and the light on them, took 35 of the engine: the shaders and the table
+// they look into 8, and the rest is putting shaders together, hearing from the card whether they
+// are good, and the questions about every value. Showing that costs the page 1.
+const ENGINE_KB: usize = 610;
+const EVERYTHING_KB: usize = 763;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

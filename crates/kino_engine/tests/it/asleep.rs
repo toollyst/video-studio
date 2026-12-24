@@ -15,7 +15,7 @@ const BOX: &str = "pl_01kdvdna0ae00800000000000a";
 const ASLEEP: &[(&str, &str)] = &[
     (
         "entities/en_01kdvdna20e008000000000020.json",
-        "body materials/*/base/coat_weight materials/*/layers materials/*/maps materials/*/look \
+        "body materials/*/layers materials/*/maps materials/*/look \
          parts edits releases variants wearing rigMap standin physics locked source/notice \
          source/changed code",
     ),
@@ -191,7 +191,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 131);
+    assert_eq!(wanted.len(), 130);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

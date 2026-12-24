@@ -1,8 +1,8 @@
 //! From the numbers of a color to those of a picture.
 
 use kino_engine::{
-    Behind, Engine, Files, FilmFrames, FilmId, Finish, Light, MeshKey, Moment, Picture, Place,
-    Project, Thing, Transform, ball, new_project, run_file,
+    Behind, Engine, Files, FilmFrames, FilmId, Finish, Light, MeshKey, Moment, PaintKey, Picture,
+    Place, Project, Thing, Transform, ball, new_project, run_file,
 };
 use kino_math::color::{REC709, Space, through, to_xyz};
 use kino_math::{atan2, cos, dot, pow, sin, unit};
@@ -122,7 +122,8 @@ fn a_ball_in_blue_light_has_no_black_holes() {
                 at: [0.0, 0.0, -5.0],
                 ..Place::default()
             },
-            color: [1.0; 3],
+            surface: crate::frames::matte([1.0; 3]),
+            paint: PaintKey::default(),
             seen: true,
         }],
         lights: vec![Light::Sun {
@@ -196,7 +197,14 @@ fn a_film_without_a_transform_looks_as_it_always_did() {
         (640, 300),
         (600, 310),
     ];
-    // Points of the pictures that were made before there were transforms.
+    // Points of the pictures that were made before there were transforms, and before anything had
+    // reflections.
+    let matte = [4, 5, 6].map(|n| {
+        format!(
+            r#"entity.setMaterial {{"entity":"en_01kdvdna0{n}e00800000000000{n}","values":{{"specular_weight":0}}}}
+"#
+        )
+    });
     let grey = [
         [157, 158, 160],
         [157, 158, 160],
@@ -209,6 +217,7 @@ fn a_film_without_a_transform_looks_as_it_always_did() {
         (two_shots(), [137, 170, 203]),
         (with(scene, SKY), [128, 64, 191]),
     ] {
+        let files = run_file(&files, &matte.concat()).unwrap().files;
         let picture = frame(&mut engine, &files, 48);
         for ((x, y), was) in points.into_iter().zip([sky, sky].into_iter().chain(grey)) {
             let is = at(&picture, x, y);

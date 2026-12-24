@@ -1,7 +1,8 @@
 // Things in the light of one sun and of what comes from all around. Everything is measured
-// from the camera: x to its right, y up, and it looks along −z.
+// from the camera: x to its right, y up, and it looks along −z. In front of this stand a paint
+// and one of the functions `kino_light`.
 
-struct Input {
+struct kino_Input {
     // What one metre, one metre ahead, takes up of half the picture (x, y), and the nearest
     // distance that is seen (z).
     lens: vec4f,
@@ -11,16 +12,42 @@ struct Input {
     around: vec4f,
 }
 
-@group(0) @binding(0) var<uniform> input: Input;
+// What a material says, as `Surface` without the normal: the base color and metalness, then
+// roughness, diffuse roughness, specular weight and ior, then the four of the coat, and then
+// emission and opacity.
+struct kino_Row {
+    base: vec4f,
+    below: vec4f,
+    coat: vec4f,
+    glow: vec4f,
+}
 
-struct Corner {
+@group(0) @binding(0) var<uniform> kino_input: kino_Input;
+@group(0) @binding(1) var<storage, read> kino_rows: array<kino_Row>;
+
+// The light in cd/m² that is white, see `WHITE` in scene_pass.rs.
+const kino_WHITE: f32 = 39321.6;
+
+struct kino_Corner {
     @builtin(position) position: vec4f,
-    @location(0) normal: vec3f,
-    @location(1) color: vec3f,
+    @location(0) here: vec3f,
+    // The same point in the space of the thing, and the way the surface faces there.
+    @location(1) place: vec3f,
+    @location(2) normal: vec3f,
+    // How ways of the surface are turned into the space of the camera.
+    @location(3) @interpolate(flat) normal_x: vec3f,
+    @location(4) @interpolate(flat) normal_y: vec3f,
+    @location(5) @interpolate(flat) normal_z: vec3f,
+    // The row of the thing. It is looked up here and not for every point, which takes long where a
+    // processor draws.
+    @location(6) @interpolate(flat) base: vec4f,
+    @location(7) @interpolate(flat) below: vec4f,
+    @location(8) @interpolate(flat) coat: vec4f,
+    @location(9) @interpolate(flat) glow: vec4f,
 }
 
 @vertex
-fn corner(
+fn kino_corner(
     @location(0) point: vec3f,
     @location(1) normal: vec3f,
     @location(2) at: vec3f,
@@ -30,23 +57,53 @@ fn corner(
     @location(6) normal_x: vec3f,
     @location(7) normal_y: vec3f,
     @location(8) normal_z: vec3f,
-    @location(9) color: vec3f,
-) -> Corner {
-    let here = turn_x * point.x + turn_y * point.y + turn_z * point.z + at;
-    let faces = normal_x * normal.x + normal_y * normal.y + normal_z * normal.z;
-    // On a very flat thing this can be so short that its square is zero.
-    let largest = max(abs(faces.x), max(abs(faces.y), abs(faces.z)));
+    @location(9) row: u32,
+) -> kino_Corner {
+    let place = point + push(Point(point, normal));
+    let here = turn_x * place.x + turn_y * place.y + turn_z * place.z + at;
     // The depth is `near / distance`: 1 at the nearest, 0 without end. Small distances and
     // large ones are told apart equally well that way.
-    let position = vec4f(input.lens.xy * here.xy, input.lens.z, -here.z);
-    return Corner(position, normalize(faces / largest), color);
+    let position = vec4f(kino_input.lens.xy * here.xy, kino_input.lens.z, -here.z);
+    let is = kino_rows[row];
+    return kino_Corner(
+        position, here, place, normal, normal_x, normal_y, normal_z, is.base, is.below, is.coat,
+        is.glow,
+    );
+}
+
+// What the material says about a point that faces this way.
+fn kino_own(is: kino_Row, normal: vec3f) -> Surface {
+    var own = Surface();
+    own.base_color = is.base.rgb;
+    own.metalness = is.base.a;
+    own.roughness = is.below.x;
+    own.diffuse_roughness = is.below.y;
+    own.specular_weight = is.below.z;
+    own.ior = is.below.w;
+    own.coat_weight = is.coat.x;
+    own.coat_roughness = is.coat.y;
+    own.coat_ior = is.coat.z;
+    own.coat_darkening = is.coat.w;
+    own.emission = is.glow.rgb;
+    own.opacity = is.glow.a;
+    own.normal = normal;
+    return own;
 }
 
 @fragment
-fn point(in: Corner, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    let normal = normalize(select(-in.normal, in.normal, front));
-    let sunlight = input.sun.rgb * max(dot(normal, input.toward_sun.xyz), 0.0);
-    let light = in.color * (sunlight + input.around.rgb);
+fn kino_point(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let own = kino_own(kino_Row(in.base, in.below, in.coat, in.glow), normalize(in.normal));
+    var s = surface(Point(in.place, own.normal), own);
+    s.emission /= kino_WHITE;
+
+    let faces = in.normal_x * s.normal.x + in.normal_y * s.normal.y + in.normal_z * s.normal.z;
+    // On a very flat thing this can be so short that its square is zero.
+    let largest = max(abs(faces.x), max(abs(faces.y), abs(faces.z)));
+    let normal = normalize(faces / largest);
+    let light = kino_light(
+        s, select(-normal, normal, front), normalize(-in.here), kino_input.toward_sun.xyz,
+        kino_input.sun.rgb, kino_input.around.rgb, in.position.xy,
+    );
     // As much as a picture of 16 bit floats can hold.
     return vec4f(min(light, vec3f(65504.0)), 1.0);
 }

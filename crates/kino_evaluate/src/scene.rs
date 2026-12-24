@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use kino_document::{
     Along, Body, Entity, Motion, Placement, PlacementId, Project, SceneId, Turn, Value, View,
 };
-use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
+use kino_frame::{Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
-use crate::color::{finish_of, first_film, grey, sends_back, shown};
+use crate::color::{finish_of, first_film, grey, shown};
 use crate::facing::{self, Axes, apply};
 use crate::path::Path;
+use crate::surface::surface_of;
 use crate::way::{by_hand, is_whole, walk};
 
 /// A scene at one moment.
@@ -138,25 +139,24 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
             }
         };
         match stands.what {
-            What::Shape(shape, color, instead) => {
+            What::Shape(shape, surface, say) => {
                 if let Some(why) = no_picture(shape, &stands.place) {
                     all.left_out.push((*id, why.into()));
                     continue;
                 }
-                if let Some(why) = instead {
+                if let Some((why, instead)) = say {
                     all.left_out.push((*id, why));
-                    all.boxes.insert(*id, stands.place.at);
-                }
-                if color.is_none() {
-                    let why = "its color cannot be read, so it is grey";
-                    all.left_out.push((*id, why.into()));
+                    if instead {
+                        all.boxes.insert(*id, stands.place.at);
+                    }
                 }
                 all.shapes.insert(shape.key(), shape);
                 all.moment.things.push(Thing {
                     number: number as u32,
                     mesh: shape.key(),
                     place: stands.place,
-                    color: color.unwrap_or([0.5; 3]),
+                    surface,
+                    paint: PaintKey::default(),
                     seen: true,
                 });
             }
@@ -295,9 +295,9 @@ struct Stands {
 }
 
 pub(crate) enum What {
-    /// And its color, when that can be read. When it only stands for something of which nobody
-    /// knows yet how it looks, the text says why.
-    Shape(Shape, Option<[f32; 3]>, Option<String>),
+    /// And what is not as it should be, with whether it only stands for something of which nobody
+    /// knows yet how it looks.
+    Shape(Shape, Surface, Option<(String, bool)>),
     Camera(Camera),
     /// How bright, in lux.
     Sun(f64),
@@ -368,7 +368,11 @@ fn stands(
 }
 
 pub(crate) fn what(entity: &Entity) -> Result<What, String> {
-    let shape = |shape| What::Shape(shape, sends_back(entity), None);
+    let shape = |shape| {
+        let (surface, is_read) = surface_of(entity);
+        let say = (!is_read).then(|| ("its color cannot be read, so it is grey".into(), false));
+        What::Shape(shape, surface, say)
+    };
     Ok(match &entity.body {
         Body::Box(body) => shape(Shape::Block(*fixed(&body.params.size, "shape")?)),
         Body::Ball(body) => shape(Shape::Ball(*fixed(&body.params.radius, "shape")?)),
@@ -388,7 +392,11 @@ pub(crate) fn what(entity: &Entity) -> Result<What, String> {
                 true => format!("a \"{kind}\" cannot be shown yet, so it is a grey box"),
                 false => format!("\"{kind}\" is not known here, so it is a grey box"),
             };
-            What::Shape(Shape::Block([1.0; 3]), Some([0.5; 3]), Some(why))
+            What::Shape(
+                Shape::Block([1.0; 3]),
+                Surface::default(),
+                Some((why, true)),
+            )
         }
     })
 }

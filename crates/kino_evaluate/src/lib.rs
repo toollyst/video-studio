@@ -14,19 +14,21 @@ mod path;
 mod path_tests;
 mod progress;
 mod scene;
+mod surface;
 #[cfg(test)]
 mod tests;
 mod time_map;
 mod way;
 
 pub use alone::{above, evaluate_entity};
-pub use color::{RANGES, base_color, finish_of, first_film};
+pub use color::{RANGES, finish_of, first_film};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
 pub use scene::{
     SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, whereabouts,
 };
+pub use surface::{not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{
     PIECES, Way, corner_of, curves_of, goes_somewhere, handles_of, passes_at, place_in_path, rests,

@@ -1,7 +1,7 @@
 //! From where things are seen that nobody films: a scene from above, and an entity alone.
 
 use kino_document::{EntityId, PlacementId, Project, SceneId};
-use kino_frame::{Camera, Place, Thing};
+use kino_frame::{Camera, PaintKey, Place, Thing};
 use kino_math::{Mat3, cross, sqrt, unit};
 
 use crate::color::{finish_of, first_film, grey};
@@ -77,11 +77,11 @@ pub fn evaluate_entity(project: &Project, id: EntityId, aspect: f64) -> SceneMom
 
 fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Result<(), String> {
     let entity = project.entities.get(&id).ok_or("it is not there")?;
-    let What::Shape(shape, color, instead) = what(entity)? else {
+    let What::Shape(shape, surface, say) = what(entity)? else {
         return Err("it has no shape".into());
     };
     let nowhere = PlacementId::default();
-    to.left_out.extend(instead.map(|why| (nowhere, why)));
+    to.left_out.extend(say.map(|(why, _)| (nowhere, why)));
     let half = |size: [f64; 3]| sqrt(size.iter().map(|x| x * x).sum()) / 2.0;
     let far = match shape {
         Shape::Block(size) => half(size),
@@ -99,7 +99,8 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
             at: [0.0; 3],
             turn: Mat3(Mat3::IDENTITY.0.map(|axis| axis.map(|x| x * size))),
         },
-        color: color.unwrap_or([0.5; 3]),
+        surface,
+        paint: PaintKey::default(),
         seen: true,
     });
     Ok(())

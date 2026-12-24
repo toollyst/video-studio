@@ -5,6 +5,7 @@ export type CommandName =
   | "camera.createFromView"
   | "entity.create"
   | "entity.rename"
+  | "entity.resetMaterial"
   | "entity.setBody"
   | "entity.setMaterial"
   | "entity.setSourceInfo"
@@ -62,6 +63,8 @@ export type QuestionName =
   | "film.frames"
   | "history.list"
   | "history.size"
+  | "material.notDrawn"
+  | "material.values"
   | "motion.path"
   | "play.state"
   | "project.outline"
@@ -224,6 +227,13 @@ export type Args = {
     /** What it is called from now on. */
     name: string;
   };
+  /** Takes out what is written about the surface of an entity. It is grey plastic then. */
+  "entity.resetMaterial": {
+    /** The entity. */
+    entity: string;
+    /** Which part of it. A basic shape has only `main`. */
+    slot?: string | null | undefined;
+  };
   /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size. */
   "entity.setBody": {
     /** The entity. */
@@ -231,13 +241,13 @@ export type Args = {
     /** The part of its body that changes. */
     body: unknown;
   };
-  /** Changes how the surface of an entity looks. Only what is given changes. */
+  /** Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1. */
   "entity.setMaterial": {
     /** The entity. */
     entity: string;
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
-    /** What changes. */
+    /** What changes. `material.values` has all names, and how far each number can go. */
     values: unknown;
   };
   /** Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there. */
@@ -385,6 +395,18 @@ export type Args = {
     edge: "left" | "right" | "bottom";
     /** In points of the screen. */
     size: number;
+  };
+  /** What is written about surfaces and is not seen in pictures. */
+  "material.notDrawn": {
+    /** Only this entity, and otherwise all of them. */
+    entity?: string | null | undefined;
+  };
+  /** Everything that can be said about the surface of an entity, and what it is now. */
+  "material.values": {
+    /** The entity. */
+    entity: string;
+    /** Which part of it. A basic shape has only `main`. */
+    slot?: string | null | undefined;
   };
   /** Takes away everything that moves something. It stands still from now on. */
   "motion.clear": {
@@ -867,6 +889,7 @@ export type Answers = {
   "engine.views": Views;
   "entity.create": Done | Refused;
   "entity.rename": Done | Refused;
+  "entity.resetMaterial": Done | Refused;
   "entity.setBody": Done | Refused;
   "entity.setMaterial": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
@@ -902,6 +925,8 @@ export type Answers = {
   "job.retry": Record<string, never> | Refused;
   "jobs.show": Record<string, never> | Refused;
   "layout.resize": Record<string, never> | Refused;
+  "material.notDrawn": NotDrawn | Refused;
+  "material.values": SurfaceValues | Refused;
   "motion.clear": Done | Refused;
   "motion.deletePoints": Done | Refused;
   "motion.insertPoint": Done | Refused;
@@ -1162,6 +1187,16 @@ export type Missing = {
   }[];
 };
 
+export type NotDrawn = {
+  all: {
+    entity: string;
+    slot: string;
+    name: string;
+    /** It is only kept so far, it changes with time or is calculated, nobody knows this name, or it cannot be read. */
+    why: "notYet" | "changes" | "unknown" | "badValue";
+  }[];
+};
+
 export type Outline = {
   name: string;
   /** How new shots are numbered: `tens` is 012-0030, `letters` is 12A. */
@@ -1354,6 +1389,33 @@ export type Steps = {
   }[];
 };
 
+export type SurfaceValue = {
+  /** As OpenPBR Surface 1.1 calls it. */
+  name: string;
+  /** `switch` is 1 or 0, `factor` three numbers and `direction` a way in space. */
+  kind: "number" | "color" | "factor" | "switch" | "direction";
+  /** The unit, or nothing. */
+  unit: string;
+  /** The usual value, or `null` when it comes from the shape. */
+  default: unknown | null;
+  /** The least it can be. */
+  min?: number;
+  /** The most it can be. */
+  max?: number;
+  /** As it is written, or the usual one. */
+  value: unknown | null;
+  /** Whether it is written. */
+  set: boolean;
+  /** Whether it is seen in pictures yet. */
+  drawn: boolean;
+  /** Why `value` is not one of this kind: it changes with time or is calculated, or it cannot be read. The usual one is drawn then. */
+  why?: "changes" | "badValue";
+};
+
+export type SurfaceValues = {
+  all: SurfaceValue[];
+};
+
 export type Turn = [number, number, number, number];
 
 export type Views = {
@@ -1378,6 +1440,16 @@ export type Views = {
     drawn: number;
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;
+  }[];
+  /** How many surfaces are drawn in a simple way because their shaders are not ready. The same picture is another one a little later. */
+  waiting: number;
+  /** The shaders of surfaces that cannot be used. What has them is grey squares. */
+  wrong: {
+    /** What the shader is called. */
+    name: string;
+    /** The line in its text, from 1. */
+    line: number;
+    why: string;
   }[];
 };
 

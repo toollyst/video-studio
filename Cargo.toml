@@ -23,10 +23,12 @@ kino_media = { path = "crates/kino_media" }
 kino_mesh = { path = "crates/kino_mesh" }
 kino_render = { path = "crates/kino_render" }
 kino_session = { path = "crates/kino_session" }
+kino_shade = { path = "crates/kino_shade" }
 kino_store = { path = "crates/kino_store" }
 
 flate2 = "1.1"
 libm = "0.2.16"
+naga = { version = "31.0.1", default-features = false, features = ["wgsl-in"] }
 png = "0.18.1"
 pollster = "1.0.3"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
@@ -118,6 +120,11 @@ opt-level = 1
 [profile.dev.package.kino_finish]
 opt-level = 2
 [profile.dev.package.libm]
+opt-level = 2
+# What surfaces do with light is added up again.
+[profile.dev.package.kino_shade]
+opt-level = 2
+[profile.dev.package.kino_render]
 opt-level = 2
 
 [profile.debugging]

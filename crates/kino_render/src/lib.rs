@@ -2,10 +2,18 @@
 //!
 //! Nothing here knows what a project file looks like.
 
+#[cfg(test)]
+#[path = "../../kino_shade/src/by_hand.rs"]
+mod by_hand;
 mod meshes;
+mod paints;
 mod scene_pass;
 mod test_card;
+#[cfg(test)]
+mod tests;
 
+pub use kino_shade::Paint;
 pub use meshes::Meshes;
+pub use paints::WrongPaint;
 pub use scene_pass::{ScenePass, Skipped};
 pub use test_card::TestCard;

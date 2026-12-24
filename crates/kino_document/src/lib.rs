@@ -40,7 +40,7 @@ pub use film_records::{
 };
 pub use id::*;
 pub use json::{Is, Json, Problem};
-pub use openpbr::{OPENPBR, Sort};
+pub use openpbr::{OPENPBR, Property, Sort};
 pub use order::Order;
 pub use records::*;
 pub use scene_records::{

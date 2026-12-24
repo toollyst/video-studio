@@ -125,7 +125,29 @@ fn every_answer_looks_as_described() {
                 &format!(r#"{{"id":"sh_{round:026}","film":"{film}","t":0,"camera":"{camera}"}}"#),
             ),
         ];
-        for (name, args) in some {
+        // Only the first project has a path, and by chance it is mostly gone before too.
+        let path = r#""placement":"pl_01kdvdna0ae00800000000000a""#;
+        let point = "pt_01kdvdna0ge00800000000000g";
+        let bent = [
+            (
+                "motion.setPointShape",
+                format!(r#"{{{path},"point":"{point}","shape":"corner"}}"#),
+            ),
+            (
+                "motion.movePoints",
+                format!(r#"{{{path},"points":["{point}"],"by":[1,0,0]}}"#),
+            ),
+            (
+                "motion.insertPoint",
+                format!(r#"{{{path},"after":"{point}","u":0.5,"point":"pt_{round:026}"}}"#),
+            ),
+            (
+                "motion.deletePoints",
+                format!(r#"{{{path},"points":["{point}"]}}"#),
+            ),
+        ];
+        let bent = bent.iter().map(|(name, args)| (*name, args.as_str()));
+        for (name, args) in some.into_iter().chain(bent) {
             *done.entry(name).or_default() += usize::from(call(&mut engine, find(name), args));
         }
         for one in &all {

@@ -1,6 +1,6 @@
 use kino_math::{Time, color::Space};
 
-use crate::field::{Field, Inside, Notes, made, record};
+use crate::field::{Field, Inside, Notes, Plain, made, record};
 use crate::json::{Is, Json, Problem};
 use crate::scene_records::Anchor;
 
@@ -133,12 +133,12 @@ impl Color {
     #[must_use]
     pub fn of(json: &Json) -> Option<Self> {
         let nits = match json.get("nits") {
-            Some(nits) => Some(nits.clone().to().ok()?),
+            Some(nits) => Some(f64::of(&nits.is)?),
             None => None,
         };
         Some(Self {
             space: Space::named(json.get("space")?.is.text()?)?,
-            v: json.get("v")?.clone().to().ok()?,
+            v: Plain::of(&json.get("v")?.is)?,
             nits,
         })
     }

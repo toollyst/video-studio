@@ -1,7 +1,8 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::others::{
-    Convert, FieldsOf, FramesOf, PathOf, Pick, Under, WhereIs, WordsMissing,
+    Convert, FieldsOf, FramesOf, MaterialNotDrawn, MaterialValues, PathOf, Pick, Under, WhereIs,
+    WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, tidy};
 use kino_document::{
@@ -14,6 +15,7 @@ use kino_session::Play;
 use crate::answer::{line, refused};
 use crate::engine::play;
 use crate::film;
+use crate::material::{answer_not_drawn, answer_values};
 use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, under};
 
@@ -91,7 +93,7 @@ pub struct Around<'a> {
 /// into the other space is cut off, and `srgb` is what the color looks like. With `linear` and
 /// `acescg` it can be brighter than 1, but not when `surface` is true, because no thing sends
 /// back more light than it gets. The answer to
-/// `project.outline` is in `outline.rs`, that to `play.state` in `engine/play.rs`, that to
+/// `project.outline` is in `outline.rs`, those about surfaces are in `material.rs`, that to `play.state` in `engine/play.rs`, that to
 /// `engine.views` in `engine/views.rs`, and `kino_commands::History::ask` has those about what
 /// was done.
 pub fn ask(project: &Project, around: &Around, question: &str) -> String {
@@ -158,6 +160,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
                 ("where", Is::List(places.collect()).into()),
             ]))
         }
+        "material.values" => answer_values(project, MaterialValues::read(args)?),
+        "material.notDrawn" => answer_not_drawn(project, MaterialNotDrawn::read(args)?),
         "play.state" => {
             args.end()?;
             Ok(play::state(around.play, None))
@@ -174,7 +178,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, project.sleeping, value.fields, words.missing, play.state, engine.card, engine.views, color.convert";
+                         project.outline, project.sleeping, value.fields, material.values, \
+                         material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }

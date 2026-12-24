@@ -68,7 +68,7 @@ fn a_camera_from_a_view_sees_exactly_the_same() {
 const RED_BOX: &str = r#"
 set = scene.create {"name":"Scene 1"}
 box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box","params":{"size":[2,1,2]}}}
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}}
+entity.setMaterial {"entity":"$box","values":{"specular_weight":0,"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}}
 placement.drop {"scene":"$set","entity":"$box","p":[0,0.5,0]}
 film = film.create {"name":"Film"}
 film.setGrade {"film":"$film","transform":"plain"}

@@ -1,4 +1,12 @@
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Engine } from "../bridge/engine.ts";
 import type { Args, Look, Outline, Path } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
@@ -45,6 +53,7 @@ type Props = {
   grab: (touched: Touched, keys: Keys, turn: Turn) => Moving | undefined;
   /** Whether the next press says where something has to be. */
   placing: boolean;
+  engine: Engine | undefined;
   /** The paths to show, which points of them are chosen, and whose handles are seen. */
   paths: Path[];
   points: string[];
@@ -81,7 +90,7 @@ type Hand = {
 /** What is filmed, as big as it fits, and what to look at. It is there in every room. */
 export function View(props: Props) {
   const { canvas, filmed, turn, quality, setQuality, outline, seen, look, show, free } = props;
-  const { touch, press, grab, placing, paths, points, open } = props;
+  const { touch, press, grab, placing, paths, points, open, engine } = props;
   const lookAround: Props["lookAround"] = (change) => filmed && props.lookAround(change);
   const hand = useRef<Hand>(undefined);
   /** When and where something was pressed last. */
@@ -246,6 +255,7 @@ export function View(props: Props) {
             Free view <Do name="view.back">Back</Do>
           </span>
         )}
+        <Surfaces engine={engine} />
         {outline &&
           (film || scene) &&
           look.leftOut.map(({ placement, say, box }) => (
@@ -258,3 +268,18 @@ export function View(props: Props) {
     </Panel>
   );
 }
+
+/** Which surfaces do not look as they should: those that are not ready, and those that are wrong. */
+function Surfaces({ engine }: { engine: Engine | undefined }) {
+  const views = engine?.views;
+  // Of every picture, but it is only drawn when something else is said.
+  const said = useSyncExternalStore(views?.subscribe ?? never, () => {
+    const { waiting = 0, wrong = [] } = views?.value ?? {};
+    const all = wrong.map(({ name, line, why }) => `"${name}", line ${line}: ${why}`);
+    if (waiting > 0) all.unshift(`Preparing ${waiting} surfaces…`);
+    return all.join("\n");
+  });
+  return said && <p style={{ whiteSpace: "pre-line" }}>{said}</p>;
+}
+
+const never = () => () => {};

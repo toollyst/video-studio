@@ -2,13 +2,14 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{FilmId, Json, PlacementId, PointId, SceneId, View};
+use kino_document::{EntityId, FilmId, Json, PlacementId, PointId, SceneId, View};
 use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOTHING, OUTLINE, PATHS, PICKED,
-    PLACES, PLAY_STATE, PLAYS, REFUSED, SLEEPING, STEPS, UNDER, VIEWS, WHERE,
+    CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS,
+    WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -153,6 +154,24 @@ define! {
     Question "project.sleeping" -> SLEEPING, See, Quick,
         ["적혀 있지만 아직 안 하는 것", "What does nothing yet"],
     ProjectSleeping {}
+
+    /// Everything that can be said about the surface of an entity, and what it is now.
+    Question "material.values" -> SURFACE, See, Quick,
+        ["겉의 값 모두", "All values of a surface"],
+    MaterialValues {
+        /// The entity.
+        entity: EntityId,
+        /// Which part of it. A basic shape has only `main`.
+        slot: Option<String>,
+    }
+
+    /// What is written about surfaces and is not seen in pictures.
+    Question "material.notDrawn" -> NOT_DRAWN, See, Quick,
+        ["겉에서 아직 안 보이는 것", "What is not seen of a surface"],
+    MaterialNotDrawn {
+        /// Only this entity, and otherwise all of them.
+        entity: Option<EntityId>,
+    }
 
     /// The texts for people that are not there in a language, and how many texts there are.
     Question "words.missing" -> MISSING, See, Quick, ["빠진 글", "Which texts are missing"],

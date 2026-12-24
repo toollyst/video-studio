@@ -7,13 +7,14 @@ import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
-import { Made } from "./Made.tsx";
+import { Made, measures } from "./Made.tsx";
 import { Points } from "./Points.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
+import { Surface } from "./Surface.tsx";
 import { Angles, Size } from "./Turned.tsx";
 
-type Does = {
+export type Does = {
   outline: Outline;
   run: (command: Command) => Promise<boolean>;
   drag: (name: string) => Drag;
@@ -63,7 +64,7 @@ export function Values(props: ValuesProps) {
             />
             {entity.kind} · {entity.category}
           </p>
-          <Made key={entity.id} engine={engine} entity={entity} run={run} />
+          <Made key={entity.id} entity={entity} run={run} />
           {placements.map((placement) => (
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />
@@ -82,6 +83,9 @@ export function Values(props: ValuesProps) {
               )}
             </div>
           ))}
+          {measures(entity.body) && (
+            <Surface key={`${entity.id} surface`} {...{ engine, run, drag }} entity={entity.id} />
+          )}
           {undo}
         </fieldset>
       )}

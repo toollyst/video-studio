@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, Files, Json, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId,
+    At, Body, Field, Files, Json, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId,
     ShotId, TakeId, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
@@ -225,13 +225,24 @@ entity.create {"name":"a","kind":"shape","body":{"shape":"box","params":{"size":
 entity.create {"name":"a","kind":"light","body":{"shape":"sun","params":{"power":-1}}} | outOfRange | "power" cannot be below 0
 entity.setBody {"entity":"$ball","body":{"params":{"radius":-1}}} | outOfRange | "radius" has to be more than 0
 entity.setBody {"entity":"$b","body":{"lens":0}} | outOfRange | "lens" has to be more than 0
-entity.setMaterial {"entity":"$b","values":{}} | badValue | nothing on a "camera" of this sort has a color
-entity.setMaterial {"entity":"$box","values":{"roughness":1}} | badValue | "roughness" is not known in "values"
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"lab","v":[0,0,0]}}} | badValue | "color" cannot be read
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"linear","v":[0,0,2]}}} | outOfRange | each number of a "color" goes from 0 to 1
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"p3","v":[0,0,1],"nits":9}}} | badValue | "nits" is how bright a color on the screen is, and more than 0
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0]}}} | badValue | "color" cannot be read
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0,1.1]}}} | outOfRange | each number of a "color" goes from 0 to 1
+entity.setMaterial {"entity":"$b","values":{}} | badValue | a "camera" of this sort has no surface
+entity.resetMaterial {"entity":"$b"} | badValue | a "camera" of this sort has no surface
+entity.resetMaterial {"entity":"en_00000000000000000000000000"} | unknownId | there is no entity en_00000000000000000000000000
+entity.setMaterial {"entity":"$box","slot":"lid","values":{}} | badValue | a basic shape has no part "lid"
+entity.setMaterial {"entity":"$box","values":{"coat_color2":1}} | badValue | "coat_color2" is not known in "values"
+entity.setMaterial {"entity":"$box","values":{"specular_roughness":{"space":"srgb","v":[0,0,0]}}} | badValue | "specular_roughness" should be a number
+entity.setMaterial {"entity":"$box","values":{"specular_roughness":1e999}} | badValue | "specular_roughness" should be a number
+entity.setMaterial {"entity":"$box","values":{"specular_roughness":1.1}} | outOfRange | "specular_roughness" goes from 0 to 1
+entity.setMaterial {"entity":"$box","values":{"emission_luminance":-1}} | outOfRange | "emission_luminance" goes from 0 up
+entity.setMaterial {"entity":"$box","values":{"emission_color":{"space":"srgb","v":[0,0,2]}}} | outOfRange | each number of "emission_color" goes from 0 to 1
+entity.setMaterial {"entity":"$box","values":{"geometry_thin_walled":0.5}} | badValue | "geometry_thin_walled" should be 1 or 0
+entity.setMaterial {"entity":"$box","values":{"geometry_thin_walled":2}} | outOfRange | "geometry_thin_walled" goes from 0 to 1
+entity.setMaterial {"entity":"$box","values":{"coat_weight":0.5,"base_color":0.5}} | badValue | "base_color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"lab","v":[0,0,0]}}} | badValue | "base_color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"linear","v":[0,0,2]}}} | outOfRange | each number of "base_color" goes from 0 to 1
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"p3","v":[0,0,1],"nits":9}}} | badValue | "nits" in "base_color" is how bright a color on the screen is, and more than 0
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0]}}} | badValue | "base_color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0,1.1]}}} | outOfRange | each number of "base_color" goes from 0 to 1
 camera.createFromView {"scene":"sc_00000000000000000000000000","name":"a","view":{"p":[0,0,0]}} | unknownId | there is no scene sc_00000000000000000000000000
 camera.createFromView {"scene":"$set","name":"a","view":{"q":[0,0,0,1]}} | badValue | "p" is missing
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"zoom":1}} | badValue | "zoom" is not known in "view"
@@ -239,8 +250,8 @@ camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"q":[0,0,0,
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"lens":0}} | outOfRange | "lens" has to be more than 0
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"sensor":[0,1]}} | outOfRange | "sensor" has to be more than 0
 scene.setSky {"scene":"$set"} | badValue | "sky" is missing
-scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,2]}}} | outOfRange | each number of a "color" goes from 0 to 1
-scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,1],"nits":0}}} | badValue | "nits" is how bright a color on the screen is, and more than 0
+scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,2]}}} | outOfRange | each number of "color" goes from 0 to 1
+scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,1],"nits":0}}} | badValue | "nits" in "color" is how bright a color on the screen is, and more than 0
 scene.setSky {"scene":"$set","sky":{"kind":"dusk"}} | badValue | "sky" should say its "kind"
 scene.create {"name":"a","newLocation":"lo_00000000000000000000000000","location":"lo_01kdvdna03e008000000000003"} | badValue | a scene needs either "location" or "newLocation"
 scene.create {"name":"a","newLocation":null} | badValue | a scene needs either "location" or "newLocation"
@@ -306,7 +317,16 @@ fn what_cannot_be_done_says_why_and_where() {
         };
         assert_eq!((refusal.code.as_str(), refusal.say.as_str()), (code, say));
         if say.contains("there is no command") {
-            assert!(refusal.fix.is_some_and(|fix| fix.contains("entity.create")));
+            assert!(
+                refusal
+                    .fix
+                    .as_ref()
+                    .is_some_and(|fix| fix.contains("entity.create"))
+            );
+        }
+        if say.contains("\"coat_color2\"") {
+            let near = "there are coat_weight, coat_color, coat_roughness, coat_roughness_anisotropy, coat_ior, coat_darkening";
+            assert_eq!(refusal.fix.as_deref(), Some(near));
         }
         assert_eq!(line, last + 3);
     }
@@ -332,6 +352,42 @@ fn what_cannot_be_done_says_why_and_where() {
         let said = Envelope::read(envelope).unwrap_err().say;
         assert!(said.starts_with(why), "{said}");
     }
+}
+
+#[test]
+fn a_surface_takes_all_that_openpbr_has() {
+    let mut world = World::new();
+    let shape = |(_, one): &(_, &kino_document::Entity)| matches!(one.body, Body::Box(_));
+    let entity = *world.project.entities.iter().find(shape).unwrap().0;
+    let before = world.project.to_files();
+    let args = |more: &str| format!(r#"{{"entity":"{entity}"{more}}}"#);
+    // There is nothing to take out.
+    let nothing = world.run("entity.resetMaterial", &args("")).unwrap();
+    assert_eq!((nothing.len(), world.steps()), (0, (0, 0)));
+    let all = include_str!("../../../tests/values/every-material-value.json");
+    let all = Json::read(all, 1).unwrap();
+    let kino_document::Is::Object(rows) = &all.is else {
+        panic!()
+    };
+    assert_eq!(rows.len(), 41);
+    for (name, value) in rows {
+        let mut text = String::new();
+        value.write_line(&mut text);
+        let one = args(&format!(r#","values":{{"{name}":{text}}}"#));
+        world.run("entity.setMaterial", &one).unwrap();
+    }
+    let base = &world.project.entities[&entity].materials["main"].base;
+    let same = |(name, value): &(String, Json)| base[name].write() == *value;
+    assert!(rows.iter().all(same));
+    let full = world.project.to_files();
+    world.run("entity.resetMaterial", &args("")).unwrap();
+    assert!(world.project.to_files() == before);
+    world.run("history.undo", "{}").unwrap();
+    assert!(world.project.to_files() == full);
+    for _ in 0..41 {
+        world.run("history.undo", "{}").unwrap();
+    }
+    assert!(world.project.to_files() == before);
 }
 
 #[test]

@@ -1,4 +1,7 @@
-use kino_document::{Body, CameFrom, Entity, EntityId, Field, Is, Json, Place, Step, Value};
+use kino_document::{
+    Body, CameFrom, Entity, EntityId, Field, Is, Json, Material, OPENPBR, Place, Property, Sort,
+    Step, Value,
+};
 
 use crate::about::define;
 use crate::args::{check_color, missing};
@@ -54,16 +57,31 @@ define! {
         ],
     }
 
-    /// Changes how the surface of an entity looks. Only what is given changes.
+    /// Changes how the surface of an entity looks. Only what is given changes. The names are
+    /// those of OpenPBR Surface 1.1.
     Command "entity.setMaterial" => set_material, Edit, Quick,
-        ["색 바꾸기", "Change the color of an entity"] when ["entity", "shape"],
+        ["재질 바꾸기", "Change the material of an entity"] when ["entity", "shape"],
     SetMaterial {
         /// The entity.
         entity: EntityId,
         /// Which part of it. A basic shape has only `main`.
         slot: Option<String>,
-        /// What changes.
-        values: Json => [r#"{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}"#],
+        /// What changes. `material.values` has all names, and how far each number can go.
+        values: Json => [
+            r#"{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}"#,
+            r#"{"specular_roughness":0.2,"base_metalness":1}"#,
+            r#"{"coat_weight":1,"subsurface_weight":0.5}"#,
+        ],
+    }
+
+    /// Takes out what is written about the surface of an entity. It is grey plastic then.
+    Command "entity.resetMaterial" => reset_material, Edit, Quick,
+        ["재질을 처음으로", "Reset the material of an entity"] when ["entity", "shape"],
+    ResetMaterial {
+        /// The entity.
+        entity: EntityId,
+        /// Which part of it. A basic shape has only `main`.
+        slot: Option<String>,
     }
 
     /// Writes down where an entity came from. Only what is given changes, and an empty text
@@ -176,27 +194,95 @@ fn set_body(
 }
 
 fn set_material(work: &mut Work, args: SetMaterial) -> Done {
-    let id = args.entity;
-    let slot = args.slot.unwrap_or_else(|| "main".to_string());
     let Is::Object(values) = args.values.is else {
         return Err(Refusal::bad("\"values\" should be a group in { }"));
     };
+    for (name, value) in &values {
+        check_value(name, value)?;
+    }
+    change_material(work, args.entity, args.slot, |material| {
+        for (name, value) in values {
+            material.base.insert(name, value.to()?);
+        }
+        Ok(())
+    })
+}
+
+fn reset_material(work: &mut Work, args: ResetMaterial) -> Done {
+    change_material(work, args.entity, args.slot, |material| {
+        material.base.clear();
+        Ok(())
+    })
+}
+
+/// Lets `change` change the material of one part. One that says nothing is not written.
+fn change_material(
+    work: &mut Work,
+    id: EntityId,
+    slot: Option<String>,
+    change: impl FnOnce(&mut Material) -> Done,
+) -> Done {
     let entity = work.entity(id)?;
     if !matches!(entity.body, Body::Box(_) | Body::Ball(_) | Body::Plane(_)) {
-        let why = format!("nothing on a \"{}\" of this sort has a color", entity.kind);
+        let why = format!("a \"{}\" of this sort has no surface", entity.kind);
         return Err(Refusal::bad(why));
     }
+    let slot = slot.unwrap_or_else(|| "main".to_string());
+    if slot != "main" {
+        let why = format!("a basic shape has no part \"{slot}\"");
+        return Err(Refusal::bad(why).fix("its only part is main"));
+    }
     let mut materials = entity.materials.clone();
-    for (name, value) in values {
-        if name != "base_color" {
-            let why = format!("\"{name}\" is not known in \"values\"");
-            return Err(Refusal::bad(why).fix("what can be set is base_color"));
-        }
-        check_color(Some(&value), true)?;
-        let material = materials.entry(slot.clone()).or_default();
-        material.base.insert(name, Value::Fixed(value));
+    let mut material = materials.get(&slot).cloned().unwrap_or_default();
+    let nothing = material == Material::default();
+    change(&mut material)?;
+    if material != Material::default() {
+        materials.insert(slot, material);
+    } else if !nothing {
+        materials.remove(&slot);
     }
     work.set(Place::Entity(id), &[Step::Field("materials")], &materials)
+}
+
+/// Whether this can be written about a surface. What changes with time or is calculated goes
+/// everywhere, and a fixed value has to be of the right sort and in its range.
+fn check_value(name: &str, json: &Json) -> Done {
+    let Some(known) = Property::named(name) else {
+        // The first word is the group that a value belongs to.
+        let group = name.split('_').next().unwrap_or(name);
+        let names = OPENPBR.iter().map(|one| one.name);
+        let near: Vec<_> = names
+            .filter(|one| one.split('_').next() == Some(group))
+            .collect();
+        let why = format!("\"{name}\" is not known in \"values\"");
+        let fix = match near[..] {
+            [] => "material.values has all names".into(),
+            _ => format!("there are {}", near.join(", ")),
+        };
+        return Err(Refusal::bad(why).fix(fix));
+    };
+    let value: Value<Json> = json.clone().to().map_err(|problem| problem.named(name))?;
+    let Value::Fixed(json) = &value else {
+        return Ok(());
+    };
+    if known.sort == Sort::Color {
+        return check_color(name, Some(json), known.most.is_some());
+    }
+    let numbers = known.read(json).ok_or_else(|| {
+        let what = match known.sort {
+            Sort::Number => "a number",
+            Sort::Switch => "1 or 0",
+            Sort::Color => "a color",
+            Sort::Factor | Sort::Direction => "a list of 3 numbers",
+        };
+        Refusal::bad(format!("\"{name}\" should be {what}"))
+    })?;
+    if numbers.iter().any(|x| known.within(*x) != *x) {
+        let to = known.most.map_or("up".into(), |most| format!("to {most}"));
+        let why = format!("\"{name}\" goes from {} {to}", known.least);
+        return Err(Refusal::range(why));
+    }
+    Ok(())
 }
 
 fn set_source(work: &mut Work, args: SetSource) -> Done {

@@ -4,6 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod asleep;
+#[path = "../../../kino_shade/src/by_hand.rs"]
+mod by_hand;
 mod colors;
 mod frames;
 mod made;
@@ -12,3 +14,4 @@ mod pictures;
 mod projects;
 mod same_everywhere;
 mod scenes;
+mod surfaces;

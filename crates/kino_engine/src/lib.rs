@@ -10,6 +10,7 @@ mod film;
 #[cfg(test)]
 mod here_tests;
 mod info;
+mod material;
 mod outline;
 mod pace;
 mod pick;
@@ -26,10 +27,13 @@ pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
 };
 pub use kino_document::{
-    EntityId, Field, Files, FilmId, Is, Json, PlacementId, Project, Remark, SceneId, ShotId, View,
+    EntityId, Field, Files, FilmId, Is, Json, OPENPBR, PlacementId, Project, Property, Remark,
+    SceneId, ShotId, View,
 };
 pub use kino_evaluate::{FilmFrames, FilmMoment, Through, first_film};
-pub use kino_frame::{Behind, Camera, Finish, Light, MeshKey, Moment, Place, Thing, Transform};
+pub use kino_frame::{
+    Behind, Camera, Finish, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing, Transform,
+};
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};
 pub use kino_mesh::{Mesh, ball, block, plane};

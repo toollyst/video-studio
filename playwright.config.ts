@@ -47,6 +47,7 @@ export default defineConfig({
         "saving",
         "shell",
         "strip",
+        "surface",
         "views",
       ].map((it) => `${it}.spec.ts`),
       use: {

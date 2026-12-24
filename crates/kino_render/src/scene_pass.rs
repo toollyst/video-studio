@@ -1,27 +1,32 @@
 use std::f64::consts::PI;
 
-use kino_frame::{Behind, Camera, Light, MeshKey, Moment, Thing};
+use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Thing};
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract, unit};
+use kino_shade::Paint;
 
-use crate::Meshes;
+use crate::paints::{Now, Paints};
+use crate::{Meshes, WrongPaint};
 
 /// How bright white is: a camera set for a sunny day, exposure value 15 at ISO 100. The 1.2
-/// is the usual allowance for what a lens keeps for itself.
+/// is the usual allowance for what a lens keeps for itself. The shader has the same number.
 const WHITE: f64 = 1.2 * 32768.0;
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 const BRIGHTEST: f64 = 1e18;
 
-const POINT: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
-const THING: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
+pub(crate) const POINT: [wgpu::VertexAttribute; 2] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+pub(crate) const THING: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
     2 => Float32x3, 3 => Float32x3, 4 => Float32x3, 5 => Float32x3,
-    6 => Float32x3, 7 => Float32x3, 8 => Float32x3, 9 => Float32x3
+    6 => Float32x3, 7 => Float32x3, 8 => Float32x3, 9 => Uint32
 ];
+/// How many bytes that is.
+pub(crate) const THING_BYTES: u64 = 7 * 12 + 4;
 
 /// What was left out of a picture, and why. A thing is counted once, for the first reason
-/// that fits, in this order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// that fits, in this order. Then what is not drawn as it should be.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Skipped {
     /// Things that are not to be seen.
     pub hidden: u32,
@@ -36,105 +41,70 @@ pub struct Skipped {
     /// The camera cannot take a picture. There is only the background then, and nothing else
     /// is counted.
     pub camera: bool,
+    /// How many paints in it are not ready. The same picture is another one a little later.
+    pub waiting: u32,
+    /// The paints in it that cannot be used.
+    pub wrong: Vec<WrongPaint>,
 }
 
 /// Draws the light of moments onto pictures of one format, which has to hold more than white.
 /// Where nothing is but a colour of the screen, the opacity is 0. Pictures
 /// of another size are better drawn with [`ScenePass::another`].
 pub struct ScenePass {
-    pipeline: wgpu::RenderPipeline,
+    pub(crate) paints: Paints,
     input: wgpu::Buffer,
-    bindings: wgpu::BindGroup,
-    things: Option<wgpu::Buffer>,
+    /// Where the things are and what they are like, and what the shaders see of that.
+    things: Option<(wgpu::Buffer, wgpu::Buffer, wgpu::BindGroup)>,
     depth: Option<wgpu::Texture>,
 }
 
-/// A thing as the card gets it: where it is, how it is turned, how its normals are, its colour.
+/// A thing as the card gets it: where it is, how it is turned, how its normals are, and what its
+/// surface is like.
 struct Ready {
-    order: (MeshKey, u32),
-    values: [[f32; 3]; 8],
+    order: (PaintKey, MeshKey, u32),
+    values: [[f32; 3]; 7],
+    surface: [f32; 16],
 }
 
 impl ScenePass {
     /// Gets ready to draw. `format` is that of the pictures.
     #[must_use]
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
-        let shader = gpu
-            .device
-            .create_shader_module(wgpu::include_wgsl!("scene_pass.wgsl"));
-        let buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: 24,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &POINT,
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<[[f32; 3]; 8]>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &THING,
-            }),
-        ];
-        let pipeline = gpu
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("scene"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("corner"),
-                    compilation_options: Default::default(),
-                    buffers: &buffers,
-                },
-                primitive: Default::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("point"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
-        Self::with(gpu, pipeline)
+        Self::with(gpu, Paints::new(gpu, format))
     }
 
     /// One for other pictures of the same format. What does not depend on the picture is there
     /// only once.
     #[must_use]
     pub fn another(&self, gpu: &Gpu) -> Self {
-        Self::with(gpu, self.pipeline.clone())
+        Self::with(gpu, self.paints.clone())
     }
 
-    fn with(gpu: &Gpu, pipeline: wgpu::RenderPipeline) -> Self {
+    fn with(gpu: &Gpu, paints: Paints) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
             size: size_of::<[[f32; 4]; 4]>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bindings = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scene"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: input.as_entire_binding(),
-            }],
-        });
         Self {
-            pipeline,
+            paints,
             input,
-            bindings,
             things: None,
             depth: None,
         }
+    }
+
+    /// Gives the card a paint, for this one and all that were made from it. Does nothing and
+    /// gives `false` when the key is taken: a paint that changed needs a new one. Until the card
+    /// has read it, what has this paint is drawn in a simple way.
+    pub fn put_paint(&self, gpu: &Gpu, key: PaintKey, paint: &Paint) -> bool {
+        self.paints.put(gpu, key, paint)
+    }
+
+    /// Waits until the card has read every paint. What is drawn after that stays.
+    pub fn settled(&self) -> impl Future<Output = ()> + use<> {
+        self.paints.settled()
     }
 
     /// Draws `moment` over all of `view` and says what was left out.
@@ -167,6 +137,7 @@ impl ScenePass {
             skipped.camera = true;
         }
         self.write_things(gpu, &ready);
+        self.paints.look();
         let depth = self.depth(gpu, size).create_view(&Default::default());
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -191,19 +162,32 @@ impl ScenePass {
             }),
             ..Default::default()
         });
-        if let Some(things) = &self.things {
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bindings, &[]);
+        if let Some((things, _, bindings)) = &self.things {
+            pass.set_bind_group(0, bindings, &[]);
             pass.set_vertex_buffer(1, things.slice(..));
             let mut first = 0;
-            for same in ready.chunk_by(|a, b| a.order.0 == b.order.0) {
-                let next = first + same.len() as u32;
-                if let Some(Some(mesh)) = meshes.get(same[0].order.0) {
-                    pass.set_vertex_buffer(0, mesh.points.slice(..));
-                    pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..mesh.count, 0, first..next);
+            for painted in ready.chunk_by(|a, b| a.order.0 == b.order.0) {
+                let pipeline = match self.paints.now(painted[0].order.0) {
+                    Now::Ready(pipeline) => pipeline,
+                    Now::Waiting(plain) => {
+                        skipped.waiting += 1;
+                        plain
+                    }
+                    Now::Wrong(checks, why) => {
+                        skipped.wrong.push(why);
+                        checks
+                    }
+                };
+                pass.set_pipeline(&pipeline);
+                for same in painted.chunk_by(|a, b| a.order.1 == b.order.1) {
+                    let next = first + same.len() as u32;
+                    if let Some(Some(mesh)) = meshes.get(same[0].order.1) {
+                        pass.set_vertex_buffer(0, mesh.points.slice(..));
+                        pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
+                        pass.draw_indexed(0..mesh.count, 0, first..next);
+                    }
+                    first = next;
                 }
-                first = next;
             }
         }
         drop(pass);
@@ -211,29 +195,37 @@ impl ScenePass {
         skipped
     }
 
-    /// Gets the things onto the card. The buffer only ever grows.
+    /// Gets the things onto the card. The buffers only ever grow.
     fn write_things(&mut self, gpu: &Gpu, ready: &[Ready]) {
         if ready.is_empty() {
             return;
         }
-        let values: Vec<f32> = ready
-            .iter()
-            .flat_map(|thing| thing.values.as_flattened())
-            .copied()
-            .collect();
-        let bytes = bytes(&values);
-        let needed = bytes.len() as u64;
-        let buffer = match self.things.take() {
-            Some(buffer) if buffer.size() >= needed => buffer,
-            _ => gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("things"),
-                size: needed.next_power_of_two(),
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-        };
-        gpu.queue.write_buffer(&buffer, 0, &bytes);
-        self.things = Some(buffer);
+        let rows = ready.iter().zip(0_u32..).flat_map(|(thing, row)| {
+            let values = bytes(thing.values.as_flattened());
+            values.into_iter().chain(row.to_le_bytes())
+        });
+        let rows: Vec<u8> = rows.collect();
+        let surfaces: Vec<f32> = ready.iter().flat_map(|thing| thing.surface).collect();
+        let surfaces = bytes(&surfaces);
+        let enough = |(things, ..): &(wgpu::Buffer, _, _)| things.size() >= rows.len() as u64;
+        let there = self.things.take().filter(enough).unwrap_or_else(|| {
+            let room = ready.len().next_power_of_two() as u64;
+            let buffer = |label, size, usage| {
+                gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: size * room,
+                    usage: usage | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            };
+            let things = buffer("things", THING_BYTES, wgpu::BufferUsages::VERTEX);
+            let surfaces = buffer("surfaces", 64, wgpu::BufferUsages::STORAGE);
+            let bindings = self.paints.bind(gpu, &self.input, &surfaces);
+            (things, surfaces, bindings)
+        });
+        let (things, are, _) = self.things.insert(there);
+        gpu.queue.write_buffer(things, 0, &rows);
+        gpu.queue.write_buffer(are, 0, &surfaces);
     }
 
     /// How far away each point of the picture is, in a texture of the same size.
@@ -335,11 +327,10 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
     let turn = thing.place.turn;
     let at = seen_from(axes, subtract(thing.place.at, camera.place.at));
     let [x, y, z] = turn.columns().map(|column| seen_from(axes, column));
-    if ![at, x, y, z, thing.color]
-        .iter()
-        .flatten()
-        .all(|x| x.is_finite())
-    {
+    let surface = thing.surface.numbers();
+    let places = [at, x, y, z];
+    let mut numbers = places.as_flattened().iter().chain(&surface);
+    if !numbers.all(|x| x.is_finite()) {
         return Err(|skipped| &mut skipped.not_a_number);
     }
     let mesh = meshes.get(thing.mesh);
@@ -356,8 +347,9 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
         .fold(0.0, |largest: f64, x| largest.max(x.abs()));
     let [nx, ny, nz] = cofactors.map(|column| seen_from(axes, column.map(|x| x / largest)));
     Ok(Ready {
-        order: (thing.mesh, thing.number),
-        values: [at, x, y, z, nx, ny, nz, thing.color],
+        order: (thing.paint, thing.mesh, thing.number),
+        values: [at, x, y, z, nx, ny, nz],
+        surface,
     })
 }
 

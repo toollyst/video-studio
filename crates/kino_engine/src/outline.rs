@@ -3,7 +3,7 @@ use kino_document::{
     Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Sky, Value,
 };
 
-use kino_evaluate::{base_color, finish_of, goes_somewhere};
+use kino_evaluate::{finish_of, goes_somewhere, written};
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
@@ -124,7 +124,7 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
         ("body", body(&entity.body)),
         (
             "color",
-            as_written(base_color(entity).and_then(Value::fixed)),
+            as_written(written(entity, "base_color").and_then(Value::fixed)),
         ),
     ])
 }

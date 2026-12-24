@@ -68,6 +68,16 @@ impl Engine {
         future_to_promise(async move { Ok(lost.await.into()) })
     }
 
+    /// See `kino_engine::Engine::settled`.
+    #[wasm_bindgen(unchecked_return_type = "Promise<void>")]
+    pub fn settled(&mut self) -> Promise {
+        let settled = self.engine.settled();
+        future_to_promise(async move {
+            settled.await;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
     /// Opens a project. Keeps the old one when that fails.
     ///
     /// # Errors

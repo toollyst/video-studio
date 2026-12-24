@@ -45,7 +45,7 @@ fn a_scene_is_drawn_as_its_camera_sees_it() {
     };
     let [x, y] = camera.point([0.0, 0.7, 2.0], 960.0 / 540.0).unwrap();
     let points = picture.rgba.iter().zip(&other.rgba).enumerate();
-    let changed = points.filter(|(_, (a, b))| a.abs_diff(**b) > 5);
+    let changed = points.filter(|(_, (a, b))| a != b);
     let at: Vec<_> = changed.map(|(i, _)| [i / 4 % 960, i / 4 / 960]).collect();
     for (side, expected) in [x * 960.0, y * 540.0].into_iter().enumerate() {
         let [first, last] = [

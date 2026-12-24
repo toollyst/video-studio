@@ -40,6 +40,7 @@ export type {
   Refused,
   Sight,
   Steps,
+  SurfaceValue,
   Turn,
   Views,
   Where,

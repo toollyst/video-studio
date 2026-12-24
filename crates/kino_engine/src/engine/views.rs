@@ -10,7 +10,7 @@ use kino_evaluate::{SceneMoment, above, camera_at, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Meshes, TestCard};
+use kino_render::{Meshes, Skipped, TestCard, WrongPaint};
 
 use super::{Drawing, Engine, fitting, line_at};
 use crate::outline::{object, or_nothing, text};
@@ -206,17 +206,30 @@ impl<S> Views<S> {
     ///
     /// ```json
     /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
-    ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null}]}
+    ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null}],
+    ///  "waiting":0, "wrong":[{"name":"Rust","line":3,"why":"…"}]}
     /// ```
-    pub fn answer(&self, size: impl Fn(&S) -> [u32; 2], shapes: (usize, u64)) -> Json {
+    pub fn answer(&self, is: fn(&S) -> ([u32; 2], &Skipped), shapes: (usize, u64)) -> Json {
         let views = self.all.iter().map(|one| {
             object([
                 ("id", text(&one.view.id)),
-                ("size", size(&one.on).write()),
+                ("size", is(&one.on).0.write()),
                 ("stamp", one.stamp.write()),
                 ("drawn", one.drawn.write()),
                 ("say", or_nothing(one.say.as_ref())),
             ])
+        });
+        let seen = self.all.iter().filter(|one| !one.view.hidden);
+        let (mut waiting, mut wrong) = (0, Vec::<&WrongPaint>::new());
+        for (_, skipped) in seen.map(|one| is(&one.on)) {
+            waiting = waiting.max(skipped.waiting);
+            wrong.extend(&skipped.wrong);
+        }
+        // The same in several views is one.
+        let wrong = kino_math::set(wrong.into_iter().map(|one| (&one.name, one.line, &one.why)));
+        let wrong = wrong.into_iter().map(|(name, line, why)| {
+            let line = ("line", line.write());
+            object([("name", text(name)), line, ("why", text(why))])
         });
         let (count, bytes) = (shapes.0 as i64, shapes.1 as i64);
         let shapes = object([("count", count.write()), ("bytes", bytes.write())]);
@@ -226,6 +239,8 @@ impl<S> Views<S> {
             ("shapes", shapes),
             ("gone", self.gone.take().write()),
             ("views", Is::List(views.collect()).into()),
+            ("waiting", waiting.write()),
+            ("wrong", Is::List(wrong.collect()).into()),
         ])
     }
 }
@@ -236,6 +251,8 @@ pub struct OnScreen {
     /// Made when it is shown first. A film that begins to play would wait for it too.
     card: Option<TestCard>,
     drawing: Drawing,
+    /// Of its last picture.
+    skipped: Skipped,
 }
 
 impl OnScreen {
@@ -243,19 +260,28 @@ impl OnScreen {
         self.screen.size()
     }
 
+    /// How big it is, and what its last picture is not.
+    pub fn is(&self) -> ([u32; 2], &Skipped) {
+        (self.size(), &self.skipped)
+    }
+
     fn draw(&mut self, gpu: &Gpu, moment: &Moment, meshes: &Meshes) -> Result<bool, GpuError> {
         let (screen, drawing) = (&mut self.screen, &mut self.drawing);
         screen.show(gpu, |to| {
-            drawing.draw(gpu, to, moment, meshes);
+            self.skipped = drawing.draw(gpu, to, moment, meshes);
         })
     }
 }
 
 impl Views<OnScreen> {
-    /// What draws other pictures. The parts that are the same for all are taken from a view.
-    pub(super) fn another(&self, gpu: &Gpu) -> Drawing {
-        let one = self.all.first();
-        one.map_or_else(|| Drawing::new(gpu), |one| one.on.drawing.another(gpu))
+    /// What draws one of them.
+    pub(super) fn any(&self) -> Option<&Drawing> {
+        self.all.first().map(|one| &one.on.drawing)
+    }
+
+    /// Whether the same moment would give the same pictures a little later.
+    pub(super) fn stays(&self) -> bool {
+        self.all.iter().all(|one| one.on.skipped.waiting == 0)
     }
 
     /// The width of the moment as it is filmed divided by its height, on screen.
@@ -333,7 +359,8 @@ impl Engine {
         let on = OnScreen {
             screen,
             card: None,
-            drawing: self.views.another(&self.gpu),
+            drawing: self.drawing(),
+            skipped: Skipped::default(),
         };
         self.views.add(view, on);
         self.still = None;
@@ -443,7 +470,17 @@ mod tests {
     }
 
     fn told(views: &Views<()>) -> (String, Vec<(String, String)>) {
-        let is = views.answer(|()| [1, 1], (0, 0));
+        static NOTHING: Skipped = Skipped {
+            hidden: 0,
+            not_a_number: 0,
+            no_size: 0,
+            no_mesh: 0,
+            lights: 0,
+            camera: false,
+            waiting: 0,
+            wrong: Vec::new(),
+        };
+        let is = views.answer(|()| ([1, 1], &NOTHING), (0, 0));
         let Some(Is::List(all)) = is.get("views").map(|all| &all.is) else {
             panic!()
         };

@@ -1,0 +1,383 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll, Wake, Waker};
+
+use kino_frame::PaintKey;
+use kino_gpu::{Gpu, wgpu};
+use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
+
+use crate::scene_pass::{POINT, THING, THING_BYTES};
+
+const REST: &str = include_str!("scene_pass.wgsl");
+
+/// A paint that cannot be used. Things that have it are grey squares.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrongPaint {
+    /// What the paint is called.
+    pub name: String,
+    /// The line in its text. The first one is 1.
+    pub line: u32,
+    /// What is wrong there.
+    pub why: String,
+}
+
+type Answer = Pin<Box<dyn Future<Output = Option<Wrong>>>>;
+
+/// How far a paint is.
+enum State {
+    /// The card reads it, and will say whether it is good.
+    Waiting(Answer, wgpu::RenderPipeline),
+    Ready(wgpu::RenderPipeline),
+    Wrong(Wrong),
+}
+
+/// Paints on the card. All copies are the same.
+#[derive(Clone)]
+pub(crate) struct Paints(Rc<Shared>);
+
+struct Shared {
+    pub(crate) bindings: wgpu::BindGroupLayout,
+    split: wgpu::TextureView,
+    layout: wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+    plain: wgpu::RenderPipeline,
+    checks: wgpu::RenderPipeline,
+    all: RefCell<All>,
+    bell: Arc<Bell>,
+}
+
+#[derive(Default)]
+struct All {
+    /// What each is called, and which one of `made` it is.
+    names: BTreeMap<PaintKey, (String, usize)>,
+    /// One for every text, however many have the same.
+    made: Vec<(String, State)>,
+}
+
+/// Everybody who waits for an answer of the card.
+#[derive(Default)]
+struct Bell(Mutex<Vec<Waker>>);
+
+impl Bell {
+    fn all(&self) -> MutexGuard<'_, Vec<Waker>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Wake for Bell {
+    fn wake(self: Arc<Self>) {
+        let all = std::mem::take(&mut *self.all());
+        all.into_iter().for_each(Waker::wake);
+    }
+}
+
+/// What a paint is drawn with now.
+pub(crate) enum Now {
+    Ready(wgpu::RenderPipeline),
+    Waiting(wgpu::RenderPipeline),
+    Wrong(wgpu::RenderPipeline, WrongPaint),
+}
+
+impl Paints {
+    pub(crate) fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+        let buffer = |ty| wgpu::BindingType::Buffer {
+            ty,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        };
+        let table = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let entries = [
+            buffer(wgpu::BufferBindingType::Uniform),
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            table,
+        ];
+        let entries: Vec<_> = (0..)
+            .zip(entries)
+            .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: match binding {
+                    0 => wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    1 => wgpu::ShaderStages::VERTEX,
+                    _ => wgpu::ShaderStages::FRAGMENT,
+                },
+                ty,
+                count: None,
+            })
+            .collect();
+        let bindings = wgpu::BindGroupLayoutDescriptor {
+            label: Some("scene"),
+            entries: &entries,
+        };
+        let bindings = gpu.device.create_bind_group_layout(&bindings);
+        let layout = wgpu::PipelineLayoutDescriptor {
+            label: Some("scene"),
+            bind_group_layouts: &[Some(&bindings)],
+            ..Default::default()
+        };
+        let layout = gpu.device.create_pipeline_layout(&layout);
+        // These two are always there, and are good.
+        let fixed = |light| {
+            let programs = Paint::default().programs(light, REST);
+            let whole = programs.map(|programs| programs.whole).unwrap_or_default();
+            pipeline(gpu, &layout, format, &shader(gpu, "fixed", whole))
+        };
+        let paints = Self(Rc::new(Shared {
+            split: split_table(gpu),
+            plain: fixed(PLAIN),
+            checks: fixed(CHECKS),
+            bindings,
+            layout,
+            format,
+            all: RefCell::default(),
+            bell: Arc::default(),
+        }));
+        paints.put(gpu, PaintKey::default(), &Paint::default());
+        paints
+    }
+
+    /// Gives the card a paint to read. Does nothing and gives `false` when the key is taken.
+    pub(crate) fn put(&self, gpu: &Gpu, key: PaintKey, paint: &Paint) -> bool {
+        let mut all = self.0.all.borrow_mut();
+        if all.names.contains_key(&key) {
+            return false;
+        }
+        let there = all.made.iter().position(|(text, _)| *text == paint.text);
+        let at = there.unwrap_or(all.made.len());
+        if there.is_none() {
+            all.made.push((paint.text.clone(), self.make(gpu, paint)));
+        }
+        all.names.insert(key, (paint.name.clone(), at));
+        true
+    }
+
+    fn make(&self, gpu: &Gpu, paint: &Paint) -> State {
+        let programs = match paint.programs(LIGHT, REST) {
+            Ok(programs) => programs,
+            Err(wrong) => return State::Wrong(wrong),
+        };
+        // Outside of this a mistake ends the program. It closes before anybody waits, because
+        // others open their own.
+        let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let name = &paint.name;
+        let alone = shader(gpu, name, programs.alone.clone());
+        let whole = shader(gpu, name, programs.whole.clone());
+        let pipeline = pipeline(gpu, &self.0.layout, self.0.format, &whole);
+        let failed = scope.pop();
+        State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
+    }
+
+    /// Hears what the card said since the last time. Gives how many it still reads. When that is
+    /// none, nobody has to wait any more.
+    pub(crate) fn look(&self) -> usize {
+        let (mut waiting, waker) = (0, Waker::from(self.0.bell.clone()));
+        for (_, state) in &mut self.0.all.borrow_mut().made {
+            if let State::Waiting(answer, pipeline) = state {
+                *state = match answer.as_mut().poll(&mut Context::from_waker(&waker)) {
+                    Poll::Pending => {
+                        waiting += 1;
+                        continue;
+                    }
+                    Poll::Ready(None) => State::Ready(pipeline.clone()),
+                    Poll::Ready(Some(wrong)) => State::Wrong(wrong),
+                };
+            }
+        }
+        if waiting == 0 {
+            waker.wake();
+        }
+        waiting
+    }
+
+    /// Waits until the card has read them all.
+    pub(crate) fn settled(&self) -> impl Future<Output = ()> + use<> {
+        let paints = self.clone();
+        std::future::poll_fn(move |context| {
+            if paints.look() == 0 {
+                return Poll::Ready(());
+            }
+            // Noted before looking again, so that no answer is missed.
+            paints.0.bell.all().push(context.waker().clone());
+            match paints.look() {
+                0 => Poll::Ready(()),
+                _ => Poll::Pending,
+            }
+        })
+    }
+
+    /// One that was never put here is wrong too.
+    pub(crate) fn now(&self, key: PaintKey) -> Now {
+        let all = self.0.all.borrow();
+        let wrong = |name: &str, Wrong { line, why }| {
+            let name = name.into();
+            Now::Wrong(self.0.checks.clone(), WrongPaint { name, line, why })
+        };
+        let Some((name, at)) = all.names.get(&key) else {
+            let why = "there is no such paint".into();
+            return wrong(&key.0.to_string(), Wrong { line: 1, why });
+        };
+        match &all.made[*at].1 {
+            State::Ready(pipeline) => Now::Ready(pipeline.clone()),
+            State::Waiting(..) => Now::Waiting(self.0.plain.clone()),
+            State::Wrong(why) => wrong(name, why.clone()),
+        }
+    }
+
+    /// What the shaders see of a picture.
+    pub(crate) fn bind(
+        &self,
+        gpu: &Gpu,
+        input: &wgpu::Buffer,
+        rows: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
+        let resources = [
+            input.as_entire_binding(),
+            rows.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&self.0.split),
+        ];
+        let entries: Vec<_> = (0..)
+            .zip(resources)
+            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+            .collect();
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("scene"),
+            layout: &self.0.bindings,
+            entries: &entries,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn made(&self) -> usize {
+        self.0.all.borrow().made.len()
+    }
+
+    /// How many are noted because they wait for the card.
+    #[cfg(test)]
+    pub(crate) fn noted(&self) -> usize {
+        self.0.bell.all().len()
+    }
+
+    /// Puts off what the card says about the paint that was put here last, until `hold` is over.
+    #[cfg(test)]
+    pub(crate) fn hold(&self, hold: impl Future<Output = ()> + 'static) {
+        if let Some((_, State::Waiting(answer, _))) = self.0.all.borrow_mut().made.last_mut() {
+            let theirs = std::mem::replace(answer, Box::pin(async { None }));
+            *answer = Box::pin(async move {
+                hold.await;
+                theirs.await
+            });
+        }
+    }
+}
+
+/// `None` when the paint is good. Whether something is wrong is said in one place, and what and
+/// where in another.
+async fn answer(
+    programs: Programs,
+    shaders: [wgpu::ShaderModule; 2],
+    failed: impl Future<Output = Option<wgpu::Error>>,
+) -> Option<Wrong> {
+    let failed = failed.await?;
+    for shader in shaders {
+        let said = shader.get_compilation_info().await.messages;
+        let mut said = said.into_iter();
+        let error = said.find(|one| one.message_type == wgpu::CompilationMessageType::Error);
+        if let Some(error) = error {
+            let line = error.location.map(|at| at.line_number);
+            return Some(programs.wrong(line, &error.message));
+        }
+    }
+    Some(programs.wrong(None, &failed.to_string()))
+}
+
+pub(crate) fn shader(gpu: &Gpu, name: &str, program: String) -> wgpu::ShaderModule {
+    let shader = wgpu::ShaderModuleDescriptor {
+        label: Some(name),
+        source: wgpu::ShaderSource::Wgsl(program.into()),
+    };
+    gpu.device.create_shader_module(shader)
+}
+
+fn pipeline(
+    gpu: &Gpu,
+    layout: &wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+    shader: &wgpu::ShaderModule,
+) -> wgpu::RenderPipeline {
+    let buffers = [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: 24,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &POINT,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: THING_BYTES,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &THING,
+        }),
+    ];
+    let pipeline = wgpu::RenderPipelineDescriptor {
+        label: Some("scene"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("kino_corner"),
+            compilation_options: Default::default(),
+            buffers: &buffers,
+        },
+        primitive: Default::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Greater),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("kino_point"),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    };
+    gpu.device.create_render_pipeline(&pipeline)
+}
+
+/// The table that the light is calculated with, on the card. Numbers of 16 bits are nothing that
+/// every browser can read.
+pub(crate) fn split_table(gpu: &Gpu) -> wgpu::TextureView {
+    let size = wgpu::Extent3d {
+        width: SPLIT_SIDE,
+        height: SPLIT_SIDE,
+        depth_or_array_layers: 1,
+    };
+    let table = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("split"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rg32Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let numbers: Vec<u8> = split().flatten().flat_map(f32::to_le_bytes).collect();
+    let rows = wgpu::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(SPLIT_SIDE * 8),
+        rows_per_image: None,
+    };
+    gpu.queue
+        .write_texture(table.as_image_copy(), &numbers, rows, size);
+    table.create_view(&Default::default())
+}

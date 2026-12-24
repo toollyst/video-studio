@@ -9,10 +9,12 @@
 mod camera;
 mod fingerprint;
 mod finish;
+mod surface;
 
 pub use camera::Camera;
 pub use finish::{Finish, Transform};
 use kino_math::Mat3;
+pub use surface::{PaintKey, Surface};
 
 /// Everything there is to see at one moment, and from where.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -67,8 +69,10 @@ pub struct Thing {
     pub mesh: MeshKey,
     /// Where it is.
     pub place: Place,
-    /// How much of the light it sends back, from 0 to 1.
-    pub color: [f32; 3],
+    /// What its surface is like.
+    pub surface: Surface,
+    /// What says so once more at each point.
+    pub paint: PaintKey,
     /// Whether it is in the picture at all.
     pub seen: bool,
 }

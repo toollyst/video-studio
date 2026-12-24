@@ -249,7 +249,7 @@ impl Engine {
             remarks: &self.remarks,
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
             play: &self.play,
-            views: &|| self.views.answer(OnScreen::size, self.meshes.size()),
+            views: &|| self.views.answer(OnScreen::is, self.meshes.size()),
         };
         self.drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
@@ -330,7 +330,8 @@ impl Engine {
     pub fn show_film(&mut self, film: FilmId, n: i64) -> String {
         let mut is = self.film_moment(film, n);
         self.show_film_moment(is.as_mut());
-        self.still = is.as_ref().map(|is| is.at.moment.clone());
+        let stays = is.as_ref().filter(|_| self.views.stays());
+        self.still = stays.map(|is| is.at.moment.clone());
         line(&shown(is.as_ref(), self.views.aspect()))
     }
 
@@ -478,6 +479,20 @@ impl Engine {
         self.meshes.put(&self.gpu, key, mesh)
     }
 
+    /// Draws other pictures of moments. What takes long to get ready is there only once.
+    fn drawing(&self) -> Drawing {
+        let one = self.views.any().or(self.away.as_ref());
+        one.map_or_else(|| Drawing::new(&self.gpu), |one| one.another(&self.gpu))
+    }
+
+    /// Waits until the card can draw every surface as it should be. A picture that is kept is
+    /// asked for after that: until then what is not ready is drawn in a simple way. Outside of a
+    /// browser that never takes any time.
+    pub fn settled(&mut self) -> impl Future<Output = ()> + use<> {
+        let away = self.away.take().unwrap_or_else(|| self.drawing());
+        self.away.insert(away).scene.settled()
+    }
+
     /// The picture of `moment` in ordinary memory, and what was left out of it, or an error when
     /// the card fails on the way. The card has all of the work when this returns: whoever waits
     /// for the picture does not keep the engine from anybody. So it is with all of them here.
@@ -489,8 +504,8 @@ impl Engine {
     ) -> impl Future<Output = Drawn> + use<> {
         // Most of what the screen is drawn with is good for this too. To get it ready once more
         // would hold up a film that begins to play.
-        let away = || self.views.another(&self.gpu);
-        let drawing = self.away.get_or_insert_with(away);
+        let away = self.away.take().unwrap_or_else(|| self.drawing());
+        let drawing = self.away.insert(away);
         let mut skipped = Skipped::default();
         let picture = self.gpu.picture(width, height, |view| {
             skipped = drawing.draw(&self.gpu, view, moment, &self.meshes);

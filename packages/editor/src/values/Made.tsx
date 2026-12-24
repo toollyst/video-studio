@@ -1,10 +1,7 @@
-import type { Engine } from "../bridge/engine.ts";
 import type { Body, Color, Command, Outline } from "../bridge/messages.ts";
-import { ColorField } from "../ColorField.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 
 type Props = {
-  engine: Engine | undefined;
   entity: Outline["entities"][number];
   run: (command: Command) => Promise<boolean>;
 };
@@ -24,7 +21,7 @@ export function measures(body: Body | null | undefined) {
 }
 
 /** What an entity is made of, everywhere it stands. */
-export function Made({ engine, entity: { id, body, color }, run }: Props) {
+export function Made({ entity: { id, body }, run }: Props) {
   const all = measures(body);
   if (!all) return null;
   const { labels, values, params } = all;
@@ -43,17 +40,6 @@ export function Made({ engine, entity: { id, body, color }, run }: Props) {
       ) : (
         `${labels.join(", ")}: not a fixed value `
       )}
-      <ColorField
-        engine={engine}
-        label="color"
-        does="entity.setMaterial"
-        color={color ?? GREY}
-        surface
-        enter={(color) => {
-          const values = { base_color: color };
-          return run({ name: "entity.setMaterial", args: { entity: id, values } });
-        }}
-      />
     </p>
   );
 }

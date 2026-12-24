@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use kino_frame::{Behind, Camera, Light, MeshKey, Moment, Place, Thing};
+use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::color::Space;
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, sin, subtract, unit};
 use kino_mesh::{Mesh, ball, block, plane};
@@ -32,7 +32,11 @@ pub fn sample(time: Time) -> Moment {
         number,
         mesh,
         place: Place { at, turn },
-        color: light(color),
+        surface: Surface {
+            base_color: light(color),
+            ..Surface::default()
+        },
+        paint: PaintKey::default(),
         seen: true,
     };
     let round = 2.0 * PI * time.phase(ROUND);

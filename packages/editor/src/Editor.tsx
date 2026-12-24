@@ -1355,6 +1355,7 @@ export function Editor() {
             press={pressAt}
             grab={grab}
             placing={here !== undefined}
+            engine={engine}
             paths={seenPaths.map(([, path]) => path)}
             points={seenOn?.points ?? []}
             open={bent}
