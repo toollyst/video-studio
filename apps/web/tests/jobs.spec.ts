@@ -137,6 +137,31 @@ test("what somebody does never waits for a film that is made", async ({ page }, 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("a job is paused, resumed and cancelled by its name as well", async ({ page }, info) => {
+  await start(page, info, 60 * SECOND);
+  const { make, pictures, jobs } = on(page);
+  await make.click();
+  await pictures.click();
+  await expect(jobs).toHaveCount(2);
+  const finder = page.getByRole("dialog", { name: "Find something to do" });
+  const states = () =>
+    jobs.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.state));
+  // Each time there are other jobs to choose from.
+  for (const [name, there, after] of [
+    ["Pause a job", 2, ["running", "paused"]],
+    ["Resume a job", 1, ["running", "waiting"]],
+    ["Cancel a job", 2, ["running"]],
+  ] as const) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await finder.locator("input").fill(name);
+    await page.keyboard.press("Enter");
+    await expect(finder.getByRole("option")).toHaveCount(there);
+    await finder.getByRole("option").last().click();
+    await expect.poll(states).toEqual(after);
+  }
+  await on(page).stop.click();
+});
+
 test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
   await start(page, info, FIVE_SECONDS, undefined, COUNT);
   const { make, pictures: zip, stop, jobs, says } = on(page);

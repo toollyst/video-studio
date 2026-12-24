@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { All, type Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
@@ -84,7 +76,7 @@ import { Export, type Exporter } from "./top/Export.tsx";
 import { STAYS } from "./top/Saved.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
-import { useSteady, useValue, useWatch, useWatchEach } from "./use.ts";
+import { useSteady, useWatch, useWatchEach } from "./use.ts";
 import { CutTo } from "./values/CutTo.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
@@ -902,17 +894,8 @@ export function Editor() {
   } satisfies Omit<App, `all.${string}`>;
 
   const rows = meant({ outline, chosen, scene: inView, film: settings });
-  const history = useValue(engine?.history);
-  const saving = useValue(store.saving);
   const scenes = outline?.scenes.length ?? 0;
-  // Only these two, or the whole page would be drawn again for every frame of a film that is made.
-  const working = useSyncExternalStore(list.subscribe, () =>
-    list.value.some(({ state }) => state !== "done"),
-  );
-  const exporting = useSyncExternalStore(list.subscribe, () =>
-    list.value.some(({ kind, canCancel }) => kind === "export" && canCancel),
-  );
-  const isSo: Facts = {
+  const isSo: Omit<Facts, "undo" | "redo" | "saved" | "exporting" | "job"> = {
     engine: ready,
     entity: rows.entity !== undefined,
     placement: rows.placement !== undefined,
@@ -929,26 +912,46 @@ export function Editor() {
     sceneSeen: !filmId,
     filmSeen: filmId !== undefined,
     camera: outline !== undefined && camerasIn(outline, inView).length > 0,
-    undo: history?.undo === true,
-    redo: history?.redo === true,
     around: isFree,
     small: room === "shoot",
     folder: picker() !== undefined,
-    saved: saving !== undefined && saving.state !== "none",
-    exporting,
-    job: working,
     dragging,
     list: listed,
     later: false,
   };
-  const [facts] = useState(() => new Value(isSo));
-  useLayoutEffect(() => {
-    const before = facts.value;
-    const words = Object.keys(isSo) as (keyof Facts)[];
-    if (words.some((word) => isSo[word] !== before[word])) facts.value = isSo;
+  /** What is so now. The last five change by themselves, and then nothing else is drawn again. */
+  const allSo = (): Facts => {
+    const { undo, redo } = engine?.history.value ?? { undo: false, redo: false };
+    return {
+      ...isSo,
+      undo,
+      redo,
+      saved: (store.saving.value?.state ?? "none") !== "none",
+      exporting: list.value.some(({ kind, canCancel }) => kind === "export" && canCancel),
+      job: list.value.some(({ state }) => state !== "done"),
+    };
+  };
+  const [facts] = useState(() => new Value(allSo()));
+  const follow = useSteady(() => {
+    const [before, after] = [facts.value, allSo()];
+    const words = Object.keys(after) as (keyof Facts)[];
+    if (words.some((word) => after[word] !== before[word])) facts.value = after;
   });
+  useLayoutEffect(follow);
+  useEffect(() => {
+    const stops = [engine?.history, store.saving, list].map((one) => one?.subscribe(follow));
+    // Something can have changed since the page was drawn.
+    follow();
+    return () => {
+      for (const stop of stops) stop?.();
+    };
+  }, [engine, store, list, follow]);
   const now: Here = {
-    ...{ outline, chosen, scene: inView, shot, film: settings, paths, jobs: list.value },
+    ...{ outline, chosen, scene: inView, shot, film: settings, paths },
+    // The page is not drawn again for these, so whoever asks gets the ones there are by then.
+    get jobs() {
+      return list.value;
+    },
     now: {
       "view.scene": filmId ?? sceneId ?? "",
       "view.camera": cameraId ?? shot?.camera ?? "",
