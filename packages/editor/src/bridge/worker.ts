@@ -62,6 +62,8 @@ let playing: PlayState | undefined;
 let begins = false;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
 let due = false;
+/** Whether the card has to finish what it has. A film that plays waits meanwhile. */
+let finishing = false;
 /** Everything that takes long. It never keeps the engine while it waits. */
 const jobs = new Jobs({
   tell: (jobs) => tell({ jobs }),
@@ -109,6 +111,7 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: "" };
   }
   if (ask.do === "dropView") {
+    await finish(engine);
     engine.dropView(ask.id);
     return { value: "" };
   }
@@ -234,6 +237,7 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: refused ? JSON.stringify(refused) : "" };
   }
 
+  if (ask.views?.some(({ size }) => size)) await finish(engine);
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
   if (ask.views) engine.setViews(JSON.stringify(ask.views));
   let value = "";
@@ -242,6 +246,13 @@ async function handle(ask: Ask): Promise<Handled> {
   else if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
   return { value, views: JSON.parse(engine.ask(VIEWS)) };
+}
+
+/** Waits for the card, which can be lost when a canvas changes in the middle of a picture. */
+async function finish(engine: Engine): Promise<void> {
+  finishing = true;
+  await engine.finished();
+  finishing = false;
 }
 
 function filesOf(all: ProjectFile[]): Files {
@@ -429,6 +440,10 @@ function wait(): void {
 function playOn(now: number): void {
   due = false;
   if (!engine || !playing?.playing) return;
+  if (finishing) {
+    wait();
+    return;
+  }
   try {
     const text = engine.playOn(now);
     if (text) {

@@ -103,6 +103,19 @@ impl Gpu {
         async move { lost.told().await }
     }
 
+    /// Waits until the card has finished everything that it was given so far. Outside of a
+    /// browser that never takes any time: nobody needs it there.
+    pub fn finished(&self) -> impl Future<Output = ()> + use<> {
+        let finished = Later::new();
+        if cfg!(target_family = "wasm") {
+            let theirs = finished.clone();
+            self.queue.on_submitted_work_done(move || theirs.tell(()));
+        } else {
+            finished.tell(());
+        }
+        async move { finished.told().await }
+    }
+
     /// Why the card is gone, if it is. A browser says so a little later, to who waits.
     #[must_use]
     pub fn why_lost(&self) -> Option<String> {
@@ -177,7 +190,9 @@ impl Screen {
     }
 
     /// Gives it another size, from 1 to [`Gpu::largest_side`] on each side. It is empty until
-    /// the next picture.
+    /// the next picture. In a browser [`Gpu::finished`] has to come first: Chrome throws away
+    /// what the last picture was drawn on, and when the card has not begun with that one yet,
+    /// the whole card is lost.
     pub fn resize(&mut self, gpu: &Gpu, [width, height]: [u32; 2]) {
         (self.config.width, self.config.height) = (width, height);
         self.surface.configure(&gpu.device, &self.config);

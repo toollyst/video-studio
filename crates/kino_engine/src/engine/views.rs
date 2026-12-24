@@ -382,6 +382,13 @@ impl Engine {
         Ok(())
     }
 
+    /// Waits until the card has finished what is on its way to the screen. In a browser that has
+    /// to be so before a view gets another size or is dropped, and nothing may be shown in
+    /// between. Otherwise the card can be lost.
+    pub fn finished(&self) -> impl Future<Output = ()> + use<> {
+        self.gpu.finished()
+    }
+
     /// Changes some of what some views show: a list of the same, of which only the `id` has to
     /// be there. One that gets another size is empty until something is shown.
     ///

@@ -475,7 +475,7 @@ test("an engine that breaks down starts again too", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
   await x.fill("-7");
   await again(page, () => x.press("Enter"));
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("The last thing you did may be missing");
   await expect(name).toHaveValue("Crate");
   await expect(x).toHaveValue("-10");
 });

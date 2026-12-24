@@ -249,6 +249,88 @@ test("a view can get any size at any time", async ({ page }) => {
   expect(colorful).toBeGreaterThan(0.01);
 });
 
+test("the card has finished a picture before its canvas changes", async ({ page }) => {
+  const there = await second(page, "Picture");
+  const both = [view(page, "main"), view(there, "second")];
+  for (const canvas of both) await expect(canvas).toHaveAttribute("data-size", /x/);
+  // How many pictures of the screen the card still works on, whenever a canvas changes.
+  const watch = () => {
+    const on = { screen: 0, changes: [] as number[] };
+    Object.assign(self, { on });
+    let shows = false;
+    const next = GPUCanvasContext.prototype.getCurrentTexture;
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+      shows = true;
+      return next.call(this);
+    };
+    const submit = GPUQueue.prototype.submit;
+    GPUQueue.prototype.submit = function (work) {
+      submit.call(this, work);
+      if (!shows) return;
+      shows = false;
+      on.screen++;
+      this.onSubmittedWorkDone().then(() => on.screen--);
+    };
+    const width = Object.getOwnPropertyDescriptor(OffscreenCanvas.prototype, "width");
+    const set = function (this: OffscreenCanvas, to: number) {
+      on.changes.push(on.screen);
+      width?.set?.call(this, to);
+    };
+    Object.defineProperty(OffscreenCanvas.prototype, "width", { ...width, set });
+  };
+  for (const worker of page.workers()) await worker.evaluate(watch);
+  await press(page, "Play");
+  for (let n = 0; n < 8; n++) {
+    const sizes = () => Promise.all(both.map((canvas) => canvas.getAttribute("data-size")));
+    const before = await sizes();
+    await page.setViewportSize({ width: 1000 + 60 * n, height: 900 });
+    await there.setViewportSize({ width: 400 + 60 * n, height: 700 });
+    await expect(async () => {
+      for (const [at, size] of (await sizes()).entries()) expect(size).not.toBe(before[at]);
+    }).toPass();
+  }
+  await there.close();
+  const changes = async () => {
+    const all = page.workers().map((worker) => worker.evaluate("self.on.changes"));
+    return (await Promise.all(all)).flat() as number[];
+  };
+  await expect.poll(async () => (await changes()).length).toBeGreaterThan(16);
+  expect((await changes()).filter((pictures) => pictures > 0)).toEqual([]);
+});
+
+test("what was pressed right when the card was lost is not forgotten in silence", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const all: Worker[] = [];
+    Object.assign(window, { all });
+    window.Worker = class extends Worker {
+      constructor(...how: ConstructorParameters<typeof Worker>) {
+        super(...how);
+        all.push(this);
+      }
+    };
+  });
+  await page.reload();
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  const missing = page.getByText("The last thing you did may be missing");
+  const lose = (name: string) =>
+    page.evaluate((name) => {
+      const { all } = window as unknown as { all: Worker[] };
+      const buttons = [...document.querySelectorAll("button")];
+      buttons.find(({ textContent }) => textContent === name)?.click();
+      const lost = new MessageEvent("message", { data: { lost: "for this test" } });
+      for (const worker of all.splice(0)) worker.dispatchEvent(lost);
+    }, name);
+  await again(page, () => lose("New: 3D"));
+  await expect(missing).toBeVisible();
+  // Nothing was on its way, so there is nothing to say.
+  await press(page, "New: 3D");
+  await expect(missing).toHaveCount(0);
+  await again(page, () => lose("nothing"));
+  await expect(missing).toHaveCount(0);
+});
+
 test("a second window shows the same, and nothing stops when it is closed", async ({
   page,
 }, info) => {

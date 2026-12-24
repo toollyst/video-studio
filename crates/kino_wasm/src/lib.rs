@@ -45,6 +45,17 @@ impl Engine {
         self.engine.add_view(view, target).map_err(said)
     }
 
+    /// See `kino_engine::Engine::finished`.
+    #[wasm_bindgen(unchecked_return_type = "Promise<void>")]
+    #[must_use]
+    pub fn finished(&self) -> Promise {
+        let finished = self.engine.finished();
+        future_to_promise(async move {
+            finished.await;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
     /// See `kino_engine::Engine::set_views`.
     ///
     /// # Errors

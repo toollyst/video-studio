@@ -151,6 +151,8 @@ const SOON = 10_000;
 const WAITS = [0, 0, 1000, 2000, 4000, 8000, 15_000, 30_000];
 /** After so long it did come back, and the next time is a first time. */
 const BACK = 60_000;
+/** What was on its way when the engine stopped can be in the project or not. */
+const MISSING = "The picture stopped for a moment. The last thing you did may be missing";
 
 /**
  * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
@@ -197,6 +199,8 @@ export function Editor() {
   const [missed, setMissed] = useState(0);
   /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
   const going = useRef(0);
+  /** Whether the engine stopped before it said what became of the last thing that was done. */
+  const dropped = useRef(false);
   /** The frame that was on screen last while it plays. What is on the page can be older. */
   const heard = useRef(0);
 
@@ -317,6 +321,8 @@ export function Editor() {
       if (state === "reopening") again.current = performance.now();
       card.current.since = performance.now();
       setEngine(started);
+      if (dropped.current) why ||= MISSING;
+      dropped.current = false;
       setTrouble(why ? { why, restart: false } : undefined);
       setState("ready");
     })().catch((error: Error) => {
@@ -433,7 +439,10 @@ export function Editor() {
 
   const refuse = useCallback((error: unknown, refused = false, fix?: string) => {
     // When the engine stopped, the page says so already.
-    if (!running.current) return;
+    if (!running.current) {
+      dropped.current = true;
+      return;
+    }
     const why = error instanceof Error ? error.message : String(error);
     setTrouble({ why, restart: false, refused, fix });
   }, []);
