@@ -150,11 +150,14 @@ function killPages() {
 test("a page that is killed loses nothing that was called saved", async ({ page: first }) => {
   test.skip(process.platform === "win32", "there is no ps to find the pages with");
   test.setTimeout(60_000 + KILLS * 6000);
-  let [page, next, late] = [first, 1, 0];
+  let [page, next, late] = [first, KILLS, 0];
   await begin(page);
-  await rename(page, "n0");
+  // One to take back after each kill, also when every page is killed before it has saved anything.
+  await hurry(page, 0, KILLS);
   await expect(saved(page)).toHaveText("Saved");
-  let promised = 0;
+  const number = async () =>
+    Number(/^n(\d+) \(prop\)$/.exec((await entity(page).textContent()) ?? "")?.[1]);
+  let promised = KILLS - 1;
   for (let kill = 0; kill < KILLS; kill++) {
     const began = next;
     await watch(page, (n) => {
@@ -168,15 +171,14 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
     page = await comeBack(page);
     if (promised >= began) late++;
     await expect(page.getByRole("alert")).toHaveCount(0);
-    const name = await entity(page).textContent();
-    const n = Number(/^n(\d+) \(prop\)$/.exec(name ?? "")?.[1]);
+    const n = await number();
     expect(n, `kill ${kill}`).toBeGreaterThanOrEqual(promised);
     await undo(page).click();
     await expect(entity(page)).not.toHaveText(`n${n} (prop)`);
     // What was taken back is a change too, and the numbers only grow. A busy disk took more than
     // four seconds for the first save after a kill, all of it to write down what it was given.
     await expect(saved(page)).toHaveText("Saved", { timeout: 30_000 });
-    [next, promised] = [n + 1, 0];
+    [next, promised] = [n + 1, await number()];
   }
   // Otherwise it was always killed before there was anything to lose. With a disk that is busy
   // all the time it is a quarter.
