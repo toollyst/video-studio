@@ -1,5 +1,8 @@
-import type { SaverAsk, SaverSays, Saving, Used } from "./messages.ts";
+import type { Assets, SaverAsk, SaverSays, Saving, Used } from "./messages.ts";
 import { Value, type Watched } from "./watch.ts";
+
+/** Nobody can say any more where the files of the project are. */
+const NONE: Assets = { all: [], lost: [{ path: "assets", why: "the part that saves stopped" }] };
 
 /**
  * The one who saves, as the page sees it. It runs in a worker of its own and outlives every
@@ -17,6 +20,7 @@ export class Store {
   #said: Saving | undefined;
   #sent = 0;
   #waiting: ((used: Used) => void)[] = [];
+  #forAssets: ((all: Assets) => void)[] = [];
   /** Whether a command was run, and whether the browser was asked to keep what it did. */
   #ran = false;
   #asked = false;
@@ -24,12 +28,14 @@ export class Store {
   constructor() {
     this.#worker.onmessage = ({ data }: MessageEvent<SaverSays>) => {
       if ("used" in data) return this.#waiting.shift()?.(data.used);
+      if ("assets" in data) return this.#forAssets.shift()?.(data.assets);
       this.#said = data.saving;
       this.#show();
     };
     this.#worker.onerror = () => {
       const none = { folder: "", at: 0, full: false, exported: true, left: "" as const, heard: 0 };
       this.isGone = true;
+      for (const all of this.#forAssets.splice(0)) all(NONE);
       this.#saving.value = {
         ...(this.#said ?? none),
         state: "failed",
@@ -72,6 +78,13 @@ export class Store {
   used(): Promise<Used> {
     this.#worker.postMessage({ do: "used" } satisfies SaverAsk);
     return new Promise((used) => this.#waiting.push(used));
+  }
+
+  /** All files of the open project that are no records. They are not in the memory. */
+  async assets(): Promise<Assets> {
+    if (this.isGone) return NONE;
+    this.#worker.postMessage({ do: "assets" } satisfies SaverAsk);
+    return new Promise((all) => this.#forAssets.push(all));
   }
 
   /** What was kept from another visit can go when nobody promised otherwise. */

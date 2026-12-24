@@ -36,6 +36,7 @@ pub fn sample(time: Time) -> Moment {
             base_color: light(color),
             ..Surface::default()
         },
+        maps: None,
         paint: PaintKey::default(),
         seen: true,
     };

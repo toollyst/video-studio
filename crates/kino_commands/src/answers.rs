@@ -426,6 +426,10 @@ pub(crate) const VIEWS: Shape = named!["Views":
         line: Whole,
         why: Text,
     ])),
+    /// How many pictures on surfaces are not ready. Until then their surfaces are drawn without.
+    pictures: Whole,
+    /// Those that cannot be used, and why. Colors of them are grey squares.
+    badPictures: List(&Group(group![name: Text, why: Text])),
 ];
 
 pub(crate) const SURFACE: Shape = Either(&[
@@ -452,6 +456,23 @@ pub(crate) const SURFACE: Shape = Either(&[
             /// Why `value` is not one of this kind: it changes with time or is calculated, or it
             /// cannot be read. The usual one is drawn then.
             why: Word(&["changes", "badValue"]) => maybe,
+            /// Whether a picture can say it.
+            picture: Yes,
+            /// The picture that says it instead, with what is written about it.
+            map: Named("ValuePicture", &Group(group![
+                /// What is written about it. What is missing is as usual.
+                is: Any,
+                /// What its numbers are taken for. Empty until the file is read.
+                uses: Text,
+                /// Whether nothing in the file says that.
+                guessed: Yes,
+                /// In points, and 0 until the file is read.
+                width: Whole,
+                height: Whole,
+                state: Word(&["ready", "waiting", "wrong"]),
+                /// Why it is not drawn, or not as it is written.
+                why: Text => maybe,
+            ])) => maybe,
         ]))),
     ],
     REFUSED,
@@ -464,8 +485,9 @@ pub(crate) const NOT_DRAWN: Shape = Either(&[
             slot: Text,
             name: Text,
             /// It is only kept so far, it changes with time or is calculated, nobody knows this
-            /// name, or it cannot be read.
-            why: Word(&["notYet", "changes", "unknown", "badValue"]),
+            /// name, or it cannot be read. A picture stands there as `maps.` and the name of the
+            /// value. It can also be one too many, or its file cannot be used.
+            why: Word(&["notYet", "changes", "unknown", "badValue", "tooMany", "badPicture"]),
         ])),
     ],
     REFUSED,

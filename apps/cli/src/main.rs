@@ -14,8 +14,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, look, run_text, set_of,
-    where_is,
+    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, look, picture_file,
+    run_text, set_of, where_is,
 };
 
 use crate::new_file::NewFile;
@@ -34,6 +34,10 @@ kino <command>
         A folder that is empty or not there becomes a new project.
         Every command is saved as soon as it is done, and \"saved up to line 12\" says how far
         that is. When a command is refused, nothing in the file is done.
+
+  add <project folder> <picture> [<picture> ...]
+        keeps these pictures with the project, and says what each one is: one line of JSON.
+        entity.setMaterial puts one on a surface, by its \"asset\". PNG, JPEG and WebP are fine.
 
   ask <project folder> where <what> <time> [<time> ...]
         says where something in a scene is at these times, which way it looks and how fast it
@@ -124,6 +128,14 @@ fn main() -> ExitCode {
             [project, commands] => run(Path::new(project), Path::new(commands)),
             _ => Err(Stop::Unable(
                 "usage: kino run <project folder> <command file>".into(),
+            )),
+        },
+        Some("add") => match &args[1..] {
+            [project, pictures @ ..] if !project.is_empty() && !pictures.is_empty() => {
+                add(Path::new(project), pictures)
+            }
+            _ => Err(Stop::Unable(
+                "usage: kino add <project folder> <picture> [<picture> ...]".into(),
             )),
         },
         Some("ask") => match &args[1..] {
@@ -250,6 +262,31 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
         "commands: {ran}, files written: {written}"
     );
     Ok(())
+}
+
+/// Those that can be used are kept, also when others cannot.
+fn add(project: &Path, pictures: &[OsString]) -> Result<(), Stop> {
+    let mut stop = Ok(());
+    for path in pictures.iter().map(Path::new) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let added = std::fs::read(path)
+            .map_err(|e| Stop::Unable(format!("{}: {e}", path.display())))
+            .and_then(|bytes| {
+                let (to, said) = picture_file(&name, &bytes).map_err(|no| Stop::Wrong(no.say))?;
+                let folder = Folder::new(project);
+                folder.put_asset(&to, &bytes).map_err(Stop::Unable)?;
+                print(&said, "the answer")
+            });
+        if let Err(why) = added {
+            // The last one is said at the end, as always.
+            if let Err(Stop::Wrong(why) | Stop::Unable(why)) =
+                std::mem::replace(&mut stop, Err(why))
+            {
+                eprintln!("{why}");
+            }
+        }
+    }
+    stop
 }
 
 /// Only for how long something takes. What a project looks like never depends on it.

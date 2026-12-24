@@ -20,6 +20,12 @@ import type { Wanted } from "./small.ts";
 
 /** One file of a project. `path` is its place inside the folder, with `/` between the parts. */
 export type ProjectFile = { path: string; bytes: Uint8Array };
+/** The same for one that can be large. It does not have to be in the memory. */
+export type Packed = { path: string; bytes: Uint8Array | Blob };
+/** One that cannot be read. */
+export type Unread = { path: string; why: string };
+/** All files of a project that are no records. */
+export type Assets = { all: Packed[]; lost: Unread[] };
 
 export type {
   Args,
@@ -169,11 +175,13 @@ export type Job = {
 /**
  * Said by itself: all jobs in their order, at once when something other than a number is new,
  * and one that ended only once. Then the file that a job made, just before it ends, and a small
- * picture, without one when it is the same as before.
+ * picture, without one when it is the same as before. `again` is that the same moment does not
+ * look or answer as before, because a file that is on something was read.
  */
 export type News =
   | { jobs: Job[] }
   | { made: { id: string; file: Blob } }
+  | { again: "pictures" }
   | { small: { of: SmallOf; picture?: SmallPicture } };
 
 /** What the editor asks of the engine. */
@@ -188,7 +196,10 @@ export type Ask =
   | { do: "openLast" }
   | { do: "create"; project: string }
   | { do: "files" }
-  | { do: "open"; files: ProjectFile[]; lose: boolean }
+  /** `assets` are its other files, where they are still to be brought along. */
+  | { do: "open"; files: ProjectFile[]; lose: boolean; assets?: Packed[] }
+  /** Keeps a file with the project. `asset` is what it is called there. */
+  | { do: "keep"; asset: string; path: string; bytes: Blob }
   | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
   | { do: "keepInBrowser" }
   | { do: "run"; command: string }
@@ -254,18 +265,31 @@ export type Saving = {
 export type Used = { project: number; browser: number | undefined };
 
 /** What the page asks of the one who saves. */
-export type SaverAsk = { engine: MessagePort; lock: string } | { do: "used" };
+export type SaverAsk = { engine: MessagePort; lock: string } | { do: "used" | "assets" };
 /** What it says to the page. */
-export type SaverSays = { saving: Saving } | { used: Used };
+export type SaverSays = { saving: Saving } | { used: Used } | { assets: Assets };
 
-/** What an engine tells the one who saves. Only the first three get an answer, in that order. */
+/** What an engine tells the one who saves. Only the first six get an answer, in that order. */
 export type Tell =
   /** For the project that is open there or was open last. Then it is the open one. */
   | { do: "last" }
-  /** For what is in a folder, which can be used after that. */
-  | { do: "look"; folder: FileSystemDirectoryHandle }
+  /**
+   * For what is in a folder, which can be used after that. With `take` the open project goes there
+   * when no other is there, so all its files are brought there first.
+   */
+  | { do: "look"; folder: FileSystemDirectoryHandle; take: boolean }
+  /**
+   * Puts these into a new place in the browser, which is the next one that is used, and all of them
+   * or none. With an empty list the place that was made for others is gone. `ours` are those of the
+   * open project, as far as they can still be read.
+   */
+  | { do: "bring"; assets: Packed[] | "ours" }
   /** Comes back when all is written or cannot be. */
   | { do: "finish" }
+  /** For a file in `assets/` or `.cache/`. */
+  | { do: "file"; path: string }
+  /** Puts one there, and comes back when it stays. */
+  | { do: "put"; path: string; bytes: Blob }
   /** From here on everything goes to the folder, to a new place in the browser or nowhere. */
   | { do: "use"; place: "folder" | "new" | "nowhere"; writes: Write[] }
   /** `run` is whether a command did this. */
@@ -276,6 +300,10 @@ export type Tell =
 /** The files of the last project, where it is, and whether the browser can keep one at all. */
 export type Kept = { files: ProjectFile[]; folder: string; why: string; browser: boolean };
 export type Told =
-  { files: ProjectFile[] } | { kept: Kept | undefined } | { failed: boolean } | { why: string };
+  | { files: ProjectFile[] }
+  | { kept: Kept | undefined }
+  | { failed: boolean }
+  | { file: Blob | undefined }
+  | { why: string };
 /** The questions that can be asked by name, and what the answers are. */
 export type Answers = Pick<All, QuestionName>;

@@ -473,3 +473,63 @@ fn every_transform_makes_the_colors_it_makes_there() {
         }
     }
 }
+
+#[test]
+fn pictures_are_kept_with_the_project_and_seen_on_its_things() {
+    let folder = fresh("add");
+    if !has_card(&folder) {
+        return;
+    }
+    let project = folder.join("it");
+    let commands = root().join("tests/commands/pictures.txt");
+    assert_eq!(run(&project, &commands), (0, String::new()));
+    let draw = |to: &str| {
+        let words = format!("picture it --frame 0 --size 96x54 -o {to}");
+        let (number, _, beside) = said(&mut kino(&folder, &words));
+        assert_eq!(number, 0);
+        (fs::read(folder.join(to)).unwrap(), beside)
+    };
+    let (without, beside) = draw("without.png");
+    let missing = "not shown: bricks-color.png: its file is missing\n";
+    assert_eq!(
+        (beside.lines().count(), beside.contains(missing)),
+        (6, true)
+    );
+
+    // One that is no picture does not keep the others away.
+    fs::write(folder.join("no.png"), "no picture").unwrap();
+    let mut add = kino(&folder, "add it no.png");
+    let patterns = files(&root().join("tests/pictures"));
+    let patterns = patterns
+        .iter()
+        .filter(|(path, _)| path.components().count() == 1);
+    for (path, _) in patterns.clone() {
+        add.arg(root().join("tests/pictures").join(path));
+    }
+    let (number, answers, beside) = said(&mut add);
+    assert_eq!((number, answers.lines().count()), (1, 6), "{beside}");
+    assert!(beside.contains("no.png: "), "{beside}");
+    let kept = files(&project.join("assets"));
+    assert_eq!(kept.len(), 6);
+    assert!(
+        patterns
+            .clone()
+            .all(|(_, bytes)| kept.values().any(|is| is == bytes))
+    );
+    // Nothing is wrong with them until one is not any more what its name says.
+    assert_eq!(answer(&folder, "check it"), "problems: 0\n");
+    let (path, bytes) = kept.first_key_value().unwrap();
+    let one = project.join("assets").join(path);
+    fs::write(&one, &bytes[1..]).unwrap();
+    let (number, says, _) = said(&mut kino(&folder, "check it"));
+    assert_eq!((number, says.contains(": V-09 ")), (1, true), "{says}");
+    fs::write(&one, bytes).unwrap();
+
+    // Whatever was made of them can be thrown away.
+    let first = draw("first.png");
+    assert_eq!((first.1.as_str(), first.0 != without), ("", true));
+    assert_eq!(files(&project.join(".cache")).len(), 6);
+    assert!(draw("again.png") == first);
+    fs::remove_dir_all(project.join(".cache")).unwrap();
+    assert!(draw("new.png") == first);
+}

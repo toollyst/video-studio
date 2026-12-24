@@ -18,7 +18,12 @@ test("the browser engine calculates like every other", () => {
   }
   const expected = read("../../../tests/same-everywhere.txt").toString().trim();
   const commands = read("../../../tests/commands/two-shots.txt").toString();
-  expect(sameEverywhere(files, commands)).toBe(expected);
+  const pictures = new Files();
+  const small = "../../../tests/pictures/small/";
+  for (const name of readdirSync(new URL(small, import.meta.url))) {
+    pictures.add(name, read(small + name));
+  }
+  expect(sameEverywhere(files, commands, pictures)).toBe(expected);
 });
 
 test("the editor and the engine count time the same way", () => {

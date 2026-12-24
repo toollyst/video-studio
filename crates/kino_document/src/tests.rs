@@ -889,7 +889,16 @@ pub fn some_change(project: &Project, random: &mut Random) -> Change {
                 to = random.any::<[f64; 3]>().write();
             }
             // What is only kept has an order of its own, and a value put back goes to its end.
-            let loose = ["materials", "sky", "fx", "solve", "ground", "light", "cast"];
+            let loose = [
+                "materials",
+                "parts",
+                "sky",
+                "fx",
+                "solve",
+                "ground",
+                "light",
+                "cast",
+            ];
             let loose = loose.map(Step::Field);
             let kept = path.len() > 1 && loose.contains(&path[0]);
             let to = (kept || random.below(4) > 0).then_some(to);

@@ -16,8 +16,10 @@ workspace = true
 av1 = ["dep:rav1e"]
 
 [dependencies]
+image-webp.workspace = true
 png.workspace = true
 rav1e = { workspace = true, optional = true }
+zune-jpeg.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
@@ -25,3 +27,6 @@ proptest.workspace = true
 [[test]]
 name = "it"
 required-features = ["av1"]
+
+[[test]]
+name = "memory"

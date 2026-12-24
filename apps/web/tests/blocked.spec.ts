@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect } from "@playwright/test";
 import { again } from "./again.ts";
@@ -43,6 +43,13 @@ test("where a page may keep nothing, a film can still be made and taken home", a
   await expect(floor).toHaveText("Mine (background)");
   await page.screenshot({ path: info.outputPath("blocked.png") });
 
+  const bricks = "tests/pictures/bricks-color.png";
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByLabel("Picture for base_color").first().click();
+  await (await choosing).setFiles(bricks);
+  const picture = page.getByText("bricks-color.png 256 × 256");
+  await expect(picture).toBeVisible();
+
   const asked: string[] = [];
   page.on("dialog", async (dialog) => {
     asked.push(dialog.type());
@@ -66,11 +73,13 @@ test("where a page may keep nothing, a film can still be made and taken home", a
     await engine?.evaluate(() => self.postMessage({ broken: "a test" }));
   });
   await expect(floor).toHaveText("Mine (background)");
+  await expect(picture).toBeVisible();
 
   const coming = page.waitForEvent("download");
   await more.getByRole("button", { name: "Download the project" }).click();
   const file = info.outputPath("mine.zip");
   await (await coming).saveAs(file);
   expect(execFileSync("unzip", ["-p", file, "entities/*"]).toString()).toContain('"Mine"');
+  expect(execFileSync("unzip", ["-p", file, "assets/*"])).toEqual(readFileSync(bricks));
   expect(errors).toEqual([]);
 });

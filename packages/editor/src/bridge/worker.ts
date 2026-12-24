@@ -2,7 +2,7 @@ import init, { Engine, Files, newProject, Pace, Video } from "../../wasm/kino.js
 import { tooLarge } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
-import { type Film, PicturesWork, type Source, VideoWork, ZIP } from "./export.ts";
+import { type Film, PicturesWork, type Source, VideoWork } from "./export.ts";
 import { newId } from "./id.ts";
 import { Jobs, type Says } from "./jobs.ts";
 import type {
@@ -27,11 +27,15 @@ import type {
   Told,
   Views,
 } from "./messages.ts";
+import { type Between, type Needed, PictureWork, Reader } from "./pictures.ts";
 import { SmallWork, type Wanted } from "./small.ts";
 import type { Rate } from "./time.ts";
+import { ZIP } from "./zip.ts";
 
 /** When nothing was done for so long, in milliseconds, the engine writes the files. */
 const REST = 2000;
+/** How long a film waits before it looks again whether its pictures are read. */
+const SOON = 50;
 
 const OUTLINE = '{"name":"project.outline"}';
 const VIEWS = '{"name":"engine.views"}';
@@ -63,6 +67,10 @@ const jobs = new Jobs({
   pace: () => new Pace(),
 });
 let small: { id: string; work: SmallWork } | undefined;
+/** The jobs that read pictures for the open project. */
+const reading = new Set<string>();
+/** Files of projects that were left. Films of them that are not made yet still need these. */
+let behind = new Map<string, Blob>();
 /** Whether a hand moves something right now. */
 let dragging = false;
 /** The placements that somebody wants to know the place of. */
@@ -105,16 +113,34 @@ async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "open") {
     const why = await leave(engine);
     if (why && engine.touched() && !ask.lose) return { value: JSON.stringify(why) };
+    // The files that its records name are there before it is.
+    const { assets = [] } = ask;
+    const told = assets.length > 0 ? await askSaver({ do: "bring", assets }) : undefined;
+    if (told && "why" in told) throw new Error(told.why);
     const files = filesOf(ask.files);
-    engine.open(files);
-    files.free();
+    try {
+      engine.open(files);
+    } catch (error) {
+      if (assets.length > 0) await askSaver({ do: "bring", assets: [] });
+      throw error;
+    } finally {
+      files.free();
+    }
     leaves();
     keep(engine);
     return { value: engine.ask(OUTLINE) };
   }
+  if (ask.do === "keep") {
+    const told = await askSaver({ do: "put", path: ask.path, bytes: ask.bytes });
+    if (!told) throw new Error("the part that saves stopped");
+    if ("why" in told) throw new Error(told.why);
+    engine.pictureCame(ask.asset);
+    tell({ again: "pictures" });
+    return { value: "" };
+  }
   if (ask.do === "openToSave") {
     const why = await leave(engine);
-    const told = await askSaver({ do: "look", folder: ask.folder });
+    const told = await askSaver({ do: "look", folder: ask.folder, take: !!why });
     if (told && "why" in told) throw new Error(told.why);
     if (!told || !("files" in told)) throw new Error("the part that saves stopped");
     if (!engine.openToSave(filesOf(told.files), !!why, ask.lose)) {
@@ -132,6 +158,10 @@ async function handle(ask: Ask): Promise<Handled> {
     }
     if (place !== "browser") {
       clearTimeout(rest);
+      const told = await askSaver({ do: "bring", assets: "ours" });
+      if (told && "why" in told) {
+        return { value: JSON.stringify(no(told.why, "make room, or open an empty folder")) };
+      }
       leaves();
       // Nothing more goes to where it was: that may never work again.
       keep(engine);
@@ -249,9 +279,23 @@ async function leave(engine: Engine): Promise<InTheWay | undefined> {
   clearTimeout(rest);
   save(engine);
   const told = await askSaver({ do: "finish" });
+  const files = new Map<string, Blob>();
+  const needed: string[] = JSON.parse(engine.filesForExports());
+  for (const path of new Set(needed)) {
+    const file = behind.get(path) ?? (await fileOf(path).catch(() => undefined));
+    if (file) files.set(path, file);
+  }
+  behind = files;
   const saved = told && "failed" in told && !told.failed;
   if (place === "nowhere" || !saved) return "unsaved";
   return place === "browser" ? "stays" : undefined;
+}
+
+/** One of the files next to the records of the open project. It is not read yet. */
+async function fileOf(path: string): Promise<Blob | undefined> {
+  const told = await askSaver({ do: "file", path });
+  if (told && "why" in told) throw new Error(told.why);
+  return told && "file" in told ? told.file : undefined;
 }
 
 /** Puts a project that was just opened into a new place in the browser, when it has any. */
@@ -324,6 +368,7 @@ function playOn(now: number): void {
       plays(said);
       const views: Views = JSON.parse(engine.ask(VIEWS));
       self.postMessage({ ...said, look: placed(engine, look), views } satisfies Played);
+      readPictures(engine);
     }
   } catch (error) {
     const said = { ...playing, playing: false };
@@ -378,7 +423,13 @@ function addJob(
   const rate = [...kept.rate] as Rate;
   const about: Film = { frames, rate, cuts: [...kept.cuts], size: [width, height] };
   const source: Source = {
-    ready: () => engine.settled(),
+    ready: async (n) => {
+      await engine.settled();
+      if (engine.isReady(kept, n)) return true;
+      readPictures(engine);
+      await new Promise((later) => setTimeout(later, SOON));
+      return false;
+    },
     draw: (n) => engine.pictureOf(kept, n, width, height),
     free: () => kept.free(),
   };
@@ -389,6 +440,28 @@ function addJob(
           return new Video(name, level, width, height, rate, frames);
         }),
   );
+}
+
+/** Puts the pictures into the row that the engine turned out to need. Everything waits for them. */
+function readPictures(engine: Engine): void {
+  const all: Needed[] = JSON.parse(engine.takeWanted());
+  const how: Between = {
+    file: async (path) => (await fileOf(path)) ?? behind.get(path),
+    // Without that it only takes longer the next time.
+    keep: (path, bytes) => void askSaver({ do: "put", path, bytes }),
+    starts: (key, line) => engine.pictureStarts(key, line),
+    rows: (key, level, first, bytes) => void engine.pictureRows(key, level, first, bytes),
+    ends: (key, why) => {
+      engine.pictureEnds(key, why);
+      tell({ again: "pictures" });
+    },
+    read: () => new Reader(),
+  };
+  for (const one of all) {
+    const about = { id: newId("jb"), kind: "import", title: "Read a picture", total: 0 } as const;
+    reading.add(about.id);
+    jobs.add(about, (says) => new PictureWork(one, says, how), true);
+  }
 }
 
 /** Small pictures go before everything else in the row. */
@@ -409,6 +482,7 @@ function wantSmall(engine: Engine, all: Wanted[]): void {
 async function drawSmall(engine: Engine, { of, known }: Wanted): Promise<() => void> {
   await engine.settled();
   const drawn = await engine.smallPicture(JSON.stringify(of), known);
+  readPictures(engine);
   if (!drawn) return () => tell({ small: { of } });
   const [print, width, height, points] = drawn;
   const picture = { print, width, height, points };
@@ -426,6 +500,8 @@ function leaves(): void {
   plays(undefined);
   dragging = false;
   if (small) jobs.drop(small.id);
+  for (const id of reading) jobs.drop(id);
+  reading.clear();
 }
 
 function plays(now: PlayState | undefined): void {
@@ -451,6 +527,7 @@ self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
     let answer: Answer | Lost;
     try {
       answer = { ok: true, ...(await handle(data)), sent };
+      if (engine) readPictures(engine);
     } catch (error) {
       const why = whatOf(error);
       answer = isBroken(error) ? { broken: why } : { ok: false, why };

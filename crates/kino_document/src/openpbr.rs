@@ -49,6 +49,12 @@ impl Property {
         OPENPBR.iter().find(|one| one.name == name)
     }
 
+    /// Whether it can come from a picture.
+    #[must_use]
+    pub fn takes_picture(&self) -> bool {
+        self.drawn || self.name == "geometry_normal"
+    }
+
     /// The numbers of a fixed value, also when they are out of the range: those of a color as
     /// its space has them, and one number three times. `None` when it is another sort of value.
     #[must_use]

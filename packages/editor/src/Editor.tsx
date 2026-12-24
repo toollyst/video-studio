@@ -2,8 +2,8 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { All, type Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
-import { Engine } from "./bridge/engine.ts";
-import { readFolder } from "./bridge/folder.ts";
+import { choosePicture, Engine } from "./bridge/engine.ts";
+import { assetsOf, readFolder } from "./bridge/folder.ts";
 import { newId } from "./bridge/id.ts";
 import { JobList } from "./bridge/job-list.ts";
 import type {
@@ -28,7 +28,7 @@ import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
-import { zip } from "./bridge/zip.ts";
+import { pack } from "./bridge/zip.ts";
 import { Cameras } from "./cameras/Cameras.tsx";
 import { Grade } from "./color/Grade.tsx";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
@@ -539,8 +539,9 @@ export function Editor() {
     try {
       const files = await running.current?.files();
       if (!files) return;
-      const file = new Blob(zip(files), { type: "application/zip" });
-      saveAs(file, `${outline?.name || "project"}.zip`);
+      const { parts, left } = await pack(files, await store.assets());
+      saveAs(new Blob(parts, { type: "application/zip" }), `${outline?.name || "project"}.zip`);
+      if (left.length > 0) refuse(`Not everything is in the zip. ${left.join(". ")}`);
     } catch (error) {
       refuse(error);
     }
@@ -1003,6 +1004,15 @@ export function Editor() {
       return said;
     },
     "project.download": download,
+    "picture.add": async () => {
+      const file = await choosePicture();
+      if (!file) return refused("badValue", "no picture was chosen");
+      try {
+        return await engine?.addPicture(file);
+      } catch (error) {
+        return refused("badValue", error instanceof Error ? error.message : String(error));
+      }
+    },
     "engine.restart": restart,
     "room.enter": ({ room }) => {
       setRoom(room);
@@ -1323,7 +1333,9 @@ export function Editor() {
         used={used}
         files={files}
         jobs={<Jobs open={jobs} list={list} app={app} />}
-        open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
+        open={(files) =>
+          open(async (engine, lose) => engine.open(await readFolder(files), lose, assetsOf(files)))
+        }
         can={isSo.folder}
         disabled={!ready}
         trouble={trouble?.refused ? undefined : trouble}

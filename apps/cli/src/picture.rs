@@ -5,11 +5,11 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::BufWriter;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Engine, Field, Files, FilmFrames, Pace, Picture, PlacementId, Project, camera_of_shot,
+    Engine, Field, Files, FilmFrames, Folder, Pace, Picture, PlacementId, Project, camera_of_shot,
     first_film, frame_of, placement_name, seconds,
 };
 use kino_media::PngWriter;
@@ -156,6 +156,7 @@ fn no_place(folder: &Path, why: &str) -> Stop {
 
 /// The film that is on screen: the first one of a project.
 pub struct Film {
+    folder: PathBuf,
     files: Files,
     project: Project,
     pub size: [u32; 2],
@@ -179,6 +180,7 @@ impl Film {
         let frames = FilmFrames::of(&project, id).map_err(film_is_wrong)?;
         let (size, rate) = (project.films[&id].size, project.films[&id].fps);
         Ok(Self {
+            folder: folder.into(),
             files,
             project,
             size,
@@ -284,9 +286,10 @@ impl<'a> Studio<'a> {
         let project = &self.film.project;
         let shot = &project.shots[&is.shot].1.number;
         let nothing = is.nothing.map(|why| (format!("shot {shot}"), why));
+        let bad = engine.bad_pictures().into_iter();
         let left_out = is.at.left_out.into_iter();
         let left_out = left_out.map(|(id, why)| (placement_name(project, id), why));
-        for (name, why) in nothing.into_iter().chain(left_out) {
+        for (name, why) in nothing.into_iter().chain(left_out).chain(bad) {
             let note = format!("not shown: {name}: {why}");
             if self.said.insert(note.clone()) {
                 eprintln!("{note}");
@@ -322,6 +325,7 @@ fn start(film: &Film, size: [u32; 2]) -> Result<(Engine, Instant), Stop> {
         let why = format!("the graphics card draws up to {most} points on a side");
         return Err(Stop::unable(what, why, "use a smaller --size"));
     }
+    engine.read_pictures_from(Folder::new(&film.folder));
     engine.open(&film.files).map_err(|remark| {
         let fix = "correct this line, or take an older copy of the file";
         Stop::wrong("the project cannot be read", remark.to_string(), fix)

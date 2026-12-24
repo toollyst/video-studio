@@ -21,8 +21,8 @@ export type Drawn = {
 
 /** Where the pictures come from. It holds the film as it was when somebody asked for it. */
 export type Source = {
-  /** Until then some surfaces look simple. */
-  ready: () => Promise<void>;
+  /** Whether nothing is missing in this one. Otherwise something else in the row goes first. */
+  ready: (n: number) => Promise<boolean>;
   draw: (n: number) => Promise<Drawn>;
   free: () => void;
 };
@@ -46,9 +46,6 @@ const ROWS = 8;
 /** For so many seconds an encoder may say nothing while it is tried, and while it works. */
 const PATIENCE = { try: 10, work: 30 };
 
-/** How many files and bytes a zip can hold. Its numbers are not longer. */
-export const ZIP = { files: 0xffff, bytes: 0xffffffff };
-
 /** What a video and a row of pictures have in common: one frame after another. */
 class Frames {
   protected film: Film;
@@ -66,8 +63,7 @@ class Frames {
   }
 
   protected async draw(): Promise<void> {
-    await this.#source.ready();
-    if (this.freed) return;
+    if (!(await this.#source.ready(this.n)) || this.freed) return;
     const drawn = await this.#source.draw(this.n);
     if (this.freed) drawn.free();
     else this.drawn = drawn;
@@ -342,9 +338,6 @@ export class PicturesWork extends Frames implements Work {
     this.#png ??= new PngMaker();
     const { bytes, crc } = await this.#png.make(this.take(this.drawn), size);
     this.#zip.add({ path: `film-${`${this.n}`.padStart(6, "0")}.png`, bytes }, crc);
-    if (this.#zip.size > ZIP.bytes) {
-      throw new Error("the pictures are more than 4 GB, too much for a zip");
-    }
     this.next();
     return "more";
   }

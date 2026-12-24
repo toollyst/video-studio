@@ -95,7 +95,7 @@ record! {
     Material {
         base: BTreeMap<String, Any> = BTreeMap::new(),
         layers: Vec<MaterialLayer> = vec![] => asleep,
-        maps: BTreeMap<String, Map> = BTreeMap::new() => asleep, look: Option<DrawnLook> = None => asleep,
+        maps: BTreeMap<String, Map> = BTreeMap::new(), look: Option<DrawnLook> = None => asleep,
     }
     /// `in` is the layer that holds it, when that is a group. `blend` is `mix`, or `layer` when
     /// only the light that got through it reaches what is below.
@@ -112,12 +112,18 @@ record! {
         on: bool = true, weight: Value<f64> = Value::Fixed(1.0), blend: String = "mix".into(),
         value: Json = empty(),
     }
-    /// A picture that a value comes from. `channel` is `r`, `g`, `b`, `a` or all of them, and
-    /// `space` is `srgb`, `p3`, `linear` with the primaries of Rec. 709, `acescg`, `data`, or
-    /// not known.
+    /// A picture that a value comes from, instead of what `base` says. `asset` is the SHA-256 of
+    /// its file, and `name` what that was called. [`Map::WORDS`] has what `channel`, `space`,
+    /// `repeat`, `lay` and `green` can be. No channel is all colors, or red for a number, and no
+    /// space is what the file says. `size` is how large the picture is, where 1 is all of the
+    /// shape, and it is turned by `turn` degrees around its middle and then moved. From the
+    /// `sides`, it is in metres instead. `green` is where that points in a picture of normals.
     Map {
-        asset: String = String::new(), tiles: Vec<Tile> = vec![], uv: i64 = 0,
-        channel: String = String::new(), space: String = String::new(),
+        asset: String = String::new(), name: String = String::new(), tiles: Vec<Tile> = vec![],
+        uv: i64 = 0, channel: String = String::new(), space: String = String::new(),
+        r#move as "move": Value<[f64; 2]> = Value::Fixed([0.0; 2]),
+        size: Value<[f64; 2]> = Value::Fixed([1.0; 2]), turn: Value<f64> = Value::Fixed(0.0),
+        repeat: String = "repeat".into(), lay: String = "uv".into(), green: String = "up".into(),
     }
     /// `tile` is 1001 for the first one, one more to the right and ten more upwards.
     Tile { tile: i64, asset: String, }
@@ -184,6 +190,56 @@ record! {
     }
     /// What it was calculated from, as it was then.
     Input { of: String, group: String = String::new(), hash: String = String::new(), }
+}
+
+impl Map {
+    /// The words that some of its fields can have.
+    pub const WORDS: [(&str, &[&str]); 5] = [
+        ("channel", &["", "r", "g", "b", "a"]),
+        ("space", &["", "srgb", "p3", "linear", "acescg", "data"]),
+        ("repeat", &["repeat", "mirror", "edge"]),
+        ("lay", &["uv", "sides"]),
+        ("green", &["up", "down"]),
+    ];
+
+    /// Whether this is what a file can be called.
+    #[must_use]
+    pub fn is_asset(name: &str) -> bool {
+        name.len() == 64 && name.bytes().all(|x| matches!(x, b'0'..=b'9' | b'a'..=b'f'))
+    }
+
+    /// Why it is not drawn as it is written, for the value with this name: `unknown`, `notYet`,
+    /// `badValue`, or `changes`. Then only the place is the usual one.
+    #[must_use]
+    pub fn not_drawn(&self, name: &str) -> Option<&'static str> {
+        let Some(known) = Property::named(name) else {
+            return Some("unknown");
+        };
+        if !known.takes_picture() || !self.tiles.is_empty() {
+            return Some("notYet");
+        }
+        let words = [
+            &self.channel,
+            &self.space,
+            &self.repeat,
+            &self.lay,
+            &self.green,
+        ];
+        let mut words = words.into_iter().zip(Self::WORDS);
+        let fine = |x: &f64| x.is_finite();
+        let turned = self.turn.fixed().is_none_or(fine);
+        let moved = self.r#move.fixed().is_none_or(|all| all.iter().all(fine));
+        let size = self.size.fixed();
+        let sized = size.is_none_or(|all| all.iter().all(|x| fine(&(1.0 / x)) && fine(x)));
+        if !words.all(|(is, (_, known))| known.contains(&is.as_str()))
+            || !(turned && moved && sized)
+        {
+            return Some("badValue");
+        }
+        let changes =
+            self.turn.fixed().is_none() || self.r#move.fixed().is_none() || size.is_none();
+        changes.then_some("changes")
+    }
 }
 
 /// One point of a stroke: x, y, how hard the pen pressed, the time in seconds, how far it leaned
@@ -283,6 +339,11 @@ impl Entity {
                 let drawn = Property::named(name).is_some_and(|known| known.drawn);
                 if !drawn || value.fixed().is_none() {
                     all.push(path(&["materials", slot, "base", name]));
+                }
+            }
+            for (name, map) in &material.maps {
+                if map.not_drawn(name).is_some() {
+                    all.push(path(&["materials", slot, "maps", name]));
                 }
             }
         }

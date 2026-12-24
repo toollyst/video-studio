@@ -1,6 +1,6 @@
 use kino_document::{
-    Body, CameFrom, Entity, EntityId, Field, Is, Json, Material, OPENPBR, Place, Property, Sort,
-    Step, Value,
+    Body, CameFrom, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Place, Property,
+    Sort, Step, Value,
 };
 
 use crate::about::define;
@@ -67,10 +67,16 @@ define! {
         /// Which part of it. A basic shape has only `main`.
         slot: Option<String>,
         /// What changes. `material.values` has all names, and how far each number can go.
-        values: Json => [
+        values: Option<Json> => [
             r#"{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}"#,
             r#"{"specular_roughness":0.2,"base_metalness":1}"#,
             r#"{"coat_weight":1,"subsurface_weight":0.5}"#,
+        ],
+        /// The pictures that values come from instead, by the same names. `picture.add` says what
+        /// the `asset` of a file is. `null` takes one out.
+        maps: Option<Json> => [
+            r#"{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","size":[0.5,0.5]}}"#,
+            r#"{"base_color":{"space":"p3"},"specular_roughness":null}"#,
         ],
     }
 
@@ -194,9 +200,14 @@ fn set_body(
 }
 
 fn set_material(work: &mut Work, args: SetMaterial) -> Done {
-    let Is::Object(values) = args.values.is else {
-        return Err(Refusal::bad("\"values\" should be a group in { }"));
+    let group = |name, given: Option<Json>| match given.map(|json| json.is) {
+        None => Ok(Group::new()),
+        Some(Is::Object(all)) => Ok(all),
+        Some(_) => Err(Refusal::bad(format!(
+            "\"{name}\" should be a group in {{ }}"
+        ))),
     };
+    let (values, maps) = (group("values", args.values)?, group("maps", args.maps)?);
     for (name, value) in &values {
         check_value(name, value)?;
     }
@@ -204,8 +215,50 @@ fn set_material(work: &mut Work, args: SetMaterial) -> Done {
         for (name, value) in values {
             material.base.insert(name, value.to()?);
         }
+        for (name, given) in maps {
+            property(&name, "maps")?;
+            let old = material.maps.remove(&name);
+            if given.is != Is::Nothing {
+                let new = changed_map(old, given)?;
+                material.maps.insert(name, new);
+            }
+        }
         Ok(())
     })
+}
+
+/// Checks only what is given, so that a picture from a newer version can still be moved.
+fn changed_map(old: Option<Map>, given: Json) -> Done<Map> {
+    let Is::Object(given) = given.is else {
+        return Err(Refusal::bad("a picture should be a group in { } or null"));
+    };
+    for (field, json) in &given {
+        if let Some((_, words)) = Map::WORDS.iter().find(|(name, _)| name == field) {
+            let is: String = json.clone().to().map_err(|problem| problem.named(field))?;
+            if !words.contains(&is.as_str()) {
+                let words: Vec<_> = words.iter().map(|word| format!("\"{word}\"")).collect();
+                let why = format!("\"{field}\" cannot be \"{is}\"");
+                return Err(Refusal::bad(why).fix(format!("it is one of {}", words.join(", "))));
+            }
+        } else if !["asset", "name", "uv", "move", "size", "turn"].contains(&field.as_str()) {
+            return Err(Refusal::bad(format!("a picture has no \"{field}\"")));
+        }
+    }
+    let of_old = old.unwrap_or_default().write();
+    let mut all = match of_old.is {
+        Is::Object(all) => all,
+        _ => Group::new(),
+    };
+    put_over(&mut all, given);
+    let new: Map = Json::from(Is::Object(all)).to()?;
+    if !Map::is_asset(&new.asset) {
+        let why = "\"asset\" should be the SHA-256 of a picture, 64 digits from 0 to f";
+        return Err(Refusal::bad(why).fix("picture.add answers with it"));
+    }
+    if new.not_drawn("base_color") == Some("badValue") {
+        return Err(Refusal::range("\"size\" cannot be 0"));
+    }
+    Ok(new)
 }
 
 fn reset_material(work: &mut Work, args: ResetMaterial) -> Done {
@@ -247,20 +300,7 @@ fn change_material(
 /// Whether this can be written about a surface. What changes with time or is calculated goes
 /// everywhere, and a fixed value has to be of the right sort and in its range.
 fn check_value(name: &str, json: &Json) -> Done {
-    let Some(known) = Property::named(name) else {
-        // The first word is the group that a value belongs to.
-        let group = name.split('_').next().unwrap_or(name);
-        let names = OPENPBR.iter().map(|one| one.name);
-        let near: Vec<_> = names
-            .filter(|one| one.split('_').next() == Some(group))
-            .collect();
-        let why = format!("\"{name}\" is not known in \"values\"");
-        let fix = match near[..] {
-            [] => "material.values has all names".into(),
-            _ => format!("there are {}", near.join(", ")),
-        };
-        return Err(Refusal::bad(why).fix(fix));
-    };
+    let known = property(name, "values")?;
     let value: Value<Json> = json.clone().to().map_err(|problem| problem.named(name))?;
     let Value::Fixed(json) = &value else {
         return Ok(());
@@ -283,6 +323,24 @@ fn check_value(name: &str, json: &Json) -> Done {
         return Err(Refusal::range(why));
     }
     Ok(())
+}
+
+/// The value with this name, which stands in the group `of`.
+fn property(name: &str, of: &str) -> Done<&'static Property> {
+    Property::named(name).ok_or_else(|| {
+        // The first word is the group that a value belongs to.
+        let group = name.split('_').next().unwrap_or(name);
+        let names = OPENPBR.iter().map(|one| one.name);
+        let near: Vec<_> = names
+            .filter(|one| one.split('_').next() == Some(group))
+            .collect();
+        let why = format!("\"{name}\" is not known in \"{of}\"");
+        let fix = match near[..] {
+            [] => "material.values has all names".into(),
+            _ => format!("there are {}", near.join(", ")),
+        };
+        Refusal::bad(why).fix(fix)
+    })
 }
 
 fn set_source(work: &mut Work, args: SetSource) -> Done {

@@ -3,7 +3,7 @@
 
 mod film;
 
-use kino_engine::{FilmId, PlacementId, Refusal, SceneId, Small, Through, Time, Write};
+use kino_engine::{FilmId, PictureKey, PlacementId, Refusal, SceneId, Small, Through, Time, Write};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
@@ -231,6 +231,45 @@ impl Engine {
         }))
     }
 
+    /// See `kino_engine::Engine::take_wanted`.
+    #[wasm_bindgen(js_name = takeWanted)]
+    pub fn take_wanted(&mut self) -> String {
+        self.engine.take_wanted()
+    }
+
+    /// See `kino_engine::Engine::files_for_exports`.
+    #[wasm_bindgen(js_name = filesForExports)]
+    #[must_use]
+    pub fn files_for_exports(&self) -> String {
+        self.engine.files_for_exports()
+    }
+
+    /// See `kino_engine::Engine::picture_starts`. `key` is as `takeWanted` says it.
+    #[wasm_bindgen(js_name = pictureStarts)]
+    pub fn picture_starts(&mut self, key: &str, line: &str) -> bool {
+        self.engine.picture_starts(picture_key(key), line)
+    }
+
+    /// See `kino_engine::Engine::picture_rows`.
+    #[wasm_bindgen(js_name = pictureRows)]
+    pub fn picture_rows(&mut self, key: &str, level: u32, first: u32, bytes: &[u8]) -> bool {
+        self.engine
+            .picture_rows(picture_key(key), level, first, bytes)
+    }
+
+    /// See `kino_engine::Engine::picture_ends`. `why` is why it cannot be used.
+    #[wasm_bindgen(js_name = pictureEnds)]
+    pub fn picture_ends(&mut self, key: &str, why: Option<String>) {
+        let end = why.map_or(Ok(()), Err);
+        self.engine.picture_ends(picture_key(key), end);
+    }
+
+    /// See `kino_engine::Engine::picture_came`.
+    #[wasm_bindgen(js_name = pictureCame)]
+    pub fn picture_came(&mut self, asset: &str) {
+        self.engine.picture_came(asset);
+    }
+
     /// Shows the picture at `flicks`. A JavaScript number counts them exactly for 147 days.
     pub fn show(&mut self, flicks: f64) {
         self.engine.show(Time::from_flicks(flicks as i64));
@@ -247,6 +286,54 @@ impl Engine {
         }
         let moment = kino_engine::sample(Time::from_flicks(flicks as i64));
         self.engine.show_frame(&moment);
+    }
+}
+
+fn picture_key(key: &str) -> PictureKey {
+    PictureKey(u64::from_str_radix(key, 16).unwrap_or_default())
+}
+
+/// What a file is that somebody brings along, see `kino_engine::picture_file`: where it has to be
+/// kept, and the answer.
+///
+/// # Errors
+/// When it is no picture that can be used.
+#[wasm_bindgen(js_name = pictureFile, unchecked_return_type = "[path: string, answer: string]")]
+pub fn picture_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
+    let (path, answer) = kino_engine::picture_file(name, bytes).map_err(said)?;
+    Ok(Array::of2(&path.into(), &answer.into()))
+}
+
+/// A picture that is made ready, one level after another.
+#[wasm_bindgen]
+pub struct Levels(kino_engine::FoundPicture, kino_engine::Levels);
+
+#[wasm_bindgen]
+impl Levels {
+    /// See `kino_engine::prepare`.
+    ///
+    /// # Errors
+    /// When it cannot be read.
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: &[u8], wanted: &str) -> Result<Levels, JsError> {
+        let all = kino_engine::prepare(bytes, wanted);
+        let (found, levels) = all.map_err(|why| JsError::new(&why))?;
+        Ok(Self(found, levels))
+    }
+
+    /// See `kino_engine::FoundPicture::line`.
+    #[must_use]
+    pub fn line(&self) -> String {
+        self.0.line()
+    }
+
+    /// The next one, the largest first.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+    pub fn next(&mut self) -> JsValue {
+        let level = self.1.next();
+        level.map_or(JsValue::UNDEFINED, |level| {
+            Uint8Array::from(&level[..]).into()
+        })
     }
 }
 
@@ -294,8 +381,12 @@ pub fn new_project(project: &str) -> Result<String, JsError> {
 /// When `files` is not a project, or a command is refused.
 #[cfg(feature = "checks")]
 #[wasm_bindgen(js_name = sameEverywhere)]
-pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, JsError> {
-    Ok(kino_engine::same_everywhere(&files.0, commands)?)
+pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Result<String, JsError> {
+    Ok(kino_engine::same_everywhere(
+        &files.0,
+        commands,
+        &pictures.0,
+    )?)
 }
 
 /// How many flicks a second has.

@@ -99,6 +99,7 @@ export type AppName =
   | "job.retry"
   | "jobs.show"
   | "layout.resize"
+  | "picture.add"
   | "picture.save"
   | "play.seek"
   | "play.stop"
@@ -251,7 +252,9 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
     /** What changes. `material.values` has all names, and how far each number can go. */
-    values: unknown;
+    values?: unknown;
+    /** The pictures that values come from instead, by the same names. `picture.add` says what the `asset` of a file is. `null` takes one out. */
+    maps?: unknown;
   };
   /** Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there. */
   "entity.setSourceInfo": {
@@ -499,6 +502,8 @@ export type Args = {
     /** The same on the way out. */
     out?: [number, number, number] | null | undefined;
   };
+  /** Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says. */
+  "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
   "picture.save": Record<string, never>;
   /** Takes something out of its scene, with its motion. The entity stays. */
@@ -955,6 +960,7 @@ export type Answers = {
   "motion.setPointAt": Done | Refused;
   "motion.setPointName": Done | Refused;
   "motion.setPointShape": Done | Refused;
+  "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
@@ -1215,8 +1221,8 @@ export type NotDrawn = {
     entity: string;
     slot: string;
     name: string;
-    /** It is only kept so far, it changes with time or is calculated, nobody knows this name, or it cannot be read. */
-    why: "notYet" | "changes" | "unknown" | "badValue";
+    /** It is only kept so far, it changes with time or is calculated, nobody knows this name, or it cannot be read. A picture stands there as `maps.` and the name of the value. It can also be one too many, or its file cannot be used. */
+    why: "notYet" | "changes" | "unknown" | "badValue" | "tooMany" | "badPicture";
   }[];
 };
 
@@ -1459,6 +1465,10 @@ export type SurfaceValue = {
   drawn: boolean;
   /** Why `value` is not one of this kind: it changes with time or is calculated, or it cannot be read. The usual one is drawn then. */
   why?: "changes" | "badValue";
+  /** Whether a picture can say it. */
+  picture: boolean;
+  /** The picture that says it instead, with what is written about it. */
+  map?: ValuePicture;
 };
 
 export type SurfaceValues = {
@@ -1466,6 +1476,21 @@ export type SurfaceValues = {
 };
 
 export type Turn = [number, number, number, number];
+
+export type ValuePicture = {
+  /** What is written about it. What is missing is as usual. */
+  is: unknown;
+  /** What its numbers are taken for. Empty until the file is read. */
+  uses: string;
+  /** Whether nothing in the file says that. */
+  guessed: boolean;
+  /** In points, and 0 until the file is read. */
+  width: number;
+  height: number;
+  state: "ready" | "waiting" | "wrong";
+  /** Why it is not drawn, or not as it is written. */
+  why?: string;
+};
 
 export type Views = {
   /** How often pictures were shown. Every view that was drawn for the last time has it too. */
@@ -1498,6 +1523,13 @@ export type Views = {
     name: string;
     /** The line in its text, from 1. */
     line: number;
+    why: string;
+  }[];
+  /** How many pictures on surfaces are not ready. Until then their surfaces are drawn without. */
+  pictures: number;
+  /** Those that cannot be used, and why. Colors of them are grey squares. */
+  badPictures: {
+    name: string;
     why: string;
   }[];
 };

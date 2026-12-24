@@ -176,6 +176,10 @@ test("every name does something or says why not", async ({ page }) => {
   await open(page);
   await page.locator('[data-do="all.show"]').click();
   page.on("dialog", (dialog) => dialog.accept());
+  // Somebody looks for a picture and takes none.
+  page.on("filechooser", async (chooser) => {
+    if (await chooser.element().getAttribute("accept")) await chooser.setFiles([]);
+  });
   // Nobody is there to choose a folder, and the last three end what is tested here.
   const apart = ["project.openFolder", "project.new", "engine.restart", "all.show"];
   const all = [...NAMES.filter((name) => !apart.includes(name)), ...apart.slice(1)];

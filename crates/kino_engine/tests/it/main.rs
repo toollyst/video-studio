@@ -9,6 +9,7 @@ mod by_hand;
 mod colors;
 mod frames;
 mod made;
+mod maps;
 mod new_projects;
 mod pictures;
 mod projects;

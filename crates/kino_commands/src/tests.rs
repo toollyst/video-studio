@@ -231,6 +231,18 @@ entity.setMaterial {"entity":"$b","values":{}} | badValue | a "camera" of this s
 entity.resetMaterial {"entity":"$b"} | badValue | a "camera" of this sort has no surface
 entity.resetMaterial {"entity":"en_00000000000000000000000000"} | unknownId | there is no entity en_00000000000000000000000000
 entity.setMaterial {"entity":"$box","slot":"lid","values":{}} | badValue | a basic shape has no part "lid"
+entity.setMaterial {"entity":"$box","maps":{"glow":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}}} | badValue | "glow" is not known in "maps"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"space":"srgb"}}} | badValue | "asset" should be the SHA-256 of a picture, 64 digits from 0 to f
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9F86"}}} | badValue | "asset" should be the SHA-256 of a picture, 64 digits from 0 to f
+entity.setMaterial {"entity":"$box","maps":{"base_color":5}} | badValue | a picture should be a group in { } or null
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","bright":1}}} | badValue | a picture has no "bright"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","space":"rec709"}}} | badValue | "space" cannot be "rec709"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","channel":"x"}}} | badValue | "channel" cannot be "x"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","repeat":"no"}}} | badValue | "repeat" cannot be "no"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lay":"top"}}} | badValue | "lay" cannot be "top"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","green":"left"}}} | badValue | "green" cannot be "left"
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","size":[1,0]}}} | outOfRange | "size" cannot be 0
+entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":1e999}}} | badValue | "turn" should be a number below 1.8e308
 entity.setMaterial {"entity":"$box","values":{"coat_color2":1}} | badValue | "coat_color2" is not known in "values"
 entity.setMaterial {"entity":"$box","values":{"specular_roughness":{"space":"srgb","v":[0,0,0]}}} | badValue | "specular_roughness" should be a number
 entity.setMaterial {"entity":"$box","values":{"specular_roughness":1e999}} | badValue | "specular_roughness" should be a number
@@ -353,6 +365,44 @@ fn what_cannot_be_done_says_why_and_where() {
     ] {
         let said = Envelope::read(envelope).unwrap_err().say;
         assert!(said.starts_with(why), "{said}");
+    }
+}
+
+#[test]
+fn a_picture_changes_one_field_at_a_time() {
+    let mut world = World::new();
+    let shape = |(_, one): &(_, &kino_document::Entity)| matches!(one.body, Body::Box(_));
+    let entity = *world.project.entities.iter().find(shape).unwrap().0;
+    let mut states = vec![world.project.to_files()];
+    let fields = r#""name":"a.png"|"uv":1|"channel":"g"|"space":"p3"|"move":[0.5,-1]|"size":[-2,0.5]|"turn":90|"repeat":"mirror"|"lay":"sides"|"green":"down""#;
+    let asset = format!(r#""asset":"{}""#, "0a".repeat(32));
+    for field in std::iter::once(asset.as_str()).chain(fields.split('|')) {
+        let maps = format!(r#"{{"geometry_normal":{{{field}}}}}"#);
+        let one = format!(r#"{{"entity":"{entity}","maps":{maps}}}"#);
+        world.run("entity.setMaterial", &one).unwrap();
+        states.push(world.project.to_files());
+        // What is said to be the same again is no step.
+        world.run("entity.setMaterial", &one).unwrap();
+        assert_eq!(world.steps().0, states.len() - 1, "{field}");
+        assert!(Project::open(states.last().unwrap()).unwrap().0 == world.project);
+        assert_eq!(world.project.broken[..], [], "{field}");
+    }
+    let map = &world.project.entities[&entity].materials["main"].maps["geometry_normal"];
+    let mut line = String::new();
+    map.write().write_line(&mut line);
+    for field in fields.split('|').chain([asset.as_str()]) {
+        assert!(line.contains(field), "{line} without {field}");
+    }
+    // One step puts a value there and takes the picture out.
+    let both =
+        r#""values":{"base_color":{"space":"linear","v":[1,0,0]}},"maps":{"geometry_normal":null}"#;
+    let both = format!(r#"{{"entity":"{entity}",{both}}}"#);
+    world.run("entity.setMaterial", &both).unwrap();
+    let material = &world.project.entities[&entity].materials["main"];
+    assert_eq!((material.maps.len(), material.base.len()), (0, 1));
+    for before in states.iter().rev() {
+        world.run("history.undo", "{}").unwrap();
+        assert!(world.project.to_files() == *before);
     }
 }
 

@@ -338,6 +338,7 @@ fn thing(mesh: u64, at: [f64; 3], turn: Mat3, color: [f32; 3]) -> Thing {
         mesh: MeshKey(mesh),
         place: Place { at, turn },
         surface: matte(color),
+        maps: None,
         paint: PaintKey::default(),
         seen: true,
     }

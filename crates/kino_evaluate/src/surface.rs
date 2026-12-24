@@ -1,7 +1,10 @@
 //! From what a material says to what the half that draws needs to know of a surface.
 
-use kino_document::{Color, Entity, Json, Property, Sort, Value};
-use kino_frame::Surface;
+use std::sync::Arc;
+
+use kino_document::{Color, Entity, Json, Map, Material, OPENPBR, Property, Sort, Value};
+use kino_frame::{Maps, PictureKey, Repeat, Slot, Surface, Take};
+use kino_math::{cos, sin};
 
 /// The part of a basic shape that has a material. There is no other.
 const MAIN: &str = "main";
@@ -12,15 +15,62 @@ pub fn written<'a>(entity: &'a Entity, name: &str) -> Option<&'a Value<Json>> {
     entity.materials.get(MAIN)?.base.get(name)
 }
 
-/// What the surface of a basic shape is like, and whether its color is what is written. A value
-/// that cannot be drawn is the usual one, and one that is out of its range the nearest that is
+/// A file of a project, and what it is for: `kino_assets::prepare` knows the words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    /// The SHA-256 of the file.
+    pub asset: String,
+    /// What it is for.
+    pub wanted: &'static str,
+}
+
+impl Picture {
+    /// The same for the same file and the same use, always.
+    #[must_use]
+    pub fn key(&self) -> PictureKey {
+        let bytes = self.asset.bytes().chain(self.wanted.bytes());
+        PictureKey(bytes.fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
+            (sum ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        }))
+    }
+
+    /// The one for this value of a material.
+    #[must_use]
+    pub fn of(name: &str, map: &Map) -> Option<Self> {
+        let known = Property::named(name)?;
+        let wanted = match (known.sort, map.space.as_str()) {
+            (Sort::Direction, "srgb" | "p3") => "normal-curved",
+            (Sort::Direction, _) => "normal",
+            (Sort::Color, "") => "file",
+            (_, "srgb") => "srgb",
+            (_, "p3") => "p3",
+            (_, "linear") => "linear",
+            (_, "acescg") => "acescg",
+            _ => "data",
+        };
+        let asset = map.asset.clone();
+        Some(Self { asset, wanted })
+    }
+}
+
+/// The pictures on a surface, and which files those are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pictured {
+    pub(crate) maps: Arc<Maps>,
+    pub(crate) files: Vec<Picture>,
+    /// The values whose pictures are too many.
+    beyond: Vec<&'static str>,
+}
+
+/// What the surface of a basic shape is like, whether its color is what is written, and the
+/// pictures on it. A value that cannot be drawn is the usual one, and one that is out of its range the nearest that is
 /// not: see [`not_drawn`].
 ///
 /// This is done for every thing in every picture, so what is written is gone through once.
-pub fn surface_of(entity: &Entity) -> (Surface, bool) {
+pub fn surface_of(entity: &Entity) -> (Surface, bool, Option<Pictured>) {
     let mut all = Surface::default();
     let Some(material) = entity.materials.get(MAIN) else {
-        return (all, true);
+        return (all, true, None);
     };
     let (mut weight, mut luminance, mut shines) = (1.0, 0.0, [1.0; 3]);
     let mut is_read = true;
@@ -62,9 +112,108 @@ pub fn surface_of(entity: &Entity) -> (Surface, bool) {
             _ => {}
         }
     }
+    let pictured = pictured(material, |slot| {
+        // Those that are multiplied with each other are apart then, so each has its own picture.
+        match slot {
+            Slot::BaseWeight => [std::mem::replace(&mut weight, 1.0); 3],
+            Slot::BaseColor => std::mem::replace(&mut all.base_color, [1.0; 3]),
+            Slot::Luminance => [small(std::mem::replace(&mut luminance, 1.0)); 3],
+            Slot::EmissionColor => std::mem::replace(&mut shines, [1.0; 3]).map(small),
+            _ => [1.0; 3],
+        }
+    });
     all.base_color = all.base_color.map(|x| x * weight);
     all.emission = shines.map(|x| small(x * luminance));
-    (all, is_read)
+    (all, is_read, pictured)
+}
+
+fn slot(name: &str) -> Option<Slot> {
+    Some(match name {
+        "base_weight" => Slot::BaseWeight,
+        "base_color" => Slot::BaseColor,
+        "base_diffuse_roughness" => Slot::DiffuseRoughness,
+        "base_metalness" => Slot::Metalness,
+        "specular_weight" => Slot::SpecularWeight,
+        "specular_roughness" => Slot::Roughness,
+        "specular_ior" => Slot::Ior,
+        "coat_weight" => Slot::CoatWeight,
+        "coat_roughness" => Slot::CoatRoughness,
+        "coat_ior" => Slot::CoatIor,
+        "coat_darkening" => Slot::CoatDarkening,
+        "emission_luminance" => Slot::Luminance,
+        "emission_color" => Slot::EmissionColor,
+        "geometry_normal" => Slot::Normal,
+        _ => return None,
+    })
+}
+
+/// The pictures of a material in the order of [`OPENPBR`]. `instead` gives away what the surface
+/// says in a slot.
+fn pictured(material: &Material, mut instead: impl FnMut(Slot) -> [f32; 3]) -> Option<Pictured> {
+    if material.maps.is_empty() {
+        return None;
+    }
+    let mut maps = Maps::default();
+    let (mut files, mut beyond) = (Vec::new(), Vec::new());
+    for known in &OPENPBR {
+        let there = material.maps.get(known.name).zip(slot(known.name));
+        let Some((map, slot)) = there else {
+            continue;
+        };
+        let drawn = matches!(map.not_drawn(known.name), None | Some("changes"));
+        let Some(file) = Picture::of(known.name, map).filter(|_| drawn) else {
+            continue;
+        };
+        let repeat = match map.repeat.as_str() {
+            "mirror" => Repeat::Mirror,
+            "edge" => Repeat::Edge,
+            _ => Repeat::Repeat,
+        };
+        let one = (file.key(), repeat);
+        let at = maps.pictures.iter().position(|is| *is == one);
+        if at.is_none() {
+            if maps.pictures.len() == Maps::MOST {
+                beyond.push(known.name);
+                continue;
+            }
+            maps.pictures.push(one);
+            files.push(file);
+        }
+        maps.takes.push(Take {
+            slot,
+            instead: instead(slot),
+            picture: at.unwrap_or(maps.pictures.len() - 1),
+            from: placed(map),
+            channel: match (map.channel.as_str(), known.sort) {
+                ("", Sort::Color) => Take::ALL,
+                ("g", _) => 1,
+                ("b", _) => 2,
+                ("a", _) => 3,
+                _ => 0,
+            },
+            sides: map.lay == "sides" || map.uv != 0,
+            green_down: map.green == "down",
+        });
+    }
+    let maps = Arc::new(maps);
+    Some(Pictured {
+        maps,
+        files,
+        beyond,
+    })
+}
+
+/// Where a point of the surface is in the picture. That is moved, turned to the left and made
+/// larger, so this does the opposite in the other order. Down is the second number.
+fn placed(map: &Map) -> [[f32; 3]; 2] {
+    let [x, y] = *map.r#move.fixed().unwrap_or(&[0.0; 2]);
+    let turn = map.turn.fixed().unwrap_or(&0.0).to_radians();
+    let size = map.size.fixed().unwrap_or(&[1.0; 2]);
+    let rows = [[cos(turn), -sin(turn)], [sin(turn), cos(turn)]];
+    [0, 1].map(|i| {
+        let [a, b] = rows[i].map(|part| part / size[i]);
+        [a, b, -(a * x + b * y)].map(|x| x as f32)
+    })
 }
 
 /// How much light a color of a material is, in ACEScg.
@@ -97,6 +246,25 @@ pub fn not_drawn(entity: &Entity) -> Vec<(&str, &str, &'static str)> {
     all
 }
 
+/// The same for the pictures in them, by the names of the values.
+#[must_use]
+pub fn maps_not_drawn(entity: &Entity) -> Vec<(&str, &str, &'static str)> {
+    let mut all = Vec::new();
+    for (slot, material) in entity.materials.iter() {
+        let beyond = pictured(material, |_| [1.0; 3]).map_or(Vec::new(), |all| all.beyond);
+        for (name, map) in &material.maps {
+            let why = match map.not_drawn(name) {
+                _ if slot != MAIN => "unknown",
+                Some(why) => why,
+                None if beyond.contains(&name.as_str()) => "tooMany",
+                None => continue,
+            };
+            all.push((slot.as_str(), name.as_str(), why));
+        }
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Instant;
@@ -116,7 +284,7 @@ mod tests {
 
     #[test]
     fn a_value_is_read_kept_in_its_range_or_the_usual_one() {
-        let usual = (Surface::default(), true);
+        let usual = (Surface::default(), true, None);
         assert_eq!(surface_of(&Entity::default()), usual);
         let same = |x: &str| {
             let one = |known: &Property| match (known.sort, known.usual) {
@@ -132,7 +300,7 @@ mod tests {
         };
         assert_eq!(surface_of(&same("")), usual);
         for x in [r#""x""#, "null", "1e999", r#"{"space":"srgb","v":"x"}"#] {
-            assert_eq!(surface_of(&same(x)), (usual.0, false), "{x}");
+            assert_eq!(surface_of(&same(x)), (usual.0, false, None), "{x}");
         }
         let far = painted(
             r#""base_color":{"space":"linear","v":[9,9,9]},"base_weight":0.5,"base_metalness":-1,
@@ -149,7 +317,7 @@ mod tests {
             emission: [0.0, 5.0, 40.0],
             ..usual.0
         };
-        assert_eq!(surface_of(&far), (near, true));
+        assert_eq!(surface_of(&far), (near, true, None));
     }
 
     /// It is done for every thing in every picture. The two are timed side by side, and the

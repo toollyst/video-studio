@@ -185,12 +185,12 @@ fn what_is_written_and_not_drawn_is_said() {
     ));
     assert_eq!(said.matches("\"set\":true").count(), 41);
     // Whoever shows the values knows which are not of the kind that the row says.
-    let bad = r#""value":"?","set":true,"drawn":true,"why":"badValue"}"#;
+    let bad = r#""value":"?","set":true,"drawn":true,"picture":true,"why":"badValue"}"#;
     assert_eq!(
         (said.matches(bad).count(), said.matches("\"why\":").count()),
         (1, 4)
     );
-    let rough = r#"{"name":"specular_weight","kind":"number","unit":"","default":1,"min":0,"value":1.5,"set":true,"drawn":true}"#;
+    let rough = r#"{"name":"specular_weight","kind":"number","unit":"","default":1,"min":0,"value":1.5,"set":true,"drawn":true,"picture":true}"#;
     let grey =
         r#""kind":"color","unit":"","default":{"space":"srgb","v":[0.735357,0.735357,0.735357]}"#;
     assert!(said.contains(rough) && said.contains(grey), "{said}");

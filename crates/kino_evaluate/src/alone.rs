@@ -76,7 +76,7 @@ pub fn evaluate_entity(project: &Project, id: EntityId, aspect: f64) -> SceneMom
 
 fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Result<(), String> {
     let entity = project.entities.get(&id).ok_or("it is not there")?;
-    let What::Shape(shape, surface, say) = what(entity)? else {
+    let What::Shape(shape, surface, pictured, say) = what(entity)? else {
         return Err("it has no shape".into());
     };
     let nowhere = PlacementId::default();
@@ -91,6 +91,7 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
     let size = entity.scale as f32;
     to.moment.camera = camera;
     to.shapes.insert(shape.key(), shape);
+    let maps = pictured.map(|pictured| to.need(pictured));
     to.moment.things.push(Thing {
         number: 0,
         mesh: shape.key(),
@@ -99,6 +100,7 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
             turn: Mat3(Mat3::IDENTITY.0.map(|axis| axis.map(|x| x * size))),
         },
         surface,
+        maps,
         paint: PaintKey::default(),
         seen: true,
     });

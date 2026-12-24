@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use kino_commands::{Args, History, Refusal};
@@ -11,7 +12,7 @@ use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::{Mesh, ball, block, plane};
-use kino_render::{Meshes, ScenePass, Skipped, TestCard};
+use kino_render::{Meshes, Pictures, ScenePass, Skipped, TestCard};
 use kino_session::{Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
@@ -24,9 +25,11 @@ use crate::sample::daylight;
 #[cfg(test)]
 mod answer_tests;
 pub mod export;
+pub(crate) mod pictures;
 pub mod play;
 pub mod views;
 
+use pictures::Album;
 use views::{OnScreen, Views};
 
 /// How long the line on the test card takes from left to right.
@@ -53,6 +56,7 @@ pub struct Engine {
     /// The frame of a film that was shown last, while nothing on screen has changed since.
     still: Option<Moment>,
     meshes: Meshes,
+    album: RefCell<Album>,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
 }
@@ -85,9 +89,10 @@ impl Drawing {
         view: &wgpu::TextureView,
         moment: &Moment,
         meshes: &Meshes,
+        pictures: &Pictures,
     ) -> Skipped {
         self.finishing.draw(gpu, view, moment, |light| {
-            self.scene.draw(gpu, light, moment, meshes)
+            self.scene.draw(gpu, light, moment, meshes, pictures)
         })
     }
 }
@@ -139,6 +144,7 @@ impl Engine {
             film: None,
             still: None,
             meshes: Meshes::default(),
+            album: RefCell::default(),
             away: None,
         })
     }
@@ -156,6 +162,7 @@ impl Engine {
         self.drag = Drag::default();
         self.play = Play::default();
         self.store = None;
+        self.forget_pictures();
         Ok(())
     }
 
@@ -213,6 +220,7 @@ impl Engine {
         self.drag = Drag::default();
         self.play = Play::default();
         self.store = Some(store);
+        self.forget_pictures();
         Ok(true)
     }
 
@@ -259,7 +267,12 @@ impl Engine {
             lines: &self.lines,
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
             play: &self.play,
-            views: &|| self.views.answer(OnScreen::is, self.meshes.size()),
+            views: &|project| {
+                let pictures = self.album.borrow().answer(project);
+                self.views
+                    .answer(OnScreen::is, self.meshes.size(), pictures)
+            },
+            picture: &|file| self.album.borrow_mut().look(&self.gpu, file).clone(),
         };
         self.drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
@@ -462,7 +475,10 @@ impl Engine {
         let height = (u64::from(SMALL) * height + width / 2) / width;
         let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
         let size = fitting([SMALL, height], self.gpu.largest_side()).unwrap_or([1, 1]);
-        self.ready(&mut at, is_scene);
+        // It is asked for again when they are there.
+        if !self.ready(&mut at, is_scene) {
+            return None;
+        }
         let print = at.moment.fingerprint(size);
         (known != Some(print)).then(|| (print, self.picture_of(&at.moment, size[0], size[1])))
     }
@@ -477,8 +493,9 @@ impl Engine {
         all
     }
 
-    /// Gets what a moment needs onto the card, and puts the daylight into a scene.
-    fn ready(&mut self, all: &mut SceneMoment, is_scene: bool) {
+    /// Gets what a moment needs onto the card, and puts the daylight into a scene. Gives whether
+    /// all of its pictures are there.
+    fn ready(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
         for (key, shape) in &all.shapes {
             if !self.meshes.has(*key) {
                 self.put_mesh(*key, &mesh(*shape));
@@ -491,6 +508,7 @@ impl Engine {
                 all.moment.background = Behind::Screen(sky);
             }
         }
+        self.has_pictures(all.pictures.values())
     }
 
     /// Gets a shape onto the card, for all moments that name its key. Does nothing and gives
@@ -528,7 +546,8 @@ impl Engine {
         let drawing = self.away.insert(away);
         let mut skipped = Skipped::default();
         let picture = self.gpu.picture(width, height, |view| {
-            skipped = drawing.draw(&self.gpu, view, moment, &self.meshes);
+            let pictures = &self.album.borrow().on_card;
+            skipped = drawing.draw(&self.gpu, view, moment, &self.meshes, pictures);
         });
         async move { Ok((picture.await?, skipped)) }
     }

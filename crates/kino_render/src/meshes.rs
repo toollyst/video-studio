@@ -8,12 +8,14 @@ use kino_mesh::Mesh;
 #[derive(Default)]
 pub struct Meshes(BTreeMap<MeshKey, Option<OnCard>>);
 
-/// One shape on the card: for every point its place and the way it faces, and which three
-/// points make a triangle.
+/// One shape on the card: for every point its place, the way it faces and its coordinates in a
+/// picture, and which three points make a triangle.
 pub(crate) struct OnCard {
     pub(crate) points: wgpu::Buffer,
     pub(crate) corners: wgpu::Buffer,
     pub(crate) count: u32,
+    /// Whether it has coordinates. They are all 0 when not.
+    pub(crate) uvs: bool,
 }
 
 impl Meshes {
@@ -24,8 +26,10 @@ impl Meshes {
         }
         let empty = mesh.points.is_empty() || mesh.triangles.is_empty();
         let on_card = (!empty).then(|| {
-            let points = mesh.points.iter().zip(&mesh.normals);
-            let points = points.flat_map(|(point, normal)| [*point, *normal]);
+            let uvs = mesh.uvs.iter().copied().chain(std::iter::repeat([0.0; 2]));
+            let points = mesh.points.iter().zip(&mesh.normals).zip(uvs);
+            let points =
+                points.map(|(([a, b, c], [x, y, z]), [u, v])| [*a, *b, *c, *x, *y, *z, u, v]);
             let corners = mesh.triangles.as_flattened();
             OnCard {
                 points: upload(
@@ -45,6 +49,7 @@ impl Meshes {
                         .collect::<Vec<_>>(),
                 ),
                 count: corners.len() as u32,
+                uvs: !mesh.uvs.is_empty(),
             }
         });
         self.0.insert(key, on_card);

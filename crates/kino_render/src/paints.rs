@@ -2,16 +2,19 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 
 use kino_frame::PaintKey;
 use kino_gpu::{Gpu, wgpu};
 use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
 
+use crate::pictures::{Blank, primaries};
 use crate::scene_pass::{POINT, THING, THING_BYTES};
 
-const REST: &str = include_str!("scene_pass.wgsl");
+/// What draws, for every paint.
+pub(crate) static REST: LazyLock<String> =
+    LazyLock::new(|| primaries() + include_str!("scene_pass.wgsl"));
 
 /// A paint that cannot be used. Things that have it are grey squares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,8 +33,16 @@ type Answer = Pin<Box<dyn Future<Output = Option<Wrong>>>>;
 enum State {
     /// The card reads it, and will say whether it is good.
     Waiting(Answer, wgpu::RenderPipeline),
-    Ready(wgpu::RenderPipeline),
+    Ready(Ready),
     Wrong(Wrong),
+}
+
+/// What draws surfaces with a paint: those without pictures, and those with. There is only one for
+/// the others once somebody needs it.
+#[derive(Clone)]
+pub(crate) struct Ready {
+    pub(crate) bare: wgpu::RenderPipeline,
+    pub(crate) pictured: Option<wgpu::RenderPipeline>,
 }
 
 /// Paints on the card. All copies are the same.
@@ -39,9 +50,12 @@ enum State {
 pub(crate) struct Paints(Rc<Shared>);
 
 struct Shared {
-    pub(crate) bindings: wgpu::BindGroupLayout,
+    bindings: wgpu::BindGroupLayout,
+    blank: Blank,
     split: wgpu::TextureView,
-    layout: wgpu::PipelineLayout,
+    /// For a program without pictures, where the card would find none, and for one with them.
+    bare: wgpu::PipelineLayout,
+    pictured: wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     plain: wgpu::RenderPipeline,
     checks: wgpu::RenderPipeline,
@@ -76,7 +90,7 @@ impl Wake for Bell {
 
 /// What a paint is drawn with now.
 pub(crate) enum Now {
-    Ready(wgpu::RenderPipeline),
+    Ready(Ready),
     Waiting(wgpu::RenderPipeline),
     Wrong(wgpu::RenderPipeline, WrongPaint),
 }
@@ -97,6 +111,7 @@ impl Paints {
             buffer(wgpu::BufferBindingType::Uniform),
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
             table,
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -116,24 +131,31 @@ impl Paints {
             entries: &entries,
         };
         let bindings = gpu.device.create_bind_group_layout(&bindings);
-        let layout = wgpu::PipelineLayoutDescriptor {
-            label: Some("scene"),
-            bind_group_layouts: &[Some(&bindings)],
-            ..Default::default()
+        let blank = Blank::new(gpu);
+        let layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
+            let layout = wgpu::PipelineLayoutDescriptor {
+                label: Some("scene"),
+                bind_group_layouts: groups,
+                ..Default::default()
+            };
+            gpu.device.create_pipeline_layout(&layout)
         };
-        let layout = gpu.device.create_pipeline_layout(&layout);
+        let bare = layout(&[Some(&bindings)]);
+        let pictured = layout(&[Some(&bindings), Some(&blank.layout)]);
         // These two are always there, and are good.
         let fixed = |light| {
-            let programs = Paint::default().programs(light, REST);
+            let programs = Paint::default().programs(light, &REST, false);
             let whole = programs.map(|programs| programs.whole).unwrap_or_default();
-            pipeline(gpu, &layout, format, &shader(gpu, "fixed", whole))
+            pipeline(gpu, &bare, format, &shader(gpu, "fixed", whole))
         };
         let paints = Self(Rc::new(Shared {
             split: split_table(gpu),
             plain: fixed(PLAIN),
             checks: fixed(CHECKS),
             bindings,
-            layout,
+            blank,
+            bare,
+            pictured,
             format,
             all: RefCell::default(),
             bell: Arc::default(),
@@ -158,7 +180,7 @@ impl Paints {
     }
 
     fn make(&self, gpu: &Gpu, paint: &Paint) -> State {
-        let programs = match paint.programs(LIGHT, REST) {
+        let programs = match paint.programs(LIGHT, &REST, false) {
             Ok(programs) => programs,
             Err(wrong) => return State::Wrong(wrong),
         };
@@ -168,7 +190,7 @@ impl Paints {
         let name = &paint.name;
         let alone = shader(gpu, name, programs.alone.clone());
         let whole = shader(gpu, name, programs.whole.clone());
-        let pipeline = pipeline(gpu, &self.0.layout, self.0.format, &whole);
+        let pipeline = pipeline(gpu, &self.0.bare, self.0.format, &whole);
         let failed = scope.pop();
         State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
     }
@@ -184,7 +206,10 @@ impl Paints {
                         waiting += 1;
                         continue;
                     }
-                    Poll::Ready(None) => State::Ready(pipeline.clone()),
+                    Poll::Ready(None) => State::Ready(Ready {
+                        bare: pipeline.clone(),
+                        pictured: None,
+                    }),
                     Poll::Ready(Some(wrong)) => State::Wrong(wrong),
                 };
             }
@@ -211,22 +236,39 @@ impl Paints {
         })
     }
 
-    /// One that was never put here is wrong too.
-    pub(crate) fn now(&self, key: PaintKey) -> Now {
-        let all = self.0.all.borrow();
+    /// One that was never put here is wrong too. `pictured` is whether pictures are on some of the
+    /// surfaces that have it.
+    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, pictured: bool) -> Now {
+        let All { names, made } = &mut *self.0.all.borrow_mut();
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
             Now::Wrong(self.0.checks.clone(), WrongPaint { name, line, why })
         };
-        let Some((name, at)) = all.names.get(&key) else {
+        let Some((name, at)) = names.get(&key) else {
             let why = "there is no such paint".into();
             return wrong(&key.0.to_string(), Wrong { line: 1, why });
         };
-        match &all.made[*at].1 {
-            State::Ready(pipeline) => Now::Ready(pipeline.clone()),
+        let (text, state) = &mut made[*at];
+        match state {
+            State::Ready(ready) => {
+                if pictured && ready.pictured.is_none() {
+                    ready.pictured = Some(self.pictured(gpu, name, text));
+                }
+                Now::Ready(ready.clone())
+            }
             State::Waiting(..) => Now::Waiting(self.0.plain.clone()),
             State::Wrong(why) => wrong(name, why.clone()),
         }
+    }
+
+    /// For a paint that the card found good. Then this is good as well, so nobody waits for it.
+    fn pictured(&self, gpu: &Gpu, name: &str, text: &str) -> wgpu::RenderPipeline {
+        let (name, text) = (name.into(), text.into());
+        let paint = Paint { name, text };
+        let programs = paint.programs(LIGHT, &REST, true);
+        let whole = programs.map(|programs| programs.whole).unwrap_or_default();
+        let shader = shader(gpu, &paint.name, whole);
+        pipeline(gpu, &self.0.pictured, self.0.format, &shader)
     }
 
     /// What the shaders see of a picture.
@@ -235,11 +277,13 @@ impl Paints {
         gpu: &Gpu,
         input: &wgpu::Buffer,
         rows: &wgpu::Buffer,
+        takes: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
         let resources = [
             input.as_entire_binding(),
             rows.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.0.split),
+            takes.as_entire_binding(),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)
@@ -252,9 +296,19 @@ impl Paints {
         })
     }
 
+    pub(crate) fn blank(&self) -> &Blank {
+        &self.0.blank
+    }
+
+    /// How many pipelines there are for all paints that were put here.
     #[cfg(test)]
     pub(crate) fn made(&self) -> usize {
-        self.0.all.borrow().made.len()
+        let both = |state: &State| match state {
+            State::Ready(ready) => 1 + usize::from(ready.pictured.is_some()),
+            _ => 1,
+        };
+        let all = self.0.all.borrow();
+        all.made.iter().map(|(_, state)| both(state)).sum()
     }
 
     /// How many are noted because they wait for the card.
@@ -312,7 +366,7 @@ fn pipeline(
 ) -> wgpu::RenderPipeline {
     let buffers = [
         Some(wgpu::VertexBufferLayout {
-            array_stride: 24,
+            array_stride: 32,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &POINT,
         }),

@@ -1,0 +1,18 @@
+# A wall, a box and a ball with the pictures of `tests/pictures` on them, nearly from the front. All
+# ids are written out, so that a page can do it as well.
+project.rename {"name":"Pictures"}
+scene.create {"id":"sc_01kdvdna000000000000000001","name":"Wall","newLocation":"lo_01kdvdna000000000000000001"}
+entity.create {"id":"en_01kdvdna000000000000000001","name":"Wall","kind":"shape","body":{"shape":"plane","params":{"size":[8,5]}}}
+entity.setMaterial {"entity":"en_01kdvdna000000000000000001","maps":{"base_color":{"asset":"6ac5e559657e56f9dccaeacb7a7ade978541b5019a29f83c6f02afe5b243ee4a","name":"bricks-color.png","lay":"sides","size":[2,2]},"specular_roughness":{"asset":"07f0179c905c2427a6c2985b5b2cc99faac28be7130af0acced2e4f4c0aa3f69","name":"bricks-rough.png","lay":"sides","size":[2,2]},"geometry_normal":{"asset":"300b07952eeeb27d3a0d87d5f0c426238a445d993e1d33590b81f6ac4e8a1df7","name":"bricks-normal.png","lay":"sides","size":[2,2]}}}
+placement.drop {"id":"pl_01kdvdna000000000000000001","scene":"sc_01kdvdna000000000000000001","entity":"en_01kdvdna000000000000000001","p":[0,1.5,-1],"q":[0.707107,0,0,0.707107]}
+entity.create {"id":"en_01kdvdna000000000000000002","name":"Box","kind":"shape","body":{"shape":"box","params":{"size":[1.4,1.4,1.4]}}}
+entity.setMaterial {"entity":"en_01kdvdna000000000000000002","maps":{"base_color":{"asset":"7166b72dadcf4fd39efcc42be42d7705f6cade2aa45d762f2c8a8f8afe657665","name":"wood-color.png"},"specular_roughness":{"asset":"5d405cf1ec98f06dd5c81b5c6df6dfa39da5e995c77ce9e160c5df3d751c1b20","name":"wood-rough.png"},"geometry_normal":{"asset":"13014a105e8e8a07d423b2fd489a07feb6cc5b65181f12ad9599805283cfcfaa","name":"wood-normal.png"}}}
+placement.drop {"id":"pl_01kdvdna000000000000000002","scene":"sc_01kdvdna000000000000000001","entity":"en_01kdvdna000000000000000002","p":[-1.1,0.7,0.6],"q":[0,0.087156,0,0.996195]}
+entity.create {"id":"en_01kdvdna000000000000000003","name":"Ball","kind":"shape","body":{"shape":"ball","params":{"radius":0.75}}}
+entity.setMaterial {"entity":"en_01kdvdna000000000000000003","maps":{"base_color":{"asset":"6ac5e559657e56f9dccaeacb7a7ade978541b5019a29f83c6f02afe5b243ee4a","name":"bricks-color.png","size":[0.5,0.5]},"specular_roughness":{"asset":"07f0179c905c2427a6c2985b5b2cc99faac28be7130af0acced2e4f4c0aa3f69","name":"bricks-rough.png","size":[0.5,0.5]},"geometry_normal":{"asset":"300b07952eeeb27d3a0d87d5f0c426238a445d993e1d33590b81f6ac4e8a1df7","name":"bricks-normal.png","size":[0.5,0.5]}}}
+placement.drop {"id":"pl_01kdvdna000000000000000003","scene":"sc_01kdvdna000000000000000001","entity":"en_01kdvdna000000000000000003","p":[1.1,0.75,0.6]}
+entity.create {"id":"en_01kdvdna000000000000000004","name":"Sun","kind":"light","body":{"shape":"sun","params":{"power":80000}}}
+placement.drop {"id":"pl_01kdvdna000000000000000004","scene":"sc_01kdvdna000000000000000001","entity":"en_01kdvdna000000000000000004","q":[-0.36,0.316,0.13,0.868]}
+camera.createFromView {"id":"pl_01kdvdna000000000000000005","newEntity":"en_01kdvdna000000000000000005","scene":"sc_01kdvdna000000000000000001","name":"Camera","view":{"p":[0,1.1,6],"q":[0,0,0,1],"lens":40}}
+film.create {"id":"fi_01kdvdna000000000000000001","name":"Pictures"}
+shot.add {"id":"sh_01kdvdna000000000000000001","film":"fi_01kdvdna000000000000000001","scene":"sc_01kdvdna000000000000000001","camera":"pl_01kdvdna000000000000000005","length":705600000}

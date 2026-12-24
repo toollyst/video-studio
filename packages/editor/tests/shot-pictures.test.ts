@@ -77,6 +77,8 @@ test("everything goes on while a small picture is drawn, and none begins while a
       calls.push("draws a film");
       throw new Error("no card");
     };
+    takeWanted = () => "[]";
+    isReady = () => true;
     settled = () => {
       calls.push("waits");
       return new Promise<void>((done) => {

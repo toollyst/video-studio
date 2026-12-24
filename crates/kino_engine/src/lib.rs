@@ -14,6 +14,7 @@ mod material;
 mod outline;
 mod pace;
 mod pick;
+mod picture_file;
 mod problems;
 mod same_everywhere;
 mod sample;
@@ -24,6 +25,7 @@ pub use ask::{LeftOut, where_is};
 pub use engine::{Engine, Small, export::Export};
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, view};
 pub use info::{info, seconds};
+pub use kino_assets::{Found as FoundPicture, Levels, prepare};
 pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
 };
@@ -33,7 +35,8 @@ pub use kino_document::{
 };
 pub use kino_evaluate::{FilmFrames, FilmMoment, Through, first_film};
 pub use kino_frame::{
-    Behind, Camera, Finish, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing, Transform,
+    Behind, Camera, Finish, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
+    Thing, Transform,
 };
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};
@@ -41,6 +44,7 @@ pub use kino_mesh::{Mesh, ball, block, plane};
 pub use kino_render::Skipped;
 pub use kino_store::{Disk, Folder, Found, Kind, Memory, Store, Trouble, Write, look};
 pub use pace::Pace;
+pub use picture_file::picture_file;
 pub use problems::check;
 pub use same_everywhere::same_everywhere;
 pub use sample::{sample, sample_meshes};

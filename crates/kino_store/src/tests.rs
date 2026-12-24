@@ -648,6 +648,24 @@ fn a_folder_is_what_is_in_it() {
 }
 
 #[test]
+fn a_file_that_is_no_record_is_kept_whole_and_only_once() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/assets-here");
+    _ = std::fs::remove_dir_all(&root);
+    let folder = Folder::new(&root);
+    let path = "assets/ab/abcd.png";
+    assert_eq!(folder.asset(path), Ok(None));
+    folder.put_asset(path, b"first").unwrap();
+    // Its name is made of what is in it, so what is there already is the same.
+    folder.put_asset(path, b"other").unwrap();
+    assert_eq!(folder.asset(path), Ok(Some(b"first".to_vec())));
+    let all = std::fs::read_dir(root.join("assets/ab")).unwrap();
+    assert_eq!(all.count(), 1);
+    // Another one cannot be put where a file is in the way, and nothing is left of it.
+    std::fs::write(root.join("assets/cd"), "").unwrap();
+    assert!(folder.put_asset("assets/cd/cdef.png", b"x").is_err());
+}
+
+#[test]
 fn the_text_of_a_program_is_a_file_like_any_other() {
     let mut life = Life::new(Memory::new(two_shots()));
     let entity = *life.project.entities.keys().next().unwrap();

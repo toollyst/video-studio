@@ -45,11 +45,11 @@ test("the surface of a box is changed, kept and reset", async ({ page }, info) =
   await expect(field(page, "Coat")).toHaveValue("1");
 
   await page.getByText("All values").click();
-  const row = page.locator("details p").filter({ hasText: "subsurface_weight" });
+  const row = page.locator("details > div").filter({ hasText: "subsurface_weight" });
   await expect(row).toContainText("kept, not drawn yet");
   await field(page, "subsurface_weight").fill("0.5");
   await field(page, "subsurface_weight").press("Enter");
-  await expect(page.locator("details p")).toHaveCount(41);
+  await expect(page.locator("details > div")).toHaveCount(41);
   await expect(page.getByText("geometry_normal: from the shape")).toBeVisible();
   const coming = page.waitForEvent("download");
   await page.locator("[data-do='project.download']").first().click();
@@ -81,7 +81,7 @@ test("a file can say anything about a surface, and a hand can still change it", 
   // The first is calculated. Nobody can read the others, whatever sort of value it should be.
   const rule = { ...color, from: "ru_1" };
   const wrong = [color, { ...color, v: null }, { ...color, v: [1, "x", 0] }, { space: 1 }, "x"];
-  const rows = page.locator("fieldset details p");
+  const rows = page.locator("fieldset details > div");
   const unread = rows.filter({ hasText: "what is written cannot be read" });
   for (const value of [rule, ...wrong, null, { space: "?", v: [0, 0, 0] }]) {
     const base = Object.fromEntries(names.map((name) => [name, value]));

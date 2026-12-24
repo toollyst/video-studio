@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { anglesOf, forwardOf, turnOf } from "../src/angles.ts";
-import type { Body, Eye, Outline, Turn } from "../src/bridge/messages.ts";
-import { zip } from "../src/bridge/zip.ts";
+import type { Assets, Body, Eye, Outline, Packed, Turn } from "../src/bridge/messages.ts";
+import { pack, zip } from "../src/bridge/zip.ts";
 import { entered } from "../src/keys.ts";
 import { cameraNames, nextName } from "../src/names.ts";
 import { placeOf } from "../src/place.ts";
@@ -85,8 +85,14 @@ test("a new thing goes where one looks, and stands on the floor", () => {
 test("the same files are the same zip", async () => {
   const file = (path: string, text: string) => ({ path, bytes: new TextEncoder().encode(text) });
   const files = [file("b/문.json", "{}"), file("a.json", "123456789")];
-  const bytes = Buffer.from(await new Blob(zip(files)).arrayBuffer());
-  expect(bytes).toEqual(Buffer.from(await new Blob(zip(files.toReversed())).arrayBuffer()));
+  const packed = async (all: Packed[]) => {
+    return Buffer.from(await new Blob((await zip(all)).parts).arrayBuffer());
+  };
+  const bytes = await packed(files);
+  expect(bytes).toEqual(await packed(files.toReversed()));
+  // Large ones are not in the memory.
+  const large = files.map(({ path, bytes }) => ({ path, bytes: new Blob([bytes]) }));
+  expect(await packed(large)).toEqual(bytes);
   // The check sum of these nine digits is in every description of CRC-32.
   expect(bytes.subarray(0, 45).toString("hex")).toBe(
     "504b030414000008000000002100" +
@@ -96,6 +102,35 @@ test("the same files are the same zip", async () => {
       Buffer.from("a.json123456789").toString("hex"),
   );
   expect(bytes.subarray(-22).toString("hex")).toBe("504b050600000000020002006c000000570000000000");
+});
+
+test("what cannot be read is not in the zip and is named, and the rest is there", async () => {
+  const [good, bad, gone] = ["a", "b", "c"].map((one) => one.repeat(64));
+  const map = (asset = "", name = "") => ({ asset, name });
+  const maps = { x: map(good, "good.png"), y: map(bad, "bad.png"), z: map(gone, "gone.jpg") };
+  const record = new TextEncoder().encode(JSON.stringify({ materials: { main: { maps } } }));
+  const files = [{ path: "entities/en.json", bytes: record }];
+  const broken = Object.assign(new Blob(["bad"]), {
+    stream: () => new ReadableStream({ start: (it) => it.error(new Error("no permission")) }),
+  });
+  const path = (hash = "") => `assets/${hash.slice(0, 2)}/${hash}.png`;
+  const picture = { path: path(good), bytes: new Blob(["a picture"]) };
+  const nobody = { path: path("d".repeat(64)), bytes: new Blob(["left over"]) };
+  const texts = async (assets: Assets) => {
+    const { parts, left } = await pack(files, assets);
+    return { text: await new Blob(parts).text(), left };
+  };
+  const all = [picture, { path: path(bad), bytes: broken }, nobody];
+  const { text, left } = await texts({ all, lost: [] });
+  expect(left).toEqual(["bad.png: no permission", "gone.jpg: its file is missing"]);
+  expect([text.includes("a picture"), text.includes("left over")]).toEqual([true, false]);
+  // It can also be known before, or nobody can say anything.
+  const why = "it is locked";
+  const known = await texts({ all: [picture], lost: [{ path: path(bad), why }] });
+  expect(known.left[0]).toBe("bad.png: it is locked");
+  const none = await texts({ all: [], lost: [{ path: "assets", why }] });
+  expect(none.left).toEqual(["good.png", "bad.png", "gone.jpg"].map((name) => `${name}: ${why}`));
+  expect(none.text).toContain("good.png");
 });
 
 test("only the Enter that ends a name counts", () => {

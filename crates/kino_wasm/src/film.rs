@@ -52,6 +52,13 @@ impl Engine {
         Ok(Export(export.map_err(|why| JsError::new(&why))?))
     }
 
+    /// See `kino_engine::Engine::is_ready`.
+    #[wasm_bindgen(js_name = isReady)]
+    #[must_use]
+    pub fn is_ready(&self, export: &Export, n: f64) -> bool {
+        self.engine.is_ready(&export.0, n as i64)
+    }
+
     /// A frame of it. The engine can be called while this is on its way. It fails when the card
     /// does, or when there is no such frame.
     #[wasm_bindgen(js_name = pictureOf, unchecked_return_type = "Promise<Drawn>")]

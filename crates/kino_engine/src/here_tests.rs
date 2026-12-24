@@ -169,7 +169,8 @@ impl World {
             lines: &crate::problems::Lines::default(),
             card: &|| (String::new(), 1),
             play: &Play::default(),
-            views: &|| Is::Nothing.into(),
+            views: &|_| Is::Nothing.into(),
+            picture: &|_| crate::engine::pictures::State::default(),
         };
         let all = all.map(|(name, args)| format!(r#"{{"name":"{name}","args":{args}}}"#));
         self.drag.look(&mut self.project, |project, _| {

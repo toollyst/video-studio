@@ -25,6 +25,41 @@ impl Folder {
         }
     }
 
+    /// A file that is no record of the project, like the ones in `assets/`.
+    ///
+    /// # Errors
+    /// When it is there and cannot be read.
+    pub fn asset(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        self.read(path)
+    }
+
+    /// Keeps such a file. It is on the disk when this returns, and it is either whole or not
+    /// there. One that is there already stays.
+    ///
+    /// # Errors
+    /// When it cannot be written.
+    pub fn put_asset(&self, path: &str, bytes: &[u8]) -> Result<()> {
+        let whole = self.at(path);
+        if whole.is_file() {
+            return Ok(());
+        }
+        let new = self.at(&format!("{path}.new"));
+        let put = || {
+            self.make_folder_of(&whole)?;
+            fs::write(&new, bytes)?;
+            sync(&new)?;
+            put_in_place(&new, &whole)?;
+            // The folders on the way can be new too.
+            let mut above = whole.ancestors().skip(1);
+            above
+                .by_ref()
+                .take_while(|above| **above != self.root)
+                .try_for_each(sync)?;
+            sync(&self.root)
+        };
+        put().map_err(|e| why(&whole, &e))
+    }
+
     /// Makes the folder a file stands in. The store waits for the names inside the project, but
     /// it knows nothing of those above.
     fn make_folder_of(&self, path: &Path) -> std::io::Result<()> {

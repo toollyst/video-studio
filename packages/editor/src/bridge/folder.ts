@@ -1,4 +1,4 @@
-import type { ProjectFile } from "./messages.ts";
+import type { Packed, ProjectFile } from "./messages.ts";
 
 /** The files that can be records of a project: all others are not read. */
 export const OURS = /\.jsonl?$|^entities\/.*\.wgsl$/;
@@ -12,8 +12,7 @@ const AT_ONCE = 32;
  */
 export async function readFolder(chosen: File[]): Promise<ProjectFile[]> {
   const wanted = chosen
-    // The first part is the name of the folder itself.
-    .map((file) => ({ file, path: file.webkitRelativePath.split("/").slice(1).join("/") }))
+    .map((file) => ({ file, path: pathOf(file) }))
     .filter(({ path }) => OURS.test(path) && !/^assets\/|(^|\/)\./.test(path));
   const files: ProjectFile[] = [];
   for (let i = 0; i < wanted.length; i += AT_ONCE) {
@@ -23,4 +22,13 @@ export async function readFolder(chosen: File[]): Promise<ProjectFile[]> {
     files.push(...(await Promise.all(some)));
   }
   return files;
+}
+
+/** The first part is the name of the folder itself. */
+const pathOf = (file: File) => file.webkitRelativePath.split("/").slice(1).join("/");
+
+/** What else belongs to the project: files that are called by what is in them. */
+export function assetsOf(chosen: File[]): Packed[] {
+  const all = chosen.map((file) => ({ path: pathOf(file), bytes: file }));
+  return all.filter(({ path }) => /^assets\/[0-9a-f]{2}\/[0-9a-f]{64}\.\w+$/.test(path));
 }

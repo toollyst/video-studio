@@ -6,14 +6,18 @@
 //! x points right, y up, and a camera looks along its own −z. Lengths are in metres. Colours
 //! are how much light that is, in the primaries of ACEScg.
 
+use std::sync::Arc;
+
 mod camera;
 mod fingerprint;
 mod finish;
+mod picture;
 mod surface;
 
 pub use camera::Camera;
 pub use finish::{Finish, Transform};
 use kino_math::Mat3;
+pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
 pub use surface::{PaintKey, Surface};
 
 /// Everything there is to see at one moment, and from where.
@@ -71,6 +75,8 @@ pub struct Thing {
     pub place: Place,
     /// What its surface is like.
     pub surface: Surface,
+    /// The pictures that say so instead at each point.
+    pub maps: Option<Arc<Maps>>,
     /// What says so once more at each point.
     pub paint: PaintKey,
     /// Whether it is in the picture at all.

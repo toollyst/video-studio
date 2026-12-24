@@ -17,6 +17,7 @@ import type {
   Lost,
   News,
   Outline,
+  Packed,
   Picture,
   Played,
   PlayState,
@@ -30,6 +31,7 @@ import type {
 } from "./messages.ts";
 import { apply } from "./outline.ts";
 import { Past } from "./past.ts";
+import { Reader } from "./pictures.ts";
 import { ShotPictures, type Small } from "./shot-pictures.ts";
 import type { Store } from "./store.ts";
 import { Answered, Value, type Watched } from "./watch.ts";
@@ -43,6 +45,28 @@ type Next = {
   reject: (error: Error) => void;
   leave: () => void;
 };
+
+/** What a picture is that was added, see `picture_file` in the engine. */
+export type PictureFile = {
+  asset: string;
+  name: string;
+  width: number;
+  height: number;
+  bits: number;
+  space: string;
+  guessed: boolean;
+};
+
+/** Asks for the file of a picture. Gives nothing when nobody chose one. */
+export function choosePicture(): Promise<File | undefined> {
+  const input = document.createElement("input");
+  Object.assign(input, { type: "file", accept: ".png,.jpg,.jpeg,.webp" });
+  return new Promise((chosen) => {
+    input.onchange = () => chosen(input.files?.[0]);
+    input.oncancel = () => chosen(undefined);
+    input.click();
+  });
+}
 
 /** What has no size is folded away. */
 const sized = (size: Size): ViewChange =>
@@ -106,6 +130,10 @@ export class Engine {
       if ("jobs" in data) return jobs.heard(data.jobs);
       if ("made" in data) return jobs.made(data.made.id, data.made.file);
       if ("small" in data) return this.#drawn(data.small);
+      if ("again" in data) {
+        this.#askAgain();
+        return this.#showAgain();
+      }
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
       if (data.views) this.#shown(data.views);
@@ -198,8 +226,13 @@ export class Engine {
    * does when something is in the way: then this says what, and whoever does not mind asks once
    * more with `lose`. Where the browser can keep projects, this one is saved there from now on.
    */
-  async open(files: ProjectFile[], lose = false): Promise<Outline | InTheWay> {
-    const said: Outline | InTheWay = JSON.parse(await this.#ask({ do: "open", files, lose }));
+  async open(
+    files: ProjectFile[],
+    lose = false,
+    assets: Packed[] = [],
+  ): Promise<Outline | InTheWay> {
+    const ask: Ask = { do: "open", files, lose, assets };
+    const said: Outline | InTheWay = JSON.parse(await this.#ask(ask));
     if (typeof said === "string") return said;
     this.past.opened(this.#keeps ? [] : files);
     this.#opened(said, { undo: false, redo: false });
@@ -225,6 +258,23 @@ export class Engine {
     this.past.opened([]);
     await this.#saved(said);
     return said;
+  }
+
+  /**
+   * Keeps a picture with the project and says what it is: `picture_file` in the engine. Nothing
+   * has it on it yet. Fails when it cannot be used.
+   */
+  async addPicture(file: File): Promise<PictureFile> {
+    const reader = new Reader();
+    try {
+      const said = await reader.ask({ file, name: file.name });
+      if (!("answer" in said)) throw new Error("it could not be read");
+      const is: PictureFile = JSON.parse(said.answer);
+      await this.#ask({ do: "keep", asset: is.asset, path: said.path, bytes: file });
+      return is;
+    } finally {
+      reader.close();
+    }
   }
 
   /** What was done to it before can still be taken back. */

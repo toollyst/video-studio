@@ -7,6 +7,7 @@
 mod by_hand;
 mod meshes;
 mod paints;
+mod pictures;
 mod scene_pass;
 mod test_card;
 #[cfg(test)]
@@ -15,5 +16,6 @@ mod tests;
 pub use kino_shade::Paint;
 pub use meshes::Meshes;
 pub use paints::WrongPaint;
+pub use pictures::Pictures;
 pub use scene_pass::{ScenePass, Skipped};
 pub use test_card::TestCard;

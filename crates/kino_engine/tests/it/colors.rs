@@ -13,17 +13,17 @@ use crate::scenes::draw_frame;
 
 const FILM: &str = "films/fi_01kdvdna01e008000000000001/film.json";
 
-fn at(picture: &Picture, x: usize, y: usize) -> [u8; 3] {
+pub fn at(picture: &Picture, x: usize, y: usize) -> [u8; 3] {
     let i = 4 * (y * picture.width as usize + x);
     [picture.rgba[i], picture.rgba[i + 1], picture.rgba[i + 2]]
 }
 
-fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+pub fn near(a: [u8; 3], b: [u8; 3]) -> bool {
     a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1)
 }
 
 /// How different two colors in Lab look, by the formula CIEDE2000 (CIE 142-2001).
-fn difference([l1, a1, b1]: [f64; 3], [l2, a2, b2]: [f64; 3]) -> f64 {
+pub fn difference([l1, a1, b1]: [f64; 3], [l2, a2, b2]: [f64; 3]) -> f64 {
     let seventh = |c: f64| (pow(c, 7.0) / (pow(c, 7.0) + pow(25.0, 7.0))).sqrt();
     let mean = f64::midpoint(a1.hypot(b1), a2.hypot(b2));
     let more = 1.0 + 0.5 * (1.0 - seventh(mean));
@@ -58,7 +58,7 @@ fn difference([l1, a1, b1]: [f64; 3], [l2, a2, b2]: [f64; 3]) -> f64 {
     (light * light + chroma * chroma + hues * hues + blue * chroma * hues).sqrt()
 }
 
-fn lab(color: [u8; 3]) -> [f64; 3] {
+pub fn lab(color: [u8; 3]) -> [f64; 3] {
     let light = Space::Srgb.to_acescg(color.map(|x| f64::from(x) / 255.0));
     let to = to_xyz(REC709);
     let (is, white) = (
@@ -73,7 +73,7 @@ fn lab(color: [u8; 3]) -> [f64; 3] {
 }
 
 /// The 24 colors of a common test chart, as its maker gives them for sRGB.
-const CHART: [u32; 24] = [
+pub const CHART: [u32; 24] = [
     0x735244, 0xc29682, 0x627a9d, 0x576c43, 0x8580b1, 0x67bdaa, 0xd67e2c, 0x505ba6, 0xc15a63,
     0x5e3c6c, 0x9dbc40, 0xe0a32e, 0x383d96, 0x469449, 0xaf363c, 0xe7c71f, 0xbb5695, 0x0885a1,
     0xf3f3f3, 0xc8c8c8, 0xa0a0a0, 0x7a7a7a, 0x555555, 0x343434,
@@ -123,6 +123,7 @@ fn a_ball_in_blue_light_has_no_black_holes() {
                 ..Place::default()
             },
             surface: crate::frames::matte([1.0; 3]),
+            maps: None,
             paint: PaintKey::default(),
             seen: true,
         }],

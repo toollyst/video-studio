@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readFolder } from "../src/bridge/folder.ts";
+import { assetsOf, readFolder } from "../src/bridge/folder.ts";
 
 test("only the project itself is read from a folder", async () => {
   const read: string[] = [];
@@ -23,4 +23,8 @@ test("only the project itself is read from a folder", async () => {
   const files = await readFolder([...kept, ...left].map(file));
   expect(files.map(({ path }) => `film/${path}`)).toEqual(kept);
   expect(read.sort()).toEqual(kept.sort());
+  // These are only looked for, and called by what is in them.
+  const asset = `assets/9f/${"9f".repeat(32)}.png`;
+  const all = ["film/assets/a.json", "film/assets/9f/a.png", `film/${asset}`].map(file);
+  expect(assetsOf(all).map(({ path }) => path)).toEqual([asset]);
 });

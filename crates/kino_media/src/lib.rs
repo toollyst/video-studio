@@ -1,4 +1,5 @@
-//! Finished pictures as files, and back: a PNG for one, a film for many.
+//! Finished pictures as files, and back: a PNG for one, a film for many. And the pictures that
+//! somebody brings along.
 //!
 //! Nothing here knows projects or graphics cards: a picture is rows of bytes.
 
@@ -8,6 +9,7 @@ mod codec;
 mod encoder;
 mod mp4;
 mod parts;
+mod picture_file;
 mod png;
 mod yuv;
 
@@ -17,5 +19,9 @@ pub use crate::codec::Codec;
 pub use crate::encoder::{Encoder, Piece, Source};
 pub use crate::mp4::{Color, Mp4Head, Mp4Writer, Track, look_again, read_mp4_head};
 pub use crate::parts::Parts;
+pub use crate::picture_file::{
+    AboutPicture, LONGEST_SIDE, Marks, NoPicture, PictureFormat, Points, about_picture,
+    read_picture,
+};
 pub use crate::png::{PngWriter, read_png};
 pub use crate::yuv::{Yuv, from_rgba};

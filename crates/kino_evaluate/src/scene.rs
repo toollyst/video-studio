@@ -1,18 +1,21 @@
 //! What stands in a scene, put into the words of the half that draws.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use kino_document::{
     Along, Body, Entity, Motion, Place as At, Placement, PlacementId, Project, SceneId, Turn,
     Value, View,
 };
-use kino_frame::{Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
+use kino_frame::{
+    Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
+};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
 use crate::color::{chosen_finish, grey, shown};
 use crate::facing::{self, Axes, apply};
 use crate::path::Path;
-use crate::surface::surface_of;
+use crate::surface::{Picture, Pictured, surface_of};
 use crate::way::{by_hand, is_whole, walk};
 
 /// A scene at one moment.
@@ -27,6 +30,8 @@ pub struct SceneMoment {
     pub numbers: Vec<PlacementId>,
     /// The shapes behind the keys of the things.
     pub shapes: BTreeMap<MeshKey, Shape>,
+    /// The pictures behind those.
+    pub pictures: BTreeMap<PictureKey, Picture>,
     /// From where it is seen. `None` when there is no such camera.
     pub camera: Option<View>,
     /// What is not in the moment as it should be, and why. A view that cannot be used has the
@@ -34,6 +39,15 @@ pub struct SceneMoment {
     pub left_out: Vec<(PlacementId, String)>,
     /// The middle of every grey box that stands for something of those.
     pub boxes: BTreeMap<PlacementId, [f64; 3]>,
+}
+
+impl SceneMoment {
+    /// Notes which files the pictures are.
+    pub(crate) fn need(&mut self, Pictured { maps, files, .. }: Pictured) -> Arc<Maps> {
+        let files = files.into_iter().map(|file| (file.key(), file));
+        self.pictures.extend(files);
+        maps
+    }
 }
 
 /// What a scene is seen through.
@@ -142,7 +156,7 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
             all.left_out.push((*id, why.clone()));
         }
         match stands.what {
-            What::Shape(shape, surface, say) => {
+            What::Shape(shape, surface, pictured, say) => {
                 if let Some(why) = no_picture(shape, &stands.place) {
                     all.left_out.push((*id, why.into()));
                     continue;
@@ -154,11 +168,13 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
                     }
                 }
                 all.shapes.insert(shape.key(), shape);
+                let maps = pictured.map(|pictured| all.need(pictured));
                 all.moment.things.push(Thing {
                     number: number as u32,
                     mesh: shape.key(),
                     place: stands.place,
                     surface,
+                    maps,
                     paint: PaintKey::default(),
                     seen: true,
                 });
@@ -302,7 +318,7 @@ struct Stands {
 pub(crate) enum What {
     /// And what is not as it should be, with whether it only stands for something of which nobody
     /// knows yet how it looks.
-    Shape(Shape, Surface, Option<(String, bool)>),
+    Shape(Shape, Surface, Option<Pictured>, Option<(String, bool)>),
     Camera(Camera),
     /// How bright, in lux.
     Sun(f64),
@@ -383,9 +399,9 @@ fn stands(
 
 pub(crate) fn what(entity: &Entity) -> Result<What, String> {
     let shape = |shape| {
-        let (surface, is_read) = surface_of(entity);
+        let (surface, is_read, pictured) = surface_of(entity);
         let say = (!is_read).then(|| ("its color cannot be read, so it is grey".into(), false));
-        What::Shape(shape, surface, say)
+        What::Shape(shape, surface, pictured, say)
     };
     Ok(match &entity.body {
         Body::Box(body) => shape(Shape::Block(*fixed(&body.params.size, "shape")?)),
@@ -409,6 +425,7 @@ pub(crate) fn what(entity: &Entity) -> Result<What, String> {
             What::Shape(
                 Shape::Block([1.0; 3]),
                 Surface::default(),
+                None,
                 Some((why, true)),
             )
         }

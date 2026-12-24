@@ -215,10 +215,11 @@ export const TABLE = [
     args: [
       { name: "entity", is: "en_…", needed: true, help: "The entity." },
       { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
-      { name: "values", is: "as in the example", needed: true, help: "What changes. `material.values` has all names, and how far each number can go." },
+      { name: "values", is: "as in the example", needed: false, help: "What changes. `material.values` has all names, and how far each number can go." },
+      { name: "maps", is: "as in the example", needed: false, help: "The pictures that values come from instead, by the same names. `picture.add` says what the `asset` of a file is. `null` takes one out." },
     ],
     when: ["engine", "entity", "shape"],
-    example: "{\"entity\":\"en_…\",\"values\":{\"base_color\":{\"space\":\"srgb\",\"v\":[0.8,0.2,0.1]}}}",
+    example: "{\"entity\":\"en_…\",\"values\":{\"base_color\":{\"space\":\"srgb\",\"v\":[0.8,0.2,0.1]}},\"maps\":{\"base_color\":{\"asset\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"size\":[0.5,0.5]}}}",
   },
   {
     name: "entity.setSourceInfo", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -616,6 +617,14 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"shape\":\"auto\"}",
+  },
+  {
+    name: "picture.add", kind: "app", permission: "person", cost: "long", cancel: false,
+    title: { ko: "그림 넣기", en: "Add a picture" },
+    help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",
+    args: [],
+    when: ["engine"],
+    example: "{}",
   },
   {
     name: "picture.save", kind: "app", permission: "export", cost: "long", cancel: false,

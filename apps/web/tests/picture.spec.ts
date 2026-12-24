@@ -1,0 +1,546 @@
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { crc32, deflateSync } from "node:zlib";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { listen, made, on, start } from "./film.ts";
+
+// The picture has room for exactly 960 × 540 then.
+test.use({ viewport: { width: 1601, height: 1200 } });
+test.setTimeout(120_000);
+listen();
+
+const BRICKS = "tests/pictures/bricks-color.png";
+const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const pathOf = (bytes: Buffer) => `assets/${hash(bytes).slice(0, 2)}/${hash(bytes)}.png`;
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const screen = (page: Page) => page.locator("[data-panel=view] canvas").screenshot();
+const box = (page: Page) => page.getByRole("button", { name: "Box (prop)", exact: true });
+
+async function choose(page: Page, button: Locator, file: Parameters<Locator["setInputFiles"]>[0]) {
+  const chooser = page.waitForEvent("filechooser");
+  await button.click();
+  await (await chooser).setFiles(file);
+}
+
+/** The same picture without what it says about its colors. */
+function unmarked(png: Buffer): Buffer {
+  const parts = [png.subarray(0, 8)];
+  for (let at = 8; at < png.length; ) {
+    const next = at + 12 + png.readUInt32BE(at);
+    const name = png.toString("latin1", at + 4, at + 8);
+    if (["IHDR", "IDAT", "IEND"].includes(name)) parts.push(png.subarray(at, next));
+    at = next;
+  }
+  return Buffer.concat(parts);
+}
+
+/** Black, with so many points on a side. */
+function large(side: number): Buffer {
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  head.writeUInt32BE(side, 0);
+  head.writeUInt32BE(side, 4);
+  const chunk = (name: string, bytes: Buffer) => {
+    const all = Buffer.alloc(12 + bytes.length);
+    all.writeUInt32BE(bytes.length, 0);
+    all.write(name, 4);
+    bytes.copy(all, 8);
+    all.writeUInt32BE(crc32(all.subarray(4, -4)), all.length - 4);
+    return all;
+  };
+  const points = deflateSync(Buffer.alloc(side * (1 + side * 3)));
+  const begin = Buffer.from("89504e470d0a1a0a", "hex");
+  const none = Buffer.alloc(0);
+  return Buffer.concat([begin, chunk("IHDR", head), chunk("IDAT", points), chunk("IEND", none)]);
+}
+
+/** Opens one that is called "Two shots". */
+async function project(page: Page, folder = "tests/projects/two-shots") {
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  const name = page.locator("strong[role=status]");
+  if ((await name.textContent()) === "Two shots") {
+    // Then only the new one is at its first frame.
+    await field(page, "Frame").fill("1");
+    await field(page, "Frame").press("Enter");
+    await expect(field(page, "Frame")).toHaveValue("1");
+  }
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(name).toHaveText("Two shots");
+  await expect(field(page, "Frame")).toHaveValue("0");
+  await seen(page);
+}
+
+async function seen(page: Page) {
+  await box(page).click();
+  // It drives into the picture.
+  await field(page, "Frame").fill("48");
+  await field(page, "Frame").press("Enter");
+  await expect(page.getByText("Preparing")).toHaveCount(0);
+}
+
+/** Whoever opens a folder gets this one, which only the browser has. It is empty at first. */
+async function openFolder(page: Page, name: string) {
+  await page.evaluate((name) => {
+    const showDirectoryPicker = async () => {
+      const root = await navigator.storage.getDirectory();
+      return root.getDirectoryHandle(name, { create: true });
+    };
+    Object.assign(window, { showDirectoryPicker });
+  }, name);
+  await page.getByRole("button", { name: "Open a folder" }).click();
+  await expect(page.locator(`[data-in=${name}]`)).toHaveText("Saved");
+}
+
+/** How many bytes a file has there. */
+const sizeIn = (page: Page, path: string) =>
+  page.evaluate(async (path) => {
+    let folder = await navigator.storage.getDirectory();
+    const parts = path.split("/");
+    for (const part of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(part);
+    return (await (await folder.getFileHandle(parts.at(-1) ?? "")).getFile()).size;
+  }, path);
+
+/** Puts a picture on something in a project that is not open. */
+function wears(folder: string, entity: string, name: string, bytes: Buffer) {
+  const file = `${folder}/entities/${entity}.json`;
+  const maps = { base_color: { asset: hash(bytes), name } };
+  const is = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...is, materials: { main: { maps } } }));
+  mkdirSync(`${folder}/${pathOf(bytes).slice(0, 9)}`, { recursive: true });
+  writeFileSync(`${folder}/${pathOf(bytes)}`, bytes);
+}
+
+/** Takes the file of a picture away from what the browser keeps, and all that was made of it. */
+async function lose(page: Page, file: string) {
+  const size = readFileSync(file).length;
+  const lost = await page.evaluate(async (size) => {
+    let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("kino");
+    folder = await folder.getDirectoryHandle("projects");
+    let lost = 0;
+    for await (const name of folder.keys()) {
+      const project = await folder.getDirectoryHandle(name);
+      await project.removeEntry("cache", { recursive: true }).catch(() => {});
+      const parts = await project.getDirectoryHandle("parts");
+      for await (const part of parts.keys()) {
+        const file = await (await parts.getFileHandle(part)).getFile();
+        if (file.size === size) await parts.removeEntry(part).then(() => lost++);
+      }
+    }
+    return lost;
+  }, size);
+  expect(lost).toBe(1);
+}
+
+/** Everything the page can do with a project, as a file. */
+async function download(page: Page, to: string) {
+  const coming = page.waitForEvent("download");
+  await page.locator("[data-do='project.download']").first().click();
+  await (await coming).saveAs(to);
+  return execFileSync("unzip", ["-Z1", to]).toString().split("\n");
+}
+
+test("a picture is put on a box, changed, kept and taken out again", async ({ page }, info) => {
+  await page.goto("/");
+  await project(page);
+  await expect(field(page, "Roughness")).toHaveValue("0.3");
+  const without = await screen(page);
+  /** Does something after which the picture is another one. */
+  const changes = async (how: () => Promise<unknown>) => {
+    const before = await screen(page);
+    await how();
+    await expect.poll(async () => (await screen(page)).equals(before)).toBe(false);
+  };
+  const add = page.getByLabel("Picture for base_color").first();
+  const bad = { name: "bad.png", mimeType: "image/png", buffer: Buffer.from("no picture") };
+  await choose(page, add, bad);
+  const said = page.locator("fieldset").getByRole("alert");
+  await expect(said).toContainText("bad.png: ");
+  expect((await screen(page)).equals(without)).toBe(true);
+
+  const bricks = unmarked(readFileSync(BRICKS));
+  const file = { name: "bricks.png", mimeType: "image/png", buffer: bricks };
+  await changes(() => choose(page, add, file));
+  await expect(said).toHaveCount(0);
+  await expect(page.getByText("bricks.png 256 × 256")).toBeVisible();
+  const space = field(page, "color color space");
+  await expect(space).toContainText("guessed");
+  await changes(() => space.selectOption("linear"));
+  await expect(space).not.toContainText("guessed");
+  await page.getByText("Placing").click();
+  await changes(async () => {
+    await field(page, "color picture width").fill("0.5");
+    await field(page, "color picture width").press("Enter");
+  });
+
+  // All of it is in the file, and nothing that can be made again.
+  const zip = info.outputPath("it.zip");
+  await download(page, zip);
+  expect(execFileSync("unzip", ["-p", zip, pathOf(bricks)])).toEqual(bricks);
+  const folder = info.outputPath("unpacked");
+  execFileSync("unzip", ["-q", zip, "-d", folder]);
+  expect(readdirSync(folder).filter((name) => name.startsWith("."))).toEqual([]);
+
+  // The same after it was closed, and in another place.
+  await expect(page.locator("[data-saved]")).toContainText("Saved");
+  const now = await screen(page);
+  const same = () => expect.poll(async () => (await screen(page)).equals(now)).toBe(true);
+  await page.reload();
+  await seen(page);
+  await same();
+  await openFolder(page, "elsewhere");
+  expect(await sizeIn(page, `elsewhere/${pathOf(bricks)}`)).toBe(bricks.length);
+  page.on("dialog", (dialog) => dialog.accept());
+  await project(page, folder);
+  await same();
+
+  await page.getByLabel("Remove the picture of base_color").first().click();
+  await expect.poll(async () => (await screen(page)).equals(without)).toBe(true);
+  await changes(() => page.locator('[data-do="history.undo"]').first().click());
+  await same();
+
+  // Which way a surface faces is only drawn when a picture says it.
+  await page.getByText("All values").click();
+  const facing = page.locator("details > div").filter({ hasText: /^geometry_normal/ });
+  await expect(facing).toContainText("kept, not drawn yet");
+  const bumps = "tests/pictures/bricks-normal.png";
+  await changes(() => choose(page, page.getByLabel("Picture for geometry_normal"), bumps));
+  await expect(facing).toContainText("bricks-normal.png 256 × 256");
+  await expect(facing).not.toContainText("kept, not drawn yet");
+  await page.getByLabel("Remove the picture of geometry_normal").click();
+  await expect(facing).toContainText("kept, not drawn yet");
+  await page.getByText("All values").click();
+
+  // While a large one is read, everything else goes on.
+  const rough = page.getByLabel("Picture for specular_roughness").first();
+  await choose(page, rough, { name: "l.png", mimeType: "image/png", buffer: large(4096) });
+  await expect(page.getByText("Preparing 1 pictures…")).toBeVisible();
+  await field(page, "Metal").fill("1");
+  await field(page, "Metal").press("Enter");
+  await expect(field(page, "Metal")).toHaveValue("1");
+  await expect(page.getByText("Preparing 1 pictures…")).toBeVisible();
+  await expect(page.getByText("l.png 4096 × 4096")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Preparing")).toHaveCount(0, { timeout: 60_000 });
+});
+
+test("one that is cancelled or left while it is read holds up no other", async ({ page }) => {
+  // Nobody can say how long a large one takes, and this one is never read.
+  const never = large(64);
+  await page.route("**/worker-*.js", async (route) => {
+    const response = await route.fetch();
+    const deaf = `self.unheard = 0;
+    self.Worker = class extends Worker {
+      postMessage(ask) {
+        if (ask.file?.size === ${never.length}) self.unheard++;
+        else super.postMessage(ask);
+      }
+    };`;
+    await route.fulfill({ response, body: `${deaf}\n${await response.text()}` });
+  });
+  await page.goto("/");
+  await project(page);
+  await page.locator('[data-do="jobs.show"]').click();
+  const reads = async (times: number) => {
+    const add = page.getByLabel("Picture for specular_roughness").first();
+    await choose(page, add, { name: "never.png", mimeType: "image/png", buffer: never });
+    await expect(page.getByText("Preparing 1 pictures…")).toBeVisible();
+    const engine = page.workers().find((worker) => worker.url().includes("/worker-"));
+    const unheard = () => engine?.evaluate(() => Reflect.get(self, "unheard"));
+    await expect.poll(unheard).toBe(times);
+  };
+  const goesOn = async () => {
+    await choose(page, page.getByLabel("Picture for base_color").first(), BRICKS);
+    await expect(page.getByText("bricks-color.png 256 × 256")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Preparing")).toHaveCount(0);
+  };
+  await reads(1);
+  await on(page).stop.click();
+  await goesOn();
+  await expect(page.locator("fieldset").getByText("it was cancelled")).toBeVisible();
+
+  page.on("dialog", (dialog) => dialog.accept());
+  await project(page);
+  await reads(2);
+  await project(page);
+  await goesOn();
+});
+
+test("a zip has all pictures that can be read and names the others", async ({ page }, info) => {
+  await page.goto("/");
+  await project(page);
+  const rough = "tests/pictures/bricks-rough.png";
+  for (const [name, file] of Object.entries({ base_color: BRICKS, specular_roughness: rough })) {
+    await choose(page, page.getByLabel(`Picture for ${name}`).first(), file);
+    await expect(page.getByText(`${file.slice(15)} 256 × 256`)).toBeVisible();
+  }
+  const [gone, there] = [BRICKS, rough].map((file) => pathOf(readFileSync(file)));
+  const all = await download(page, info.outputPath("all.zip"));
+  expect(all).toEqual(expect.arrayContaining([gone, there]));
+  await expect(page.getByText("Not everything is in the zip")).toHaveCount(0);
+  await lose(page, BRICKS);
+  const some = await download(page, info.outputPath("some.zip"));
+  expect(some.filter((path) => path.startsWith("assets/"))).toEqual([there]);
+  await expect(page.getByRole("alert")).toContainText("bricks-color.png: its file is missing");
+});
+
+test("a project whose picture is gone is opened without it, and it can come back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await project(page);
+  const add = () => choose(page, page.getByLabel("Picture for base_color").first(), BRICKS);
+  const again = async () => {
+    await page.getByLabel("Remove the picture of base_color").first().click();
+    await add();
+  };
+  const said = page.getByText("bricks-color.png: its file is missing");
+  await add();
+  await expect(page.getByText("bricks-color.png 256 × 256")).toBeVisible();
+  await field(page, "Metal").fill("0.7");
+  await field(page, "Metal").press("Enter");
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  await expect(page.getByText("Preparing")).toHaveCount(0);
+  const whole = await screen(page);
+  const same = () => expect.poll(async () => (await screen(page)).equals(whole)).toBe(true);
+  const opens = async () => {
+    await page.reload();
+    await expect(page.locator("strong[role=status]")).toHaveText("Two shots");
+    await seen(page);
+    await expect(field(page, "Metal")).toHaveValue("0.7");
+    await expect(page.getByText("could not be opened")).toHaveCount(0);
+  };
+  await lose(page, BRICKS);
+  await opens();
+  await expect(said).toBeVisible();
+  expect((await screen(page)).equals(whole)).toBe(false);
+
+  await again();
+  await expect(said).toHaveCount(0);
+  await same();
+  await opens();
+  await expect(said).toHaveCount(0);
+  await same();
+
+  // What is gone keeps nobody from going somewhere else.
+  await lose(page, BRICKS);
+  await opens();
+  await openFolder(page, "elsewhere");
+  await seen(page);
+  await expect(field(page, "Metal")).toHaveValue("0.7");
+  await expect(said).toBeVisible();
+  await again();
+  await same();
+  const bytes = readFileSync(BRICKS);
+  expect(await sizeIn(page, `elsewhere/${pathOf(bytes)}`)).toBe(bytes.length);
+});
+
+test("a project whose pictures have no room is not opened, and nothing is left of it", async ({
+  page,
+}, info) => {
+  const folder = info.outputPath("project");
+  cpSync("tests/projects/two-shots", folder, { recursive: true });
+  // A good picture with much behind its end.
+  const bytes = Buffer.concat([readFileSync(BRICKS), randomBytes(12 << 20)]);
+  wears(folder, "en_01kdvdna05e008000000000005", "big.png", bytes);
+
+  await page.goto("/");
+  page.on("dialog", (dialog) => dialog.accept());
+  await project(page);
+  await field(page, "Metal").fill("1");
+  await field(page, "Metal").press("Enter");
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  const only = async (more?: number) => {
+    const { usage = 0 } = await page.evaluate(() => navigator.storage.estimate());
+    const session = await page.context().newCDPSession(page);
+    const quotaSize = more === undefined ? {} : { quotaSize: usage + more };
+    const { origin } = new URL(page.url());
+    await session.send("Storage.overrideQuotaForOrigin", { origin, ...quotaSize });
+  };
+  const projects = () =>
+    page.evaluate(async () => {
+      const kino = await (await navigator.storage.getDirectory()).getDirectoryHandle("kino");
+      const all = [];
+      for await (const name of (await kino.getDirectoryHandle("projects")).keys()) all.push(name);
+      return all.sort();
+    });
+  const before = await projects();
+  await only(4 << 20);
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(page.getByRole("alert")).toContainText("there is no room left");
+  await expect(field(page, "Metal")).toHaveValue("1");
+  expect(await projects()).toEqual(before);
+  // The one that is open is still saved.
+  await field(page, "Metal").fill("0.5");
+  await field(page, "Metal").press("Enter");
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+
+  await only();
+  await project(page, folder);
+  await expect(page.getByText("big.png 256 × 256")).toBeVisible();
+  expect(await projects()).toHaveLength(before.length + 1);
+});
+
+test("a project that can no more be saved takes its pictures along", async ({ page }) => {
+  await page.goto("/");
+  await project(page);
+  await choose(page, page.getByLabel("Picture for base_color").first(), BRICKS);
+  await expect(page.getByText("bricks-color.png 256 × 256")).toBeVisible();
+  await openFolder(page, "first");
+  const saver = page.workers().find((worker) => worker.url().includes("/saver-"));
+  const cannotSave = async (name: string, metal: string) => {
+    await saver?.evaluate(async (name) => {
+      const root = await navigator.storage.getDirectory();
+      const gone = await root.getDirectoryHandle(name);
+      const files = FileSystemFileHandle.prototype;
+      const right = files.createWritable;
+      files.createWritable = async function (options) {
+        if (await gone.resolve(this)) throw new Error("the disk is gone");
+        return right.call(this, options);
+      };
+    }, name);
+    await field(page, "Metal").fill(metal);
+    await field(page, "Metal").press("Enter");
+    await expect(page.locator("[data-saved]")).toHaveText("Could not save: the disk is gone");
+  };
+  const isThere = async (metal: string) => {
+    await expect(field(page, "Metal")).toHaveValue(metal);
+    await expect(page.getByText("bricks-color.png 256 × 256")).toBeVisible();
+    await expect(page.getByText("its file is missing")).toHaveCount(0);
+  };
+  await cannotSave("first", "1");
+  await openFolder(page, "second");
+  await isThere("1");
+  const bricks = readFileSync(BRICKS);
+  expect(await sizeIn(page, `second/${pathOf(bricks)}`)).toBe(bricks.length);
+  await cannotSave("second", "0.5");
+  await page.getByRole("button", { name: "Keep it in this browser" }).click();
+  await expect(page.locator('[data-in=""]')).toHaveText("Saved");
+  await isThere("0.5");
+  await page.reload();
+  await seen(page);
+  await isThere("0.5");
+});
+
+test("a film that is made right away has its pictures from the first frame on", async ({
+  page,
+}, info) => {
+  await start(page, info, 58_800_000, 58_800_000);
+  const folder = info.outputPath("project");
+  wears(folder, "en_01kdvdna04e008000000000004", "bricks", readFileSync(BRICKS));
+  const first = async (as: string) => {
+    await on(page).pictures.click();
+    const zip = await made(info, "Two shots-pictures.zip", as);
+    return execFileSync("unzip", ["-p", zip, "film-000000.png"], { maxBuffer: 1 << 26 });
+  };
+  const without = await first("without.zip");
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(page.locator("[data-shot]").first()).toBeVisible();
+  const now = await first("now.zip");
+  await expect(page.getByText("Preparing")).toHaveCount(0);
+  expect((await first("later.zip")).equals(now)).toBe(true);
+  expect(now.equals(without)).toBe(false);
+});
+
+test("a film on its way keeps its pictures when another project is opened", async ({
+  page,
+}, info) => {
+  const [bricks, wood] = [BRICKS, "tests/pictures/wood-color.png"].map((it) => readFileSync(it));
+  if (!bricks || !wood) throw new Error("there are two");
+  // The second one is not read before somebody says so.
+  const slow = `self.Worker = class extends Worker {
+    postMessage(ask, ...more) {
+      if (self.reads || ask.file?.size !== ${wood.length}) super.postMessage(ask, ...more);
+    }
+  }`;
+  await start(page, info, 58_800_000, 58_800_000, slow);
+  const folder = info.outputPath("project");
+  wears(folder, "en_01kdvdna04e008000000000004", "bricks", bricks);
+  wears(folder, "en_01kdvdna05e008000000000005", "wood", wood);
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(page.getByText("Preparing 1 pictures…")).toBeVisible();
+  await on(page).pictures.click();
+  await expect(on(page).jobs.filter({ hasText: "0 / 4" })).toHaveCount(1);
+  await page.getByRole("button", { name: "New: 3D" }).click();
+  await expect(page.locator("strong[role=status]")).not.toHaveText("Two shots");
+  const engine = page.workers().find((worker) => worker.url().includes("/worker-"));
+  await engine?.evaluate(() => Reflect.set(self, "reads", true));
+  const away = await made(info, "Two shots-pictures.zip", "away.zip");
+
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(page.locator("strong[role=status]")).toHaveText("Two shots");
+  // Another film begins with its own size.
+  await page.locator('[data-do="export.size"]').selectOption("720");
+  await on(page).pictures.click();
+  const stayed = await made(info, "Two shots-pictures.zip", "stayed.zip");
+  await expect(page.getByText("its file is missing")).toHaveCount(0);
+  expect(readFileSync(away).equals(readFileSync(stayed))).toBe(true);
+});
+
+/**
+ * How far two pictures of the screen are apart: how many points outside of a circle differ by more
+ * than two steps, and by how many steps the points inside of it differ on average.
+ */
+const apart = (page: Page, two: Buffer[], circle: number[]) =>
+  page.evaluate(
+    async ([two, [across = 0, down = 0, radius = 0]]) => {
+      const load = async (text: string) => {
+        const file = await (await fetch(`data:image/png;base64,${text}`)).blob();
+        const picture = await createImageBitmap(file);
+        const at = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+        at?.drawImage(picture, 0, 0);
+        return at?.getImageData(0, 0, picture.width, picture.height);
+      };
+      const [a, b] = await Promise.all(two.map(load));
+      if (!a || !b || a.width !== b.width || a.height !== b.height) throw new Error("other sizes");
+      let [outside, sum, inside] = [0, 0, 0];
+      for (let i = 0; i < a.data.length; i += 4) {
+        const by = [0, 1, 2].map((n) => Math.abs((a.data[i + n] ?? 0) - (b.data[i + n] ?? 0)));
+        const [x, y] = [(i / 4) % a.width, Math.floor(i / 4 / a.width)];
+        if (Math.hypot(x - across, y - down) > radius) outside += Number(Math.max(...by) > 2);
+        else [sum, inside] = [sum + by.reduce((all, one) => all + one) / 3, inside + 1];
+      }
+      return { outside, inside: sum / inside };
+    },
+    [two.map((bytes) => bytes.toString("base64")), circle] as const,
+  );
+
+/** The engine outside of the browser is checked against the same picture. */
+test("wood and bricks look like they do outside of the browser", async ({ page }, info) => {
+  await page.goto("/");
+  await page.locator('button[data-do="project.new"]').first().click();
+  await page.locator('button[data-do="all.show"]').click();
+  const does = async (name: string, args: string) => {
+    await field(page, "Command").selectOption(name);
+    await field(page, "Arguments").fill(args);
+  };
+  const press = page.getByRole("button", { name: "Do", exact: true });
+  const lines = readFileSync("tests/commands/pictures.txt", "utf8").split("\n");
+  const commands = lines
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => {
+      const [name = ""] = line.split(" ");
+      return { name, args: JSON.parse(line.slice(name.length)) };
+    });
+  await does("batch", JSON.stringify({ name: "All", commands }));
+  await press.click();
+  await page.getByRole("combobox", { name: "Show" }).selectOption({ label: "Pictures" });
+  await expect(page.getByText("bricks-color.png: its file is missing")).toBeVisible();
+  // They can also come later.
+  await does("picture.add", "{}");
+  for (const name of readdirSync("tests/pictures").filter((name) => name.endsWith(".png"))) {
+    await choose(page, press, `tests/pictures/${name}`);
+    await expect(page.getByLabel("Answer")).toContainText(name);
+  }
+  // The ball is seen at a slant around its edge. How many points of a picture are read there is up
+  // to the card.
+  const ball = [702, 340, 154];
+  const expected = readFileSync("tests/images/pictures.png");
+  await expect(async () => {
+    const now = await screen(page);
+    writeFileSync(info.outputPath("pictures.png"), now);
+    const { outside, inside } = await apart(page, [now, expected], ball);
+    expect(outside).toBeLessThanOrEqual(100);
+    expect(inside).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 20_000 });
+});

@@ -44,6 +44,9 @@ struct kino_Corner {
     @location(7) @interpolate(flat) below: vec4f,
     @location(8) @interpolate(flat) coat: vec4f,
     @location(9) @interpolate(flat) glow: vec4f,
+    @location(10) uv: vec2f,
+    // The first of what it takes out of pictures, and how many.
+    @location(11) @interpolate(flat) takes: vec2u,
 }
 
 @vertex
@@ -58,6 +61,8 @@ fn kino_corner(
     @location(7) normal_y: vec3f,
     @location(8) normal_z: vec3f,
     @location(9) row: u32,
+    @location(10) uv: vec2f,
+    @location(11) takes: vec2u,
 ) -> kino_Corner {
     let place = point + push(Point(point, normal));
     let here = turn_x * place.x + turn_y * place.y + turn_z * place.z + at;
@@ -67,7 +72,7 @@ fn kino_corner(
     let is = kino_rows[row];
     return kino_Corner(
         position, here, place, normal, normal_x, normal_y, normal_z, is.base, is.below, is.coat,
-        is.glow,
+        is.glow, uv, takes,
     );
 }
 
@@ -92,8 +97,10 @@ fn kino_own(is: kino_Row, normal: vec3f) -> Surface {
 
 @fragment
 fn kino_point(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    let own = kino_own(kino_Row(in.base, in.below, in.coat, in.glow), normalize(in.normal));
-    var s = surface(Point(in.place, own.normal), own);
+    var own = kino_own(kino_Row(in.base, in.below, in.coat, in.glow), normalize(in.normal));
+    let facing = own.normal;
+    own = kino_pictured(own, in.takes, in.place, in.uv);
+    var s = surface(Point(in.place, facing), own);
     s.emission /= kino_WHITE;
 
     let faces = in.normal_x * s.normal.x + in.normal_y * s.normal.y + in.normal_z * s.normal.z;

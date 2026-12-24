@@ -8,11 +8,12 @@ use kino_commands::{Args, History, Refusal, tidy};
 use kino_document::{
     Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
 };
-use kino_evaluate::{SceneMoment, Through, evaluate_scene, way_of, whereabouts};
+use kino_evaluate::{Picture, SceneMoment, Through, evaluate_scene, way_of, whereabouts};
 use kino_math::{Time, color::Space};
 use kino_session::Play;
 
 use crate::answer::{line, refused};
+use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
 use crate::material::{answer_not_drawn, answer_values};
@@ -34,7 +35,9 @@ pub struct Around<'a> {
     pub card: &'a dyn Fn() -> (String, u32),
     pub play: &'a Play,
     /// What is on screen, see `engine/views.rs`.
-    pub views: &'a dyn Fn() -> Json,
+    pub views: &'a dyn Fn(&Project) -> Json,
+    /// How far a picture is, which is needed from then on.
+    pub picture: &'a dyn Fn(&Picture) -> State,
 }
 
 /// Answers a question. Lengths are in metres, `facing` has length 1, `speed` is in metres per
@@ -171,8 +174,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
                 ("where", Is::List(places.collect()).into()),
             ]))
         }
-        "material.values" => answer_values(project, MaterialValues::read(args)?),
-        "material.notDrawn" => answer_not_drawn(project, MaterialNotDrawn::read(args)?),
+        "material.values" => answer_values(project, around, MaterialValues::read(args)?),
+        "material.notDrawn" => answer_not_drawn(project, around, MaterialNotDrawn::read(args)?),
         "play.state" => {
             args.end()?;
             Ok(play::state(around.play, None))
@@ -185,7 +188,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "engine.views" => {
             args.end()?;
-            Ok((around.views)())
+            Ok((around.views)(project))
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
@@ -403,7 +406,8 @@ mod tests {
             lines: &crate::problems::Lines::default(),
             card: &|| ("card".into(), 8192),
             play: &Play::default(),
-            views: &|| Is::Nothing.into(),
+            views: &|_| Is::Nothing.into(),
+            picture: &|_| crate::engine::pictures::State::default(),
         };
         super::ask(project, &around, question)
     }

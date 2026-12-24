@@ -224,6 +224,19 @@ test("what is typed about a surface stays when more comes at once", async ({ pag
   const value = (is: string) => all.find(({ name }: { name: string }) => name === is).value;
   expect(value("base_color")).toEqual({ space: "p3", v: [0.5, 0.25, 0.125] });
   expect(value("specular_roughness")).toBe(0.7);
+
+  // The numbers of a picture belong together as well.
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByLabel("Picture for base_color").first().click();
+  await (await choosing).setFiles("tests/pictures/bricks-color.png");
+  await page.getByText("Placing").click();
+  const size = { "color picture width": "0.5", "color picture height": "0.25" };
+  await typeAtOnce(page, { ...size, "color turn": "30" });
+  await field(page, "color turn").press("Tab");
+  await sent(field(page, "color turn"));
+  const now = await ask(page, "material.values", { entity: (await ball(page)).id });
+  const { map } = now.all.find(({ name }: { name: string }) => name === "base_color");
+  expect(map.is).toMatchObject({ size: [0.5, 0.25], turn: 30 });
 });
 
 test("what a hand does right after comes after it", async ({ page }) => {

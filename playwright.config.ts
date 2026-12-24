@@ -47,6 +47,7 @@ export default defineConfig({
         "names",
         "new-project",
         "paths",
+        "picture",
         "play",
         "problems",
         "saving",

@@ -10,7 +10,7 @@ use kino_evaluate::{SceneMoment, above, camera_at, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Meshes, Skipped, TestCard, WrongPaint};
+use kino_render::{Meshes, Pictures, Skipped, TestCard, WrongPaint};
 
 use super::{Drawing, Engine, fitting, line_at};
 use crate::outline::{object, or_nothing, text};
@@ -207,9 +207,15 @@ impl<S> Views<S> {
     /// ```json
     /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
     ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null}],
-    ///  "waiting":0, "wrong":[{"name":"Rust","line":3,"why":"…"}]}
+    ///  "waiting":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
+    ///  "badPictures":[{"name":"brick.jpg","why":"…"}]}
     /// ```
-    pub fn answer(&self, is: fn(&S) -> ([u32; 2], &Skipped), shapes: (usize, u64)) -> Json {
+    pub fn answer(
+        &self,
+        is: fn(&S) -> ([u32; 2], &Skipped),
+        shapes: (usize, u64),
+        pictures: [(&'static str, Json); 2],
+    ) -> Json {
         let views = self.all.iter().map(|one| {
             object([
                 ("id", text(&one.view.id)),
@@ -231,6 +237,7 @@ impl<S> Views<S> {
             let line = ("line", line.write());
             object([("name", text(name)), line, ("why", text(why))])
         });
+        let [pictures, bad] = pictures;
         let (count, bytes) = (shapes.0 as i64, shapes.1 as i64);
         let shapes = object([("count", count.write()), ("bytes", bytes.write())]);
         object([
@@ -241,6 +248,8 @@ impl<S> Views<S> {
             ("views", Is::List(views.collect()).into()),
             ("waiting", waiting.write()),
             ("wrong", Is::List(wrong.collect()).into()),
+            pictures,
+            bad,
         ])
     }
 }
@@ -265,10 +274,16 @@ impl OnScreen {
         (self.size(), &self.skipped)
     }
 
-    fn draw(&mut self, gpu: &Gpu, moment: &Moment, meshes: &Meshes) -> Result<bool, GpuError> {
+    fn draw(
+        &mut self,
+        gpu: &Gpu,
+        moment: &Moment,
+        meshes: &Meshes,
+        pictures: &Pictures,
+    ) -> Result<bool, GpuError> {
         let (screen, drawing) = (&mut self.screen, &mut self.drawing);
         screen.show(gpu, |to| {
-            self.skipped = drawing.draw(gpu, to, moment, meshes);
+            self.skipped = drawing.draw(gpu, to, moment, meshes, pictures);
         })
     }
 }
@@ -413,8 +428,9 @@ impl Engine {
     /// Shows `moment` as it is in every view.
     pub fn show_frame(&mut self, moment: &Moment) {
         self.still = None;
+        let pictures = &self.album.borrow().on_card;
         self.views
-            .show(|one| one.on.draw(&self.gpu, moment, &self.meshes));
+            .show(|one| one.on.draw(&self.gpu, moment, &self.meshes, pictures));
     }
 
     /// Shows a moment of the project, in every view what that one shows of it. `scene` is which
@@ -438,6 +454,7 @@ impl Engine {
             }
         }
         let (usual, mut all) = (at.camera, all.into_iter());
+        let pictures = &self.album.borrow().on_card;
         self.views.show(|One { on, say, .. }| {
             let (shows, why) = all.next().unwrap_or((Shows::AsItIs, None));
             *say = why;
@@ -450,7 +467,7 @@ impl Engine {
                 }
                 Shows::Alone(alone) => &alone.moment,
             };
-            on.draw(&self.gpu, moment, &self.meshes)
+            on.draw(&self.gpu, moment, &self.meshes, pictures)
         });
         at.camera = usual;
     }
@@ -480,7 +497,8 @@ mod tests {
             waiting: 0,
             wrong: Vec::new(),
         };
-        let is = views.answer(|()| ([1, 1], &NOTHING), (0, 0));
+        let none = ["pictures", "badPictures"].map(|name| (name, 0_i64.write()));
+        let is = views.answer(|()| ([1, 1], &NOTHING), (0, 0), none);
         let Some(Is::List(all)) = is.get("views").map(|all| &all.is) else {
             panic!()
         };

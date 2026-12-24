@@ -274,8 +274,10 @@ function Surfaces({ engine }: { engine: Engine | undefined }) {
   const views = engine?.views;
   // Of every picture, but it is only drawn when something else is said.
   const said = useSyncExternalStore(views?.subscribe ?? never, () => {
-    const { waiting = 0, wrong = [] } = views?.value ?? {};
+    const { waiting = 0, wrong = [], pictures = 0, badPictures = [] } = views?.value ?? {};
     const all = wrong.map(({ name, line, why }) => `"${name}", line ${line}: ${why}`);
+    all.push(...badPictures.map(({ name, why }) => `${name}: ${why}`));
+    if (pictures > 0) all.unshift(`Preparing ${pictures} pictures…`);
     if (waiting > 0) all.unshift(`Preparing ${waiting} surfaces…`);
     return all.join("\n");
   });

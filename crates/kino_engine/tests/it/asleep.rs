@@ -15,7 +15,7 @@ const BOX: &str = "pl_01kdvdna0ae00800000000000a";
 const ASLEEP: &[(&str, &str)] = &[
     (
         "entities/en_01kdvdna20e008000000000020.json",
-        "body materials/*/layers materials/*/maps materials/*/look \
+        "body materials/*/layers materials/*/maps/specular_roughness materials/*/look \
          parts edits releases variants wearing rigMap standin physics locked source/notice \
          source/changed code",
     ),

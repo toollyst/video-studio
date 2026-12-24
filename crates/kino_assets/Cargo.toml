@@ -1,0 +1,21 @@
+[package]
+name = "kino_assets"
+description = "The pictures that come with a project, made ready for the graphics card"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kino_frame.workspace = true
+kino_math.workspace = true
+kino_media.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true

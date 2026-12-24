@@ -1,5 +1,5 @@
 import { OURS } from "./folder.ts";
-import type { ProjectFile } from "./messages.ts";
+import type { Assets, Packed, ProjectFile, Unread } from "./messages.ts";
 
 /** What has to be done to a folder, see `kino_store::Disk`. */
 export type Write = [what: string, path: string, rest?: Uint8Array | string];
@@ -7,6 +7,10 @@ export type Write = [what: string, path: string, rest?: Uint8Array | string];
 /** What was there before is only replaced when all of it is written. */
 export const NEW = ".history/new";
 export const JOURNAL = ".history/journal";
+/** What is made of other files, and can be made again. */
+export const CACHE = ".cache/";
+/** What `why` is when there is no such file. Another one can be there and still not be read. */
+export const NO_FILE = "its file is missing";
 /** Browsers refuse to read tens of thousands of files at once. */
 const AT_ONCE = 32;
 
@@ -23,6 +27,12 @@ export interface Place {
   do(write: Write): Promise<void>;
   /** Comes back when all that was done will still be there later. */
   flush(): Promise<void>;
+  /** One of the files in `assets/`, or in `.cache/`, which can be gone at any time. */
+  file(path: string): Promise<Blob | undefined>;
+  /** Puts one there. When this comes back it stays. What is in `assets/` never changes. */
+  put(path: string, bytes: Blob): Promise<void>;
+  /** The paths of all that is in `assets/`. */
+  assets(): Promise<string[]>;
   close(): void;
 }
 
@@ -34,6 +44,27 @@ export async function forEach<A, B>(all: A[], how: (one: A) => Promise<B>): Prom
   }
   return done;
 }
+
+/** All that is in `assets/`, and what of it cannot be read. */
+export async function assetsIn(place: Place): Promise<Assets> {
+  const [all, lost]: [Packed[], Unread[]] = [[], []];
+  await forEach(await place.assets(), async (path) => {
+    try {
+      const bytes = await place.file(path);
+      if (bytes) all.push({ path, bytes });
+      else lost.push({ path, why: NO_FILE });
+    } catch (error) {
+      lost.push({ path, why: whatOf(error) });
+    }
+  });
+  return { all, lost };
+}
+
+/** Whether it is no record, but something that a record names. */
+export const isAsset = (path: string): boolean => path.startsWith("assets/");
+
+export const whatOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /** A folder on the computer of the visitor. */
 export class FolderDisk implements Place {
@@ -99,13 +130,38 @@ export class FolderDisk implements Place {
   async flush(): Promise<void> {}
   close(): void {}
 
+  async file(path: string): Promise<Blob | undefined> {
+    return (await this.#file(path, false).catch(missing))?.getFile();
+  }
+
+  async put(path: string, bytes: Blob): Promise<void> {
+    const there = path.startsWith(CACHE) ? undefined : await this.file(path);
+    if (there?.size !== bytes.size) await this.#put(path, bytes, 0);
+  }
+
+  async assets(): Promise<string[]> {
+    const all: string[] = [];
+    const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
+      for await (const [name, handle] of folder.entries()) {
+        if (name.startsWith(".")) continue;
+        if (handle.kind === "file") all.push(inside + name);
+        else await walk(handle as FileSystemDirectoryHandle, `${inside}${name}/`);
+      }
+    };
+    const folder = await this.#root.getDirectoryHandle("assets").catch(missing);
+    if (folder) await walk(folder, "assets/");
+    return all;
+  }
+
   /** The file is changed as a whole when it is closed. */
-  async #put(path: string, bytes: Uint8Array, position: number): Promise<void> {
+  async #put(path: string, bytes: Uint8Array | Blob, position: number): Promise<void> {
     const file = await this.#file(path, true);
     const writer = await file.createWritable({ keepExistingData: position > 0 });
-    await writer.write({ type: "write", position, data: bytes as Uint8Array<ArrayBuffer> });
+    const data = bytes as Uint8Array<ArrayBuffer> | Blob;
+    await writer.write({ type: "write", position, data });
     await writer.close();
-    this.#sizes.set(path, position + bytes.length);
+    const size = bytes instanceof Blob ? bytes.size : bytes.length;
+    if (!path.startsWith(CACHE)) this.#sizes.set(path, position + size);
   }
 
   async #file(path: string, create: boolean): Promise<FileSystemFileHandle> {
@@ -121,7 +177,7 @@ export class FolderDisk implements Place {
   }
 }
 
-function name(path: string): string {
+export function name(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 

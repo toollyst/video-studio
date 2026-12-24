@@ -1,11 +1,15 @@
 use std::f64::consts::PI;
+use std::sync::Arc;
 
-use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Thing};
+use kino_frame::{
+    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing,
+};
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract, unit};
 use kino_shade::Paint;
 
 use crate::paints::{Now, Paints};
+use crate::pictures::{Pictures, TAKE_BYTES};
 use crate::{Meshes, WrongPaint};
 
 /// How bright white is: a camera set for a sunny day, exposure value 15 at ISO 100. The 1.2
@@ -15,14 +19,14 @@ const WHITE: f64 = 1.2 * 32768.0;
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 const BRIGHTEST: f64 = 1e18;
 
-pub(crate) const POINT: [wgpu::VertexAttribute; 2] =
-    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
-pub(crate) const THING: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
+pub(crate) const POINT: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 10 => Float32x2];
+pub(crate) const THING: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
     2 => Float32x3, 3 => Float32x3, 4 => Float32x3, 5 => Float32x3,
-    6 => Float32x3, 7 => Float32x3, 8 => Float32x3, 9 => Uint32
+    6 => Float32x3, 7 => Float32x3, 8 => Float32x3, 9 => Uint32, 11 => Uint32x2
 ];
 /// How many bytes that is.
-pub(crate) const THING_BYTES: u64 = 7 * 12 + 4;
+pub(crate) const THING_BYTES: u64 = 7 * 12 + 4 + 8;
 
 /// What was left out of a picture, and why. A thing is counted once, for the first reason
 /// that fits, in this order. Then what is not drawn as it should be.
@@ -53,17 +57,28 @@ pub struct Skipped {
 pub struct ScenePass {
     pub(crate) paints: Paints,
     input: wgpu::Buffer,
-    /// Where the things are and what they are like, and what the shaders see of that.
-    things: Option<(wgpu::Buffer, wgpu::Buffer, wgpu::BindGroup)>,
+    /// Where the things are, what they are like and what they take out of pictures.
+    things: Option<[wgpu::Buffer; 3]>,
+    /// What the shaders see of that.
+    bindings: Option<wgpu::BindGroup>,
     depth: Option<wgpu::Texture>,
 }
 
 /// A thing as the card gets it: where it is, how it is turned, how its normals are, and what its
 /// surface is like.
 struct Ready {
-    order: (PaintKey, MeshKey, u32),
+    paint: PaintKey,
+    maps: Option<Arc<Maps>>,
+    mesh: MeshKey,
+    number: u32,
     values: [[f32; 3]; 7],
     surface: [f32; 16],
+}
+
+impl Ready {
+    fn pictures(&self) -> &[(PictureKey, Repeat)] {
+        self.maps.as_ref().map_or(&[], |maps| &maps.pictures)
+    }
 }
 
 impl ScenePass {
@@ -91,6 +106,7 @@ impl ScenePass {
             paints,
             input,
             things: None,
+            bindings: None,
             depth: None,
         }
     }
@@ -114,6 +130,7 @@ impl ScenePass {
         view: &wgpu::TextureView,
         moment: &Moment,
         meshes: &Meshes,
+        pictures: &Pictures,
     ) -> Skipped {
         let size = view.texture().size();
         let aspect = f64::from(size.width) / f64::from(size.height);
@@ -132,11 +149,15 @@ impl ScenePass {
             }
             // Of two surfaces at the same depth the first one stays. So the order must not
             // depend on the order in which the things came.
-            kino_math::sort_by(&mut ready, |a, b| a.order.cmp(&b.order));
+            let order = |one: &Ready| (one.mesh, one.number);
+            kino_math::sort_by(&mut ready, |a, b| {
+                let groups = (a.paint, a.pictures()).cmp(&(b.paint, b.pictures()));
+                groups.then(order(a).cmp(&order(b)))
+            });
         } else {
             skipped.camera = true;
         }
-        self.write_things(gpu, &ready);
+        self.write_things(gpu, &ready, meshes, pictures);
         self.paints.look();
         let depth = self.depth(gpu, size).create_view(&Default::default());
 
@@ -162,31 +183,41 @@ impl ScenePass {
             }),
             ..Default::default()
         });
-        if let Some((things, _, bindings)) = &self.things {
+        if let (Some([things, ..]), Some(bindings)) = (&self.things, &self.bindings) {
             pass.set_bind_group(0, bindings, &[]);
             pass.set_vertex_buffer(1, things.slice(..));
             let mut first = 0;
-            for painted in ready.chunk_by(|a, b| a.order.0 == b.order.0) {
-                let pipeline = match self.paints.now(painted[0].order.0) {
-                    Now::Ready(pipeline) => pipeline,
+            for painted in ready.chunk_by(|a, b| a.paint == b.paint) {
+                let any = painted.iter().any(|one| !one.pictures().is_empty());
+                let (bare, with) = match self.paints.now(gpu, painted[0].paint, any) {
+                    Now::Ready(ready) => (ready.bare, ready.pictured),
                     Now::Waiting(plain) => {
                         skipped.waiting += 1;
-                        plain
+                        (plain, None)
                     }
                     Now::Wrong(checks, why) => {
                         skipped.wrong.push(why);
-                        checks
+                        (checks, None)
                     }
                 };
-                pass.set_pipeline(&pipeline);
-                for same in painted.chunk_by(|a, b| a.order.1 == b.order.1) {
-                    let next = first + same.len() as u32;
-                    if let Some(Some(mesh)) = meshes.get(same[0].order.1) {
-                        pass.set_vertex_buffer(0, mesh.points.slice(..));
-                        pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
-                        pass.draw_indexed(0..mesh.count, 0, first..next);
+                for pictured in painted.chunk_by(|a, b| a.pictures() == b.pictures()) {
+                    let list = pictured[0].pictures();
+                    let with = with.as_ref().filter(|_| !list.is_empty());
+                    pass.set_pipeline(with.unwrap_or(&bare));
+                    let group = pictures.group(gpu, self.paints.blank(), list);
+                    pass.set_bind_group(1, &group, &[]);
+                    for same in pictured.chunk_by(|a, b| a.mesh == b.mesh) {
+                        let next = first + same.len() as u32;
+                        if let Some(Some(mesh)) = meshes.get(same[0].mesh) {
+                            pass.set_vertex_buffer(0, mesh.points.slice(..));
+                            pass.set_index_buffer(
+                                mesh.corners.slice(..),
+                                wgpu::IndexFormat::Uint32,
+                            );
+                            pass.draw_indexed(0..mesh.count, 0, first..next);
+                        }
+                        first = next;
                     }
-                    first = next;
                 }
             }
         }
@@ -196,36 +227,53 @@ impl ScenePass {
     }
 
     /// Gets the things onto the card. The buffers only ever grow.
-    fn write_things(&mut self, gpu: &Gpu, ready: &[Ready]) {
+    fn write_things(&mut self, gpu: &Gpu, ready: &[Ready], meshes: &Meshes, pictures: &Pictures) {
         if ready.is_empty() {
             return;
         }
-        let rows = ready.iter().zip(0_u32..).flat_map(|(thing, row)| {
-            let values = bytes(thing.values.as_flattened());
-            values.into_iter().chain(row.to_le_bytes())
-        });
-        let rows: Vec<u8> = rows.collect();
+        let (mut things, mut takes) = (Vec::new(), Vec::new());
+        for (thing, row) in ready.iter().zip(0_u32..) {
+            let mesh = meshes.get(thing.mesh).flatten();
+            let uvs = mesh.is_some_and(|mesh| mesh.uvs);
+            let first = takes.len() as u32;
+            if let Some(maps) = &thing.maps {
+                let rows = maps.takes.iter();
+                takes.extend(rows.filter_map(|take| pictures.take(maps, take, uvs)));
+            }
+            things.extend(bytes(thing.values.as_flattened()));
+            let numbers = [row, first, takes.len() as u32 - first];
+            things.extend(numbers.map(u32::to_le_bytes).as_flattened());
+        }
         let surfaces: Vec<f32> = ready.iter().flat_map(|thing| thing.surface).collect();
-        let surfaces = bytes(&surfaces);
-        let enough = |(things, ..): &(wgpu::Buffer, _, _)| things.size() >= rows.len() as u64;
+        let takes = takes.as_flattened().iter().flat_map(|x| x.to_le_bytes());
+        let all = [things, bytes(&surfaces), takes.collect()];
+        let enough = |there: &[wgpu::Buffer; 3]| {
+            let mut both = there.iter().zip(&all);
+            both.all(|(there, bytes)| there.size() >= bytes.len() as u64)
+        };
         let there = self.things.take().filter(enough).unwrap_or_else(|| {
-            let room = ready.len().next_power_of_two() as u64;
-            let buffer = |label, size, usage| {
+            self.bindings = None;
+            let buffer = |at: usize, label, row: u64, usage| {
+                let rows = (all[at].len() as u64).div_ceil(row).next_power_of_two();
                 gpu.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(label),
-                    size: size * room,
+                    size: row * rows,
                     usage: usage | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 })
             };
-            let things = buffer("things", THING_BYTES, wgpu::BufferUsages::VERTEX);
-            let surfaces = buffer("surfaces", 64, wgpu::BufferUsages::STORAGE);
-            let bindings = self.paints.bind(gpu, &self.input, &surfaces);
-            (things, surfaces, bindings)
+            [
+                buffer(0, "things", THING_BYTES, wgpu::BufferUsages::VERTEX),
+                buffer(1, "surfaces", 64, wgpu::BufferUsages::STORAGE),
+                buffer(2, "takes", TAKE_BYTES, wgpu::BufferUsages::STORAGE),
+            ]
         });
-        let (things, are, _) = self.things.insert(there);
-        gpu.queue.write_buffer(things, 0, &rows);
-        gpu.queue.write_buffer(are, 0, &surfaces);
+        let there = self.things.insert(there);
+        for (buffer, bytes) in there.iter().zip(&all) {
+            gpu.queue.write_buffer(buffer, 0, bytes);
+        }
+        let bind = || self.paints.bind(gpu, &self.input, &there[1], &there[2]);
+        self.bindings.get_or_insert_with(bind);
     }
 
     /// How far away each point of the picture is, in a texture of the same size.
@@ -347,7 +395,10 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
         .fold(0.0, |largest: f64, x| largest.max(x.abs()));
     let [nx, ny, nz] = cofactors.map(|column| seen_from(axes, column.map(|x| x / largest)));
     Ok(Ready {
-        order: (thing.paint, thing.mesh, thing.number),
+        paint: thing.paint,
+        maps: thing.maps.clone(),
+        mesh: thing.mesh,
+        number: thing.number,
         values: [at, x, y, z, nx, ny, nz],
         surface,
     })

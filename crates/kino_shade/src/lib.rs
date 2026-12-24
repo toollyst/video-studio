@@ -16,6 +16,13 @@ mod tests;
 /// The two types that a paint knows.
 const WORDS: &str = include_str!("words.wgsl");
 
+/// What pictures say about a surface.
+const MAPS: &str = include_str!("maps.wgsl");
+/// The same for a surface without any. A card without real branches would do all of it.
+const NO_MAPS: &str = "
+fn kino_pictured(own: Surface, takes: vec2u, place: vec3f, uv: vec2f) -> Surface { return own; }
+";
+
 /// Calculates the light as well as this version can. Like [`PLAIN`] and [`CHECKS`] it is a
 /// function `kino_light`.
 pub const LIGHT: &str = include_str!("light.wgsl");
@@ -85,14 +92,15 @@ pub struct Programs {
 
 impl Paint {
     /// Puts the paint in front of `light`, which is one of the constants here, and `rest`, which
-    /// draws with both.
+    /// draws with both. Only with `pictured` there can be pictures on the surface. Nothing is wrong
+    /// with one of the two that is not with the other.
     ///
     /// # Errors
     /// When the paint does what only the rest may do. Whether it is good WGSL shows when a
     /// graphics card reads the programs.
-    pub fn programs(&self, light: &str, rest: &str) -> Result<Programs, Wrong> {
+    pub fn programs(&self, light: &str, rest: &str, pictured: bool) -> Result<Programs, Wrong> {
         let words = words(&self.text);
-        check(&words, &[WORDS, light, rest])?;
+        check(&words, &[WORDS, MAPS, light, rest])?;
         let has = |name| defined(&words).find(|word| word.text == name);
         let line = has("surface").map(|word| word.line).ok_or(Wrong {
             line: 1,
@@ -109,9 +117,10 @@ impl Paint {
             is.normal += push(at);
             return is;
         }";
+        let maps = if pictured { MAPS } else { NO_MAPS };
         Ok(Programs {
             alone: format!("{before}{uses}"),
-            whole: format!("{before}{light}{rest}"),
+            whole: format!("{before}{maps}{light}{rest}"),
             lines: (1 + self.text.matches('\n').count() as u32, line),
         })
     }

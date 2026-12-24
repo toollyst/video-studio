@@ -6,14 +6,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::task::{Context, Poll, Wake, Waker};
 
-use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
+use kino_frame::{
+    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, PictureKind, PictureShape,
+    Place, Repeat, Slot, Surface, Take, Thing,
+};
 use kino_gpu::{Gpu, Picture, wgpu};
 use kino_math::Mat3;
-use kino_mesh::block;
+use kino_mesh::{Mesh, block};
 use kino_shade::{LIGHT, Paint};
 
 use crate::by_hand::{Dice, Is, Known, UP, is_white, white, wrong_paints};
-use crate::{Meshes, ScenePass, Skipped, WrongPaint};
+use crate::{Meshes, Pictures, ScenePass, Skipped, WrongPaint};
 
 /// `None` when there is no card here and none is needed.
 fn gpu() -> Option<Gpu> {
@@ -30,11 +33,11 @@ type Case = (Is, [[f64; 3]; 3], [f64; 2]);
 
 /// What the shader that draws makes of them, with the surfaces where it always has them.
 fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
-    let rest = include_str!("scene_pass.wgsl");
-    let program = Paint::default().programs(LIGHT, rest).unwrap().whole
+    let rest = &*crate::paints::REST;
+    let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole
         + "struct Case { n: vec4f, v: vec4f, l: vec4f }
-        @group(0) @binding(3) var<storage, read> cases: array<Case>;
-        @group(0) @binding(4) var<storage, read_write> sent: array<vec4f>;
+        @group(0) @binding(4) var<storage, read> cases: array<Case>;
+        @group(0) @binding(5) var<storage, read_write> sent: array<vec4f>;
         @compute @workgroup_size(1) fn all(@builtin(global_invocation_id) id: vec3u) {
             let one = cases[id.x];
             let s = kino_own(kino_rows[id.x], vec3f());
@@ -93,8 +96,8 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
         entries: &[
             entry(1, rows.as_entire_binding()),
             entry(2, wgpu::BindingResource::TextureView(&table)),
-            entry(3, there.as_entire_binding()),
-            entry(4, sent.as_entire_binding()),
+            entry(4, there.as_entire_binding()),
+            entry(5, sent.as_entire_binding()),
         ],
     });
     let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -166,6 +169,7 @@ fn boxes() -> Moment {
             turn: Mat3::IDENTITY,
         },
         surface: Surface::default(),
+        maps: None,
         paint: PaintKey::default(),
         seen: true,
     };
@@ -188,7 +192,7 @@ fn boxes() -> Moment {
     }
 }
 
-struct Scene(Gpu, Meshes, ScenePass);
+struct Scene(Gpu, Meshes, ScenePass, Pictures);
 
 const SIZE: u32 = 128;
 
@@ -198,7 +202,7 @@ impl Scene {
         let mut meshes = Meshes::default();
         meshes.put(&gpu, MeshKey(1), &block([0.7; 3]));
         let scene = ScenePass::new(&gpu, Picture::FORMAT);
-        Some(Self(gpu, meshes, scene))
+        Some(Self(gpu, meshes, scene, Pictures::default()))
     }
 
     fn put(&self, key: u64, name: &str, text: &str) -> PaintKey {
@@ -209,10 +213,10 @@ impl Scene {
     }
 
     fn draw(&mut self, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
-        let Self(gpu, meshes, scene) = self;
+        let Self(gpu, meshes, scene, pictures) = self;
         let mut skipped = Skipped::default();
         let picture = gpu.picture(SIZE, SIZE, |view| {
-            skipped = scene.draw(gpu, view, moment, meshes);
+            skipped = scene.draw(gpu, view, moment, meshes, pictures);
         });
         let picture = pollster::block_on(picture).unwrap();
         (picture.rgba.as_chunks::<4>().0.to_vec(), skipped)
@@ -372,6 +376,100 @@ fn numbers_make_no_new_shaders() {
     assert_eq!(scene.2.paints.made(), 2);
     // One for other pictures has the same.
     assert_eq!(scene.2.another(&scene.0).paints.made(), 2);
+}
+
+/// A surface whose color comes from a picture, 1 metre wide.
+fn colored(key: u64, sides: bool) -> Option<Arc<Maps>> {
+    let take = Take {
+        slot: Slot::BaseColor,
+        instead: [0.8; 3],
+        picture: 0,
+        from: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        channel: Take::ALL,
+        sides,
+        green_down: false,
+    };
+    Some(Arc::new(Maps {
+        pictures: vec![(PictureKey(key), Repeat::Repeat)],
+        takes: vec![take],
+    }))
+}
+
+/// Every paint has one pipeline for all surfaces without pictures and one for all others.
+#[test]
+fn pictures_make_one_more_pipeline_and_only_where_they_are() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let mut moment = boxes();
+    let (bare, _) = scene.draw(&moment);
+    assert_eq!(scene.2.paints.made(), 1);
+    // Whatever a paint calls its own things does not matter to the pictures.
+    let text = format!(
+        "{OPEN}s.metalness = take(0.5);{CLOSE}fn take(spot: f32) -> f32 {{ return spot; }}
+        fn push(at: Point) -> vec3f {{ return vec3f(); }}"
+    );
+    let other = scene.put(1, "Other", &text);
+    for (paint, made) in [(PaintKey::default(), 3), (other, 4)] {
+        moment.things = (0..100)
+            .map(|number| {
+                let mut one = boxes().things[1].clone();
+                (one.number, one.paint) = (number, paint);
+                one.maps = colored(number.into(), false);
+                one
+            })
+            .collect();
+        assert_eq!(scene.draw(&moment).1, Skipped::default());
+        assert_eq!(scene.2.paints.made(), made);
+    }
+    let (again, _) = scene.draw(&boxes());
+    assert!(again == bare);
+    assert_eq!(scene.2.another(&scene.0).paints.made(), 4);
+}
+
+/// A shape without coordinates gets its pictures from three sides, whatever was said about it.
+#[test]
+fn a_shape_without_coordinates_has_its_pictures_from_the_sides() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let shape = PictureShape {
+        size: [4, 4],
+        kind: PictureKind::Flat8,
+        space: None,
+    };
+    let key = PictureKey(1);
+    scene.3.start(&scene.0, key, shape);
+    for level in 0..shape.levels() {
+        let [width, height] = shape.level(level);
+        let point = |i| [(60 * (i % width)) as u8, (60 * (i / width)) as u8, 90, 255];
+        let points: Vec<_> = (0..width * height).map(point).collect();
+        assert!(scene.3.rows(&scene.0, key, level, 0, points.as_flattened()));
+    }
+    scene.3.end(key, true);
+    let with = block([1.0; 3]);
+    let without = Mesh {
+        uvs: Vec::new(),
+        ..with.clone()
+    };
+    scene.1.put(&scene.0, MeshKey(2), &with);
+    scene.1.put(&scene.0, MeshKey(3), &without);
+    let mut draw = |mesh, sides| {
+        let mut moment = boxes();
+        // Turned, so that three of its sides are seen.
+        let place = Place {
+            at: [0.0, 0.0, -2.5],
+            turn: Mat3([[0.8, 0.36, -0.48], [0.0, 0.8, 0.6], [0.6, -0.48, 0.64]]),
+        };
+        moment.things.truncate(1);
+        let thing = &mut moment.things[0];
+        (thing.mesh, thing.place, thing.maps) = (MeshKey(mesh), place, colored(1, sides));
+        scene.draw(&moment).0
+    };
+    let sides = draw(2, true);
+    assert!(draw(3, false) == sides);
+    assert!(draw(3, true) == sides);
+    assert!(draw(2, false) != sides);
 }
 
 #[test]

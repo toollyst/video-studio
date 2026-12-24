@@ -1,10 +1,12 @@
 // The worker that saves. It is apart from the engine, so that what was done is still there when
 // the engine is not. What to do in which order is up to `kino_store` in the engine.
 import { BrowserDisk, LAST, readLast, writeLast } from "./browser.ts";
-import { FolderDisk, type Place, type Write } from "./disk.ts";
+import { assetsIn, FolderDisk, isAsset, NO_FILE, type Place, type Write, whatOf } from "./disk.ts";
 import { newId } from "./id.ts";
 import type {
+  Assets,
   Kept,
+  Packed,
   ProjectFile,
   SaverAsk,
   SaverSays,
@@ -26,6 +28,8 @@ let root: FileSystemDirectoryHandle | undefined;
 /** Why there is none. */
 let denied = "";
 let place: Place | undefined;
+/** The files that are no records, when there is no place for them. */
+const memory = new Map<string, Blob>();
 /** What still has to be done there. */
 let writes: Write[] = [];
 let busy: Promise<void> | undefined;
@@ -40,6 +44,8 @@ let left: Saving["left"] = "";
 const passed = new Set<string>();
 /** The folder that was looked at last, and whether a project was there. */
 let looked: { disk: FolderDisk; empty: boolean } | undefined;
+/** A place in the browser that has files already, for a project that is about to be opened. */
+let brought: { disk: BrowserDisk; release: (() => void) | undefined } | undefined;
 let letGo = () => {};
 let engine: { port: MessagePort; lock: string } | undefined;
 
@@ -90,8 +96,8 @@ async function work(place: Place): Promise<void> {
     [safe, refused] = [true, false];
     say({ state: "saved", at: place.at });
   } catch (error) {
-    refused = error instanceof Error && error.name === "QuotaExceededError";
-    say({ state: "failed", why: refused ? "there is no room left" : whatOf(error) });
+    refused = noRoom(error);
+    say({ state: "failed", why: whyNot(error) });
     measure();
   }
   busy = undefined;
@@ -124,9 +130,42 @@ function use(next: Place | undefined, release = () => {}, more = false): void {
 
 /** A place in the browser for a project that is not there yet. */
 async function beginNew(root: FileSystemDirectoryHandle, more = false): Promise<void> {
-  const disk = new BrowserDisk(root, newId("br"));
-  use(disk, await hold(disk.id), more);
+  const { disk, release } = brought ?? (await make(root));
+  brought = undefined;
+  use(disk, release, more);
   claim();
+}
+
+async function make(root: FileSystemDirectoryHandle): Promise<NonNullable<typeof brought>> {
+  const disk = new BrowserDisk(root, newId("br"));
+  return { disk, release: await hold(disk.id) };
+}
+
+/** Makes such a place with all of these in it, or none. */
+async function bring(those: Packed[] | "ours"): Promise<void> {
+  const ours = those === "ours";
+  const none = (): Assets => ({ all: [], lost: [] });
+  const all = ours ? (await assets().catch(none)).all : those;
+  const before = brought;
+  brought = undefined;
+  await before?.disk.remove();
+  before?.release?.();
+  if (all.length === 0) return;
+  if (!root) {
+    for (const { path, bytes } of all) memory.set(path, bytes as Blob);
+    return;
+  }
+  brought = await make(root);
+  for (const { path, bytes } of all) {
+    try {
+      await brought.disk.put(path, bytes as Blob);
+    } catch (error) {
+      // The folder of the open project can be gone. What was on something is missing there then.
+      if (ours && !noRoom(error)) continue;
+      await bring([]);
+      throw new Error(`its files do not get into the browser: ${whyNot(error)}`);
+    }
+  }
 }
 
 /** The project in which something was done last is the one that opens again the next time. */
@@ -242,15 +281,54 @@ function onto(files: ProjectFile[], writes: Write[]): ProjectFile[] {
   return [...all].map(([path, bytes]) => ({ path, bytes }));
 }
 
+const ANSWERED: Tell["do"][] = ["last", "look", "bring", "finish", "file", "put"];
+
 /** What somebody waits for. */
 async function answer(tell: Tell): Promise<Told | undefined> {
   if (tell.do === "last") return { kept: await last() };
   if (tell.do === "finish") return { failed: await finish() };
+  if (tell.do === "file") {
+    return { file: await (place ? place.file(tell.path) : memory.get(tell.path)) };
+  }
+  if (tell.do === "put") {
+    await put(tell.path, tell.bytes);
+    return { failed: false };
+  }
+  if (tell.do === "bring") {
+    await bring(tell.assets);
+    return { failed: false };
+  }
   if (tell.do !== "look") return undefined;
   const disk = new FolderDisk(tell.folder);
   const files = await disk.read();
-  looked = { disk, empty: !files.some(({ path }) => path === "project.json") };
+  // The same as `open_to_save` in the engine: where nothing is in this file, there is no project.
+  const empty = !files.some(({ path, bytes }) => path === "project.json" && bytes.length > 0);
+  if (empty && tell.take) {
+    // The open project is about to go there. All that its records name has to be there first.
+    // What is gone already is not left behind.
+    const { all, lost } = await assets();
+    const first = lost.find(({ why }) => why !== NO_FILE);
+    if (first) throw new Error(`${first.path} cannot be read: ${first.why}`);
+    for (const { path, bytes } of all) await disk.put(path, bytes as Blob);
+  }
+  looked = { disk, empty };
   return { files };
+}
+
+async function put(path: string, bytes: Blob): Promise<void> {
+  if (!place) {
+    if (isAsset(path)) memory.set(path, bytes);
+    return;
+  }
+  // The names of files change all at once, so nothing else may be on its way.
+  if (isAsset(path) && (await finish()))
+    throw new Error(`the project cannot be saved: ${saving.why}`);
+  await place.put(path, bytes);
+}
+
+async function assets(): Promise<Assets> {
+  if (place) return assetsIn(place);
+  return { all: [...memory].map(([path, bytes]) => ({ path, bytes })), lost: [] };
 }
 
 async function follow(tell: Tell): Promise<void> {
@@ -303,7 +381,8 @@ async function measure(): Promise<void> {
   say({});
 }
 
-const whatOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const noRoom = (error: unknown) => error instanceof Error && error.name === "QuotaExceededError";
+const whyNot = (error: unknown) => (noRoom(error) ? "there is no room left" : whatOf(error));
 
 /** What the engine tells is done one after another, also when that has to wait for the disk. */
 let telling: Promise<void> = Promise.resolve();
@@ -326,8 +405,8 @@ async function connect(next: { port: MessagePort; lock: string }): Promise<void>
   engine = next;
   next.port.onmessage = ({ data }: MessageEvent<Tell>) => {
     telling = telling.then(async () => {
-      if (data.do === "last" || data.do === "look" || data.do === "finish") {
-        next.port.postMessage(await answer(data).catch((error) => ({ why: whatOf(error) })));
+      if (ANSWERED.includes(data.do)) {
+        next.port.postMessage(await answer(data).catch((error) => ({ why: whyNot(error) })));
       } else {
         saving.heard++;
         await follow(data).catch((error) => say({ state: "failed", why: whatOf(error) }));
@@ -340,6 +419,12 @@ self.onmessage = ({ data }: MessageEvent<SaverAsk>) => {
   if ("engine" in data) {
     const next = { port: data.engine, lock: data.lock };
     connecting = connecting.then(() => connect(next));
+  } else if (data.do === "assets") {
+    const say = (assets: Assets) => self.postMessage({ assets } satisfies SaverSays);
+    const none = (error: unknown) =>
+      say({ all: [], lost: [{ path: "assets", why: whatOf(error) }] });
+    // After what the engine said before.
+    telling.then(assets).then(say, none);
   } else {
     measure();
     used().then((used) => self.postMessage({ used } satisfies SaverSays));

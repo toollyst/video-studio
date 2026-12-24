@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Color, Command, SurfaceValue } from "../bridge/messages.ts";
+import type { Args, Color, Command, SurfaceValue } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
+import { AddPicture, PictureOf } from "./Picture.tsx";
 import type { Does } from "./Values.tsx";
 
 type Props = Pick<Does, "drag"> & {
@@ -23,20 +24,30 @@ const FIRST = {
 };
 const DOES = "entity.setMaterial";
 
+/** Some values are only seen when a picture says them. */
+const isDrawn = ({ drawn, picture, map }: SurfaceValue) => drawn || (picture && map !== undefined);
+
 /** What the surface of a shape is like. All names and how far they go come from the engine. */
 export function Surface({ engine, entity, run, drag }: Props) {
   const said = useWatch(engine, "material.values", { entity });
   const [open, setOpen] = useState(false);
+  /** Why the picture that was chosen last could not be used. */
+  const [bad, setBad] = useState("");
   if (!said || !("all" in said)) return null;
   const { all } = said;
   const as = (name: string, value: unknown) => ({ entity, values: { [name]: value } });
-  const set = async (name: string, value: unknown) => {
-    const done = await run({ name: DOES, args: as(name, value) });
+  const change = async (args: Args[typeof DOES]) => {
+    const done = await run({ name: DOES, args });
     // It is over when the values above are the new ones. The engine answers in order.
     if (done) await engine?.ask("material.values", { entity }).catch(() => {});
     return done;
   };
-  const value = (one: SurfaceValue, label: string) => (
+  const set = (name: string, value: unknown) => change(as(name, value));
+  const picture = (one: SurfaceValue) => (map: object | null) =>
+    change({ entity, maps: { [one.name]: map } });
+  const value = (one: SurfaceValue, label: string) =>
+    one.map ? <PictureOf is={one} label={label} set={picture(one)} /> : written(one, label);
+  const written = (one: SurfaceValue, label: string) => (
     <>
       <Value
         engine={engine}
@@ -49,14 +60,16 @@ export function Surface({ engine, entity, run, drag }: Props) {
         }}
       />
       {one.why === "badValue" && " what is written cannot be read"}
+      {one.picture && <AddPicture engine={engine} is={one} set={picture(one)} fail={setBad} />}
     </>
   );
   return (
     <fieldset>
       <legend>Surface</legend>
+      {bad && <p role="alert">{bad}</p>}
       {Object.entries(FIRST).map(([name, label]) => {
         const one = all.find((one) => one.name === name);
-        return one && <p key={name}>{value(one, label)}</p>;
+        return one && <div key={name}>{value(one, label)}</div>;
       })}
       <Do
         name="entity.resetMaterial"
@@ -68,9 +81,9 @@ export function Surface({ engine, entity, run, drag }: Props) {
         <summary data-do="material.values">All values</summary>
         {open &&
           all.map((one) => (
-            <p key={one.name}>
-              {value(one, one.name)} {one.unit} {!one.drawn && "kept, not drawn yet"}
-            </p>
+            <div key={one.name}>
+              {value(one, one.name)} {one.unit} {!isDrawn(one) && "kept, not drawn yet"}
+            </div>
           ))}
       </details>
     </fieldset>

@@ -112,7 +112,11 @@ const FILM: Film = { frames: 12, rate: [24, 1], cuts: [0], size: [64, 36] };
 const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms));
 
 /** A row of jobs, and films to put into it. */
-function row(draws: () => Promise<unknown> = async () => {}, frames = 12, ready = async () => {}) {
+function row(
+  draws: () => Promise<unknown> = async () => {},
+  frames = 12,
+  ready = async () => true,
+) {
   const [drawn, pieces]: [number[], number[]] = [[], []];
   let told: Job[] = [];
   const made: string[] = [];
@@ -175,11 +179,12 @@ test("pictures are only drawn as fast as the encoder takes them", async () => {
 
 test("no picture of a film is drawn before all surfaces are ready", async () => {
   const waits: (() => void)[] = [];
-  const ready = () => new Promise<void>((done) => waits.push(done));
+  // The first time a picture on a surface is missing.
+  const ready = () => new Promise<boolean>((done) => waits.push(() => done(waits.length > 1)));
   const { jobs, add, drawn } = row(undefined, 2, ready);
   add("a");
-  for (const before of [[], [0]]) {
-    await vi.waitFor(() => expect(waits).toHaveLength(before.length + 1));
+  for (const [n, before] of [[], [], [0]].entries()) {
+    await vi.waitFor(() => expect(waits).toHaveLength(n + 1));
     await settle();
     expect(drawn).toEqual(before);
     // The second one is cancelled while it waits.

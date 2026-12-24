@@ -47,8 +47,13 @@ use crate::{run::Outcome, wasm};
 // Finding whatever breaks one of fourteen rules, in a whole project and after every command, saying
 // why and what to do about it, and keeping what cannot be read took 60 of the engine. The list of
 // that is 1 of the page.
-const ENGINE_KB: usize = 674;
-const EVERYTHING_KB: usize = 830;
+// Pictures on surfaces took 230 of the engine: about 170 read PNG, JPEG and WebP, so that all
+// computers get the same bytes, and the rest makes their sizes, knows their color spaces, puts them
+// where they were said to be, asks for them and keeps those that a film on its way still needs. The
+// page needs 19 for the worker that reads them, for keeping files that are no records and for
+// choosing one.
+const ENGINE_KB: usize = 911;
+const EVERYTHING_KB: usize = 1086;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

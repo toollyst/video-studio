@@ -85,7 +85,8 @@ fn nothing_makes_light_of_the_sun() {
 
 /// What a graphics card would say.
 fn read(paint: &str) -> Result<(), Wrong> {
-    let rest = "@group(0) @binding(0) var<uniform> kino_sun: vec4f;
+    let rest = "const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();
+        @group(0) @binding(0) var<uniform> kino_sun: vec4f;
         @group(0) @binding(1) var<storage, read> kino_rows: array<vec4f>;
         @fragment fn kino_point() -> @location(0) vec4f {
             let s = surface(Point(), Surface());
@@ -96,8 +97,9 @@ fn read(paint: &str) -> Result<(), Wrong> {
         name: "Test".into(),
         text: paint.into(),
     };
-    let programs = paint.programs(LIGHT, rest)?;
-    for program in [&programs.alone, &programs.whole] {
+    let programs = paint.programs(LIGHT, rest, false)?;
+    let pictured = paint.programs(LIGHT, rest, true)?.whole;
+    for program in [&programs.alone, &programs.whole, &pictured] {
         let module = naga::front::wgsl::parse_str(program).map_err(|error| {
             let line = error.location(program).map(|at| at.line_number);
             programs.wrong(line, &error.emit_to_string(program))
@@ -174,6 +176,18 @@ fn a_paint_that_wants_more_is_wrong_and_says_where() {
     }
 }
 
+/// What is not used would still cost time at every point.
+#[test]
+fn without_pictures_the_program_has_nothing_about_them() {
+    for pictured in [false, true] {
+        let paint = Paint::default().programs(LIGHT, "", pictured).unwrap();
+        for name in ["kino_takes", "kino_p0", "textureSample", "dpdx"] {
+            assert_eq!(paint.whole.contains(name), pictured, "{name}");
+            assert!(!paint.alone.contains(name), "{name}");
+        }
+    }
+}
+
 /// How much of the program a function is: all that it calculates, and how often it reads the
 /// table, both with everything that it calls.
 fn work(module: &naga::Module, function: &naga::Function) -> [usize; 2] {
@@ -193,8 +207,9 @@ fn work(module: &naga::Module, function: &naga::Function) -> [usize; 2] {
 /// not have. A picture is as slow as this is long.
 #[test]
 fn the_light_does_nothing_twice() {
-    let rest = "@group(0) @binding(0) var<uniform> kino_sun: vec4f;";
-    let program = Paint::default().programs(LIGHT, rest).unwrap().whole;
+    let rest = "@group(0) @binding(0) var<uniform> kino_sun: vec4f;
+        const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();";
+    let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole;
     let module = naga::front::wgsl::parse_str(&program).unwrap();
     let named = |(_, one): &(_, &naga::Function)| one.name.as_deref() == Some("kino_light");
     let (_, light) = module.functions.iter().find(named).unwrap();

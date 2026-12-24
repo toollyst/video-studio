@@ -11,6 +11,7 @@ repository = "https://github.com/toollyst/video-studio"
 publish = false
 
 [workspace.dependencies]
+kino_assets = { path = "crates/kino_assets" }
 kino_commands = { path = "crates/kino_commands" }
 kino_document = { path = "crates/kino_document" }
 kino_engine = { path = "crates/kino_engine" }
@@ -27,6 +28,7 @@ kino_shade = { path = "crates/kino_shade" }
 kino_store = { path = "crates/kino_store" }
 
 flate2 = "1.1"
+image-webp = "0.2.5"
 libm = "0.2.16"
 naga = { version = "31.0.1", default-features = false, features = ["wgsl-in"] }
 png = "0.18.1"
@@ -40,6 +42,8 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl"] }
+# Without what it does faster on some processors: the points have to be the same everywhere.
+zune-jpeg = { version = "0.5.19", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -72,6 +76,18 @@ opt-level = 3
 debug-assertions = false
 overflow-checks = false
 [profile.dev.package.kino_media]
+opt-level = 3
+# So does going through the millions of points of a picture.
+[profile.dev.package.kino_assets]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+debug = false
+opt-level = 3
+[profile.dev.package.image-webp]
+debug = false
+opt-level = 3
+[profile.dev.package.png]
+debug = false
 opt-level = 3
 
 # The tests read the same journals thousands of times.

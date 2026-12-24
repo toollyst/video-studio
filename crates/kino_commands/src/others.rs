@@ -237,6 +237,11 @@ define! {
         ["브라우저에 두기", "Keep it in this browser"] when ["engine"],
     KeepInBrowser {}
 
+    /// Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it
+    /// yet: `entity.setMaterial` does that with the `asset` it says.
+    App "picture.add" -> NOTHING, Person, Long, ["그림 넣기", "Add a picture"] when ["engine"],
+    AddPicture {}
+
     /// Gives the project away as one file.
     App "project.download" -> NOTHING, Export, Quick, ["프로젝트 내려받기", "Download the project"] when ["engine"],
     Download {}

@@ -109,7 +109,8 @@ fn every_answer_looks_as_described() {
             .open(&files(["two-shots", "eight-placed"][round % 2]))
             .unwrap();
         let placement = engine.project.placements.keys().next().unwrap().to_string();
-        let (film, shot) = engine.project.shots.values().next().unwrap();
+        let (first, (film, shot)) = engine.project.shots.iter().next().unwrap();
+        let half = format!("sh_{:026}", 100 + round);
         let camera = shot.camera.unwrap();
         let some = [
             ("drag.begin", r#"{"name":"placement.move"}"#),
@@ -118,6 +119,15 @@ fn every_answer_looks_as_described() {
             (
                 "history.undoThis",
                 &format!(r#"{{"records":["{placement}"]}}"#),
+            ),
+            // By chance two shots hardly ever belong together.
+            (
+                "shot.split",
+                &format!(r#"{{"id":"{half}","film":"{film}","t":352800000}}"#),
+            ),
+            (
+                "shot.join",
+                &format!(r#"{{"front":"{first}","back":"{half}"}}"#),
             ),
             // By chance the shots or the cameras are mostly gone before.
             (

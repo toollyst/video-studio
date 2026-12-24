@@ -9,7 +9,8 @@ packages/editor     the editor's screens: a folder for each panel, and `rooms.ts
 packages/api        what can be done, as types and a table; made by `cargo xtask api`
 crates/kino_wasm    the engine as the browser sees it
 apps/cli            the program `kino`: the engine without a window
-crates/kino_media   finished pictures and films as files. `kino` also encodes with it, a browser does that itself
+crates/kino_media   pictures and films as files. `kino` also encodes with it, a browser does that itself
+crates/kino_assets  files that somebody brought along, made ready for the graphics card
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
@@ -41,7 +42,13 @@ xtask/              every development command
 
 ## Surfaces and light
 
-A paint says what a surface is like. It never sees a light. It is one text in WGSL whose function `surface` gets what the material says and gives back what it is like at one point, in the words of OpenPBR Surface 1.1. `kino_shade` first puts it into a small program of its own in which nothing about lights, cameras and pictures has a name, and only then into the one that draws. So a new light needs no change in any paint. Numbers never make a shader: a thousand materials of one paint share a single pipeline. While the card still reads a paint, what has it is drawn in a simple way, and whatever is kept as a file waits for it.
+A paint says what a surface is like. It never sees a light. It is one text in WGSL whose function `surface` gets what the material says and gives back what it is like at one point, in the words of OpenPBR Surface 1.1. `kino_shade` first puts it into a small program of its own in which nothing about lights, cameras and pictures has a name, and only then into the one that draws. So a new light needs no change in any paint. Numbers never make a shader: a thousand materials of one paint share a single pipeline, and those with pictures on them a second one, so that surfaces without any do not pay for them. While the card still reads a paint, what has it is drawn in a simple way, and whatever is kept as a file waits for it.
+
+## Files that somebody brought along
+
+A picture stays exactly as it came. Its name is the SHA-256 of what is in it, `assets/9f/9f86….png`, so it is there only once and never changes, and the project says nothing but that hash. It is saved before anything points at it. What is made of it, each size half as large as the one before, lies in `.cache/` and can be thrown away at any time.
+
+A value of a surface that comes from a picture takes its place before the paint gets it. The same Rust code reads the files everywhere, so all computers get the same bytes: in the browser a worker for each picture does it, outside the engine itself. What a picture says about its colors is believed, `space` says otherwise, and where nothing is said it is a guess that is shown as one. Numbers and directions are never taken for colors.
 
 ## From light to colors
 

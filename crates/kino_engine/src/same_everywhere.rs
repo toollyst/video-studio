@@ -1,3 +1,4 @@
+use kino_assets::prepare;
 use kino_commands::{Wrong, run_file};
 use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
@@ -8,11 +9,11 @@ use kino_math::{FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow,
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
 /// project would look different on the two. `files` is a project to open and write again, and to
 /// look at through each of its cameras for 240 moments, as it is and with paths that climb.
-/// `commands` is a text that makes a new one.
+/// `commands` is a text that makes a new one, and `pictures` are made ready for every use.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
-pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, Wrong> {
+pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Result<String, Wrong> {
     let mut sum = Sum(0xcbf2_9ce4_8422_2325);
     let film = FrameRate::new(24000, 1001);
     let mut angle = 0.1;
@@ -52,6 +53,15 @@ pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, Wrong> {
     for (path, bytes) in again.into_iter().chain(made) {
         sum.add(path.as_bytes());
         sum.add(&bytes);
+    }
+    for file in pictures.values() {
+        for wanted in ["file", "data", "normal-curved"] {
+            // A picture that cannot be read is another number too.
+            if let Ok((found, levels)) = prepare(file, wanted) {
+                sum.add(found.line().as_bytes());
+                levels.for_each(|level| sum.add(&level));
+            }
+        }
     }
     Ok(format!("{:016x}", sum.0))
 }

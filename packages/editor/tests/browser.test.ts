@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { BrowserDisk, readLast, writeLast } from "../src/bridge/browser.ts";
-import { JOURNAL, NEW, type Write } from "../src/bridge/disk.ts";
+import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/disk.ts";
 
 /** The files inside a browser that is gone after so many more things were done to them. */
 class Inside {
@@ -185,6 +185,84 @@ test("wherever the page stops, the files are those before or those after", async
   }
   expect(cuts).toBeGreaterThan(60);
   expect(reached).toBe(4);
+});
+
+test("a file that is kept is whole or not there, and is never read with the project", async () => {
+  const path = `assets/9f/${"9f".repeat(32)}.png`;
+  const file = new Blob(["a picture"]);
+  for (let cut = 1; ; cut++) {
+    const inside = new Inside();
+    const disk = new BrowserDisk(inside.folder(), "br_1");
+    for (const write of ALL) await disk.do(write);
+    const before = await read(new Inside(new Map(inside.all)).folder());
+    inside.left = cut;
+    const put = disk.put(path, file);
+    const isDone = await put.then(
+      () => true,
+      () => false,
+    );
+    const root = new Inside(inside.all).folder();
+    expect(await read(root), `cut ${cut}`).toEqual(before);
+    const again = await BrowserDisk.find(root, "br_1");
+    const there = await (await again.file(path))?.text();
+    expect(isDone ? ["a picture"] : [undefined, "a picture"]).toContain(there);
+    if (!isDone) continue;
+    expect(cut).toBeGreaterThan(5);
+    const count = inside.all.size;
+    await again.put(path, file);
+    await again.put(".cache/pictures/9f-srgb-1", new Blob(["levels"]));
+    expect([inside.all.size, await again.assets()]).toEqual([count + 1, [path]]);
+    expect(await (await again.file(".cache/pictures/9f-srgb-1"))?.text()).toBe("levels");
+    expect(await again.file("assets/9f/other.png")).toBeUndefined();
+    return;
+  }
+});
+
+test("one file that cannot be read does not hide the others", async () => {
+  const [inside, a, b] = [new Inside(), "assets/aa/a.png", "assets/bb/b.png"];
+  const disk = new BrowserDisk(inside.folder(), "br_1");
+  await disk.put(a, new Blob(["a"]));
+  const old = new Set(inside.all.keys());
+  await disk.put(b, new Blob(["b"]));
+  const part = [...inside.all.keys()].find((path) => path.includes("/parts/") && !old.has(path));
+  inside.all.delete(part ?? "");
+  const { all, lost } = await assetsIn(disk);
+  expect(all.map(({ path }) => path)).toEqual([a]);
+  expect(lost).toEqual([{ path: b, why: "its file is missing" }]);
+});
+
+test("a project without one of its pictures opens as it was last, and takes it back", async () => {
+  const [inside, a, b] = [new Inside(), "assets/aa/a.png", "assets/bb/b.png"];
+  const root = inside.folder();
+  const first = new BrowserDisk(root, "br_1");
+  for (const write of ALL) await first.do(write);
+  await first.put(a, new Blob(["a picture"]));
+  await first.put(b, new Blob(["b"]));
+  // Both tables name it by now.
+  for (const write of change(9, ["project.json"])) await first.do(write);
+  for (const left of [undefined, bytes("a pic")]) {
+    const before = await read(new Inside(new Map(inside.all)).folder());
+    expect(before["project.json"]).toBe("project.json is 9");
+    const isIt = (is: Uint8Array) => new TextDecoder().decode(is) === "a picture";
+    const part = [...inside.all].find(([, is]) => isIt(is))?.[0] ?? "";
+    expect(part).toContain("/parts/");
+    if (left) inside.all.set(part, left);
+    else inside.all.delete(part);
+    const disk = await BrowserDisk.find(root, "br_1");
+    const files = await disk.read();
+    expect(files.map(({ path }) => path).sort()).toEqual(Object.keys(before).sort());
+    expect(await read(root)).toEqual(before);
+    const { all, lost } = await assetsIn(disk);
+    expect(all.map(({ path }) => path)).toEqual(left ? [a, b] : [b]);
+    expect(lost).toEqual(left ? [] : [{ path: a, why: NO_FILE }]);
+    // It goes on without it, and the same file can be brought again.
+    for (const write of change(9, ["project.json"])) await disk.do(write);
+    const without = disk.size;
+    await disk.put(a, new Blob(["a picture"]));
+    expect(disk.size).toBe(without + 9 - (left?.length ?? 0));
+    const again = await BrowserDisk.find(root, "br_1");
+    expect(await (await again.file(a))?.text()).toBe("a picture");
+  }
 });
 
 test("when a new part is gone, the table before it still counts", async () => {
