@@ -611,6 +611,34 @@ for (const keeps of [false, true]) {
   });
 }
 
+test("a download that goes wrong is none", async ({ page }) => {
+  await page.context().addInitScript(() => {
+    const says = async () => false;
+    Object.assign(StorageManager.prototype, { persist: says, persisted: says });
+  });
+  await begin(page);
+  await rename(page, "First");
+  await expect(notice(page, "exported")).toHaveCount(1);
+  await page.evaluate(() => {
+    const right = window.Blob;
+    const wrong = class {
+      constructor() {
+        throw new Error("no room for the file");
+      }
+    };
+    Object.assign(window, { right, Blob: wrong });
+  });
+  await page.locator('[data-do="project.download"]').first().click();
+  await expect(page.getByRole("alert")).toContainText("no room for the file");
+  await page.waitForTimeout(500);
+  await expect(notice(page, "exported")).toHaveCount(1);
+  await page.evaluate(() => Object.assign(window, { Blob: Reflect.get(window, "right") }));
+  const coming = page.waitForEvent("download");
+  await page.locator('[data-do="project.download"]').first().click();
+  await coming;
+  await expect(notice(page, "exported")).toHaveCount(0);
+});
+
 test("whoever closes the page is asked only when something is not saved", async ({ page }) => {
   await inSaver(
     page,

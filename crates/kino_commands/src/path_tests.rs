@@ -177,7 +177,7 @@ fn a_new_point_changes_nothing() {
 }
 
 #[test]
-#[ignore = "takes minutes: cargo nextest run --release -p kino_commands --run-ignored only"]
+#[ignore = "takes minutes: nice -n -20 cargo nextest run --release -p kino_commands --run-ignored only"]
 fn a_new_point_changes_nothing_in_ten_thousand_paths() {
     put_in_many(10_000);
 }

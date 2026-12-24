@@ -4,7 +4,7 @@ use kino_math::{Quat, add, subtract};
 use super::motion::{carry, has_path};
 use crate::about::define;
 use crate::envelope::Refusal;
-use crate::work::{Done, Work, at_the_end, tidy};
+use crate::work::{Done, Work, between, tidy};
 
 pub const POSITION: [Step; 2] = [Step::Field("at"), Step::Field("p")];
 const DIRECTION: [Step; 2] = [Step::Field("at"), Step::Field("q")];
@@ -88,12 +88,10 @@ fn drop(work: &mut Work, args: Drop) -> Done {
 }
 
 pub fn put(work: &mut Work, id: PlacementId, scene: SceneId, entity: EntityId, at: At) -> Done {
-    let all = work.project.placements.values();
-    let here = all.filter(|(stands_in, _)| *stands_in == scene);
     let placement = Placement {
         id,
         entity,
-        order: at_the_end(here.map(|(_, placement)| &placement.order))?,
+        order: between(work.project.end(Some(scene)), None)?,
         at,
         ..Placement::default()
     };

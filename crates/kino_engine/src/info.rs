@@ -42,7 +42,7 @@ pub fn info(files: &Files, project: &Project, json: bool) -> Result<String, Stri
                 ("size", film.size.write()),
             ])
         });
-        return Ok(line(&object([
+        let said = line(&object([
             ("name", text(name)),
             ("format", text(format)),
             ("entities", count(entities)),
@@ -51,14 +51,18 @@ pub fn info(files: &Files, project: &Project, json: bool) -> Result<String, Stri
             ("cameras", count(cameras)),
             ("shots", count(shots)),
             ("films", Is::List(films.collect()).into()),
-        ])));
+        ]));
+        let same = |c| format!("\\u{:04x}", u32::from(c));
+        return Ok(seen(said.trim_end(), same) + "\n");
     }
+    let show = |text: &str| seen(text, |c| c.escape_default().collect());
+    let (name, format) = (show(name), show(&format));
     let mut out = format!(
         "name: {name}\nformat: {format}\nentities: {entities}\nscenes: {scenes}\n\
          placements: {placements} (cameras: {cameras})\nshots: {shots}\n"
     );
     for (_, film, all) in films {
-        let (name, frames, length) = (&film.name, all.frames, seconds(all.length));
+        let (name, frames, length) = (show(&film.name), all.frames, seconds(all.length));
         let (rate, [width, height]) = (rate(film.fps), film.size);
         // Writing to a text cannot fail.
         let _ = writeln!(
@@ -67,6 +71,25 @@ pub fn info(files: &Files, project: &Project, json: bool) -> Result<String, Stri
         );
     }
     Ok(out)
+}
+
+/// The text with something to see for every character that does not show itself but changes how
+/// all of it is shown: colors, new lines, the direction of the letters. A name can come from
+/// anybody, and a terminal does what is in it.
+fn seen(text: &str, instead: impl Fn(char) -> String) -> String {
+    let hides = |c: char| {
+        let turns = matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}')
+            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        c.is_control() || turns || matches!(c, '\u{2028}' | '\u{2029}')
+    };
+    let mut to = String::new();
+    for c in text.chars() {
+        match hides(c) {
+            true => to.push_str(&instead(c)),
+            false => to.push(c),
+        }
+    }
+    to
 }
 
 /// With three digits after the point, and calculated in whole numbers, so that it is the same

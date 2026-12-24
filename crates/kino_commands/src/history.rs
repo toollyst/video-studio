@@ -175,24 +175,45 @@ impl History {
     ) -> Result<Vec<Place>, Refusal> {
         let mut passed = self.entries.range(self.done.min(to)..self.done.max(to));
         passed.try_for_each(|entry| entry.belongs_to(who))?;
+        let steps: Vec<usize> = match to < self.done {
+            true => (to..self.done).rev().collect(),
+            false => (self.done..to).collect(),
+        };
         let mut touched = BTreeSet::new();
-        while self.done != to {
-            let back = to < self.done;
-            let entry = &mut self.entries[if back { self.done - 1 } else { self.done }];
+        // Nothing is written down before all of them went the other way. When one cannot, those
+        // before it come back.
+        let mut others: Vec<Box<[Change]>> = Vec::new();
+        let broken = project.broken.clone();
+        for step in &steps {
             let mut work = Work::new(project, None);
-            let done = work.go_the_other_way(&entry.other_way);
-            let done = work.end_anyway(done)?;
-            touched.extend(done.touched);
+            let done = work.go_the_other_way(&self.entries[*step].other_way);
+            match work.end_anyway(done) {
+                Ok(done) => {
+                    touched.extend(done.touched);
+                    others.push(done.back.into());
+                }
+                Err(refusal) => {
+                    let mut work = Work::new(project, None);
+                    for other in others.iter().rev() {
+                        work.go_the_other_way(other)?;
+                    }
+                    project.broken = broken;
+                    return Err(refusal);
+                }
+            }
+        }
+        for (step, other) in steps.into_iter().zip(others) {
+            let entry = &mut self.entries[step];
             self.bytes -= entry.bytes();
-            entry.other_way = done.back.into();
+            entry.other_way = other;
             entry.turned = Some(Box::new(Turned {
                 name: who.name.as_str().into(),
                 by: who.by.as_str().into(),
                 when: who.when,
             }));
             self.bytes += entry.bytes();
-            self.done = if back { self.done - 1 } else { self.done + 1 };
         }
+        self.done = to;
         let touched: Vec<_> = touched.into_iter().collect();
         if !touched.is_empty() {
             self.logged = Some(Logged {

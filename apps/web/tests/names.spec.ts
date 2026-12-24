@@ -91,7 +91,8 @@ test("everything that can be pressed or dragged has a name that the table knows"
   // The first time it starts again by itself.
   const chromium = await browser.newBrowserCDPSession();
   await again(page, () => chromium.send("Browser.crashGpuProcess"));
-  await chromium.send("Browser.crashGpuProcess");
+  const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));
+  await engine?.evaluate(() => self.close());
   await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
   await expect(page.locator('[data-do="all.do"]')).toBeDisabled();
   await look();

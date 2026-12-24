@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::change::{Place, wrong};
+use crate::ends::Ends;
 use crate::entity_records::too_long;
 use crate::field::{Field, Notes, Unknown, made, object};
 use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, is_id};
@@ -47,6 +48,7 @@ pub struct Project {
     pub broken: Breaks,
     /// What could not be read, by file.
     pub held: Vec<Held>,
+    pub(crate) ends: Ends,
 }
 
 /// What this version does not know in a file with a record on every line.
@@ -450,6 +452,16 @@ impl Project {
     #[must_use]
     pub fn to_files(&self) -> Files {
         self.write(&|_| true)
+    }
+
+    /// How many records there are.
+    #[must_use]
+    pub fn records(&self) -> usize {
+        let whole = self.entities.len() + self.locations.len() + self.scenes.len();
+        let moving = self.placements.len() + self.motions.len();
+        let within = self.within.len() + self.within_motions.len();
+        let films = self.films.len() + self.shots.len() + self.rows.len();
+        whole + moving + within + films + self.codes.len()
     }
 
     /// Only these files, and `None` for each that the project does not have.

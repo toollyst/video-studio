@@ -53,10 +53,13 @@ use crate::{run::Outcome, wasm};
 // page needs 19 for the worker that reads them, for keeping files that are no records and for
 // choosing one.
 // Listing the projects in the browser, opening them again and giving away what is left of a broken
-// one cost the page 3. Nobody uses 4 of the engine and 1 of the page yet, so that changes made side
-// by side fit together.
-const ENGINE_KB: usize = 913;
-const EVERYTHING_KB: usize = 1092;
+// one cost the page 3.
+// Changing one entry of a long record without writing and reading all of it, and taking shapes
+// from the card that nobody needs, took 20 of the engine together. Opening again for ever when
+// the card is gone cost the page 1. Nobody uses 4 of the engine and 1 of the page yet, so that
+// changes made side by side fit together.
+const ENGINE_KB: usize = 937;
+const EVERYTHING_KB: usize = 1116;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

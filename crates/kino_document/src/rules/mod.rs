@@ -25,6 +25,7 @@ pub use asset::look as wrong_asset;
 use kino_math::Time;
 
 use crate::change::{Place, Step};
+use crate::field::Field;
 use crate::files::{Files, Project};
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId};
 use crate::json::{Is, Json, read};
@@ -192,10 +193,11 @@ impl Deref for Breaks {
     }
 }
 
-/// The rules that only need one record and what it points at.
-fn alone(project: &Project, at: Place, out: &mut Vec<Broken>) {
-    there::look(project, at, out);
-    cycle::inside(project, at, out);
+/// The rules that only need one record and what it points at. Without `parts` nothing is looked
+/// for in what the parts of an entity go along with, because there can be very many.
+fn alone(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
+    there::look(project, at, parts, out);
+    cycle::inside(project, at, parts, out);
     times::look(project, at, out);
     first::look(project, at, out);
     numbers::look(project, at, out);
@@ -210,10 +212,10 @@ impl Project {
     pub fn check(&mut self) {
         let mut out = Vec::new();
         for at in self.pointing() {
-            alone(self, at, &mut out);
+            alone(self, at, true, &mut out);
         }
         for id in self.locations.keys() {
-            alone(self, Place::Location(*id), &mut out);
+            alone(self, Place::Location(*id), true, &mut out);
         }
         numbers_once::look(self, None, &mut out);
         numbers_once::stories(self, &mut out);
@@ -222,16 +224,35 @@ impl Project {
         self.broken = Breaks::of(out);
     }
 
-    /// The same after some records have changed, by looking only at what that can touch. Gives
-    /// back what must not have changed.
-    pub fn check_changed(&mut self, changed: &[Was]) -> Vec<Broken> {
+    /// What the rules need to know later of a record that is about to change. The long ones are
+    /// not written for that: of how something moves only that it is there, and of an entity or a
+    /// location its releases.
+    #[must_use]
+    pub fn was(&self, at: &Place) -> Option<Json> {
+        let releases = match at {
+            Place::Motion(..) | Place::WithinMotion(..) | Place::Code(..) => {
+                return self.has(*at).then(|| Is::Object(Vec::new()).into());
+            }
+            Place::Entity(id) => &self.entities.get(id)?.releases,
+            Place::Location(id) => &self.locations.get(id)?.releases,
+            _ => return self.record(at),
+        };
+        Some(Is::Object(vec![("releases".into(), releases.write())]).into())
+    }
+
+    /// The same after some records have changed, by looking only at what that can touch. Of the
+    /// entities `in_parts` every change [is in a part](Change::is_in_a_part). Gives back what
+    /// must not have changed.
+    pub fn check_changed(&mut self, changed: &[Was], in_parts: &BTreeSet<Place>) -> Vec<Broken> {
         let near = near(self, changed);
+        let mut fine = in_parts.clone();
+        fine.retain(|at| self.broken.iter().all(|one| one.at != *at));
         let mut all = std::mem::take(&mut self.broken).all;
         all.retain(|one| {
             one.rule == Rule::NumbersOnce || one.goes_around() || !near.contains(&one.at)
         });
         for at in &near {
-            alone(self, *at, &mut all);
+            alone(self, *at, !fine.contains(at), &mut all);
         }
         numbers_once::again(self, changed, &mut all);
         cycle::look(self, Some((changed, &near)), &mut all);
@@ -337,6 +358,16 @@ fn records_of(path: &str, bytes: Option<&Vec<u8>>) -> BTreeMap<String, Json> {
     all
 }
 
+/// Whether something is broken because it points at one of these, which were not there before.
+/// Without such a one nothing points at them, and nobody has to go through everything to know it.
+fn is_awaited(project: &Project, new: &BTreeSet<Place>) -> bool {
+    let mut is = false;
+    for one in project.broken.iter().filter(|one| one.rule == Rule::There) {
+        project.links(one.at, &mut |_, _, to| is |= new.contains(&to));
+    }
+    is
+}
+
 /// The records that changed, and those that point at one that came, went away or became
 /// something else.
 fn near(project: &Project, changed: &[Was]) -> BTreeSet<Place> {
@@ -351,11 +382,23 @@ fn near(project: &Project, changed: &[Was]) -> BTreeSet<Place> {
     // These may only have another name.
     let mut named: BTreeSet<PlacementId> = BTreeSet::new();
     let mut story = false;
+    // Nobody has to say that the shot of a pin waits for one of these.
+    let mut pins = false;
+    let is_new = |(at, before): &&Was| before.is_none() && project.has(*at);
+    let new = kino_math::set(changed.iter().filter(is_new).map(|(at, _)| *at));
+    let awaited = !new.is_empty() && is_awaited(project, &new);
     for (at, before) in changed {
         // Also when it is gone, because its motion may still be there.
         near.insert(*at);
         let stays = before.is_some() && project.has(*at);
+        let is_alone = !awaited && new.contains(at);
         match *at {
+            Place::Entity(_) | Place::Location(_) if is_alone => pins = true,
+            Place::Placement(_, id) if is_alone => {
+                pins = true;
+                named.insert(id);
+            }
+            _ if is_alone => {}
             Place::Entity(id) => _ = entities.insert(id),
             Place::Location(id) => _ = locations.insert(id),
             Place::Film(id) => {
@@ -403,13 +446,14 @@ fn near(project: &Project, changed: &[Was]) -> BTreeSet<Place> {
         }
     }
     let any = |a: bool, b: bool, c: bool| !(a && b && c);
-    if any(placed.is_empty(), scenes.is_empty(), came.is_empty())
+    if pins
+        || any(placed.is_empty(), scenes.is_empty(), came.is_empty())
         || any(entities.is_empty(), locations.is_empty(), true)
     {
         for (id, (film, shot)) in &project.shots {
             let content = &shot.content;
             let pinned = !shot.pins.is_empty()
-                && any(entities.is_empty(), locations.is_empty(), placed.is_empty());
+                && (pins || any(entities.is_empty(), locations.is_empty(), placed.is_empty()));
             let points = shot.camera.is_some_and(|id| placed.contains(&id))
                 || shot.scene.is_some_and(|id| scenes.contains(&id))
                 || content.entity.is_some_and(|id| entities.contains(&id))
@@ -439,13 +483,12 @@ fn near(project: &Project, changed: &[Was]) -> BTreeSet<Place> {
             }
         }
     }
-    for (id, entity) in &project.entities {
-        if entity
-            .wearing
-            .iter()
-            .any(|one| entities.contains(&one.entity))
-        {
-            near.insert(Place::Entity(*id));
+    if !entities.is_empty() {
+        for (id, entity) in &project.entities {
+            let mut wearing = entity.wearing.iter();
+            if wearing.any(|one| entities.contains(&one.entity)) {
+                near.insert(Place::Entity(*id));
+            }
         }
     }
     for (id, film) in &project.films {

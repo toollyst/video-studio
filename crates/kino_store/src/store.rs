@@ -9,7 +9,8 @@ use crate::recover::{Found, Kind, Trouble, read};
 
 /// The files are written when nothing was done for so long, in milliseconds,
 const REST: u64 = 2000;
-/// or when so many commands are not in them.
+/// or when so many commands are not in them, or a quarter as many as there are records. To write
+/// them takes as long as they are, so in a big project it is worth it less often.
 const MANY: usize = 200;
 
 /// The place where an open project is kept.
@@ -172,7 +173,8 @@ impl<D: Disk> Store<D> {
         if std::mem::take(&mut self.news) {
             self.since = now;
         }
-        if self.commands >= MANY || now.saturating_sub(self.since) >= REST {
+        let many = MANY.max(project.records() / 4);
+        if self.commands >= many || now.saturating_sub(self.since) >= REST {
             return self.close(project);
         }
         Ok(())

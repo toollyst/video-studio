@@ -36,7 +36,7 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("when the graphics card stops, it goes on by itself, but not for ever", async ({
+test("when the graphics card stops, it goes on by itself, also so soon after", async ({
   page,
   browser,
 }) => {
@@ -45,9 +45,7 @@ test("when the graphics card stops, it goes on by itself, but not for ever", asy
   await expect(main).toHaveAttribute("data-state", "ready");
   const chromium = await browser.newBrowserCDPSession();
   await again(page, () => chromium.send("Browser.crashGpuProcess"));
-  await chromium.send("Browser.crashGpuProcess");
-  await expect(main).toHaveAttribute("data-state", "failed");
-  await expect(page.getByRole("status")).toContainText("the graphics card stopped");
+  await again(page, () => chromium.send("Browser.crashGpuProcess"));
 });
 
 test("a project folder opens, and a damaged one says where", async ({ page }, info) => {

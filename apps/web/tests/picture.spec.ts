@@ -265,6 +265,10 @@ test("one that is cancelled or left while it is read holds up no other", async (
 });
 
 test("a zip has all pictures that can be read and names the others", async ({ page }, info) => {
+  await page.addInitScript(() => {
+    const says = async () => false;
+    Object.assign(StorageManager.prototype, { persist: says, persisted: says });
+  });
   await page.goto("/");
   await project(page);
   const rough = "tests/pictures/bricks-rough.png";
@@ -276,10 +280,16 @@ test("a zip has all pictures that can be read and names the others", async ({ pa
   const all = await download(page, info.outputPath("all.zip"));
   expect(all).toEqual(expect.arrayContaining([gone, there]));
   await expect(page.getByText("Not everything is in the zip")).toHaveCount(0);
+  await expect(page.locator("[data-notice=exported]")).toHaveCount(0);
   await lose(page, BRICKS);
+  await field(page, "Metal").fill("0.3");
+  await field(page, "Metal").press("Enter");
+  await expect(page.locator("[data-notice=exported]")).toHaveCount(1);
   const some = await download(page, info.outputPath("some.zip"));
   expect(some.filter((path) => path.startsWith("assets/"))).toEqual([there]);
   await expect(page.getByRole("alert")).toContainText("bricks-color.png: its file is missing");
+  await page.waitForTimeout(500);
+  await expect(page.locator("[data-notice=exported]")).toHaveCount(1);
 });
 
 test("a project whose picture is gone is opened without it, and it can come back", async ({

@@ -63,15 +63,22 @@ pub struct Pictured {
 }
 
 /// What the surface of a basic shape is like, whether its color is what is written, and the
-/// pictures on it. A value that cannot be drawn is the usual one, and one that is out of its range the nearest that is
-/// not: see [`not_drawn`].
+/// pictures on it. A value that cannot be drawn is the usual one, and one that is out of its
+/// range the nearest that is not: see [`not_drawn`].
 ///
-/// This is done for every thing in every picture, so what is written is gone through once.
+/// Every thing in every picture asks for this, so it stays with the materials until they change.
 pub fn surface_of(entity: &Entity) -> (Surface, bool, Option<Pictured>) {
+    let usual = || (Surface::default(), true, None);
+    if entity.materials.is_empty() {
+        return usual();
+    }
+    // Not even looked for, because ten thousand things are ten thousand walks through memory.
+    let materials = &entity.materials;
+    materials.remember(|| materials.get(MAIN).map_or_else(usual, worked_out))
+}
+
+fn worked_out(material: &Material) -> (Surface, bool, Option<Pictured>) {
     let mut all = Surface::default();
-    let Some(material) = entity.materials.get(MAIN) else {
-        return (all, true, None);
-    };
     let (mut weight, mut luminance, mut shines) = (1.0, 0.0, [1.0; 3]);
     let mut is_read = true;
     // Numbers that a graphics card can still multiply, however large they are in the file.
@@ -269,7 +276,9 @@ pub fn maps_not_drawn(entity: &Entity) -> Vec<(&str, &str, &'static str)> {
 mod tests {
     use std::time::Instant;
 
-    use kino_document::OPENPBR;
+    use kino_document::{
+        Body, EntityId, Is, OPENPBR, Placement, PlacementId, Project, Scene, SceneId,
+    };
     use kino_math::color::Space;
 
     use super::*;
@@ -320,7 +329,7 @@ mod tests {
         assert_eq!(surface_of(&far), (near, true, None));
     }
 
-    /// It is done for every thing in every picture. The two are timed side by side, and the
+    /// It is done again whenever a material changes. The two are timed side by side, and the
     /// fastest of many counts, so that it does not depend on the computer.
     #[test]
     #[allow(clippy::disallowed_methods)]
@@ -344,7 +353,7 @@ mod tests {
             let read = start.elapsed().as_secs_f64();
             let start = Instant::now();
             for _ in 0..20 {
-                std::hint::black_box(surface_of(std::hint::black_box(&all)));
+                std::hint::black_box(worked_out(std::hint::black_box(&all.materials[MAIN])));
             }
             let took = start.elapsed().as_secs_f64();
             least = [least[0].min(read), least[1].min(took)];
@@ -352,5 +361,85 @@ mod tests {
         let times = least[1] / least[0];
         println!("{times:.2} times as long");
         assert!(times < 2.0, "{times}");
+    }
+    #[test]
+    fn a_surface_is_never_the_one_from_before() {
+        let mut dice = crate::tests::Dice(5);
+        let mut entity = Entity::default();
+        for round in 0..2000 {
+            let x = Json::from(Is::Number(dice.part().to_string()));
+            let names = ["base_metalness", "coat_weight", "specular_roughness"];
+            let name = names[dice.below(3) as usize].to_string();
+            match dice.below(5) {
+                0 => {
+                    let main = entity.materials.entry(MAIN.into()).or_default();
+                    main.base.insert(name, Value::Fixed(x));
+                }
+                1 => entity.materials = painted(&format!(r#""{name}":{}"#, dice.part())).materials,
+                2 => _ = entity.materials.remove(MAIN),
+                3 => entity = entity.clone(),
+                _ => {
+                    if let Some(main) = entity.materials.get_mut(MAIN) {
+                        main.base.remove(&name);
+                    }
+                }
+            }
+            let new = entity.materials.get(MAIN).map(worked_out);
+            let usual = (Surface::default(), true, None);
+            assert_eq!(surface_of(&entity), new.unwrap_or(usual), "{round}");
+        }
+    }
+
+    /// `nice -n -20 cargo nextest run -p kino_evaluate --release --run-ignored only --no-capture`
+    #[test]
+    #[ignore = "measures time"]
+    #[allow(clippy::disallowed_methods)]
+    fn ten_thousand_painted_things_take_no_longer_than_grey_ones() {
+        let color = r#""base_color":{"space":"srgb","v":[0.5,0.2,0.1]}"#;
+        let more =
+            r#""specular_roughness":0.4,"base_metalness":1,"coat_weight":1,"coat_roughness":0.1"#;
+        let all = ["".into(), color.into(), format!("{color},{more}")].map(|base: String| {
+            let mut project = Project::default();
+            let scene = SceneId::default();
+            project.scenes.insert(scene, Scene::default());
+            for n in 0..10_000_u64 {
+                let [entity, id] = [0, 1].map(|kind| (n * 2 + kind).to_be_bytes());
+                let (entity, id) = (
+                    EntityId::new(n, [[0; 2].as_slice(), &entity].concat().try_into().unwrap()),
+                    PlacementId::new(n, [[0; 2].as_slice(), &id].concat().try_into().unwrap()),
+                );
+                let body = Json::read(r#"{"shape":"box"}"#, 1).unwrap();
+                let is = Entity {
+                    id: entity,
+                    kind: "shape".into(),
+                    body: Body::of("shape", body).unwrap(),
+                    materials: match base.as_str() {
+                        "" => Default::default(),
+                        base => painted(base).materials,
+                    },
+                    ..Entity::default()
+                };
+                project.entities.insert(entity, is);
+                let stands = Placement {
+                    id,
+                    entity,
+                    ..Placement::default()
+                };
+                project.placements.insert(id, (scene, stands));
+            }
+            (project, scene)
+        });
+        // Taking turns, so that a computer that is busy for a while is so for all three.
+        let mut least = [f64::MAX; 3];
+        for _ in 0..40 {
+            for (least, (project, scene)) in least.iter_mut().zip(&all) {
+                let start = Instant::now();
+                let is = crate::evaluate_scene(project, *scene, None, kino_math::Time::default());
+                *least = least.min(start.elapsed().as_secs_f64() * 1000.0);
+                assert_eq!(is.moment.things.len(), 10_000);
+            }
+        }
+        println!("grey, one color, five values: {least:.2?} ms");
+        assert!(least[2] < 14.5 && least[2] < least[0] * 1.1);
     }
 }

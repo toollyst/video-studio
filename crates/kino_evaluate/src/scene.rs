@@ -1,6 +1,6 @@
 //! What stands in a scene, put into the words of the half that draws.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use kino_document::{
@@ -395,6 +395,16 @@ fn stands(
         whereabouts: Whereabouts { p, facing, speed },
         held,
     })
+}
+
+/// The keys of all shapes that the entities of a project have now.
+#[must_use]
+pub fn shapes_in(project: &Project) -> BTreeSet<MeshKey> {
+    let all = project.entities.values();
+    kino_math::set(all.filter_map(|entity| match what(entity) {
+        Ok(What::Shape(shape, ..)) => Some(shape.key()),
+        _ => None,
+    }))
 }
 
 pub(crate) fn what(entity: &Entity) -> Result<What, String> {

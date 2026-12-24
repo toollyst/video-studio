@@ -102,6 +102,15 @@ impl Change {
         }
     }
 
+    /// Whether it only changes values of one part of an entity, and not which parts there are
+    /// or what they go along with.
+    #[must_use]
+    pub fn is_in_a_part(&self) -> bool {
+        const PARENT: Step = Step::Field("parent");
+        let path = self.path().map_or(&[][..], |path| path);
+        matches!(path, [Step::Field("parts"), Step::Name(_), what, ..] if *what != PARENT)
+    }
+
     /// Whether both are about the same value, or one is about a part of the other. What puts
     /// into a list or takes out of it is about the whole list, because the others move.
     #[must_use]
@@ -150,6 +159,28 @@ impl Project {
     /// # Errors
     /// When it does not fit what is there. Then nothing has changed.
     pub fn apply(&mut self, change: Change) -> Result<Change, Problem> {
+        match self.quickly(&change) {
+            Some((back, _)) => Ok(back),
+            None => self.slowly(change),
+        }
+    }
+
+    /// The same, and says whether anything is different now.
+    ///
+    /// # Errors
+    /// When it does not fit what is there. Then nothing has changed.
+    pub fn change(&mut self, change: &Change) -> Result<(Change, bool), Problem> {
+        if let Some(done) = self.quickly(change) {
+            return Ok(done);
+        }
+        let at = change.at();
+        let before = self.record(&at);
+        let back = self.slowly(change.clone())?;
+        Ok((back, self.record(&at) != before))
+    }
+
+    /// Writes, changes and reads the whole record.
+    pub(crate) fn slowly(&mut self, change: Change) -> Result<Change, Problem> {
         match change {
             Change::Create { at, is } => {
                 let taken = match at {
@@ -166,6 +197,7 @@ impl Project {
                 }
                 self.is_free(&at)?;
                 self.put(&at, is)?;
+                self.came(&at);
                 Ok(Change::Delete { at })
             }
             Change::Delete { at } => {
@@ -186,53 +218,29 @@ impl Project {
                         _ = self.within_motions.remove(&(group, id));
                     }
                 }
+                self.ends.forget(&at);
                 Ok(Change::Create { at, is })
             }
-            Change::Set { at, path, to } => {
-                whole(&at, &path, true)?;
+            Change::Set { at, ref path, .. } => {
+                whole(&at, path, true)?;
                 let lists = path.iter().rposition(|step| matches!(step, Step::At(_)));
                 let mut json = self.there(&at, &path[..lists.map_or(0, |at| at + 1)])?;
-                let (mut path, to) = set(&mut json, &path, to)?;
-                // Many of these are kept for a long time.
-                path.shrink_to_fit();
+                let is_order = path[0] == Step::Field("order");
+                let back = inside(&mut json, &path.clone(), change)?;
                 self.put(&at, json)?;
-                Ok(Change::Set { at, path, to })
+                if is_order {
+                    self.ends.forget(&at);
+                }
+                Ok(back)
             }
-            Change::Insert {
-                at,
-                path,
-                index,
-                is,
-            } => {
-                self.edit(&at, &path, |all| {
-                    if index > all.len() {
-                        return Err(nothing_at(index));
-                    }
-                    all.insert(index, is);
-                    Ok(())
-                })?;
-                Ok(Change::Remove { at, path, index })
-            }
-            Change::Remove { at, path, index } => {
-                let is = self.edit(&at, &path, |all| take(all, index))?;
-                Ok(Change::Insert {
-                    at,
-                    path,
-                    index,
-                    is,
-                })
-            }
-            Change::Move { at, path, from, to } => {
-                self.edit(&at, &path, |all| {
-                    if to >= all.len() {
-                        return Err(nothing_at(to));
-                    }
-                    let one = take(all, from)?;
-                    all.insert(to, one);
-                    Ok(())
-                })?;
-                let (from, to) = (to, from);
-                Ok(Change::Move { at, path, from, to })
+            Change::Insert { at, ref path, .. }
+            | Change::Remove { at, ref path, .. }
+            | Change::Move { at, ref path, .. } => {
+                whole(&at, path, false)?;
+                let mut json = self.there(&at, path)?;
+                let back = inside(&mut json, &path.clone(), change)?;
+                self.put(&at, json)?;
+                Ok(back)
             }
         }
     }
@@ -388,20 +396,6 @@ impl Project {
         }
         Ok(())
     }
-
-    /// Changes the list at the end of `path`.
-    fn edit<T>(
-        &mut self,
-        at: &Place,
-        path: &[Step],
-        change: impl FnOnce(&mut Vec<Json>) -> Result<T, Problem>,
-    ) -> Result<T, Problem> {
-        whole(at, path, false)?;
-        let mut json = self.there(at, path)?;
-        let done = change(list(&mut json, path)?)?;
-        self.put(at, json)?;
-        Ok(done)
-    }
 }
 
 impl Place {
@@ -432,7 +426,7 @@ impl Place {
 
 /// What can only be set as a whole, or not at all: a set has no order to insert at, and one
 /// value put back into a body would not bring back how the rest of it was written.
-fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem> {
+pub(crate) fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem> {
     let alone = set && path.len() == 1;
     match (at, path.first()) {
         (_, None) => Err(does_not_fit()),
@@ -448,11 +442,14 @@ fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem> {
 }
 
 /// Puts every value that is there but usual into `json`, as far as `path` goes. An `Option` that
-/// is `None` is not there.
-fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
+/// is `None` is not there, and stays that way.
+pub(crate) fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
     let Some((step, rest)) = path.split_first() else {
         return;
     };
+    if !field.is_there() {
+        return;
+    }
     match (step, field.inside(), &mut json.is) {
         (Step::Field(name), Inside::Record(it) | Inside::Changing(it), Is::Object(all)) => {
             let mut fields = it.fields_mut().0.into_iter();
@@ -479,6 +476,49 @@ fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
         }
         _ => {}
     }
+}
+
+/// Makes a change inside `json`, to what is at the end of `path`. Gives the one that undoes it,
+/// with its path from there on.
+pub(crate) fn inside(json: &mut Json, path: &[Step], change: Change) -> Result<Change, Problem> {
+    Ok(match change {
+        Change::Create { .. } | Change::Delete { .. } => return Err(does_not_fit()),
+        Change::Set { at, to, .. } => {
+            let (mut path, to) = set(json, path, to)?;
+            // Many of these are kept for a long time.
+            path.shrink_to_fit();
+            Change::Set { at, path, to }
+        }
+        Change::Insert { at, index, is, .. } => {
+            let all = list(json, path)?;
+            if index > all.len() {
+                return Err(nothing_at(index));
+            }
+            all.insert(index, is);
+            let path = path.into();
+            Change::Remove { at, path, index }
+        }
+        Change::Remove { at, index, .. } => {
+            let is = take(list(json, path)?, index)?;
+            let path = path.into();
+            Change::Insert {
+                at,
+                path,
+                index,
+                is,
+            }
+        }
+        Change::Move { at, from, to, .. } => {
+            let all = list(json, path)?;
+            if to >= all.len() {
+                return Err(nothing_at(to));
+            }
+            let one = take(all, from)?;
+            all.insert(to, one);
+            let (path, from, to) = (path.into(), to, from);
+            Change::Move { at, path, from, to }
+        }
+    })
 }
 
 /// Sets what is at the end of `path` inside `json`. Gives the path and the value that bring
@@ -553,7 +593,7 @@ fn take(all: &mut Vec<Json>, index: usize) -> Result<Json, Problem> {
 }
 
 /// Refuses numbers that a file cannot hold.
-fn written(json: &Json) -> Result<(), Problem> {
+pub(crate) fn written(json: &Json) -> Result<(), Problem> {
     match &json.is {
         Is::Number(text) if !text.trim_start_matches('-').starts_with(char::is_numeric) => {
             Err(wrong(format!("{text} is not a number")))

@@ -6,7 +6,7 @@ use kino_document::{
 use crate::about::define;
 use crate::args::{check_color, missing};
 use crate::envelope::Refusal;
-use crate::work::{Done, Work, at_the_end};
+use crate::work::{Done, Work, between};
 
 type Group = Vec<(String, Json)>;
 
@@ -154,7 +154,7 @@ pub fn add(
     let entity = Entity {
         id,
         name,
-        order: at_the_end(work.project.entities.values().map(|entity| &entity.order))?,
+        order: between(work.project.end(None), None)?,
         kind,
         category,
         body,

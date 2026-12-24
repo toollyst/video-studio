@@ -131,9 +131,13 @@ async function own(page: Page) {
           worker.postMessage(ask, more as Transferable[]);
         });
       const { port1, port2 } = new MessageChannel();
-      port2.onmessage = ({ data }) => data.do === "finish" && port2.postMessage({ failed: "no" });
-      Object.assign(window, { ask, played });
-      const start = { do: "start", saver: port1, lock: "own", patience: 0 };
+      const told: string[] = [];
+      port2.onmessage = ({ data }) => {
+        told.push(data.do);
+        if (data.do === "finish") port2.postMessage({ failed: "no" });
+      };
+      Object.assign(window, { ask, played, told });
+      const start = { do: "start", saver: port1, lock: "own" };
       await ask(start, port1 as never);
       const bytes = files.map(({ path, text }) => ({
         path,
@@ -169,6 +173,25 @@ async function own(page: Page) {
     }, asks);
   return { add, ask, canvas: (id: string) => page.locator(`[data-own=${id}]`) };
 }
+
+test("what was given out as a file is only that when nothing happened since", async ({ page }) => {
+  const { ask } = await own(page);
+  const command = '{"name":"project.rename","args":{"name":"New"},"by":"pe_me"}';
+  const run = { do: "run", command };
+  const given = async (asks: object[]) => {
+    await ask(asks);
+    // What the engine tells comes on its own way.
+    await page.waitForTimeout(200);
+    return page.evaluate(() => {
+      const told = Reflect.get(window, "told") as string[];
+      return told.splice(0).filter((one) => one === "exported").length;
+    });
+  };
+  expect(await given([run, { do: "files" }])).toBe(0);
+  expect(await given([{ do: "exported" }])).toBe(1);
+  expect(await given([{ do: "files" }, run, { do: "exported" }])).toBe(0);
+  expect(await given([{ do: "files" }, { do: "exported" }])).toBe(1);
+});
 
 test("four views always show the same moment, which is worked out once", async ({ page }) => {
   const { add, ask } = await own(page);
@@ -378,17 +401,10 @@ test("a lost graphics card comes back with every picture", async ({ page, browse
   const same = async () => {
     for (const [n, canvas] of all.entries()) await shows(page, canvas, before[n] as Buffer);
   };
-  const state = (is: string) =>
-    expect(page.locator("main")).toHaveAttribute("data-state", is, { timeout: 10_000 });
   await same();
   await again(page, () => crash(browser));
   await same();
-  await crash(browser);
-  await state("failed");
-  await page.waitForTimeout(1000);
-  await state("failed");
-  await press(page, "Restart");
-  await state("ready");
+  await again(page, () => crash(browser));
   await same();
   // The browser itself writes down that the card was gone.
   errors = [];

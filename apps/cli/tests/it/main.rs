@@ -311,10 +311,65 @@ fn an_empty_file_is_named_and_nothing_is_written_to_it() {
         says(0, &["set", "Scene 1", "-o", set.to_str().unwrap()]);
         if end != "placements.jsonl" {
             says(0, &["ask", "where", "Box", "0s"]);
+        } else if pictures::has_card(&folder) {
+            says_where_it_draws(&says, &folder);
         }
         says(0, &["run", rename.to_str().unwrap()]);
         assert!(files(&project)[path].is_empty());
         fs::write(project.join(path), &whole[path]).unwrap();
+    }
+}
+
+/// Also those that make pictures say what is missing.
+fn says_where_it_draws(says: &dyn Fn(i32, &[&str]), folder: &Path) {
+    let to = |name: &str| folder.join(name).to_str().unwrap().to_string();
+    let small = ["--from", "0", "--to", "0", "--size", "64x64", "-o"];
+    let one = ["picture", "--frame", "0", "--size", "64x64", "-o"];
+    says(0, &[&one[..], &[&to("a.png")]].concat());
+    says(0, &[&["video"][..], &small, &[&to("a.mp4")]].concat());
+}
+
+#[test]
+fn a_file_that_is_missing_is_named_by_every_command() {
+    let folder = fresh("missing");
+    let project = folder.join("project");
+    pictures::changed(&project, &[]);
+    let gone = "entities/en_01kdvdna05e008000000000005.json";
+    fs::remove_file(project.join(gone)).unwrap();
+    let says = |wanted: i32, args: &[&str]| {
+        let mut args: Vec<_> = args.iter().map(Path::new).collect();
+        args.insert(1, &project);
+        let (number, said) = kino(&args);
+        let named = said.contains(&format!("{gone}, which is missing"));
+        assert!(number == wanted && named, "{args:?}: {number}, {said}");
+    };
+    says(0, &["info"]);
+    says(0, &["frames"]);
+    says(0, &["ask", "where", "Ball", "0s"]);
+    let set = folder.join("set.json");
+    says(1, &["set", "Scene 1", "-o", set.to_str().unwrap()]);
+    if pictures::has_card(&folder) {
+        says_where_it_draws(&says, &folder);
+    }
+}
+
+#[test]
+fn a_set_never_goes_into_the_place_of_a_folder() {
+    let folder = fresh("set-folder");
+    let project = root().join("tests/projects/two-shots");
+    fs::create_dir_all(folder.join("there")).unwrap();
+    for to in ["there", "there/"] {
+        let to = PathBuf::from(format!("{}/{to}", folder.display()));
+        let (number, said) = kino(&[
+            "set".as_ref(),
+            &project,
+            "Scene 1".as_ref(),
+            "-o".as_ref(),
+            &to,
+        ]);
+        assert_eq!(number, 2, "{said}");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(folder.join("there")).unwrap().count(), 0);
     }
 }
 

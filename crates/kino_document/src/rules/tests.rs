@@ -37,19 +37,36 @@ fn apply(
     project: &mut Project,
     changes: impl IntoIterator<Item = Change>,
 ) -> (Vec<Was>, Vec<Change>) {
+    let (was, back, _) = apply_all(project, changes);
+    (was, back)
+}
+
+/// The same, and says in which of them only values of parts are different.
+fn apply_all(
+    project: &mut Project,
+    changes: impl IntoIterator<Item = Change>,
+) -> (Vec<Was>, Vec<Change>, BTreeSet<Place>) {
     let (mut was, mut back) = (Vec::<Was>::new(), Vec::new());
+    let (mut in_parts, mut others) = (BTreeSet::new(), BTreeSet::new());
     for change in changes {
         let at = change.at();
-        let before = project.record(&at);
+        let before = project.was(&at);
+        let is_in_a_part = change.is_in_a_part();
         let Ok(undo) = project.apply(change) else {
             continue;
         };
+        let of = if is_in_a_part {
+            &mut in_parts
+        } else {
+            &mut others
+        };
+        of.insert(at);
         if was.iter().all(|(is, _)| *is != at) {
             was.push((at, before));
         }
         back.insert(0, undo);
     }
-    (was, back)
+    (was, back, &in_parts - &others)
 }
 
 /// The rule of a line of the table, and where that is broken.
@@ -188,7 +205,7 @@ fn what_must_stay_is_compared_with_before() {
         }
         project.check();
         let (was, back) = apply(&mut project, changes(&fine, then));
-        let never = project.check_changed(&was);
+        let never = project.check_changed(&was, &BTreeSet::new());
         let rules: BTreeSet<&str> = never.iter().map(|one| one.rule.as_str()).collect();
         let wanted = kino_math::set(Some(rule).filter(|rule| *rule != "-"));
         assert_eq!(rules, wanted, "{line}: {:?}", said(&never));
@@ -198,10 +215,22 @@ fn what_must_stay_is_compared_with_before() {
             let mut project = every_field();
             let at = was[0].0;
             let (was, _) = apply(&mut project, [Change::Delete { at }]);
-            assert!(!project.check_changed(&was).is_empty(), "{line}");
+            assert!(
+                !project.check_changed(&was, &BTreeSet::new()).is_empty(),
+                "{line}"
+            );
         }
     }
 }
+
+/// The last two are about what goes along with what.
+const PARTS: [&str; 5] = [
+    "en_01kdvdna20e008000000000020 parts.name.size [1,2,3]",
+    "en_01kdvdna20e008000000000020 parts.size.kind \"part\"",
+    "en_01kdvdna20e008000000000020 parts.new.size [1,1,1]",
+    "en_01kdvdna20e008000000000020 parts.name.parent \"size\"",
+    "en_01kdvdna20e008000000000020 parts.size {\"parent\":\"new\"}",
+];
 
 /// Whatever happens, looking only at what changed finds the same as looking at everything.
 #[test]
@@ -211,18 +240,21 @@ fn only_what_changed_has_to_be_looked_at() {
     let lines: Vec<&str> = TABLE.lines().collect();
     let mut project = fine.clone();
     let (mut broke, mut rules, mut undo) = (0, BTreeSet::new(), Vec::<Vec<Change>>::new());
+    let mut only_parts = 0;
     for round in 0..2_500 {
         let mut all = Vec::new();
         for _ in 0..=random.below(3) {
-            match random.below(5) {
+            match random.below(6) {
                 0 | 1 => all.extend(changes(&fine, &changed(lines[random.below(lines.len())]))),
                 2 | 3 => all.extend(undo.pop().unwrap_or_default()),
-                _ => all.push(some_change(&project, random)),
+                4 => all.push(some_change(&project, random)),
+                _ => all.extend(changes(&fine, PARTS[random.below(PARTS.len())])),
             }
         }
         all.retain(|one| project.has(one.at()) || !matches!(one, Change::Set { .. }));
-        let (was, back) = apply(&mut project, all);
-        project.check_changed(&was);
+        let (was, back, in_parts) = apply_all(&mut project, all);
+        only_parts += usize::from(!in_parts.is_empty());
+        project.check_changed(&was, &in_parts);
         undo.push(back);
         let kept = std::mem::take(&mut project.broken);
         project.check();
@@ -235,6 +267,75 @@ fn only_what_changed_has_to_be_looked_at() {
         }
     }
     assert!(broke > 250 && rules.len() == 11, "{broke} {rules:?}");
+    assert!(only_parts > 20, "{only_parts}");
+}
+
+/// The same for each record that goes away and comes back, whatever is wrong with others then.
+#[test]
+fn what_waited_for_a_record_is_looked_at_when_it_comes_back() {
+    let fine = every_field();
+    let about_others = |line: &&str| {
+        ["V-07", "V-08", "V-13"]
+            .iter()
+            .any(|is| line.starts_with(is))
+    };
+    let mut waited = 0;
+    for line in TABLE.lines().filter(about_others) {
+        let mut project = fine.clone();
+        apply(&mut project, changes(&fine, &changed(line)));
+        project.check();
+        let locations = fine.locations.keys().map(|id| Place::Location(*id));
+        for at in fine.pointing().into_iter().chain(locations) {
+            let (was, back) = apply(&mut project, [Change::Delete { at }]);
+            project.check_changed(&was, &BTreeSet::new());
+            waited += usize::from(project.broken.iter().any(|one| one.rule == Rule::There));
+            let (was, _) = apply(&mut project, back);
+            project.check_changed(&was, &BTreeSet::new());
+            let kept = std::mem::take(&mut project.broken);
+            project.check();
+            assert_eq!(said(&project.broken), said(&kept), "{line}: {at:?}");
+        }
+    }
+    assert!(waited > 100, "{waited}");
+
+    // Nobody says that a pin waits, and it finds what it waited for without its release.
+    for (pin, id) in [
+        ("0.of {\"entity\":\"ID\"}", "en_00000000000000000000000009"),
+        (
+            "0.of {\"placement\":\"ID\"}",
+            "pl_00000000000000000000000009",
+        ),
+        ("1.location \"ID\"", "lo_00000000000000000000000009"),
+    ] {
+        let mut project = fine.clone();
+        let shot = "sh_01kdvdna0qe00800000000000q";
+        let text = format!(
+            "{shot} pins.{} & {shot} pins.{}.release 77",
+            pin.replace("ID", id),
+            &pin[..1]
+        );
+        apply(&mut project, changes(&fine, &text));
+        project.check();
+        assert!(project.broken.is_empty(), "{:?}", said(&project.broken));
+        let mut all = fine
+            .pointing()
+            .into_iter()
+            .chain(fine.locations.keys().map(|id| Place::Location(*id)));
+        let like = all.find(|at| at.id().starts_with(&id[..3])).unwrap();
+        let mut text = String::new();
+        fine.record(&like).unwrap().write_line(&mut text);
+        let is = read(&text.replace(&like.id(), id), 1).unwrap();
+        let at = match like {
+            Place::Entity(_) => Place::Entity(EntityId::parse(id).unwrap()),
+            Place::Location(_) => Place::Location(LocationId::parse(id).unwrap()),
+            Place::Placement(scene, _) => Place::Placement(scene, PlacementId::parse(id).unwrap()),
+            _ => panic!("{like:?}"),
+        };
+        let (was, _) = apply(&mut project, [Change::Create { at, is }]);
+        project.check_changed(&was, &BTreeSet::new());
+        let found: Vec<Rule> = project.broken.iter().map(|one| one.rule).collect();
+        assert_eq!(found, [Rule::Released], "{id}");
+    }
 }
 
 fn opened(files: &Files) -> Project {
@@ -271,7 +372,7 @@ fn what_only_looks_wrong_is_left_alone() {
         let (was, back) = apply(&mut project, one);
         assert_eq!(back.len(), 1, "{line}");
         // The box has a release that a sun does not have.
-        let all: Vec<Broken> = project.check_changed(&was);
+        let all: Vec<Broken> = project.check_changed(&was, &BTreeSet::new());
         let left = project
             .broken
             .iter()

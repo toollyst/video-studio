@@ -385,15 +385,13 @@ test("a stopped engine starts again with everything that was done", async ({ pag
 
   const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
   const crash = async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
-  // Once it does that by itself.
   await again(page, crash);
   await shows(page, before);
-  await crash();
-  await expect(main).toHaveAttribute("data-state", "failed");
-  await expect(page.getByRole("alert")).toContainText("the graphics card stopped");
-  // The first try fails, and nothing is lost by that.
+  await again(page, crash);
+  await shows(page, before);
+  // Without its file there is no engine, and that is not because of the card. Nothing is lost.
   await page.route(/worker-.*\.js$/, (route) => route.abort());
-  await restart.click();
+  await crash();
   await expect(page.getByRole("alert")).toContainText("the engine stopped");
   await expect(main).toHaveAttribute("data-state", "failed");
   await page.unroute(/worker-.*\.js$/);
@@ -407,6 +405,57 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(page.locator(BOX)).toContainText("now: 2.03,");
   // The browser itself writes down that the card and the file were gone.
+  errors = [];
+});
+
+test("the graphics card can go away again and again", async ({ page }) => {
+  test.setTimeout(90_000);
+  // Every engine gives away its card, which is there without asking anybody.
+  await inWorkers(
+    page,
+    `{const {requestDevice}=GPUAdapter.prototype;
+      GPUAdapter.prototype.requestDevice=async function(...all){
+        return self.card=await requestDevice.apply(this,all)}}`,
+  );
+  // Nothing can be saved here, so all that was done is only in this page.
+  await page.route(/saver-.*\.js$/, async (route) => {
+    const response = await route.fetch();
+    const none = "navigator.storage.getDirectory=()=>Promise.reject(new Error('no'));";
+    await route.fulfill({ response, body: `${none}\n${await response.text()}` });
+  });
+  await open(page);
+  await chooseBox(page);
+  const name = page.getByLabel("Name");
+  for (const is of ["Crate", "Case"]) {
+    await name.fill(is);
+    await name.press("Enter");
+    await expect(page.getByRole("button", { name: `${is} (prop)` })).toBeVisible();
+  }
+  await page.getByRole("slider").fill("40");
+  await expect(page.locator(BOX)).toContainText("now: -1.97,");
+  await page.evaluate(() => Object.assign(window, { same: true }));
+  const before = await page.locator("[data-panel=view] canvas").screenshot();
+  const said: string[] = [];
+  for (let n = 0; n < 5; n++) {
+    const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));
+    const lose = () => engine?.evaluate(() => Reflect.get(self, "card").destroy());
+    await again(page, async () => {
+      await lose();
+      if (n < 2) return;
+      said.push((await page.getByRole("alert").textContent()) ?? "");
+    });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(name).toHaveValue("Case");
+    await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
+    await shows(page, before);
+  }
+  expect(said.map((why) => /again in (\d) s/.exec(why)?.[1])).toEqual(["1", "2", "4"]);
+  expect(said[0]).toMatch(/^the graphics card stopped: .*Restart$/);
+  expect(await page.evaluate(() => Reflect.get(window, "same"))).toBe(true);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(name).toHaveValue("Crate");
+  await page.screenshot({ path: test.info().outputPath("after-five.png") });
+  // The browser itself writes down that it was not saved.
   errors = [];
 });
 
@@ -429,6 +478,24 @@ test("an engine that breaks down starts again too", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(name).toHaveValue("Crate");
   await expect(x).toHaveValue("-10");
+});
+
+test("an engine that breaks down twice so soon waits for somebody", async ({ page }) => {
+  await open(page);
+  const breaks = () => {
+    const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));
+    return engine?.evaluate(() => self.postMessage({ broken: "it fell over" }));
+  };
+  await again(page, async () => breaks());
+  await breaks();
+  const main = page.locator("main");
+  await expect(main).toHaveAttribute("data-state", "failed");
+  await expect(page.getByRole("alert")).toContainText("the engine stopped: it fell over");
+  await page.waitForTimeout(1000);
+  await expect(main).toHaveAttribute("data-state", "failed");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(main).toHaveAttribute("data-state", "ready");
+  await expect(page.getByRole("button", { name: "Box (prop)" })).toBeVisible();
 });
 
 test("the values are those of what is chosen", async ({ page }) => {

@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use kino_document::{Files, Is, Json, Parent, Place, PlacementId, Project, SceneId};
+use kino_document::{
+    EntityId, Files, Is, Json, Order, Parent, Place, Placement, PlacementId, Project, SceneId,
+};
 use kino_math::FLICKS_PER_SECOND;
 
 use crate::random::{Dice, some_command};
@@ -516,20 +518,160 @@ fn two_hundred_steps_are_small_beside_a_big_project() {
     }
 }
 
-/// Depends on the computer, so it is run by hand:
-/// `cargo nextest run -p kino_commands --release --run-ignored only --no-capture`
+#[test]
+fn a_way_through_the_steps_that_ends_early_never_began() {
+    for back in [true, false] {
+        let (mut world, ids) = World::with_boxes(1);
+        let first = world.history.last();
+        world.did("project.rename", r#"{"name":"A"}"#);
+        world.did(
+            "placement.delete",
+            &format!(r#"{{"placement":"{}"}}"#, ids[0]),
+        );
+        world.did("project.rename", r#"{"name":"B"}"#);
+        let last = world.history.last();
+        let go =
+            |world: &mut World, to: u64| world.run("history.goTo", &format!(r#"{{"step":{to}}}"#));
+        let (from, to) = if back { (last, first) } else { (first, last) };
+        go(&mut world, from).unwrap();
+        // Somebody else puts the box there, or takes it away. So it cannot come back, or go.
+        let gone = world.project.placements.clone();
+        let mut other = World::with_boxes(1).0.project.placements;
+        if !back {
+            other.remove(&ids[0]);
+        }
+        world.project.placements = other;
+        let is = |world: &World| {
+            let steps: Vec<String> = world
+                .history
+                .entries
+                .iter()
+                .map(|e| format!("{e:?}"))
+                .collect();
+            let at = (world.history.at(), world.history.bytes, world.steps());
+            (world.project.to_files(), at, steps)
+        };
+        let before = is(&world);
+        world.history.take_logged();
+        go(&mut world, to).unwrap_err();
+        assert!(is(&world) == before, "{back}");
+        assert!(world.history.take_logged().is_none());
+
+        world.project.placements = gone;
+        go(&mut world, to).unwrap();
+        assert_eq!(world.history.at(), to);
+        go(&mut world, from).unwrap();
+        assert_eq!(world.history.at(), from);
+    }
+}
+
+/// `nice -n -20 cargo nextest run -p kino_commands --release --run-ignored only --no-capture parts`
 #[test]
 #[ignore = "measures time"]
 #[allow(clippy::disallowed_methods)]
+fn one_of_ten_thousand_parts_changes_soon() {
+    // On their own, and each on the one before it.
+    for on in ["", r#","parent":"part BEFORE""#] {
+        let mut world = World::new();
+        let id = *world.project.entities.keys().next().unwrap();
+        let part = |n: usize| {
+            let on = if n == 0 { "" } else { on };
+            let on = on.replace("BEFORE", &n.saturating_sub(1).to_string());
+            format!(r#""part {n}":{{"name":"Part {n}","size":[1,2,3]{on}}}"#)
+        };
+        let parts: Vec<String> = (0..10_000).map(part).collect();
+        let all = Json::read(&format!("{{{}}}", parts.join(",")), 1).unwrap();
+        world.project.entities.get_mut(&id).unwrap().parts = all.to().unwrap();
+        let rounds = [0, 1, 2, 3, 4].map(|round| {
+            let took = (0..40).map(|n| {
+                let path = format!(r#"["parts","part {}","size"]"#, n * 7);
+                let args = format!(r#"{{"of":"{id}","path":{path},"to":[{n},{round},1]}}"#);
+                let start = Instant::now();
+                world.did("value.set", &args);
+                start.elapsed()
+            });
+            let mut took: Vec<Duration> = took.collect();
+            took.sort();
+            took[20]
+        });
+        println!("half {rounds:?}{on}");
+        assert!(rounds.into_iter().min() < Some(Duration::from_millis(5)));
+    }
+}
+
+/// So a file with four times as many commands takes four times as long, and not sixteen times.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn a_command_takes_no_longer_when_more_is_there() {
+    let with = |count: usize| {
+        let mut world = World::new();
+        let (scene, entity) = {
+            let first = world.project.placements.values().next().unwrap();
+            (first.0, world.project.entities[&first.1.entity].clone())
+        };
+        for n in 0..count {
+            let order = Order::parse(&format!("b{n:05}V")).unwrap();
+            let id = EntityId::parse(&format!("en_{n:026}")).unwrap();
+            let mut one = entity.clone();
+            (one.id, one.order) = (id, order.clone());
+            world.project.entities.insert(id, one);
+            let id = PlacementId::parse(&format!("pl_{n:026}")).unwrap();
+            let mut one = Placement::default();
+            (one.id, one.order, one.entity) = (id, order, entity.id);
+            world.project.placements.insert(id, (scene, one));
+        }
+        (world, scene, entity.id)
+    };
+    let (mut worlds, mut dice) = ([with(1_000), with(40_000)], Dice(3));
+    for name in ["placement.drop", "entity.create", "placement.move"] {
+        // Of many the fastest counts, in turn, because other programs only ever make it slower.
+        let mut took = [Duration::MAX; 2];
+        for n in 0..60 {
+            for ((world, scene, entity), took) in worlds.iter_mut().zip(&mut took) {
+                let args = match name {
+                    "placement.drop" => {
+                        let id = dice.id("pl");
+                        format!(r#"{{"id":{id},"scene":"{scene}","entity":"{entity}"}}"#)
+                    }
+                    "entity.create" => {
+                        let (id, body) = (dice.id("en"), r#""body":{"shape":"ball"}"#);
+                        format!(r#"{{"id":{id},"name":"N","kind":"shape",{body}}}"#)
+                    }
+                    _ => format!(r#"{{"placement":"pl_{:026}","p":[{n},1,0]}}"#, n * 7),
+                };
+                let start = Instant::now();
+                world.did(name, &args);
+                *took = start.elapsed().min(*took);
+            }
+        }
+        println!("{name}: {took:?}");
+        assert!(took[1] < took[0] * 3, "{name}: {took:?}");
+    }
+}
+
+/// Depends on the computer, so it is run by hand, and before all other programs:
+/// `nice -n -20 cargo nextest run -p kino_commands --release --run-ignored only --no-capture`
+#[test]
+#[ignore = "measures time"]
 fn a_command_on_a_big_project_takes_less_than_a_millisecond() {
     let mut world = World {
         project: big(),
         history: History::default(),
     };
     let mut dice = Dice(10);
+    // Of five rounds the fastest counts, because other programs only ever make it slower.
+    let rounds = [(); 5].map(|()| a_round(&mut world, &mut dice));
+    let [half, most, last] = rounds.into_iter().min_by_key(|round| round[1]).unwrap();
+    println!("half {half:?}, 99 of 100 {most:?}, all {last:?}");
+    assert!(most < Duration::from_millis(1));
+}
+
+/// How long half, 99 of 100 and all of a thousand commands take.
+#[allow(clippy::disallowed_methods)]
+fn a_round(world: &mut World, dice: &mut Dice) -> [Duration; 3] {
     let mut times: Vec<Duration> = Vec::new();
-    while times.len() < 5000 {
-        let (name, args) = some_command(&world.project, &mut dice).unwrap();
+    while times.len() < 1000 {
+        let (name, args) = some_command(&world.project, dice).unwrap();
         let text = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#);
         let envelope = Envelope::read(&text).unwrap();
         let start = Instant::now();
@@ -540,7 +682,5 @@ fn a_command_on_a_big_project_takes_less_than_a_millisecond() {
         }
     }
     times.sort();
-    let [half, most, last] = [2500, 4950, 4999].map(|at| times[at]);
-    println!("half {half:?}, 99 of 100 {most:?}, all {last:?}");
-    assert!(most < Duration::from_millis(1));
+    [500, 990, 999].map(|at| times[at])
 }

@@ -4,9 +4,24 @@ use kino_frame::MeshKey;
 use kino_gpu::{Gpu, wgpu};
 use kino_mesh::Mesh;
 
+/// For so many turns a shape stays that nobody uses any more.
+const STAYS: u64 = 8;
+
 /// The shapes that are on the card.
 #[derive(Default)]
-pub struct Meshes(BTreeMap<MeshKey, Option<OnCard>>);
+pub struct Meshes {
+    all: BTreeMap<MeshKey, Kept>,
+    /// Counts the moments that got ready.
+    turn: u64,
+    /// The turn from which on something new is there that can have become useless.
+    since: Option<u64>,
+}
+
+struct Kept {
+    on_card: Option<OnCard>,
+    /// The turn it was used last. `None` for one that stays for ever.
+    used: Option<u64>,
+}
 
 /// One shape on the card: for every point its place, the way it faces and its coordinates in a
 /// picture, and which three points make a triangle.
@@ -19,61 +34,96 @@ pub(crate) struct OnCard {
 }
 
 impl Meshes {
-    /// Gets a shape onto the card. Does nothing and gives `false` when the key is taken.
+    /// Gets a shape onto the card for ever. Does nothing and gives `false` when the key is taken.
     pub fn put(&mut self, gpu: &Gpu, key: MeshKey, mesh: &Mesh) -> bool {
-        if self.has(key) {
+        if self.all.contains_key(&key) {
             return false;
         }
-        let empty = mesh.points.is_empty() || mesh.triangles.is_empty();
-        let on_card = (!empty).then(|| {
-            let uvs = mesh.uvs.iter().copied().chain(std::iter::repeat([0.0; 2]));
-            let points = mesh.points.iter().zip(&mesh.normals).zip(uvs);
-            let points =
-                points.map(|(([a, b, c], [x, y, z]), [u, v])| [*a, *b, *c, *x, *y, *z, u, v]);
-            let corners = mesh.triangles.as_flattened();
-            OnCard {
-                points: upload(
-                    gpu,
-                    wgpu::BufferUsages::VERTEX,
-                    &points
-                        .flatten()
-                        .flat_map(f32::to_le_bytes)
-                        .collect::<Vec<_>>(),
-                ),
-                corners: upload(
-                    gpu,
-                    wgpu::BufferUsages::INDEX,
-                    &corners
-                        .iter()
-                        .flat_map(|corner| corner.to_le_bytes())
-                        .collect::<Vec<_>>(),
-                ),
-                count: corners.len() as u32,
-                uvs: !mesh.uvs.is_empty(),
-            }
-        });
-        self.0.insert(key, on_card);
+        let (on_card, used) = (on_card(gpu, mesh), None);
+        self.all.insert(key, Kept { on_card, used });
         true
     }
 
-    /// Whether there is a shape for this key.
+    /// The moment that is about to be drawn needs this shape, which `mesh` makes when it is not
+    /// on the card.
+    pub fn need(&mut self, gpu: &Gpu, key: MeshKey, mesh: impl FnOnce() -> Mesh) {
+        let turn = self.turn;
+        let kept = self.all.entry(key).or_insert_with(|| {
+            self.since.get_or_insert(turn);
+            let (on_card, used) = (on_card(gpu, &mesh()), Some(turn));
+            Kept { on_card, used }
+        });
+        kept.used = kept.used.map(|_| turn);
+    }
+
+    /// A new turn begins.
+    pub fn turn(&mut self) {
+        self.turn += 1;
+    }
+
+    /// Whether it is time to call [`Meshes::clear`]. Not after every new shape, because whoever
+    /// drags a measure makes one for every picture.
     #[must_use]
-    pub fn has(&self, key: MeshKey) -> bool {
-        self.0.contains_key(&key)
+    pub fn is_time_to_clear(&self) -> bool {
+        self.since.is_some_and(|since| self.turn >= since + STAYS)
+    }
+
+    /// Takes away what was not used for a while, if it is not one of `stay` either. Nothing that
+    /// uses a shape may be on its way to the card now.
+    pub fn clear(&mut self, stay: impl Fn(MeshKey) -> bool) {
+        let (turn, mut later) = (self.turn, false);
+        self.all.retain(|key, kept| {
+            let Some(used) = kept.used.filter(|_| !stay(*key)) else {
+                return true;
+            };
+            if turn < used + STAYS {
+                later = true;
+                return true;
+            }
+            // Without this a browser keeps them until it cleans up some day.
+            if let Some(OnCard {
+                points, corners, ..
+            }) = &kept.on_card
+            {
+                points.destroy();
+                corners.destroy();
+            }
+            false
+        });
+        self.since = later.then_some(turn);
     }
 
     /// How many shapes there are, and how many bytes they have on the card.
     #[must_use]
     pub fn size(&self) -> (usize, u64) {
-        let there = self.0.values().flatten();
+        let there = self.all.values().filter_map(|kept| kept.on_card.as_ref());
         let bytes = there.map(|mesh| mesh.points.size() + mesh.corners.size());
-        (self.0.len(), bytes.sum())
+        (self.all.len(), bytes.sum())
     }
 
     /// `None` when the shape was never put here, `Some(None)` when it is empty.
     pub(crate) fn get(&self, key: MeshKey) -> Option<Option<&OnCard>> {
-        self.0.get(&key).map(Option::as_ref)
+        self.all.get(&key).map(|kept| kept.on_card.as_ref())
     }
+}
+
+/// `None` when there is nothing to draw.
+fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
+    if mesh.points.is_empty() || mesh.triangles.is_empty() {
+        return None;
+    }
+    let uvs = mesh.uvs.iter().copied().chain(std::iter::repeat([0.0; 2]));
+    let points = mesh.points.iter().zip(&mesh.normals).zip(uvs);
+    let points = points.map(|(([a, b, c], [x, y, z]), [u, v])| [*a, *b, *c, *x, *y, *z, u, v]);
+    let points = points.flatten().flat_map(f32::to_le_bytes);
+    let corners = mesh.triangles.as_flattened();
+    let each = corners.iter().flat_map(|corner| corner.to_le_bytes());
+    Some(OnCard {
+        points: upload(gpu, wgpu::BufferUsages::VERTEX, &points.collect::<Vec<_>>()),
+        corners: upload(gpu, wgpu::BufferUsages::INDEX, &each.collect::<Vec<_>>()),
+        count: corners.len() as u32,
+        uvs: !mesh.uvs.is_empty(),
+    })
 }
 
 fn upload(gpu: &Gpu, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {

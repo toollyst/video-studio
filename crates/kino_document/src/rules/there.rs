@@ -9,7 +9,7 @@ use crate::scene_records::{Home, Row};
 
 const FIX: &str = "put it back, or point at something that is there";
 
-pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
+pub fn look(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
     let lost = match &at {
         Place::Row(_, id) => project.rows.get(id).is_some_and(|(_, row)| lost(row)),
         _ => false,
@@ -40,7 +40,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             say(path.to_vec(), to.id());
         }
     });
-    inside(project, at, &mut say);
+    inside(project, at, parts, &mut say);
 }
 
 /// Whether it waits for that to which it is attached.
@@ -56,8 +56,8 @@ fn lost(row: &Row) -> bool {
 }
 
 /// What a record points at in itself, or in the film it belongs to.
-fn inside(project: &Project, at: Place, say: &mut dyn FnMut(Vec<Step>, String)) {
-    nested(project, at, &mut |all, path| {
+fn inside(project: &Project, at: Place, parts: bool, say: &mut dyn FnMut(Vec<Step>, String)) {
+    nested(project, at, parts, &mut |all, path| {
         let ids = kino_math::set(all.iter().map(|(id, _)| id));
         for (i, (_, to)) in all.iter().enumerate() {
             if let Some(to) = to.as_ref().filter(|to| !ids.contains(to)) {

@@ -127,6 +127,26 @@ film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
     changed(&folder.join("ntsc"), &[(FILM, order, &fps)]);
     let text = "film \"Film\": 120 frames, 4.000 s, 30000/1001 fps, 1920x1080\n";
     assert!(info("info ntsc").ends_with(text));
+
+    // A name can be anything, and none of it reaches a terminal as it is.
+    let strange = "\u{1b}[31m\nfilm\t\r\u{7f}\u{9b}\u{61c}\u{200e}\u{202e}\u{2066}\u{2028}한 🎬";
+    let mut quoted = String::new();
+    kino_engine::Json::from(kino_engine::Is::Text(strange.into())).write_line(&mut quoted);
+    let named = format!("\"name\": {}", quoted.trim_end());
+    let project = ("project.json", "\"name\": \"Two shots\"", named.as_str());
+    let film = (FILM, "\"name\": \"Film\"", named.as_str());
+    changed(&folder.join("strange"), &[project, film]);
+    let (text, json) = (info("info strange"), info("info strange --json"));
+    let shown = r"\u{1b}[31m\nfilm\t\r\u{7f}\u{9b}\u{61c}\u{200e}\u{202e}\u{2066}\u{2028}한 🎬";
+    assert!(text.starts_with(&format!("name: {shown}\n")), "{text}");
+    assert!(text.contains(&format!("\nfilm \"{shown}\": 96 frames")));
+    assert_eq!(text.lines().count(), 7);
+    let is = kino_engine::Json::read(&json, 1).unwrap();
+    assert_eq!(is.get("name").unwrap().is.text(), Some(strange));
+    let hides = |c: char| c.is_control() || "\u{61c}\u{200e}\u{202e}\u{2066}\u{2028}".contains(c);
+    for said in [text, json] {
+        assert!(!said.lines().any(|line| line.contains(hides)), "{said}");
+    }
 }
 
 #[test]

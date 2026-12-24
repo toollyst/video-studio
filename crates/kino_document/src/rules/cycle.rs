@@ -506,8 +506,8 @@ fn together(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
 }
 
 /// What lies in itself inside one record. It stops nothing, because nothing reads it yet.
-pub fn inside(project: &Project, at: Place, out: &mut Vec<Broken>) {
-    nested(project, at, &mut |all, path| {
+pub fn inside(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
+    nested(project, at, parts, &mut |all, path| {
         for i in around(all) {
             let say = format!("in {}, {} lies in itself", project.call(at), all[i].0);
             let fix = "let it lie in something else, or in nothing";
@@ -523,8 +523,9 @@ type Lies = (String, Option<String>);
 /// The way to where one of them says so.
 type Way<'a> = &'a dyn Fn(usize) -> Vec<Step>;
 
-/// Every list of a record in which one can lie in another.
-pub fn nested(project: &Project, at: Place, look: &mut dyn FnMut(&[Lies], Way<'_>)) {
+/// Every list of a record in which one can lie in another, the parts of an entity only with
+/// `parts`.
+pub fn nested(project: &Project, at: Place, parts: bool, look: &mut dyn FnMut(&[Lies], Way<'_>)) {
     fn lies(id: impl ToString, to: Option<impl ToString>) -> Lies {
         (id.to_string(), to.map(|to| to.to_string()))
     }
@@ -535,15 +536,18 @@ pub fn nested(project: &Project, at: Place, look: &mut dyn FnMut(&[Lies], Way<'_
     };
     match at {
         Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
-            let names: Vec<&String> = entity.parts.keys().collect();
-            let parts = entity.parts.iter().map(|(name, part)| {
-                let parent = part.parent.as_ref().map(|name| format!("{name:?}"));
-                lies(format!("{name:?}"), parent)
-            });
-            look(parts.collect(), &|i| {
-                let name = Step::Name(names[i].as_str().into());
-                vec![field("parts"), name, field("parent")]
-            });
+            // There can be thousands, so nothing is written down when none has a parent.
+            if parts && entity.parts.values().any(|part| part.parent.is_some()) {
+                let names: Vec<&String> = entity.parts.keys().collect();
+                let parts = entity.parts.iter().map(|(name, part)| {
+                    let parent = part.parent.as_ref().map(|name| format!("{name:?}"));
+                    lies(format!("{name:?}"), parent)
+                });
+                look(parts.collect(), &|i| {
+                    let name = Step::Name(names[i].as_str().into());
+                    vec![field("parts"), name, field("parent")]
+                });
+            }
             for (slot, material) in entity.materials.iter() {
                 let to = [field("materials"), Step::Name(slot.as_str().into())];
                 let layers = material.layers.iter().map(|one| lies(one.id, one.r#in));

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 
-use kino_document::{Files, Is, Json, Place, Project, Step};
+use kino_document::{Files, Is, Json, Place, Project, ShotId, Step};
 
 use crate::random::{Dice, envelope, some_command};
 use crate::tests::World;
@@ -224,6 +224,36 @@ fn a_damaged_project_can_be_repaired() {
         world.run(name, "{}").unwrap();
         assert_eq!(world.project.broken.len(), left);
     }
+}
+
+/// The rules do not stop the way back. When something else does, nothing is different, and what
+/// is broken neither.
+#[test]
+fn many_steps_lead_back_to_a_damaged_project_or_none_does() {
+    let pot = format!("{POT} entity \"en_00000000000000000000000009\"");
+    let mut world = damaged(&format!("{pot} & {SHOT} length 0"));
+    let first = world.project.clone();
+    assert_eq!(first.broken.len(), 2);
+    for (text, left) in [
+        (format!("{SHOT} length 1764000000"), 1),
+        (format!("{POT} entity \"en_01kdvdna05e008000000000005\""), 0),
+        (format!("{POT} label \"Pot\""), 0),
+    ] {
+        assert_eq!(set(&mut world, &text), Ok(left), "{text}");
+    }
+    let last = world.project.clone();
+    // Somebody else took the shot out, so the first step cannot be taken back.
+    world.project.shots.remove(&ShotId::parse(SHOT).unwrap());
+    let before = world.project.clone();
+    let go = |world: &mut World, to| world.run("history.goTo", &format!(r#"{{"step":{to}}}"#));
+    go(&mut world, 0).unwrap_err();
+    assert!(world.project == before);
+
+    world.project = last.clone();
+    go(&mut world, 0).unwrap();
+    assert!(world.project == first);
+    go(&mut world, 3).unwrap();
+    assert!(world.project == last);
 }
 
 /// Whatever the table breaks, one command can put it right again.
@@ -500,9 +530,9 @@ batch pl 5000 3 {"placement":"ID"}"#;
             }
             let before = world.project.clone();
             let touched = world.run(what, &text).expect(&text);
-            let was: Vec<_> = touched.iter().map(|at| (*at, before.record(at))).collect();
+            let was: Vec<_> = touched.iter().map(|at| (*at, before.was(at))).collect();
             let start = std::time::Instant::now();
-            world.project.check_changed(&was);
+            world.project.check_changed(&was, &BTreeSet::new());
             times.push(start.elapsed());
             if what == "batch" {
                 world.run("history.undo", "{}").unwrap();

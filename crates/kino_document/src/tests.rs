@@ -1,6 +1,6 @@
 use kino_math::{Time, color::Space};
 
-use crate::field::{Field, Plain, Record};
+use crate::field::{Field, Named, Plain, Record};
 use crate::json::read;
 use crate::*;
 
@@ -1162,4 +1162,153 @@ fn a_change_is_the_same_after_being_written() {
     ] {
         assert_eq!(Change::read(read(wrong, 1).unwrap()), None, "{wrong}");
     }
+}
+
+#[test]
+fn the_short_way_to_a_change_ends_where_the_long_way_does() {
+    let (mut short, mut long, mut refused, mut same) = (0, 0, 0, 0);
+    for seed in 0..200 {
+        let unknown = seed % 4 == 0;
+        let mut project = some_project(seed, unknown);
+        let mut random = Random {
+            state: !seed,
+            unknown,
+        };
+        for round in 0..100 {
+            // Half of them are about something inside a list or behind a name.
+            let inside = |change: &Change| {
+                let mut path = change.path().into_iter().flatten();
+                path.any(|step| !matches!(step, Step::Field(_)))
+            };
+            let mut change = some_change(&project, &mut random);
+            for _ in 0..random.below(2) * 20 {
+                if inside(&change) {
+                    break;
+                }
+                change = some_change(&project, &mut random);
+            }
+            if let Change::Set { path, .. }
+            | Change::Insert { path, .. }
+            | Change::Remove { path, .. }
+            | Change::Move { path, .. } = &mut change
+                && random.below(8) == 0
+            {
+                let strange = [
+                    Step::At(random.below(4)),
+                    Step::Name("nobody".into()),
+                    Step::Field("nothing"),
+                    Step::Field("name"),
+                ];
+                let at = random.below(path.len() + 1);
+                path.insert(at, strange[random.below(4)].clone());
+            }
+            let (at, mut other) = (change.at(), project.clone());
+            let before = project.record(&at);
+            let quick = project.quickly(&change);
+            let slow = other.slowly(change.clone());
+            let differs = other.record(&at) != before;
+            if quick.is_some() {
+                short += 1;
+                same += usize::from(!differs);
+                let slow = slow.map(|back| (back, differs));
+                assert_eq!(quick, slow.ok(), "{seed}: {change:?}");
+            } else {
+                assert!(project.record(&at) == before, "{seed}: {change:?}");
+                let said = project.change(&change);
+                refused += usize::from(said.is_err());
+                long += usize::from(said.is_ok());
+                let slow = slow.map(|back| (back, differs));
+                assert_eq!(said, slow, "{seed}: {change:?}");
+            }
+            assert!(project == other, "{seed}: {change:?}");
+            if round % 10 == 0 {
+                assert!(project.to_files() == other.to_files(), "{seed}: {change:?}");
+            }
+        }
+    }
+    let all = [short, long, refused];
+    assert!(all.iter().all(|count| *count > 1000), "{all:?}");
+    assert!(same > 100, "{same}");
+}
+
+#[test]
+fn the_end_of_a_row_is_known_whatever_is_done() {
+    let mut random = Random {
+        state: 7,
+        unknown: false,
+    };
+    let mut project = some_project(7, false);
+    let scene = SceneId::default();
+    let mut backs = Vec::new();
+    for round in 0..3000 {
+        let entity = |random: &mut Random| Entity {
+            id: random.any(),
+            order: random.any(),
+            ..Entity::default()
+        };
+        let mut ids: Vec<Place> = project
+            .entities
+            .keys()
+            .copied()
+            .map(Place::Entity)
+            .collect();
+        let here = project.placements.iter();
+        ids.extend(here.map(|(id, (scene, _))| Place::Placement(*scene, *id)));
+        let one = ids[random.below(ids.len())];
+        let change = match random.below(6) {
+            0 | 1 => {
+                let new = entity(&mut random);
+                let (at, is) = (Place::Entity(new.id), new.write());
+                Change::Create { at, is }
+            }
+            2 => {
+                let (id, order) = (random.any(), random.any());
+                let new = Placement {
+                    id,
+                    order,
+                    ..Placement::default()
+                };
+                let (at, is) = (Place::Placement(scene, id), new.write());
+                Change::Create { at, is }
+            }
+            3 => Change::Delete { at: one },
+            4 => Change::Set {
+                at: one,
+                path: vec![Step::Field("order")],
+                to: Some(random.any::<Order>().write()),
+            },
+            _ => match backs.pop() {
+                Some(back) => back,
+                None => continue,
+            },
+        };
+        // What was done since can have made it impossible.
+        backs.extend(project.apply(change).ok());
+        let last = project.entities.values().map(|is| is.order.clone()).max();
+        assert_eq!(project.end(None).cloned(), last, "{round}");
+        let here = project.placements.values().filter(|(is, _)| *is == scene);
+        let last = here.map(|(_, is)| is.order.clone()).max();
+        assert_eq!(project.end(Some(scene)).cloned(), last, "{round}");
+        if ids.len() < 4 {
+            backs.clear();
+        }
+    }
+}
+
+#[test]
+fn what_was_worked_out_is_forgotten_as_soon_as_it_can_be_wrong() {
+    let mut names: Names<Value<f64>> = Names::default();
+    let count = |names: &Names<_>| names.remember(|| names.len());
+    assert_eq!(count(&names), 0);
+    names.insert("a".into(), Value::Fixed(1.0));
+    assert_eq!(count(&names), 1);
+    // The second question is not worked out again, and another kind of answer always is.
+    assert_eq!(names.remember(|| 7_usize), 1);
+    assert_eq!(names.remember(|| 7_u8), 7);
+    names.one("b");
+    assert_eq!(count(&names), 2);
+    names
+        .read(Is::Object(Vec::new()).into(), &mut Vec::new())
+        .unwrap();
+    assert_eq!(count(&names), 0);
 }

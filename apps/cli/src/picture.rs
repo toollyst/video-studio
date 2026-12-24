@@ -227,8 +227,10 @@ pub struct Studio<'a> {
     film: &'a Film,
     size: [u32; 2],
     camera: Option<PlacementId>,
-    engine: Option<(Engine, Instant)>,
-    /// Since the card is open, until the last file was there.
+    engine: Option<Engine>,
+    /// When the first card was opened.
+    since: Option<Instant>,
+    /// From then until the last file was there.
     took: Duration,
     drawn: i64,
     said: BTreeSet<String>,
@@ -251,6 +253,7 @@ impl<'a> Studio<'a> {
             size,
             camera,
             engine: None,
+            since: None,
             took: Duration::ZERO,
             drawn: 0,
             said: BTreeSet::new(),
@@ -261,32 +264,38 @@ impl<'a> Studio<'a> {
     fn draw(&mut self, n: i64, to: &Path) -> Result<(), Stop> {
         let picture = self.picture(n)?;
         write(to, &picture).map_err(|why| not_written(to, &why))?;
-        self.took = self
-            .engine
-            .as_ref()
-            .map_or(self.took, |(_, since)| since.elapsed());
+        self.took = self.since.map_or(self.took, |since| since.elapsed());
         self.drawn += 1;
         Ok(())
     }
 
     /// Draws a frame, and says what is not in it if nobody has heard it yet.
     pub fn picture(&mut self, n: i64) -> Result<Picture, Stop> {
-        let (engine, _) = match &mut self.engine {
-            Some(open) => open,
-            none => none.insert(start(self.film, self.size)?),
-        };
-        let [width, height] = self.size;
-        let drawn = engine.picture_of_film(&self.film.frames, n, self.camera, width, height);
-        let drawn = pollster::block_on(drawn).map_err(|e| {
+        self.since.get_or_insert_with(now);
+        let (film, size, camera) = (self.film, self.size, self.camera);
+        let drawn = drawn(
+            &mut self.engine,
+            || start(film, size),
+            |engine| {
+                let [width, height] = size;
+                let picture = engine.picture_of_film(&film.frames, n, camera, width, height);
+                pollster::block_on(picture).map_err(|e| e.to_string())
+            },
+            Engine::lost_card,
+            |why| {
+                eprintln!("the graphics card stopped at frame {n}, so it was opened again: {why}");
+            },
+        )?;
+        let drawn = drawn.map_err(|why| {
             let what = format!("frame {n} could not be drawn");
-            Stop::unable(what, e.to_string(), "try again, or use a smaller --size")
+            Stop::unable(what, why, "try again, or use a smaller --size")
         })?;
         let (picture, is) = drawn.ok_or_else(|| self.film.has_no(&format!("frame {n}")))?;
 
         let project = &self.film.project;
         let shot = &project.shots[&is.shot].1.number;
         let nothing = is.nothing.map(|why| (format!("shot {shot}"), why));
-        let bad = engine.bad_pictures().into_iter();
+        let bad = self.engine.iter().flat_map(Engine::bad_pictures);
         let left_out = is.at.left_out.into_iter();
         let left_out = left_out.map(|(id, why)| (placement_name(project, id), why));
         for (name, why) in nothing.into_iter().chain(left_out).chain(bad) {
@@ -302,7 +311,7 @@ impl<'a> Studio<'a> {
         if !args.has("--report") {
             return Ok(());
         }
-        let card = self.engine.as_ref().map(|(engine, _)| engine.card_name());
+        let card = self.engine.as_ref().map(Engine::card_name);
         let mut name = String::new();
         card.write().write_line(&mut name);
         let (name, drawn, took) = (name.trim_end(), self.drawn, self.took.as_secs_f64());
@@ -313,8 +322,37 @@ impl<'a> Studio<'a> {
     }
 }
 
-fn start(film: &Film, size: [u32; 2]) -> Result<(Engine, Instant), Stop> {
-    let since = now();
+/// Draws one frame with the card that is open. A card can stop at any time: then this opens
+/// another one and draws the same frame again, but only once. A frame that makes every card stop
+/// would never end. The inner error is why the frame could not be drawn.
+fn drawn<E, T>(
+    engine: &mut Option<E>,
+    mut open: impl FnMut() -> Result<E, Stop>,
+    mut draw: impl FnMut(&mut E) -> Result<T, String>,
+    lost: impl Fn(&E) -> Option<String>,
+    mut say: impl FnMut(&str),
+) -> Result<Result<T, String>, Stop> {
+    let mut again = false;
+    loop {
+        let one = match &mut *engine {
+            Some(one) => one,
+            none => none.insert(open()?),
+        };
+        let why = match draw(one) {
+            Ok(is) => return Ok(Ok(is)),
+            Err(why) => why,
+        };
+        let Some(lost) = lost(one).filter(|_| !again) else {
+            return Ok(Err(why));
+        };
+        *engine = None;
+        *engine = Some(open()?);
+        say(&lost);
+        again = true;
+    }
+}
+
+fn start(film: &Film, size: [u32; 2]) -> Result<Engine, Stop> {
     let mut engine = pollster::block_on(Engine::start()).map_err(|e| {
         let fix = "install the driver of the graphics card, or use a computer that has one";
         Stop::unable("there is no graphics card to draw with", e.to_string(), fix)
@@ -330,7 +368,7 @@ fn start(film: &Film, size: [u32; 2]) -> Result<(Engine, Instant), Stop> {
         let fix = "correct this line, or take an older copy of the file";
         Stop::wrong("the project cannot be read", remark.to_string(), fix)
     })?;
-    Ok((engine, since))
+    Ok(engine)
 }
 
 pub fn not_written(to: &Path, why: &str) -> Stop {
@@ -347,4 +385,42 @@ fn write(to: &Path, picture: &Picture) -> Result<(), String> {
     }
     let file = png.finish()?.into_inner().map_err(|e| e.to_string())?;
     new.commit(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Draws ten frames with cards that stop at the frames in `stops`, each as often as it is
+    /// there. `gone` is whether the card is gone when it fails. Gives the frames that were
+    /// drawn, how many cards that took and how often it was said.
+    fn film(stops: &[i64], gone: bool) -> (Result<Vec<i64>, String>, i32, usize) {
+        let (mut stops, mut opened, mut said) = (stops.to_vec(), 0, 0);
+        let mut card = None;
+        let mut frame = |n| {
+            let open = || {
+                opened += 1;
+                Ok(())
+            };
+            let draw = |(): &mut ()| match stops.iter().position(|stop| *stop == n) {
+                Some(at) => Err(format!("{} stopped", stops.remove(at))),
+                None => Ok(n),
+            };
+            let lost = |(): &()| gone.then(|| "gone".into());
+            drawn(&mut card, open, draw, lost, |_| said += 1).unwrap_or_else(|_| unreachable!())
+        };
+        let all = (0..10).map(&mut frame).collect();
+        (all, opened, said)
+    }
+
+    #[test]
+    fn a_film_goes_on_with_the_same_frame_when_the_card_stops() {
+        let all: Vec<i64> = (0..10).collect();
+        assert_eq!(film(&[], true), (Ok(all.clone()), 1, 0));
+        assert_eq!(film(&[3], true), (Ok(all.clone()), 2, 1));
+        assert_eq!(film(&all, true), (Ok(all.clone()), 11, 10));
+        assert_eq!(film(&[3, 3], true), (Err("3 stopped".into()), 2, 1));
+        // What is not because of the card would only fail once more.
+        assert_eq!(film(&[3], false), (Err("3 stopped".into()), 1, 0));
+    }
 }

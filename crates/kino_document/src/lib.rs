@@ -9,6 +9,7 @@ extern crate self as kino_document;
 mod asleep;
 mod change;
 mod change_json;
+mod ends;
 mod entity_records;
 #[cfg(test)]
 mod entity_tests;
@@ -20,6 +21,7 @@ mod json;
 mod links;
 mod openpbr;
 mod order;
+mod quick;
 mod records;
 mod rules;
 mod scene_records;

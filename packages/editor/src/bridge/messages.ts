@@ -193,12 +193,14 @@ export type Ask =
    * `saver` leads to the one who saves. The engine holds `lock` for as long as it is there, and
    * says `held` when it does.
    */
-  | { do: "start"; saver: MessagePort; lock: string; patience: number }
+  | { do: "start"; saver: MessagePort; lock: string }
   | { do: "addView"; view: View; canvas: OffscreenCanvas }
   | { do: "dropView"; id: string }
   | { do: "openLast" }
   | { do: "create"; project: string }
   | { do: "files" }
+  /** What it gave last is in a file of its own now. */
+  | { do: "exported" }
   /**
    * `assets` are its other files, where they are still to be brought along. With `example` a copy
    * of it that nobody changed is opened again, when there is one.
@@ -225,10 +227,11 @@ export type Alone = { do: "alone" };
 /**
  * What the engine answers. Every ask gets exactly one answer, in the same order. `views`
  * comes with a picture and says what is on screen now. `sent` is how much the one who saves was
- * told so far.
+ * told so far. `card` is whether it failed because no graphics card was there.
  */
 export type Answer =
-  { ok: true; value: string; views?: Views; sent?: number } | { ok: false; why: string };
+  | { ok: true; value: string; views?: Views; sent?: number }
+  | { ok: false; why: string; card?: boolean };
 
 /** What stands in the way of another project: what was done to the open one is `unsaved`. */
 export type InTheWay = "unsaved";

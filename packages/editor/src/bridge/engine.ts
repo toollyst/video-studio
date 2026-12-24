@@ -72,6 +72,9 @@ export function choosePicture(): Promise<File | undefined> {
 const sized = (size: Size): ViewChange =>
   size.every((side) => side > 0) ? { size } : { hidden: true };
 
+/** There is no graphics card, or the browser does not give one now. */
+export class NoCard extends Error {}
+
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
   onmessage: ((event: MessageEvent<Answer | Lost | Played | News>) => void) | null;
@@ -83,8 +86,11 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
  * button wait. Nothing outside this folder knows how the two talk.
  */
 export class Engine {
-  /** Called when the engine stops by itself and has to be started again. */
-  onlost: (why: string) => void = () => {};
+  /**
+   * Called when the engine stops by itself and has to be started again. `card` is whether that is
+   * because the graphics card is gone.
+   */
+  onlost: (why: string, card: boolean) => void = () => {};
   /** Called with every new frame of a film that plays, and whenever how it plays changes. */
   onplay: (now: PlayState & Partial<Played>) => void = () => {};
 
@@ -124,7 +130,7 @@ export class Engine {
     this.#loseJobs = jobs.use((ask) => this.#ask(ask));
     this.#store = store;
     line.onmessage = ({ data }) => {
-      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`);
+      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`, true);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
       if ("at" in data) return this.#played(data);
       if ("jobs" in data) return jobs.heard(data.jobs);
@@ -135,7 +141,7 @@ export class Engine {
         return this.#showAgain();
       }
       const waiting = this.#waiting.shift();
-      if (!data.ok) return waiting?.reject(new Error(data.why));
+      if (!data.ok) return waiting?.reject(new (data.card ? NoCard : Error)(data.why));
       if (data.views) this.#shown(data.views);
       if (data.sent !== undefined) store?.sent(data.sent);
       waiting?.resolve(data);
@@ -144,10 +150,10 @@ export class Engine {
   }
 
   /**
-   * Starts an engine. What it does goes to `store`, and nothing is on screen yet. For so many
-   * milliseconds it tries again when there is no graphics card. What takes long is in `jobs`.
+   * Starts an engine. What it does goes to `store`, and nothing is on screen yet. What takes
+   * long is in `jobs`. Without a graphics card this throws `NoCard`.
    */
-  static async start(store: Store, patience = 0, jobs?: JobList): Promise<Engine> {
+  static async start(store: Store, jobs?: JobList): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const engine = new Engine(worker, store, jobs);
     const { port, lock } = store.connect();
@@ -155,7 +161,7 @@ export class Engine {
     store.ongone = alone;
     let said: string;
     try {
-      const started = engine.#ask({ do: "start", saver: port, lock, patience }, [port]);
+      const started = engine.#ask({ do: "start", saver: port, lock }, [port]);
       if (store.isGone) alone();
       said = await started;
     } catch (error) {
@@ -213,6 +219,11 @@ export class Engine {
   /** The files of the open project. What is being dragged is where it was. */
   async files(): Promise<ProjectFile[]> {
     return this.#files({ do: "files" });
+  }
+
+  /** What `files` gave last is in a file outside of the browser now. */
+  async exported(): Promise<void> {
+    await this.#ask({ do: "exported" });
   }
 
   async #files(ask: Ask): Promise<ProjectFile[]> {
@@ -552,11 +563,11 @@ export class Engine {
     });
   }
 
-  #lose(why: string): void {
+  #lose(why: string, card = false): void {
     if (this.#gone) return;
     this.#line.terminate();
     this.#fail(why);
-    this.onlost(why);
+    this.onlost(why, card);
   }
 
   #fail(why: string): void {

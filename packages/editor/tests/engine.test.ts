@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { Engine } from "../src/bridge/engine.ts";
+import { Engine, NoCard } from "../src/bridge/engine.ts";
 import type { PlayState, Views } from "../src/bridge/messages.ts";
 import type { Store } from "../src/bridge/store.ts";
 import { startOf } from "../src/bridge/time.ts";
@@ -250,6 +250,9 @@ test("an engine starts where locks are refused, and says why when it cannot", as
   }
   expect(lost).not.toHaveBeenCalled();
   said = { ok: false, why: "there is no card" };
-  await expect(Engine.start(store)).rejects.toThrow("there is no card");
+  await expect(Engine.start(store)).rejects.not.toBeInstanceOf(NoCard);
+  said = { ok: false, why: "there is no card", card: true };
+  await expect(Engine.start(store)).rejects.toThrow(new NoCard("there is no card"));
+  await expect(Engine.start(store)).rejects.toBeInstanceOf(NoCard);
   vi.unstubAllGlobals();
 });

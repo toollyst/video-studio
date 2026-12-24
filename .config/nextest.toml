@@ -9,3 +9,8 @@ retries = 0
 [[profile.default.overrides]]
 filter = "test(/^video::a_/)"
 threads-required = 2
+
+# This one is only run by hand, and goes through ten times as many paths as the one CI runs.
+[[profile.default.overrides]]
+filter = "test(=path_tests::a_new_point_changes_nothing_in_ten_thousand_paths)"
+slow-timeout = { period = "60s", terminate-after = 10 }

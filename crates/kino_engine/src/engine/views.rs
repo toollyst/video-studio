@@ -449,7 +449,7 @@ impl Engine {
         });
         for (shows, _) in &mut all {
             if let Shows::Alone(alone) = shows {
-                self.ready(alone, true);
+                self.ready_too(alone, true);
                 alone.moment.finish = at.finish;
             }
         }

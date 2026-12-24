@@ -3,7 +3,8 @@
 use kino_commands::{About, History, Shape, about, names, run_file};
 use kino_document::{Files, Is, Json, Motion, PlacementId, Point, PointId, Project, Span, Speed};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, evaluate_film, passes_at, scene_time, way_of, whereabouts,
+    FilmFrames, FilmMoment, evaluate_film, evaluate_scene, passes_at, scene_time, way_of,
+    whereabouts,
 };
 use kino_math::{FLICKS_PER_SECOND, Time, length, subtract};
 use kino_session::{Drag, Play};
@@ -527,7 +528,86 @@ fn what_has_no_path_never_gets_one_by_being_dragged() {
     }
 }
 
-/// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_hand_on`
+#[test]
+fn a_material_is_seen_as_it_is_now_whatever_was_done() {
+    let mut world = World::new();
+    let (scene, box_) = &world.project.placements[&world.id(BOX)];
+    let (scene, entity) = (*scene, box_.entity);
+    let of = |project: &Project, _: &[_]| {
+        let is = |project: &Project| {
+            let is = evaluate_scene(project, scene, None, Time::default());
+            let things = is.moment.things.iter();
+            things.map(|thing| thing.surface).collect::<Vec<_>>()
+        };
+        let now = is(project);
+        // A copy has to work all of it out again.
+        assert!(now == is(&project.clone()));
+        now
+    };
+    // As it looks with what is being dragged, and as it is.
+    let look = |world: &mut World| {
+        let dragged = world.drag.look(&mut world.project, of);
+        [dragged, of(&world.project, &[])]
+    };
+    let mut dice = Dice(6);
+    let mut some = || {
+        let name = ["coat_weight", "base_metalness", "specular_roughness"][dice.below(3)];
+        let to = ["", &format!(r#","to":0.{}"#, dice.below(100))][dice.below(2)].to_string();
+        format!(r#"{{"of":"{entity}","path":["materials","main","base","{name}"]{to}}}"#)
+    };
+    let ([mut last, _], mut changed) = (look(&mut world), [0; 3]);
+    for round in 0..1000 {
+        let mut expected = None;
+        // Some of these have nothing to do.
+        _ = match round % 4 {
+            0 => world.run(["history.undo", "history.redo"][round / 4 % 3 / 2], "{}"),
+            1 => world.run("value.set", &some()),
+            kept => {
+                world.run("drag.begin", r#"{"name":"value.set"}"#);
+                let mut held = last.clone();
+                for _ in 0..3 {
+                    world.run("drag.update", &format!(r#"{{"args":{}}}"#, some()));
+                    let [now, is] = look(&mut world);
+                    assert!(is == last, "{round}");
+                    changed[0] += usize::from(now != held);
+                    held = now;
+                }
+                expected = Some(if kept == 2 { held } else { last.clone() });
+                world.run(["drag.commit", "drag.cancel"][kept - 2], "{}")
+            }
+        };
+        let [now, is] = look(&mut world);
+        assert!(
+            now == is && expected.is_none_or(|expected| now == expected),
+            "{round}"
+        );
+        changed[1 + round % 4 / 2] += usize::from(now != last);
+        last = now;
+    }
+    assert!(changed.iter().all(|count| *count > 100), "{changed:?}");
+
+    // The file says what was set, and nothing of what was worked out.
+    let all = r#"{"main":{"base":{"coat_weight":0.5}}}"#;
+    world.run(
+        "value.set",
+        &format!(r#"{{"of":"{entity}","path":["materials"],"to":{all}}}"#),
+    );
+    look(&mut world);
+    let file = world.project.to_files()[&format!("entities/{entity}.json")].clone();
+    let file = line(&Json::read(&String::from_utf8(file).unwrap(), 1).unwrap());
+    let rest =
+        r#""kind":"shape","category":"prop","body":{"shape":"box","params":{"size":[2,1.4,4.2]}}"#;
+    let expected = format!(r#""name":"Box","order":"a1",{rest},"materials":{all}}}"#);
+    assert_eq!(
+        file.trim_end()
+            .split_once(&format!(r#""id":"{entity}","#))
+            .unwrap()
+            .1,
+        expected
+    );
+}
+
+/// `nice -n -20 cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_hand_on`
 #[test]
 #[ignore = "measures time"]
 #[allow(clippy::disallowed_methods)]
@@ -572,10 +652,15 @@ fn a_hand_on_a_path_of_a_hundred_points_hears_soon() {
             [begun.elapsed(), all].map(|took| took.as_secs_f64() * 1000.0)
         })
         .collect::<Vec<_>>();
-    for (at, most) in [1.0, 4.5].into_iter().enumerate() {
-        let mut took: Vec<f64> = took.iter().map(|both| both[at]).collect();
-        took.sort_by(f64::total_cmp);
-        println!("{:.3} ms, at most {:.3} ms", took[100], took[199]);
-        assert!(took[100] < most);
+    for (at, most) in [1.0, 2.0].into_iter().enumerate() {
+        // Of five rounds the fastest counts, because other programs only ever make it slower.
+        let halves = took.chunks(40).map(|round| {
+            let mut round: Vec<f64> = round.iter().map(|both| both[at]).collect();
+            round.sort_by(f64::total_cmp);
+            round[20]
+        });
+        let half = halves.fold(f64::MAX, f64::min);
+        println!("{half:.3} ms");
+        assert!(half < most);
     }
 }

@@ -5,6 +5,7 @@
 
 mod later;
 mod picture;
+mod trouble;
 
 use std::fmt;
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use std::time::Duration;
 
 use later::Later;
 pub use picture::{Coming, Picture};
+use trouble::Trouble;
 pub use wgpu;
 
 /// An open graphics card.
@@ -24,6 +26,7 @@ pub struct Gpu {
     /// Sends work to the card.
     pub queue: wgpu::Queue,
     lost: Later<String>,
+    trouble: Trouble,
 }
 
 impl Gpu {
@@ -53,14 +56,19 @@ impl Gpu {
         };
         let (adapter, (device, queue)) = patiently(open, WAITS).await.map_err(GpuError::NoCard)?;
         let lost = Later::new();
-        let theirs = lost.clone();
-        device.set_device_lost_callback(move |_, why| theirs.tell(why));
+        let (theirs, trouble) = (lost.clone(), Trouble::default());
+        let gone = trouble.listen(&device);
+        device.set_device_lost_callback(move |_, why| {
+            gone(&why);
+            theirs.tell(why);
+        });
         Ok(Self {
             instance,
             adapter,
             device,
             queue,
             lost,
+            trouble,
         })
     }
 
@@ -93,6 +101,14 @@ impl Gpu {
     pub fn lost(&self) -> impl Future<Output = String> + use<> {
         let lost = self.lost.clone();
         async move { lost.told().await }
+    }
+
+    /// Why the card is gone, if it is. A browser says so a little later, to who waits.
+    #[must_use]
+    pub fn why_lost(&self) -> Option<String> {
+        // When this fails the card is gone, and that is what is asked here.
+        let _ = self.trouble.poll(&self.device, wgpu::PollType::Poll);
+        self.trouble.why_lost()
     }
 
     /// The name of the card, for problem reports. Browsers often leave it empty.
@@ -179,7 +195,7 @@ impl Screen {
     pub fn unfinished(&self, gpu: &Gpu) -> u32 {
         // A browser tells by itself what is finished. Everywhere else somebody has to ask. When
         // that fails the card is lost, and that is told in another way.
-        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        let _ = gpu.trouble.poll(&gpu.device, wgpu::PollType::Poll);
         self.unfinished.load(Ordering::Relaxed)
     }
 
@@ -287,5 +303,34 @@ mod tests {
         gpu.device.destroy();
         let _ = gpu.device.poll(wgpu::PollType::Poll);
         pollster::block_on(lost);
+    }
+
+    #[test]
+    fn a_card_that_goes_away_is_an_error_and_a_mistake_still_ends_the_program() {
+        // Writes behind the end of a buffer where nobody listens for errors.
+        let mistake = |gpu: &Gpu| {
+            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: 4,
+                usage: wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            gpu.queue.write_buffer(&buffer, 0, &[0; 8]);
+        };
+        let Some(gpu) = open() else { return };
+        assert_eq!(gpu.why_lost(), None);
+        gpu.device.destroy();
+        mistake(&gpu);
+        let picture = pollster::block_on(gpu.picture(1, 1, |_| {}));
+        assert!(matches!(picture, Err(GpuError::NotReadBack(_))));
+        assert_eq!(gpu.why_lost().as_deref(), Some("it gave no reason"));
+
+        let gpu = open().unwrap();
+        mistake(&gpu);
+        let picture = || pollster::block_on(gpu.picture(1, 1, |_| {}));
+        let ends = std::panic::catch_unwind(std::panic::AssertUnwindSafe(picture));
+        let said = ends.unwrap_err();
+        let said = said.downcast_ref::<String>().unwrap();
+        assert!(said.contains("the Destination buffer of size 4"), "{said}");
     }
 }

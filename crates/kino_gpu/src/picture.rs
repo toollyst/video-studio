@@ -46,15 +46,15 @@ impl Gpu {
         buffer.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
         // They close here and not when they are waited for: the next picture opens its own.
         let (other, memory) = (other.pop(), memory.pop());
-        #[cfg(not(target_arch = "wasm32"))]
-        let device = self.device.clone();
+        let (device, trouble) = (self.device.clone(), self.trouble.clone());
         Box::pin(async move {
             let failed = |why: String| GpuError::NotReadBack(why);
             // Browsers answer by themselves and refuse to wait. Elsewhere the card has to be asked.
-            #[cfg(not(target_arch = "wasm32"))]
-            device
-                .poll(wgpu::PollType::wait_indefinitely())
-                .map_err(|e| failed(e.to_string()))?;
+            if cfg!(not(target_arch = "wasm32")) {
+                let polled = trouble.poll(&device, wgpu::PollType::wait_indefinitely());
+                polled.map_err(failed)?;
+                trouble.nothing_but_lost().map_err(failed)?;
+            }
             let is_there = ready.told().await;
             let (memory, other) = (memory.await, other.await);
             if let Some(why) = memory.or(other) {

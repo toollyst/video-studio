@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use kino_document::{
@@ -19,6 +20,8 @@ pub struct Work<'a> {
     forth: Vec<Change>,
     /// The records it changed, each as it was before.
     changed: Vec<Was>,
+    /// Those of them in which only values of parts are different.
+    in_parts: BTreeSet<Place>,
     /// What was broken before.
     broken: Breaks,
 }
@@ -42,6 +45,7 @@ impl<'a> Work<'a> {
             back,
             forth,
             changed,
+            in_parts: BTreeSet::new(),
             broken,
         }
     }
@@ -61,7 +65,7 @@ impl<'a> Work<'a> {
             self.take_back();
             return Err(refusal);
         }
-        self.project.check_changed(&self.changed);
+        self.project.check_changed(&self.changed, &self.in_parts);
         Ok(self.worked())
     }
 
@@ -88,7 +92,8 @@ impl<'a> Work<'a> {
         if self.changed.is_empty() {
             return Ok(());
         }
-        let never = self.project.check_changed(&self.changed).into_iter().next();
+        let never = self.project.check_changed(&self.changed, &self.in_parts);
+        let never = never.into_iter().next();
         let new = never.or_else(|| new(&self.broken, &self.project.broken).cloned());
         new.map_or(Ok(()), |one| Err(refused(one)))
     }
@@ -99,14 +104,18 @@ impl<'a> Work<'a> {
 
     pub fn change(&mut self, change: Change) -> Done {
         let at = change.at();
-        let before = self.project.record(&at);
-        let back = self.project.apply(change.clone())?;
-        if self.project.record(&at) != before {
+        let is_first = self.changed.iter().all(|(is, _)| *is != at);
+        let before = is_first.then(|| self.project.was(&at));
+        let (back, differs) = self.project.change(&change)?;
+        if differs {
+            if !change.is_in_a_part() {
+                self.in_parts.remove(&at);
+            } else if is_first {
+                self.in_parts.insert(at);
+            }
             self.back.push(back);
             self.forth.push(change);
-            if self.changed.iter().all(|(is, _)| *is != at) {
-                self.changed.push((at, before));
-            }
+            self.changed.extend(before.map(|before| (at, before)));
         }
         Ok(())
     }

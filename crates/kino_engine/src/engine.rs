@@ -5,7 +5,7 @@ use kino_commands::{Args, History, Refusal};
 use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
     FilmFrames, FilmMoment, SceneMoment, Shape, Through, chosen_finish, evaluate_entity,
-    evaluate_film, evaluate_scene, evaluate_shot, scene_of,
+    evaluate_film, evaluate_scene, evaluate_shot, scene_of, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
 use kino_frame::{Behind, MeshKey, Moment};
@@ -24,6 +24,8 @@ use crate::sample::daylight;
 
 #[cfg(test)]
 mod answer_tests;
+#[cfg(test)]
+mod card_tests;
 pub mod export;
 pub(crate) mod pictures;
 pub mod play;
@@ -305,6 +307,12 @@ impl Engine {
         self.gpu.lost()
     }
 
+    /// Why the graphics card is gone, if it is. The engine has to be started again then.
+    #[must_use]
+    pub fn lost_card(&self) -> Option<String> {
+        self.gpu.why_lost()
+    }
+
     /// The picture at `time`, in ordinary memory.
     ///
     /// # Errors
@@ -493,13 +501,22 @@ impl Engine {
         all
     }
 
-    /// Gets what a moment needs onto the card, and puts the daylight into a scene. Gives whether
-    /// all of its pictures are there.
+    /// Gets what a moment needs onto the card, and puts the daylight into a scene. Takes away
+    /// shapes that nothing needs any more. Gives whether all of its pictures are there.
     fn ready(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
+        self.meshes.turn();
+        let has_pictures = self.ready_too(all, is_scene);
+        if self.meshes.is_time_to_clear() {
+            let there = shapes_in(&self.project);
+            self.meshes.clear(|key| there.contains(&key));
+        }
+        has_pictures
+    }
+
+    /// The same for one that is drawn together with the one before.
+    fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
         for (key, shape) in &all.shapes {
-            if !self.meshes.has(*key) {
-                self.put_mesh(*key, &mesh(*shape));
-            }
+            self.meshes.need(&self.gpu, *key, || mesh(*shape));
         }
         if is_scene {
             daylight(&mut all.moment);

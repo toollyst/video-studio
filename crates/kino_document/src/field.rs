@@ -1,6 +1,8 @@
 //! How a value becomes JSON and back, and the one list of fields that makes a record.
 
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use kino_math::Time;
 
@@ -22,8 +24,19 @@ pub trait Field {
     /// # Errors
     /// When that is no such value.
     fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem>;
+    /// Becomes what `json` says and nothing else: what it does not say has its usual value then.
+    ///
+    /// # Errors
+    /// When that is no such value. Then nothing has changed.
+    fn anew(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        self.read(json, notes)
+    }
     /// As it stands in a file.
     fn write(&self) -> Json;
+    /// Whether there is anything. Only an `Option` can be without.
+    fn is_there(&self) -> bool {
+        true
+    }
     /// What is inside. A group that is not there is made for that, so this is for a copy.
     fn inside(&mut self) -> Inside<'_> {
         Inside::Plain
@@ -205,6 +218,12 @@ macro_rules! record {
             ) -> Result<(), $crate::json::Problem> {
                 $crate::field::read_record(self, json, notes)
             }
+            fn anew(
+                &mut self, json: $crate::json::Json, notes: &mut $crate::field::Notes,
+            ) -> Result<(), $crate::json::Problem> {
+                *self = $crate::field::made(json, notes)?;
+                Ok(())
+            }
             fn write(&self) -> $crate::json::Json {
                 $crate::field::write_record(self, &Self::default())
             }
@@ -249,6 +268,13 @@ impl Field for Json {
 impl<T: Field + Default> Field for Option<T> {
     fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
         self.insert(T::default()).read(json, notes)
+    }
+    fn anew(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        *self = made(json, notes)?;
+        Ok(())
+    }
+    fn is_there(&self) -> bool {
+        self.is_some()
     }
     fn write(&self) -> Json {
         self.as_ref().map_or(Is::Nothing.into(), Field::write)
@@ -317,26 +343,65 @@ impl<T: Field + Default> Field for BTreeMap<String, T> {
     }
 }
 
-/// The same, but a change can go on into each of them, because there can be thousands.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Names<T>(pub BTreeMap<String, T>);
+/// The same, but a change can go on into each of them, because there can be thousands. It can
+/// also hold what somebody worked out from all of them, until one of them can be different.
+#[derive(Debug)]
+pub struct Names<T> {
+    all: BTreeMap<String, T>,
+    worked_out: OnceLock<Box<dyn Any + Send + Sync>>,
+}
+
+impl<T> Names<T> {
+    /// What `work_out` gives, which has to come from what is in here and from nothing else. As
+    /// long as that stays the same it is asked once. There is room for one answer, so whoever
+    /// wants another one asks every time.
+    pub fn remember<R: Any + Send + Sync + Clone>(&self, work_out: impl Fn() -> R) -> R {
+        let is = self.worked_out.get_or_init(|| Box::new(work_out()));
+        is.downcast_ref().cloned().unwrap_or_else(work_out)
+    }
+
+    /// To change it. What was worked out is old then.
+    fn open(&mut self) -> &mut BTreeMap<String, T> {
+        self.worked_out.take();
+        &mut self.all
+    }
+}
+
+impl<T> From<BTreeMap<String, T>> for Names<T> {
+    fn from(all: BTreeMap<String, T>) -> Self {
+        let worked_out = OnceLock::new();
+        Self { all, worked_out }
+    }
+}
 
 impl<T> Default for Names<T> {
     fn default() -> Self {
-        Self(BTreeMap::new())
+        BTreeMap::new().into()
+    }
+}
+
+impl<T: Clone> Clone for Names<T> {
+    fn clone(&self) -> Self {
+        self.all.clone().into()
+    }
+}
+
+impl<T: PartialEq> PartialEq for Names<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.all == other.all
     }
 }
 
 impl<T> std::ops::Deref for Names<T> {
     type Target = BTreeMap<String, T>;
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.all
     }
 }
 
 impl<T> std::ops::DerefMut for Names<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        self.open()
     }
 }
 
@@ -345,31 +410,35 @@ pub trait Named {
     fn all(&mut self) -> Vec<(&str, &mut dyn Field)>;
     /// One that is not there is made for that.
     fn one(&mut self, name: &str) -> &mut dyn Field;
+    fn found(&mut self, name: &str) -> Option<&mut dyn Field>;
 }
 
 impl<T: Field + Default> Named for Names<T> {
     fn all(&mut self) -> Vec<(&str, &mut dyn Field)> {
-        let all = self.0.iter_mut();
+        let all = self.open().iter_mut();
         all.map(|(name, one)| (name.as_str(), one as _)).collect()
     }
     fn one(&mut self, name: &str) -> &mut dyn Field {
-        self.0.entry(name.into()).or_default()
+        self.open().entry(name.into()).or_default()
+    }
+    fn found(&mut self, name: &str) -> Option<&mut dyn Field> {
+        self.open().get_mut(name).map(|one| one as _)
     }
 }
 
 impl<T: Field + Default> Field for Names<T> {
     fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
-        self.0.read(json, notes)
+        self.open().read(json, notes)
     }
     fn write(&self) -> Json {
-        self.0.write()
+        self.all.write()
     }
     fn inside(&mut self) -> Inside<'_> {
         Inside::Named(self)
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
-        self.0.scramble(random);
+        self.open().scramble(random);
     }
 }
 

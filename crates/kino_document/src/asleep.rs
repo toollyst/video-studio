@@ -43,9 +43,13 @@ struct Way<'a> {
 /// Ends early in front of names that anybody can choose.
 fn follow<'a>(record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Problem> {
     let (mut steps, mut asleep) = (Vec::new(), false);
-    let mut json = record.write();
+    // Only written where it ends, because a record can be long.
+    let mut json = Json::default();
+    if path.is_empty() {
+        json = record.write();
+    }
     let mut inside = record.inside();
-    for name in path {
+    for (n, name) in path.iter().enumerate() {
         let (step, field) = match (inside, &name.is) {
             (Inside::Record(record), Is::Text(name)) => {
                 let (step, sleeps, field) = named(record.fields_mut().0, name)?;
@@ -73,7 +77,9 @@ fn follow<'a>(record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Probl
             _ => return Err(does_not_fit()),
         };
         steps.push(step);
-        json = field.write();
+        if n + 1 == path.len() || matches!(field.inside(), Inside::Free) {
+            json = field.write();
+        }
         inside = field.inside();
     }
     Ok(Way {

@@ -47,6 +47,9 @@ let saver: MessagePort | undefined;
 const waiting: ((told: Told | undefined) => void)[] = [];
 /** How much it was told. */
 let sent = 0;
+/** Grows with every command and project, and what it was when the files were given out. */
+let changes = 0;
+let given = -1;
 /** Whether the browser can keep projects, and where the open one is. */
 let browser = false;
 let place: "browser" | "folder" | "nowhere" = "nowhere";
@@ -81,16 +84,14 @@ let near: string[] = [];
 
 type Handled = { value: string; views?: Views };
 
-/** A graphics card that was lost is only back after a moment. */
-async function begin(patience: number): Promise<Engine> {
-  const until = performance.now() + patience;
-  for (;;) {
-    try {
-      return await Engine.start();
-    } catch (error) {
-      if (performance.now() >= until) throw error;
-      await new Promise((again) => setTimeout(again, 200));
-    }
+/** There is no graphics card, or the browser does not give one now. */
+class NoCard extends Error {}
+
+async function begin(): Promise<Engine> {
+  try {
+    return await Engine.start();
+  } catch (error) {
+    throw isBroken(error) ? error : new NoCard(whatOf(error));
   }
 }
 
@@ -98,7 +99,7 @@ async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "start") {
     const held = await listen(ask.saver, ask.lock);
     await init();
-    engine = await begin(ask.patience);
+    engine = await begin();
     engine.cardLost().then((lost) => self.postMessage({ lost } satisfies Lost));
     return { value: held ? "held" : "" };
   }
@@ -187,6 +188,7 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: engine.ask(OUTLINE) };
   }
   if (ask.do === "run") {
+    changes++;
     const answer = engine.run(ask.command);
     const { name }: { name: string } = JSON.parse(ask.command);
     if (name.startsWith("drag.") && !("refused" in JSON.parse(answer))) {
@@ -205,8 +207,12 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: answer };
   }
   if (ask.do === "files") {
-    tellSaver({ do: "exported" });
+    given = changes;
     return { value: engine.files() };
+  }
+  if (ask.do === "exported") {
+    if (given === changes) tellSaver({ do: "exported" });
+    return { value: "" };
   }
   if (ask.do === "ask") return { value: engine.ask(ask.question) };
   if (ask.do === "play") {
@@ -559,6 +565,7 @@ function drags(now: boolean): void {
 
 /** Another project is open. */
 function leaves(): void {
+  changes++;
   held = [];
   plays(undefined);
   dragging = false;
@@ -593,7 +600,8 @@ self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
       if (engine) readPictures(engine);
     } catch (error) {
       const why = whatOf(error);
-      answer = isBroken(error) ? { broken: why } : { ok: false, why };
+      const card = error instanceof NoCard;
+      answer = isBroken(error) ? { broken: why } : { ok: false, why, card };
     }
     tell(answer);
     asked--;

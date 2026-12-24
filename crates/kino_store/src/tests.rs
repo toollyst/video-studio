@@ -517,6 +517,17 @@ fn files_are_written_after_a_rest_or_many_commands() {
     assert!(written(&mut life).is_empty());
     go(&mut life, 200);
     assert_eq!(written(&mut life), ["project.json"]);
+    // In a bigger project it is worth it less often.
+    let entity = r#"entity.create {"name":"New","kind":"light"}"#;
+    life.text(&vec![entity; 1600].join("\n"));
+    life.tick(2000).unwrap();
+    written(&mut life);
+    let many = life.project.records() / 4;
+    assert!(many > 400);
+    (1..many).for_each(|i| go(&mut life, i));
+    assert!(written(&mut life).is_empty());
+    go(&mut life, 0);
+    assert_eq!(written(&mut life), ["project.json"]);
     // Nothing is written without a reason, also not when it is opened again.
     life.tick(5000).unwrap();
     assert!(life.store.disk().take_writes().is_empty());

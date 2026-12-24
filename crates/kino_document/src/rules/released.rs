@@ -99,7 +99,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
 pub fn changed(project: &Project, changed: &[Was], out: &mut Vec<Broken>) {
     for (at, before) in changed {
         let Some(before) = before else { continue };
-        let now = project.record(at);
+        let now = project.was(at);
         let mut say = |path, why: &str, fix: &str| {
             let say = format!("{} {why}", project.call(*at));
             out.push(Broken::new(Rule::Released, *at, path, say, fix));

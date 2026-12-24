@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { All, type Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
-import { choosePicture, Engine } from "./bridge/engine.ts";
+import { choosePicture, Engine, NoCard } from "./bridge/engine.ts";
 import { assetsOf, readFolder } from "./bridge/folder.ts";
 import { newId } from "./bridge/id.ts";
 import { JobList } from "./bridge/job-list.ts";
@@ -142,6 +142,15 @@ const QUALITIES: Record<Quality, number> = { full: 1, half: 0.5, quarter: 0.25 }
 
 /** An engine that stops again so soon is not started again by itself, in milliseconds. */
 const SOON = 10_000;
+/**
+ * A graphics card that is gone always comes back, and this is how long to wait each time before
+ * asking for it. A browser that saw it stop twice keeps it from the page for two minutes. The
+ * last one is long, because the project itself can be what stops the card, for all other pages
+ * as well.
+ */
+const WAITS = [0, 0, 1000, 2000, 4000, 8000, 15_000, 30_000];
+/** After so long it did come back, and the next time is a first time. */
+const BACK = 60_000;
 
 /**
  * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
@@ -228,6 +237,8 @@ export function Editor() {
   const past = useRef<Past>(undefined);
   /** When the engine was last started again by itself. */
   const again = useRef(Number.NEGATIVE_INFINITY);
+  /** How often in a row the graphics card was gone, and since when it is there. */
+  const card = useRef({ gone: 0, since: Number.POSITIVE_INFINITY });
   const held = useRef<Drag>(undefined);
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
@@ -263,26 +274,39 @@ export function Editor() {
 
   function start() {
     let gone = false;
-    const fail = (why: string, broke = false) => {
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const next = () => setTurn((turn) => turn + 1);
+    /** Asks for the card again. Gives what to say meanwhile, when that takes a while. */
+    const reopen = (why: string): string => {
+      if (performance.now() - card.current.since > BACK) card.current.gone = 0;
+      card.current.since = Number.POSITIVE_INFINITY;
+      const wait = WAITS[Math.min(card.current.gone++, WAITS.length - 1)] ?? 0;
+      later = setTimeout(next, wait);
+      if (wait === 0) return "";
+      const help = "Reloading the page with the browser's button may help";
+      return `${why}. Trying again in ${wait / 1000} s. ${help}`;
+    };
+    const fail = (why: string, broke = false, isCard = false) => {
       if (gone) return;
       gone = true;
       running.current = undefined;
       held.current = undefined;
       setPlaying(false);
       setBegins(false);
-      const reopens = broke && performance.now() - again.current > SOON;
-      setTrouble(reopens ? undefined : { why, restart: true });
+      const reopens = isCard || (broke && performance.now() - again.current > SOON);
       setState(reopens ? "reopening" : "failed");
-      if (!reopens) return;
+      if (!reopens) return setTrouble({ why, restart: true });
       again.current = performance.now();
-      setTurn((turn) => turn + 1);
+      const waits = isCard ? reopen(why) : "";
+      setTrouble(waits ? { why: waits, restart: true } : undefined);
+      if (!isCard) next();
     };
     (async () => {
-      const started = await Engine.start(store, turn > 0 ? 5000 : 0, list);
+      const started = await Engine.start(store, list);
       if (gone) return started.close();
       running.current = started;
       // The graphics card comes back by itself too, for example after a computer was asleep.
-      started.onlost = (why) => fail(why, true);
+      started.onlost = (why, isCard) => fail(why, true, isCard);
       let why = await started.openLast(past.current);
       past.current = started.past;
       if (turn === 0 && started.fresh && !wasShown()) {
@@ -291,15 +315,18 @@ export function Editor() {
       }
       // It counts from here, however long it took.
       if (state === "reopening") again.current = performance.now();
+      card.current.since = performance.now();
       setEngine(started);
       setTrouble(why ? { why, restart: false } : undefined);
       setState("ready");
-    })().catch(({ message }: Error) => {
-      // A browser that saw the card stop twice keeps it from a page until that is loaded again.
-      fail(turn > 0 ? `${message}. Reloading the page may help` : message);
+    })().catch((error: Error) => {
+      // Whoever has no card at all hears it at once.
+      const isCard = error instanceof NoCard && past.current !== undefined;
+      fail(error.message, false, isCard);
     });
     return () => {
       gone = true;
+      clearTimeout(later);
       running.current?.close();
       running.current = undefined;
     };
@@ -568,10 +595,12 @@ export function Editor() {
 
   async function download() {
     try {
-      const files = await running.current?.files();
-      if (!files) return;
+      const engine = running.current;
+      const files = await engine?.files();
+      if (!engine || !files) return;
       const { parts, left } = await pack(files, await store.assets());
       saveZip(parts, outline?.name || "project", left);
+      if (left.length === 0) await engine.exported();
     } catch (error) {
       refuse(error);
     }
