@@ -5,7 +5,7 @@ import { Do } from "../Do.tsx";
 import { entered } from "../keys.ts";
 import { byId, placementName } from "../names.ts";
 import { nameOf } from "../scene/History.tsx";
-import { useWatch } from "../use.ts";
+import { useWatch, useWatchEach } from "../use.ts";
 
 /** A record, and the way to a group inside it. */
 export type Within = { of: string; path: (string | number)[] };
@@ -31,7 +31,9 @@ export function Inside(props: Props) {
   return (
     <Fold label="Inside the project">
       <Here {...props} />
+      <Films {...props} />
       <Sleeping {...props} />
+      <Language engine={props.engine} />
     </Fold>
   );
 }
@@ -109,6 +111,157 @@ function Takes({ of, ...rows }: Rows & { of: string }) {
         );
       })}
     </ul>
+  );
+}
+
+type Sleeper = Answers["project.sleeping"]["all"][number];
+type Entry = Within & { label: string };
+
+/** All records of a kind, of one film or of the project. */
+const records = (all: Sleeper[], kind: string, film: string | null = null): Entry[] =>
+  all
+    .filter((one) => one.path.length === 0 && one.name === kind && one.film === film)
+    .map(({ of }) => ({ of, path: [], label: of }));
+
+/** The entries of a list: what each is called, or its number. */
+const entries = (list: unknown, of: string, path: (string | number)[]): Entry[] =>
+  ((list ?? []) as { name?: string }[]).map(({ name }, at) => ({
+    of,
+    path: [...path, at],
+    label: name || `${at + 1}`,
+  }));
+
+/** Nothing at all when there are none. */
+function Group({ label, all, ...rows }: Rows & { label: string; all: Entry[] }) {
+  if (all.length === 0) return null;
+  return (
+    <Fold label={label}>
+      <ul aria-label={label}>
+        {all.slice(0, MOST).map((one) => (
+          <Row key={one.of + one.path} {...rows} {...one} />
+        ))}
+      </ul>
+      {all.length > MOST && <p>and {all.length - MOST} more</p>}
+    </Fold>
+  );
+}
+
+const OF_PROJECT = {
+  Lines: "line",
+  Scores: "score",
+  Editions: "edition",
+  Approvals: "approval",
+  Tasks: "task",
+};
+
+/** Every film with its shots and what else is in it, and what belongs to the whole project. */
+function Films({ outline, scene: _, ...rows }: Props) {
+  const all = useWatch(rows.engine, "project.sleeping")?.all ?? [];
+  return (
+    <>
+      <ul aria-label="Films">
+        {outline.films.map(({ id, name }) => (
+          <Row key={id} {...rows} of={id} path={[]} label={`Film ${name}`}>
+            <Fold label="In the film">
+              <InFilm {...rows} outline={outline} film={id} all={all} />
+            </Fold>
+          </Row>
+        ))}
+      </ul>
+      {Object.entries(OF_PROJECT).map(([label, kind]) => (
+        <Group key={kind} {...rows} label={label} all={records(all, kind)} />
+      ))}
+    </>
+  );
+}
+
+type FilmProps = Rows & { outline: Outline; film: string; all: Sleeper[] };
+
+function InFilm({ outline, film, all, ...rows }: FilmProps) {
+  const fields = useFields(rows.engine, { of: film, path: [] });
+  const is = (name: string) => fields.find((one) => one.name === name)?.is;
+  const list = (name: string) => entries(is(name), film, [name]);
+  const audio = is("audio") as { buses?: unknown; tracks?: unknown } | null | undefined;
+  const sound = [
+    ...entries(audio?.buses, film, ["audio", "buses"]),
+    ...entries(audio?.tracks, film, ["audio", "tracks"]),
+    ...records(all, "sound", film),
+  ];
+  const shots = outline.shots.filter((shot) => shot.film === film);
+  const notes = all.filter(({ name, path }) => name === "note" && path.length === 0);
+  return (
+    <>
+      <ul aria-label="Shots of the film">
+        {shots.slice(0, MOST).map(({ id, number, name }) => (
+          <Row key={id} {...rows} of={id} path={[]} label={`Shot ${number} ${name}`.trim()}>
+            <Fold label="In the shot">
+              <InShot {...rows} shot={id} notes={notes.map(({ of }) => of)} />
+            </Fold>
+          </Row>
+        ))}
+      </ul>
+      {shots.length > MOST && <p>and {shots.length - MOST} more</p>}
+      <Group {...rows} label="Sections" all={list("sections")} />
+      <Group
+        {...rows}
+        label="Lines on top"
+        all={[...list("layers"), ...records(all, "clip", film)]}
+      />
+      <Group {...rows} label="Transitions" all={records(all, "transition", film)} />
+      <Group {...rows} label="Markers" all={records(all, "marker", film)} />
+      <Group {...rows} label="Sound" all={sound} />
+    </>
+  );
+}
+
+function InShot({ shot, notes, ...rows }: Rows & { shot: string; notes: string[] }) {
+  const fields = useFields(rows.engine, { of: shot, path: [] });
+  const each = notes.map((of) => ({ of, path: [] }));
+  const said = useWatchEach(rows.engine, "value.fields", each);
+  const written = said.flatMap((one, at): Entry[] => {
+    const is = (name: string) =>
+      one && "fields" in one ? one.fields.find((field) => field.name === name)?.is : undefined;
+    const [of = "", text] = [notes[at], is("text")];
+    if ((is("anchor") as { of?: string } | undefined)?.of !== shot) return [];
+    return [{ of, path: [], label: typeof text === "string" ? text : of }];
+  });
+  const list = (name: string) => entries(fields.find((one) => one.name === name)?.is, shot, [name]);
+  return (
+    <>
+      <Group {...rows} label="Layers" all={list("layers")} />
+      <Group {...rows} label="Notes" all={written} />
+      <Group {...rows} label="Alternates" all={list("alternates")} />
+      <Group {...rows} label="Sources" all={list("sources")} />
+    </>
+  );
+}
+
+/** Counts the texts that are not there in a language, when somebody wants to know. */
+function Language({ engine }: { engine: Engine | undefined }) {
+  const [language, setLanguage] = useState("en");
+  const [said, setSaid] = useState("");
+  const count = async () => {
+    const is = await engine?.ask("words.missing", { language });
+    if (!is) return;
+    if ("refused" in is) return setSaid(is.refused.say);
+    setSaid(`${is.missing} of ${is.all} missing, ${is.single} in one language only`);
+  };
+  return (
+    <p>
+      <label>
+        Language{" "}
+        <input
+          size={6}
+          value={language}
+          data-do="words.missing"
+          onChange={({ target }) => setLanguage(target.value)}
+        />
+      </label>{" "}
+      <Do name="words.missing" onClick={count}>
+        Count missing words
+      </Do>{" "}
+      <output>{said}</output>
+    </p>
   );
 }
 

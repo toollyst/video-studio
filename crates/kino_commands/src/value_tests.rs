@@ -25,14 +25,14 @@ fn read_all(folder: &Path, begin: &str, files: &mut Files) {
     }
 }
 
-fn every_field() -> Files {
+pub fn every_field() -> Files {
     let mut files = Files::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects/every-field");
     read_all(&root, "", &mut files);
     files
 }
 
-fn world(files: &Files) -> World {
+pub fn world(files: &Files) -> World {
     let (project, _) = Project::open(files).unwrap();
     World {
         project,
@@ -40,7 +40,7 @@ fn world(files: &Files) -> World {
     }
 }
 
-fn line(json: &Json) -> String {
+pub fn line(json: &Json) -> String {
     let mut line = String::new();
     json.write_line(&mut line);
     line.trim_end().into()
@@ -86,7 +86,7 @@ fn other(json: &Json, ids: &[String]) -> Json {
 }
 
 /// Every field with what is written there, what is inside before what it is in.
-fn every(
+pub fn every(
     project: &Project,
     at: Place,
     path: &mut Vec<Json>,
@@ -171,7 +171,8 @@ fn every_field_can_be_changed_and_taken_back() {
         let begin = format!(r#"{{"of":"{of}","path":[{text}]"#);
         let to = line(&other(is, &ids));
         let args = format!(r#"{begin},"to":{to}}}"#);
-        if fixed || last == Some("id") {
+        // What is said in a language is changed as a whole.
+        if fixed || last == Some("id") && first != Some("says") {
             let refusal = world.run("value.set", &args).unwrap_err();
             assert_eq!(refusal.code, Code::BadValue, "{args}");
             left.remove(&field_of(of, path));
@@ -182,7 +183,9 @@ fn every_field_can_be_changed_and_taken_back() {
             if out && last.is_none() {
                 continue;
             }
-            let (before, steps) = (world.project.to_files(), world.steps().0);
+            let file = [world.project.place(of).unwrap().file()].into();
+            let look = |world: &World| (world.project.clone(), world.project.files_at(&file));
+            let (before, steps) = (look(&world), world.steps().0);
             if let Err(refusal) = world.run("value.set", &args) {
                 // The camera of a shot is only in the scene that it shows.
                 let camera = !out && last == Some("scene") && refusal.say.contains("no pl_");
@@ -190,7 +193,7 @@ fn every_field_can_be_changed_and_taken_back() {
                     camera || out && refusal.say.ends_with("is missing"),
                     "{args} {refusal:?}"
                 );
-                assert!(world.project.to_files() == before);
+                assert!(look(&world) == before);
                 continue;
             }
             if world.steps().0 == steps {
@@ -209,13 +212,13 @@ fn every_field_can_be_changed_and_taken_back() {
                 assert_eq!(is, (!out).then_some(to), "{args}");
                 continue;
             }
-            let after = world.project.to_files();
+            let after = look(&world);
             written(world.history.done().last());
             world.run("history.undo", "{}").unwrap();
             written(world.history.undone().next());
-            assert!(world.project.to_files() == before, "{args}");
+            assert!(look(&world) == before, "{args}");
             world.run("history.redo", "{}").unwrap();
-            assert!(world.project.to_files() == after, "{args}");
+            assert!(look(&world) == after, "{args}");
             if !out {
                 left.remove(&field_of(of, path));
             }
@@ -225,6 +228,18 @@ fn every_field_can_be_changed_and_taken_back() {
     assert!(left.is_empty(), "never changed: {left:?}");
     assert!(set > 700 && taken_out > 400, "{set} {taken_out}");
     let last = world.project.to_files();
+    // What stands on a line or in a file of its own, as a whole.
+    for at in world.project.pointing() {
+        if !matches!(at, Place::Row(..)) {
+            continue;
+        }
+        let back = world.project.apply(Change::Delete { at }).unwrap();
+        assert!(world.project.to_files() != last && world.project.place(&at.id()).is_none());
+        let again = Change::read(Json::read_wrapped(&line(&back.write())).unwrap());
+        assert_eq!(again.as_ref(), Some(&back));
+        world.project.apply(back).unwrap();
+        assert!(world.project.to_files() == last, "{at:?}");
+    }
     for (name, wanted) in [("history.undo", &first), ("history.redo", &last)] {
         for _ in 0..set + taken_out {
             world.run(name, "{}").unwrap();

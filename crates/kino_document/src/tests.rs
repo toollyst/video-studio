@@ -1,4 +1,4 @@
-use kino_math::color::Space;
+use kino_math::{Time, color::Space};
 
 use crate::field::{Field, Plain, Record};
 use crate::json::read;
@@ -172,9 +172,13 @@ fn some_project(seed: u64, unknown: bool) -> Project {
             all.placements.insert(placement.id, (scene.id, placement));
             all.shots.insert(shot.id, (film.id, shot));
         }
-        for (in_scene, row) in Row::some(random) {
-            let scene = in_scene.then_some(scene.id);
-            all.rows.insert(row.id(), (scene, row));
+        for row in Row::some(random) {
+            let home = match row.id().kind().home {
+                "scenes" => Home::Scene(scene.id),
+                "films" => Home::Film(film.id),
+                _ => Home::Project,
+            };
+            all.rows.insert(row.id(), (home, row));
         }
         lined.push(format!("scenes/{}/placements.jsonl", scene.id));
         lined.push(format!("films/{}/shots.jsonl", film.id));
@@ -182,8 +186,8 @@ fn some_project(seed: u64, unknown: bool) -> Project {
         all.films.insert(film.id, film);
     }
     if unknown {
-        let rows = all.rows.iter();
-        lined.extend(rows.map(|(id, (scene, _))| Place::Row(*scene, *id).file()));
+        let rows = all.rows.iter().filter(|(id, _)| !id.kind().alone());
+        lined.extend(rows.map(|(id, (home, _))| Place::Row(*home, *id).file()));
         for (i, path) in lined.into_iter().enumerate() {
             let mut kept = crate::files::KeptLines::default();
             kept.first.insert("new".into(), random.json());
@@ -199,6 +203,12 @@ fn some_project(seed: u64, unknown: bool) -> Project {
             .insert("scenes/without a file/placements.jsonl".into(), b"{".into());
     }
     all
+}
+
+/// Every name a field has.
+fn names() -> Vec<&'static str> {
+    use crate::{film_records, records, scene_records};
+    [records::NAMES, scene_records::NAMES, film_records::NAMES].concat()
 }
 
 #[test]
@@ -218,7 +228,7 @@ fn saving_and_opening_changes_nothing() {
         }
     });
     // Every field is among them.
-    let mut missing: Vec<&str> = [crate::records::NAMES, crate::scene_records::NAMES].concat();
+    let mut missing = names();
     for seed in 0..10_000 {
         if missing.is_empty() {
             break;
@@ -422,6 +432,55 @@ fn a_damaged_file_is_named_with_its_line_and_never_crashes() {
             ),
         }
     }
+}
+
+/// As many shots as a film of two hours has, with what most of them say.
+#[test]
+fn the_shots_of_a_long_film_are_a_small_file() {
+    let random = &mut Random {
+        state: 1,
+        unknown: false,
+    };
+    let (mut project, film) = (Project::default(), FilmId::default());
+    let mut order = None;
+    for n in 0..1842 {
+        order = Order::between(order.as_ref(), None);
+        let half = n % 2;
+        let grade = GradeStep {
+            id: random.any(),
+            kind: "basic".into(),
+            set: read(r#"{"bright":0.3}"#, 1).unwrap(),
+            ..GradeStep::default()
+        };
+        let origin = Origin {
+            shot: random.any(),
+            at: Some(Time::from_flicks(705_600_000)),
+            ..Origin::default()
+        };
+        let shot = Shot {
+            id: random.any(),
+            order: order.clone().unwrap(),
+            number: format!("{:03}-{:04}", n / 20, n % 20 * 10),
+            origin: Some(origin),
+            kind: "live".into(),
+            scene: Some(random.any()),
+            camera: Some(random.any()),
+            length: Time::from_flicks(3_175_200_000),
+            skip: Time::from_flicks(294_000_000),
+            name: "문을 여는 손, 가까이".into(),
+            note: "손이 문고리에 닿는 순간을 조금 더 길게 잡고, 문이 열리면 바로 다음."
+                .repeat(half),
+            stage: "acting".into(),
+            status: "review".into(),
+            lines: vec![random.any(), random.any()],
+            grades: vec![grade; half],
+            ..Shot::default()
+        };
+        project.shots.insert(shot.id, (film, shot));
+    }
+    let bytes = &project.to_files()[&format!("films/{film}/shots.jsonl")];
+    assert_eq!(bytes.iter().filter(|byte| **byte == b'\n').count(), 1843);
+    assert!(bytes.len() < 1_000_000, "{}", bytes.len());
 }
 
 /// A project in which every field stands somewhere, exactly as it is written.
@@ -694,17 +753,13 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
     let mut all = vec![Place::Project];
     all.extend(project.entities.keys().map(|id| Place::Entity(*id)));
     all.extend(project.locations.keys().map(|id| Place::Location(*id)));
-    all.extend(project.scenes.keys().map(|id| Place::Scene(*id)));
-    let placements = project.placements.iter();
-    all.extend(placements.map(|(id, (scene, _))| Place::Placement(*scene, *id)));
+    all.extend(project.pointing());
     // More often than the others, because they hold most of the lists.
     for _ in 0..6 {
         let motions = project.motions.keys();
         all.extend(motions.map(|(scene, id)| Place::Motion(*scene, *id)));
     }
     all.extend(project.films.keys().map(|id| Place::Film(*id)));
-    let shots = project.shots.iter();
-    all.extend(shots.map(|(id, (film, _))| Place::Shot(*film, *id)));
     let at = all[random.below(all.len())];
 
     // What is already in the record, so that numbers, texts and groups are of the right type.
@@ -767,7 +822,7 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
                 to = random.any::<[f64; 3]>().write();
             }
             // What is only kept has an order of its own, and a value put back goes to its end.
-            let loose = ["materials", "content", "sky"].map(Step::Field);
+            let loose = ["materials", "sky"].map(Step::Field);
             let kept = path.len() > 1 && loose.contains(&path[0]);
             let to = (kept || random.below(4) > 0).then_some(to);
             Change::Set { at, path, to }
@@ -865,7 +920,7 @@ fn changes_that_are_easy_to_get_wrong() {
     project.apply(set(odd)).unwrap();
     let beat = json(r#"{"id":"bt_00000000000000000000000001","order":"a0","text":"It rains"}"#);
     let card = RowId::parse("bt_00000000000000000000000001").unwrap();
-    let (at, is) = (Place::Row(Some(scene), card), beat.clone());
+    let (at, is) = (Place::Row(Home::Scene(scene), card), beat.clone());
     project.apply(Change::Create { at, is }).unwrap();
     let before = project.to_files();
     let back = project.apply(set(r#"{"shape":"ball"}"#)).unwrap();
@@ -890,7 +945,7 @@ fn changes_that_are_easy_to_get_wrong() {
         ),
         (
             Change::Create {
-                at: Place::Row(Some(other), card),
+                at: Place::Row(Home::Scene(other), card),
                 is: beat,
             },
             "is already used",
@@ -956,7 +1011,7 @@ fn changes_that_are_easy_to_get_wrong() {
 
 #[test]
 fn a_change_is_the_same_after_being_written() {
-    let (mut kinds, mut emptied) = ([0; 6], [0; 2]);
+    let (mut kinds, mut emptied, known) = ([0; 6], [0; 2], names());
     let mut places = std::collections::BTreeSet::new();
     for seed in 0..200 {
         // Fields nobody knows are only inside the values.
@@ -978,7 +1033,7 @@ fn a_change_is_the_same_after_being_written() {
             }
             // Commands only go where this version knows the way.
             let mut names = change.path().into_iter().flatten();
-            let known = |name| crate::records::NAMES.contains(name) || ["keys", "v"].contains(name);
+            let known = |name| known.contains(name) || ["keys", "v"].contains(name);
             if !names.all(|step| !matches!(step, Step::Field(name) if !known(name))) {
                 continue;
             }
@@ -1002,7 +1057,7 @@ fn a_change_is_the_same_after_being_written() {
     }
     let mut all = kinds.iter().chain(&emptied);
     assert!(
-        all.all(|count| *count > 50) && places.len() == 8,
+        all.all(|count| *count > 50) && places.len() == 16,
         "{places:?}"
     );
 
@@ -1022,6 +1077,9 @@ fn a_change_is_the_same_after_being_written() {
         r#"["set","project",["nobody knows"],1]"#,
         r#"["set","project",["name"],1,2]"#,
         r#"["delete","pl_00000000000000000000000000"]"#,
+        r#"["delete","sc_00000000000000000000000000/tn_00000000000000000000000000"]"#,
+        r#"["delete","fi_00000000000000000000000000/ct_00000000000000000000000000"]"#,
+        r#"["delete","fi_00000000000000000000000000/nt_00000000000000000000000000"]"#,
         r#"["remove","project",["name"],-1]"#,
         r#"["paint","project"]"#,
     ] {

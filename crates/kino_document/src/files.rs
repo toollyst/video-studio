@@ -8,7 +8,7 @@ use crate::field::{Field, Notes, Unknown, made, object};
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{self, Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
-use crate::scene_records::{Row, RowId};
+use crate::scene_records::{Home, Kind, Row, RowId};
 
 /// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
 pub type Files = BTreeMap<String, Vec<u8>>;
@@ -30,8 +30,8 @@ pub struct Project {
     pub films: BTreeMap<FilmId, Film>,
     /// Each with the film it belongs to.
     pub shots: BTreeMap<ShotId, (FilmId, Shot)>,
-    /// Each with its scene, or none when it is about the story.
-    pub rows: BTreeMap<RowId, (Option<SceneId>, Row)>,
+    /// Each with whose it is.
+    pub rows: BTreeMap<RowId, (Home, Row)>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
     /// The files this version does not know.
     pub(crate) others: Files,
@@ -102,11 +102,7 @@ impl Project {
                 SceneId::parse(id).is_some() && file_id(name, PlacementId::parse).is_some()
             }
             ["films", id, "film.json" | "shots.jsonl"] => FilmId::parse(id).is_some(),
-            ["scenes", id, file] => {
-                SceneId::parse(id).is_some() && RowId::letters_in(file, true).is_some()
-            }
-            ["story", file] => RowId::letters_in(file, false).is_some(),
-            _ => false,
+            _ => Kind::at(path).is_some(),
         }
     }
 
@@ -165,16 +161,16 @@ impl Project {
                     only_once(self.shots.insert(id, (film, shot)), &id, line)?;
                 }
             }
-            ["scenes", id, file]
-                if let Some(scene) = SceneId::parse(id)
-                    && let Some(letters) = RowId::letters_in(file, true) =>
-            {
-                self.read_rows(path, bytes, letters, Some(scene), notes)?;
-            }
-            ["story", file] if let Some(letters) = RowId::letters_in(file, false) => {
-                self.read_rows(path, bytes, letters, None, notes)?;
-            }
-            _ => _ = self.others.insert(path.into(), bytes.into()),
+            _ => match Kind::at(path) {
+                Some((home, kind, Some(id))) => {
+                    let row = id.read(one(bytes, kind.name, &id.to_string())?, notes)?;
+                    self.rows.insert(id, (home, row));
+                }
+                Some((home, kind, None)) => {
+                    self.read_rows(path, bytes, kind.letters, home, notes)?;
+                }
+                None => _ = self.others.insert(path.into(), bytes.into()),
+            },
         }
         Ok(())
     }
@@ -184,7 +180,7 @@ impl Project {
         path: &str,
         bytes: &[u8],
         letters: &str,
-        scene: Option<SceneId>,
+        home: Home,
         notes: &mut Notes,
     ) -> Result<(), Problem> {
         for json in self.read_lines(path, bytes, letters)? {
@@ -195,7 +191,7 @@ impl Project {
                 Problem::new(line, why).named("id")
             })?;
             let row = id.read(json, notes)?;
-            only_once(self.rows.insert(id, (scene, row)), &id, line)?;
+            only_once(self.rows.insert(id, (home, row)), &id, line)?;
         }
         Ok(())
     }
@@ -238,7 +234,10 @@ impl Project {
             .lines
             .iter()
             .filter(|(path, _)| path.starts_with(&of_scene));
-        let rows = self.rows.values().filter(|(is, _)| *is == Some(scene));
+        let rows = self
+            .rows
+            .values()
+            .filter(|(is, _)| *is == Home::Scene(scene));
         kept.map(|(_, kept)| kept.records.len()).sum::<usize>() + rows.count()
     }
 
@@ -291,6 +290,11 @@ impl Project {
         for (id, film) in &self.films {
             add(format!("films/{id}/film.json"), "film", film);
         }
+        let (alone, rows): (Vec<_>, Vec<_>) =
+            self.rows.iter().partition(|(id, _)| id.kind().alone());
+        for (id, (home, row)) in alone {
+            add(Place::Row(*home, *id).file(), id.name(), row.field());
+        }
 
         // Lines stand in the order of their ids, so that a new place in the row changes one line.
         let lines = self.lines.iter().filter(|(path, _)| wanted(path));
@@ -312,8 +316,8 @@ impl Project {
         for (id, (film, shot)) in &self.shots {
             add(format!("films/{film}/shots.jsonl"), id, &|| shot.write());
         }
-        for (id, (scene, row)) in &self.rows {
-            add(Place::Row(*scene, *id).file(), id, &|| row.write());
+        for (id, (home, row)) in rows {
+            add(Place::Row(*home, *id).file(), id, &|| row.field().write());
         }
         for (path, lines) in files {
             let first = std::iter::once(format_field(format_of(&path)))

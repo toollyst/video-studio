@@ -299,7 +299,7 @@ fn next(order: &mut Order) -> Done<Order> {
 }
 
 /// Every text that is an id and stands where a record says its own, in the order of the file.
-fn find_ids(json: Option<&Json>, found: &mut dyn FnMut(&str)) {
+pub(super) fn find_ids(json: Option<&Json>, found: &mut dyn FnMut(&str)) {
     match json.map(|json| &json.is) {
         Some(Is::List(all)) => all.iter().for_each(|one| find_ids(Some(one), found)),
         Some(Is::Object(all)) => {
@@ -315,7 +315,7 @@ fn find_ids(json: Option<&Json>, found: &mut dyn FnMut(&str)) {
 }
 
 /// Puts the new ids where the old ones are, also in what this version does not know.
-fn put_ids(json: &mut Json, ids: &BTreeMap<String, String>) {
+pub(super) fn put_ids(json: &mut Json, ids: &BTreeMap<String, String>) {
     match &mut json.is {
         Is::Text(text) => {
             if let Some(new) = ids.get(text) {

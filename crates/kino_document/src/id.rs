@@ -39,6 +39,26 @@ ids! {
     CrowdId b"cr"
     StorySceneId b"ss"
     ContinuityId b"cn"
+    GradeId b"gr"
+    SectionId b"se"
+    LayerRowId b"lr"
+    BusId b"bu"
+    TrackId b"tr"
+    AlternateId b"al"
+    SourceId b"so"
+    ShotLayerId b"sl"
+    ParkId b"pk"
+    TransitionId b"tn"
+    TitleId b"cp"
+    MarkerId b"mk"
+    SoundId b"au"
+    LineId b"li"
+    VoiceId b"vt"
+    ScoreId b"sr"
+    EditionId b"ed"
+    ApprovalId b"ap"
+    NoteId b"nt"
+    TaskId b"ts"
 }
 
 const LOW: u128 = 0x3fff_ffff_ffff_ffff;
@@ -74,11 +94,9 @@ impl<const KIND: u16> Id<KIND> {
         })?;
         Some(Self(number))
     }
-}
 
-impl SeedId {
     /// The `n`th new id that comes from this one, for a record whose ids begin with `kind`.
-    /// The same seed always gives the same ones, and no two of them are the same.
+    /// The same one always gives the same ones, and no two of them are the same.
     #[must_use]
     pub fn nth(self, n: u64, kind: &str) -> String {
         let random = (self.0 >> 64 & 0xfff) << 62 | self.0 & LOW;

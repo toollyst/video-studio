@@ -30,6 +30,7 @@ export default defineConfig({
         "cut",
         "engine",
         "export",
+        "films",
         "find",
         "inside",
         "jobs",

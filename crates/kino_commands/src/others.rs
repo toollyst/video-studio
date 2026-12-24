@@ -7,8 +7,8 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES,
-    PLAY_STATE, PLAYS, REFUSED, SLEEPING, STEPS, UNDER, VIEWS, WHERE,
+    CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOTHING, OUTLINE, PATHS, PICKED,
+    PLACES, PLAY_STATE, PLAYS, REFUSED, SLEEPING, STEPS, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -148,6 +148,13 @@ define! {
         ["적혀 있지만 아직 안 하는 것", "What does nothing yet"],
     ProjectSleeping {}
 
+    /// The texts for people that are not there in a language, and how many texts there are.
+    Question "words.missing" -> MISSING, See, Quick, ["빠진 글", "Which texts are missing"],
+    WordsMissing {
+        /// As it stands in the texts.
+        language: String => ["\"en\""],
+    }
+
     /// Which film plays, and the frame it is at.
     Question "play.state" -> PLAY_STATE, See, Quick, ["재생 상태", "What plays"],
     PlayStateIs {}
@@ -233,8 +240,15 @@ define! {
     /// Looks at a scene, or at a film.
     App "view.scene" -> NOTHING, See, Quick, ["씬이나 영화 보기", "Look at a scene"],
     LookAt {
-        /// The scene or the film. An empty text is the first film.
+        /// The scene or the film. An empty text is the film that is chosen.
         id: String,
+    }
+
+    /// Chooses the film that the timeline and everything else is about, and looks at it.
+    App "film.choose" -> NOTHING, See, Quick, ["영화 고르기", "Choose a film"],
+    ChooseFilm {
+        /// The film.
+        id: FilmId,
     }
 
     /// Looks through a camera of the scene.

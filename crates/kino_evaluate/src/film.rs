@@ -7,7 +7,7 @@ use kino_document::{Body, FilmId, Project, SceneId, Shot, ShotId};
 use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
-use crate::color::{color, finish_of, grey};
+use crate::color::{finish_of, grey, shown};
 use crate::scene::{SceneMoment, evaluate_scene};
 use crate::time_map::scene_time;
 
@@ -189,7 +189,7 @@ fn shows(
 ) -> Result<(Option<SceneId>, SceneMoment), String> {
     match shot.kind.as_str() {
         "live" => {}
-        "blank" => return Ok((None, only(color(&shot.content)?))),
+        "blank" => return Ok((None, only(shown(shot.content.color.as_ref())?))),
         kind => return Err(format!("shots of the kind \"{kind}\" cannot be shown yet")),
     }
     let camera = shot.camera.ok_or("this shot has no camera")?;
@@ -436,7 +436,7 @@ mod tests {
         let blank = |content: &'static str| {
             move |shot: &mut Shot| {
                 shot.kind = "blank".into();
-                shot.content = Json::read(content, 1).unwrap();
+                shot.content = Json::read(content, 1).unwrap().to().unwrap();
             }
         };
         let unread = "this color cannot be read";

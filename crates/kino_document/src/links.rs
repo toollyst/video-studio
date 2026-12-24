@@ -3,7 +3,7 @@
 use crate::change::Place;
 use crate::files::Project;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId};
-use crate::scene_records::{Row, RowId};
+use crate::scene_records::{Home, Row, RowId};
 
 impl Place {
     /// The record with this id. It does not say where it stands, so it is only good for
@@ -18,7 +18,7 @@ impl Place {
             .or_else(|| PlacementId::parse(id).map(placement))
             .or_else(|| FilmId::parse(id).map(Self::Film))
             .or_else(|| ShotId::parse(id).map(|id| Self::Shot(FilmId::default(), id)))
-            .or_else(|| RowId::parse(id).map(|id| Self::Row(None, id)))
+            .or_else(|| RowId::parse(id).map(|id| Self::Row(Home::Project, id)))
     }
 
     /// Whether both have the same id, wherever they stand. A placement and its motion are one.
@@ -50,8 +50,8 @@ impl Project {
         for (id, (film, _)) in &self.shots {
             all.push(Place::Shot(*film, *id));
         }
-        for (id, (scene, _)) in &self.rows {
-            all.push(Place::Row(*scene, *id));
+        for (id, (home, _)) in &self.rows {
+            all.push(Place::Row(*home, *id));
         }
         all
     }
@@ -130,14 +130,15 @@ impl Project {
                     to.push(Place::Shot(film.unwrap_or_default(), origin.shot));
                 }
             }
-            Place::Row(scene, id) => {
+            Place::Row(home, id) => {
                 let Some((_, row)) = self.rows.get(&id).filter(|_| self.has(from)) else {
                     return to;
                 };
-                to.extend(scene.map(Place::Scene));
+                to.extend(home.place());
                 match row {
                     Row::Event(event) => {
-                        to.push(Place::Placement(scene.unwrap_or_default(), event.of));
+                        let Home::Scene(scene) = home else { return to };
+                        to.push(Place::Placement(scene, event.of));
                     }
                     Row::Continuity(is) => {
                         let ends = [Some(&is.from), is.until.as_ref()].into_iter().flatten();
@@ -164,11 +165,11 @@ impl Project {
             Place::Motion(scene, id) => self.motions.contains_key(&(scene, id)),
             Place::Film(id) => self.films.contains_key(&id),
             Place::Shot(film, id) => self.shots.get(&id).is_some_and(|(is, _)| *is == film),
-            Place::Row(scene, id) => self.rows.get(&id).is_some_and(|(is, _)| *is == scene),
+            Place::Row(home, id) => self.rows.get(&id).is_some_and(|(is, _)| *is == home),
         }
     }
 }
 
 fn story(id: StorySceneId) -> Place {
-    Place::Row(None, RowId::StoryScene(id))
+    Place::Row(Home::Project, RowId::StoryScene(id))
 }

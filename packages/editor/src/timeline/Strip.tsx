@@ -63,7 +63,7 @@ export function Strip(props: StripProps) {
   if (row.length === 0) {
     return (
       <fieldset disabled={props.disabled} aria-label="Shots">
-        <Do name="shot.add">Make a shot</Do>
+        No shots yet <Do name="shot.add">Make a shot</Do>
       </fieldset>
     );
   }

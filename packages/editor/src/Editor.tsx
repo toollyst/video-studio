@@ -89,6 +89,9 @@ const NOTHING: Look = { leftOut: [], camera: null, where: {} };
 
 const BEGINNING: Time = { moment: 0, seconds: 0 };
 
+/** Whichever film is chosen. Only one place knows which one that is. */
+const THE_FILM: Show = { show: "", camera: "" };
+
 type Call = Args["batch"]["commands"][number];
 
 /** A look at a scene from anywhere, and what was seen before that. It is in no project. */
@@ -136,7 +139,14 @@ export function Editor() {
   const [tool, setTool] = useState(false);
   const [time, setTime] = useState(BEGINNING);
   const [room, setRoom] = useState<Room>("place");
-  const [show, setShow] = useState<Show>({ show: "", camera: "" });
+  const [show, setShow] = useState(THE_FILM);
+  /**
+   * The film of the timeline. It is another one only when somebody chooses or makes one, when it
+   * is gone, and when another project is opened. Everything else asks here which one it is.
+   */
+  const [filmChosen, setFilmChosen] = useState("");
+  /** The one it was when the page was drawn last. */
+  const [filmBefore, setFilmBefore] = useState("");
   const [free, setFree] = useState<Free>();
   /** What the small picture shows, and whether that is in the big one instead. */
   const [small, setSmall] = useState<SmallWhat>("above");
@@ -194,18 +204,31 @@ export function Editor() {
   const outline = useWatch(engine, "project.outline");
   const films = outline?.films.map(({ id }) => ({ film: id })) ?? [];
   const frames = useWatchEach(engine, "film.frames", films);
-  const seen = see(outline, frames, show, time.moment);
-  const ready = state === "ready";
+  const hasFrames = (at: number) => {
+    const count = frames[at];
+    return count !== undefined && "frames" in count && count.frames > 0;
+  };
+  const filmAt = (id: string) => outline?.films.findIndex((one) => one.id === id) ?? -1;
   // Also a film without any shot has a format, and shots that are all off.
-  const format = Math.max(0, outline?.films.findIndex(({ id }) => id === seen.film?.id) ?? 0);
+  const format = Math.max(0, filmAt(filmChosen));
   const [settings, settled] = [outline?.films[format], frames[format]];
   const counted = settled && "shots" in settled ? settled : undefined;
-
-  /** The first film in which there is something to see. */
-  const first = outline?.films.find((_, at) => {
-    const count = frames[at];
-    return count && "frames" in count && count.frames > 0;
-  });
+  const filmNow = settings?.id ?? "";
+  if (outline && filmNow !== filmChosen) setFilmChosen(filmNow);
+  // Nobody sees what is chosen in another film, so nothing must happen to it.
+  const elsewhere = (id = "") => (byId(outline?.shots ?? [], id)?.film ?? filmNow) !== filmNow;
+  if (all.some(elsewhere)) setAll(all.filter((id) => !elsewhere(id)));
+  if (outline && filmNow !== filmBefore) {
+    setFilmBefore(filmNow);
+    setJoint(undefined);
+    if (elsewhere(group?.of)) setGroup(undefined);
+  }
+  // As long as there is nothing to see in the film it is a scene, and never another film.
+  const instead = settled && !hasFrames(format) ? outline?.scenes[0] : settings;
+  const isScene = byId(outline?.scenes ?? [], show.show) !== undefined;
+  const shown = isScene ? show : { show: instead?.id ?? "", camera: "" };
+  const seen = see(outline, frames, shown, time.moment);
+  const ready = state === "ready";
 
   function start() {
     let gone = false;
@@ -362,17 +385,35 @@ export function Editor() {
       ? does()
       : refused("badValue", "there is no small picture in this room", "room.enter shoot has one");
 
-  /** Looks at a film, or at a scene through one of its cameras. */
+  /** Looks at the film that is chosen, or at a scene through one of its cameras. */
   function lookAt(to: Show) {
     setFree(undefined);
     setShow(to);
   }
 
-  /** Looks at a scene at the moment that is on screen now, also when that is one of a film. */
+  /** As long as there is nothing to see in the film, the scene that is on screen stays. */
+  function chooseFilm(id: string) {
+    stop();
+    setFilmChosen(id);
+    if (hasFrames(filmAt(id))) lookAt(THE_FILM);
+    else if (filmId && inView) enterScene(inView, shot?.camera ?? "");
+  }
+
+  /** Shows what somebody chose: a film, or a scene through one of its cameras. */
+  function chooseShow(to: Show) {
+    if (filmAt(to.show) >= 0) return chooseFilm(to.show);
+    stop();
+    lookAt(to);
+  }
+
+  /** It is in a scene what the time on screen is there, also when that is one of a film. */
+  const inScene = (time: Time): Time =>
+    "t" in look ? { ...time, seconds: look.t / FLICKS_PER_SECOND } : time;
+
   function enterScene(scene: string, camera: string) {
     stop();
     setShow({ show: scene, camera });
-    if ("t" in look) setTime({ ...time, seconds: look.t / FLICKS_PER_SECOND });
+    setTime(inScene);
   }
 
   function lookAround(change: (from: Around) => Around) {
@@ -382,13 +423,16 @@ export function Editor() {
       const from = old?.scene === inView ? old : undefined;
       const at = from?.at ?? around(look.camera ?? START);
       const seenShot = "shot" in look ? look.shot : undefined;
-      const before = from?.before ?? { show, time };
+      const before = from?.before ?? { show, time: inScene(time) };
       return { scene: inView, at: change(at), before, shot: from ? from.shot : seenShot };
     });
   }
 
-  function lookBack({ before }: Free) {
-    lookAt(before.show);
+  /** This never chooses a film. As long as there is nothing to see in it, the scene stays. */
+  function lookBack({ scene, before, shot }: Free) {
+    const camera = byId(outline?.shots ?? [], shot)?.camera ?? "";
+    setFree(undefined);
+    setShow(shot && !hasFrames(format) ? { show: scene, camera } : before.show);
     setTime(before.time);
   }
 
@@ -406,7 +450,9 @@ export function Editor() {
       if (typeof opened === "string") return;
       names.current.push(opened.name);
       setRecount(undefined);
-      lookAt({ show: "", camera: "" });
+      // The first one, also when this is the same project once more.
+      setFilmChosen("");
+      lookAt(THE_FILM);
       setTime(BEGINNING);
       return opened;
     } catch (error) {
@@ -508,7 +554,7 @@ export function Editor() {
     const args = { id, newEntity, scene, name: nextName("Camera", names), view };
     const commands: Call[] = [{ name: "camera.createFromView", args }];
     if (outline.shots.length === 0) {
-      const film = outline.films[0]?.id ?? newId("fi");
+      const film = settings?.id ?? newId("fi");
       const create: Call = { name: "film.create", args: { id: film, name: "Film" } };
       if (outline.films.length === 0) commands.push(create);
       const shot = { id: newId("sh"), film, scene, camera: id, length: FIRST_SHOT };
@@ -665,7 +711,8 @@ export function Editor() {
     choose(id);
     const row = outline.shots.filter(({ film }) => film === settings.id);
     const before = args.after ? row.findIndex(({ id }) => id === args.after) + 1 : row.length;
-    if (filmId === settings.id)
+    // The first one that is on is also the first that can be seen of the film.
+    if (filmId === settings.id || lengthOf(row) === 0)
       goInFilm(nearestFrame(lengthOf(row.slice(0, before)), settings.fps));
   }
 
@@ -811,6 +858,7 @@ export function Editor() {
     "view.choose": ({ id }) => {
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
+      if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
       choose(id);
     },
     "view.frame": ({ n }) => {
@@ -826,9 +874,9 @@ export function Editor() {
         id,
       );
       if (id && !there) return unknownId(id);
-      stop();
-      lookAt({ show: id, camera: "" });
+      chooseShow({ show: id, camera: "" });
     },
+    "film.choose": ({ id }) => (filmAt(id) < 0 ? unknownId(id) : chooseFilm(id)),
     "view.camera": ({ id }) => {
       if (id && !(outline && camerasIn(outline, inView).some((one) => one.id === id))) {
         return unknownId(id);
@@ -953,6 +1001,7 @@ export function Editor() {
       return list.value;
     },
     now: {
+      "film.choose": filmNow,
       "view.scene": filmId ?? sceneId ?? "",
       "view.camera": cameraId ?? shot?.camera ?? "",
       "view.quality": quality,
@@ -984,6 +1033,7 @@ export function Editor() {
     const done = await run({ name, args } as Command);
     if (done && /^shot\.(delete|join)$/.test(name)) choose("");
     if (done && /^(entity\.create|shot\.duplicate)$/.test(name)) choose(String(args.id));
+    if (done && name === "film.create") chooseFilm(String(args.id));
     return done;
   }
 
@@ -1019,7 +1069,7 @@ export function Editor() {
 
   function goInFilm(n: number) {
     if (!settings) return;
-    lookAt({ show: settings.id, camera: "" });
+    lookAt(THE_FILM);
     go({ moment: startOf(n, settings.fps) });
   }
 
@@ -1040,13 +1090,15 @@ export function Editor() {
   const entity = chosenIn(outline, chosen).entity?.id;
   const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
   const big = swapped ? beyond : "filmed";
-  const picture = { engine, shape: (film ?? outline?.films[0])?.size, refuse };
+  const picture = { engine, shape: settings?.size, refuse };
   const library = outline && (
     <Library outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />
   );
   const timeline = outline && (
     <Timeline
       outline={outline}
+      film={settings?.id}
+      chooseFilm={chooseFilm}
       seen={seen}
       look={look}
       seconds={time.seconds}
@@ -1113,14 +1165,7 @@ export function Editor() {
         can={isSo.folder}
         disabled={!ready}
         trouble={trouble?.refused && has("values") ? undefined : trouble}
-        end={
-          <Export
-            ref={exporter}
-            engine={engine}
-            film={film ?? first ?? outline?.films[0]}
-            disabled={!ready}
-          />
-        }
+        end={<Export ref={exporter} engine={engine} film={settings} disabled={!ready} />}
       >
         <SecondButtons open={second !== undefined} />
         {!has("values") && <Undo />}
@@ -1174,12 +1219,10 @@ export function Editor() {
             quality={quality}
             setQuality={setQuality}
             outline={outline}
+            size={picture.shape}
             seen={seen}
             look={look}
-            show={(to) => {
-              stop();
-              lookAt(to);
-            }}
+            show={chooseShow}
             lookAround={lookAround}
             free={isFree}
             touch={touchAt}
@@ -1271,7 +1314,7 @@ export function Editor() {
           en: chosenIn(outline, chosen).entity?.id,
           pl: chosenIn(outline, chosen).placements[0]?.id,
           sc: inView,
-          fi: filmId ?? outline?.films[0]?.id,
+          fi: settings?.id,
           sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,
         }}
         ready={ready}

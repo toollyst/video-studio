@@ -6,7 +6,7 @@ use kino_evaluate::{FilmFrames, scene_time, spans, speed};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use crate::about::define;
-use crate::commands::shot::{can_take, number, place, retire, row, scene_number};
+use crate::commands::shot::{can_take, copy_of, number, place, retire, row, scene_number};
 use crate::envelope::{Code, Refusal};
 use crate::work::{Done, Work};
 
@@ -85,7 +85,6 @@ fn cut(work: &mut Work, id: ShotId, from: Time, new: ShotId, camera: Option<Plac
     let row = row(work, film);
     let (at, order) = place(work, film, &row, Some(Some(id)))?;
     let rest = Shot {
-        id: new,
         order,
         number: number(work, film, &scene_number(work, &whole), &row, at)?,
         origin: Some(Origin {
@@ -96,7 +95,7 @@ fn cut(work: &mut Work, id: ShotId, from: Time, new: ShotId, camera: Option<Plac
         camera: camera.or(whole.camera),
         skip: add(whole.skip, from),
         length: subtract(whole.length, from),
-        ..whole.clone()
+        ..copy_of(&whole, new)?
     };
     work.create(Place::Shot(film, new), &rest)?;
 

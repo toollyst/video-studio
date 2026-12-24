@@ -45,6 +45,14 @@ Everything is calculated with how much light there is, in the primaries of ACESc
 
 What has to keep its colors, such as the one color behind everything, does not go through this. So the order is: light, finish, and then whatever keeps its colors, drawn onto the finished picture.
 
+A film can change its colors in more steps than these. Whoever makes one of them work keeps to this order: `gradeBefore` of the section, `grades` of the shot, `gradeAfter` of the section, `grade` of the film, `grades` of the film, `output` of the film.
+
+## Several films in one project
+
+What belongs to a film lies in its folder: `films/<id>/` has the film, its shots, transitions, layers, markers and sounds. So nothing that is done in one film writes a file of another. Scenes, what is said in them, scores, editions, approvals, notes and tasks belong to the project, and any film can point at them.
+
+What goes along with something has an anchor. To hold on to a moment of what a shot shows, `to` is `map`, `of` is the shot, and the offset counts from where the shot began before anything was cut off, so it stays with the picture when the shot is trimmed.
+
 ## Fields that come later
 
 A file that an older version wrote stays the same to the byte, and what a newer one wrote is never lost. For that, whoever adds a field to a record in `kino_document` keeps to this:

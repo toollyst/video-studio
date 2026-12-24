@@ -3,7 +3,7 @@
 
 use crate::change::{Change, Place, Step, does_not_fit, nothing_at, wrong};
 use crate::change_json::index;
-use crate::field::{Field, Inside};
+use crate::field::{Field, Inside, Said};
 use crate::files::Project;
 use crate::json::{Is, Json, Problem};
 
@@ -16,6 +16,17 @@ pub struct Inner {
     pub is: Option<Json>,
     /// Whether nothing happens because of it yet.
     pub asleep: bool,
+}
+
+/// Where a language is missing, see [`Project::words`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Missing {
+    /// How many texts there are that are not empty in every language.
+    pub all: usize,
+    /// Those that are there in another language only.
+    pub missing: Vec<(Place, Vec<Json>)>,
+    /// How many do not say in which language they are.
+    pub single: usize,
 }
 
 /// How far a path goes through what is known by name.
@@ -137,6 +148,31 @@ fn sleeping(field: &mut dyn Field, json: &Json, path: &mut Vec<Json>, all: &mut 
     }
 }
 
+/// Goes to every text for people.
+fn texts(field: &mut dyn Field, path: &mut Vec<Json>, found: &mut dyn FnMut(&[Json], Said)) {
+    if let Some(said) = field.said() {
+        return found(path, said);
+    }
+    let mut go = |step: Is, field: &mut dyn Field| {
+        path.push(step.into());
+        texts(field, path, found);
+        path.pop();
+    };
+    match field.inside() {
+        Inside::Record(record) => {
+            for (name, _, _, field) in record.fields_mut().0 {
+                go(Is::Text(name.into()), field);
+            }
+        }
+        Inside::List(fields) => {
+            for (at, field) in fields.into_iter().enumerate() {
+                go(Is::Number(at.to_string()), field);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Everything that a record or what is inside it calls its own id. What this version does not
 /// know may only point at something, so it is left out.
 pub fn own_ids<T: Field + Clone>(of: &T) -> Vec<String> {
@@ -240,18 +276,44 @@ impl Project {
         Ok(Change::Set { at, path, to })
     }
 
-    /// Everything that is written and does nothing yet, in the order of the files: the record,
-    /// and the path to it, which is empty when that is the whole record.
-    #[must_use]
-    pub fn sleeping(&self) -> Vec<(Place, Vec<Json>)> {
+    /// All records but the project itself, in the order of the files.
+    fn by_file(&self) -> Vec<Place> {
         let mut places = self.pointing();
         places.extend(self.entities.keys().map(|id| Place::Entity(*id)));
         places.extend(self.locations.keys().map(|id| Place::Location(*id)));
         places.extend(self.films.keys().map(|id| Place::Film(*id)));
         let mut places: Vec<_> = places.into_iter().map(|at| (at.file(), at)).collect();
         kino_math::sort_by(&mut places, |a, b| a.cmp(b));
+        places.into_iter().map(|(_, at)| at).collect()
+    }
+
+    /// Counts the texts for people, and says which of them are not there in this language, in
+    /// the order of the files.
+    #[must_use]
+    pub fn words(&self, language: &str) -> Missing {
+        let mut are = Missing::default();
+        for at in self.by_file() {
+            let Some(mut record) = self.copy(at) else {
+                continue;
+            };
+            texts(&mut *record, &mut Vec::new(), &mut |path, said| {
+                are.all += 1;
+                match said {
+                    Said::One => are.single += 1,
+                    Said::In(all) if all.iter().any(|one| one == language) => {}
+                    Said::In(_) => are.missing.push((at, path.into())),
+                }
+            });
+        }
+        are
+    }
+
+    /// Everything that is written and does nothing yet, in the order of the files: the record,
+    /// and the path to it, which is empty when that is the whole record.
+    #[must_use]
+    pub fn sleeping(&self) -> Vec<(Place, Vec<Json>)> {
         let mut found = Vec::new();
-        for (_, at) in places {
+        for at in self.by_file() {
             let mut all = Vec::new();
             match (at, self.copy(at)) {
                 (Place::Row(..), _) => all.push(Vec::new()),

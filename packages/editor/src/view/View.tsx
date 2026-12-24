@@ -24,6 +24,8 @@ type Props = {
   quality: Quality;
   setQuality: (quality: Quality) => void;
   outline: Outline | undefined;
+  /** How big the pictures of the chosen film are. */
+  size: [number, number] | undefined;
   seen: Seen;
   look: Look;
   show: (show: Show) => void;
@@ -145,7 +147,7 @@ export function View(props: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: then the hand is on something else
   useEffect(() => () => letGo.current(), [turn, filmed]);
 
-  const size = shapeOf((film ?? outline?.films[0])?.size);
+  const size = shapeOf(props.size);
   const over = filmed && <Overlay sight={look.camera} size={size} paths={paths} hand={said} />;
   const cursor = placing ? "crosshair" : "grab";
   return (

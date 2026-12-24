@@ -64,7 +64,8 @@ export type QuestionName =
   | "under"
   | "value.fields"
   | "view.pick"
-  | "where";
+  | "where"
+  | "words.missing";
 
 export type AppName =
   | "all.choose"
@@ -78,6 +79,7 @@ export type AppName =
   | "export.size"
   | "export.stop"
   | "export.video"
+  | "film.choose"
   | "find.open"
   | "help.show"
   | "history.more"
@@ -244,6 +246,11 @@ export type Args = {
   "export.stop": Record<string, never>;
   /** Begins to make the film into a video. */
   "export.video": Record<string, never>;
+  /** Chooses the film that the timeline and everything else is about, and looks at it. */
+  "film.choose": {
+    /** The film. */
+    id: string;
+  };
   /** Makes a film without any shot. */
   "film.create": {
     /** The new film. */
@@ -716,7 +723,7 @@ export type Args = {
   };
   /** Looks at a scene, or at a film. */
   "view.scene": {
-    /** The scene or the film. An empty text is the first film. */
+    /** The scene or the film. An empty text is the film that is chosen. */
     id: string;
   };
   /** Chooses what the small picture beside the big one shows. */
@@ -746,6 +753,11 @@ export type Args = {
   "window.second": {
     /** What it shows. The panels go there and come back when it is closed. */
     shows: "picture" | "timeline" | "library" | "none";
+  };
+  /** The texts for people that are not there in a language, and how many texts there are. */
+  "words.missing": {
+    /** As it stands in the texts. */
+    language: string;
   };
 };
 
@@ -783,6 +795,7 @@ export type Answers = {
   "export.size": Record<string, never> | Refused;
   "export.stop": Record<string, never> | Refused;
   "export.video": Record<string, never> | Refused;
+  "film.choose": Record<string, never> | Refused;
   "film.create": Done | Refused;
   "film.frames": FilmFrames | Refused;
   "film.setFormat": Done | Refused;
@@ -873,6 +886,7 @@ export type Answers = {
     all: (Where | Refused)[];
   } | Refused;
   "window.second": Record<string, never> | Refused;
+  "words.missing": Missing | Refused;
 };
 
 export type Body = {
@@ -1026,6 +1040,22 @@ export type LocationRow = {
   id: string;
   order: string;
   name: string;
+};
+
+export type Missing = {
+  /** How many texts there are that are not empty in every language. */
+  all: number;
+  /** How many of them are only there in another language. */
+  missing: number;
+  /** How many do not say in which language they are. */
+  single: number;
+  /** Those that are missing. */
+  where: {
+    /** The id of the record. */
+    of: string;
+    /** The way to the text. */
+    path: (string | number)[];
+  }[];
 };
 
 export type Outline = {
@@ -1182,6 +1212,8 @@ export type Sleeping = {
     path: (string | number)[];
     /** The name of the field or of the record. */
     name: string;
+    /** The film that it is in. */
+    film: string | null;
   }[];
 };
 

@@ -1,18 +1,11 @@
 //! From a color as it is written down to how much light that is.
 
-use kino_document::{Color, Entity, Film, FilmId, Is, Json, Output, Project};
+use kino_document::{Color, Entity, Film, FilmId, Json, Output, Project};
 use kino_frame::{Finish, Transform};
 use kino_math::color::Space;
 
-/// The `color` in `json`, as a screen shows it: that of a blank shot. Black when there is none.
-pub fn color(json: &Json) -> Result<[f32; 3], String> {
-    match json.is {
-        Is::Object(_) => shown(json.get("color")),
-        _ => Err(unread()),
-    }
-}
-
-/// The same for the color itself, which is also that of a sky without a day.
+/// The color of a blank shot or of a sky without a day, as a screen shows it. Black when there is
+/// none.
 pub fn shown(color: Option<&Json>) -> Result<[f32; 3], String> {
     let read = |color| Color::of(color).map(on_screen).ok_or_else(unread);
     color.map_or(Ok([0.0; 3]), read)

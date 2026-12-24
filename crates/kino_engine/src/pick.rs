@@ -13,6 +13,9 @@ use crate::outline::{object, text};
 /// The answer to `view.pick`, see `ask.rs`.
 pub fn answer_pick(project: &Project, args: Pick) -> Result<Json, Refusal> {
     let (point, aspect) = (args.point, args.aspect);
+    if aspect <= 0.0 {
+        return Err(Refusal::bad("\"aspect\" is not more than 0"));
+    }
     let through = args.view.map(Through::View);
     let through = through.or(args.camera.map(|id| Through::Camera(Some(id))));
     let (at, t) = if let (Some(film), Some(n), None, None, None) =

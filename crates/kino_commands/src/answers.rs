@@ -376,8 +376,29 @@ pub(crate) const SLEEPING: Shape = named!["Sleeping":
         path: List(&Either(&[Text, Whole])),
         /// The name of the field or of the record.
         name: Text,
+        /// The film that it is in.
+        film: OrNull(&Text),
     ])),
 ];
+
+pub(crate) const MISSING: Shape = Either(&[
+    named!["Missing":
+        /// How many texts there are that are not empty in every language.
+        all: Whole,
+        /// How many of them are only there in another language.
+        missing: Whole,
+        /// How many do not say in which language they are.
+        single: Whole,
+        /// Those that are missing.
+        where: List(&Group(group![
+            /// The id of the record.
+            of: Text,
+            /// The way to the text.
+            path: List(&Either(&[Text, Whole])),
+        ])),
+    ],
+    REFUSED,
+]);
 
 /// There is nothing to say when it was done.
 pub(crate) const NOTHING: Shape = Either(&[Group(&[]), REFUSED]);

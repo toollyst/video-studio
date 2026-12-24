@@ -11,8 +11,8 @@ use crate::change::{Change, Place, Step};
 use crate::field::Plain;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json};
-use crate::scene_records::{self, RowId};
-use crate::{records, value};
+use crate::scene_records::{self, Home, RowId};
+use crate::{film_records, records, value};
 
 impl Place {
     /// As it stands in a journal.
@@ -22,7 +22,8 @@ impl Place {
             Self::Placement(scene, id) => format!("{scene}/{id}"),
             Self::Motion(scene, id) => format!("{scene}/{id}/motion"),
             Self::Shot(film, id) => format!("{film}/{id}"),
-            Self::Row(Some(scene), id) => format!("{scene}/{id}"),
+            Self::Row(Home::Scene(scene), id) => format!("{scene}/{id}"),
+            Self::Row(Home::Film(film), id) => format!("{film}/{id}"),
             Self::Project => "project".into(),
             _ => self.id(),
         }
@@ -38,12 +39,17 @@ impl Place {
                 .or_else(|| LocationId::parse(id).map(Self::Location))
                 .or_else(|| SceneId::parse(id).map(Self::Scene))
                 .or_else(|| FilmId::parse(id).map(Self::Film))
-                .or_else(|| Self::row(None, id))?,
+                .or_else(|| Self::row(Home::Project, id))?,
             [in_, id] => match SceneId::parse(in_) {
                 Some(scene) => PlacementId::parse(id)
                     .map(|id| Self::Placement(scene, id))
-                    .or_else(|| Self::row(Some(scene), id))?,
-                None => Self::Shot(FilmId::parse(in_)?, ShotId::parse(id)?),
+                    .or_else(|| Self::row(Home::Scene(scene), id))?,
+                None => {
+                    let film = FilmId::parse(in_)?;
+                    ShotId::parse(id)
+                        .map(|id| Self::Shot(film, id))
+                        .or_else(|| Self::row(Home::Film(film), id))?
+                }
             },
             [scene, id, "motion"] => Self::Motion(SceneId::parse(scene)?, PlacementId::parse(id)?),
             _ => return None,
@@ -51,9 +57,9 @@ impl Place {
     }
 
     /// Only when a record of this kind can stand there.
-    fn row(scene: Option<SceneId>, id: &str) -> Option<Self> {
-        let id = RowId::parse(id).filter(|id| id.about().2 == scene.is_some())?;
-        Some(Self::Row(scene, id))
+    fn row(home: Home, id: &str) -> Option<Self> {
+        let id = RowId::parse(id).filter(|id| id.kind().home == home.folder())?;
+        Some(Self::Row(home, id))
     }
 
     /// The file the record stands in.
@@ -68,8 +74,17 @@ impl Place {
             Self::Motion(scene, id) => format!("scenes/{scene}/motion/{id}.json"),
             Self::Film(id) => format!("films/{id}/film.json"),
             Self::Shot(film, _) => format!("films/{film}/shots.jsonl"),
-            Self::Row(Some(scene), id) => format!("scenes/{scene}/{}.jsonl", id.about().1),
-            Self::Row(None, id) => format!("story/{}.jsonl", id.about().1),
+            Self::Row(home, id) => {
+                let file = match id.kind() {
+                    kind if kind.alone() => format!("{}{id}.json", kind.file),
+                    kind => kind.file.into(),
+                };
+                match home {
+                    Home::Project => file,
+                    Home::Scene(scene) => format!("scenes/{scene}/{file}"),
+                    Home::Film(film) => format!("films/{film}/{file}"),
+                }
+            }
         }
     }
 }
@@ -165,7 +180,12 @@ pub(crate) fn index(json: &Json) -> Option<usize> {
 
 /// The name of a field as this version has it.
 fn known(name: &str) -> Option<&'static str> {
-    let all = [records::NAMES, value::NAMES, scene_records::NAMES];
+    let all = [
+        records::NAMES,
+        value::NAMES,
+        scene_records::NAMES,
+        film_records::NAMES,
+    ];
     let mut all = all.into_iter().flatten();
     all.find(|is| **is == name).copied()
 }

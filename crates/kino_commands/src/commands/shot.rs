@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
+
 use kino_document::{
-    Field, Film, FilmId, Order, Origin, Place, PlacementId, SceneId, Shot, ShotId, Span, Step,
+    Field, Film, FilmId, Is, Order, Origin, Place, PlacementId, SceneId, Shot, ShotId, Span, Step,
 };
 use kino_math::{FrameRate, Time};
 
 use crate::about::define;
+use crate::commands::set::{find_ids, put_ids};
 use crate::commands::shot_number::{new_number, small};
 use crate::envelope::Refusal;
 use crate::shape::OrNull;
@@ -244,6 +247,25 @@ pub(super) fn retire(work: &mut Work, film: FilmId, number: String) -> Done {
     work.set(Place::Film(film), &[Step::Field("retiredNumbers")], &all)
 }
 
+/// The same shot with new ids for all that is born in it. They come from the one of the new shot.
+/// That somebody took it out, or looked at its picture, is not about the new one.
+pub(super) fn copy_of(shot: &Shot, new: ShotId) -> Done<Shot> {
+    let mut json = shot.write();
+    if let Is::Object(all) = &mut json.is {
+        all.retain(|(name, _)| !["id", "parked", "fingerprint"].contains(&name.as_str()));
+    }
+    let (mut ids, mut count) = (BTreeMap::new(), 0);
+    find_ids(Some(&json), &mut |id| {
+        count += 1;
+        ids.insert(id.into(), new.nth(count, &id[..2]));
+    });
+    put_ids(&mut json, &ids);
+    if let Is::Object(all) = &mut json.is {
+        all.push(("id".into(), new.write()));
+    }
+    Ok(json.to()?)
+}
+
 fn duplicate(work: &mut Work, args: Duplicate) -> Done {
     let Duplicate {
         id,
@@ -256,14 +278,13 @@ fn duplicate(work: &mut Work, args: Duplicate) -> Done {
     let row = row(work, film);
     let (at, order) = place(work, film, &row, Some(after))?;
     let shot = Shot {
-        id,
         order,
         number: number(work, film, &scene, &row, at)?,
         origin: Some(Origin {
             shot: from,
             ..Origin::default()
         }),
-        ..shot
+        ..copy_of(&shot, id)?
     };
     work.create(Place::Shot(film, id), &shot)
 }

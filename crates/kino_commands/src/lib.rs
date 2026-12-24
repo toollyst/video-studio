@@ -9,6 +9,8 @@ mod commands;
 #[cfg(test)]
 mod cut_tests;
 mod envelope;
+#[cfg(test)]
+mod film_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;

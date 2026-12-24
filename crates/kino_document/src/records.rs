@@ -5,15 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use kino_math::Time;
 
 use crate::field::{Field, Inside, Notes, Plain, made, record};
+use crate::film_records::{
+    Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, Panel, Parked, Performed, Pin,
+    Print, Section, ShotLayer, Source, StoryPart,
+};
 use crate::id::{
-    EntityId, FilmId, LayerId, LocationId, PlacementId, PointId, SceneId, ShotId, StorySceneId,
-    TakeId,
+    EntityId, FilmId, LayerId, LineId, LocationId, PlacementId, PointId, SceneId, ShotId, SourceId,
+    StorySceneId, TakeId,
 };
 use crate::json::{Is, Json, Problem};
 use crate::order::Order;
 use crate::scene_records::{
     Act, Anchor, Axes, Channel, Clip, Clock, FacingSpan, Focus, Fog, Follow, LookAt, Override,
-    PositionSpan, Raw, Release, Rig, Show, Sky, Weather, Wind,
+    PositionSpan, Raw, Release, Rig, Show, Sky, Weather, Wind, Words,
 };
 use crate::value::{Key, Keys, Value};
 
@@ -120,6 +124,8 @@ record! {
     Along { reach: f64 = 2.5, backwards: bool = false, tilt: bool = true, }
 
     /// `fps` is a fraction. The timecode is a text, so that "one hour" stays that at any rate.
+    /// Colors go through `gradeBefore` of its sections, `grades` of the shot, `gradeAfter` of the
+    /// sections, then `grade`, `grades` and `output` of the film.
     Film {
         id: FilmId, name: String, order: Order, fps: [u32; 2] = [24, 1],
         size: [u32; 2] = [1920, 1080],
@@ -127,6 +133,11 @@ record! {
         last_shot_auto as "lastShotAuto": bool = false,
         retired_numbers as "retiredNumbers": BTreeSet<String> = BTreeSet::new(),
         output: Output = Output::newest("plain"), grade: Grade = Grade::default(),
+        aspect: Vec<[f64; 2]> = vec![] => asleep,
+        based_on as "basedOn": Option<BasedOn> = None => asleep,
+        lock: Option<Lock> = None => asleep, grades: Vec<GradeStep> = vec![] => asleep,
+        sections: Vec<Section> = vec![] => asleep, layers: Vec<LayerRow> = vec![] => asleep,
+        audio: Audio = Audio::default() => asleep,
     }
     /// How light becomes colors: one of [`Output::KNOWN`]. A formula that changes gets a new
     /// version, so that a film looks the same forever.
@@ -139,14 +150,36 @@ record! {
         bright: f64 = 0.0, contrast: f64 = 1.0, temperature: f64 = 6500.0, tint: f64 = 0.0,
         compress: Option<bool> = None,
     }
-    /// A `live` shot shows its scene. What any other kind shows is in `content`. One that is
-    /// `off` is not in the film, but keeps its place among the shots.
+    /// A `live` shot shows its scene, `panels` its `sketch`, and what any other kind shows is in
+    /// `content`. One that is `off` is not in the film, but keeps its place among the shots.
+    /// `alternates` are the ways to make it that are not used now. `fingerprint` is what the
+    /// picture was made of when somebody last looked at it, and `handles` are frames.
     Shot {
         id: ShotId, order: Order, number: String, origin: Option<Origin> = None, kind: String,
         scene: Option<SceneId> = None, camera: Option<PlacementId> = None, length: Time,
-        time: Vec<Span> = vec![Span { t: Some(Time::default()), ..Span::default() }],
-        skip: Time = Time::default(), content: Json = empty(), name: String = String::new(),
+        time: Vec<Span> = usual_time(), skip: Time = Time::default(),
+        content: Content = Content::default(), name: String = String::new(),
         note: String = String::new(), off: bool = false,
+        camera_clock as "cameraClock": String = "scene".into() => asleep,
+        changes: Vec<Override> = vec![] => asleep, pins: Vec<Pin> = vec![] => asleep,
+        takes: Vec<Performed> = vec![] => asleep, stage: String = String::new() => asleep,
+        status: String = String::new() => asleep, sketch: Vec<Panel> = vec![] => asleep,
+        lead: Json = empty() => asleep, tail: Json = empty() => asleep,
+        handles: [i64; 2] = [8, 8] => asleep, alternates: Vec<Alternate> = vec![] => asleep,
+        alternate: String = String::new() => asleep, sources: Vec<Source> = vec![] => asleep,
+        source: Option<SourceId> = None => asleep, framing: Vec<Framing> = vec![] => asleep,
+        grades: Vec<GradeStep> = vec![] => asleep, layers: Vec<ShotLayer> = vec![] => asleep,
+        lines: Vec<LineId> = vec![] => asleep,
+        story_scenes as "storyScenes": Vec<StoryPart> = vec![] => asleep,
+        color: Option<Json> = None => asleep, parked: Option<Parked> = None => asleep,
+        fingerprint: Option<Print> = None => asleep,
+    }
+    /// The color of a `blank` shot, the text or the entity of a `card`, and which part of which
+    /// `film`.
+    Content {
+        color: Option<Json> = None, text: Option<Words> = None => asleep,
+        entity: Option<EntityId> = None => asleep, film: Option<FilmId> = None => asleep,
+        range: Option<[Time; 2]> = None => asleep, fit: String = String::new() => asleep,
     }
     /// The shot this one was copied from, or cut off from at a moment of that shot.
     Origin { shot: ShotId, at: Option<Time> = None, }
@@ -159,6 +192,12 @@ record! {
 
 pub(crate) fn empty() -> Json {
     Is::Object(Vec::new()).into()
+}
+
+/// The scene from its beginning on.
+pub(crate) fn usual_time() -> Vec<Span> {
+    let (t, usual) = (Some(Time::default()), Span::default());
+    vec![Span { t, ..usual }]
 }
 
 impl Motion {

@@ -9,10 +9,15 @@ use std::collections::BTreeMap;
 
 use kino_math::Time;
 
-use crate::field::{Field, Inside, Notes, made, record};
+use crate::change::Place;
+use crate::field::{Field, Inside, Notes, Said, made, record};
+use crate::film_records::{
+    Approval, Edition, Line, Marker, Note, Score, Sound, Task, Title, Transition,
+};
 use crate::id::{
-    ActId, BeatId, ChangeId, ClipId, ContactId, ContinuityId, CrowdId, EntityId, EventId, HitId,
-    PlacementId, StorySceneId,
+    ActId, ApprovalId, BeatId, ChangeId, ClipId, ContactId, ContinuityId, CrowdId, EditionId,
+    EntityId, EventId, FilmId, HitId, LineId, MarkerId, NoteId, PlacementId, SceneId, ScoreId,
+    SoundId, StorySceneId, TaskId, TitleId, TransitionId,
 };
 use crate::json::{Is, Json, Problem};
 use crate::order::Order;
@@ -29,8 +34,10 @@ record! {
     }
     /// A place on a surface: in which triangle and where in it, and where that was.
     Surface { part: Option<String> = None, face: i64, uvw: [f64; 3], p: [f64; 3], n: [f64; 3], }
-    /// A moment that goes along with something: `film`, `bar`, `shot`, `scene`, `event`, `marker`
-    /// or `line`. `spot` says where in it. It is `lost` when that is gone.
+    /// A moment that goes along with something: `film`, `bar`, `shot`, `map`, `scene`, `event`,
+    /// `marker` or `line`. `spot` says where in it. It is `lost` when that is gone. For `map` the
+    /// offset is the `u` of the time of a shot, also of what is cut off at its beginning, so it
+    /// stays with the picture when that changes.
     Anchor {
         to: String, of: Option<String> = None, spot: Option<String> = None,
         offset: Time = Time::default(), lost: bool = false,
@@ -181,7 +188,7 @@ record! {
     StoryAt { story_scene as "storyScene": StorySceneId, t: Option<Time> = None, }
 }
 
-fn none() -> Json {
+pub(crate) fn none() -> Json {
     Is::List(Vec::new()).into()
 }
 
@@ -219,6 +226,12 @@ impl Field for Words {
             Self::Each(_) => Inside::Free,
         }
     }
+    fn said(&self) -> Option<Said> {
+        match self {
+            Self::One(text) => (!text.is_empty()).then_some(Said::One),
+            Self::Each(all) => Said::each(all.iter()),
+        }
+    }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
         *self = match random.below(2) {
@@ -228,9 +241,79 @@ impl Field for Words {
     }
 }
 
+/// Whose folder a record stands in that has a line or a file of its own there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[allow(missing_docs)]
+pub enum Home {
+    Project,
+    Scene(SceneId),
+    Film(FilmId),
+}
+
+impl Home {
+    /// What the folders of its kind stand in.
+    pub(crate) fn folder(self) -> &'static str {
+        match self {
+            Self::Project => "",
+            Self::Scene(_) => "scenes",
+            Self::Film(_) => "films",
+        }
+    }
+
+    pub(crate) fn place(self) -> Option<Place> {
+        match self {
+            Self::Project => None,
+            Self::Scene(id) => Some(Place::Scene(id)),
+            Self::Film(id) => Some(Place::Film(id)),
+        }
+    }
+
+    /// Whose folder the path goes into, and the rest of the path.
+    fn of(path: &str) -> (Self, &str) {
+        let parts: Vec<&str> = path.splitn(3, '/').collect();
+        let found = match parts[..] {
+            ["scenes", id, file] => SceneId::parse(id).map(|id| (Self::Scene(id), file)),
+            ["films", id, file] => FilmId::parse(id).map(|id| (Self::Film(id), file)),
+            _ => None,
+        };
+        found.unwrap_or((Self::Project, path))
+    }
+}
+
+/// A kind of such records.
+pub(crate) struct Kind {
+    /// What its ids begin with.
+    pub letters: &'static str,
+    pub name: &'static str,
+    /// See [`Home::folder`].
+    pub home: &'static str,
+    /// Its file there. When it is a folder, each record has a file of its own in it.
+    pub file: &'static str,
+}
+
+impl Kind {
+    pub fn alone(&self) -> bool {
+        self.file.ends_with('/')
+    }
+
+    /// What stands in the file at this path: for whom, which kind, and the one when it is alone.
+    pub fn at(path: &str) -> Option<(Home, &'static Self, Option<RowId>)> {
+        let (home, file) = Home::of(path);
+        let mut kinds = KINDS.iter().filter(|kind| kind.home == home.folder());
+        kinds.find_map(|kind| {
+            if !kind.alone() {
+                return (file == kind.file).then_some((home, kind, None));
+            }
+            let id = file.strip_prefix(kind.file)?.strip_suffix(".json")?;
+            let id = RowId::parse(id).filter(|_| id.starts_with(kind.letters))?;
+            Some((home, kind, Some(id)))
+        })
+    }
+}
+
 macro_rules! rows {
-    ($($kind:ident $id:ident $letters:literal $name:literal $file:literal $in_scene:literal)*) => {
-        /// The id of a record that stands on a line of its own file, whatever kind it is.
+    ($($kind:ident $id:ident $letters:literal $name:literal $home:literal $file:literal)*) => {
+        /// The id of a record that has a line or a file of its own, whatever kind it is.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
         #[allow(missing_docs)]
         pub enum RowId { $($kind($id),)* }
@@ -240,6 +323,9 @@ macro_rules! rows {
         #[allow(missing_docs)]
         pub enum Row { $($kind(Box<$kind>),)* }
 
+        const KINDS: &[Kind] =
+            &[$(Kind { letters: $letters, name: $name, home: $home, file: $file },)*];
+
         impl RowId {
             /// `None` when it is the id of something else.
             #[must_use]
@@ -247,17 +333,15 @@ macro_rules! rows {
                 None$(.or_else(|| $id::parse(text).map(Self::$kind)))*
             }
 
-            /// What it is called, its file without the end, and whether that is one of a scene.
+            /// What such a record is called.
             #[must_use]
-            pub fn about(&self) -> (&'static str, &'static str, bool) {
-                match self { $(Self::$kind(_) => ($name, $file, $in_scene),)* }
+            pub fn name(&self) -> &'static str {
+                self.kind().name
             }
 
-            /// The first letters of the ids in this file, of a scene or of the story.
-            pub(crate) fn letters_in(file: &str, in_scene: bool) -> Option<&'static str> {
-                let file = file.strip_suffix(".jsonl")?;
-                let all = [$(($letters, $file, $in_scene)),*];
-                all.iter().find(|one| (one.1, one.2) == (file, in_scene)).map(|one| one.0)
+            pub(crate) fn kind(&self) -> &'static Kind {
+                let name = match self { $(Self::$kind(_) => $name,)* };
+                KINDS.iter().find(|kind| kind.name == name).unwrap_or(&KINDS[0])
             }
 
             /// Reads the record with this id.
@@ -279,22 +363,34 @@ macro_rules! rows {
             pub(crate) fn copy(&self) -> Box<dyn Field> {
                 match self { $(Self::$kind(row) => row.clone(),)* }
             }
-            pub(crate) fn write(&self) -> Json {
-                match self { $(Self::$kind(row) => row.write(),)* }
+            pub(crate) fn field(&self) -> &dyn Field {
+                match self { $(Self::$kind(row) => &**row,)* }
             }
+            /// About half of the kinds, one of each.
             #[cfg(test)]
-            pub(crate) fn some(random: &mut crate::tests::Random) -> Vec<(bool, Self)> {
-                vec![$(($in_scene, Self::$kind(Box::new(random.any()))),)*]
+            pub(crate) fn some(random: &mut crate::tests::Random) -> Vec<Self> {
+                let all = [$((random.below(2) == 0).then(|| Self::$kind(Box::new(random.any()))),)*];
+                all.into_iter().flatten().collect()
             }
         }
     };
 }
 rows! {
-    Contact ContactId "ct_" "contact" "contacts" true
-    Hit HitId "ht_" "hit" "hits" true
-    Event EventId "ev_" "event" "events" true
-    Beat BeatId "bt_" "beat" "beats" true
-    Crowd CrowdId "cr_" "crowd" "crowds" true
-    StoryScene StorySceneId "ss_" "storyScene" "scenes" false
-    Continuity ContinuityId "cn_" "continuity" "continuity" false
+    Contact ContactId "ct_" "contact" "scenes" "contacts.jsonl"
+    Hit HitId "ht_" "hit" "scenes" "hits.jsonl"
+    Event EventId "ev_" "event" "scenes" "events.jsonl"
+    Beat BeatId "bt_" "beat" "scenes" "beats.jsonl"
+    Crowd CrowdId "cr_" "crowd" "scenes" "crowds.jsonl"
+    StoryScene StorySceneId "ss_" "storyScene" "" "story/scenes.jsonl"
+    Continuity ContinuityId "cn_" "continuity" "" "story/continuity.jsonl"
+    Transition TransitionId "tn_" "transition" "films" "transitions.jsonl"
+    Title TitleId "cp_" "clip" "films" "layers.jsonl"
+    Marker MarkerId "mk_" "marker" "films" "markers.jsonl"
+    Sound SoundId "au_" "sound" "films" "audio.jsonl"
+    Line LineId "li_" "line" "" "story/lines.jsonl"
+    Score ScoreId "sr_" "score" "" "scores/"
+    Edition EditionId "ed_" "edition" "" "editions/"
+    Approval ApprovalId "ap_" "approval" "" "approvals.jsonl"
+    Note NoteId "nt_" "note" "" "notes.jsonl"
+    Task TaskId "ts_" "task" "" "tasks.jsonl"
 }

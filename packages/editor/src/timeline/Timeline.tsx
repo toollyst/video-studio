@@ -1,6 +1,9 @@
 import { type ReactNode, useState } from "react";
 import type { FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { startOf } from "../bridge/time.ts";
+import { Choice } from "../Choice.tsx";
+import { Do } from "../Do.tsx";
+import { nextName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen } from "../seen.ts";
 import { FilmBar } from "./FilmBar.tsx";
@@ -13,6 +16,9 @@ export type Time = { moment: number; seconds: number };
 
 type Props = {
   outline: Outline;
+  /** The film that this is about. What is on screen can be something else. */
+  film: string | undefined;
+  chooseFilm: (id: string) => void;
   seen: Seen;
   look: Look | FilmLook;
   seconds: number;
@@ -28,8 +34,20 @@ type Props = {
 export function Timeline(props: Props) {
   const { outline, seen, look, seconds, go, playing, missed, disabled } = props;
   const { frames, n, waiting } = seen;
+  const names = outline.films.map(({ name }) => name);
+  const name = names.length === 0 ? "Film" : nextName("Film", ["Film 1", ...names]);
   return (
     <Panel is="timeline" label="Timeline">
+      <Choice
+        label="Film"
+        does="film.choose"
+        value={props.film ?? ""}
+        options={outline.films.map(({ id, name }) => [id, name])}
+        choose={props.chooseFilm}
+      />{" "}
+      <Do name="film.create" given={{ name }}>
+        New film
+      </Do>
       {frames && (
         <FilmBar
           outline={outline}

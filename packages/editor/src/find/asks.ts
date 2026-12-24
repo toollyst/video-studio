@@ -172,8 +172,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
       pick("before", "Where", [["", "At the end"], ...before], undefined, as),
     ];
   },
-  "view.choose": ({ outline, chosen }) => {
-    const shots = listed(outline?.shots, (shot) => `Shot ${byNumber(shot)}`);
+  "film.choose": ({ outline, now }) => [
+    pick("id", "Film", listed(outline?.films, byName), now["film.choose"]),
+  ],
+  "view.choose": ({ outline, chosen, film }) => {
+    const row = outline?.shots.filter((shot) => shot.film === film?.id);
+    const shots = listed(row, (shot) => `Shot ${byNumber(shot)}`);
     return [pick("id", "What", [...listed(outline?.entities, byName), ...shots], chosen)];
   },
   "view.scene": ({ outline, now }) => {

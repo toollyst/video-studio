@@ -29,8 +29,11 @@ use crate::{run::Outcome, wasm};
 // by name, copied, compared, written and changed alone, took 68, and showing them 2 of the page. The row
 // of everything that takes long took 5 of the page. Finding everything by a few letters, asking for
 // what is missing, and saying of every button why it is off costs the page 8.
-const ENGINE_KB: usize = 486;
-const EVERYTHING_KB: usize = 629;
+// Every field of a film, with the records that are only about it or about the whole project and
+// counting the texts that miss a language, took 44 of the engine, and choosing a film and showing
+// all of that 2 of the page.
+const ENGINE_KB: usize = 531;
+const EVERYTHING_KB: usize = 675;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

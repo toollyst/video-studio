@@ -1,9 +1,11 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
-use kino_commands::others::{Convert, FieldsOf, FramesOf, PathOf, Pick, Under, WhereIs};
+use kino_commands::others::{
+    Convert, FieldsOf, FramesOf, PathOf, Pick, Under, WhereIs, WordsMissing,
+};
 use kino_commands::{Args, History, Refusal};
 use kino_document::{
-    Color, Field, Files, Is, Json, Place, Placement, PlacementId, Project, Remark,
+    Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
 };
 use kino_evaluate::{Through, evaluate_scene, way_of, whereabouts};
 use kino_math::{Time, color::Space};
@@ -59,7 +61,10 @@ pub struct Around<'a> {
 /// {"fields":[{"name":"stars", "is":null, "usual":true, "asleep":true}]}
 ///
 /// {"name":"project.sleeping"}
-/// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock"}]}
+/// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock", "film":null}]}
+///
+/// {"name":"words.missing", "args":{"language":"en"}}
+/// {"all":100, "missing":1, "single":0, "where":[{"of":"li_…", "path":["says"]}]}
 ///
 /// {"name":"engine.card"}
 /// {"name":"…", "side":8192}
@@ -130,6 +135,22 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             args.end()?;
             Ok(sleeping(project))
         }
+        "words.missing" => {
+            let language = WordsMissing::read(args)?.language;
+            if language.is_empty() {
+                return Err(Refusal::bad("\"language\" is empty"));
+            }
+            let are = project.words(&language);
+            let places = are.missing.iter();
+            let places =
+                places.map(|(at, path)| object([("of", text(at.id())), ("path", path.write())]));
+            Ok(object([
+                ("all", number(are.all)),
+                ("missing", number(are.missing.len())),
+                ("single", number(are.single)),
+                ("where", Is::List(places.collect()).into()),
+            ]))
+        }
         "play.state" => {
             args.end()?;
             Ok(play::state(around.play, None))
@@ -146,7 +167,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, project.sleeping, value.fields, play.state, engine.card, engine.views, color.convert";
+                         project.outline, project.sleeping, value.fields, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -161,13 +182,28 @@ fn sleeping(project: &Project) -> Json {
         };
         let mut names = path.iter().rev().filter_map(|step| step.is.text());
         let name = names.next().unwrap_or(match &at {
-            Place::Row(_, id) => id.about().0,
+            Place::Row(_, id) => id.name(),
             _ => "",
         });
-        let name = text(name);
-        object([("of", text(of)), ("path", path.write()), ("name", name)])
+        let film = match at {
+            Place::Film(id) | Place::Shot(id, _) | Place::Row(Home::Film(id), _) => {
+                text(id.to_string())
+            }
+            _ => Is::Nothing.into(),
+        };
+        let (name, path) = (text(name), path.write());
+        object([
+            ("of", text(of)),
+            ("path", path),
+            ("name", name),
+            ("film", film),
+        ])
     });
     object([("all", Is::List(all.collect()).into())])
+}
+
+fn number(count: usize) -> Json {
+    (count as i64).write()
 }
 
 /// The name in `{"name":"…", "args":{}}`, and what comes with it.
@@ -472,6 +508,71 @@ mod tests {
             let expected = r#"{"refused":{"code":"badValue","say":"\"of\" is not known"#;
             assert!(said.starts_with(expected), "{said}");
         }
+    }
+
+    #[test]
+    fn texts_that_miss_a_language_are_counted() {
+        // A file, what begins its ids, what else has to stand there, and the way to the text. In
+        // the order of the files.
+        let film = format!("films/{}", kino_document::FilmId::default());
+        let shot = r#""order":"a0","number":"","kind":"card","length":1"#;
+        let title = r#""layer":"lr_00000000000000000000000000","anchor":{"to":"film"},"len":1"#;
+        let kinds = [
+            (format!("{film}/layers"), "cp", title, ["what", "text"]),
+            (format!("{film}/shots"), "sh", shot, ["content", "text"]),
+            ("story/lines".into(), "li", r#""draft":"""#, ["", "hint"]),
+            ("story/lines".into(), "li", r#""draft":"""#, ["", "says"]),
+        ];
+        let (mut files, mut wanted) = (Files::new(), Vec::new());
+        for n in 0..105 {
+            let (path, kind, rest, [outer, inner]) = &kinds[n % 4];
+            // What a line says has something for each language.
+            let text = |text: &str| match *inner {
+                "says" => format!(r#"{{"text":"{text}"}}"#),
+                _ => format!("\"{text}\""),
+            };
+            let is = match n {
+                0..93 => format!(r#"{{"ko":{},"en":{}}}"#, text("a"), text("b")),
+                93..98 => format!(r#"{{"ko":{}}}"#, text("a")),
+                98..100 => format!(r#"{{"ko":{},"en":{}}}"#, text("a"), text("")),
+                100..103 => "\"a\"".into(),
+                103 => format!(r#"{{"ko":{},"en":{}}}"#, text(""), text("")),
+                _ => "\"\"".into(),
+            };
+            let (mut is, mut way) = (format!(r#""{inner}":{is}"#), format!(r#"["{inner}"]"#));
+            if !outer.is_empty() {
+                is = format!(r#""{outer}":{{{is}}}"#);
+                way = format!(r#"["{outer}","{inner}"]"#);
+            }
+            let format = path.rsplit('/').next().unwrap();
+            let first = || format!("{{\"format\":\"{format}/1\"}}\n").into_bytes();
+            let file = files.entry(format!("{path}.jsonl")).or_insert_with(first);
+            file.extend(format!("{{\"id\":\"{kind}_{n:026}\",{rest},{is}}}\n").bytes());
+            if (93..100).contains(&n) {
+                let place = format!(r#"{{"of":"{kind}_{n:026}","path":{way}}}"#);
+                wanted.push((path, place));
+            }
+        }
+        wanted.sort();
+        let wanted: Vec<String> = wanted.into_iter().map(|(_, place)| place).collect();
+        files.insert(
+            "project.json".into(),
+            br#"{"format":"project/1","name":""}"#.into(),
+        );
+        let project = Project::open(&files).unwrap().0;
+        let ask = |language: &str| {
+            let args = format!(r#"{{"name":"words.missing","args":{{"language":"{language}"}}}}"#);
+            let said = ask(&project, &History::default(), &args);
+            said.trim_end().to_string()
+        };
+        let said = ask("en");
+        let begin = r#"{"all":103,"missing":7,"single":3,"where":["#;
+        let places = said.strip_prefix(begin).expect(&said).strip_suffix("]}");
+        assert_eq!(places, Some(&*wanted.join(",")));
+        let none = r#"{"all":103,"missing":0,"single":3,"where":[]}"#;
+        assert_eq!(ask("ko"), none);
+        assert!(ask("en-US").contains(r#""missing":100"#));
+        assert!(ask("").contains(r#""badValue""#));
     }
 
     #[test]

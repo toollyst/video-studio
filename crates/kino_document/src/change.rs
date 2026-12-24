@@ -6,7 +6,7 @@ use crate::files::Project;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
-use crate::scene_records::RowId;
+use crate::scene_records::{Home, RowId};
 
 /// Which record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,8 +20,8 @@ pub enum Place {
     Motion(SceneId, PlacementId),
     Film(FilmId),
     Shot(FilmId, ShotId),
-    /// In a scene, or about the story.
-    Row(Option<SceneId>, RowId),
+    /// What has a line or a file of its own in a scene, in a film or beside them.
+    Row(Home, RowId),
 }
 
 /// One step on the way to a value inside a record.
@@ -223,9 +223,9 @@ impl Project {
                 let (belongs_to, shot) = self.shots.get(id)?;
                 (belongs_to == film).then(|| shot.write())?
             }
-            Place::Row(scene, id) => {
+            Place::Row(home, id) => {
                 let (stands_in, row) = self.rows.get(id)?;
-                (stands_in == scene).then(|| row.write())?
+                (stands_in == home).then(|| row.field().write())?
             }
         })
     }
@@ -287,10 +287,10 @@ impl Project {
                 same(shot.id == id)?;
                 self.shots.insert(id, (film, shot));
             }
-            Place::Row(scene, id) => {
+            Place::Row(home, id) => {
                 let row = id.read(json, notes)?;
                 same(row.id() == id)?;
-                self.rows.insert(id, (scene, row));
+                self.rows.insert(id, (home, row));
             }
         }
         Ok(())

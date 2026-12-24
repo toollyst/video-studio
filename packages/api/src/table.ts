@@ -252,6 +252,16 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "film.choose", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "영화 고르기", en: "Choose a film" },
+    help: "Chooses the film that the timeline and everything else is about, and looks at it.",
+    args: [
+      { name: "id", is: "fi_…", needed: true, help: "The film." },
+    ],
+    when: ["film"],
+    example: "{\"id\":\"fi_…\"}",
+  },
+  {
     name: "film.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "영화 만들기", en: "Make a film" },
     help: "Makes a film without any shot.",
@@ -1011,7 +1021,7 @@ export const TABLE = [
     title: { ko: "씬이나 영화 보기", en: "Look at a scene" },
     help: "Looks at a scene, or at a film.",
     args: [
-      { name: "id", is: "a text", needed: true, help: "The scene or the film. An empty text is the first film." },
+      { name: "id", is: "a text", needed: true, help: "The scene or the film. An empty text is the film that is chosen." },
     ],
     when: [],
     example: "{\"id\":\"A\"}",
@@ -1073,6 +1083,16 @@ export const TABLE = [
     ],
     when: [],
     example: "{\"shows\":\"picture\"}",
+  },
+  {
+    name: "words.missing", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "빠진 글", en: "Which texts are missing" },
+    help: "The texts for people that are not there in a language, and how many texts there are.",
+    args: [
+      { name: "language", is: "a text", needed: true, help: "As it stands in the texts." },
+    ],
+    when: ["engine"],
+    example: "{\"language\":\"en\"}",
   },
 ] as const satisfies readonly About[];
 

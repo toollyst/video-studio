@@ -7,10 +7,10 @@ export type Show = { show: string; camera: string };
 export type Seen = ReturnType<typeof seen>;
 
 /**
- * The film that was chosen, or the scene and its camera. When it is not there, the first film
- * that has a frame, and without any the first scene. `frames` are those of the films, in their
- * order. As long as it is not known whether one has a frame, or how many at a new rate, there is
- * `waiting`. `n` is the frame at the moment that is wanted, or the last one there is.
+ * The film that was chosen, or the scene and its camera. When it is not there or has no frame,
+ * the first scene, and never another film. `frames` are those of the films, in their order. As
+ * long as it is not known whether one has a frame, or how many at a new rate, there is `waiting`.
+ * `n` is the frame at the moment that is wanted, or the last one there is.
  */
 export function seen(
   outline: Outline | undefined,
@@ -27,7 +27,7 @@ export function seen(
     return true;
   });
   let scene = scenes.find(({ id }) => id === show);
-  const film = scene ? undefined : (films.find(({ id }) => id === show) ?? films[0]);
+  const film = scene ? undefined : films.find(({ id }) => id === show);
   const unknown = !scene && !film && frames.includes(undefined);
   if (!film && !unknown) scene ??= scenes[0];
   const cameras = outline && scene ? camerasIn(outline, scene.id) : [];

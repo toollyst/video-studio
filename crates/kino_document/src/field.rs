@@ -28,6 +28,10 @@ pub trait Field {
     fn inside(&mut self) -> Inside<'_> {
         Inside::Plain
     }
+    /// In which languages it is, when it is a text for people and not empty.
+    fn said(&self) -> Option<Said> {
+        None
+    }
     /// Makes it any value it can have.
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random);
@@ -45,6 +49,20 @@ pub enum Inside<'a> {
     Free,
     /// Nothing that could be changed alone.
     Plain,
+}
+
+/// A text that does not say its language, or the languages in which there is one.
+pub enum Said {
+    One,
+    In(Vec<String>),
+}
+
+impl Said {
+    pub fn each<'a>(all: impl Iterator<Item = (&'a String, &'a String)>) -> Option<Self> {
+        let there = all.filter(|(_, text)| !text.is_empty());
+        let there: Vec<String> = there.map(|(language, _)| language.clone()).collect();
+        (!there.is_empty()).then_some(Self::In(there))
+    }
 }
 
 pub fn made<T: Field + Default>(json: Json, notes: &mut Notes) -> Result<T, Problem> {
@@ -235,6 +253,9 @@ impl<T: Field + Default> Field for Option<T> {
     }
     fn inside(&mut self) -> Inside<'_> {
         self.get_or_insert_with(T::default).inside()
+    }
+    fn said(&self) -> Option<Said> {
+        self.as_ref()?.said()
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {

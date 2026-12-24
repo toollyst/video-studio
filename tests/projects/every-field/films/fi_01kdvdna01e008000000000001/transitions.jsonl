@@ -1,0 +1,3 @@
+{"format":"transitions/1"}
+{"id":"tn_00000000000000000000000001","before":"sh_01kdvdna0pe00800000000000p","after":"sh_01kdvdna0qe00800000000000q","kind":"wipe","len":705600000,"align":"before","cut":9,"ease":"slow","blend":"display","sound":"hard","set":{"angle":30}}
+{"id":"tn_00000000000000000000000002","len":705600000,"kind":"black"}

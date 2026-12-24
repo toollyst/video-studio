@@ -33,6 +33,26 @@ const ASLEEP: &[(&str, &str)] = &[
          takes/*/layers/*/facing/at takes/*/layers/*/facing/keys takes/*/layers/*/facing/raw \
          takes/*/layers/*/facing/spans",
     ),
+    (
+        "film.json",
+        "aspect basedOn lock grades sections layers audio",
+    ),
+    (
+        "shots.jsonl",
+        "content/text content/entity content/film content/range content/fit cameraClock changes \
+         pins takes stage status sketch lead tail handles alternates alternate sources source \
+         framing grades layers lines storyScenes color parked fingerprint",
+    ),
+    ("transitions.jsonl", "all transition"),
+    ("layers.jsonl", "all clip"),
+    ("markers.jsonl", "all marker"),
+    ("audio.jsonl", "all sound"),
+    ("story/lines.jsonl", "all line"),
+    ("scores/", "all score"),
+    ("editions/", "all edition"),
+    ("approvals.jsonl", "all approval"),
+    ("notes.jsonl", "all note"),
+    ("tasks.jsonl", "all task"),
     ("contacts.jsonl", "all contact"),
     ("hits.jsonl", "all hit"),
     ("events.jsonl", "all event"),
@@ -106,9 +126,16 @@ fn without(files: &Files) -> (Files, Vec<String>) {
                     json.write_line(&mut out);
                 }
             }
-            found.extend(here.iter().map(|one| format!("{of}{one}")));
+            let film = path
+                .strip_prefix("films/")
+                .and_then(|at| at.split('/').next());
+            let film = film.map_or("null".into(), |film| format!("\"{film}\""));
+            let film = format!(r#","film":{film}"#);
+            found.extend(here.iter().map(|one| format!("{of}{one}{film}")));
         }
-        kept.insert(path.clone(), out.into_bytes());
+        if !out.is_empty() {
+            kept.insert(path.clone(), out.into_bytes());
+        }
     }
     found.sort();
     (kept, found)
@@ -129,7 +156,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 55);
+    assert_eq!(wanted.len(), 105);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {
@@ -149,7 +176,15 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
         ));
         let (scene, camera) = (SceneId::parse(SCENE).unwrap(), PlacementId::parse(CAMERA));
         let picture = engine.picture_of_scene(scene, camera, time, 480, 270);
-        seen.push((places, pollster::block_on(picture).unwrap()));
+        let picture = pollster::block_on(picture).unwrap();
+        let frames = |film| {
+            engine.ask(&format!(
+                r#"{{"name":"film.frames","args":{{"film":"{film}"}}}}"#
+            ))
+        };
+        let frames: Vec<String> = project.films.keys().map(frames).collect();
+        assert!(frames.len() == 2 && frames[0].contains(r#""frames":"#));
+        seen.push((places + &frames.concat(), picture));
     }
     assert!(seen[0].0 == seen[1].0, "{} {}", seen[0].0, seen[1].0);
     assert!(seen[0].1 == seen[1].1);
@@ -163,7 +198,9 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     ));
     assert_eq!(
         asleep(&mut engine),
-        [format!(r#""of":"{BOX}","path":["at","p"],"name":"p""#)]
+        [format!(
+            r#""of":"{BOX}","path":["at","p"],"name":"p","film":null"#
+        )]
     );
     let said = engine.ask(&format!(
         r#"{{"name":"value.fields","args":{{"of":"{BOX}","path":["at"]}}}}"#
