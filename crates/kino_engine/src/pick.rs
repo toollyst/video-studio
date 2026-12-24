@@ -2,11 +2,15 @@
 
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
-use kino_document::{Field, Is, Json, PlacementId, Project};
-use kino_evaluate::{SceneMoment, Shape, Through, evaluate_film, evaluate_scene};
+use kino_document::{Field, Is, Json, PlacementId, PointId, Project};
+use kino_evaluate::{
+    PIECES, SceneMoment, Shape, Through, corner_of, evaluate_film, evaluate_scene, way_of,
+};
 use kino_frame::Thing;
-use kino_math::{dot, subtract, unit};
+use kino_math::{add, dot, on_curve, subtract, unit};
+use kino_session::{Grip, Hand, take};
 
+use crate::ask::there;
 use crate::film::{camera, frames_of};
 use crate::outline::{object, text};
 
@@ -18,26 +22,102 @@ pub fn answer_pick(project: &Project, args: Pick) -> Result<Json, Refusal> {
     }
     let through = args.view.map(Through::View);
     let through = through.or(args.camera.map(|id| Through::Camera(Some(id))));
-    let (at, t) = if let (Some(film), Some(n), None, None, None) =
+    let (at, t, scene) = if let (Some(film), Some(n), None, None, None) =
         (args.film, args.n, args.scene, args.t, &through)
     {
         let (_, frames) = frames_of(project, film)?;
         let is = evaluate_film(project, &frames, n, 0.0);
         let is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
-        (is.at, is.t)
+        (is.at, is.t, is.scene)
     } else if let (None, None, Some(scene), Some(t)) = (args.film, args.n, args.scene, args.t) {
         let through = through.unwrap_or(Through::Camera(None));
-        (evaluate_scene(project, scene, through, t), t)
+        (evaluate_scene(project, scene, through, t), t, Some(scene))
     } else {
         let why = "a picture is \"film\" and \"n\", or \"scene\" and \"t\"";
         return Err(Refusal::bad(why));
     };
+    let mut paths = args.paths.unwrap_or_default();
+    paths.iter().try_for_each(|id| there(project, *id))?;
+    paths.retain(|id| Some(project.placements[id].0) == scene);
+    let hand = Hand {
+        point,
+        aspect,
+        reach: args.reach.unwrap_or(REACH),
+    };
+    let path = on_path(project, &at, &paths, args.open, &hand);
     let hits = hits(&at, point, aspect).into_iter();
     let hits = hits.map(|(id, at)| object([("placement", text(id)), ("at", at.write())]));
     Ok(object([
         ("hits", Is::List(hits.collect()).into()),
         ("t", t.write()),
         ("camera", camera(&at, aspect)),
+        ("path", path.unwrap_or_else(|| Is::Nothing.into())),
+    ]))
+}
+
+/// How far from a hand what it takes can be, in heights of the picture.
+const REACH: f64 = 0.012;
+
+/// What a hand takes of these paths: a handle of the point that is open, a point, or the line.
+/// One that cannot be calculated is not seen either.
+fn on_path(
+    project: &Project,
+    is: &SceneMoment,
+    paths: &[PlacementId],
+    open: Option<PointId>,
+    hand: &Hand,
+) -> Option<Json> {
+    let camera = &is.moment.camera;
+    let [.., back] = camera.axes()?;
+    let seen = |at| {
+        let ahead = -dot(subtract(at, camera.place.at), back);
+        Some((camera.point(at, hand.aspect)?, ahead))
+    };
+    let ways = paths.iter().map(|id| way_of(project, *id));
+    let ways: Vec<_> = ways.map(Result::unwrap_or_default).collect();
+    let (mut grips, mut are) = (Vec::new(), Vec::new());
+    let mut put = |rank, places: [[f64; 3]; 2], what| {
+        if let [Some(from), Some(to)] = places.map(seen) {
+            let ends = [from, to];
+            grips.push(Grip { rank, ends });
+            are.push((what, places[0]));
+        }
+    };
+    for (path, way) in ways.iter().enumerate() {
+        for (index, (point, handles)) in way.points.iter().zip(&way.handles).enumerate() {
+            put(1, [point.p; 2], (path, index, "point"));
+            for (handle, name) in handles.iter().zip(["in", "out"]) {
+                // One without a length is under its point.
+                if Some(point.id) == open && *handle != [0.0; 3] {
+                    put(0, [add(point.p, *handle); 2], (path, index, name));
+                }
+            }
+        }
+        for (piece, ends) in way.line().windows(2).enumerate() {
+            put(2, [ends[0], ends[1]], (path, piece, "line"));
+        }
+    }
+    let (found, part) = take(&grips, hand)?;
+    let ((path, index, name), at) = are[found];
+    let (way, placement) = (&ways[path], text(paths[path]));
+    if name == "line" {
+        let u = ((index % PIECES) as f64 + part) / PIECES as f64;
+        let (after, u) = (index / PIECES, u.clamp(0.001, 0.999));
+        return Some(object([
+            ("is", text(name)),
+            ("placement", placement),
+            ("after", text(way.points[after].id)),
+            ("u", u.write()),
+            ("at", on_curve(&way.curves[after], u).write()),
+        ]));
+    }
+    let corner = way.points[corner_of(&way.points, index)].iter();
+    let ids = Is::List(corner.map(|point| text(point.id)).collect());
+    Some(object([
+        ("is", text(name)),
+        ("placement", placement),
+        ("points", ids.into()),
+        ("at", at.write()),
     ]))
 }
 
@@ -120,11 +200,11 @@ fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64)
 
 #[cfg(test)]
 mod tests {
-    use kino_document::{Files, Turn, Value};
+    use kino_document::{Files, Turn, Value, View};
     use kino_math::{Quat, Time, cross, length};
 
     use super::*;
-    use crate::here_tests::{Dice, between};
+    use crate::here_tests::{Dice, between, points_of};
 
     #[test]
     fn what_is_seen_is_what_is_picked() {
@@ -219,5 +299,99 @@ mod tests {
         photo.p = Value::Fixed([0.0, -20.0, 0.0]);
         project.placements.get_mut(&ball).unwrap().1.at.p = Value::Fixed([3.0, 1.0, 0.0]);
         assert_eq!((ask(&project, ball), ask(&project, floor)), (None, None));
+    }
+
+    #[test]
+    fn a_hand_takes_a_handle_then_a_point_then_the_line() {
+        let example = include_str!("../../../tests/commands/two-shots.txt");
+        let all = kino_commands::run_file(&Files::new(), example).unwrap();
+        let mut project = Project::open(&all.files).unwrap().0;
+        let (scene, id) = *project.motions.keys().next().unwrap();
+        let points = points_of(&mut project);
+        // The one in the middle has handles of its own, and one more at the same place.
+        points[1].shape = "free".into();
+        (points[1].r#in, points[1].out) = (Some([-1.0, 0.3, 0.5]), Some([2.0, 0.0, 0.0]));
+        let mut twice = points[1].clone();
+        twice.id = PointId::new(9, [9; 10]);
+        points.insert(2, twice);
+        // From the last one a hand reaches the handle, the point and the line at the same time.
+        points[3].shape = "free".into();
+        points[3].out = Some([0.008, 0.0, 0.0]);
+        let points = points.clone();
+        let line = way_of(&project, id).unwrap().curves;
+        let far = |view: &View, aspect: f64, open: Option<PointId>, point: [f64; 2]| {
+            let args = Pick {
+                film: None,
+                n: None,
+                scene: Some(scene),
+                t: Some(Time::default()),
+                camera: None,
+                view: Some(view.clone()),
+                point,
+                aspect,
+                paths: Some(vec![id]),
+                open,
+                reach: None,
+            };
+            let path = answer_pick(&project, args).unwrap().get("path").cloned();
+            path.filter(|path| path.is != Is::Nothing)
+        };
+        let word = |json: &Json, name| json.get(name).unwrap().is.text().map(str::to_string);
+        // From in front of the path, and from between its points.
+        let views = [[0.0, 3.0, 14.0], [9.0, 0.9, 1.0]].map(|p| View {
+            p,
+            ..View::default()
+        });
+        for (number, view) in views.iter().enumerate() {
+            let through = Through::View(view.clone());
+            let camera = evaluate_scene(&project, scene, through, Time::default());
+            let camera = camera.moment.camera;
+            for aspect in [16.0 / 9.0, 0.6] {
+                let off = |at: [f64; 3], hand: [f64; 2]| {
+                    let [x, y] = camera.point(at, aspect).unwrap();
+                    ((x - hand[0]) * aspect).hypot(y - hand[1])
+                };
+                let mut seen = [0; 3];
+                for (at, open, is, whose) in [
+                    (add(points[1].p, [-1.0, 0.3, 0.5]), Some(1), "in", 1..3),
+                    (add(points[1].p, [2.0, 0.0, 0.0]), Some(1), "out", 1..3),
+                    (points[1].p, None, "point", 1..3),
+                    (points[1].p, Some(1), "point", 1..3),
+                    (points[0].p, None, "point", 0..1),
+                    // The point is nearer than the handle, and the line than the point.
+                    (points[3].p, Some(3), "out", 3..4),
+                    (on_curve(&line[2], 0.9995), None, "point", 3..4),
+                ] {
+                    let Some(hand) = camera.point(at, aspect) else {
+                        continue;
+                    };
+                    let held = far(view, aspect, open.map(|at: usize| points[at].id), hand);
+                    let held = held.unwrap();
+                    assert_eq!(word(&held, "is").unwrap(), is, "{hand:?}");
+                    let ids = points[whose].iter().map(|point| text(point.id)).collect();
+                    assert_eq!(held.get("points").unwrap().is, Is::List(ids));
+                    seen[0] += 1;
+                }
+                // All over the picture, whatever is taken is in front of the camera and near.
+                for spot in 0..10_000 {
+                    let hand = [spot % 100, spot / 100].map(|x| f64::from(x) / 100.0);
+                    let Some(held) = far(view, aspect, None, hand) else {
+                        continue;
+                    };
+                    let at: [f64; 3] = held.get("at").unwrap().clone().to().unwrap();
+                    assert!(off(at, hand) <= REACH * 1.05, "{at:?} {hand:?}");
+                    if word(&held, "is").unwrap() == "line" {
+                        let after = word(&held, "after").unwrap();
+                        let after = points.iter().position(|one| one.id.to_string() == after);
+                        let u: f64 = held.get("u").unwrap().clone().to().unwrap();
+                        assert_eq!(on_curve(&line[after.unwrap()], u), at);
+                        seen[1 + usize::from(after == Some(0))] += 1;
+                    }
+                }
+                assert!(seen[1] + seen[2] > 50, "{seen:?}");
+                assert_eq!(seen[0], [7, 3][number], "{seen:?}");
+            }
+        }
+        assert_eq!(far(&views[0], 1.5, None, [0.02, 0.02]), None);
     }
 }

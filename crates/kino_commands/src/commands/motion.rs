@@ -4,8 +4,10 @@ use kino_document::{
     Along, Change, Field, FilmId, Layer, LayerId, Motion, Place, PlacementId, Point, PointId,
     SceneId, Shot, Step, Take, TakeId,
 };
-use kino_evaluate::{FilmFrames, place_in_path, rests, scene_time, time_in_shot};
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
+use kino_evaluate::{
+    FilmFrames, corner_of, curves_of, handles_of, place_in_path, rests, scene_time, time_in_shot,
+};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, length, split, subtract};
 
 use super::placement::{POSITION, not_fixed};
 use crate::about::define;
@@ -27,7 +29,15 @@ pub fn has_path(work: &Work, scene: SceneId, id: PlacementId) -> bool {
     layers.any(|layer| layer.mode == "over" && !points(layer).is_empty())
 }
 
-/// Changes where the points of all these paths are.
+/// Whether numbers go as far as this point and its handles.
+pub fn in_reach(point: &Point) -> Done {
+    let ends = [point.r#in, point.out].map(|handle| add(point.p, handle.unwrap_or_default()));
+    let mut all = point.p.iter().chain(ends.as_flattened());
+    let why = || Refusal::range("a point of its path would be endlessly far away");
+    all.all(|x| x.is_finite()).then_some(()).ok_or_else(why)
+}
+
+/// Changes where the points of all these paths are, and which way their handles go.
 pub fn carry(
     work: &mut Work,
     scene: SceneId,
@@ -43,12 +53,11 @@ pub fn carry(
         .filter(|layer| layer.mode == "over")
         .filter_map(|layer| layer.position.as_mut()?.path.as_mut());
     for point in paths.flat_map(|path| &mut path.points) {
-        point.p = tidy(to(point.p));
-        if !point.p.iter().all(|x| x.is_finite()) {
-            return Err(Refusal::range(
-                "a point of its path would be endlessly far away",
-            ));
-        }
+        let old = point.p;
+        let handle = |handle| tidy(subtract(to(add(old, handle)), to(old)));
+        (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
+        point.p = tidy(to(old));
+        in_reach(point)?;
     }
     work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)
 }
@@ -137,7 +146,7 @@ impl When {
 }
 
 /// Less than a millisecond apart is the same moment for everybody.
-const BRIEF: i64 = FLICKS_PER_SECOND / 1000 - 1;
+pub const BRIEF: i64 = FLICKS_PER_SECOND / 1000 - 1;
 
 fn earlier(a: Time, b: Time) -> bool {
     a.flicks().saturating_add(BRIEF) < b.flicks()
@@ -146,6 +155,29 @@ fn earlier(a: Time, b: Time) -> bool {
 fn around(t: [Time; 2], by: i64) -> [Time; 2] {
     let [from, to] = t.map(Time::flicks);
     [from.saturating_sub(by), to.saturating_add(by)].map(Time::from_flicks)
+}
+
+/// Handles that were made by hand do not know that the curve from `after` to the next point ends
+/// or begins elsewhere now: at `p`, which was at `u` on it. They get shorter as that does, or
+/// nobody would know why something goes too far and comes back. Those between two points at one
+/// place did nothing up to now, and are taken away.
+fn fit(points: &mut [Point], after: usize, u: f64, p: [f64; 3]) {
+    let curve = curves_of(points, &handles_of(points))[after];
+    let [[a, ab, _, middle], [_, _, cd, d]] = split(curve, u);
+    let (next, rests) = (after + 1, rests(points, after, after + 1));
+    let shorter = |end, handle| {
+        let [was, is] = [middle, p].map(|p| length(subtract(p, end)));
+        let by = if is < was { is / was } else { 1.0 };
+        (!rests).then(|| tidy(subtract(handle, end).map(|x| x * by)))
+    };
+    let (before, behind) = (corner_of(points, after), corner_of(points, next));
+    let free = |point: &&mut Point| point.shape == "free";
+    for point in points[before.start..next].iter_mut().filter(free) {
+        point.out = point.out.and(shorter(a, ab));
+    }
+    for point in points[next..behind.end].iter_mut().filter(free) {
+        point.r#in = point.r#in.and(shorter(d, cd));
+    }
 }
 
 /// A point has a time already, and is moved, or it is a new one. Whatever stood still when the
@@ -188,11 +220,22 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     };
     let nearest = (0..timed.len()).min_by_key(|i| timed[*i].1.flicks().abs_diff(t.flicks()));
     let nearest = nearest.filter(|i| when.is(timed[*i].1));
-    let mut points = Vec::new();
-    if nearest.is_none() {
-        let index = place_in_path(there, t);
+    let (mut points, mut fits) = (Vec::new(), there.to_vec());
+    if let Some((moved, _, p)) = nearest.map(|i| timed[i]) {
+        let rest = |after: usize| after + 1 < there.len() && rests(there, after, after + 1);
+        let sides = moved.saturating_sub(1)..=moved;
+        for after in sides.filter(|after| p != ask.p && rest(*after)) {
+            fit(&mut fits, after, 0.0, p);
+        }
+    } else {
+        let (index, u) = place_in_path(there, t);
         points.push((index, new.point("point", ask.point, t, ask.p)?));
+        if (1..there.len()).contains(&index) {
+            fit(&mut fits, index - 1, u, ask.p);
+        }
     }
+    let fits = fits.into_iter().enumerate();
+    let fits: Vec<_> = fits.filter(|(at, point)| *point != there[*at]).collect();
     // Where it stood when the shot began, if it did and that would be another place now.
     let earlier_than = |t: Time| timed.iter().take_while(|one| earlier(one.1, t)).count();
     let next = earlier_than(start);
@@ -214,6 +257,10 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         points.push((index, new.point("start", ask.first, start, p)?));
     }
     kino_math::sort_by(&mut points, |a, b| a.1.t.cmp(&b.1.t));
+    for (index, point) in fits {
+        let path = [&spot.points()[..], &[Step::At(index)]].concat();
+        work.set(at, &path, &point)?;
+    }
     if let Some(moved) = nearest {
         let mut path = spot.points().to_vec();
         path.extend([Step::At(timed[moved].0), Step::Field("p")]);
@@ -369,19 +416,19 @@ fn when_in_film(work: &Work, film: Time) -> Done<When> {
 
 /// The take that counts, and the uppermost layer in it that was made by hand.
 #[derive(Clone, Copy)]
-struct Spot {
+pub struct Spot {
     take: usize,
     layer: Option<usize>,
 }
 
 impl Spot {
-    fn of(motion: &Motion) -> Option<Self> {
+    pub fn of(motion: &Motion) -> Option<Self> {
         let (take, layer) = motion.hand_layer();
         take.map(|take| Self { take, layer })
     }
 
     /// The points that are there.
-    fn there(self, motion: &Motion) -> &[Point] {
+    pub fn there(self, motion: &Motion) -> &[Point] {
         let layers = &motion.takes[self.take].layers;
         self.layer.map_or(&[], |layer| points(&layers[layer]))
     }
@@ -394,7 +441,7 @@ impl Spot {
         ]
     }
 
-    fn points(self) -> [Step; 7] {
+    pub fn points(self) -> [Step; 7] {
         let [takes, take, layers] = self.layers();
         let layer = Step::At(self.layer.unwrap_or_default());
         let [position, path, points] = ["position", "path", "points"].map(Step::Field);
@@ -417,10 +464,10 @@ fn widen(work: &mut Work, ask: &Ask, take: usize) -> Done {
 }
 
 /// Hands out the new ids. Those inside a motion only have to be different from each other.
-struct New(BTreeSet<String>);
+pub struct New(BTreeSet<String>);
 
 impl New {
-    fn of(motion: Option<&Motion>) -> Self {
+    pub fn of(motion: Option<&Motion>) -> Self {
         let mut used = BTreeSet::new();
         for take in motion.iter().flat_map(|motion| &motion.takes) {
             used.insert(take.id.to_string());
@@ -432,7 +479,7 @@ impl New {
         Self(used)
     }
 
-    fn id<T: ToString>(&mut self, name: &str, id: Option<T>) -> Done<T> {
+    pub fn id<T: ToString>(&mut self, name: &str, id: Option<T>) -> Done<T> {
         let id = id.ok_or_else(|| missing(name).fix("it is the id of something new"))?;
         let text = id.to_string();
         if self.0.insert(text.clone()) {

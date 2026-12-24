@@ -3,6 +3,7 @@ import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
@@ -24,6 +25,8 @@ type ValuesProps = Does & {
   where: Look["where"];
   /** The paths of what is chosen and moves. */
   paths: Partial<Record<string, Path>>;
+  /** What is chosen of one of them. */
+  on: ReturnType<typeof chosenOn>;
   /** Why the last command was not done. */
   refused: string | undefined;
   children: ReactNode;
@@ -31,7 +34,7 @@ type ValuesProps = Does & {
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, where, paths, refused, children } = props;
+  const { engine, outline, run, drag, chosen, where, paths, on, refused, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const undo = <Do name="history.undoThis">Undo only this</Do>;
@@ -70,7 +73,12 @@ export function Values(props: ValuesProps) {
               )}
               <Now id={placement.id} is={where[placement.id]} />
               {placement.moves && (
-                <Points placement={placement.id} path={paths[placement.id]} run={run} />
+                <Points
+                  placement={placement.id}
+                  path={paths[placement.id]}
+                  on={on?.placement === placement.id ? on : undefined}
+                  run={run}
+                />
               )}
             </div>
           ))}

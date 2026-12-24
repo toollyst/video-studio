@@ -117,6 +117,7 @@ const onPicture = async (page: Page) => {
 const box = presses("Box (prop)");
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
+const point2 = both(box, presses("Choose point 2"));
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -162,6 +163,10 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     types("Point 1", "start"),
     ["Point 1", "start"],
   ],
+  "motion.movePoints": [point2, { by: [0, 1, 0] }, ["0 1 0"]],
+  "motion.setPointShape": [point2, picks("Shape", "corner"), ["corner"]],
+  "motion.insertPoint": [point2, { u: 0.5 }, ["0.5"]],
+  "motion.deletePoints": [point2, key("Delete")],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],
   "shot.delete": [shot, presses("Take out")],

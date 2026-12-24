@@ -228,8 +228,15 @@ const PATH: Shape = named!["Path":
         p: POINT,
         /// The moment of the scene. Without one a point only bends the way.
         t: OrNull(&Whole),
+        /// How the path goes through it: `auto` is smoothly, `corner` straight in and out, and
+        /// `free` as its handles say.
+        shape: Text,
+        /// How far from the point its handle on the way in is, whoever made it. In meters.
+        in: POINT,
+        /// The same on the way out.
+        out: POINT,
     ])),
-    /// The way through the points.
+    /// The way through the points, in 16 pieces from each to the next.
     line: List(&POINT),
 ];
 
@@ -240,7 +247,33 @@ pub(crate) const PICKED: Shape = named!["Picked":
     t: Whole,
     /// `null` when nothing is seen.
     camera: OrNull(&SIGHT),
+    /// What a hand takes there of the paths that were asked about.
+    path: OrNull(&HELD),
 ];
+
+const HELD: Shape = Named(
+    "Held",
+    &Either(&[
+        Group(group![
+            /// A point, or its handle on the way in or out.
+            is: Word(&["point", "in", "out"]),
+            placement: Text,
+            /// The point, and those at the same place right before and after it.
+            points: List(&Text),
+            /// Where that is.
+            at: POINT,
+        ]),
+        Group(group![
+            is: Word(&["line"]),
+            placement: Text,
+            /// The point right before it.
+            after: Text,
+            /// How far on the curve from there to the next point, from 0 to 1.
+            u: Number,
+            at: POINT,
+        ]),
+    ]),
+);
 
 /// A point (x, y) of the picture, from (0, 0) at the top left to (1, 1), lies in the direction
 /// right · (2x − 1) + up · (1 − 2y) − back.

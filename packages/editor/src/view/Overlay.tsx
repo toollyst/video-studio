@@ -7,6 +7,9 @@ type Props = {
   paths: Path[];
   /** What is only a grey box, and the middle of that. */
   boxes: { id: string; name: string; p: Point }[];
+  /** The points that are chosen, and the one whose handles are seen. */
+  chosen: string[];
+  open: string | undefined;
   /** What to say beside the hand while it moves something. */
   hand: { spot: Spot; text: string } | undefined;
 };
@@ -22,7 +25,7 @@ const OUTLINED = (letters: number) => ({
  * The paths of what is chosen and the names of grey boxes, over the picture. They are in no
  * picture that is given out.
  */
-export function Overlay({ sight, size: [width, height], paths, boxes, hand }: Props) {
+export function Overlay({ sight, size: [width, height], paths, boxes, chosen, open, hand }: Props) {
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
   const [side, letters] = [width / 120, width / 60];
@@ -44,13 +47,34 @@ export function Overlay({ sight, size: [width, height], paths, boxes, hand }: Pr
           strokeWidth={width / 640}
         />
       ))}
-      {points.map(({ id, name, p }) => {
+      {points.map(({ id, name, p, t, ...handles }) => {
         const spot = spotOf(sight, p);
         if (!spot) return null;
         const [x, y] = at(spot);
+        const fill = chosen.includes(id) ? "#fa0" : undefined;
         return (
-          <g key={id} data-point={id}>
-            <rect x={x - side / 2} y={y - side / 2} width={side} height={side} stroke="#000" />
+          <g key={id} data-point={id} data-chosen={chosen.includes(id)} fill={fill}>
+            {id === open &&
+              (["in", "out"] as const).map((name) => {
+                const [dx, dy, dz] = handles[name];
+                const end: Point = [p[0] + dx, p[1] + dy, p[2] + dz];
+                const piece = pieceOf(sight, p, end);
+                const spot = spotOf(sight, end);
+                // One without a length is under its point.
+                if (!piece || !(dx || dy || dz)) return null;
+                const [cx, cy] = spot ? at(spot) : [];
+                return (
+                  <g key={name} data-handle={name}>
+                    <path d={`M${at(piece[0])}L${at(piece[1])}`} stroke="#fa0" />
+                    {spot && <circle cx={cx} cy={cy} r={side / 3} stroke="#000" />}
+                  </g>
+                );
+              })}
+            {t === null ? (
+              <circle cx={x} cy={y} r={side / 2} stroke="#000" />
+            ) : (
+              <rect x={x - side / 2} y={y - side / 2} width={side} height={side} stroke="#000" />
+            )}
             <text x={x + side} y={y - side}>
               {name}
             </text>

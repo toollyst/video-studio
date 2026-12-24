@@ -2,7 +2,7 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{FilmId, Json, PlacementId, SceneId, View};
+use kino_document::{FilmId, Json, PlacementId, PointId, SceneId, View};
 use kino_math::Time;
 
 use crate::about::define;
@@ -97,6 +97,12 @@ define! {
         point: [f64; 2] => ["[0.5,0.5]"],
         /// The width of the picture divided by its height.
         aspect: f64 => ["1.7778"],
+        /// What moves along the paths on which a hand could take something here.
+        paths: Option<Vec<PlacementId>>,
+        /// The point of these paths whose handles are seen.
+        open: Option<PointId>,
+        /// How far from the hand that can be, in heights of the picture. Without it 0.012.
+        reach: Option<f64>,
     }
 
     /// The place on which something stands. `null` when it hangs in the air.
@@ -225,6 +231,15 @@ define! {
     Choose {
         /// An entity, something in a scene or a shot. An empty text is nothing.
         id: String,
+    }
+
+    /// Chooses a point of the path of what is chosen.
+    App "point.choose" -> NOTHING, See, Quick, ["지점 고르기", "Choose a point of a path"] when ["moves"],
+    ChoosePoint {
+        /// The point. An empty text is none.
+        point: String => ["\"pt_…\""],
+        /// Whether the others stay chosen. Then one that is chosen already is no more.
+        more: Option<bool>,
     }
 
     /// Goes to a frame of the film.

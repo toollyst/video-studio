@@ -16,6 +16,8 @@ mod history;
 mod history_tests;
 mod new_project;
 pub mod others;
+#[cfg(test)]
+mod path_tests;
 mod questions;
 #[cfg(test)]
 mod random;
@@ -41,3 +43,4 @@ pub use history::{Entry, History, Logged, Turned};
 pub use new_project::new_project;
 pub use script::{Ran, Wrong, run_file, run_text};
 pub use shape::{Part, Shape};
+pub use work::tidy;

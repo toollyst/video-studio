@@ -122,9 +122,12 @@ record! {
     }
     Path { points: Vec<Point> = vec![], }
     /// Without a time the path only bends here. With an `anchor`, `t` is where that was found
-    /// last.
+    /// last. `shape` is `auto`, `corner` or `free`. Only then `in` and `out` count: how far from
+    /// the point the handles are, on the way in and out.
     Point {
         id: PointId, name: Option<String> = None, p: [f64; 3], t: Option<Time> = None,
+        shape: String = "auto".into(), r#in as "in": Option<[f64; 3]> = None,
+        out: Option<[f64; 3]> = None,
         anchor: Option<Anchor> = None => asleep,
     }
     Facing {

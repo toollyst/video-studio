@@ -12,8 +12,12 @@ export type CommandName =
   | "film.setFormat"
   | "film.setGrade"
   | "motion.clear"
+  | "motion.deletePoints"
+  | "motion.insertPoint"
+  | "motion.movePoints"
   | "motion.setPointAt"
   | "motion.setPointName"
+  | "motion.setPointShape"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -95,6 +99,7 @@ export type AppName =
   | "play.seek"
   | "play.stop"
   | "play.toggle"
+  | "point.choose"
   | "project.download"
   | "project.new"
   | "project.open"
@@ -388,6 +393,35 @@ export type Args = {
     /** Where it stands, in meters. Without it where it stood before. */
     p?: [number, number, number] | null | undefined;
   };
+  /** Takes points out of a path. When the first one goes, the next one gets the moment at which it was passed. */
+  "motion.deletePoints": {
+    /** What moves along the path. */
+    placement: string;
+    /** The points. */
+    points: string[];
+  };
+  /** Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once. */
+  "motion.insertPoint": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point right before the new one. */
+    after: string;
+    /** Where on the curve from that to the next point: more than 0 and less than 1. */
+    u: number;
+    /** How far the new point goes from there, in meters. */
+    by?: [number, number, number] | null | undefined;
+    /** The new point. */
+    point: string;
+  };
+  /** Moves points of a path. Each keeps its moment and its handles. */
+  "motion.movePoints": {
+    /** What moves along the path. */
+    placement: string;
+    /** The points. */
+    points: string[];
+    /** How far they go, in meters. */
+    by: [number, number, number];
+  };
   /** The points where things have to be and when, and the way through them. */
   "motion.path": {
     /** What moves. */
@@ -420,6 +454,19 @@ export type Args = {
     point: string;
     /** What it is called from now on. An empty text takes the name away. */
     name: string;
+  };
+  /** Says how a path goes through a point. Points at one place are one corner and get the same. */
+  "motion.setPointShape": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point. */
+    point: string;
+    /** Smoothly, straight in and out, or as two handles say. */
+    shape: "auto" | "corner" | "free";
+    /** How far from the point the handle on the way in is, in meters. Only when it is free. Without it the way stays as it is there. */
+    in?: [number, number, number] | null | undefined;
+    /** The same on the way out. */
+    out?: [number, number, number] | null | undefined;
   };
   /** Makes the picture on screen into a file. */
   "picture.save": Record<string, never>;
@@ -479,6 +526,13 @@ export type Args = {
   "play.toggle": {
     /** The film. */
     film: string;
+  };
+  /** Chooses a point of the path of what is chosen. */
+  "point.choose": {
+    /** The point. An empty text is none. */
+    point: string;
+    /** Whether the others stay chosen. Then one that is chosen already is no more. */
+    more?: boolean | null | undefined;
   };
   /** Gives the project away as one file. */
   "project.download": Record<string, never>;
@@ -734,6 +788,12 @@ export type Args = {
     point: [number, number];
     /** The width of the picture divided by its height. */
     aspect: number;
+    /** What moves along the paths on which a hand could take something here. */
+    paths?: string[] | null | undefined;
+    /** The point of these paths whose handles are seen. */
+    open?: string | null | undefined;
+    /** How far from the hand that can be, in heights of the picture. Without it 0.012. */
+    reach?: number | null | undefined;
   };
   /** Chooses how many points the big picture is made of on this screen. Files stay as they are. */
   "view.quality": {
@@ -843,11 +903,15 @@ export type Answers = {
   "jobs.show": Record<string, never> | Refused;
   "layout.resize": Record<string, never> | Refused;
   "motion.clear": Done | Refused;
+  "motion.deletePoints": Done | Refused;
+  "motion.insertPoint": Done | Refused;
+  "motion.movePoints": Done | Refused;
   "motion.path": {
     paths: (Path | Refused)[];
   } | Refused;
   "motion.setPointAt": Done | Refused;
   "motion.setPointName": Done | Refused;
+  "motion.setPointShape": Done | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
@@ -858,6 +922,7 @@ export type Answers = {
   "play.state": PlayState;
   "play.stop": PlayState | Refused;
   "play.toggle": PlayState | Refused;
+  "point.choose": Record<string, never> | Refused;
   "project.download": Record<string, never> | Refused;
   "project.new": Record<string, never> | Refused;
   "project.open": Record<string, never> | Refused;
@@ -1057,6 +1122,24 @@ export type FilmRow = {
   };
 };
 
+export type Held = {
+  /** A point, or its handle on the way in or out. */
+  is: "point" | "in" | "out";
+  placement: string;
+  /** The point, and those at the same place right before and after it. */
+  points: string[];
+  /** Where that is. */
+  at: Point;
+} | {
+  is: "line";
+  placement: string;
+  /** The point right before it. */
+  after: string;
+  /** How far on the curve from there to the next point, from 0 to 1. */
+  u: number;
+  at: Point;
+};
+
 export type LocationRow = {
   id: string;
   order: string;
@@ -1104,8 +1187,14 @@ export type Path = {
     p: Point;
     /** The moment of the scene. Without one a point only bends the way. */
     t: number | null;
+    /** How the path goes through it: `auto` is smoothly, `corner` straight in and out, and `free` as its handles say. */
+    shape: string;
+    /** How far from the point its handle on the way in is, whoever made it. In meters. */
+    in: Point;
+    /** The same on the way out. */
+    out: Point;
   }[];
-  /** The way through the points. */
+  /** The way through the points, in 16 pieces from each to the next. */
   line: Point[];
 };
 
@@ -1119,6 +1208,8 @@ export type Picked = {
   t: number;
   /** `null` when nothing is seen. */
   camera: Sight | null;
+  /** What a hand takes there of the paths that were asked about. */
+  path: Held | null;
 };
 
 export type PlacementRow = {

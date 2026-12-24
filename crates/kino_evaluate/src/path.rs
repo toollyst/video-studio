@@ -1,6 +1,8 @@
-//! The way through some points: a centripetal Catmull-Rom curve, walked by metres.
+//! The way through some points, walked by metres. It is a centripetal Catmull-Rom curve, and
+//! goes as somebody said through the points that are a corner or have handles of their own.
 
-use kino_math::{add, length, sqrt, subtract, unit};
+use kino_document::Point;
+use kino_math::{Bezier, add, length, on_curve, sqrt, subtract, unit};
 
 /// What is nearer than this many metres is the same place.
 pub const SAME: f64 = 1e-9;
@@ -18,6 +20,20 @@ const LOOKS: [(f64, f64); 5] = [
     (0.906_179_845_938_664, 0.236_926_885_056_189_1),
 ];
 
+/// With handles made by hand a curve can turn as sharply as it likes. There a piece is measured
+/// in halves as long as that makes a difference of so many metres, but not deeper than this.
+const FINE: f64 = 1e-6;
+const DEEP: u32 = 12;
+
+/// The places of some points without repetitions, and how the way goes through each.
+pub struct Corners {
+    places: Vec<[f64; 3]>,
+    /// Which of them each point is.
+    pub which: Vec<usize>,
+    /// How far from there the handles are, on the way in and out, and whether by hand.
+    pub handles: Vec<[([f64; 3], bool); 2]>,
+}
+
 pub struct Path {
     /// How far along the path each of the points is that it was made of.
     pub stops: Vec<f64>,
@@ -27,22 +43,29 @@ pub struct Path {
     bends: Vec<Bend>,
 }
 
-/// A cubic Bézier curve from one corner to the next, over `u` from 0 to 1.
+/// The curve from one corner to the next, over `u` from 0 to 1.
 struct Bend {
-    points: [[f64; 3]; 4],
+    points: Bezier,
+    /// Whether it can turn sharply.
+    free: bool,
     /// How long it is up to the beginning of each piece, and as a whole.
     lengths: [f64; PIECES + 1],
 }
 
-impl Path {
-    /// The path through at least one point.
-    pub fn through(points: &[[f64; 3]]) -> Self {
+impl Corners {
+    /// Those of at least one point. Where several are at one place, the way comes in as the first
+    /// one says and goes out as the last one does.
+    pub fn of(points: &[Point]) -> Self {
         let mut places: Vec<[f64; 3]> = Vec::new();
         let mut which = Vec::new();
+        let mut ends: Vec<[&Point; 2]> = Vec::new();
         for point in points {
-            let same = |last: &[f64; 3]| length(subtract(*point, *last)) < SAME;
-            if !places.last().is_some_and(same) {
-                places.push(*point);
+            let same = |last: &[f64; 3]| length(subtract(point.p, *last)) < SAME;
+            if places.last().is_some_and(same) {
+                ends[places.len() - 1][1] = point;
+            } else {
+                places.push(point.p);
+                ends.push([point; 2]);
             }
             which.push(places.len() - 1);
         }
@@ -60,21 +83,54 @@ impl Path {
             (None, Some((way, step))) => way.map(|x| x / step),
             (None, None) => [0.0; 3],
         };
+        let handle = |corner: usize, out: bool| {
+            let [first, last] = ends[corner];
+            // Backwards on the way in.
+            let (point, by_hand, next, sign) = if out {
+                (last, last.out, Some(corner), 1.0)
+            } else {
+                (first, first.r#in, corner.checked_sub(1), -1.0)
+            };
+            let by_hand = by_hand.filter(|_| point.shape == "free");
+            let calculated = match next.and_then(|step| steps.get(step)) {
+                Some((way, _)) if ["corner", "free"].contains(&&*point.shape) => {
+                    way.map(|x| sign * (x / 3.0))
+                }
+                Some((_, step)) => through(corner).map(|x| sign * (x * step / 3.0)),
+                None => [0.0; 3],
+            };
+            (by_hand.unwrap_or(calculated), by_hand.is_some())
+        };
+        let both = (0..places.len()).map(|corner| [false, true].map(|out| handle(corner, out)));
+        let handles = both.collect();
+        Self {
+            places,
+            which,
+            handles,
+        }
+    }
+}
+
+impl Path {
+    /// The path through at least one point.
+    pub fn through(points: &[Point]) -> Self {
+        let corners = Corners::of(points);
+        let places = &corners.places;
         let mut path = Self {
             stops: Vec::new(),
             corners: vec![(places[0], 0.0)],
             bends: Vec::new(),
         };
         let mut far = 0.0;
-        for (i, (_, step)) in steps.iter().enumerate() {
-            let [from, to] = [i, i + 1].map(|i| through(i).map(|x| x * step / 3.0));
-            let [start, end] = [places[i], places[i + 1]];
-            let bend = Bend::new([start, add(start, from), subtract(end, to), end]);
+        for i in 1..places.len() {
+            let [start, end] = [places[i - 1], places[i]];
+            let ((out, a), (into, b)) = (corners.handles[i - 1][1], corners.handles[i][0]);
+            let bend = Bend::new([start, add(start, out), add(end, into), end], a || b);
             far += bend.lengths[PIECES];
             path.bends.push(bend);
             path.corners.push((end, far));
         }
-        path.stops = which.into_iter().map(|i| path.corners[i].1).collect();
+        path.stops = corners.which.iter().map(|i| path.corners[*i].1).collect();
         path
     }
 
@@ -92,7 +148,7 @@ impl Path {
             return corner;
         }
         match after.checked_sub(1).and_then(|at| self.bends.get(at)) {
-            Some(bend) => bend.place(bend.after(s - far)),
+            Some(bend) => on_curve(&bend.points, bend.after(s - far)),
             None => {
                 let way = unit(self.way(s)).unwrap_or_default();
                 add(corner, way.map(|x| x * (s - far)))
@@ -100,11 +156,14 @@ impl Path {
         }
     }
 
-    /// Puts the way from the first corner on to the end of `line`, 16 pieces for every bend.
-    pub fn draw(&self, line: &mut Vec<[f64; 3]>) {
-        for bend in &self.bends {
-            line.extend((1..=16).map(|i| bend.place(f64::from(i) / 16.0)));
-        }
+    /// Where on the curve that begins at this one of those points it is after `s` metres, from 0
+    /// to 1.
+    pub fn part(&self, point: usize, s: f64) -> f64 {
+        let far = self.stops[point];
+        let after = self.corners.partition_point(|(_, corner)| *corner <= far);
+        // Points that are endlessly far apart make a length that is not a number.
+        let bend = after.checked_sub(1).and_then(|at| self.bends.get(at));
+        bend.map_or(0.0, |bend| bend.after(s - far))
     }
 
     /// Which way the path goes after `s` metres. Its length means nothing, and it has none
@@ -121,24 +180,32 @@ impl Path {
     }
 }
 
+/// Whether measuring the two halves of a piece is not the same as measuring the whole of it.
+fn differs(whole: f64, [a, b]: [f64; 2]) -> bool {
+    // Very long ones are never as exact as that. Nor is what is not a number.
+    (a + b - whole).abs() > FINE + whole * 1e-12
+}
+
 impl Bend {
-    fn new(points: [[f64; 3]; 4]) -> Self {
+    fn new(points: Bezier, free: bool) -> Self {
         let mut bend = Self {
             points,
+            free,
             lengths: [0.0; PIECES + 1],
         };
-        for piece in 0..PIECES {
-            let [from, to] = [piece, piece + 1].map(|i| i as f64 / PIECES as f64);
-            bend.lengths[piece + 1] = bend.lengths[piece] + bend.length(from, to);
+        for piece in (0..PIECES).step_by(2) {
+            let [from, middle, to] = [0, 1, 2].map(|i| (piece + i) as f64 / PIECES as f64);
+            let mut two = [bend.looked(from, middle), bend.looked(middle, to)];
+            if free && differs(bend.looked(from, to), two) {
+                two = [
+                    bend.finely(from, middle, two[0], DEEP),
+                    bend.finely(middle, to, two[1], DEEP),
+                ];
+            }
+            bend.lengths[piece + 1] = bend.lengths[piece] + two[0];
+            bend.lengths[piece + 2] = bend.lengths[piece + 1] + two[1];
         }
         bend
-    }
-
-    fn place(&self, u: f64) -> [f64; 3] {
-        let ([a, b, c, d], v) = (self.points, 1.0 - u);
-        [0, 1, 2].map(|i| {
-            v * v * v * a[i] + 3.0 * v * v * u * b[i] + 3.0 * v * u * u * c[i] + u * u * u * d[i]
-        })
     }
 
     /// How the place changes with `u`.
@@ -151,6 +218,25 @@ impl Bend {
 
     /// How long it is between two values of `u` that are at most a piece apart.
     fn length(&self, from: f64, to: f64) -> f64 {
+        let whole = self.looked(from, to);
+        if self.free {
+            self.finely(from, to, whole, DEEP)
+        } else {
+            whole
+        }
+    }
+
+    /// The same, when `whole` is what it looks like.
+    fn finely(&self, from: f64, to: f64, whole: f64, deep: u32) -> f64 {
+        let middle = (from + to) / 2.0;
+        let (a, b) = (self.looked(from, middle), self.looked(middle, to));
+        if deep == 0 || !differs(whole, [a, b]) {
+            return a + b;
+        }
+        self.finely(from, middle, a, deep - 1) + self.finely(middle, to, b, deep - 1)
+    }
+
+    fn looked(&self, from: f64, to: f64) -> f64 {
         let (middle, half) = ((from + to) / 2.0, (to - from) / 2.0);
         let looks = LOOKS.map(|(at, counts)| counts * length(self.way(middle + half * at)));
         half * looks.iter().sum::<f64>()
@@ -201,11 +287,19 @@ mod tests {
     use super::*;
     use crate::tests::Dice;
 
+    fn all(places: &[[f64; 3]]) -> Vec<Point> {
+        let point = |p: &[f64; 3]| Point {
+            p: *p,
+            ..Point::default()
+        };
+        places.iter().map(point).collect()
+    }
+
     /// The longest way between a place on the path and where it is when the path is measured
     /// in 4096 pieces instead of 32.
     fn worst(points: &[[f64; 3]]) -> f64 {
         const FINE: usize = 4096;
-        let path = Path::through(points);
+        let path = Path::through(&all(points));
         let (mut worst, mut far) = (0.0, 0.0);
         for bend in &path.bends {
             for i in 0..FINE {
@@ -213,7 +307,7 @@ mod tests {
                 far += bend.length(from, to);
                 // Around the corners nearly all, elsewhere some of them.
                 if i % 37 == 0 || !(8..FINE - 8).contains(&i) {
-                    let off = length(subtract(path.place(far), bend.place(to)));
+                    let off = length(subtract(path.place(far), on_curve(&bend.points, to)));
                     worst = if off > worst { off } else { worst };
                 }
             }
@@ -228,7 +322,7 @@ mod tests {
             let points: Vec<_> = (0..2 + path % 7).map(|_| dice.place(20.0)).collect();
             let off = worst(&points);
             assert!(off < 1e-4, "{off} {points:?}");
-            let path = Path::through(&points);
+            let path = Path::through(&all(&points));
             for (point, stop) in points.iter().zip(&path.stops) {
                 assert_eq!(path.place(*stop), *point);
             }
@@ -247,14 +341,14 @@ mod tests {
     #[test]
     fn points_at_one_place_are_one_corner_and_two_make_a_straight_line() {
         let (a, b) = ([1.0, 2.0, 3.0], [4.0, 6.0, 3.0]);
-        let path = Path::through(&[a, a, b, b]);
+        let path = Path::through(&all(&[a, a, b, b]));
         assert_eq!((path.stops.len(), path.bends.len()), (4, 1));
         assert_eq!((path.stops[1], path.stops[2]), (0.0, path.length()));
         assert!((path.length() - 5.0).abs() < 1e-12);
         for (s, expected) in [(1.25, [1.75, 3.0, 3.0]), (-5.0, [-2.0, -2.0, 3.0])] {
             assert!(length(subtract(path.place(s), expected)) < 1e-9);
         }
-        let point = Path::through(&[a, a]);
+        let point = Path::through(&all(&[a, a]));
         assert_eq!((point.length(), point.place(7.0)), (0.0, a));
     }
 }

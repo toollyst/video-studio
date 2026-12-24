@@ -63,12 +63,12 @@ test("every key that is told is one that is heard, and the other way round", () 
       .replace(/\b[A-Z]$/, (key) => `Key${key} ${key}`)
       .replace("Space", "Space  ")
       .replace(/^(Delete|F1)$/, "$1 $1");
-    // The same key stands for both.
-    const does = name.replace("shot.join", "shot.delete");
+    // The same key stands for all three.
+    const does = name.replace(/shot.join|motion.deletePoints/, "shot.delete");
     expect(press(how), keys).toBe(does + (keys.includes("9") ? "7" : ""));
     return does;
   });
-  expect(new Set(heard).size).toBe(Object.keys(KEYS).length - 1);
+  expect(new Set(heard).size).toBe(Object.keys(KEYS).length - 2);
   const typed = element("INPUT", { type: "text" });
   expect(press("Ctrl+KeyK k", "Linux", typed)).toBe("find.open");
   expect(press("F1 F1", "Linux", typed)).toBe("help.show");

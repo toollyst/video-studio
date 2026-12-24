@@ -41,6 +41,28 @@ pub fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
     (length > 0.0 && length.is_finite()).then(|| a.map(|x| x / length))
 }
 
+/// A cubic Bézier curve: where it begins, its two handles, and where it ends.
+pub type Bezier = [[f64; 3]; 4];
+
+/// The place on a curve at `u`, from 0 at its beginning to 1 at its end.
+#[must_use]
+pub fn on_curve([a, b, c, d]: &Bezier, u: f64) -> [f64; 3] {
+    let v = 1.0 - u;
+    [0, 1, 2].map(|i| {
+        v * v * v * a[i] + 3.0 * v * v * u * b[i] + 3.0 * v * u * u * c[i] + u * u * u * d[i]
+    })
+}
+
+/// The two parts of a curve before and after `u`. Together they are the same one (de Casteljau).
+#[must_use]
+pub fn split([a, b, c, d]: Bezier, u: f64) -> [Bezier; 2] {
+    let between = |a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * u);
+    let (ab, bc, cd) = (between(a, b), between(b, c), between(c, d));
+    let (abc, bcd) = (between(ab, bc), between(bc, cd));
+    let middle = between(abc, bcd);
+    [[a, ab, abc, middle], [middle, bcd, cd, d]]
+}
+
 /// A turn in space: `[x, y, z, w]`. Its length does not matter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quat(pub [f64; 4]);

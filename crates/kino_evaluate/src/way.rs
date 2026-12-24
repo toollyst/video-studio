@@ -3,9 +3,9 @@
 use std::ops::Range;
 
 use kino_document::{Layer, Motion, PlacementId, Point, Project};
-use kino_math::{Time, length, subtract};
+use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
-use crate::path::{Path, SAME};
+use crate::path::{Corners, Path, SAME};
 use crate::progress::progress;
 
 /// The layer that was made by hand and counts, and the points of its path.
@@ -38,10 +38,20 @@ fn timed(points: &[Point]) -> Vec<(usize, Time)> {
     all
 }
 
-/// Whether it stands still from the one point to the other.
+/// Whether it stands still from the one point to the other: all up to there are at one place.
 #[must_use]
 pub fn rests(points: &[Point], from: usize, to: usize) -> bool {
-    to == from + 1 && length(subtract(points[from].p, points[to].p)) < SAME
+    let same = |point: &Point| length(subtract(points[from].p, point.p)) < SAME;
+    points[from + 1..=to].iter().all(same)
+}
+
+/// The points in a row that are at the same place as this one. They are one corner of the path.
+#[must_use]
+pub fn corner_of(points: &[Point], index: usize) -> Range<usize> {
+    let same = |point: &&Point| length(subtract(points[index].p, point.p)) < SAME;
+    let before = points[..index].iter().rev().take_while(same).count();
+    let after = points[index..].iter().take_while(same).count();
+    index - before..index + after
 }
 
 /// The parts of a path that are a curve of their own. One ends where something stood still
@@ -59,9 +69,16 @@ fn parts(points: &[Point], timed: &[(usize, Time)]) -> Vec<Range<usize>> {
     parts
 }
 
-fn curve(points: &[Point]) -> Path {
-    Path::through(&points.iter().map(|point| point.p).collect::<Vec<_>>())
+/// A part of a path, and when it has come how far on it.
+fn stops(points: &[Point], timed: &[(usize, Time)], part: &Range<usize>) -> Stops {
+    let path = Path::through(&points[part.clone()]);
+    let stops = timed.iter().filter(|(index, _)| part.contains(index));
+    let stops = stops
+        .map(|(index, t)| (*t, path.stops[index - part.start]))
+        .collect();
+    (path, stops)
 }
+type Stops = (Path, Vec<(Time, f64)>);
 
 /// The part of the path that counts at `time`, and how far it is on it and how fast.
 pub fn walk(points: &[Point], time: Time) -> Option<(Range<usize>, Path, (f64, f64))> {
@@ -70,26 +87,77 @@ pub fn walk(points: &[Point], time: Time) -> Option<(Range<usize>, Path, (f64, f
     let begun = |part: &Range<usize>| points[part.start].t.is_some_and(|t| t <= time);
     let mut parts = parts(points, &timed).into_iter().rev();
     let part = parts.find(|part| part.start == 0 || begun(part))?;
-    let path = curve(&points[part.clone()]);
-    let stops = timed.iter().filter(|(index, _)| part.contains(index));
-    let stops: Vec<_> = stops
-        .map(|(index, t)| (*t, path.stops[index - part.start]))
-        .collect();
+    let (path, stops) = stops(points, &timed, &part);
     let far = progress(&stops, time);
     Some((part, path, far))
 }
 
-/// Which place in the list belongs to a new point at `time`: between those that are earlier and
-/// later, and behind what bends the path before it has come that far.
+/// When it comes to a point that only bends the path. `None` when it never does.
 #[must_use]
-pub fn place_in_path(points: &[Point], time: Time) -> usize {
+pub fn passes_at(points: &[Point], index: usize) -> Option<Time> {
+    let timed = timed(points);
+    let next = timed.iter().position(|(at, _)| *at > index)?;
+    let (_, from) = timed[next.checked_sub(1)?];
+    let mut parts = parts(points, &timed).into_iter();
+    let part = parts.find(|part| part.contains(&index))?;
+    let (path, stops) = stops(points, &timed, &part);
+    let far = path.stops[index - part.start];
+    // It never goes back, so the first moment can be found by halving.
+    let (mut early, mut late) = (from.flicks(), timed[next].1.flicks());
+    while early < late {
+        let middle = early.midpoint(late);
+        if progress(&stops, Time::from_flicks(middle)).0 >= far {
+            late = middle;
+        } else {
+            early = middle + 1;
+        }
+    }
+    Some(Time::from_flicks(late))
+}
+
+/// Where the handles are that count, on the way in and out: how far from each point. All points
+/// of a corner have the same.
+#[must_use]
+pub fn handles_of(points: &[Point]) -> Vec<[[f64; 3]; 2]> {
+    let mut all = vec![[[0.0; 3]; 2]; points.len()];
+    for part in parts(points, &timed(points)) {
+        let corners = Corners::of(&points[part.clone()]);
+        for (at, corner) in part.zip(&corners.which) {
+            all[at] = corners.handles[*corner].map(|(handle, _)| handle);
+        }
+    }
+    // Where one part ends and the next one begins, each of them knows only its own side.
+    let corners = (0..points.len()).map(|at| corner_of(points, at));
+    let handles = corners.map(|corner| [all[corner.start][0], all[corner.end - 1][1]]);
+    handles.collect()
+}
+
+/// The curve from each point to the next. Between two at the same place it has no length.
+#[must_use]
+pub fn curves_of(points: &[Point], handles: &[[[f64; 3]; 2]]) -> Vec<Bezier> {
+    let curve = |at: usize| {
+        let [start, end] = [points[at].p, points[at + 1].p];
+        if rests(points, at, at + 1) {
+            return [start, start, end, end];
+        }
+        let [out, into] = [handles[at][1], handles[at + 1][0]];
+        [start, add(start, out), add(end, into), end]
+    };
+    (1..points.len()).map(|next| curve(next - 1)).collect()
+}
+
+/// Which place in the list belongs to a new point at `time`: between those that are earlier and
+/// later, and behind what bends the path before it has come that far. Also where on the curve
+/// between those two that is, from 0 to 1.
+#[must_use]
+pub fn place_in_path(points: &[Point], time: Time) -> (usize, f64) {
     let later = |point: &Point| point.t.is_some_and(|t| t > time);
     let Some(next) = points.iter().position(later) else {
-        return points.len();
+        return (points.len(), 1.0);
     };
     let before = points[..next].iter().rposition(|point| point.t.is_some());
     let (Some(before), Some((part, path, (s, _)))) = (before, walk(points, time)) else {
-        return next;
+        return (next, 1.0);
     };
     let ahead = |index: &usize| {
         let far = index
@@ -97,26 +165,53 @@ pub fn place_in_path(points: &[Point], time: Time) -> usize {
             .and_then(|at| path.stops.get(at));
         far.is_none_or(|far| *far > s)
     };
-    (before + 1..next).find(ahead).unwrap_or(next)
+    let index = (before + 1..next).find(ahead).unwrap_or(next);
+    (index, path.part(index - 1 - part.start, s))
 }
 
-/// The points of the path of a placement, and the way through them as a line of short pieces.
-/// Both are empty when it has none.
+/// A path as somebody sees it.
+#[derive(Default)]
+pub struct Way {
+    /// In their order.
+    pub points: Vec<Point>,
+    /// See [`handles_of`].
+    pub handles: Vec<[[f64; 3]; 2]>,
+    /// See [`curves_of`].
+    pub curves: Vec<Bezier>,
+}
+
+/// In so many pieces every curve of a way is drawn.
+pub const PIECES: usize = 16;
+
+impl Way {
+    /// A line of short pieces from the first point to the last.
+    #[must_use]
+    pub fn line(&self) -> Vec<[f64; 3]> {
+        let place = |curve, piece: usize| on_curve(curve, piece as f64 / PIECES as f64);
+        let pieces = |curve| (1..=PIECES).map(move |piece| place(curve, piece));
+        let first = self.points.first().map(|point| point.p);
+        let rest = self.curves.iter().flat_map(pieces);
+        first.into_iter().chain(rest).collect()
+    }
+}
+
+/// The path of a placement. It is empty when it has none.
 ///
 /// # Errors
 /// When the path cannot be calculated yet.
-pub fn way_of(project: &Project, id: PlacementId) -> Result<(Vec<Point>, Vec<[f64; 3]>), String> {
+pub fn way_of(project: &Project, id: PlacementId) -> Result<Way, String> {
     let motion = project.placements.get(&id);
     let motion = motion.and_then(|(scene, _)| project.motions.get(&(*scene, id)));
     let Some((layer, points)) = motion.and_then(by_hand).filter(|(_, all)| !all.is_empty()) else {
-        return Ok(<_>::default());
+        return Ok(Way::default());
     };
     is_whole(layer)?;
-    let mut line = vec![points[0].p];
-    for part in parts(points, &timed(points)) {
-        curve(&points[part]).draw(&mut line);
-    }
-    Ok((points.to_vec(), line))
+    let handles = handles_of(points);
+    Ok(Way {
+        points: points.to_vec(),
+        curves: curves_of(points, &handles),
+        handles,
+    })
 }
 
 pub fn is_whole(layer: &Layer) -> Result<(), String> {

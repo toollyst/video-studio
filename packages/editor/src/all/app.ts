@@ -39,7 +39,7 @@ function fits(is: string, value: unknown): boolean {
   }
   if (is.startsWith("a whole number")) return Number.isSafeInteger(value);
   if (is === "a number" || is === "a time in flicks") return Number.isFinite(value);
-  return typeof value === "string";
+  return typeof value === (is === "true or false" ? "boolean" : "string");
 }
 
 /** An example with ids in it: new ones, or those of what is chosen or seen, or none. */

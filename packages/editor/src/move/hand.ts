@@ -1,5 +1,14 @@
 import type { Engine } from "../bridge/engine.ts";
-import type { Outline, Point, Refused, Sight, Where } from "../bridge/messages.ts";
+import type {
+  Answers,
+  Held,
+  Outline,
+  Path,
+  Point,
+  Refused,
+  Sight,
+  Where,
+} from "../bridge/messages.ts";
 import { going, type How, type When } from "./command.ts";
 import { meets, planeOf, type Spot, spotOf } from "./plane.ts";
 
@@ -16,6 +25,9 @@ export type Touched = {
   where: (Where | Refused)[];
   /** On what the one stands that the hand takes. */
   foot: Point | null;
+  /** What is there of the paths of the chosen things, and those paths. */
+  path?: Held | null;
+  paths?: Record<string, Path>;
 };
 
 /** Something that goes with the hand, and what to say about that. */
@@ -36,7 +48,8 @@ export type Turn = {
 
 /**
  * Nothing when nothing can be seen there. `chosen` gives what is chosen when it is asked, and
- * `here` is whether the first of that has to be there, whatever is touched.
+ * `here` is whether the first of that has to be there, whatever is touched. `open` gives the
+ * point whose handles are seen, and `whole` is whether the paths do not count.
  */
 export async function touch(
   engine: Engine,
@@ -45,21 +58,36 @@ export async function touch(
   spot: Spot,
   aspect: number,
   here: boolean,
+  open: () => string | undefined,
+  whole: boolean,
 ): Promise<Touched | undefined> {
-  const picked = await engine.ask("view.pick", { ...moment.ask, point: spot, aspect });
+  const ask = { ...moment.ask, point: spot, aspect };
+  const picked = await engine.ask("view.pick", ask);
   if ("refused" in picked || !picked.camera) return undefined;
   const { hits, t, camera: sight } = picked;
   const placements = chosen();
   const ids = placements.map(({ id }) => id);
   const placement = ids.find((id) => !here && id === hits[0]?.placement) ?? ids[0];
-  const [places, under] = await Promise.all([
+  const moving = placements.flatMap(({ id, moves }) => (moves && !here && !whole ? [id] : []));
+  const [places, under, held, ways] = await Promise.all([
     engine.ask("where", { placements: ids, t }),
     placement ? engine.ask("under", { placement, t }) : { at: null },
+    moving.length > 0 ? engine.ask("view.pick", { ...ask, paths: moving, open: open() }) : picked,
+    engine.ask("motion.path", { placements: moving }),
   ]);
   if (!("all" in places)) return undefined;
   const where = places.all;
   const foot = "at" in under ? under.at : null;
-  return { moment, spot, sight, hits, placements, where, foot };
+  const path = "path" in held ? held.path : null;
+  const paths = pathsOf(moving, ways);
+  return { moment, spot, sight, hits, placements, where, foot, path, paths };
+}
+
+/** The paths of these placements, by their ids. One that cannot be calculated is left out. */
+export function pathsOf(ids: string[], said: Answers["motion.path"]): Record<string, Path> {
+  const all = "paths" in said ? said.paths : [];
+  const there = all.map((path, at) => ("refused" in path ? [] : [[ids[at], path]]));
+  return Object.fromEntries(there.flat());
 }
 
 /** In whole micrometers, as the engine keeps them. Then back where it was is no way at all. */
@@ -67,14 +95,8 @@ const tidy = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
 
 /** Takes what is chosen by a place of it. `by` is how far it goes with a hand that is there. */
 export function hold(touched: Touched, how: How, at: Point) {
-  const { moment, spot, sight, hits, placements, where, foot } = touched;
-  const plane = planeOf(sight, at, foot);
-  const way = (is: Point | undefined) =>
-    is?.map((x, i) => tidy(x - (plane.through[i] ?? 0))) as Point | undefined;
-  // In the picture the point it is moved by goes as far as the hand, which can be elsewhere on it.
-  const from = spotOf(sight, plane.through) ?? spot;
-  const drag = ([x, y]: Spot) =>
-    way(meets(sight, plane, [x + from[0] - spot[0], y + from[1] - spot[1]]));
+  const { moment, sight, hits, placements, where } = touched;
+  const { plane, way, drag } = pull(touched, at, touched.foot);
   // Nothing that is seen there is too far, and up in the sky it is as far away as it is now.
   const here = (to: Spot) =>
     way(
@@ -82,4 +104,16 @@ export function hold(touched: Touched, how: How, at: Point) {
         meets(sight, { through: at, normal: sight.back }, to),
     );
   return { ...going(placements, where, moment.when, how), by: how === "here" ? here : drag };
+}
+
+/** How far something goes with a hand that holds it at a place. `foot` is what it stands on. */
+export function pull({ spot, sight }: Touched, at: Point, foot: Point | null) {
+  const plane = planeOf(sight, at, foot);
+  const way = (is: Point | undefined) =>
+    is?.map((x, i) => tidy(x - (plane.through[i] ?? 0))) as Point | undefined;
+  // In the picture the point it is moved by goes as far as the hand, which can be elsewhere on it.
+  const from = spotOf(sight, plane.through) ?? spot;
+  const drag = ([x, y]: Spot) =>
+    way(meets(sight, plane, [x + from[0] - spot[0], y + from[1] - spot[1]]));
+  return { plane, way, drag };
 }

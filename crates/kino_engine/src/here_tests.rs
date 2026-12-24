@@ -2,7 +2,9 @@
 
 use kino_commands::{About, History, Shape, about, names, run_file};
 use kino_document::{Files, Is, Json, Motion, PlacementId, Point, PointId, Project, Span, Speed};
-use kino_evaluate::{FilmFrames, FilmMoment, evaluate_film, scene_time, whereabouts};
+use kino_evaluate::{
+    FilmFrames, FilmMoment, evaluate_film, passes_at, scene_time, way_of, whereabouts,
+};
 use kino_math::{FLICKS_PER_SECOND, Time, length, subtract};
 use kino_session::{Drag, Play};
 
@@ -30,6 +32,13 @@ pub fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
 
 fn some_place(dice: &mut Dice) -> [f64; 3] {
     [0; 3].map(|_| between(dice, -9.0, 9.0))
+}
+
+/// The points of the first path there is.
+pub fn points_of(project: &mut Project) -> &mut Vec<Point> {
+    let motion = project.motions.values_mut().next().unwrap();
+    let position = motion.takes[0].layers[0].position.as_mut().unwrap();
+    &mut position.path.as_mut().unwrap().points
 }
 
 struct World {
@@ -149,6 +158,11 @@ impl World {
         format!(r#"{{"placement":"{id}","T":{t},"p":{p:?},{ids}}}"#)
     }
     fn ask(&mut self, name: &str, args: &str) -> Json {
+        let [said] = self.told([(name, args.into())]);
+        Json::read(&said, 1).unwrap()
+    }
+    /// The answers to some questions, as the texts that they are.
+    fn told<const N: usize>(&mut self, all: [(&str, String); N]) -> [String; N] {
         let around = Around {
             history: &History::default(),
             remarks: &[],
@@ -156,11 +170,10 @@ impl World {
             play: &Play::default(),
             views: &|| Is::Nothing.into(),
         };
-        let question = format!(r#"{{"name":"{name}","args":{args}}}"#);
-        let said = self.drag.look(&mut self.project, |project, _| {
-            ask(project, &around, &question)
-        });
-        Json::read(&said, 1).unwrap()
+        let all = all.map(|(name, args)| format!(r#"{{"name":"{name}","args":{args}}}"#));
+        self.drag.look(&mut self.project, |project, _| {
+            all.each_ref().map(|one| ask(project, &around, one))
+        })
     }
     /// What the editor goes by to choose a command.
     fn moves(&self) -> Vec<bool> {
@@ -509,5 +522,58 @@ fn what_has_no_path_never_gets_one_by_being_dragged() {
             (world.history.done().len(), world.project.motions.len()),
             (round, 0)
         );
+    }
+}
+
+/// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_hand_on`
+#[test]
+#[ignore = "measures time"]
+#[allow(clippy::disallowed_methods)]
+fn a_hand_on_a_path_of_a_hundred_points_hears_soon() {
+    let mut world = World::new();
+    let mut dice = Dice(33);
+    let points: Vec<_> = (0..100)
+        .map(|at| ((at != 98).then_some(at * SECOND / 4), some_place(&mut dice)))
+        .collect();
+    world.path(BOX, &points);
+    let id = world.id(BOX);
+    for (at, point) in points_of(&mut world.project).iter_mut().enumerate() {
+        point.shape = ["auto", "corner", "free"][at % 3].into();
+        if at % 3 == 2 {
+            point.r#in = Some(some_place(&mut dice).map(|x| x / 3.0));
+            point.out = Some(some_place(&mut dice).map(|x| x / 3.0));
+        }
+    }
+    let point = world.points(BOX)[50].id;
+    world.run("drag.begin", r#"{"name":"motion.movePoints"}"#);
+    let t = 13 * SECOND;
+    let took = (0..200)
+        .map(|step| {
+            let by = f64::from(step) / 100.0;
+            let args = format!(r#"{{"placement":"{id}","points":["{point}"],"by":[{by},0,0]}}"#);
+            let begun = std::time::Instant::now();
+            let said = world.run("drag.update", &format!(r#"{{"args":{args}}}"#));
+            // As it looks with what is being dragged, up to the text that the page gets.
+            let [ways, is] = world.told([
+                ("motion.path", format!(r#"{{"placements":["{id}"]}}"#)),
+                ("where", format!(r#"{{"placements":["{id}"],"t":{t}}}"#)),
+            ]);
+            let all = begun.elapsed();
+            assert!(said.get("changed").is_some() && is.contains(r#""speed":"#));
+            assert!(ways.contains(r#""line":[["#));
+            // What of that is about the path itself. Its last point but one only bends it.
+            let begun = std::time::Instant::now();
+            let way = way_of(&world.project, id).unwrap();
+            let moment = passes_at(&way.points, 98);
+            let place = whereabouts(&world.project, id, Time::from_flicks(t));
+            assert!(way.line().len() == 99 * 16 + 1 && moment.is_some() && place.is_ok());
+            [begun.elapsed(), all].map(|took| took.as_secs_f64() * 1000.0)
+        })
+        .collect::<Vec<_>>();
+    for (at, most) in [1.0, 4.5].into_iter().enumerate() {
+        let mut took: Vec<f64> = took.iter().map(|both| both[at]).collect();
+        took.sort_by(f64::total_cmp);
+        println!("{:.3} ms, at most {:.3} ms", took[100], took[199]);
+        assert!(took[100] < most);
     }
 }

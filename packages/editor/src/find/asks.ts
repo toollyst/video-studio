@@ -73,6 +73,15 @@ const job =
       ),
     ];
   };
+const pointsOf = (here: Here) => here.paths[meant(here).placement?.id ?? ""]?.points ?? [];
+/** Asks which point of the path of what is chosen is meant. */
+const aPoint = (here: Here, arg = "point", as?: (id: string) => unknown) => {
+  const all = pointsOf(here).map(({ id, name, t }, at): [string, string] => {
+    const when = t === null ? "" : `${(t / FLICKS_PER_SECOND).toFixed(2)} s`;
+    return [id, `Point ${at + 1} ${name ?? ""} ${when}`];
+  });
+  return pick(arg, "Point", all, undefined, as);
+};
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 /** Everything else about these follows from what is seen and chosen, or is pressed there. */
 const nothing = () => [];
@@ -144,14 +153,23 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     return [{ arg: "s", label: "How many times as big", type: "number", usual, as }];
   },
   "motion.setPointName": (here, { point }) => {
-    const points = here.paths[meant(here).placement?.id ?? ""]?.points ?? [];
-    const all = points.map(({ id, name, t }, at): [string, string] => {
-      const when = t === null ? "" : `${(t / FLICKS_PER_SECOND).toFixed(2)} s`;
-      return [id, `Point ${at + 1} ${name ?? ""} ${when}`];
-    });
-    const usual = points.find(({ id }) => id === point)?.name;
-    return [pick("point", "Point", all), { arg: "name", label: "Name", type: "text", usual }];
+    const usual = pointsOf(here).find(({ id }) => id === point)?.name;
+    return [aPoint(here), { arg: "name", label: "Name", type: "text", usual }];
   },
+  "motion.setPointShape": (here) => [
+    aPoint(here),
+    pick("shape", "Shape", words(["auto", "corner", "free"])),
+  ],
+  "motion.movePoints": (here) => [
+    aPoint(here, "points", (id) => [id]),
+    { arg: "by", label: "How far along x, y and z in meters", type: "numbers" },
+  ],
+  "motion.insertPoint": (here) => [
+    aPoint(here, "after"),
+    { arg: "u", label: "How far to the next point, from 0 to 1", type: "number" },
+  ],
+  "motion.deletePoints": (here) => [aPoint(here, "points", (id) => [id])],
+  "point.choose": (here) => [aPoint(here)],
   "shot.reorder": (here) => {
     const { shot } = meant(here);
     const same = here.outline?.shots.filter(({ film, off }) => film === shot?.film && !off);

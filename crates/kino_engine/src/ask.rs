@@ -3,7 +3,7 @@
 use kino_commands::others::{
     Convert, FieldsOf, FramesOf, PathOf, Pick, Under, WhereIs, WordsMissing,
 };
-use kino_commands::{Args, History, Refusal};
+use kino_commands::{Args, History, Refusal, tidy};
 use kino_document::{
     Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
 };
@@ -44,11 +44,17 @@ pub struct Around<'a> {
 /// {"all":[{"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}, {"refused":{}}]}
 ///
 /// {"name":"motion.path", "args":{"placements":["pl_…"]}}
-/// {"paths":[{"points":[{"id":"pt_…", "name":"Crossing", "p":[0,0.7,2], "t":1411200000}],
+/// {"paths":[{"points":[{"id":"pt_…", "name":"Crossing", "p":[0,0.7,2], "t":1411200000,
+///                       "shape":"auto", "in":[-1,0,0], "out":[1,0,0.2]}],
 ///            "line":[[-10,0.7,0],[-9.4,0.7,0.1]]}]}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
-/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}}
+/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}, "path":null}
+///
+/// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778,
+///                              "paths":["pl_…"], "open":"pt_…"}}
+/// {"hits":[], "t":1411200000, "camera":{},
+///  "path":{"is":"line", "placement":"pl_…", "after":"pt_…", "u":0.43, "at":[1.4,0,0.5]}}
 ///
 /// {"name":"under", "args":{"placement":"pl_…", "t":1411200000}}
 /// {"at":[0,0,2]}
@@ -77,8 +83,9 @@ pub struct Around<'a> {
 /// `refused` in its place. `line` is the way through the points, and a point without a `t` only
 /// bends it. What is seen at a point of a picture comes the nearest first, with where the
 /// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
-/// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. `under` is about the place on
-/// which something stands, and has `null` when it hangs in the air.
+/// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. Of the `paths` it says what a
+/// hand would take there: a handle of the point `open`, or a point, or the line. `under` is about
+/// the place on which something stands, and has `null` when it hangs in the air.
 ///
 /// `side` is how many points a picture can have on its longer side. A color that does not fit
 /// into the other space is cut off, and `srgb` is what the color looks like. With `linear` and
@@ -263,7 +270,7 @@ fn answer_where(project: &Project, args: WhereIs) -> Result<Json, Refusal> {
     }
 }
 
-fn there(project: &Project, id: PlacementId) -> Result<(), Refusal> {
+pub fn there(project: &Project, id: PlacementId) -> Result<(), Refusal> {
     let there = project.placements.contains_key(&id).then_some(());
     there.ok_or_else(|| Refusal::unknown(format!("there is no placement {id}")))
 }
@@ -280,15 +287,21 @@ fn for_each(
 }
 
 fn path(project: &Project, id: PlacementId) -> Result<Json, String> {
-    let (points, line) = way_of(project, id)?;
-    let points = points.iter().map(|point| {
+    let way = way_of(project, id)?;
+    let points = way.points.iter().zip(&way.handles);
+    let points = points.map(|(point, [into, out])| {
         object([
             ("id", text(point.id)),
             ("name", or_nothing(point.name.as_ref())),
             ("p", point.p.write()),
             ("t", point.t.write()),
+            ("shape", text(&point.shape)),
+            ("in", into.write()),
+            ("out", out.write()),
         ])
     });
+    // Nobody sees less than a micrometer, and it would be twice as long to read.
+    let line: Vec<_> = way.line().into_iter().map(tidy).collect();
     Ok(object([
         ("points", Is::List(points.collect()).into()),
         ("line", line.write()),

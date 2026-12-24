@@ -46,7 +46,17 @@ import { Jobs } from "./jobs/Jobs.tsx";
 import { shortcut, takesText } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import { together } from "./move/command.ts";
-import { hold, type Moment, type Moving, type Touched, type Turn, touch } from "./move/hand.ts";
+import {
+  hold,
+  type Moment,
+  type Moving,
+  pathsOf,
+  pull,
+  type Touched,
+  type Turn,
+  touch,
+} from "./move/hand.ts";
+import { bending, choosing, chosenOn, heldOf, type OnPath } from "./move/path.ts";
 import type { Spot } from "./move/plane.ts";
 import {
   byId,
@@ -84,7 +94,7 @@ import { Values } from "./values/Values.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
 import { Canvas } from "./view/Canvas.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
-import { type Quality, View } from "./view/View.tsx";
+import { type Keys, type Quality, View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], camera: null, where: {} };
 
@@ -144,6 +154,8 @@ export function Editor() {
   /** Whose fields are all shown. */
   const [group, setGroup] = useState<Within>();
   const [paths, setPaths] = useState<Record<string, Path>>({});
+  /** The points that were chosen of one of them. */
+  const [points, setPoints] = useState<OnPath>();
   /** What is between two shots, when that is chosen and nothing else. */
   const [joint, setJoint] = useState<Joint>();
   /** Whether a press on the strip cuts there. */
@@ -344,11 +356,13 @@ export function Editor() {
 
   useEffect(() => {
     const ids = placementsOf(outline, all).flatMap(({ id, moves }) => (moves ? [id] : []));
-    if (!engine || ids.length === 0) return;
+    if (!engine) return;
+    if (ids.length === 0) return setPoints(undefined);
     const put = (said: Answers["motion.path"]) => {
-      const paths = "paths" in said ? said.paths : [];
-      const there = paths.map((path, at) => ("refused" in path ? [] : [[ids[at], path]]));
-      setPaths(Object.fromEntries(there.flat()));
+      const paths = pathsOf(ids, said);
+      setPaths(paths);
+      // One that is gone is not chosen any more, also when it comes back.
+      setPoints((on) => chosenOn(on, paths));
     };
     // When this fails the engine is gone, and says so itself.
     engine.ask("motion.path", { placements: ids }).then(put, () => {});
@@ -654,21 +668,53 @@ export function Editor() {
     return { ask, when: { t }, shot, says: `${time.seconds.toFixed(2)} s` };
   }
 
-  function touchAt(spot: Spot, aspect: number) {
+  function touchAt(spot: Spot, aspect: number, whole: boolean) {
     const [turn, now, engine] = [newTurn(), moment(atOnce()), running.current];
     const touched = turn.before.then(() => {
       // Neither may be what it was when the hand came: something can still have been on its way.
       const chosen = () => {
-        const ids = newest.current.map(({ id }) => id);
+        const ids = newest.current.picked.map(({ id }) => id);
         return placementsOf(engine?.watch("project.outline").value, ids);
       };
-      return engine && now && touch(engine, now, chosen, spot, aspect, here !== undefined);
+      const its = () => newest.current.bent;
+      const isHere = here !== undefined;
+      return engine && now && touch(engine, now, chosen, spot, aspect, isHere, its, whole);
     });
     return { turn, touched };
   }
 
+  /** What plays stops at the moment in which a hand took something. */
+  function standStill({ moment }: Touched) {
+    if (!playing || !("T" in moment.when)) return;
+    go({ moment: moment.when.T });
+    stop();
+  }
+
   /** Begins to move what is chosen, when that is the first thing that was touched. */
-  function grab(touched: Touched, whole: boolean, turn: Turn): Moving | undefined {
+  function grab(touched: Touched, { whole, alone }: Keys, turn: Turn): Moving | undefined {
+    const held = heldOf(touched);
+    if (held) {
+      const id = newId("pt");
+      const path = touched.paths?.[held.placement];
+      const { name, args, says } = bending(held, path, newest.current.on, id, alone);
+      const { at } = held;
+      const foot = touched.foot && ([at[0], touched.foot[1], at[2]] as const);
+      const { drag } = pull(touched, at, foot && [...foot]);
+      standStill(touched);
+      const started = startDrag(name, touched.moment.shot, turn);
+      let last = false;
+      const to = (spot: Spot) => {
+        const by = drag(spot);
+        if (!by) return;
+        last = by.some((x) => x !== 0);
+        started.update(args(by));
+      };
+      const commit = async () => {
+        await (last ? started.commit() : started.cancel());
+        if (last && held.is === "line") setPoints({ placement: held.placement, points: [id] });
+      };
+      return { says, to, commit, cancel: started.cancel };
+    }
     const [first] = touched.hits;
     const at = touched.placements.findIndex(({ id }) => id === first?.placement);
     const one = touched.placements[at];
@@ -680,15 +726,12 @@ export function Editor() {
       const nothing = async () => turn.done();
       return { says: "", to: () => {}, commit: nothing, cancel: nothing };
     }
-    if (playing && "T" in touched.moment.when) {
-      go({ moment: touched.moment.when.T });
-      stop();
-    }
-    const still =
+    standStill(touched);
+    const stands =
       "still" in look && look.still
         ? " · time stands still here, so it is one and the same moment"
         : "";
-    const says = one.moves ? `Here at ${touched.moment.says}${still}` : "Stands here all the time";
+    const says = one.moves ? `Here at ${touched.moment.says}${stands}` : "Stands here all the time";
     const started = startDrag("batch", touched.moment.shot, turn);
     let last = false;
     return {
@@ -705,9 +748,21 @@ export function Editor() {
   }
 
   /** Something was pressed: it is chosen, or this is where what is chosen has to be now. */
-  function pressAt(touched: Touched | undefined, more: boolean) {
+  function pressAt(touched: Touched | undefined, more: boolean, twice: boolean) {
     if (!touched) return;
     if (!here) {
+      const held = heldOf(touched);
+      if (held?.is === "point") return setPoints((on) => choosing(on, held, more));
+      if (held?.is === "line" && twice) {
+        const { placement, after, u } = held;
+        const id = newId("pt");
+        // Nobody waits for it here, because it waits until this turn is over.
+        run({ name: "motion.insertPoint", args: { placement, after, u, point: id } }).then(
+          (done) => done && setPoints({ placement, points: [id] }),
+        );
+      }
+      // One press on a line could be the first of two, and must not choose something else.
+      if (held) return;
       const id = touched.hits[0]?.placement;
       if (id || !more) choose(id ?? "", more);
       return;
@@ -776,7 +831,8 @@ export function Editor() {
   /** What a key does here. A film is there whatever was clicked last, but letters stay letters. */
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
-    const always = /^(history|motion|find|help)/.test(pressed?.does ?? "");
+    const deletes = pressed?.does === "shot.delete" && on !== undefined;
+    const always = deletes || /^(history|motion|find|help)/.test(pressed?.does ?? "");
     return always || (ready && filmId) ? pressed : undefined;
   }
 
@@ -794,6 +850,8 @@ export function Editor() {
     if (event.key === "Escape") {
       setTool(false);
       setHere(undefined);
+      // Not when it called off what a hand did with them, nor as long as it is held down then.
+      if (!event.defaultPrevented && !event.repeat) setPoints(undefined);
     }
     const pressed = keyOf(event);
     if (!pressed) return;
@@ -804,6 +862,7 @@ export function Editor() {
     // The others do nothing more as long as they are held down.
     if (event.repeat) return;
     if (does === "help.show") return explain(event);
+    if (does === "shot.delete" && on) return act("motion.deletePoints");
     if (does === "shot.delete" && joint) return act("shot.join");
     if (!camera) return act(does);
     const shot = outline && film && shotAt(outline, film, atOnce());
@@ -867,11 +926,20 @@ export function Editor() {
     !shot || (outline && byId(outline.placements, id)?.scene === shot.scene);
   const where = Object.fromEntries(Object.entries(look.where).filter(near));
 
+  const every = placementsOf(outline, all);
   /** What a hand on the picture moves: a path in another scene has nothing to do with this one. */
-  const picked = placementsOf(outline, all).filter(({ scene }) => scene === inView);
-  const newest = useRef(picked);
+  const picked = every.filter(({ scene }) => scene === inView);
+  const seenPaths = picked.flatMap(({ id, moves }): [string, Path][] => {
+    const path = moves && paths[id];
+    return path ? [[id, path]] : [];
+  });
+  /** What is chosen of a path in any scene, and of one that is seen the point with handles. */
+  const on = every.some(({ id }) => id === points?.placement) ? chosenOn(points, paths) : undefined;
+  const seenOn = seenPaths.some(([id]) => id === on?.placement) ? on : undefined;
+  const bent = seenOn?.one?.shape === "free" ? seenOn.one.id : undefined;
+  const newest = useRef({ picked, on, bent });
   useLayoutEffect(() => {
-    newest.current = picked;
+    newest.current = { picked, on, bent };
   });
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
@@ -910,6 +978,14 @@ export function Editor() {
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
       if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
       choose(id);
+    },
+    "point.choose": ({ point, more }) => {
+      if (!point) return setPoints(undefined);
+      const its = Object.entries(paths).find(([, { points }]) =>
+        points.some((is) => is.id === point),
+      );
+      if (!its) return unknownId(point);
+      setPoints((on) => choosing(on, { placement: its[0], points: [point] }, more ?? false));
     },
     "view.frame": ({ n }) => {
       const all = seen.frames;
@@ -1045,7 +1121,7 @@ export function Editor() {
     };
   }, [engine, store, list, follow]);
   const now: Here = {
-    ...{ outline, chosen, scene: inView, shot, film: settings, paths },
+    ...{ outline, chosen, scene: inView, shot, film: settings, paths, on },
     // The page is not drawn again for these, so whoever asks gets the ones there are by then.
     get jobs() {
       return list.value;
@@ -1279,7 +1355,9 @@ export function Editor() {
             press={pressAt}
             grab={grab}
             placing={here !== undefined}
-            paths={picked.flatMap(({ id, moves }) => (moves && paths[id] ? [paths[id]] : []))}
+            paths={seenPaths.map(([, path]) => path)}
+            points={seenOn?.points ?? []}
+            open={bent}
           />
           {has("small") && (
             <Small
@@ -1313,6 +1391,7 @@ export function Editor() {
                 chosen={chosen}
                 where={where}
                 paths={paths}
+                on={on}
                 refused={trouble?.refused ? trouble.why : undefined}
                 drag={startDrag}
                 run={run}
@@ -1362,7 +1441,8 @@ export function Editor() {
         app={app}
         here={{
           en: chosenIn(outline, chosen).entity?.id,
-          pl: chosenIn(outline, chosen).placements[0]?.id,
+          pl: on?.placement ?? chosenIn(outline, chosen).placements[0]?.id,
+          pt: on?.points[0],
           sc: inView,
           fi: settings?.id,
           sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,

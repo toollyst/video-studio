@@ -2,6 +2,7 @@
 //! history.
 
 mod drag;
+mod handles;
 mod play;
 #[cfg(test)]
 mod play_tests;
@@ -9,4 +10,5 @@ mod play_tests;
 mod tests;
 
 pub use drag::Drag;
+pub use handles::{Grip, Hand, take};
 pub use play::{Play, Tick};

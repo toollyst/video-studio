@@ -34,16 +34,28 @@ type Props = {
   /** Whether one does right now. */
   free: boolean;
   /** Finds out what a press meets. It is its turn until it is done. */
-  touch: (spot: Spot, aspect: number) => { turn: Turn; touched: Promise<Touched | undefined> };
-  /** It was only pressed. `more` is for adding to what is chosen. */
-  press: (touched: Touched | undefined, more: boolean) => void;
+  touch: (
+    spot: Spot,
+    aspect: number,
+    whole: boolean,
+  ) => { turn: Turn; touched: Promise<Touched | undefined> };
+  /** It was only pressed, or twice in a row. `more` is for adding to what is chosen. */
+  press: (touched: Touched | undefined, more: boolean, twice: boolean) => void;
   /** Begins to move what is chosen, when that is what was touched. */
-  grab: (touched: Touched, whole: boolean, turn: Turn) => Moving | undefined;
+  grab: (touched: Touched, keys: Keys, turn: Turn) => Moving | undefined;
   /** Whether the next press says where something has to be. */
   placing: boolean;
-  /** The paths to show. */
+  /** The paths to show, which points of them are chosen, and whose handles are seen. */
   paths: Path[];
+  points: string[];
+  open: string | undefined;
 };
+
+/** The keys that are down when a hand comes: Shift for the whole path, Alt for one handle alone. */
+export type Keys = { whole: boolean; alone: boolean };
+
+/** Two presses so soon after each other are one that counts twice, in milliseconds. */
+const TWICE = 400;
 
 /** Nearer than this many points of the screen it is a press and no way. */
 const PRESS = 3;
@@ -57,7 +69,8 @@ type Hand = {
   /** Whether nothing comes from it any more. */
   over: boolean;
   more: boolean;
-  whole: boolean;
+  twice: boolean;
+  keys: Keys;
   turn: Turn;
   touched?: Touched | undefined;
   known: boolean;
@@ -68,9 +81,11 @@ type Hand = {
 /** What is filmed, as big as it fits, and what to look at. It is there in every room. */
 export function View(props: Props) {
   const { canvas, filmed, turn, quality, setQuality, outline, seen, look, show, free } = props;
-  const { touch, press, grab, placing, paths } = props;
+  const { touch, press, grab, placing, paths, points, open } = props;
   const lookAround: Props["lookAround"] = (change) => filmed && props.lookAround(change);
   const hand = useRef<Hand>(undefined);
+  /** When and where something was pressed last. */
+  const last = useRef<{ at: Spot; when: number }>({ at: [0, 0], when: Number.NEGATIVE_INFINITY });
   const [said, setSaid] = useState<{ spot: Spot; text: string }>();
   const { film, films, scene, cameras, camera } = seen;
 
@@ -78,7 +93,7 @@ export function View(props: Props) {
     if (is.over || !is.known) return;
     const [right, down] = [is.at[0] - is.gone[0], is.at[1] - is.gone[1]];
     if (!is.does && Math.hypot(right, down) > PRESS) {
-      is.does = (is.touched && grab(is.touched, is.whole, is.turn)) ?? "around";
+      is.does = (is.touched && grab(is.touched, is.keys, is.turn)) ?? "around";
       // Looking around is no command, and nobody has to wait for it.
       if (is.does === "around") is.turn.done();
     }
@@ -94,7 +109,7 @@ export function View(props: Props) {
     leave(is);
     if (typeof is.does === "object") is.does.commit();
     else {
-      if (!is.does) press(is.touched, is.more);
+      if (!is.does) press(is.touched, is.more, is.twice);
       is.turn.done();
     }
   });
@@ -111,9 +126,14 @@ export function View(props: Props) {
     const at: Spot = [event.clientX, event.clientY];
     const more = event.ctrlKey || event.metaKey;
     const spot = ([x, y]: Spot): Spot => [(x - box.x) / box.width, (y - box.y) / box.height];
-    const { turn, touched } = touch(spot(at), box.width / box.height);
+    const keys = { whole: event.shiftKey, alone: event.altKey };
+    const { turn, touched } = touch(spot(at), box.width / box.height, keys.whole);
     const now = { at, gone: at, up: false, over: false, known: false };
-    const is: Hand = { ...now, more, whole: event.shiftKey, turn, spot };
+    const before = last.current;
+    const near = Math.hypot(at[0] - before.at[0], at[1] - before.at[1]) <= PRESS;
+    const twice = near && event.timeStamp - before.when < TWICE;
+    last.current = { at, when: event.timeStamp };
+    const is: Hand = { ...now, more, twice, keys, turn, spot };
     hand.current = is;
     const known = (touched?: Touched) => {
       Object.assign(is, { touched, known: true });
@@ -137,11 +157,15 @@ export function View(props: Props) {
   };
   const letGo = useRef(cancel);
   useEffect(() => {
-    const pressed = ({ key }: KeyboardEvent) => {
-      if (key === "Escape" && hand.current?.does !== "around") letGo.current();
+    const pressed = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !hand.current || hand.current.does === "around") return;
+      letGo.current();
+      // That was all it was for.
+      event.preventDefault();
     };
-    window.addEventListener("keydown", pressed);
-    return () => window.removeEventListener("keydown", pressed);
+    // Before the page hears of it, which then sees that no hand is there.
+    window.addEventListener("keydown", pressed, true);
+    return () => window.removeEventListener("keydown", pressed, true);
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: then the hand is on something else
@@ -152,7 +176,15 @@ export function View(props: Props) {
     box && outline ? [{ id: placement, name: placementName(outline, placement), p: box }] : [],
   );
   const over = filmed && (
-    <Overlay sight={look.camera} size={size} paths={paths} boxes={boxes} hand={said} />
+    <Overlay
+      sight={look.camera}
+      size={size}
+      paths={paths}
+      boxes={boxes}
+      chosen={points}
+      open={open}
+      hand={said}
+    />
   );
   const cursor = placing ? "crosshair" : "grab";
   return (

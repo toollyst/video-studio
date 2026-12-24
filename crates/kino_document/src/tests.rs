@@ -717,6 +717,15 @@ fn numbers_are_as_short_as_they_can_be() {
             (v + 0.0).to_bits()
         );
     }
+    // Whole micrometers of any size, and the numbers right beside them.
+    for _ in 0..100_000 {
+        let whole = (random.next() >> random.below(64)).max(1) as f64 / 1e6;
+        let v = f64::from_bits(whole.to_bits() + random.next() % 2);
+        for v in [v, -v] {
+            let usual = format!("{v:?}");
+            assert_eq!(text(v), usual.strip_suffix(".0").unwrap_or(&usual));
+        }
+    }
     for wrong in ["01", "1.", ".5", "+1", "1e", "- 1", "0x1", "inf"] {
         assert!(read(wrong, 1).is_err(), "{wrong}");
     }

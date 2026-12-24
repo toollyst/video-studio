@@ -28,6 +28,7 @@ export type {
   Color,
   Done,
   FilmFrames,
+  Held,
   Name,
   Outline,
   Path,

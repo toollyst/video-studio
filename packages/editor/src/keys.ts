@@ -7,6 +7,7 @@ export const KEYS = {
   "history.undo": "Ctrl+Z",
   "history.redo": "Ctrl+Shift+Z",
   "history.undoThis": "Ctrl+Alt+Z",
+  "motion.deletePoints": "Delete",
   "motion.setPointAt": "Shift+P",
   "play.toggle": "Space",
   "shot.cutTo": "1–9",
@@ -25,8 +26,10 @@ export function keyOf(name: Name): string | undefined {
   return key?.replace("Ctrl", "⌘").replace("Alt", "⌥").replace("F1", "Fn F1");
 }
 
-/** `camera` is its number, from 1 to 9. The key of `shot.delete` also stands for `shot.join`. */
-export type Pressed = { does: Exclude<keyof typeof KEYS, "shot.join">; camera?: number };
+/** The key of `shot.delete` stands for these too. */
+type Too = "shot.join" | "motion.deletePoints";
+/** `camera` is its number, from 1 to 9. */
+export type Pressed = { does: Exclude<keyof typeof KEYS, Too>; camera?: number };
 
 /** What a key stands for, or nothing. */
 export function shortcut(event: KeyboardEvent): Pressed | undefined {

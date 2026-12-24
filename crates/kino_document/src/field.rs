@@ -406,6 +406,19 @@ impl Plain for f64 {
     }
     /// The shortest text that reads back as the same number.
     fn to(&self) -> Is {
+        // Most are whole micrometers, and these take a third of the time this way. Of up to 15
+        // digits no others would read back as the same number.
+        let small = (self * 1e6).round();
+        if (100.0..1e15).contains(&small.abs()) && small / 1e6 == *self {
+            let (mut text, first) = ((small as i64).to_string(), usize::from(small < 0.0));
+            while text.len() < first + 7 {
+                text.insert(first, '0');
+            }
+            text.insert(text.len() - 6, '.');
+            let end = text.trim_end_matches('0').trim_end_matches('.').len();
+            text.truncate(end);
+            return Is::Number(text);
+        }
         let text = format!("{:?}", self + 0.0);
         Is::Number(text.strip_suffix(".0").unwrap_or(&text).into())
     }

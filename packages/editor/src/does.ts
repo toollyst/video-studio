@@ -2,6 +2,7 @@ import type { When } from "@kopfkino/api/table";
 import { about } from "./all/app.ts";
 import { newId } from "./bridge/id.ts";
 import type { Job, Name, Outline, Path } from "./bridge/messages.ts";
+import type { OnPath } from "./move/path.ts";
 import { byId, chosenIn } from "./names.ts";
 
 export type Given = Record<string, unknown>;
@@ -56,6 +57,8 @@ export type Here = {
   shot: Outline["shots"][number] | undefined;
   film: Outline["films"][number] | undefined;
   paths: Partial<Record<string, Path>>;
+  /** What is chosen of one of them. */
+  on: OnPath | undefined;
   jobs: Job[];
   /** What is chosen of what the page keeps itself. */
   now: Partial<Record<Name, string>>;
@@ -67,7 +70,7 @@ export function meant({
   chosen,
   scene,
   film,
-}: Omit<Here, "shot" | "paths" | "jobs" | "now">) {
+}: Omit<Here, "shot" | "paths" | "on" | "jobs" | "now">) {
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline?.shots ?? [], chosen);
   return {
@@ -84,12 +87,16 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
   const all: Partial<Record<string, { id: string }>> = meant(here);
   // The camera on screen is the one to change, whatever is chosen.
   if (name === "shot.setCamera") all.shot = here.shot;
+  const { placement = "", points: [id = ""] = [] } = here.on ?? {};
+  const onPath = id && /^motion\..+Points?(Name|Shape)?$/.test(name);
+  if (onPath) Object.assign(all, { placement: { id: placement }, point: { id }, after: { id } });
   const args = about(name)?.args ?? [];
   return Object.fromEntries(
     args.flatMap(({ name, is, needed }) => {
       if (name in given) return [[name, given[name]]];
       // A new scene also needs a new place.
       if (is.startsWith("a new ")) return [[name, fresh(is.slice(6, 8))]];
+      if (onPath && name === "points") return [[name, here.on?.points]];
       const id = needed && all[name]?.id;
       return id ? [[name, id]] : [];
     }),

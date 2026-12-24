@@ -42,6 +42,7 @@ export default defineConfig({
         "move",
         "names",
         "new-project",
+        "paths",
         "play",
         "saving",
         "shell",

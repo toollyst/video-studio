@@ -10,6 +10,8 @@ mod color;
 mod facing;
 mod film;
 mod path;
+#[cfg(test)]
+mod path_tests;
 mod progress;
 mod scene;
 #[cfg(test)]
@@ -26,4 +28,7 @@ pub use scene::{
     SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, whereabouts,
 };
 pub use time_map::{scene_time, spans, speed};
-pub use way::{goes_somewhere, place_in_path, rests, way_of};
+pub use way::{
+    PIECES, Way, corner_of, curves_of, goes_somewhere, handles_of, passes_at, place_in_path, rests,
+    way_of,
+};
