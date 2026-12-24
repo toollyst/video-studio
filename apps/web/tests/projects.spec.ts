@@ -252,7 +252,7 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
   for (const name of names) await make(page, name);
   await expect(rows(page)).toHaveCount(6);
   await expect(rows(page).first()).toContainText("Open now");
-  const [torn = "", gone = "", empty = "", newer = "", , now = ""] = await Promise.all(
+  const [torn = "", gone = "", empty = "", strange = "", newer = "", now = ""] = await Promise.all(
     names.map((name) => idOf(page, name)),
   );
   const was = await disk(page);
@@ -262,7 +262,10 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
   };
   const inBoth = (path: string) => /^scenes/.test(path) && part(gone, path) === part(gone, path, 1);
   const both = Object.keys(filesOf(was, gone)).find(inBoth);
-  const project = was[part(newer, "project.json")] ?? "";
+  const format = (id: string, to: string) => {
+    const path = part(id, "project.json");
+    return [path, (was[path] ?? "").replace(/project\/\d+/, to)];
+  };
   await page.evaluate(
     async (all) => {
       for (const [path, text] of all) {
@@ -283,7 +286,8 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
       [`projects/${torn}/table.b`, "half"],
       [part(gone, both ?? ""), null],
       [part(empty, "project.json"), ""],
-      [part(newer, "project.json"), project.replace(/project\/\d+/, "project/999")],
+      format(strange, "film/1"),
+      format(newer, "project/999"),
       ["projects/br_never/table.a", "half"],
     ] as [string, string | null][],
   );
@@ -329,9 +333,9 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
   expect(await call(page, "project.openEarlier", { project: gone })).toBe(why);
   await expect(page.getByRole("alert")).toHaveText(why);
   await expect(title(page)).toHaveText("Untitled 6");
-  await row(page, newer).getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("newer version");
-  await says(newer, (await page.getByRole("alert").innerText()).trim());
+  await row(page, strange).getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText('not "film/1"');
+  await says(strange, (await page.getByRole("alert").innerText()).trim());
   await expect.poll(() => taken(page)).toEqual([now]);
   await expect(saved(page)).toHaveText("Saved");
   await page.screenshot({ path: info.outputPath("projects.png") });
@@ -339,8 +343,13 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
   await rename(page, "Goes on");
   await goTo(page, "Untitled 5");
   await expect(entity(page)).toHaveText("Untitled 5 first (background)");
+  await expect(page.getByRole("note")).toContainText(
+    "Read only: a newer version wrote project.json",
+  );
   await goTo(page, "Untitled 6");
   await expect(entity(page)).toHaveText("Goes on (background)");
+  await expect(page.getByRole("note")).toHaveCount(0);
+  expect(filesOf(await disk(page), newer)["project.json"]).toContain("project/999");
 
   // One that is not there makes nothing.
   for (const name of ["project.openEarlier", "project.downloadEarlier"]) {

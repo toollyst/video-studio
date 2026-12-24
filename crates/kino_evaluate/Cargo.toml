@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# See kino_document.
+trial = ["kino_document/trial"]
+
 [dependencies]
 kino_math.workspace = true
 kino_document.workspace = true
@@ -18,3 +22,6 @@ kino_frame.workspace = true
 
 [dev-dependencies]
 kino_commands.workspace = true
+# The tests also look at a second formula, which no project gets.
+kino_document = { workspace = true, features = ["trial"] }
+kino_evaluate = { path = ".", features = ["trial"] }

@@ -289,8 +289,12 @@ impl History {
     }
 }
 
-/// The shot that was on screen has to be there.
+/// The project has to be one that can change, and the shot that was on screen has to be there.
 fn sees(project: &Project, envelope: &Envelope) -> Result<(), Refusal> {
+    if let Some(why) = project.read_only() {
+        let refusal = Refusal::new(Code::ReadOnly, why);
+        return Err(refusal.fix("open it with a newer version of Kopfkino"));
+    }
     match envelope.seen_shot {
         Some(shot) if !project.shots.contains_key(&shot) => {
             Err(Refusal::unknown(format!("there is no shot {shot}")))

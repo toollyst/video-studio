@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_commands::{History, Logged};
-use kino_document::{Files, Place, Project};
+use kino_document::{Files, Place, Project, kind_at};
 
 use crate::disk::{Disk, Result};
-use crate::journal::{Hashes, JOURNAL, Line, NEW, Step, hash, steps_of};
-use crate::recover::{Found, Kind, Trouble, read};
+use crate::journal::{Hashes, JOURNAL, Line, NEW, OLD, Step, hash, steps_of};
+use crate::recover::{Found, Kind, Trouble, now, read};
 
 /// The files are written when nothing was done for so long, in milliseconds,
 const REST: u64 = 2000;
@@ -19,13 +19,17 @@ pub struct Store<D> {
     disk: D,
     /// The number of the newest line.
     n: u64,
-    /// What to do before the first command is written: begin a journal, and write these files
-    /// when there is no project.
-    begin: Option<Option<Files>>,
+    /// What to do before the first command is written.
+    begin: Option<Begin>,
     /// What the files hold.
     on_disk: Hashes,
     /// The files that are older than the journal.
     stale: BTreeSet<String>,
+    /// The files on the disk that have an older format, each with its number. The first command
+    /// makes all of them new.
+    raised: BTreeMap<String, u32>,
+    /// A journal that is kept when a new one is begun.
+    unread: Option<Vec<u8>>,
     /// How many commands these do not hold.
     commands: usize,
     /// Whether there was one since somebody last told the time, and when that was.
@@ -38,9 +42,19 @@ pub struct Store<D> {
     failed: Option<String>,
 }
 
+/// How a journal begins: with these steps, and with these files when there is no project.
+#[derive(Debug, Default)]
+struct Begin {
+    files: Option<Files>,
+    last: u64,
+    at: u64,
+    steps: Vec<Step>,
+}
+
 impl<D: Disk> Store<D> {
     /// Opens the project in a folder to go on with it. Where there is none, `new` begins with
-    /// the first command. Until then nothing is written there.
+    /// the first command. Until then nothing is written there, and nothing ever when it can only
+    /// be read: [`Project::read_only`].
     ///
     /// # Errors
     /// When the folder cannot be read or written, or what is in it is no project.
@@ -52,6 +66,8 @@ impl<D: Disk> Store<D> {
             begin: None,
             on_disk: behind.on_disk,
             stale: behind.stale,
+            raised: behind.raised,
+            unread: behind.unread,
             commands: 0,
             news: false,
             since: 0,
@@ -63,9 +79,14 @@ impl<D: Disk> Store<D> {
         if found.kind != Kind::Project {
             let files = new.to_files();
             (found.project, _) = Project::open(&files)?;
-            store.begin = Some(Some(files));
+            store.begin = Some(Begin {
+                files: Some(files),
+                ..Begin::default()
+            });
+        } else if found.project.read_only().is_some() {
+            return Ok((store, found));
         } else if !behind.journal {
-            store.begin = Some(None);
+            store.begin = Some(Begin::default());
         } else if behind.whole.is_some()
             || behind.grown
             || !store.stale.is_empty()
@@ -73,6 +94,13 @@ impl<D: Disk> Store<D> {
         {
             let done = store.catch_up(&found, behind.whole, behind.steps);
             store.did(done)?;
+        } else if behind.other {
+            store.begin = Some(Begin {
+                files: None,
+                last: found.history.last(),
+                at: found.history.at(),
+                steps: behind.steps,
+            });
         }
         Ok((store, found))
     }
@@ -101,6 +129,10 @@ impl<D: Disk> Store<D> {
         // This is among the steps.
         history.take_logged();
         let steps = steps_of(project, history);
+        // All of it is written new, and what is somewhere else is no longer about this place.
+        if std::mem::take(&mut project.formats.here) {
+            project.formats.raised.clear();
+        }
         let done = self.start();
         let done = done.and_then(|()| self.put_head(history.last(), history.at(), steps));
         self.did(done)
@@ -144,6 +176,7 @@ impl<D: Disk> Store<D> {
         self.disk.append(JOURNAL, &line.write())?;
         self.n = n;
         self.stale.extend(logged.touched.iter().map(Place::file));
+        self.stale.extend(self.raised.keys().cloned());
         self.commands += 1;
         (self.news, self.synced, self.works) = (true, false, true);
         Ok(())
@@ -197,6 +230,11 @@ impl<D: Disk> Store<D> {
         Ok(())
     }
 
+    /// Whether something was done that is not in the files yet.
+    pub fn waits(&self) -> bool {
+        self.commands > 0
+    }
+
     /// How many files were written or removed so far.
     pub fn written(&self) -> usize {
         self.written.len()
@@ -208,11 +246,13 @@ impl<D: Disk> Store<D> {
     }
 
     fn start(&mut self) -> Result<()> {
-        let Some(new) = self.begin.take() else {
+        let Some(begin) = self.begin.take() else {
             return Ok(());
         };
-        self.put_head(0, 0, Vec::new())?;
-        let Some(new) = new else { return Ok(()) };
+        self.put_head(begin.last, begin.at, begin.steps)?;
+        let Some(new) = begin.files else {
+            return Ok(());
+        };
         // Some can be left of a project that never got as far as this.
         let left = self.on_disk.keys().map(|path| (path.clone(), None));
         let mut files: BTreeMap<_, _> = kino_math::map(left);
@@ -231,12 +271,35 @@ impl<D: Disk> Store<D> {
         let hashes = hashes.map(|(path, is)| (path.clone(), is.as_deref().map(hash)));
         let (n, hashes) = (self.n, kino_math::map::<_, Option<String>>(hashes));
         files.retain(|path, _| self.on_disk.get(path).cloned().flatten() != hashes[path]);
+        // Before the first of them is another one, all of them are kept as they were.
+        let mut old = Vec::new();
+        for path in files.keys() {
+            if let Some(number) = self.raised.get(path) {
+                let to = format!("{OLD}/{}-{number}/{path}", kind_at(path));
+                old.push((to, Some(self.disk.read(path)?.unwrap_or_default())));
+            }
+        }
+        self.replace(&old)?;
         let after = hashes.clone();
         let line = Line::Files { n, files: hashes };
         self.disk.append(JOURNAL, &line.write())?;
         self.disk.sync(JOURNAL)?;
+        let files: Vec<_> = files.into_iter().collect();
+        self.replace(&files)?;
+        self.on_disk.extend(after);
+        self.on_disk.retain(|_, hash| hash.is_some());
+        for (path, _) in files {
+            self.raised.remove(&path);
+            self.written.insert(path);
+        }
+        self.disk.append(JOURNAL, &Line::Settled(n).write())?;
+        self.disk.sync(JOURNAL)
+    }
+
+    /// Writes files, and removes those without bytes. When it comes back, the disk has them.
+    fn replace(&mut self, files: &[(String, Option<Vec<u8>>)]) -> Result<()> {
         let mut folders = BTreeSet::new();
-        for (path, bytes) in &files {
+        for (path, bytes) in files {
             if let Some(bytes) = bytes {
                 self.disk.write(NEW, bytes)?;
                 self.disk.sync(NEW)?;
@@ -248,20 +311,21 @@ impl<D: Disk> Store<D> {
             folders.extend(path.match_indices('/').map(|(at, _)| &path[..at]));
         }
         // Before the disk has the new names, the old files can still come back.
-        folders
-            .iter()
-            .try_for_each(|folder| self.disk.sync(folder))?;
-        self.on_disk.extend(after);
-        self.on_disk.retain(|_, hash| hash.is_some());
-        self.written.extend(files.into_keys());
-        self.disk.append(JOURNAL, &Line::Settled(n).write())?;
-        self.disk.sync(JOURNAL)
+        folders.iter().try_for_each(|folder| self.disk.sync(folder))
     }
 
     /// Begins a new journal, which knows the files as they are now.
     fn put_head(&mut self, last: u64, at: u64, steps: Vec<Step>) -> Result<()> {
         let (n, files) = (self.n, self.on_disk.clone());
-        let mut journal = Line::Head { n, last, at, files }.write();
+        let formats = now();
+        let head = Line::Head {
+            n,
+            last,
+            at,
+            formats,
+            files,
+        };
+        let mut journal = head.write();
         for step in steps {
             journal.extend(Line::Old(step).write());
         }
@@ -269,6 +333,9 @@ impl<D: Disk> Store<D> {
     }
 
     fn put_journal(&mut self, bytes: &[u8]) -> Result<()> {
+        if let Some(unread) = self.unread.take() {
+            self.replace(&[(format!("{OLD}/journal"), Some(unread))])?;
+        }
         self.disk.write(NEW, bytes)?;
         self.works = true;
         self.disk.sync(NEW)?;

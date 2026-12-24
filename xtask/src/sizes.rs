@@ -58,8 +58,11 @@ use crate::{run::Outcome, wasm};
 // from the card that nobody needs, took 20 of the engine together. Opening again for ever when
 // the card is gone cost the page 1. Nobody uses 4 of the engine and 1 of the page yet, so that
 // changes made side by side fit together.
-const ENGINE_KB: usize = 937;
-const EVERYTHING_KB: usize = 1116;
+// Reading what older versions wrote, a journal of another version too, keeping the old files, only
+// showing what a newer one wrote, and saying how far everything moves when it is calculated in
+// another way took 24 of the engine, and showing that 1 of the page.
+const ENGINE_KB: usize = 961;
+const EVERYTHING_KB: usize = 1141;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

@@ -308,6 +308,7 @@ function writesOfOpening(engine: Engine): Write[] {
 function save(engine: Engine): void {
   engine.tick();
   write(writesOf(engine), false);
+  tell({ written: true });
 }
 
 /** Before another project is opened, everything of this one is saved. Says when it cannot be. */

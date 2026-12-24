@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# A second number of a formula that no project gets, for tests only.
+trial = []
+
 [dependencies]
 kino_math.workspace = true
 serde.workspace = true

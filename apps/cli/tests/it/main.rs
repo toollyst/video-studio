@@ -192,15 +192,15 @@ fn it_says_what_is_wrong_and_ends_with_the_right_number() {
 const BROKEN: &str = r#"
 V-01 | scenes/SCENE/placements.jsonl | "entity":"en_01kdvdna06e008000000000006" | "entity":"en_00000000000000000000000009" | 4
 V-02 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "parent":{"placement":"pl_01kdvdna0be00800000000000b"} | 4
-V-04 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "t":1411200000,"shape" | "t":5,"shape" | 1
+V-04 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "t":1411200000,"shape" | "t":5,"shape" | 17
 V-05 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "p":[-10,0.7,0],"t":0 | "p":[-10,0.7,0] | 1
 V-06 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "at":{"q":[0,0,0,2]} | 4
-V-07 | scenes/SCENE/scene.json | "sun":"pl_01kdvdna13e008000000000013" | "sun":"pl_01kdvdna0be00800000000000b" | 1
+V-07 | scenes/SCENE/scene.json | "sun": "pl_01kdvdna13e008000000000013" | "sun": "pl_01kdvdna0be00800000000000b" | 12
 V-08 | films/FILM/shots.jsonl | "length":1764000000 | "length":0 | 2
 V-11 | films/FILM/shots.jsonl | "number":"001-0020" | "number":"001-0010" | 2
 V-12 | films/FILM/layers.jsonl | "of":"sh_01kdvdna0pe00800000000000p" | "of":"cp_00000000000000000000000001" | 2
 V-13 | scenes/SCENE/placements.jsonl | "release":2 | "release":7 | 3
-V-14 | entities/en_01kdvdna20e008000000000020.json | "slot":"shape" | "slot":"moment" | 1
+V-14 | entities/en_01kdvdna20e008000000000020.json | "slot": "shape" | "slot": "moment" | 110
 "#;
 
 #[test]
@@ -216,6 +216,14 @@ fn a_project_can_be_checked() {
     };
     let all = fs::read_dir(root().join("tests/projects")).unwrap();
     for project in all.map(|entry| entry.unwrap().path()) {
+        if project.ends_with("format-99") {
+            let (number, answer, beside) = check(&project);
+            assert_eq!((number, answer.as_str()), (2, ""), "{beside}");
+            assert!(beside.contains("a newer version wrote"), "{beside}");
+        }
+        if !project.is_dir() || project.ends_with("format-99") {
+            continue;
+        }
         let fine = (0, "problems: 0\n".to_string(), String::new());
         assert_eq!(check(&project), fine, "{}", project.display());
     }
@@ -274,6 +282,53 @@ fn a_project_can_be_checked() {
         assert_eq!((number, answer.as_str()), (2, ""), "{beside}");
         assert!(beside.contains(why) && beside.contains("fix: "), "{beside}");
     }
+}
+
+#[test]
+fn what_another_version_wrote_is_said_and_not_written_over() {
+    let folder = fresh("versions");
+    let copy = |name: &str| {
+        let to = folder.join(name);
+        for (path, bytes) in files(&root().join("tests/projects").join(name)) {
+            let path = to.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+        to
+    };
+    let info = |project: &Path| {
+        let kino = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .args([Path::new("info"), project])
+            .output();
+        String::from_utf8(kino.unwrap().stdout).unwrap()
+    };
+    let rename = folder.join("rename.txt");
+    fs::write(&rename, "project.rename {\"name\":\"Later\"}\n").unwrap();
+
+    let (older, newer) = (copy("format-1"), copy("format-99"));
+    let said = info(&older);
+    assert!(
+        said.contains("older formats: project/1 (files: 1)"),
+        "{said}"
+    );
+    assert!(said.contains("calculated with: path 1, "), "{said}");
+    assert!(info(&newer).contains("read only: a newer version wrote scenes/"));
+
+    let before = files(&newer);
+    let picture = root().join("tests/same-everywhere.txt");
+    for args in [
+        [Path::new("run"), &newer, &rename],
+        [Path::new("add"), &newer, &picture],
+    ] {
+        let (number, said) = kino(&args);
+        assert_eq!(number, 2, "{said}");
+        assert!(said.contains("a newer version wrote scenes/"), "{said}");
+    }
+    assert!(files(&newer) == before && !newer.join(".history").exists());
+
+    assert_eq!(run(&older, &rename).0, 0);
+    assert!(!info(&older).contains("older formats"));
+    assert!(older.join(".history/old/project-1/project.json").is_file());
 }
 
 #[test]

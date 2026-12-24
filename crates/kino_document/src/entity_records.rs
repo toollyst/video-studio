@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use kino_math::Time;
 
-use crate::field::{Field, Plain, record};
+use crate::field::{Field, Plain, called, record};
 use crate::id::{
     CodeId, DrawingId, EditId, EntityId, KnobId, MaskId, MaterialLayerId, PlacementId, PlateId,
     ResultId, SceneId, ShotId,
@@ -249,6 +249,7 @@ impl Map {
 pub struct Dot(pub Vec<f64>);
 
 impl Plain for Dot {
+    called!("Dot" +);
     const WANTED: &str = "a list of 2 to 7 numbers";
     fn of(is: &Is) -> Option<Self> {
         let all = is.list()?.iter().map(|one| f64::of(&one.is));

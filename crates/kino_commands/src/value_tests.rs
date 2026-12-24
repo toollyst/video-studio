@@ -183,6 +183,7 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
             ("fi_", "retiredNumbers"),
             ("en_", "kind"),
             ("pl_", "placement"),
+            ("project", "calc"),
         ];
         let fixed = path.len() == 1
             && fixed.iter().any(|(kind, name)| {
@@ -507,7 +508,7 @@ fn a_set_with_every_field_points_only_at_itself() {
     {
         let text = String::from_utf8(bytes.clone()).unwrap();
         let new = text.replace("ev_00000000000000000000000001", BALL);
-        let new = new.replace(r#""beat":"bt_00000000000000000000000001","#, "");
+        let new = new.replace(r#""beat": "bt_00000000000000000000000001","#, "");
         assert!(
             new.contains(&format!(r#""to":"event","of":"{BALL}""#)),
             "{path}"

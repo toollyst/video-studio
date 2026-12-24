@@ -224,6 +224,10 @@ impl Field for Says {
         Said::each(self.0.iter().map(|(language, is)| (language, &is.text)))
     }
     #[cfg(test)]
+    fn shape(to: &mut crate::shape::Shapes) -> String {
+        BTreeMap::<String, Spoken>::shape(to)
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
         self.0.scramble(random);
     }

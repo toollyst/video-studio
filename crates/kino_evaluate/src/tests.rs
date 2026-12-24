@@ -10,7 +10,7 @@ use kino_document::{
 use kino_frame::Camera;
 use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, dot, length, subtract, unit};
 
-use crate::{SceneMoment, Shape, Whereabouts, evaluate_scene, whereabouts};
+use crate::{Differs, SceneMoment, Shape, Whereabouts, differs, evaluate_scene, whereabouts};
 
 pub const TWO_SHOTS: &str = include_str!("../../../tests/commands/two-shots.txt");
 
@@ -54,6 +54,12 @@ impl World {
     fn new() -> Self {
         let files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
         Self(Project::open(&files).unwrap().0)
+    }
+    /// What another formula for how fast it goes would change.
+    fn differs(&self, way: i64) -> Differs {
+        let mut other = self.0.clone();
+        other.settings.calc = other.settings.calc.with("progress", way);
+        differs(&self.0, &other)
     }
     fn scene(&self) -> SceneId {
         *self.0.scenes.keys().next().unwrap()
@@ -494,4 +500,48 @@ fn the_numbers_say_which_placement_a_thing_is() {
     };
     body.params.size = Value::Fixed([2.0, 1.4, 4.3]);
     assert!(!keys(&all).contains(&keys(&world.at(None, at(2.0)))[1]));
+}
+
+/// Two that go 10 m in 10 seconds, the one straight ahead and the other to the side and along
+/// its path, and one that stays.
+#[test]
+fn it_says_how_much_another_formula_changes() {
+    let mut world = World::new();
+    let still = world.differs(1);
+    assert_eq!((still.far, still.at, still.moved), (0.0, None, 0));
+    for (_, placement) in world.0.placements.values_mut() {
+        placement.at.p = Value::Fixed([0.0; 3]);
+    }
+    world.0.motions.clear();
+    let ids: Vec<_> = world.0.placements.keys().copied().collect();
+    for id in &ids[3..] {
+        world.0.placements.remove(id);
+    }
+    let nothing = world.differs(2);
+    assert_eq!((nothing.of, nothing.moved, nothing.at), (0, 0, None));
+
+    let ends = |end| [([0.0; 3], Some(0.0)), (end, Some(10.0))];
+    world.moves(1, &ends([10.0, 0.0, 0.0]), None);
+    world.moves(2, &ends([0.0, 0.0, 10.0]), Some(Along::default()));
+    let before = world.0.to_files();
+    let is = world.differs(2);
+    assert_eq!((is.moved, is.of, is.turn), (2, 3, 0.0));
+    // The most of 3x² - 2x³ - x is at 1/2 - √3/6, and as much at 1/2 + √3/6.
+    assert!((is.far - 0.9622).abs() < 0.0005, "{is:?}");
+    let at = is.at.unwrap();
+    let seconds = at.time.flicks() as f64 / FLICKS_PER_SECOND as f64;
+    assert!((seconds - 2.113).abs() < 1.0 / 24.0, "{is:?}");
+    assert_eq!((at.placement, at.scene), (ids[1], world.scene()));
+    assert!(world.0.to_files() == before);
+
+    // Around a corner it is somewhere else, so it also looks somewhere else.
+    let corner = [
+        ([0.0; 3], Some(0.0)),
+        ([5.0, 0.0, 0.0], None),
+        ([5.0, 0.0, 5.0], Some(10.0)),
+    ];
+    world.moves(2, &corner, Some(Along::default()));
+    let is = world.differs(2);
+    assert!(is.turn > 1.0 && is.turn < 90.0, "{is:?}");
+    assert_eq!(is.turn_at.unwrap().placement, ids[2]);
 }

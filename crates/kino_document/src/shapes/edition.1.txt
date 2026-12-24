@@ -1,0 +1,7 @@
+Edition
+  id *Id (an id that begins with "ed_")
+  name text ""
+  film Option<Id (an id that begins with "fi_")> null
+  by text ""
+  at text ""
+  files Json {}

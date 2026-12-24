@@ -22,7 +22,7 @@ pub(crate) const REFUSED: Shape = named!["Refused":
         code: Word(&[
             "unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours", "cycle", "pinned",
             "timeOrder", "noFirstTime", "badNumber", "notTheSun", "badShot", "locked", "numberTaken",
-            "anchorCycle", "released", "wrongSlot",
+            "anchorCycle", "released", "wrongSlot", "readOnly",
         ]),
         /// For people.
         say: Text,
@@ -98,6 +98,41 @@ pub(crate) const OUTLINE: Shape = named!["Outline":
     notices: List(&Group(group![file: Text, line: Whole, say: Text])),
     /// How many places there are where something is wrong. `project.problems` says which.
     problems: Whole,
+    /// The files with an older format, one entry for each.
+    raised: List(&Group(group![from: Text, to: Text, files: Whole])),
+    /// Whether they are where the project is saved. Then the next change saves them with the
+    /// format there is now. Otherwise the project is a copy of them, and they stay as they are.
+    raisedHere: Yes,
+    /// Why nothing can be changed: a newer version wrote a part of it.
+    readOnly: OrNull(&Text),
+];
+
+pub(crate) const CALC: Shape = named!["Calc":
+    ways: List(&Group(group![
+        name: Text,
+        title: Text,
+        /// The number the project is made with.
+        is: Whole,
+        newest: Whole,
+        /// All that can be calculated here.
+        known: List(&Whole),
+    ])),
+];
+
+const SOMEWHERE: Shape = Group(group![placement: Text, scene: Text, time: Whole]);
+
+pub(crate) const DIFFERS: Shape = named!["Differs":
+    /// How far something is from where it was, in metres.
+    far: Number,
+    /// What and when that is, or `null` when nothing is.
+    at: OrNull(&SOMEWHERE),
+    /// How much something is turned otherwise, in degrees.
+    turn: Number,
+    turnAt: OrNull(&SOMEWHERE),
+    /// How many are somewhere else or turned otherwise at some moment.
+    moved: Whole,
+    /// How many were looked at: all in scenes in which something moves.
+    of: Whole,
 ];
 
 pub(crate) const PROBLEMS: Shape = named!["Problems":

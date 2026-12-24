@@ -1,0 +1,5 @@
+Beat
+  id *Id (an id that begins with "bt_")
+  order *Order (a place in a row, such as "a0")
+  text *text or {text}
+  hold Option<Time> null

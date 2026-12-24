@@ -14,6 +14,8 @@ use crate::*;
 // The tests here need only a part of it.
 #[path = "lost_tests.rs"]
 mod lost_tests;
+#[path = "old_tests.rs"]
+mod old_tests;
 #[allow(dead_code)]
 #[path = "../../kino_commands/src/random.rs"]
 mod random;
@@ -610,7 +612,10 @@ fn a_disk_that_does_not_take_it_is_never_called_saved() {
 #[test]
 fn a_folder_is_what_is_in_it() {
     let project = ("project.json", r#"{"format":"project/1","name":"A"}"#);
-    let newer = Is::Object(vec![("format".into(), Is::Text("journal/2".into()).into())]);
+    let newer = Is::Object(vec![(
+        "format".into(),
+        Is::Text("journal/99".into()).into(),
+    )]);
     let newer = String::from_utf8(line(&newer.into())).unwrap();
     let is = |files: &[(&str, &str)]| {
         let files = files
@@ -651,9 +656,11 @@ fn a_folder_is_what_is_in_it() {
     assert!(why.to_string().ends_with("so the folder is not a project"));
     let why = is(&[("package.json", "{}")]).unwrap_err();
     assert!(why.ends_with("so the folder is not a project"), "{why}");
-    let why = is(&[project, (JOURNAL, &newer)]).unwrap_err();
+    // One that a newer version made is shown, but alone it says that something is lost.
+    assert_eq!(is(&[project, (JOURNAL, &newer)]), Ok(Kind::Project));
+    let why = is(&[(JOURNAL, &newer)]).unwrap_err();
     assert!(
-        why.ends_with("a newer version made this (journal/2)"),
+        why.ends_with("a newer version made this (journal/99)"),
         "{why}"
     );
 }

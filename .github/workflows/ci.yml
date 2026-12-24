@@ -68,6 +68,10 @@ jobs:
         env:
           RANGE: ${{ needs.plan.outputs.range }}
         run: cargo xtask guard "$RANGE"
+      - name: Old projects still open the same
+        env:
+          RANGE: ${{ needs.plan.outputs.range }}
+        run: cargo xtask formats "$RANGE"
       - run: typos
 
   lint:

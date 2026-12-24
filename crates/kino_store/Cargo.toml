@@ -16,3 +16,7 @@ kino_commands.workspace = true
 kino_document.workspace = true
 kino_math.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+# The tests also use a second formula, which no project gets.
+kino_document = { workspace = true, features = ["trial"] }

@@ -244,7 +244,7 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
             fit(&mut fits, after, 0.0, p);
         }
     } else {
-        let (index, u) = place_in_path(there, t);
+        let (index, u) = place_in_path(&work.project.settings.calc, there, t);
         points.push((index, new.point("point", ask.point, t, ask.p)?));
         if (1..there.len()).contains(&index) {
             fit(&mut fits, index - 1, u, ask.p);

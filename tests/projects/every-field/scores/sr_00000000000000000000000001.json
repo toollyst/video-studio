@@ -1,1 +1,29 @@
-{"format":"score/1","id":"sr_00000000000000000000000001","name":"Theme","anchor":{"to":"film","of":"fi_01kdvdna01e008000000000001","offset":5,"spot":"step","lost":true},"key":"Dm","meter":[3,4],"bars":[{"n":1}],"hits":[{"n":1}],"tempo":[{"n":1}],"chords":[{"n":1}],"players":[{"n":1}],"edits":[{"n":1}],"loops":[{"n":1}]}
+{
+  "format": "score/1",
+  "id": "sr_00000000000000000000000001",
+  "name": "Theme",
+  "anchor": {"to":"film","of":"fi_01kdvdna01e008000000000001","spot":"step","offset":5,"lost":true},
+  "key": "Dm",
+  "meter": [3,4],
+  "bars": [
+    {"n":1}
+  ],
+  "hits": [
+    {"n":1}
+  ],
+  "tempo": [
+    {"n":1}
+  ],
+  "chords": [
+    {"n":1}
+  ],
+  "players": [
+    {"n":1}
+  ],
+  "edits": [
+    {"n":1}
+  ],
+  "loops": [
+    {"n":1}
+  ]
+}

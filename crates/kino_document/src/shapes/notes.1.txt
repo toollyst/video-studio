@@ -1,0 +1,22 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Note
+  id *Id (an id that begins with "nt_")
+  anchor *Anchor
+  until Option<Time> null
+  edition Option<Id (an id that begins with "ed_")> null
+  text text ""
+  drawing [text] []
+  by text ""
+  to text ""
+  at text ""
+  state text ""
+  replies [Reply] []
+Reply
+  by text ""
+  at text ""
+  text text ""

@@ -1,0 +1,17 @@
+Approval
+  id *Id (an id that begins with "ap_")
+  shot Option<Id (an id that begins with "sh_")> null
+  section Option<Id (an id that begins with "se_")> null
+  film Option<Id (an id that begins with "fi_")> null
+  storyScene Option<Id (an id that begins with "ss_")> null
+  print Option<Print> null
+  by text ""
+  at text ""
+  condition text ""
+  picture Option<text> null
+  gone bool false
+Print
+  how i64 0
+  engine text ""
+  all text ""
+  parts Json {}

@@ -20,5 +20,7 @@
       }
     }
   },
-  "releases": [{"number":2,"hash":"ab05"}]
+  "releases": [
+    {"number":2,"hash":"ab05"}
+  ]
 }

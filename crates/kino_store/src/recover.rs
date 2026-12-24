@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use kino_commands::{Entry, History};
-use kino_document::{Change, Files, Project, Remark};
+use kino_document::{Change, Files, Project, Remark, fits, formats};
 
 use crate::disk::Disk;
 use crate::journal::{Hashes, JOURNAL, Line, Step, asked, hash};
@@ -100,6 +100,12 @@ pub struct Behind {
     pub on_disk: Hashes,
     /// The files that are older than the journal.
     pub stale: BTreeSet<String>,
+    /// The files on the disk that have an older format, each with its number.
+    pub raised: BTreeMap<String, u32>,
+    /// Whether the journal was begun with other formats, so that nothing may be added to it.
+    pub other: bool,
+    /// All of a journal whose steps cannot be read any more.
+    pub unread: Option<Vec<u8>>,
 }
 
 pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
@@ -111,7 +117,20 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         }
     }
     let bytes = disk.read(JOURNAL)?.unwrap_or_default();
-    let mut journal = Journal::read(&bytes)?;
+    // What cannot be read is not written over either: `Project::read_only`.
+    let (journal, newer) = match Journal::read(&bytes) {
+        Ok(journal) => (journal, None),
+        Err(format) => (Journal::default(), Some(format)),
+    };
+    let (mut journal, unread) = journal.without_unread();
+    if let Some(format) = newer
+        .as_ref()
+        .filter(|_| !files.contains_key("project.json"))
+    {
+        let (file, line) = (JOURNAL.into(), 1);
+        let say = format!("a newer version made this ({format})");
+        return Err(Remark { file, line, say }.into());
+    }
 
     let by_file = journal.by_file();
 
@@ -170,6 +189,8 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         journal: journal.whole > 0,
         grown: journal.grown,
         n: journal.n,
+        other: journal.formats != now(),
+        unread: unread.map(|_| bytes.clone()),
         ..Behind::default()
     };
     for (path, bytes) in &files {
@@ -215,7 +236,9 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
             if changes.peek().is_none() {
                 return Some(bytes.cloned());
             }
-            redo(&path, bytes, changes)
+            let (now, was) = redo(&path, bytes, changes)?;
+            behind.raised.extend(was.map(|was| (path.clone(), was)));
+            Some(now)
         });
         let Some(now) = now else {
             // What the project only keeps can be anything. No step was ever about it.
@@ -237,7 +260,9 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         }
     }
 
-    let (project, mut remarks) = Project::open(&files)?;
+    let (mut project, mut remarks) = Project::open(&files)?;
+    (project.formats.journal, project.formats.here) = (newer, true);
+    behind.raised.extend(project.formats.raised.clone());
     remarks.extend(project.missing(&files));
     for file in restored.into_iter().filter(|path| files.contains_key(path)) {
         let say = "was empty, and was brought back from the history".into();
@@ -269,25 +294,28 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         history,
         files,
         outside,
-        missed: missed.len(),
+        missed: missed.len() + unread.unwrap_or_default(),
     };
     Ok((found, behind))
 }
 
 /// The bytes of one file after some changes to its records. It is read alone, because a file
-/// that is older than another one can hold the same record. `None` when it does not work.
+/// that is older than another one can hold the same record. Also the number of its format, when
+/// that is older. `None` when it does not work.
 fn redo<'a>(
     path: &str,
     bytes: Option<&Vec<u8>>,
     mut changes: impl Iterator<Item = &'a Change>,
-) -> Option<Option<Vec<u8>>> {
+) -> Option<(Option<Vec<u8>>, Option<u32>)> {
     let mut files = Files::from([("project.json".into(), ALONE.into())]);
     files.extend(bytes.map(|bytes| (path.into(), bytes.clone())));
     let mut alone = Project::open_as_is(&files).ok()?.0;
     changes
         .try_for_each(|change| alone.apply(change.clone()).map(|_| ()))
         .ok()?;
-    alone.files_at(&[path.into()].into()).remove(path)
+    let was = bytes.and_then(|_| alone.formats.raised.get(path).copied());
+    let now = alone.files_at(&[path.into()].into()).remove(path)?;
+    Some((now, was))
 }
 
 /// Which contents of a file hold everything up to which number.
@@ -328,9 +356,27 @@ impl Table {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often somebody asked for [`now`].
+    pub static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The number of every format that this program writes.
+pub fn now() -> BTreeMap<String, u32> {
+    #[cfg(test)]
+    ASKED.set(ASKED.get() + 1);
+    kino_math::map(formats().map(|(kind, is)| (kind.into(), is)))
+}
+
 #[derive(Default)]
 struct Journal {
     table: Table,
+    formats: BTreeMap<String, u32>,
+    /// Whether what is written in it for these formats cannot be read any more.
+    foreign: bool,
+    /// Up to which number everything is in the files for sure.
+    settled: u64,
     n: u64,
     last: u64,
     steps: BTreeMap<u64, Step>,
@@ -347,21 +393,41 @@ struct Journal {
 }
 
 impl Journal {
-    /// Reads up to the first line that is not whole or does not follow.
-    fn read(bytes: &[u8]) -> Result<Self, Remark> {
+    /// Reads up to the first line that is not whole or does not follow. The error is a format
+    /// that is newer.
+    fn read(bytes: &[u8]) -> Result<Self, String> {
         let mut all = Self::default();
         for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-            let read = Line::read(line).map_err(|format| Remark {
-                file: JOURNAL.into(),
-                line: 1,
-                say: format!("a newer version made this ({format})"),
-            })?;
+            let read = Line::read(line, !all.foreign)?;
             if read.and_then(|line| all.add(line)).is_none() {
                 break;
+            }
+            // Only the first line says which formats there are, and there can be very many others.
+            if all.whole == 0 {
+                all.formats_known()?;
             }
             all.whole += line.len();
         }
         Ok(all)
+    }
+
+    /// The error is a format that is newer.
+    fn formats_known(&self) -> Result<(), String> {
+        let now = now();
+        let newer = |(kind, is): &(&String, &u32)| now.get(*kind).is_none_or(|now| *is > now);
+        let newer = self.formats.iter().find(newer);
+        newer.map_or(Ok(()), |(kind, is)| Err(format!("{kind}/{is}")))
+    }
+
+    /// The same without the steps that cannot be read any more. Then also how many commands may
+    /// not be in the files.
+    fn without_unread(mut self) -> (Self, Option<usize>) {
+        if !self.foreign {
+            return (self, None);
+        }
+        (self.steps, self.order, self.went) = Default::default();
+        let lost = self.n - self.settled;
+        (self, Some(lost as usize))
     }
 
     fn is_there(&self) -> bool {
@@ -374,8 +440,24 @@ impl Journal {
         }
         self.grown |= !matches!(line, Line::Head { .. } | Line::Old(_));
         let follows = |n| n == self.n + 1;
+        let mut line = line;
+        if let Line::Old(step) | Line::New { step, .. } = &mut line {
+            let mut changes = step.forth.iter_mut().chain(&mut step.back);
+            changes
+                .try_for_each(|change| change.raise(&self.formats))
+                .ok()?;
+        }
         match line {
-            Line::Head { n, last, at, files } => {
+            Line::Head {
+                n,
+                last,
+                at,
+                formats,
+                files,
+            } => {
+                let was = |kind| formats.get(kind).copied().unwrap_or(1);
+                self.foreign = now().keys().any(|kind| !fits(kind, was(kind)));
+                (self.formats, self.settled) = (formats, n);
                 self.table.begin = n;
                 self.table.add(files, n);
                 self.table.settle();
@@ -410,7 +492,10 @@ impl Journal {
                 self.went.push((n, went));
             }
             Line::Files { n, files } if n == self.n => self.table.add(files, n),
-            Line::Settled(n) if n == self.n => self.table.settle(),
+            Line::Settled(n) if n == self.n => {
+                self.table.settle();
+                self.settled = n;
+            }
             _ => return None,
         }
         Some(())
@@ -454,7 +539,7 @@ impl Journal {
             let is = is.as_ref()?;
             let since = changes.iter().filter(|(of, _)| of <= n);
             let all = old.iter().copied().chain(since.map(|(_, change)| *change));
-            redo(path, None, all)?.filter(|bytes| hash(bytes) == *is)
+            redo(path, None, all)?.0.filter(|bytes| hash(bytes) == *is)
         })
     }
 

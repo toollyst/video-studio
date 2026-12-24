@@ -751,6 +751,14 @@ export const TABLE = [
     example: "{\"problem\":0}",
   },
   {
+    name: "project.calc", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "계산법", en: "Ways of calculating" },
+    help: "The ways of calculating that the project is made with, and those there are.",
+    args: [],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
     name: "project.download", kind: "app", permission: "export", cost: "quick", cancel: false,
     title: { ko: "프로젝트 내려받기", en: "Download the project" },
     help: "Gives the project away as one file.",
@@ -864,6 +872,17 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "project.setCalc", kind: "command", permission: "person", cost: "quick", cancel: false,
+    title: { ko: "계산법 바꾸기", en: "Change a way of calculating" },
+    help: "Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done.",
+    args: [
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true, help: "What is calculated." },
+      { name: "to", is: "a whole number", needed: true, help: "The number of the way. `project.calc` says which ones there are." },
+    ],
+    when: ["engine"],
+    example: "{\"name\":\"path\",\"to\":1}",
+  },
+  {
     name: "project.setShotNumbers", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 번호 매기는 법", en: "Choose how shots are numbered" },
     help: "Says how shots are numbered from now on. Those that are there keep their numbers.",
@@ -880,6 +899,17 @@ export const TABLE = [
     args: [],
     when: ["engine"],
     example: "{}",
+  },
+  {
+    name: "project.tryCalc", kind: "question", permission: "see", cost: "long", cancel: false,
+    title: { ko: "계산법 바꾸면 달라지는 것", en: "What another way of calculating changes" },
+    help: "How much `project.setCalc` would change, without doing it: the greatest distance and turn, 24 times a second and at every moment of a path. More in between is not found.",
+    args: [
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true, help: "What is calculated." },
+      { name: "to", is: "a whole number", needed: true, help: "The number of the way." },
+    ],
+    when: ["engine"],
+    example: "{\"name\":\"path\",\"to\":1}",
   },
   {
     name: "room.enter", kind: "app", permission: "see", cost: "quick", cancel: false,

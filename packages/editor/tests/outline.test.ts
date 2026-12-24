@@ -24,6 +24,9 @@ const empty: Omit<Outline, "films"> = {
   placements: [],
   notices: [],
   problems: 0,
+  raised: [],
+  raisedHere: false,
+  readOnly: null,
 };
 
 test("what changed is put into a copy, in the order of the engine", () => {

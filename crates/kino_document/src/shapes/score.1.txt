@@ -1,0 +1,19 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Score
+  id *Id (an id that begins with "sr_")
+  name text ""
+  anchor *Anchor
+  key text ""
+  meter [i64; 2] [4,4]
+  bars Json []
+  hits Json []
+  tempo Json []
+  chords Json []
+  players Json []
+  edits Json []
+  loops Json []

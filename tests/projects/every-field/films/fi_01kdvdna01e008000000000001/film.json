@@ -1,1 +1,86 @@
-{"format":"film/1","id":"fi_01kdvdna01e008000000000001","name":"Film","order":"a0","fps":[30,1],"size":[1280,720],"startTimecode":"01:00:00:00","lastShotAuto":true,"retiredNumbers":["001-0030"],"output":{"transform":"agx","version":1},"grade":{"bright":0.5,"contrast":1.1,"temperature":5000,"tint":0.1,"compress":true},"aspect":[[9,16],[2.39,1]],"basedOn":{"film":"fi_01kdvdna02e008000000000002","mode":"follow"},"lock":{"name":"Edit","by":"pe_me","at":"2026-12-23T10:00:00Z","what":["order"]},"grades":[{"id":"gr_00000000000000000000000001","name":"Night","on":false,"kind":"cdl","set":{"bright":0.3},"cdl":{"slope":[1.1,1,1],"offset":[0,0.01,0],"power":[1,1.2,1],"sat":0.9,"space":"acescg"}}],"sections":[{"id":"se_00000000000000000000000001","kind":"act","name":"One","color":{"space":"srgb","v":[1,0,0]},"first":"sh_01kdvdna0pe00800000000000p","last":"sh_01kdvdna0qe00800000000000q","shots":["sh_01kdvdna0pe00800000000000p","sh_01kdvdna0qe00800000000000q"],"gradeBefore":[{"id":"gr_00000000000000000000000002","name":"Night","on":false,"kind":"cdl","set":{"bright":0.3},"cdl":{"slope":[1.1,1,1],"offset":[0,0.01,0],"power":[1,1.2,1],"sat":0.9,"space":"acescg"}}],"gradeAfter":[{"id":"gr_00000000000000000000000003","name":"Night","on":false,"kind":"cdl","set":{"bright":0.3},"cdl":{"slope":[1.1,1,1],"offset":[0,0.01,0],"power":[1,1.2,1],"sat":0.9,"space":"acescg"}}],"lock":{"name":"Edit","by":"pe_me","at":"2026-12-23T10:00:00Z","what":["order"]}},{"id":"se_00000000000000000000000002"}],"layers":[{"id":"lr_00000000000000000000000001","name":"Titles","on":false,"order":"a1"},{"id":"lr_00000000000000000000000002","order":"a2"}],"audio":{"buses":[{"id":"bu_00000000000000000000000001","kind":"dialogue","name":"Voices","to":"bu_00000000000000000000000002","gain":-3,"channels":6,"fx":[{"kind":"low"}]},{"id":"bu_00000000000000000000000002","kind":"master"}],"tracks":[{"id":"tr_00000000000000000000000001","name":"Doors","bus":"bu_00000000000000000000000001","order":"a1","on":false,"solo":true,"locked":true},{"id":"tr_00000000000000000000000002","order":"a2"}]}}
+{
+  "format": "film/1",
+  "id": "fi_01kdvdna01e008000000000001",
+  "name": "Film",
+  "order": "a0",
+  "fps": [30,1],
+  "size": [1280,720],
+  "startTimecode": "01:00:00:00",
+  "lastShotAuto": true,
+  "retiredNumbers": ["001-0030"],
+  "output": {"transform":"agx","version":1},
+  "grade": {"bright":0.5,"contrast":1.1,"temperature":5000,"tint":0.1,"compress":true},
+  "aspect": [
+    [9,16],
+    [2.39,1]
+  ],
+  "basedOn": {"film":"fi_01kdvdna02e008000000000002","mode":"follow"},
+  "lock": {"name":"Edit","by":"pe_me","at":"2026-12-23T10:00:00Z","what":["order"]},
+  "grades": [
+    {
+      "id": "gr_00000000000000000000000001",
+      "name": "Night",
+      "on": false,
+      "kind": "cdl",
+      "set": {"bright":0.3},
+      "cdl": {"slope":[1.1,1,1],"offset":[0,0.01,0],"power":[1,1.2,1],"sat":0.9,"space":"acescg"}
+    }
+  ],
+  "sections": [
+    {
+      "id": "se_00000000000000000000000001",
+      "kind": "act",
+      "name": "One",
+      "color": {"space":"srgb","v":[1,0,0]},
+      "first": "sh_01kdvdna0pe00800000000000p",
+      "last": "sh_01kdvdna0qe00800000000000q",
+      "shots": ["sh_01kdvdna0pe00800000000000p","sh_01kdvdna0qe00800000000000q"],
+      "gradeBefore": [
+        {
+          "id": "gr_00000000000000000000000002",
+          "name": "Night",
+          "on": false,
+          "kind": "cdl",
+          "set": {"bright":0.3},
+          "cdl": {"slope":[1.1,1,1],"offset":[0,0.01,0],"power":[1,1.2,1],"sat":0.9,"space":"acescg"}
+        }
+      ],
+      "gradeAfter": [
+        {
+          "id": "gr_00000000000000000000000003",
+          "name": "Night",
+          "on": false,
+          "kind": "cdl",
+          "set": {"bright":0.3},
+          "cdl": {"slope":[1.1,1,1],"offset":[0,0.01,0],"power":[1,1.2,1],"sat":0.9,"space":"acescg"}
+        }
+      ],
+      "lock": {"name":"Edit","by":"pe_me","at":"2026-12-23T10:00:00Z","what":["order"]}
+    },
+    {"id":"se_00000000000000000000000002"}
+  ],
+  "layers": [
+    {"id":"lr_00000000000000000000000001","name":"Titles","on":false,"order":"a1"},
+    {"id":"lr_00000000000000000000000002","order":"a2"}
+  ],
+  "audio": {
+    "buses": [
+      {
+        "id": "bu_00000000000000000000000001",
+        "kind": "dialogue",
+        "name": "Voices",
+        "to": "bu_00000000000000000000000002",
+        "gain": -3,
+        "channels": 6,
+        "fx": [
+          {"kind":"low"}
+        ]
+      },
+      {"id":"bu_00000000000000000000000002","kind":"master"}
+    ],
+    "tracks": [
+      {"id":"tr_00000000000000000000000001","name":"Doors","bus":"bu_00000000000000000000000001","order":"a1","on":false,"solo":true,"locked":true},
+      {"id":"tr_00000000000000000000000002","order":"a2"}
+    ]
+  }
+}

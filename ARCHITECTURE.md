@@ -66,9 +66,9 @@ What goes along with something has an anchor. To hold on to a moment of what a s
 
 ## Fields that come later
 
-A file that an older version wrote stays the same to the byte, and what a newer one wrote is never lost. For that, whoever adds a field to a record in `kino_document` keeps to this:
+What an older version wrote opens as it was, and what a newer one wrote is never lost. For that, whoever adds a field to a record in `kino_document` keeps to this:
 
-1. It has a usual value and is not written while it has that. The number of the format stays.
+1. It has a usual value and is not written while it has that. The format still gets a new number, because an older version would show the project without it.
 2. What sort of thing something is (`kind`, `verb`, `to`, `how`) is a text. One that nobody knows here is kept, not refused.
 3. What can be one of several things is one group with a field for each.
 4. Neither the type nor the usual value ever changes, and the name of a field that is gone is not used again.
@@ -85,6 +85,21 @@ entities/<id>/motion/<id>.json     how one of those moves
 ```
 
 Each of these files is a record of its own (`Place`), so a change and the journal never deal with half a file. An entity of a kind that nobody here knows is kept as it is and shown as a grey box.
+
+## When a format or a formula changes
+
+Every sort of file has a number of its own, `scene/1`. `crates/kino_document/src/shapes` has what each looked like under each number, and a test fails when one looks different and has no new number. Then, in this order:
+
+1. Raise it in `version_of` (`files.rs`).
+2. Write the step from the old number in `old/<kind>_<old number>.rs`. It works on JSON and calls nothing that can change later: no records, no constants. After a new field, it does nothing.
+3. Put a project of the old number into `tests/projects/format-<n>`, unless one is there.
+4. `cargo xtask test --accept` writes the new shape and where everything is in the new project.
+
+An old file is only read. The first change writes all of them in the new format and keeps the old ones in `.history/old`. What a newer version wrote can be looked at and not changed.
+
+A formula that says where something is never changes, not even to correct it: old films would look different. A better one gets the next number in `calc.rs` and stands beside the old one. New projects begin with it, and all others stay with theirs until somebody runs `project.setCalc`.
+
+Steps, shapes, the `format-` projects and their lines in `moments.txt` stay as they are for good. `cargo xtask formats` looks after that.
 
 ## Kept inside the browser
 

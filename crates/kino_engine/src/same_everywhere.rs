@@ -14,7 +14,7 @@ use kino_math::{FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow,
 /// # Errors
 /// When `files` is not a project, or a command is refused.
 pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Result<String, Wrong> {
-    let mut sum = Sum(0xcbf2_9ce4_8422_2325);
+    let mut sum = Sum::default();
     let film = FrameRate::new(24000, 1001);
     let mut angle = 0.1;
     for frame in -500..500 {
@@ -63,20 +63,32 @@ pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Resul
             }
         }
     }
-    Ok(format!("{:016x}", sum.0))
+    Ok(sum.to_string())
 }
 
 /// FNV-1a: short, and good enough to notice a single different bit.
-struct Sum(u64);
+pub(crate) struct Sum(u64);
+
+impl Default for Sum {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::fmt::Display for Sum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:016x}", self.0)
+    }
+}
 
 impl Sum {
-    fn add(&mut self, bytes: &[u8]) {
+    pub(crate) fn add(&mut self, bytes: &[u8]) {
         for byte in bytes {
             self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
 
-    fn numbers(&mut self, all: impl IntoIterator<Item = f64>) {
+    pub(crate) fn numbers(&mut self, all: impl IntoIterator<Item = f64>) {
         for x in all {
             self.add(&x.to_bits().to_le_bytes());
         }

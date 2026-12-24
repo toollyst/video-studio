@@ -1,0 +1,8 @@
+Event
+  id *Id (an id that begins with "ev_")
+  of *Id (an id that begins with "pl_")
+  name *text
+  n *i64
+  off bool false
+  shift Time 0
+  set Json {}

@@ -1,0 +1,143 @@
+//! How much a scene changes when something about its project does.
+
+use kino_document::{PlacementId, Project, SceneId, SceneLength};
+use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
+
+use crate::scene::stands_at;
+use crate::way::by_hand;
+
+/// The moments that somebody gave to points of the paths in a scene.
+fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
+    let motions = project.motions.iter();
+    let motions = motions.filter(move |((at, _), _)| *at == scene);
+    let points = motions.filter_map(|(_, motion)| Some(by_hand(motion)?.1));
+    points.flatten().filter_map(|point| point.t)
+}
+
+/// When a scene ends. One without a length of its own ends with the last thing that moves.
+#[must_use]
+pub fn end_of(project: &Project, scene: SceneId) -> Time {
+    match project.scenes.get(&scene).map(|scene| scene.length) {
+        Some(SceneLength::Fixed(length)) => length,
+        _ => moments(project, scene).max().unwrap_or_default(),
+    }
+}
+
+/// Something in a scene at a moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub struct Where {
+    pub placement: PlacementId,
+    pub scene: SceneId,
+    pub time: Time,
+}
+
+/// How much two projects differ that have the same things in their scenes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Differs {
+    /// How far something is from where it was, in metres, and where that is the most.
+    pub far: f64,
+    /// `None` when all is where it was.
+    pub at: Option<Where>,
+    /// How much something is turned otherwise, in degrees, and where that is the most.
+    pub turn: f64,
+    /// `None` when all looks where it did.
+    pub turn_at: Option<Where>,
+    /// How many of them are somewhere else or turned otherwise at some moment.
+    pub moved: usize,
+    /// How many were compared.
+    pub of: usize,
+}
+
+/// The longest scenes are not looked at more often than this.
+const MOST: i64 = 100_000;
+
+/// Compares where everything is in all scenes in which something moves: 24 times a second from
+/// the beginning to the end, and at every moment of a path. A greater difference in between is
+/// not found. Of two that are the same the earlier one counts, and then the smaller id.
+#[must_use]
+pub fn differs(a: &Project, b: &Project) -> Differs {
+    let mut all = Differs::default();
+    let scenes = a.scenes.keys();
+    for scene in scenes.filter(|scene| moments(a, **scene).next().is_some()) {
+        let end = end_of(a, *scene).flicks().max(0);
+        let step = (FLICKS_PER_SECOND / 24).max(end / MOST);
+        let times = (0..=end / step).map(|i| Time::from_flicks(i * step));
+        let end = Time::from_flicks(end);
+        let times = times.chain([end]).chain(moments(a, *scene));
+        let times: Vec<Time> = kino_math::set(times).into_iter().collect();
+        let there = a.placements.iter().filter(|(_, (at, _))| at == scene);
+        for (id, (_, placement)) in there {
+            // What nothing moves is always where it is in the beginning.
+            let moves = placement.parent.is_some() || a.motions.contains_key(&(*scene, *id));
+            let times = &times[..if moves { times.len() } else { 1 }];
+            all.of += 1;
+            all.moved += usize::from(all.compare(a, b, *id, *scene, times));
+        }
+    }
+    all
+}
+
+impl Differs {
+    /// Whether this one is ever different.
+    fn compare(
+        &mut self,
+        a: &Project,
+        b: &Project,
+        placement: PlacementId,
+        scene: SceneId,
+        times: &[Time],
+    ) -> bool {
+        let mut moved = false;
+        for time in times.iter().copied() {
+            let (Some(was), Some(is)) =
+                (stands_at(a, placement, time), stands_at(b, placement, time))
+            else {
+                continue;
+            };
+            let bits = |(p, q): ([f64; 3], [f64; 4])| (p.map(f64::to_bits), q.map(f64::to_bits));
+            if bits(was) == bits(is) {
+                continue;
+            }
+            moved = true;
+            let here = Where {
+                placement,
+                scene,
+                time,
+            };
+            most(
+                &mut self.far,
+                &mut self.at,
+                length(subtract(is.0, was.0)),
+                here,
+            );
+            most(
+                &mut self.turn,
+                &mut self.turn_at,
+                between(was.1, is.1),
+                here,
+            );
+        }
+        moved
+    }
+}
+
+fn most(most: &mut f64, at: &mut Option<Where>, is: f64, here: Where) {
+    let first = |old: Where| (here.time, here.placement) < (old.time, old.placement);
+    if is > *most || is > 0.0 && is == *most && at.is_some_and(first) {
+        (*most, *at) = (is, Some(here));
+    }
+}
+
+/// The angle between two directions, in degrees.
+fn between(a: [f64; 4], b: [f64; 4]) -> f64 {
+    let [x, y, z, w] = a;
+    let [i, j, k, r] = b;
+    let same = x * i + y * j + z * k + w * r;
+    let other = [
+        w * i - x * r - y * k + z * j,
+        w * j + x * k - y * r - z * i,
+        w * k - x * j + y * i - z * r,
+    ];
+    (2.0 * atan2(length(other), same.abs())).to_degrees()
+}

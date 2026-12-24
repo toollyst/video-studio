@@ -7,6 +7,7 @@
 
 mod alone;
 mod color;
+mod differs;
 mod facing;
 mod film;
 mod path;
@@ -22,6 +23,7 @@ mod way;
 
 pub use alone::{above, evaluate_entity};
 pub use color::{RANGES, chosen_finish, finish_of, first_film};
+pub use differs::{Differs, Where, differs, end_of};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };

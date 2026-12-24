@@ -671,6 +671,7 @@ version = "0.0.0"
 dependencies = [
  "kino_commands",
  "kino_document",
+ "kino_evaluate",
  "kino_frame",
  "kino_math",
 ]

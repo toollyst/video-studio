@@ -1,0 +1,109 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Audio
+  buses [Bus] []
+  tracks [Track] []
+BasedOn
+  film *Id (an id that begins with "fi_")
+  mode text "borrow"
+Bus
+  id *Id (an id that begins with "bu_")
+  kind text ""
+  name text ""
+  to Option<Id (an id that begins with "bu_")> null
+  gain Value<f64> 0
+  channels i64 2
+  fx Json []
+Cdl
+  slope [f64; 3] [1,1,1]
+  offset [f64; 3] [0,0,0]
+  power [f64; 3] [1,1,1]
+  sat f64 1
+  space text ""
+Film
+  id *Id (an id that begins with "fi_")
+  name *text
+  order *Order (a place in a row, such as "a0")
+  fps [u32; 2] [24,1]
+  size [u32; 2] [1920,1080]
+  startTimecode text "00:00:00:00"
+  lastShotAuto bool false
+  retiredNumbers set of text []
+  output Output {"transform":"plain","version":1}
+  grade Grade {}
+  aspect [[f64; 2]] []
+  basedOn Option<BasedOn> null
+  lock Option<Lock> null
+  grades [GradeStep] []
+  sections [Section] []
+  layers [LayerRow] []
+  audio Audio {}
+Formula
+  f *text
+FromRule
+  from *text
+Grade
+  bright f64 0
+  contrast f64 1
+  temperature f64 6500
+  tint f64 0
+  compress Option<bool> null
+GradeStep
+  id *Id (an id that begins with "gr_")
+  name text ""
+  on bool true
+  kind text ""
+  set Json {}
+  cdl Option<Cdl> null
+Handle<f64>
+  t *Time
+  v *f64
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<f64>
+  keys *[Key<f64>]
+LayerRow
+  id *Id (an id that begins with "lr_")
+  name text ""
+  on bool true
+  order *Order (a place in a row, such as "a0")
+Lock
+  name text ""
+  by text ""
+  at text ""
+  what [text] []
+Output
+  transform *text
+  version *u32
+Section
+  id *Id (an id that begins with "se_")
+  kind text "group"
+  name text ""
+  color Option<Json> null
+  first Option<Id (an id that begins with "sh_")> null
+  last Option<Id (an id that begins with "sh_")> null
+  shots [Id (an id that begins with "sh_")] []
+  gradeBefore [GradeStep] []
+  gradeAfter [GradeStep] []
+  lock Option<Lock> null
+Track
+  id *Id (an id that begins with "tr_")
+  name text ""
+  bus Option<Id (an id that begins with "bu_")> null
+  order *Order (a place in a row, such as "a0")
+  on bool true
+  solo bool false
+  locked bool false
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule

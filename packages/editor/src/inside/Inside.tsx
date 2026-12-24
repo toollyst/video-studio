@@ -6,6 +6,7 @@ import { byId, placementName } from "../names.ts";
 import { nameOf } from "../scene/History.tsx";
 import { useWatch, useWatchEach } from "../use.ts";
 import { useTyped } from "../values/Fields.tsx";
+import { Calc } from "./Calc.tsx";
 
 /** A record, and the way to a group inside it. */
 export type Within = { of: string; path: (string | number)[] };
@@ -35,6 +36,9 @@ export function Inside(props: Props) {
       <Entities {...props} />
       <Sleeping {...props} />
       <Language engine={props.engine} />
+      <Fold label="Ways of calculating">
+        <Calc engine={props.engine} outline={props.outline} />
+      </Fold>
     </Fold>
   );
 }

@@ -1,0 +1,9 @@
+Task
+  id *Id (an id that begins with "ts_")
+  shot Option<Id (an id that begins with "sh_")> null
+  entity Option<Id (an id that begins with "en_")> null
+  step text ""
+  text text ""
+  to text ""
+  due text ""
+  state text ""

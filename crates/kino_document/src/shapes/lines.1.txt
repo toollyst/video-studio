@@ -1,0 +1,25 @@
+Line
+  id *Id (an id that begins with "li_")
+  order Option<Order (a place in a row, such as "a0")> null
+  storyScene Option<Id (an id that begins with "ss_")> null
+  who Option<Id (an id that begins with "en_")> null
+  says {Spoken} {}
+  hint text or {text} ""
+  draft text ""
+Spoken
+  text text ""
+  read text ""
+  takes [Voice] []
+  use Option<Id (an id that begins with "vt_")> null
+  words [Timed] []
+  mouth Json []
+  captions [Timed] []
+Timed
+  at *Time
+  len *Time
+  text *text
+Voice
+  id *Id (an id that begins with "vt_")
+  asset *text
+  name text ""
+  stars i64 0

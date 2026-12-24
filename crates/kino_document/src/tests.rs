@@ -306,8 +306,11 @@ fn what_a_newer_version_wrote_is_kept_everywhere() {
     for seed in 0..1_000 {
         let mut planted = 0;
         let mut files = change(&some_project(seed, false).to_files(), &mut |fields| {
-            // Here every name is one that somebody chose.
-            if fields.iter().any(|(name, _)| name == "n0") {
+            // Here every name is one that somebody chose, or stands for a number.
+            if fields
+                .iter()
+                .any(|(name, _)| name == "n0" || name == "evalOrder")
+            {
                 return;
             }
             planted += 1;
@@ -591,7 +594,6 @@ const REFUSED: &str = r#"
 scene.json       | "1",             | "1"              | 6 | expected `,` or `}`
 scene.json       | "1"              | NaN              | 5 | expected value
 scene.json       | scene/1          | film/1           | 2 | this should be "scene/1", not "film/1"
-scene.json       | scene/1          | scene/2          | 2 | a newer version made this (scene/2, this one reads up to scene/1)
 scene.json       | "format"         | "form"           | 1 | "format" is missing
 scene.json       | "number"         | "name"           | 5 | "name" is there twice
 scene.json       | "sc_000          | "sc_001          | 3 | the id in the file and the name of the file are different
@@ -605,7 +607,7 @@ placements.jsonl | "entity":"en_    | "entity":"sc_    | 2 | "entity" should be 
 placements.jsonl | "a0"             | "a0-"            | 2 | "order" should be a place in a row, such as "a0"
 placements.jsonl | 0002","entity"   | 0001","entity"   | 3 | pl_00000000000000000000000001 is already used
 placements.jsonl | [2,2,2]          | DEEP             | 3 | nested too deeply
-project.json     | project/1        | project/2        | 2 | a newer version made this (project/2, this one reads up to project/1)
+project.json     | "path":1         | "path":0         | 5 | "calc.path" should be a whole number from 1
 project.json     | Every            | \ud800           | 3 | unexpected end of hex escape
 "#;
 
@@ -627,13 +629,10 @@ fn a_file_that_cannot_be_read_says_why() {
         let deep = "[".repeat(200) + &"]".repeat(200);
         let text = text.replacen(from, &to.replace("DEEP", &deep), 1);
         files.insert(path.clone(), text.into_bytes());
-        // Only what is from another version, or without which there is no project, stops all.
+        // Only what has the format of another file, or without which there is no project, stops all.
         let said = match Project::open(&files) {
             Err(e) => {
-                assert!(
-                    name == "project.json" || to.ends_with("/1") || to.ends_with("/2"),
-                    "{e}"
-                );
+                assert!(name == "project.json" || to.ends_with("/1"), "{e}");
                 e.to_string()
             }
             Ok((open, _)) => {
@@ -1311,4 +1310,68 @@ fn what_was_worked_out_is_forgotten_as_soon_as_it_can_be_wrong() {
         .read(Is::Object(Vec::new()).into(), &mut Vec::new())
         .unwrap();
     assert_eq!(count(&names), 0);
+}
+
+#[test]
+fn a_step_that_cannot_be_done_says_which_one_it_was() {
+    let mut json = Json::from(Is::List(vec![]));
+    let said = crate::raise("project", 1, false, &mut json)
+        .unwrap_err()
+        .why;
+    let wanted = "could not go from project/1 to project/2: should be a group in { }";
+    assert_eq!(said, wanted);
+}
+
+#[test]
+fn what_a_newer_version_wrote_can_only_be_read() {
+    let mut seen = std::collections::BTreeSet::new();
+    let some = (0..9).map(|seed| some_project(seed, false).to_files());
+    for whole in std::iter::once(full()).chain(some) {
+        for (path, bytes) in &whole {
+            let kind = kind_at(path);
+            if path.ends_with(".wgsl") || !seen.insert(kind.to_string()) {
+                continue;
+            }
+            let now = format!("{kind}/{}", version_of(kind));
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            assert!(text.contains(&now), "{path}");
+            let why =
+                format!("a newer version wrote {path} ({kind}/99, this one reads up to {now}). ");
+            // As if only the number were new, and with fields that cannot be read here.
+            let newer = text.replacen(&now, &format!("{kind}/99"), 1);
+            let strange = newer
+                .replace("\"id\"", "\"is\"")
+                .replace("\"calc\"", "\"as\"");
+            for text in [newer, strange] {
+                let mut files = whole.clone();
+                files.insert(path.clone(), text.into_bytes());
+                let (project, _) = Project::open(&files).unwrap();
+                let said = project.read_only().unwrap();
+                assert!(said.starts_with(&why), "{said}");
+                assert!(said.ends_with(". What you see may differ"), "{said}");
+                assert!(
+                    project.held.is_empty() && project.to_files() == files,
+                    "{path}"
+                );
+                let one = project.files_at(&[path.clone()].into());
+                assert_eq!(one[path].as_ref(), files.get(path));
+                let name = &Project::open(&whole).unwrap().0.settings.name;
+                assert_eq!(&project.settings.name, name);
+            }
+        }
+    }
+    let kinds: Vec<_> = formats().map(|(kind, _)| kind.to_string()).collect();
+    assert_eq!(seen, kino_math::set(kinds));
+
+    let mut project = Project::default();
+    assert_eq!(project.read_only(), None);
+    project.settings.calc = project.settings.calc.with("progress", 99);
+    let calc = &project.settings.calc;
+    assert_eq!((calc.is("progress"), calc.is("path")), (99, 1));
+    assert_eq!(calc.way("progress"), WAYS[1].newest());
+    assert_eq!(
+        project.read_only().unwrap(),
+        "it is made with \"progress\" 99, which is not known here, so positions may differ. \
+         What you see may differ"
+    );
 }

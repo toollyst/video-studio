@@ -1,0 +1,43 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Formula
+  f *text
+FromRule
+  from *text
+Handle<f64>
+  t *Time
+  v *f64
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<f64>
+  keys *[Key<f64>]
+Sound
+  id *Id (an id that begins with "au_")
+  track *Id (an id that begins with "tr_")
+  asset Option<text> null
+  entity Option<Id (an id that begins with "en_")> null
+  kind text ""
+  spoken bool false
+  anchor *Anchor
+  from Time 0
+  len Option<Time> null
+  gain Value<f64> 0
+  fadeIn Time 0
+  fadeOut Time 0
+  onShotEnd text ""
+  line Option<Id (an id that begins with "li_")> null
+  fx Json []
+  sends Json []
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule

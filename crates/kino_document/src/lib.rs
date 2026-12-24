@@ -7,6 +7,7 @@
 extern crate self as kino_document;
 
 mod asleep;
+mod calc;
 mod change;
 mod change_json;
 mod ends;
@@ -19,6 +20,7 @@ mod film_records;
 mod id;
 mod json;
 mod links;
+mod old;
 mod openpbr;
 mod order;
 mod quick;
@@ -26,10 +28,13 @@ mod records;
 mod rules;
 mod scene_records;
 #[cfg(test)]
+mod shape;
+#[cfg(test)]
 mod tests;
 mod value;
 
 pub use asleep::{Inner, Missing, own_ids};
+pub use calc::{Calc, WAYS, Way};
 pub use change::{Change, Place, Step};
 pub use entity_records::{
     Axis, Calculated, CameFrom, Code, CodeText, Dot, Drawing, DrawingBody, DrawnLine, DrawnLook,
@@ -38,7 +43,7 @@ pub use entity_records::{
     VariantSet, Variants, Wearing, too_long,
 };
 pub use field::{Field, Names, Notes, Unknown};
-pub use files::{Files, Project, Remark};
+pub use files::{Files, Formats, Newer, Project, Remark, formats, kind_at, number_of, version_of};
 pub use film_records::{
     Alternate, Approval, Audio, BasedOn, Bus, Cdl, Edition, Fade, Framing, GradeStep, LayerRow,
     Line, Lock, Look, Marker, Mask, Note, Panel, Parked, Performed, Pin, Print, Reply, Says, Score,
@@ -47,6 +52,7 @@ pub use film_records::{
 };
 pub use id::*;
 pub use json::{Is, Json, Problem};
+pub use old::{fits, raise};
 pub use openpbr::{OPENPBR, Property, Sort};
 pub use order::Order;
 pub use records::*;

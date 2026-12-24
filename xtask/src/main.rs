@@ -1,6 +1,7 @@
 //! Every development command, in one place: `cargo xtask`.
 
 mod api;
+mod formats;
 mod guard;
 mod layers;
 mod licenses;
@@ -28,6 +29,7 @@ cargo xtask <command>
   layers          is every crate using only what it may
   licenses        may we use everything we use, and is any of it known to be unsafe
   guard [range]   is anything private about to be committed, or in these commits
+  formats [range] is everything still there that old projects are read with
   room            how big the target folder is, and make room if it is too big
 ";
 
@@ -51,6 +53,8 @@ fn main() -> ExitCode {
         ["licenses"] => licenses::check(),
         ["guard"] => guard::staged(),
         ["guard", range] => guard::commits(range),
+        ["formats"] => formats::check(None),
+        ["formats", range] => formats::check(Some(range)),
         ["room"] => room::make(),
         _ => {
             print!("{HELP}");
@@ -106,6 +110,7 @@ fn check() -> Outcome {
     room::make()?;
     run("cargo", &["fmt", "--all", "--check"])?;
     layers::check()?;
+    formats::check(None)?;
     api::check()?;
     run(
         "cargo",

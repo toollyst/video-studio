@@ -1,0 +1,96 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Clouds
+  cover Value<f64> 0
+  height Value<f64> 2000
+Fog
+  density Value<f64> 0
+  color Option<Json> null
+  height Option<Value<f64>> null
+Formula
+  f *text
+FromRule
+  from *text
+Handle<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+Handle<f64>
+  t *Time
+  v *f64
+Key<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+  in Option<Handle<[f64; 3]>> null
+  out Option<Handle<[f64; 3]>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<[f64; 3]>
+  keys *[Key<[f64; 3]>]
+Keys<f64>
+  keys *[Key<f64>]
+Override
+  id *Id (an id that begins with "ch_")
+  on Option<Target> null
+  field text ""
+  how text "value"
+  value Option<Json> null
+Scene
+  id *Id (an id that begins with "sc_")
+  name *text
+  number *text
+  order *Order (a place in a row, such as "a0")
+  location *Id (an id that begins with "lo_")
+  length SceneLength ("auto" or a whole number of flicks) "auto"
+  sky Sky {}
+  fog Option<Fog> null
+  exposure Option<Value<f64>> null
+  weather [Weather] []
+  wind Option<Wind> null
+  storyScene Option<Id (an id that begins with "ss_")> null
+  changes [Override] []
+Sky
+  kind Option<text> null
+  color Option<Json> null
+  sun Option<Id (an id that begins with "pl_")> null
+  moon Option<Id (an id that begins with "pl_")> null
+  clouds Option<Clouds> null
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null
+Value<[f64; 3]>
+  [f64; 3], keys: Keys<[f64; 3]>, f: Formula, from: FromRule
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule
+Weather
+  t *Time
+  kind *text
+  over Time 0
+Wind
+  dir Value<[f64; 3]> [0,0,-1]
+  power Value<f64> 0
+  gust Value<f64> 0

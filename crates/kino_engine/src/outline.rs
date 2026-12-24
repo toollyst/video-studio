@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
+
 use kino_document::{
     At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order,
     Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Sky, Value,
+    kind_at, version_of,
 };
 
 use kino_evaluate::{finish_of, goes_somewhere, written};
@@ -25,7 +28,9 @@ use crate::problems::count;
 ///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
 ///                 "q":[0,0,0,1], "s":[1,1,1], "moves":false, "pinned":false}],
-///  "notices":[{"file":"", "line":1, "say":""}], "problems":0}
+///  "notices":[{"file":"", "line":1, "say":""}], "problems":0,
+///  "raised":[{"from":"project/1", "to":"project/2", "files":1}], "raisedHere":false,
+///  "readOnly":null}
 /// ```
 ///
 /// `scene`, `camera` and `label` are `null` when there is none. So are the position `p`, the
@@ -71,7 +76,26 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
         ("placements", in_order(placements.collect())),
         ("notices", Is::List(notices.collect()).into()),
         ("problems", (count(project) as i64).write()),
+        ("raised", raised(project)),
+        ("raisedHere", project.formats.here.write()),
+        ("readOnly", or_nothing(project.read_only())),
     ])
+}
+
+/// The older formats of files that are not written again yet, and how many have each.
+pub fn raised(project: &Project) -> Json {
+    let mut all: BTreeMap<(&str, u32), usize> = BTreeMap::new();
+    for (path, from) in &project.formats.raised {
+        *all.entry((kind_at(path), *from)).or_default() += 1;
+    }
+    let all = all.into_iter().map(|((kind, from), files)| {
+        object([
+            ("from", text(format!("{kind}/{from}"))),
+            ("to", text(format!("{kind}/{}", version_of(kind)))),
+            ("files", number(files)),
+        ])
+    });
+    Is::List(all.collect()).into()
 }
 
 /// In which list of the outline a record is, its id there, and its row as it is now. A motion

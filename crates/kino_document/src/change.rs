@@ -1,9 +1,11 @@
 //! Changes to a project, in pieces so small that each has an exact opposite. Only the one
 //! record they are about is written, changed and read again. Nothing copies the whole project.
 
+use std::collections::BTreeMap;
+
 use crate::entity_records::CodeText;
 use crate::field::{Field, Inside, Notes, made};
-use crate::files::Project;
+use crate::files::{Project, kind_at};
 use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
@@ -89,6 +91,22 @@ pub enum Change {
 }
 
 impl Change {
+    /// Makes one that was written with these numbers of the formats what it is now. A format
+    /// that is not there had the first one. All others than those that create something are what
+    /// they were, see [`fits`].
+    ///
+    /// # Errors
+    /// See [`crate::raise`].
+    pub fn raise(&mut self, formats: &BTreeMap<String, u32>) -> Result<(), Problem> {
+        let Self::Create { at, is } = self else {
+            return Ok(());
+        };
+        let path = at.file();
+        let kind = kind_at(&path);
+        let from = formats.get(kind).copied().unwrap_or(1);
+        crate::raise(kind, from, path.ends_with(".jsonl"), is)
+    }
+
     /// The record it is about.
     #[must_use]
     pub fn at(&self) -> Place {

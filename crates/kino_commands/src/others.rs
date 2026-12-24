@@ -7,9 +7,9 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING, STEPS,
-    SURFACE, UNDER, VIEWS, WHERE,
+    CALC, CARD, CONVERTED, DIFFERS, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOT_DRAWN, NOTHING,
+    OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING,
+    STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -139,6 +139,21 @@ define! {
     Question "project.outline" -> OUTLINE, See, Quick,
         ["프로젝트에 있는 것", "What is in the project"],
     ProjectOutline {}
+
+    /// The ways of calculating that the project is made with, and those there are.
+    Question "project.calc" -> CALC, See, Quick, ["계산법", "Ways of calculating"],
+    ProjectCalc {}
+
+    /// How much `project.setCalc` would change, without doing it: the greatest distance and
+    /// turn, 24 times a second and at every moment of a path. More in between is not found.
+    Question "project.tryCalc" -> Either(&[DIFFERS, REFUSED]), See, Long,
+        ["계산법 바꾸면 달라지는 것", "What another way of calculating changes"],
+    TryCalc {
+        /// What is calculated.
+        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr"],
+        /// The number of the way.
+        to: i64 => ["1"],
+    }
 
     /// Every field of a record, or of a group or list in it, also those that are not written.
     Question "value.fields" -> FIELDS, See, Quick, ["칸 모두", "All fields of something"],

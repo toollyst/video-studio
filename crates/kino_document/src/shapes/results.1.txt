@@ -1,0 +1,37 @@
+Calculated
+  id *Id (an id that begins with "re_")
+  what text ""
+  owner *Target
+  range *[Time; 2]
+  step Option<Time> null
+  inputs [Input] []
+  version i64 1
+  seed i64 0
+  asset text ""
+  velocity bool false
+  keep bool false
+  stars i64 0
+  fixes [Override] []
+Input
+  of *text
+  group text ""
+  hash text ""
+Override
+  id *Id (an id that begins with "ch_")
+  on Option<Target> null
+  field text ""
+  how text "value"
+  value Option<Json> null
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null

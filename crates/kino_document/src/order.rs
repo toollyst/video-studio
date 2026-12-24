@@ -1,4 +1,4 @@
-use crate::field::Plain;
+use crate::field::{Plain, called};
 use crate::json::Is;
 
 /// Sorted the way their bytes are.
@@ -126,6 +126,7 @@ fn middle(a: &str, b: Option<&str>) -> String {
 }
 
 impl Plain for Order {
+    called!("Order" +);
     const WANTED: &str = "a place in a row, such as \"a0\"";
     fn of(is: &Is) -> Option<Self> {
         Self::parse(is.text()?)

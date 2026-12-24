@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use kino_document::{Place, PlacementId, Point, PointId, Step};
+use kino_document::{Calc, Place, PlacementId, Point, PointId, Step};
 use kino_evaluate::{corner_of, curves_of, handles_of, passes_at, rests};
 use kino_math::{Time, add, split, subtract};
 
@@ -203,7 +203,7 @@ fn delete_points(work: &mut Work, args: DeletePoints) -> Done {
     let gone = kino_math::set(line.find_all(&args.points)?);
     let first = (0..line.points.len()).find(|index| !gone.contains(index));
     if let Some(first) = first.filter(|first| line.points[*first].t.is_none()) {
-        line.points[first].t = moment_of(&line.points, first);
+        line.points[first].t = moment_of(&work.project.settings.calc, &line.points, first);
     }
     let mut index = 0..;
     line.points
@@ -213,11 +213,11 @@ fn delete_points(work: &mut Work, args: DeletePoints) -> Done {
 
 /// When a point was passed that becomes the first one: not before the path began and still
 /// before the next moment. `None` when the path had not begun by then.
-fn moment_of(points: &[Point], index: usize) -> Option<Time> {
+fn moment_of(calc: &Calc, points: &[Point], index: usize) -> Option<Time> {
     let begun = points[..index].iter().find_map(|point| point.t)?;
     let next = points[index..].iter().filter_map(|point| point.t);
     let next = next.filter(|t| *t > begun).min();
     let last = next.map_or(i64::MAX, |t| t.flicks().saturating_sub(BRIEF + 1));
-    let passed = passes_at(points, index).unwrap_or(begun).flicks();
+    let passed = passes_at(calc, points, index).unwrap_or(begun).flicks();
     Some(Time::from_flicks(passed.min(last).max(begun.flicks())))
 }

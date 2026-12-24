@@ -2,13 +2,13 @@
 
 use std::fmt::Write;
 
-use kino_document::{Field, Files, Is, Json, Project};
+use kino_document::{Field, Files, Is, Json, Project, WAYS, kind_at};
 use kino_evaluate::FilmFrames;
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use crate::answer::line;
 use crate::film::is_camera;
-use crate::outline::{object, text};
+use crate::outline::{object, or_nothing, raised, text};
 
 /// Counts what is in `project`, which was opened from `files`: a text for people, or one line of
 /// JSON for programs, where `length` is in flicks. Needs no graphics card.
@@ -50,6 +50,9 @@ pub fn info(files: &Files, project: &Project, json: bool) -> Result<String, Stri
             ("placements", count(placements)),
             ("cameras", count(cameras)),
             ("shots", count(shots)),
+            ("calc", project.settings.calc.write()),
+            ("raised", raised(project)),
+            ("readOnly", or_nothing(project.read_only())),
             ("films", Is::List(films.collect()).into()),
         ]));
         let same = |c| format!("\\u{:04x}", u32::from(c));
@@ -57,14 +60,35 @@ pub fn info(files: &Files, project: &Project, json: bool) -> Result<String, Stri
     }
     let show = |text: &str| seen(text, |c| c.escape_default().collect());
     let (name, format) = (show(name), show(&format));
+    let calc = WAYS.map(|way| format!("{} {}", way.name, project.settings.calc.is(way.name)));
     let mut out = format!(
-        "name: {name}\nformat: {format}\nentities: {entities}\nscenes: {scenes}\n\
+        "name: {name}\nformat: {format}\ncalculated with: {}\n",
+        calc.join(", ")
+    );
+    // Writing to a text cannot fail.
+    let older = &project.formats.raised;
+    if !older.is_empty() {
+        let kinds = older.iter().map(|(path, is)| (kind_at(path), is));
+        let kinds = kino_math::set(kinds).into_iter();
+        let kinds: Vec<_> = kinds.map(|(kind, is)| format!("{kind}/{is}")).collect();
+        let _ = writeln!(
+            out,
+            "older formats: {} (files: {})",
+            kinds.join(", "),
+            older.len()
+        );
+    }
+    if let Some(why) = project.read_only() {
+        let _ = writeln!(out, "read only: {}", show(&why));
+    }
+    let _ = write!(
+        out,
+        "entities: {entities}\nscenes: {scenes}\n\
          placements: {placements} (cameras: {cameras})\nshots: {shots}\n"
     );
     for (_, film, all) in films {
         let (name, frames, length) = (show(&film.name), all.frames, seconds(all.length));
         let (rate, [width, height]) = (rate(film.fps), film.size);
-        // Writing to a text cannot fail.
         let _ = writeln!(
             out,
             "film \"{name}\": {frames} frames, {length} s, {rate} fps, {width}x{height}"

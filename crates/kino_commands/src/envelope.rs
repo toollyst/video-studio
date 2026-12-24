@@ -137,6 +137,8 @@ pub enum Code {
     BadShot,
     /// The cut of the film is locked.
     Locked,
+    /// A newer version wrote a part of the project, so nothing in it can change here.
+    ReadOnly,
     /// Another shot has this number, or had it.
     NumberTaken,
     /// Something would be attached to itself.
@@ -166,6 +168,7 @@ impl Code {
             Self::NotTheSun => "notTheSun",
             Self::BadShot => "badShot",
             Self::Locked => "locked",
+            Self::ReadOnly => "readOnly",
             Self::NumberTaken => "numberTaken",
             Self::AnchorCycle => "anchorCycle",
             Self::Released => "released",

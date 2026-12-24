@@ -4,15 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
     Change, Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement, PlacementId,
-    Project, SceneId, SeedId, Sky, Step, is_id, own_ids,
+    Project, SceneId, SeedId, Sky, Step, is_id, number_of, own_ids, raise, version_of,
 };
 
 use crate::about::define;
 use crate::args::Args;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, between};
-
-const VERSION: u32 = 1;
 
 /// What [`set_of`] makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,7 +78,10 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
         .filter_map(|p| project.motions.get(&(scene, p.id)));
 
     let mut set = vec![
-        ("format".into(), format!("set/{VERSION}").write()),
+        (
+            "format".into(),
+            format!("set/{}", version_of("set")).write(),
+        ),
         ("name".into(), is.name.write()),
     ];
     // A light that was deleted would keep the set out of every scene.
@@ -177,7 +178,7 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     if let Some(camera) = camera {
         work.camera(scene, camera)?;
     }
-    check_format(&set)?;
+    make_new(&mut set)?;
     let first = set
         .get("camera")
         .and_then(|id| id.is.text())
@@ -310,13 +311,15 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     Ok(())
 }
 
-fn check_format(set: &Json) -> Done {
+/// Makes a set of any version what it is now.
+fn make_new(set: &mut Json) -> Done {
     let format = set.get("format").and_then(|format| format.is.text());
-    let version = format.and_then(|format| format.strip_prefix("set/"));
-    match version.and_then(|version| version.parse::<u32>().ok()) {
-        Some(1..=VERSION) => Ok(()),
-        Some(1..) => Err(Refusal::bad("a newer version made this set")),
-        _ => Err(Refusal::bad("this is not a set").fix("a set comes from: kino set")),
+    match format.and_then(|format| number_of("set", format)) {
+        Some(number) if number > version_of("set") => {
+            Err(Refusal::bad("a newer version made this set"))
+        }
+        Some(number) => Ok(raise("set", number, false, set)?),
+        None => Err(Refusal::bad("this is not a set").fix("a set comes from: kino set")),
     }
 }
 

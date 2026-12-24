@@ -9,13 +9,21 @@ fn seconds(from: Time, to: Time) -> f64 {
 
 /// How many metres are behind it at `time`, and how many it makes in a second. `stops` says at
 /// which moments it has come how far: at least one, each later than the one before and never
-/// less far. It starts and ends gently, and between two stops it never goes back.
-pub fn progress(stops: &[(Time, f64)], time: Time) -> (f64, f64) {
+/// less far. `way` is the number of the formula in the project. The first one starts and ends
+/// gently, and between two stops it never goes back.
+pub fn progress(way: i64, stops: &[(Time, f64)], time: Time) -> (f64, f64) {
     let after = stops.partition_point(|(at, _)| *at <= time);
     if after == 0 || after == stops.len() {
         return (stops[after.saturating_sub(1)].1, 0.0);
     }
     let [(from, start), (to, end)] = [stops[after - 1], stops[after]];
+    #[cfg(feature = "trial")]
+    if way == 2 {
+        let speed = (end - start) / seconds(from, to);
+        return (start + speed * seconds(from, time), speed);
+    }
+    // A formula that was ever released stays as it is. Another one goes beside it.
+    let _ = way;
     let (whole, way) = (seconds(from, to), end - start);
     let (m, n) = (speed_at(stops, after - 1), speed_at(stops, after));
     let x = seconds(from, time) / whole;
@@ -69,15 +77,15 @@ mod tests {
             let mut last = 0.0;
             for i in 0..=400 {
                 let time = first + ((at - first) as i128 * i / 400) as i64;
-                let (s, speed) = progress(&stops, Time::from_flicks(time));
+                let (s, speed) = progress(1, &stops, Time::from_flicks(time));
                 assert!(s >= last - 1e-9 && speed >= 0.0, "{stops:?} {time}");
                 last = s;
             }
             for (time, s) in &stops {
-                assert_eq!(progress(&stops, *time).0, *s);
+                assert_eq!(progress(1, &stops, *time).0, *s);
             }
             for (time, s) in [(first, 0.0), (at, far), (i64::MIN, 0.0), (i64::MAX, far)] {
-                assert_eq!(progress(&stops, Time::from_flicks(time)), (s, 0.0));
+                assert_eq!(progress(1, &stops, Time::from_flicks(time)), (s, 0.0));
             }
         }
     }
@@ -88,8 +96,11 @@ mod tests {
             .map(|(at, far)| (Time::from_flicks(at * FLICKS_PER_SECOND), far));
         for i in 1..700 {
             let near = |by| Time::from_flicks(i * FLICKS_PER_SECOND / 100 + by);
-            let (before, after) = (progress(&stops, near(-7056)), progress(&stops, near(7056)));
-            let speed = progress(&stops, near(0)).1;
+            let (before, after) = (
+                progress(1, &stops, near(-7056)),
+                progress(1, &stops, near(7056)),
+            );
+            let speed = progress(1, &stops, near(0)).1;
             assert!(((after.0 - before.0) / 2e-5 - speed).abs() < 1e-3, "{i}");
         }
     }

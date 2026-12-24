@@ -136,6 +136,7 @@ export class Engine {
       if ("jobs" in data) return jobs.heard(data.jobs);
       if ("made" in data) return jobs.made(data.made.id, data.made.file);
       if ("small" in data) return this.#drawn(data.small);
+      if ("written" in data) return void this.#askFormats();
       if ("again" in data) {
         this.#askAgain();
         return this.#showAgain();
@@ -342,6 +343,13 @@ export class Engine {
     // What no list has can be another one too, so also when `changed` is empty.
     if (!moving) this.#askAgain();
     return said;
+  }
+
+  /** Files that were older are not any more when they were written. */
+  async #askFormats(): Promise<void> {
+    if (!this.#outline.value?.raised.length) return;
+    const { raised } = await this.ask("project.outline");
+    if (this.#outline.value) this.#outline.value = { ...this.#outline.value, raised };
   }
 
   #askAgain(): void {

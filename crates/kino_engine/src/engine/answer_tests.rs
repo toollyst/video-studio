@@ -13,7 +13,7 @@ use crate::here_tests::random::{Dice, some_args};
 
 const MOVE: &str = r#"{"args":{"placement":"PL","p":[1,2,3]}}"#;
 
-fn files(project: &str) -> Files {
+pub(crate) fn files(project: &str) -> Files {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects");
     let root = root.join(project);
     let (mut files, mut folders) = (Files::new(), vec![PathBuf::new()]);

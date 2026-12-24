@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::field::Plain;
+use crate::field::{Plain, called};
 use crate::json::Is;
 
 const LETTERS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -134,6 +134,7 @@ impl<const KIND: u16> fmt::Display for Id<KIND> {
 }
 
 impl<const KIND: u16> Plain for Id<KIND> {
+    called!("Id" +);
     fn wanted() -> String {
         let [a, b] = KIND.to_be_bytes().map(char::from);
         format!("an id that begins with \"{a}{b}_\"")

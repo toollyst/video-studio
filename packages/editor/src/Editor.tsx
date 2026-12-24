@@ -1413,6 +1413,7 @@ export function Editor() {
     <main data-state={state}>
       <Top
         title={words[state] ?? ""}
+        outline={outline}
         room={room}
         store={store}
         used={used}

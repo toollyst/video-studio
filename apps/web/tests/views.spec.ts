@@ -123,7 +123,7 @@ async function own(page: Page) {
         if ("ok" in data) waiting.shift()?.(data);
         else if (data.views) played.push(data.views);
         else if ("small" in data) Object.assign(window, { small: true });
-        else if (!("jobs" in data)) console.error(JSON.stringify(data));
+        else if (!("jobs" in data || "written" in data)) console.error(JSON.stringify(data));
       };
       const ask: Own["ask"] = (ask, ...more) =>
         new Promise((heard) => {

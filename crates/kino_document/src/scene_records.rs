@@ -234,6 +234,10 @@ impl Field for Words {
         }
     }
     #[cfg(test)]
+    fn shape(_: &mut crate::shape::Shapes) -> String {
+        "text or {text}".into()
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
         *self = match random.below(2) {
             0 => Self::One(random.any()),
@@ -295,6 +299,12 @@ pub(crate) struct Kind {
 impl Kind {
     pub fn alone(&self) -> bool {
         self.file.ends_with('/')
+    }
+
+    /// The name of the format of its files.
+    pub fn format(&self) -> &'static str {
+        let name = self.file.rsplit('/').next().unwrap_or_default();
+        name.strip_suffix(".jsonl").unwrap_or(self.name)
     }
 
     /// What stands in the file at this path: for whom, which kind, and the one when it is alone.
@@ -366,6 +376,14 @@ macro_rules! rows {
             }
             pub(crate) fn field(&self) -> &dyn Field {
                 match self { $(Self::$kind(row) => &**row,)* }
+            }
+            /// What a file with such records looks like, by the name of its format.
+            #[cfg(test)]
+            pub(crate) fn shape(format: &str, to: &mut crate::shape::Shapes) -> String {
+                $(if KINDS.iter().any(|is| is.name == $name && is.format() == format) {
+                    return $kind::shape(to);
+                })*
+                panic!("there is no {format}")
             }
             /// About half of the kinds, one of each.
             #[cfg(test)]

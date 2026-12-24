@@ -1,1 +1,9 @@
-{"format":"edition/1","id":"ed_00000000000000000000000001","name":"First cut","film":"fi_01kdvdna01e008000000000001","by":"pe_me","at":"2026-12-23T10:00:00Z","files":{"project.json":"b1c2"}}
+{
+  "format": "edition/1",
+  "id": "ed_00000000000000000000000001",
+  "name": "First cut",
+  "film": "fi_01kdvdna01e008000000000001",
+  "by": "pe_me",
+  "at": "2026-12-23T10:00:00Z",
+  "files": {"project.json":"b1c2"}
+}

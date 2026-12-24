@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kino_math::Time;
 
+use crate::calc::Calc;
 use crate::entity_records::{
     CameFrom, Code, DrawingBody, Edit, Material, Part, Physics, Standin, Variants, Wearing,
 };
-use crate::field::{Field, Inside, Names, Notes, Plain, made, record};
+use crate::field::{Field, Inside, Names, Notes, Plain, called, made, record};
 use crate::film_records::{
     Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, Panel, Parked, Performed, Pin,
     Print, Section, ShotLayer, Source, StoryPart,
@@ -26,8 +27,8 @@ use crate::value::{Key, Keys, Value};
 
 record! {
     /// What `project.json` holds. `shotNumbers` says how new shots are called: `tens` or
-    /// `letters`. Anything else counts as `tens`.
-    Settings { name: String, shot_numbers as "shotNumbers": String = "tens".into(), }
+    /// `letters`. Anything else counts as `tens`. `calc` are the formulas it is made with.
+    Settings { name: String, shot_numbers as "shotNumbers": String = "tens".into(), calc: Calc, }
 
     /// Something that can be put into a scene: a shape, a camera, later a text or a sound.
     /// Lengths are in meters, `cruise` in meters per second. `materials` go by the place on it
@@ -302,6 +303,20 @@ impl Field for Body {
         }
     }
     #[cfg(test)]
+    fn shape(to: &mut crate::shape::Shapes) -> String {
+        let all = [
+            ("shape box", ShapeBody::<BoxSize>::shape(to)),
+            ("shape ball", ShapeBody::<BallSize>::shape(to)),
+            ("shape plane", ShapeBody::<PlaneSize>::shape(to)),
+            ("camera", CameraBody::shape(to)),
+            ("light sun", ShapeBody::<SunBody>::shape(to)),
+            ("drawing", DrawingBody::shape(to)),
+            ("other", Json::shape(to)),
+        ];
+        let all = all.map(|(kind, is)| format!("{kind}: {is}"));
+        to.by_hand("Body", &all.join(", "))
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
         *self = match random.below(7) {
             0 => Self::Box(random.any()),
@@ -359,6 +374,7 @@ pub enum SceneLength {
 }
 
 impl Plain for SceneLength {
+    called!("SceneLength" +);
     const WANTED: &str = "\"auto\" or a whole number of flicks";
     fn of(is: &Is) -> Option<Self> {
         match is {
@@ -385,6 +401,7 @@ impl Default for Speed {
 }
 
 impl Plain for Speed {
+    called!("Speed" +);
     const WANTED: &str = "a fraction such as [1,2]";
     fn of(is: &Is) -> Option<Self> {
         let [above, below] = <[i64; 2]>::of(is)?;
@@ -408,6 +425,7 @@ impl Default for Turn {
 }
 
 impl Plain for Turn {
+    called!("Turn" +);
     const WANTED: &str = "a list of 4 numbers";
     fn of(is: &Is) -> Option<Self> {
         <[f64; 4]>::of(is).map(Self)

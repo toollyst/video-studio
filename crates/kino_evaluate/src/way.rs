@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use kino_document::{Layer, Motion, PlacementId, Point, Project};
+use kino_document::{Calc, Layer, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
 use crate::path::{Corners, Path, SAME};
@@ -80,21 +80,22 @@ fn stops(points: &[Point], timed: &[(usize, Time)], part: &Range<usize>) -> Stop
 }
 type Stops = (Path, Vec<(Time, f64)>);
 
-/// The part of the path that counts at `time`, and how far it is on it and how fast.
-pub fn walk(points: &[Point], time: Time) -> Option<(Range<usize>, Path, (f64, f64))> {
+/// The part of the path that counts at `time`, and how far it is on it and how fast. `calc` are
+/// the formulas of the project.
+pub fn walk(calc: &Calc, points: &[Point], time: Time) -> Option<(Range<usize>, Path, (f64, f64))> {
     let timed = timed(points);
     timed.first()?;
     let begun = |part: &Range<usize>| points[part.start].t.is_some_and(|t| t <= time);
     let mut parts = parts(points, &timed).into_iter().rev();
     let part = parts.find(|part| part.start == 0 || begun(part))?;
     let (path, stops) = stops(points, &timed, &part);
-    let far = progress(&stops, time);
+    let far = progress(calc.way("progress"), &stops, time);
     Some((part, path, far))
 }
 
 /// When it comes to a point that only bends the path. `None` when it never does.
 #[must_use]
-pub fn passes_at(points: &[Point], index: usize) -> Option<Time> {
+pub fn passes_at(calc: &Calc, points: &[Point], index: usize) -> Option<Time> {
     let timed = timed(points);
     let next = timed.iter().position(|(at, _)| *at > index)?;
     let (_, from) = timed[next.checked_sub(1)?];
@@ -102,11 +103,12 @@ pub fn passes_at(points: &[Point], index: usize) -> Option<Time> {
     let part = parts.find(|part| part.contains(&index))?;
     let (path, stops) = stops(points, &timed, &part);
     let far = path.stops[index - part.start];
+    let way = calc.way("progress");
     // It never goes back, so the first moment can be found by halving.
     let (mut early, mut late) = (from.flicks(), timed[next].1.flicks());
     while early < late {
         let middle = early.midpoint(late);
-        if progress(&stops, Time::from_flicks(middle)).0 >= far {
+        if progress(way, &stops, Time::from_flicks(middle)).0 >= far {
             late = middle;
         } else {
             early = middle + 1;
@@ -150,13 +152,13 @@ pub fn curves_of(points: &[Point], handles: &[[[f64; 3]; 2]]) -> Vec<Bezier> {
 /// later, and behind what bends the path before it has come that far. Also where on the curve
 /// between those two that is, from 0 to 1.
 #[must_use]
-pub fn place_in_path(points: &[Point], time: Time) -> (usize, f64) {
+pub fn place_in_path(calc: &Calc, points: &[Point], time: Time) -> (usize, f64) {
     let later = |point: &Point| point.t.is_some_and(|t| t > time);
     let Some(next) = points.iter().position(later) else {
         return (points.len(), 1.0);
     };
     let before = points[..next].iter().rposition(|point| point.t.is_some());
-    let (Some(before), Some((part, path, (s, _)))) = (before, walk(points, time)) else {
+    let (Some(before), Some((part, path, (s, _)))) = (before, walk(calc, points, time)) else {
         return (next, 1.0);
     };
     let ahead = |index: &usize| {

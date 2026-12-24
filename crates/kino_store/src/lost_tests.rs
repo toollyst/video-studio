@@ -6,14 +6,17 @@ use super::*;
 fn examples() -> Vec<Files> {
     let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects");
     let folders = std::fs::read_dir(all).unwrap();
-    let folders = folders.map(|entry| Folder::new(&entry.unwrap().path()));
+    let folders = folders.map(|entry| entry.unwrap().path());
+    let folders = folders
+        .filter(|path| path.is_dir())
+        .map(|path| Folder::new(&path));
     let files = folders.map(|folder| {
         let paths = folder.list().unwrap().records.into_iter();
         let file = |path: String| (folder.read(&path).unwrap()).map(|bytes| (path, bytes));
         paths.filter_map(file).collect::<Files>()
     });
     let all: Vec<_> = files.filter(|files| !files.is_empty()).collect();
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 7);
     all
 }
 

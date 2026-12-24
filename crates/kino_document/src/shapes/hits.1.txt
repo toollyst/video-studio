@@ -1,0 +1,22 @@
+Hit
+  id *Id (an id that begins with "ht_")
+  t *Time
+  from *Target
+  to *Target
+  p Option<[f64; 3]> null
+  enter Option<[f64; 3]> null
+  leave Option<[f64; 3]> null
+  bound [text] []
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null

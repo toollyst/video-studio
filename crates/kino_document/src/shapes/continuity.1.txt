@@ -1,0 +1,10 @@
+Continuity
+  id *Id (an id that begins with "cn_")
+  entity *Id (an id that begins with "en_")
+  axis *text
+  value *Json
+  from *StoryAt
+  until Option<StoryAt> null
+StoryAt
+  storyScene *Id (an id that begins with "ss_")
+  t Option<Time> null

@@ -1,0 +1,50 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Fade
+  kind text ""
+  len Time 0
+  ease text ""
+  set Json {}
+Formula
+  f *text
+FromRule
+  from *text
+Handle<f64>
+  t *Time
+  v *f64
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<f64>
+  keys *[Key<f64>]
+Look
+  entity Option<Id (an id that begins with "en_")> null
+  text Option<text or {text}> null
+  asset Option<text> null
+  shot Option<Id (an id that begins with "sh_")> null
+  film Option<Id (an id that begins with "fi_")> null
+Title
+  id *Id (an id that begins with "cp_")
+  layer *Id (an id that begins with "lr_")
+  order Option<Order (a place in a row, such as "a0")> null
+  what Look {}
+  anchor *Anchor
+  len *Time
+  box Option<[f64; 4]> null
+  opacity Value<f64> 1
+  in Option<Fade> null
+  out Option<Fade> null
+  blend text "over"
+  side text "after"
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule

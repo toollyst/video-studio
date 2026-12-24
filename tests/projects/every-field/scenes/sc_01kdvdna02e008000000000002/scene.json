@@ -1,1 +1,43 @@
-{"format":"scene/1","id":"sc_01kdvdna02e008000000000002","name":"Scene 1","number":"001","order":"a0","location":"lo_01kdvdna03e008000000000003","length":3528000000,"sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0]},"sun":"pl_01kdvdna13e008000000000013","moon":"pl_01kdvdna0ae00800000000000a","clouds":{"cover":0.4,"height":1500}},"fog":{"density":0.01,"color":{"space":"srgb","v":[1,0,0]},"height":3},"exposure":12,"weather":[{"t":0,"kind":"rain","over":705600000}],"wind":{"dir":[1,0,0],"power":4,"gust":0.5},"storyScene":"ss_00000000000000000000000001","changes":[{"id":"ch_00000000000000000000000101","on":{"entity":"en_01kdvdna05e008000000000005","placement":"pl_01kdvdna0ae00800000000000a","inside":["pl_01kdvdna0be00800000000000b"],"part":"door","surface":{"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},"p":[0,1,0]},"field":"at.p","how":"put","value":[0,0,1]}]}
+{
+  "format": "scene/1",
+  "id": "sc_01kdvdna02e008000000000002",
+  "name": "Scene 1",
+  "number": "001",
+  "order": "a0",
+  "location": "lo_01kdvdna03e008000000000003",
+  "length": 3528000000,
+  "sky": {
+    "kind": "color",
+    "color": {"space":"srgb","v":[1,0,0]},
+    "sun": "pl_01kdvdna13e008000000000013",
+    "moon": "pl_01kdvdna0ae00800000000000a",
+    "clouds": {"cover":0.4,"height":1500}
+  },
+  "fog": {
+    "density": 0.01,
+    "color": {"space":"srgb","v":[1,0,0]},
+    "height": 3
+  },
+  "exposure": 12,
+  "weather": [
+    {"t":0,"kind":"rain","over":705600000}
+  ],
+  "wind": {"dir":[1,0,0],"power":4,"gust":0.5},
+  "storyScene": "ss_00000000000000000000000001",
+  "changes": [
+    {
+      "id": "ch_00000000000000000000000101",
+      "on": {
+        "entity": "en_01kdvdna05e008000000000005",
+        "placement": "pl_01kdvdna0ae00800000000000a",
+        "inside": ["pl_01kdvdna0be00800000000000b"],
+        "part": "door",
+        "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
+        "p": [0,1,0]
+      },
+      "field": "at.p",
+      "how": "put",
+      "value": [0,0,1]
+    }
+  ]
+}

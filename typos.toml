@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["LICENSE-*", "*.ko.md", "pnpm-lock.yaml", "tests/projects/"]
+extend-exclude = ["LICENSE-*", "*.ko.md", "pnpm-lock.yaml", "tests/projects/", "crates/kino_store/src/journal.1.txt"]
 
 [default.extend-words]
 # The name of a box in every MP4 file.

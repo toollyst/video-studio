@@ -1,2 +1,2 @@
 {"format":"markers/1"}
-{"id":"mk_00000000000000000000000001","name":"Turn","anchor":{"to":"bar","of":"sr_00000000000000000000000001","offset":5,"spot":"step","lost":true},"color":{"space":"srgb","v":[1,0,0]},"note":"slower"}
+{"id":"mk_00000000000000000000000001","name":"Turn","anchor":{"to":"bar","of":"sr_00000000000000000000000001","spot":"step","offset":5,"lost":true},"color":{"space":"srgb","v":[1,0,0]},"note":"slower"}

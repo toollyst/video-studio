@@ -20,16 +20,21 @@ pub fn check(args: &[OsString]) -> Result<(), Stop> {
         let what = format!("{} cannot be checked", project.display());
         match trouble {
             Trouble::Disk(why) => Stop::unable(what, why, "look whether it may be read"),
-            // Whatever is in a newer format, it can be right.
-            Trouble::Wrong(why) if why.say.contains("a newer version") => {
-                Stop::unable(what, why.to_string(), "use a newer version of this program")
-            }
             Trouble::Wrong(why) => {
                 let fix = "correct this line, or take an older copy of the file";
                 Stop::wrong(what, why.to_string(), fix)
             }
         }
     })?;
+    // Whatever is in a newer format, it can be right.
+    if let Some(why) = found.project.read_only() {
+        let what = format!("{} cannot be checked", project.display());
+        return Err(Stop::unable(
+            what,
+            why,
+            "use a newer version of this program",
+        ));
+    }
     // One after another, because all of them together can be too much for the memory.
     let mut failed = None;
     let assets = assets(&project).map_err(|why| cannot_read(&project, &why))?;

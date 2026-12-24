@@ -646,7 +646,7 @@ fn a_hand_on_a_path_of_a_hundred_points_hears_soon() {
             // What of that is about the path itself. Its last point but one only bends it.
             let begun = std::time::Instant::now();
             let way = way_of(&world.project, id).unwrap();
-            let moment = passes_at(&way.points, 98);
+            let moment = passes_at(&world.project.settings.calc, &way.points, 98);
             let place = whereabouts(&world.project, id, Time::from_flicks(t));
             assert!(way.line().len() == 99 * 16 + 1 && moment.is_some() && place.is_ok());
             [begun.elapsed(), all].map(|took| took.as_secs_f64() * 1000.0)

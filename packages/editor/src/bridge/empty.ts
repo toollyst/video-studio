@@ -1,6 +1,7 @@
 import type { ProjectFile } from "./messages.ts";
 
-const TEXT = '{"format":"project/1","name":"Untitled"}';
+const CALC = { path: 1, progress: 1, facing: 1, layers: 1, evalOrder: 1, expr: 1 };
+const TEXT = JSON.stringify({ format: "project/2", name: "Untitled", calc: CALC });
 
 /** A project with nothing in it. */
 export const EMPTY: ProjectFile[] = [

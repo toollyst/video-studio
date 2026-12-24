@@ -1,1 +1,47 @@
-{"format":"entity/1","id":"en_01kdvdna21e008000000000021","name":"Flame","order":"a7","kind":"drawing","category":"prop","body":{"rate":[12,1],"drawings":[{"id":"dr_00000000000000000000000001","name":"1","strokes":[{"layer":"shade","color":"fire","width":0.01,"points":[[0,0],[0.1,0.2,0.5,0.01,10,-5,90]]}]},{"id":"dr_00000000000000000000000002","name":"2a","asset":"ab44"}],"sheet":[{"layer":"A","drawings":["dr_00000000000000000000000001","dr_00000000000000000000000002",""],"hold":2,"repeat":3,"marks":[{"at":1,"kind":"inbetween"}]},{"layer":"A","hold":4}],"palettes":{"day":{"fire":{"space":"srgb","v":[0.1,0.2,0.8]}}},"palette":"day"}}
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna21e008000000000021",
+  "name": "Flame",
+  "order": "a7",
+  "kind": "drawing",
+  "category": "prop",
+  "body": {
+    "rate": [12,1],
+    "drawings": [
+      {
+        "id": "dr_00000000000000000000000001",
+        "name": "1",
+        "strokes": [
+          {
+            "layer": "shade",
+            "color": "fire",
+            "width": 0.01,
+            "points": [
+              [0,0],
+              [0.1,0.2,0.5,0.01,10,-5,90]
+            ]
+          }
+        ]
+      },
+      {"id":"dr_00000000000000000000000002","name":"2a","asset":"ab44"}
+    ],
+    "sheet": [
+      {
+        "layer": "A",
+        "drawings": ["dr_00000000000000000000000001","dr_00000000000000000000000002",""],
+        "hold": 2,
+        "repeat": 3,
+        "marks": [
+          {"at":1,"kind":"inbetween"}
+        ]
+      },
+      {"layer":"A","hold":4}
+    ],
+    "palettes": {
+      "day": {
+        "fire": {"space":"srgb","v":[0.1,0.2,0.8]}
+      }
+    },
+    "palette": "day"
+  }
+}

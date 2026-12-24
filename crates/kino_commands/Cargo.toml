@@ -15,3 +15,7 @@ workspace = true
 kino_document.workspace = true
 kino_evaluate.workspace = true
 kino_math.workspace = true
+
+[dev-dependencies]
+# The tests also look at a second formula, which no project gets.
+kino_evaluate = { workspace = true, features = ["trial"] }

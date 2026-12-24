@@ -1,0 +1,12 @@
+Transition
+  id *Id (an id that begins with "tn_")
+  before Option<Id (an id that begins with "sh_")> null
+  after Option<Id (an id that begins with "sh_")> null
+  kind text "mix"
+  len *Time
+  align text "center"
+  cut Option<Time> null
+  ease text ""
+  blend text "light"
+  sound text "with"
+  set Json {}

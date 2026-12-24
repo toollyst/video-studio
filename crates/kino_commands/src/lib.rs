@@ -11,6 +11,8 @@ mod cut_tests;
 mod envelope;
 #[cfg(test)]
 mod film_tests;
+#[cfg(test)]
+mod format_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;
@@ -40,6 +42,7 @@ mod work;
 
 pub use about::{About, Cost, Kind, Permission};
 pub use args::Args;
+pub use commands::project::other_calc;
 pub use commands::set::{Set, set_of};
 pub use commands::{about, names};
 pub use envelope::{Code, Envelope, Refusal};

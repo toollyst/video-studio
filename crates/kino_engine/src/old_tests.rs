@@ -1,0 +1,144 @@
+//! Whether projects of every format still open, and everything in them is where it was.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use kino_document::{Project, SceneId, WAYS};
+use kino_evaluate::{camera_at, end_of, evaluate_scene, whereabouts};
+use kino_frame::Camera;
+use kino_math::Time;
+
+use crate::engine::answer_tests::files;
+use crate::outline::{outline, raised};
+use crate::same_everywhere::Sum;
+
+const KNOWN: &str = "../../tests/projects/moments.txt";
+
+/// Where everything in a scene is at a moment: a number that every system has to find. Only what
+/// stands there, how it is turned, how large it is and the lens of a camera count.
+fn sum(project: &Project, scene: SceneId, time: Time) -> String {
+    let mut sum = Sum::default();
+    let seen = evaluate_scene(project, scene, None, time);
+    let things = seen.moment.things.iter();
+    let things: BTreeMap<_, _> = things
+        .map(|thing| (seen.numbers[thing.number as usize], thing.place))
+        .collect();
+    for id in &seen.numbers {
+        sum.add(id.to_string().as_bytes());
+        if let Ok(is) = whereabouts(project, *id, time) {
+            sum.numbers(is.p.into_iter().chain(is.facing));
+        }
+        let mut place = things.get(id).copied();
+        if let Ok(camera) = camera_at(project, scene, *id, time) {
+            let Camera {
+                focal_mm: lens,
+                sensor_mm: size,
+                ..
+            } = camera;
+            sum.numbers([lens].into_iter().chain(size));
+            place = place.or(Some(camera.place));
+        }
+        if let Some(place) = place {
+            sum.numbers(place.at);
+            sum.numbers(place.turn.columns().into_iter().flatten());
+        }
+    }
+    sum.to_string()
+}
+
+/// One line for each of five moments of every scene.
+fn lines(name: &str, project: &Project) -> Vec<(String, String)> {
+    let scenes = project.scenes.keys().flat_map(|scene| {
+        let end = end_of(project, *scene).flicks();
+        let mut times: Vec<i64> = (0..5).map(|part| end * part / 4).collect();
+        times.dedup();
+        times.into_iter().map(move |time| {
+            let sum = sum(project, *scene, Time::from_flicks(time));
+            (format!("{name} {scene} {time}"), sum)
+        })
+    });
+    scenes.collect()
+}
+
+/// The names of the projects that are kept to be opened.
+fn names() -> Vec<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects");
+    let all = std::fs::read_dir(root).unwrap().map(|entry| entry.unwrap());
+    let all = all.filter(|entry| entry.path().is_dir());
+    let mut names: Vec<_> = all
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+/// The lines in `moments.txt` are from the release that made them. One that is there is never
+/// written again.
+#[test]
+fn every_project_opens_and_everything_is_where_it_was() {
+    let known = std::fs::read_to_string(KNOWN).unwrap();
+    let known: BTreeMap<_, _> = known
+        .lines()
+        .map(|line| line.rsplit_once(' ').unwrap())
+        .collect();
+    let (mut seen, mut new) = (Vec::new(), String::new());
+    for name in names().iter().filter(|name| *name != "format-99") {
+        let files = files(name);
+        let (project, _) = Project::open(&files).unwrap();
+        assert_eq!((project.read_only(), project.held.len()), (None, 0));
+        let saved = project.to_files();
+        let (again, _) = Project::open(&saved).unwrap();
+        assert!(again.to_files() == saved && again == project, "{name}");
+        let is_old = name.starts_with("format-");
+        assert_eq!(!project.formats.raised.is_empty(), is_old, "{name}");
+        assert!(again.formats.raised.is_empty(), "{name}");
+        let different = saved
+            .iter()
+            .filter(|(path, is)| files.get(*path) != Some(is));
+        let different: Vec<_> = different.map(|(path, _)| path.as_str()).collect();
+        if name == "format-1" {
+            assert_eq!(different, ["project.json"]);
+            assert!(
+                WAYS.iter()
+                    .all(|way| project.settings.calc.is(way.name) == 1)
+            );
+        } else if !is_old {
+            assert_eq!(different, [""; 0], "{name}");
+        }
+        for (what, is) in lines(name, &project) {
+            match known.get(what.as_str()) {
+                Some(was) => assert_eq!(is, *was, "{what}: something is somewhere else"),
+                None => new += &format!("{what} {is}\n"),
+            }
+            seen.push(what);
+        }
+    }
+    let gone = known.keys().find(|what| !seen.iter().any(|is| is == *what));
+    assert_eq!(gone, None, "in {KNOWN}, but nobody has it");
+    if !new.is_empty() {
+        let accept = std::env::var_os("KINO_ACCEPT").is_some();
+        assert!(accept, "run cargo xtask test --accept for:\n{new}");
+        let all = std::fs::read_to_string(KNOWN).unwrap() + &new;
+        std::fs::write(KNOWN, all).unwrap();
+    }
+}
+
+#[test]
+fn what_a_newer_version_wrote_is_shown() {
+    let (project, _) = Project::open(&files("format-99")).unwrap();
+    let said = outline(&project, &[]);
+    let why = said.get("readOnly").unwrap().is.text().unwrap();
+    let scene = *project.scenes.keys().next().unwrap();
+    let begins = format!("a newer version wrote scenes/{scene}/scene.json (scene/99, this one");
+    assert!(why.starts_with(&begins), "{why}");
+    let seen = evaluate_scene(&project, scene, None, Time::default());
+    assert!(seen.moment.things.len() > 1);
+    assert!(project.to_files()[&format!("scenes/{scene}/scene.json")].ends_with(b"}\n"));
+    assert!(project.to_files() == files("format-99"));
+
+    let (project, _) = Project::open(&files("format-1")).unwrap();
+    let mut said = String::new();
+    raised(&project).write_line(&mut said);
+    let wanted = r#"[{"from":"project/1","to":"project/2","files":1}]"#;
+    assert_eq!(said.trim(), wanted);
+}

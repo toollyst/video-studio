@@ -209,6 +209,7 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
     };
     // First without saving, so that a command that is refused leaves the folder as it was.
     let mut trial = found(project)?;
+    may_change(project, &trial)?;
     say(&trial);
     let (files, history) = (&trial.files, &mut trial.history);
     run_text(&mut trial.project, history, files, &text, |_, _, _| Ok(())).map_err(wrong)?;
@@ -266,6 +267,10 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
 
 /// Those that can be used are kept, also when others cannot.
 fn add(project: &Path, pictures: &[OsString]) -> Result<(), Stop> {
+    // One that cannot be read says so elsewhere, and a picture beside it does no harm.
+    if let Ok(found) = found(project) {
+        may_change(project, &found)?;
+    }
     let mut stop = Ok(());
     for path in pictures.iter().map(Path::new) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -298,6 +303,18 @@ fn now() -> Instant {
 /// The project in a folder, with everything that was saved. Writes nothing.
 fn found(project: &Path) -> Result<Found, Stop> {
     look(&Folder::new(project)).map_err(|trouble| stop(project, trouble))
+}
+
+/// Nothing is written into a project that a newer version wrote.
+fn may_change(project: &Path, found: &Found) -> Result<(), Stop> {
+    let why = found.project.read_only();
+    why.map_or(Ok(()), |why| {
+        let why = format!(
+            "{}, {why}: use a newer version of this program",
+            project.display()
+        );
+        Err(Stop::Unable(why))
+    })
 }
 
 fn files(project: &Path) -> Result<Files, Stop> {

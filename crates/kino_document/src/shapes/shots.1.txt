@@ -1,0 +1,192 @@
+Alternate
+  id *Id (an id that begins with "al_")
+  name text ""
+  kind text "live"
+  content Content {}
+  scene Option<Id (an id that begins with "sc_")> null
+  camera Option<Id (an id that begins with "pl_")> null
+  length *Time
+  time [Span] [{"u":0,"t":0}]
+  skip Time 0
+  takes [Performed] []
+  note text ""
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Cdl
+  slope [f64; 3] [1,1,1]
+  offset [f64; 3] [0,0,0]
+  power [f64; 3] [1,1,1]
+  sat f64 1
+  space text ""
+Content
+  color Option<Json> null
+  text Option<text or {text}> null
+  entity Option<Id (an id that begins with "en_")> null
+  film Option<Id (an id that begins with "fi_")> null
+  range Option<[Time; 2]> null
+  fit text ""
+Formula
+  f *text
+Framing
+  aspect *[f64; 2]
+  camera Option<Id (an id that begins with "pl_")> null
+  p Option<[f64; 3]> null
+  q Option<Turn (a list of 4 numbers)> null
+  lens Option<f64> null
+  shift [f64; 2] [0,0]
+FromRule
+  from *text
+GradeStep
+  id *Id (an id that begins with "gr_")
+  name text ""
+  on bool true
+  kind text ""
+  set Json {}
+  cdl Option<Cdl> null
+Handle<f64>
+  t *Time
+  v *f64
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<f64>
+  keys *[Key<f64>]
+Look
+  entity Option<Id (an id that begins with "en_")> null
+  text Option<text or {text}> null
+  asset Option<text> null
+  shot Option<Id (an id that begins with "sh_")> null
+  film Option<Id (an id that begins with "fi_")> null
+Mask
+  layer Option<Id (an id that begins with "sl_")> null
+  objects [Target] []
+  by text ""
+  flip bool false
+Origin
+  shot *Id (an id that begins with "sh_")
+  at Option<Time> null
+Override
+  id *Id (an id that begins with "ch_")
+  on Option<Target> null
+  field text ""
+  how text "value"
+  value Option<Json> null
+Panel
+  asset *text
+  len Time 0
+Parked
+  group Option<Id (an id that begins with "pk_")> null
+  name text ""
+  after Option<Id (an id that begins with "sh_")> null
+  picture Option<text> null
+  off bool false
+  by text ""
+  at text ""
+Performed
+  range *[Time; 2]
+  performance *text
+Pin
+  of Option<Target> null
+  location Option<Id (an id that begins with "lo_")> null
+  release *i64
+Print
+  how i64 0
+  engine text ""
+  all text ""
+  parts Json {}
+Shot
+  id *Id (an id that begins with "sh_")
+  order *Order (a place in a row, such as "a0")
+  number *text
+  origin Option<Origin> null
+  kind *text
+  scene Option<Id (an id that begins with "sc_")> null
+  camera Option<Id (an id that begins with "pl_")> null
+  length *Time
+  time [Span] [{"u":0,"t":0}]
+  skip Time 0
+  content Content {}
+  name text ""
+  note text ""
+  off bool false
+  cameraClock text "scene"
+  changes [Override] []
+  pins [Pin] []
+  takes [Performed] []
+  stage text ""
+  status text ""
+  sketch [Panel] []
+  lead Json {}
+  tail Json {}
+  handles [i64; 2] [8,8]
+  alternates [Alternate] []
+  alternate text ""
+  sources [Source] []
+  source Option<Id (an id that begins with "so_")> null
+  framing [Framing] []
+  grades [GradeStep] []
+  layers [ShotLayer] []
+  lines [Id (an id that begins with "li_")] []
+  storyScenes [StoryPart] []
+  color Option<Json> null
+  parked Option<Parked> null
+  fingerprint Option<Print> null
+ShotLayer
+  id *Id (an id that begins with "sl_")
+  name text ""
+  on bool true
+  order *Order (a place in a row, such as "a0")
+  inside Option<Id (an id that begins with "sl_")> null
+  what Look {}
+  start Time 0
+  len Option<Time> null
+  opacity Value<f64> 1
+  blend text "over"
+  side text "before"
+  box Option<[f64; 4]> null
+  mask Option<Mask> null
+  grade Option<GradeStep> null
+Source
+  id *Id (an id that begins with "so_")
+  kind text ""
+  name text ""
+  asset *text
+  start Time 0
+  rate Speed (a fraction such as [1,2]) [1,1]
+  print Option<Print> null
+  by text ""
+  at text ""
+Span
+  u *Time
+  len Option<Time> null
+  rate Speed (a fraction such as [1,2]) [1,1]
+  to Option<Speed (a fraction such as [1,2])> null
+  t Option<Time> null
+StoryPart
+  scene *Id (an id that begins with "ss_")
+  range Option<[Time; 2]> null
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule

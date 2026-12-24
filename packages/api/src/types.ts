@@ -25,6 +25,7 @@ export type CommandName =
   | "placement.rotate"
   | "placement.scale"
   | "project.rename"
+  | "project.setCalc"
   | "project.setShotNumbers"
   | "scene.applySet"
   | "scene.create"
@@ -67,9 +68,11 @@ export type QuestionName =
   | "material.values"
   | "motion.path"
   | "play.state"
+  | "project.calc"
   | "project.outline"
   | "project.problems"
   | "project.sleeping"
+  | "project.tryCalc"
   | "under"
   | "value.fields"
   | "view.pick"
@@ -578,6 +581,8 @@ export type Args = {
     /** Its number in the list, from 0 on. Without it the first one. */
     problem?: number | null | undefined;
   };
+  /** The ways of calculating that the project is made with, and those there are. */
+  "project.calc": Record<string, never>;
   /** Gives the project away as one file. */
   "project.download": Record<string, never>;
   /** Gives a project that is kept in this browser away as one file, just as it is there. That also works for one that cannot be opened. */
@@ -618,6 +623,13 @@ export type Args = {
   };
   /** Shows where and when the project was saved and how big it is, or hides it. */
   "project.saved": Record<string, never>;
+  /** Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done. */
+  "project.setCalc": {
+    /** What is calculated. */
+    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr";
+    /** The number of the way. `project.calc` says which ones there are. */
+    to: number;
+  };
   /** Says how shots are numbered from now on. Those that are there keep their numbers. */
   "project.setShotNumbers": {
     /** `tens` is 012-0030, `letters` is 12A. */
@@ -625,6 +637,13 @@ export type Args = {
   };
   /** What is written in the project and does nothing yet. */
   "project.sleeping": Record<string, never>;
+  /** How much `project.setCalc` would change, without doing it: the greatest distance and turn, 24 times a second and at every moment of a path. More in between is not found. */
+  "project.tryCalc": {
+    /** What is calculated. */
+    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr";
+    /** The number of the way. */
+    to: number;
+  };
   /** Shows the panels for one sort of work. */
   "room.enter": {
     /** The room. */
@@ -988,6 +1007,7 @@ export type Answers = {
   "play.toggle": PlayState | Refused;
   "point.choose": Record<string, never> | Refused;
   "problems.show": Record<string, never> | Refused;
+  "project.calc": Calc;
   "project.download": Record<string, never> | Refused;
   "project.downloadEarlier": Record<string, never> | Refused;
   "project.keepInBrowser": Record<string, never> | Refused;
@@ -1001,8 +1021,10 @@ export type Answers = {
   "project.problems": Problems;
   "project.rename": Done | Refused;
   "project.saved": Record<string, never> | Refused;
+  "project.setCalc": Done | Refused;
   "project.setShotNumbers": Done | Refused;
   "project.sleeping": Sleeping;
+  "project.tryCalc": Differs | Refused;
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
@@ -1067,6 +1089,18 @@ export type Body = {
   sensor: [number, number];
 };
 
+export type Calc = {
+  ways: {
+    name: string;
+    title: string;
+    /** The number the project is made with. */
+    is: number;
+    newest: number;
+    /** All that can be calculated here. */
+    known: number[];
+  }[];
+};
+
 export type Changed = {
   list: "entities";
   id: string;
@@ -1110,6 +1144,28 @@ export type Color = {
   v: Point;
   /** How bright 1 is on a screen, which is 100 when it is missing. */
   nits?: number;
+};
+
+export type Differs = {
+  /** How far something is from where it was, in metres. */
+  far: number;
+  /** What and when that is, or `null` when nothing is. */
+  at: {
+    placement: string;
+    scene: string;
+    time: number;
+  } | null;
+  /** How much something is turned otherwise, in degrees. */
+  turn: number;
+  turnAt: {
+    placement: string;
+    scene: string;
+    time: number;
+  } | null;
+  /** How many are somewhere else or turned otherwise at some moment. */
+  moved: number;
+  /** How many were looked at: all in scenes in which something moves. */
+  of: number;
 };
 
 export type Done = {
@@ -1262,6 +1318,16 @@ export type Outline = {
   }[];
   /** How many places there are where something is wrong. `project.problems` says which. */
   problems: number;
+  /** The files with an older format, one entry for each. */
+  raised: {
+    from: string;
+    to: string;
+    files: number;
+  }[];
+  /** Whether they are where the project is saved. Then the next change saves them with the format there is now. Otherwise the project is a copy of them, and they stay as they are. */
+  raisedHere: boolean;
+  /** Why nothing can be changed: a newer version wrote a part of it. */
+  readOnly: string | null;
 };
 
 export type Path = {
@@ -1389,7 +1455,7 @@ export type Refused = {
   /** Why it was not done or not answered. Nothing has changed then. */
   refused: {
     /** For programs. */
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot";
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot" | "readOnly";
     /** For people. */
     say: string;
     /** What to do instead. */

@@ -1,0 +1,11 @@
+StoryScene
+  id *Id (an id that begins with "ss_")
+  number text ""
+  locked bool false
+  title text or {text} ""
+  place text or {text} ""
+  dayNight text ""
+  storyDay Option<i64> null
+  storyTime Option<i64> null
+  storyOrder Option<Order (a place in a row, such as "a0")> null
+  script Option<text> null

@@ -1,14 +1,16 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::others::{
-    Convert, FieldsOf, FramesOf, MaterialNotDrawn, MaterialValues, PathOf, Pick, Under, WhereIs,
-    WordsMissing,
+    Convert, FieldsOf, FramesOf, MaterialNotDrawn, MaterialValues, PathOf, Pick, TryCalc, Under,
+    WhereIs, WordsMissing,
 };
-use kino_commands::{Args, History, Refusal, tidy};
+use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
-    Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
+    Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark, WAYS,
 };
-use kino_evaluate::{Picture, SceneMoment, Through, evaluate_scene, way_of, whereabouts};
+use kino_evaluate::{
+    Differs, Picture, SceneMoment, Through, Where, differs, evaluate_scene, way_of, whereabouts,
+};
 use kino_math::{Time, color::Space};
 use kino_session::Play;
 
@@ -78,6 +80,13 @@ pub struct Around<'a> {
 /// {"problems":[{"rule":"V-04", "of":"pl_…/motion", "path":["takes",0], "say":"…", "fix":"…",
 ///               "with":[], "file":"scenes/…", "line":14, "stops":true}]}
 ///
+/// {"name":"project.calc"}
+/// {"ways":[{"name":"progress", "title":"…", "is":1, "newest":1, "known":[1]}]}
+///
+/// {"name":"project.tryCalc", "args":{"name":"progress", "to":1}}
+/// {"far":1.284, "at":{"placement":"pl_…", "scene":"sc_…", "time":1411200000}, "turn":0,
+///  "turnAt":null, "moved":4, "of":12}
+///
 /// {"name":"project.sleeping"}
 /// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock", "film":null}]}
 ///
@@ -134,6 +143,25 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "project.outline" => {
             args.end()?;
             Ok(outline(project, around.remarks))
+        }
+        "project.calc" => {
+            args.end()?;
+            let ways = WAYS.iter().map(|way| {
+                object([
+                    ("name", text(way.name)),
+                    ("title", text(way.title[1])),
+                    ("is", project.settings.calc.is(way.name).write()),
+                    ("newest", way.newest().write()),
+                    ("known", way.knows.to_vec().write()),
+                ])
+            });
+            Ok(object([("ways", Is::List(ways.collect()).into())]))
+        }
+        "project.tryCalc" => {
+            let TryCalc { name, to } = TryCalc::read(args)?;
+            let mut other = project.clone();
+            other.settings.calc = other_calc(project, &name, to)?;
+            Ok(how_different(&differs(project, &other)))
         }
         "value.fields" => {
             let FieldsOf { of, path } = FieldsOf::read(args)?;
@@ -192,12 +220,32 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, project.problems, project.sleeping, value.fields, \
+                         project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, \
                          material.values, material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
     }
+}
+
+fn how_different(is: &Differs) -> Json {
+    let place = |at: Option<Where>| {
+        at.map_or(Is::Nothing.into(), |at| {
+            object([
+                ("placement", text(at.placement)),
+                ("scene", text(at.scene)),
+                ("time", at.time.write()),
+            ])
+        })
+    };
+    object([
+        ("far", is.far.write()),
+        ("at", place(is.at)),
+        ("turn", is.turn.write()),
+        ("turnAt", place(is.turn_at)),
+        ("moved", number(is.moved)),
+        ("of", number(is.of)),
+    ])
 }
 
 fn sleeping(project: &Project) -> Json {
@@ -512,7 +560,7 @@ mod tests {
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"moves":true,"pinned":false},"#,
-            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[],"problems":0}"#,
+            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

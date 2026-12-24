@@ -8,7 +8,7 @@ use kino_math::Time;
 
 use crate::json::{Is, Json, Problem};
 #[cfg(test)]
-use crate::tests::Random;
+use crate::{shape::Shapes, tests::Random};
 
 /// What a newer version wrote and this one does not know, by name. Kept and written back.
 pub type Unknown = BTreeMap<String, Json>;
@@ -45,6 +45,11 @@ pub trait Field {
     fn said(&self) -> Option<Said> {
         None
     }
+    /// Says what it looks like in a file, and tells of all records in it.
+    #[cfg(test)]
+    fn shape(to: &mut Shapes) -> String
+    where
+        Self: Sized;
     /// Makes it any value it can have.
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random);
@@ -99,7 +104,24 @@ pub trait Plain: Sized {
     }
     fn of(is: &Is) -> Option<Self>;
     fn to(&self) -> Is;
+    /// What it is called where it says what a file looks like.
+    #[cfg(test)]
+    fn called() -> String;
 }
+
+/// The same for a type with a name. After a `+` it also says what is wanted, because not every
+/// text or list is one.
+macro_rules! called {
+    ($name:literal $($also:tt)?) => {
+        #[cfg(test)]
+        fn called() -> String {
+            let name = String::from($name);
+            $(let name = name $also &format!(" ({})", Self::wanted());)?
+            name
+        }
+    };
+}
+pub(crate) use called;
 
 impl<T: Plain> Field for T {
     fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
@@ -108,6 +130,10 @@ impl<T: Plain> Field for T {
     }
     fn write(&self) -> Json {
         self.to().into()
+    }
+    #[cfg(test)]
+    fn shape(_: &mut Shapes) -> String {
+        T::called()
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
@@ -231,6 +257,14 @@ macro_rules! record {
                 $crate::field::Inside::Record(self)
             }
             #[cfg(test)]
+            fn shape(to: &mut $crate::shape::Shapes) -> String {
+                let name = String::from(stringify!($record));
+                $(let name = format!("{name}<{}>", <$t as $crate::field::Field>::shape(to));)?
+                to.record(name, &Self::default(), |to| {
+                    vec![$(<$type as $crate::field::Field>::shape(to),)*]
+                })
+            }
+            #[cfg(test)]
             fn scramble(&mut self, random: &mut $crate::tests::Random) {
                 random.record(self);
             }
@@ -260,6 +294,10 @@ impl Field for Json {
         Inside::Free
     }
     #[cfg(test)]
+    fn shape(_: &mut Shapes) -> String {
+        "Json".into()
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
         *self = random.json();
     }
@@ -286,6 +324,10 @@ impl<T: Field + Default> Field for Option<T> {
         self.as_ref()?.said()
     }
     #[cfg(test)]
+    fn shape(to: &mut Shapes) -> String {
+        format!("Option<{}>", T::shape(to))
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
         self.insert(T::default()).scramble(random);
     }
@@ -307,6 +349,10 @@ impl<T: Field + Default> Field for Vec<T> {
     }
     fn inside(&mut self) -> Inside<'_> {
         Inside::List(self.iter_mut().map(|one| one as _).collect())
+    }
+    #[cfg(test)]
+    fn shape(to: &mut Shapes) -> String {
+        format!("[{}]", T::shape(to))
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
@@ -333,6 +379,10 @@ impl<T: Field + Default> Field for BTreeMap<String, T> {
     }
     fn inside(&mut self) -> Inside<'_> {
         Inside::Free
+    }
+    #[cfg(test)]
+    fn shape(to: &mut Shapes) -> String {
+        format!("{{{}}}", T::shape(to))
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
@@ -437,12 +487,17 @@ impl<T: Field + Default> Field for Names<T> {
         Inside::Named(self)
     }
     #[cfg(test)]
+    fn shape(to: &mut Shapes) -> String {
+        BTreeMap::<String, T>::shape(to)
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
         self.open().scramble(random);
     }
 }
 
 impl Plain for String {
+    called!("text");
     const WANTED: &str = "a text";
     fn of(is: &Is) -> Option<Self> {
         is.text().map(Into::into)
@@ -453,6 +508,7 @@ impl Plain for String {
 }
 
 impl Plain for bool {
+    called!("bool");
     const WANTED: &str = "true or false";
     fn of(is: &Is) -> Option<Self> {
         if let Is::Bool(yes) = is {
@@ -467,6 +523,7 @@ impl Plain for bool {
 }
 
 impl Plain for f64 {
+    called!("f64");
     const WANTED: &str = "a number below 1.8e308";
     fn of(is: &Is) -> Option<Self> {
         let value: f64 = is.number()?.parse().ok()?;
@@ -494,6 +551,7 @@ impl Plain for f64 {
 }
 
 impl Plain for i64 {
+    called!("i64");
     const WANTED: &str = "a whole number";
     /// Takes `3.0` and `3e9` too, as far as such a number is exact.
     fn of(is: &Is) -> Option<Self> {
@@ -511,6 +569,7 @@ impl Plain for i64 {
 
 /// Counts start at 1: a picture without width or a film without frames is none.
 impl Plain for u32 {
+    called!("u32");
     const WANTED: &str = "a whole number from 1 to 4294967295";
     fn of(is: &Is) -> Option<Self> {
         u32::try_from(i64::of(is)?).ok().filter(|v| *v > 0)
@@ -521,6 +580,7 @@ impl Plain for u32 {
 }
 
 impl Plain for Time {
+    called!("Time");
     const WANTED: &str = "a whole number of flicks";
     fn of(is: &Is) -> Option<Self> {
         i64::of(is).map(Time::from_flicks)
@@ -531,6 +591,10 @@ impl Plain for Time {
 }
 
 impl<T: Plain, const N: usize> Plain for [T; N] {
+    #[cfg(test)]
+    fn called() -> String {
+        format!("[{}; {N}]", T::called())
+    }
     fn wanted() -> String {
         format!("a list of {N}, each {}", T::wanted())
     }
@@ -544,6 +608,7 @@ impl<T: Plain, const N: usize> Plain for [T; N] {
 }
 
 impl Plain for BTreeSet<String> {
+    called!("set of text");
     const WANTED: &str = "a list of texts";
     fn of(is: &Is) -> Option<Self> {
         let all: Option<Vec<String>> = is.list()?.iter().map(|one| Plain::of(&one.is)).collect();

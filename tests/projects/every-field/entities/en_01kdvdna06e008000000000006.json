@@ -6,5 +6,7 @@
   "kind": "shape",
   "category": "prop",
   "body": {"shape":"ball","params":{"radius":1}},
-  "releases": [{"number":1,"hash":"ab06"}]
+  "releases": [
+    {"number":1,"hash":"ab06"}
+  ]
 }

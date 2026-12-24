@@ -56,7 +56,10 @@ export type {
 } from "@kopfkino/api";
 
 /** What is in the open project, one list for every kind of record. */
-export type Lists = Omit<Outline, "name" | "shotNumbers" | "notices">;
+export type Lists = Omit<
+  Outline,
+  "name" | "shotNumbers" | "notices" | "raised" | "raisedHere" | "readOnly"
+>;
 
 /** What to do with the project, by name: `entity.rename`, `history.undo`. */
 export type Command = Call<CommandName | HistoryName | DragName> & {
@@ -185,6 +188,8 @@ export type News =
   | { jobs: Job[] }
   | { made: { id: string; file: Blob } }
   | { again: "pictures" }
+  /** All commands so far are in the files of the project. */
+  | { written: true }
   | { small: { of: SmallOf; picture?: SmallPicture } };
 
 /** What the editor asks of the engine. */

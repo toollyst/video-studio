@@ -1,1 +1,6 @@
-{"format":"project/1","name":"Every field","shotNumbers":"letters"}
+{
+  "format": "project/2",
+  "name": "Every field",
+  "shotNumbers": "letters",
+  "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1}
+}

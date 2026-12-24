@@ -1,0 +1,82 @@
+//! How a file of an older format becomes one of the format that is read now, one number at a time.
+//!
+//! A step that was ever released is never changed and never deleted, and what it got wrong is
+//! put right by the next one. So it knows nothing that may change: no record, no table and no
+//! constant, only `Json` and what is here. It never changes an `id`.
+
+mod project_1;
+
+use crate::field::object;
+use crate::files::version_of;
+use crate::json::{Is, Json, Problem};
+
+type Change = fn(&mut Json) -> Result<(), Problem>;
+
+/// From one number of a format to the next.
+struct Raise {
+    kind: &'static str,
+    from: u32,
+    /// For a file with one record, or for the first line of one with many.
+    first: Change,
+    /// For the record on every line.
+    each: Change,
+    /// Whether a change from before means the same after it. Then no field is somewhere else,
+    /// and no record inside another one needs a field that it did not.
+    fits: bool,
+}
+
+const ALL: [Raise; 1] = [project_1::RAISE];
+
+fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {
+    let is = move |n| move |one: &&Raise| one.kind == kind && one.from == n;
+    (from..version_of(kind)).map(move |n| ALL.iter().find(is(n)))
+}
+
+/// Whether changes that were written when the format had this number can be read now.
+#[must_use]
+pub fn fits(kind: &str, from: u32) -> bool {
+    from <= version_of(kind) && steps(kind, from).all(|step| step.is_some_and(|step| step.fits))
+}
+
+/// Makes a record what it is now. `line` says that it is one of many in its file.
+///
+/// # Errors
+/// When a step cannot be done with it. Then it is only half done.
+pub fn raise(kind: &str, from: u32, line: bool, json: &mut Json) -> Result<(), Problem> {
+    for (step, n) in steps(kind, from).zip(from..) {
+        let wrong = |why: &str| {
+            let why = format!("could not go from {kind}/{n} to {kind}/{}: {why}", n + 1);
+            Problem::new(json.line, why)
+        };
+        let step = step.ok_or_else(|| wrong("nobody knows how"))?;
+        let change = if line { step.each } else { step.first };
+        let mut now = json.clone();
+        change(&mut now).map_err(|problem| wrong(&problem.to_string()))?;
+        *json = now;
+    }
+    Ok(())
+}
+
+/// Nothing is different.
+fn same(_: &mut Json) -> Result<(), Problem> {
+    Ok(())
+}
+
+/// Writes a field, whatever it was.
+fn put(json: &mut Json, name: &str, value: Json) -> Result<(), Problem> {
+    let mut fields = object(std::mem::take(json))?;
+    fields.retain(|(is, _)| is != name);
+    fields.push((name.into(), value));
+    json.is = Is::Object(fields);
+    Ok(())
+}
+
+#[test]
+fn there_is_a_step_from_every_number_to_the_next() {
+    for kind in crate::files::KINDS {
+        assert!(steps(kind, 1).all(|step| step.is_some()), "{kind}");
+    }
+    for step in &ALL {
+        assert!(step.from < version_of(step.kind), "{}", step.kind);
+    }
+}

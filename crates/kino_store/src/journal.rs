@@ -4,16 +4,18 @@
 use std::collections::BTreeMap;
 
 use kino_commands::{Args, Entry, Envelope, History, Turned};
-use kino_document::{Change, Is, Json, Project};
+use kino_document::{Change, Is, Json, Project, number_of};
 use sha2::{Digest, Sha256};
 
 pub const JOURNAL: &str = ".history/journal";
+/// What is not read any more, but was there before a newer version wrote over it.
+pub const OLD: &str = ".history/old";
 /// Everything that takes the place of a file is written here first.
 pub const NEW: &str = ".history/new";
 
-// Whoever makes a version 2: what a journal of version 1 holds and the files do not has to get
-// into the files before it is thrown away.
-const FORMAT: &str = "journal/1";
+// The second one also says which formats the changes in it are written for. In the first one all
+// of them had the number 1.
+const VERSION: u32 = 2;
 
 /// What was in files, or `None` where there was none.
 pub type Hashes = BTreeMap<String, Option<String>>;
@@ -25,6 +27,8 @@ pub enum Line {
         n: u64,
         last: u64,
         at: u64,
+        /// The number of every format when it began.
+        formats: BTreeMap<String, u32>,
         files: Hashes,
     },
     /// A step from before the first line, which can still be taken back or done again.
@@ -40,7 +44,7 @@ pub enum Line {
 }
 
 /// One step of the history, with the way in both directions.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Step {
     pub step: u64,
     pub said: String,
@@ -118,8 +122,17 @@ impl Line {
         let mut all = Vec::new();
         let mut add = |name: &str, is: Is| all.push((name.into(), Json::from(is)));
         match self {
-            Self::Head { n, last, at, files } => {
-                add("format", Is::Text(FORMAT.into()));
+            Self::Head {
+                n,
+                last,
+                at,
+                formats,
+                files,
+            } => {
+                add("format", Is::Text(format!("journal/{VERSION}")));
+                let formats = formats.into_iter();
+                let formats = formats.map(|(kind, is)| (kind, number(is.into()).into()));
+                add("formats", Is::Object(formats.collect()));
                 add("n", number(n));
                 add("last", number(last));
                 add("at", number(at));
@@ -144,8 +157,9 @@ impl Line {
         line(&Is::Object(all).into())
     }
 
-    /// `None` when it is damaged. The error is the format of a newer version.
-    pub fn read(line: &[u8]) -> Result<Option<Self>, String> {
+    /// `None` when it is damaged. The error is the format of a newer version. Without `changes`
+    /// nobody could read those, and all steps are empty.
+    pub fn read(line: &[u8], changes: bool) -> Result<Option<Self>, String> {
         let json = || {
             let (sum, json) = line.strip_suffix(b"\n")?.split_at_checked(17)?;
             let right = hex(&Sha256::digest(json)[..8]) + " ";
@@ -158,13 +172,15 @@ impl Line {
             return Ok(None);
         };
         match all.maybe::<String>("format") {
-            Ok(Some(format)) if format != FORMAT => Err(format),
-            Ok(format) => Ok(Self::of(all, format.is_some())),
+            Ok(Some(format)) if number_of("journal", &format).is_none_or(|is| is > VERSION) => {
+                Err(format)
+            }
+            Ok(format) => Ok(Self::of(all, format.is_some(), changes)),
             Err(_) => Ok(None),
         }
     }
 
-    fn of(mut all: Args, first: bool) -> Option<Self> {
+    fn of(mut all: Args, first: bool, changes: bool) -> Option<Self> {
         let count = |all: &mut Args, name| -> Option<Option<u64>> {
             let number: Option<i64> = all.maybe(name).ok()?;
             number.map_or(Some(None), |n| u64::try_from(n).ok().map(Some))
@@ -178,7 +194,17 @@ impl Line {
         if first {
             let last = count(&mut all, "last")??;
             let (n, at, files) = (n?, at?, files??);
-            return Some(Self::Head { n, last, at, files });
+            let formats: Option<BTreeMap<String, i64>> = all.maybe("formats").ok()?;
+            let formats = formats.unwrap_or_default().into_iter();
+            let formats = formats.map(|(kind, is)| Some((kind, u32::try_from(is).ok()?)));
+            let formats = kino_math::map(formats.collect::<Option<Vec<_>>>()?);
+            return Some(Self::Head {
+                n,
+                last,
+                at,
+                formats,
+                files,
+            });
         }
         if let Some(files) = files {
             let (n, files) = (n?, files?);
@@ -199,8 +225,8 @@ impl Line {
             said,
             takes: count(&mut all, "takes")?,
             turned,
-            forth: read_changes(all.raw("do")?)?,
-            back: read_changes(all.raw("back")?)?,
+            forth: read_changes(all.raw("do").filter(|_| changes))?,
+            back: read_changes(all.raw("back").filter(|_| changes))?,
         };
         Some(match n {
             Some(n) => Self::New { n, step },
@@ -274,7 +300,10 @@ fn read_hashes(json: Json) -> Option<Hashes> {
     Some(hashes)
 }
 
-fn read_changes(json: Json) -> Option<Vec<Change>> {
+fn read_changes(json: Option<Json>) -> Option<Vec<Change>> {
+    let Some(json) = json else {
+        return Some(Vec::new());
+    };
     let Is::List(all) = json.is else { return None };
     all.into_iter().map(Change::read).collect()
 }

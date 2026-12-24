@@ -23,7 +23,7 @@ use crate::problems::Lines;
 use crate::sample::daylight;
 
 #[cfg(test)]
-mod answer_tests;
+pub(crate) mod answer_tests;
 #[cfg(test)]
 mod card_tests;
 pub mod export;
@@ -51,6 +51,8 @@ pub struct Engine {
     lines: Lines,
     /// Where it is kept, when it was opened for that.
     store: Option<Store<Memory>>,
+    /// Whether something was done to the project since it was opened.
+    changed: bool,
     gpu: Gpu,
     views: Views<OnScreen>,
     /// Whose colors a scene has on screen.
@@ -141,6 +143,7 @@ impl Engine {
             remarks: Vec::new(),
             lines: Lines::default(),
             store: None,
+            changed: false,
             gpu: Gpu::open().await?,
             views: Views::default(),
             film: None,
@@ -163,7 +166,7 @@ impl Engine {
         self.history = History::default();
         self.drag = Drag::default();
         self.play = Play::default();
-        self.store = None;
+        (self.store, self.changed) = (None, false);
         self.forget_pictures();
         Ok(())
     }
@@ -221,7 +224,7 @@ impl Engine {
         }
         self.drag = Drag::default();
         self.play = Play::default();
-        self.store = Some(store);
+        (self.store, self.changed) = (Some(store), false);
         self.forget_pictures();
         Ok(true)
     }
@@ -229,6 +232,7 @@ impl Engine {
     /// Runs a command on the open project. The command and the answer are JSON: see
     /// `kino_commands::Envelope`, `kino_session::Drag` and `answer.rs`.
     pub fn run(&mut self, command: &str) -> String {
+        let before = (self.history.last(), self.history.at());
         let answer = answer(
             Arc::make_mut(&mut self.project),
             &mut self.history,
@@ -239,7 +243,19 @@ impl Engine {
             // Memory takes everything. Whether the real folder does is seen where it is written.
             _ = store.keep(&mut self.history);
         }
+        self.changed |= (self.history.last(), self.history.at()) != before;
+        self.is_new();
         answer
+    }
+
+    /// Whatever is saved from now on has the format there is now. Files that are older stay so
+    /// until the first change is written.
+    fn is_new(&mut self) {
+        let waits = self.store.as_ref().is_some_and(Store::waits);
+        if self.changed && !waits && !self.project.formats.raised.is_empty() {
+            let project = Arc::make_mut(&mut self.project);
+            project.formats.raised.clear();
+        }
     }
 
     /// Tells the time in milliseconds, after every command and two seconds after the last one.
@@ -251,6 +267,7 @@ impl Engine {
                 None => store.close(&self.project),
             };
         }
+        self.is_new();
     }
 
     /// What has to be done to the real folder, in this order. Each has to be on the disk before

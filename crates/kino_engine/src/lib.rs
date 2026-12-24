@@ -11,6 +11,8 @@ mod film;
 mod here_tests;
 mod info;
 mod material;
+#[cfg(test)]
+mod old_tests;
 mod outline;
 mod pace;
 mod pick;

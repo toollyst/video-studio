@@ -107,6 +107,16 @@ impl<T: Field + Default> Field for Value<T> {
     }
 
     #[cfg(test)]
+    fn shape(to: &mut crate::shape::Shapes) -> String {
+        let is = T::shape(to);
+        let (keys, formula) = (Keys::<T>::shape(to), Formula::shape(to));
+        let or = format!(
+            "{is}, keys: {keys}, f: {formula}, from: {}",
+            FromRule::shape(to)
+        );
+        to.by_hand(&format!("Value<{is}>"), &or)
+    }
+    #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
         *self = match random.below(4) {
             0 => Self::Fixed(random.any()),

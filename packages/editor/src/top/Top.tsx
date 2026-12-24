@@ -1,9 +1,10 @@
 import type { ReactNode, Ref } from "react";
-import type { Used } from "../bridge/messages.ts";
+import type { Outline, Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { ROOMS, type Room } from "../rooms.ts";
+import { useValue } from "../use.ts";
 import { NewProject } from "./NewProject.tsx";
 import { Saved } from "./Saved.tsx";
 
@@ -20,6 +21,7 @@ export type Trouble = {
 
 type Props = {
   title: string;
+  outline: Outline | undefined;
   room: Room;
   store: Store;
   /** How much room everything takes, while that is shown. */
@@ -42,7 +44,7 @@ type Props = {
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
-  const { title, room, store, used, open, can, projects, jobs, files, disabled } = props;
+  const { title, outline, room, store, used, open, can, projects, jobs, files, disabled } = props;
   const { trouble, end, children } = props;
   return (
     <Panel is="top" label="Top">
@@ -87,6 +89,7 @@ export function Top(props: Props) {
       {projects}
       {jobs}
       {end}
+      {outline && <Format {...outline} store={store} />}
       {trouble && (
         <p role="alert">
           {trouble.why}
@@ -99,5 +102,31 @@ export function Top(props: Props) {
         </p>
       )}
     </Panel>
+  );
+}
+
+type Format = Pick<Outline, "raised" | "raisedHere" | "readOnly"> & { store: Store };
+
+/** That another version made the project, and what follows from it. */
+function Format({ raised, raisedHere, readOnly, store }: Format) {
+  const folder = useValue(store.saving)?.folder;
+  if (readOnly) return <p role="note">Read only: {readOnly}.</p>;
+  const [first, ...more] = raised;
+  if (!first) return null;
+  const and = more.length > 0 ? ` and ${more.length} more` : "";
+  const [from, to] = [first.from + and, first.to + and];
+  const next = raisedHere
+    ? [`Your first change saves it as ${to}.`, "Older versions may not open it then."]
+    : [
+        `What is saved here is a copy in ${to}, which older versions may not open.`,
+        "The files it was opened from stay as they are.",
+      ];
+  // Nobody can look for them inside the browser.
+  if (raisedHere && folder)
+    next.push(`The old files stay in .history/old in the folder ${folder}.`);
+  return (
+    <p role="note">
+      Made with an older format ({from}). {next.join(" ")}
+    </p>
   );
 }

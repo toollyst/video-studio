@@ -1,0 +1,15 @@
+Crowd
+  id *Id (an id that begins with "cr_")
+  name text ""
+  seed i64 0
+  cast Json []
+  area Json {}
+  acts Json []
+  fixes [Fix] []
+Fix
+  id *Id (an id that begins with "ch_")
+  person *i64
+  on bool true
+  how text "value"
+  field text ""
+  value Option<Json> null

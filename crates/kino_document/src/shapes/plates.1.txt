@@ -1,0 +1,16 @@
+Plate
+  id *Id (an id that begins with "pp_")
+  name text ""
+  media text ""
+  in Time 0
+  rate [u32; 2] [24,1]
+  lens PlateLens {}
+  tracks text ""
+  solve Option<Json> null
+  ground Option<Json> null
+  light Option<Json> null
+PlateLens
+  fov Option<f64> null
+  k [f64] []
+  foundFov Option<f64> null
+  foundK [f64] []

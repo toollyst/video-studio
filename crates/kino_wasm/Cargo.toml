@@ -25,4 +25,4 @@ web-sys = { workspace = true, features = ["OffscreenCanvas"] }
 
 [features]
 # What only the tests in the browser build ask for.
-checks = []
+checks = ["kino_engine/trial"]

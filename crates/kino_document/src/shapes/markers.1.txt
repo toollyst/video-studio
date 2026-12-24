@@ -1,0 +1,12 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Marker
+  id *Id (an id that begins with "mk_")
+  name text ""
+  anchor *Anchor
+  color Option<Json> null
+  note text ""

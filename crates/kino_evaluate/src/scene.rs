@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use kino_document::{
-    Along, Body, Entity, Motion, Place as At, Placement, PlacementId, Project, SceneId, Turn,
+    Along, Body, Calc, Entity, Motion, Place as At, Placement, PlacementId, Project, SceneId, Turn,
     Value, View,
 };
 use kino_frame::{
@@ -301,6 +301,17 @@ pub fn whereabouts(project: &Project, id: PlacementId, time: Time) -> Result<Whe
     Ok(stands(project, *scene, placement, time)?.whereabouts)
 }
 
+/// Where a placement is and how it is turned. `None` when nobody can say.
+pub(crate) fn stands_at(
+    project: &Project,
+    id: PlacementId,
+    time: Time,
+) -> Option<([f64; 3], [f64; 4])> {
+    let (scene, placement) = project.placements.get(&id)?;
+    let stands = stands(project, *scene, placement, time).ok()?;
+    Some((stands.whereabouts.p, stands.q))
+}
+
 /// These kinds have no shape of their own, so a box would say something wrong.
 const NOTHING_TO_SEE: [&str; 5] = ["camera", "light", "sound", "group", "point"];
 
@@ -355,7 +366,9 @@ fn stands(
     let held = stops(At::Motion(scene, placement.id));
     let motion = project.motions.get(&(scene, placement.id));
     let motion = motion.filter(|_| held.is_none());
-    let moves = motion.map_or(Ok(None), |motion| moves(motion, time))?;
+    let moves = motion.map_or(Ok(None), |motion| {
+        moves(&project.settings.calc, motion, time)
+    })?;
     let (p, turn, speed) = match moves {
         Some(moves) => (
             moves.path.place(moves.s),
@@ -457,12 +470,12 @@ struct Moves<'a> {
 }
 
 /// `None` when nothing moves it: a path without any moment does not.
-fn moves(motion: &Motion, time: Time) -> Result<Option<Moves<'_>>, String> {
+fn moves<'a>(calc: &Calc, motion: &'a Motion, time: Time) -> Result<Option<Moves<'a>>, String> {
     let Some((layer, points)) = by_hand(motion).filter(|(_, all)| !all.is_empty()) else {
         return Ok(None);
     };
     is_whole(layer)?;
-    let Some((_, path, (s, speed))) = walk(points, time) else {
+    let Some((_, path, (s, speed))) = walk(calc, points, time) else {
         return Ok(None);
     };
     let first = points.iter().find_map(|point| point.t);

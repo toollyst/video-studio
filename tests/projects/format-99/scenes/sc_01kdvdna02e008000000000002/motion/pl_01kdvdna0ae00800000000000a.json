@@ -1,0 +1,26 @@
+{
+  "format": "motion/1",
+  "placement": "pl_01kdvdna0ae00800000000000a",
+  "active": "tk_01kdvdna0ee00800000000000e",
+  "takes": [
+    {
+      "id": "tk_01kdvdna0ee00800000000000e",
+      "range": [0,2822400000],
+      "layers": [
+        {
+          "id": "ly_01kdvdna0fe00800000000000f",
+          "position": {
+            "path": {
+              "points": [
+                {"id":"pt_01kdvdna0he00800000000000h","p":[-10,0.7,0],"t":0},
+                {"id":"pt_01kdvdna0ge00800000000000g","p":[0,0.7,2],"t":1411200000},
+                {"id":"pt_01kdvdna0me00800000000000m","p":[10,0.7,-2],"t":2822400000}
+              ]
+            }
+          },
+          "facing": {"along":{}}
+        }
+      ]
+    }
+  ]
+}
