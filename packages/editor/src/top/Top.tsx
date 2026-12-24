@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import type { Point, Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
-import { Jobs } from "../jobs/Jobs.tsx";
 import { Panel } from "../Panel.tsx";
 import { ROOMS, type Room } from "../rooms.ts";
 import { NewProject } from "./NewProject.tsx";
@@ -27,9 +26,8 @@ type Props = {
   openToSave: (() => void) | undefined;
   /** Gives the open project as one file. */
   download: () => void;
-  /** Whether the jobs are shown, and how to show or hide them. */
-  jobs: boolean;
-  showJobs: () => void;
+  /** Everything that takes long. */
+  jobs: ReactNode;
   /** Where the files of a project are chosen. */
   files: Ref<HTMLInputElement>;
   disabled: boolean;
@@ -43,7 +41,7 @@ type Props = {
 /** What stays the same in every room. */
 export function Top(props: Props) {
   const { title, room, enter, store, used, showUsed, make, open, openToSave, download } = props;
-  const { jobs, showJobs, files, disabled, trouble, restart, end, children } = props;
+  const { jobs, files, disabled, trouble, restart, end, children } = props;
   return (
     <Panel is="top" label="Top">
       <strong role="status">{title}</strong>
@@ -95,7 +93,7 @@ export function Top(props: Props) {
         show={showUsed}
         download={download}
       />
-      <Jobs open={jobs} show={showJobs} />
+      {jobs}
       {end}
       {trouble && (
         <p role="alert">

@@ -15,6 +15,8 @@ import type {
   Where,
 } from "@kopfkino/api";
 import type { Write } from "./disk.ts";
+import type { JobAsk } from "./jobs.ts";
+import type { Wanted } from "./small.ts";
 
 /** One file of a project. `path` is its place inside the folder, with `/` between the parts. */
 export type ProjectFile = { path: string; bytes: Uint8Array };
@@ -141,19 +143,33 @@ export type SmallPicture = {
 /** A film, and what file to make of it: a video, or a zip with a PNG for every frame. */
 export type Export = { film: string; width: number; height: number; as: "video" | "pictures" };
 
-/**
- * The answer to `export`: how many frames there will be, and which codec is used for a video.
- * When it was refused, nothing has begun.
- */
-export type Exports = { frames: number; codec: "H.264" | "VP9" | "AV1" | null };
-
-/** The file that was made of a film. A video is looked at again for the numbers. */
-export type Exported = { file: Blob; frames: number; seconds: number };
-
-/** Said by itself while a film is exported: how many frames are done, and how it ended. */
-export type Exporting = {
-  exporting: { id: number } & ({ done: number } | Exported | { failed: string });
+/** Something that takes long. The first one that does not rest is done first. */
+export type Job = {
+  id: string;
+  kind: "import" | "calc" | "small" | "export";
+  title: string;
+  /** How many pieces are done, and of how many. With 0 nobody knows yet. */
+  done: number;
+  total: number;
+  state: "waiting" | "running" | "paused" | "done" | "failed";
+  /** How many seconds are left, once that is known. */
+  left?: number;
+  /** Why it failed, or why it waits. */
+  why?: string;
+  /** What came out of it. */
+  made?: string;
+  canCancel: boolean;
 };
+
+/**
+ * Said by itself: all jobs in their order, at once when something other than a number is new,
+ * and one that ended only once. Then the file that a job made, just before it ends, and a small
+ * picture, without one when it is the same as before.
+ */
+export type News =
+  | { jobs: Job[] }
+  | { made: { id: string; file: Blob } }
+  | { small: { of: SmallOf; picture?: SmallPicture } };
 
 /** What the editor asks of the engine. */
 export type Ask =
@@ -169,9 +185,11 @@ export type Ask =
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
   | { do: "play"; command: string }
-  | { do: "smallPicture"; of: SmallOf; known: string | undefined }
-  | ({ do: "export"; id: number } & Export)
-  | { do: "stopExport"; id: number }
+  /** From here on these are wanted and no others. */
+  | { do: "wantSmall"; all: Wanted[] }
+  /** Puts a film as it is now into the row of jobs. */
+  | ({ do: "addJob"; id: string; title: string } & Export)
+  | { do: "job"; ask: JobAsk }
   | Picture;
 
 /** Said to an engine when nobody saves any more. It is no ask and gets no answer. */
@@ -179,12 +197,11 @@ export type Alone = { do: "alone" };
 
 /**
  * What the engine answers. Every ask gets exactly one answer, in the same order. `views`
- * comes with a picture and says what is on screen now. `small` is a small picture, when it is
- * not the `known` one. `sent` is how much the one who saves was told so far.
+ * comes with a picture and says what is on screen now. `sent` is how much the one who saves was
+ * told so far.
  */
 export type Answer =
-  | { ok: true; value: string; views?: Views; small?: SmallPicture; sent?: number }
-  | { ok: false; why: string };
+  { ok: true; value: string; views?: Views; sent?: number } | { ok: false; why: string };
 
 /**
  * What stands in the way of another project: what was done to the open one is `unsaved`, or it

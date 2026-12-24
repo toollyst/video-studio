@@ -88,6 +88,9 @@ impl Drawing {
     }
 }
 
+/// A picture, and what was left out of it.
+type Drawn = Result<(Picture, Skipped), GpuError>;
+
 /// What a small picture is of.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Small {
@@ -353,18 +356,15 @@ impl Engine {
 
     /// The same picture in ordinary memory, and what it shows. With a `camera`, which should
     /// come from [`crate::camera_of_shot`], the scene is seen by that one instead of the one of
-    /// the shot. `None` outside of the film.
-    ///
-    /// # Errors
-    /// When the card fails on the way.
-    pub async fn picture_of_film(
+    /// the shot. `None` outside of the film, and an error when the card fails on the way.
+    pub fn picture_of_film(
         &mut self,
         frames: &FilmFrames,
         n: i64,
         camera: Option<PlacementId>,
         width: u32,
         height: u32,
-    ) -> Result<Option<(Picture, FilmMoment)>, GpuError> {
+    ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
         let is = self
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
@@ -378,32 +378,49 @@ impl Engine {
                 }
                 Some(is)
             });
-        self.picture_of_moment(is, width, height).await
+        self.picture_of_moment(is, width, height)
     }
 
-    async fn picture_of_moment(
+    fn picture_of_moment(
         &mut self,
         is: Option<FilmMoment>,
         width: u32,
         height: u32,
-    ) -> Result<Option<(Picture, FilmMoment)>, GpuError> {
-        let Some(mut is) = is else { return Ok(None) };
-        self.ready(&mut is.at, is.scene.is_some());
-        let (picture, _) = self.picture_of(&is.at.moment, width, height).await?;
-        Ok(Some((picture, is)))
+    ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
+        let coming = is.map(|mut is| {
+            self.ready(&mut is.at, is.scene.is_some());
+            (self.picture_of(&is.at.moment, width, height), is)
+        });
+        async move {
+            let Some((coming, is)) = coming else {
+                return Ok(None);
+            };
+            Ok(Some((coming.await?.0, is)))
+        }
     }
 
     /// A small picture and its fingerprint. `None` when that is `known`, because then nothing
     /// about the picture is new, or when there is nothing to draw. It does not matter where in
-    /// the film a shot stands or whether it is on.
-    ///
-    /// # Errors
-    /// When the card fails on the way.
-    pub async fn small_picture(
+    /// the film a shot stands or whether it is on. An error when the card fails on the way.
+    pub fn small_picture(
         &mut self,
         of: Small,
         known: Option<u64>,
-    ) -> Result<Option<(u64, Picture)>, GpuError> {
+    ) -> impl Future<Output = Result<Option<(u64, Picture)>, GpuError>> + use<> {
+        let coming = self.begin_small(of, known);
+        async move {
+            let Some((print, coming)) = coming else {
+                return Ok(None);
+            };
+            Ok(Some((print, coming.await?.0)))
+        }
+    }
+
+    fn begin_small(
+        &mut self,
+        of: Small,
+        known: Option<u64>,
+    ) -> Option<(u64, impl Future<Output = Drawn> + use<>)> {
         let look = |project: &Project, _: &[_]| match of {
             Small::Shot(shot) => {
                 let (film, of) = project.shots.get(&shot)?;
@@ -419,20 +436,14 @@ impl Engine {
             }
         };
         let is = self.drag.look(Arc::make_mut(&mut self.project), look);
-        let Some(([width, height], mut at, is_scene)) = is else {
-            return Ok(None);
-        };
+        let ([width, height], mut at, is_scene) = is?;
         let (width, height) = (u64::from(width.max(1)), u64::from(height));
         let height = (u64::from(SMALL) * height + width / 2) / width;
         let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
         let size = fitting([SMALL, height], self.gpu.largest_side()).unwrap_or([1, 1]);
         self.ready(&mut at, is_scene);
         let print = at.moment.fingerprint(size);
-        if known == Some(print) {
-            return Ok(None);
-        }
-        let (picture, _) = self.picture_of(&at.moment, size[0], size[1]).await?;
-        Ok(Some((print, picture)))
+        (known != Some(print)).then(|| (print, self.picture_of(&at.moment, size[0], size[1])))
     }
 
     fn moment(&mut self, scene: SceneId, through: Through, time: Time) -> SceneMoment {
@@ -467,16 +478,15 @@ impl Engine {
         self.meshes.put(&self.gpu, key, mesh)
     }
 
-    /// The picture of `moment` in ordinary memory, and what was left out of it.
-    ///
-    /// # Errors
-    /// When the card fails on the way.
-    pub async fn picture_of(
+    /// The picture of `moment` in ordinary memory, and what was left out of it, or an error when
+    /// the card fails on the way. The card has all of the work when this returns: whoever waits
+    /// for the picture does not keep the engine from anybody. So it is with all of them here.
+    pub fn picture_of(
         &mut self,
         moment: &Moment,
         width: u32,
         height: u32,
-    ) -> Result<(Picture, Skipped), GpuError> {
+    ) -> impl Future<Output = Drawn> + use<> {
         // Most of what the screen is drawn with is good for this too. To get it ready once more
         // would hold up a film that begins to play.
         let away = || self.views.another(&self.gpu);
@@ -485,7 +495,7 @@ impl Engine {
         let picture = self.gpu.picture(width, height, |view| {
             skipped = drawing.draw(&self.gpu, view, moment, &self.meshes);
         });
-        Ok((picture.await?, skipped))
+        async move { Ok((picture.await?, skipped)) }
     }
 }
 

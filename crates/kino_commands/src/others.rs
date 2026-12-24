@@ -371,9 +371,48 @@ define! {
         ["그림으로 내보내기", "Export the pictures"],
     ExportPictures {}
 
-    /// Ends what is being exported. Nothing is left of it.
+    /// Ends the first export in the row of jobs. Nothing is left of it.
     App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"],
     StopExport {}
+
+    /// Lets a job rest. What it has done so far stays, and the next one goes on.
+    App "job.pause" -> NOTHING, See, Quick, ["하는 일 멈춰 두기", "Pause a job"],
+    PauseJob {
+        /// The id of the job.
+        job: String => ["\"jb_…\""],
+    }
+
+    /// Lets a job go on that rests.
+    App "job.resume" -> NOTHING, See, Quick, ["하는 일 이어 하기", "Resume a job"],
+    ResumeJob {
+        /// The id of the job.
+        job: String => ["\"jb_…\""],
+    }
+
+    /// Ends a job. Nothing is left of it.
+    App "job.cancel" -> NOTHING, See, Quick, ["하는 일 취소", "Cancel a job"],
+    CancelJob {
+        /// The id of the job.
+        job: String => ["\"jb_…\""],
+    }
+
+    /// Puts a job somewhere else in the row. The first one is done first.
+    App "job.reorder" -> NOTHING, See, Quick, ["하는 일 차례 바꾸기", "Move a job"],
+    ReorderJob {
+        /// The id of the job.
+        job: String => ["\"jb_…\""],
+        /// The job that comes right after it. Without one it goes to the end.
+        before: Option<String> => ["\"jb_…\""],
+    }
+
+    /// Does a job again that failed, with the film as it is now.
+    App "job.retry" -> NOTHING, Export, Stoppable, ["하는 일 다시 하기", "Do a job again"],
+    RetryJob {
+        /// The id of the job.
+        job: String => ["\"jb_…\""],
+        /// What to make now. Without it, the same as before.
+        into as "as": Option<String> where ["video", "pictures"],
+    }
 
     /// Makes the picture on screen into a file.
     App "picture.save" -> NOTHING, Export, Long, ["사진 저장", "Save the picture"],

@@ -26,9 +26,10 @@ use crate::{run::Outcome, wasm};
 // 33 away again, and saying once what every command needs 7 more of the engine. That list costs
 // the page 7. Showing any number of pictures at once, also in a second window, took 7 of the
 // engine and 3 of the page. Every field and record that a scene will need, each of them known
-// by name, copied, compared, written and changed alone, took 68, and showing them 2 of the page.
+// by name, copied, compared, written and changed alone, took 68, and showing them 2 of the page. The row
+// of everything that takes long took 5 of the page.
 const ENGINE_KB: usize = 486;
-const EVERYTHING_KB: usize = 616;
+const EVERYTHING_KB: usize = 621;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

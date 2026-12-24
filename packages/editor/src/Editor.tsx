@@ -5,6 +5,7 @@ import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
 import { newId } from "./bridge/id.ts";
+import { JobList } from "./bridge/job-list.ts";
 import type {
   Answers,
   Args,
@@ -31,6 +32,7 @@ import { Grade } from "./color/Grade.tsx";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import { AllFields, Inside, type Within } from "./inside/Inside.tsx";
+import { Jobs } from "./jobs/Jobs.tsx";
 import { type Pressed, shortcut } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import { together } from "./move/command.ts";
@@ -162,6 +164,8 @@ export function Editor() {
   /** The engine that runs now. A stopped one is still shown, but has nothing to say any more. */
   const running = useRef<Engine>(undefined);
   const [store] = useState(() => new Store());
+  /** What was asked of any engine and takes long. */
+  const [list] = useState(() => new JobList(saveAs));
   const past = useRef<Past>(undefined);
   /** When the engine was last started again by itself. */
   const again = useRef(Number.NEGATIVE_INFINITY);
@@ -201,7 +205,7 @@ export function Editor() {
       setTurn((turn) => turn + 1);
     };
     (async () => {
-      const started = await Engine.start(store, turn > 0 ? 5000 : 0);
+      const started = await Engine.start(store, turn > 0 ? 5000 : 0, list);
       if (gone) return started.close();
       running.current = started;
       // The graphics card comes back by itself too, for example after a computer was asleep.
@@ -838,6 +842,11 @@ export function Editor() {
     "export.video": (args) => exporter.current?.["export.video"](args),
     "export.pictures": (args) => exporter.current?.["export.pictures"](args),
     "export.stop": (args) => exporter.current?.["export.stop"](args),
+    "job.pause": (args) => running.current?.job("job.pause", args),
+    "job.resume": (args) => running.current?.job("job.resume", args),
+    "job.cancel": (args) => running.current?.job("job.cancel", args),
+    "job.reorder": (args) => running.current?.job("job.reorder", args),
+    "job.retry": (args) => running.current?.job("job.retry", args),
     "picture.save": notYet,
     "calc.run": notYet,
   } satisfies Omit<App, `all.${string}`>;
@@ -936,8 +945,7 @@ export function Editor() {
         showUsed={app["project.saved"]}
         make={(kind, color) => app["project.new"]({ kind, color })}
         files={files}
-        jobs={jobs}
-        showJobs={app["jobs.show"]}
+        jobs={<Jobs open={jobs} show={app["jobs.show"]} list={list} app={app} />}
         open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
         openToSave={picker() && openToSave}
         download={app["project.download"]}
@@ -948,7 +956,6 @@ export function Editor() {
           <Export
             ref={exporter}
             engine={engine}
-            name={outline?.name ?? ""}
             film={film ?? first ?? outline?.films[0]}
             disabled={!ready}
           />

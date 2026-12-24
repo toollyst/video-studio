@@ -214,7 +214,7 @@ export const TABLE = [
   {
     name: "export.stop", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보내기 멈추기", en: "Stop the export" },
-    help: "Ends what is being exported. Nothing is left of it.",
+    help: "Ends the first export in the row of jobs. Nothing is left of it.",
     args: [],
     example: "{}",
   },
@@ -326,6 +326,53 @@ export const TABLE = [
       { name: "records", is: "a list, each a text", needed: true, help: "The ids of the records." },
     ],
     example: "{\"records\":[\"en_…\"]}",
+  },
+  {
+    name: "job.cancel", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "하는 일 취소", en: "Cancel a job" },
+    help: "Ends a job. Nothing is left of it.",
+    args: [
+      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+    ],
+    example: "{\"job\":\"jb_…\"}",
+  },
+  {
+    name: "job.pause", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "하는 일 멈춰 두기", en: "Pause a job" },
+    help: "Lets a job rest. What it has done so far stays, and the next one goes on.",
+    args: [
+      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+    ],
+    example: "{\"job\":\"jb_…\"}",
+  },
+  {
+    name: "job.reorder", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "하는 일 차례 바꾸기", en: "Move a job" },
+    help: "Puts a job somewhere else in the row. The first one is done first.",
+    args: [
+      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+      { name: "before", is: "a text", needed: false, help: "The job that comes right after it. Without one it goes to the end." },
+    ],
+    example: "{\"job\":\"jb_…\",\"before\":\"jb_…\"}",
+  },
+  {
+    name: "job.resume", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "하는 일 이어 하기", en: "Resume a job" },
+    help: "Lets a job go on that rests.",
+    args: [
+      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+    ],
+    example: "{\"job\":\"jb_…\"}",
+  },
+  {
+    name: "job.retry", kind: "app", permission: "export", cost: "long", cancel: true,
+    title: { ko: "하는 일 다시 하기", en: "Do a job again" },
+    help: "Does a job again that failed, with the film as it is now.",
+    args: [
+      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+      { name: "as", is: "\"video\" or \"pictures\"", needed: false, help: "What to make now. Without it, the same as before." },
+    ],
+    example: "{\"job\":\"jb_…\"}",
   },
   {
     name: "jobs.show", kind: "app", permission: "see", cost: "quick", cancel: false,

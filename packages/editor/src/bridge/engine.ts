@@ -1,5 +1,6 @@
 import { EMPTY } from "./empty.ts";
 import { newId } from "./id.ts";
+import { type JobArgs, JobList, type JobName } from "./job-list.ts";
 import type {
   Alone,
   Answer,
@@ -8,15 +9,13 @@ import type {
   Command,
   Done,
   Export,
-  Exported,
-  Exporting,
-  Exports,
   FilmLook,
   FilmView,
   InTheWay,
   LastOne,
   Look,
   Lost,
+  News,
   Outline,
   Picture,
   Played,
@@ -45,20 +44,13 @@ type Next = {
   leave: () => void;
 };
 
-/** Who made a film into a file hears here what comes of it. */
-type Making = {
-  done: (count: number) => void;
-  resolve: (file: Exported | null) => void;
-  reject: (error: Error) => void;
-};
-
 /** What has no size is folded away. */
 const sized = (size: Size): ViewChange =>
   size.every((side) => side > 0) ? { size } : { hidden: true };
 
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
-  onmessage: ((event: MessageEvent<Answer | Lost | Played | Exporting>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost | Played | News>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
@@ -96,26 +88,23 @@ export class Engine {
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
-  /** The films that are made into files, by their number. */
-  #exports = new Map<number, Making>();
-  #exported = 0;
-  /** Whether a hand moves something right now. */
-  #dragging = false;
-  #playing = false;
-  #small = new ShotPictures(
-    (shot, known) =>
-      this.#send({ do: "smallPicture", of: { shot }, known }).then(({ small }) => small),
-    () => this.#showing || this.#dragging || this.#playing,
-  );
+  /** Everything that takes long, also what another engine was asked for. */
+  readonly jobs: JobList;
+  #loseJobs: (why: string) => void;
+  #small = new ShotPictures((all) => this.#ask({ do: "wantSmall", all }));
 
-  constructor(line: Line, store?: Store) {
+  constructor(line: Line, store?: Store, jobs = new JobList()) {
     this.#line = line;
+    this.jobs = jobs;
+    this.#loseJobs = jobs.use((ask) => this.#ask(ask));
     this.#store = store;
     line.onmessage = ({ data }) => {
       if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
       if ("at" in data) return this.#played(data);
-      if ("exporting" in data) return this.#heard(data.exporting);
+      if ("jobs" in data) return jobs.heard(data.jobs);
+      if ("made" in data) return jobs.made(data.made.id, data.made.file);
+      if ("small" in data) return this.#drawn(data.small);
       const waiting = this.#waiting.shift();
       if (!data.ok) return waiting?.reject(new Error(data.why));
       if (data.views) this.#shown(data.views);
@@ -127,11 +116,11 @@ export class Engine {
 
   /**
    * Starts an engine. What it does goes to `store`, and nothing is on screen yet. For so many
-   * milliseconds it tries again when there is no graphics card.
+   * milliseconds it tries again when there is no graphics card. What takes long is in `jobs`.
    */
-  static async start(store: Store, patience = 0): Promise<Engine> {
+  static async start(store: Store, patience = 0, jobs?: JobList): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    const engine = new Engine(worker, store);
+    const engine = new Engine(worker, store, jobs);
     const { port, lock } = store.connect();
     const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
     store.ongone = alone;
@@ -233,8 +222,6 @@ export class Engine {
   }
 
   #opened(outline: Outline, history: { undo: boolean; redo: boolean }): void {
-    this.#dragging = false;
-    this.#playing = false;
     this.#small.forget();
     this.#outline.value = outline;
     this.#history.value = history;
@@ -260,8 +247,6 @@ export class Engine {
     if (value.undo !== undo || value.redo !== redo) this.#history.value = { undo, redo };
     // While a hand moves, the outline is all that follows it.
     const moving = name === "drag.begin" || name === "drag.update";
-    const letGo = name === "drag.commit" || name === "drag.cancel";
-    if (moving || letGo) this.#dragging = moving;
     // What no list has can be another one too, so also when `changed` is empty.
     if (!moving) this.#askAgain();
     return said;
@@ -273,17 +258,19 @@ export class Engine {
   }
 
   /**
-   * The small picture of a shot. It is drawn while somebody hears it and nothing else is asked
+   * The small picture of a shot. It is drawn when somebody hears it and nothing else is asked
    * for, and again when it looks different.
    */
   shotPicture(shot: string): Watched<Small | undefined> {
     return this.#small.watch(shot);
   }
 
+  #drawn({ of, picture }: Extract<News, { small: object }>["small"]): void {
+    if ("shot" in of) this.#small.heard(of.shot, picture);
+  }
+
   #played(now: PlayState & Partial<Played>): void {
     if (now.views) this.#shown(now.views);
-    this.#playing = now.playing;
-    if (!now.playing) this.#small.goOn();
     this.onplay(now);
   }
 
@@ -293,59 +280,23 @@ export class Engine {
   async play(name: "play.stop"): Promise<PlayState | Refused>;
   async play(name: string, args?: object): Promise<PlayState | Refused> {
     const command = JSON.stringify({ name, args });
-    // No small picture begins now that the first one of the film would have to wait for.
-    if (name === "play.toggle") this.#playing = true;
     const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
     if ("at" in said) this.#played(said);
-    else if (name === "play.toggle") {
-      this.#playing = false;
-      this.#small.goOn();
-    }
     return said;
   }
 
-  /**
-   * Makes a file of a film as it is now, while everything else goes on. `heard` is told whenever
-   * another frame is done. It ends with the file, with an error that says why there is none, or
-   * with nothing when it was stopped.
-   */
-  export(
-    ask: Export,
-    heard: (now: Exports & { done: number }) => void,
-  ): { finished: Promise<Exported | null>; stop: () => void } {
-    const id = ++this.#exported;
-    const { promise: finished, resolve, reject } = Promise.withResolvers<Exported | null>();
-    let about: Exports = { frames: 0, codec: null };
-    const done = (done: number) => heard({ ...about, done });
-    this.#exports.set(id, { done, resolve, reject });
-    const begun = this.#ask({ do: "export", id, ...ask }).then((text) => {
-      const said: Exports | Refused = JSON.parse(text);
-      if (!this.#exports.has(id)) return;
-      if ("refused" in said) {
-        const { say, fix } = said.refused;
-        this.#heard({ id, failed: fix ? `${say} (${fix})` : say });
-      } else {
-        about = said;
-        done(0);
-      }
-    });
-    begun.catch((error: Error) => this.#heard({ id, failed: error.message }));
-    const stop = () => {
-      // A file that is on its way already is not wanted any more either.
-      if (!this.#exports.delete(id)) return;
-      resolve(null);
-      this.#ask({ do: "stopExport", id }).catch(() => {});
-    };
-    return { finished, stop };
+  /** Puts a film as it is now into the row of jobs, or says why not. */
+  async export(ask: Export): Promise<Refused | undefined> {
+    return this.jobs.add(ask, this.#name);
   }
 
-  #heard({ id, ...what }: Exporting["exporting"]): void {
-    const making = this.#exports.get(id);
-    if (!making) return;
-    if (!("done" in what)) this.#exports.delete(id);
-    if ("done" in what) making.done(what.done);
-    else if ("failed" in what) making.reject(new Error(what.failed));
-    else making.resolve(what);
+  /** Does something with a job, or says why not. */
+  async job(name: JobName, args: JobArgs): Promise<Refused | undefined> {
+    return this.jobs.do(name, args, this.#name);
+  }
+
+  get #name(): string {
+    return this.#outline.value?.name || "project";
   }
 
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
@@ -493,7 +444,6 @@ export class Engine {
       await this.#ask(views ? { ...ask, views } : ask).then(resolve, reject);
     }
     this.#showing = false;
-    this.#small.goOn();
   }
 
   close(): void {
@@ -527,6 +477,6 @@ export class Engine {
     this.#next = undefined;
     for (const waiting of this.#waiting.splice(0)) waiting.reject(new Error(why));
     next?.reject(new Error(why));
-    for (const id of [...this.#exports.keys()]) this.#heard({ id, failed: why });
+    this.#loseJobs(why);
   }
 }

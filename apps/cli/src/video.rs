@@ -8,11 +8,11 @@ use kino_media::{Av1, Codec, Color, Encoder, Mp4Writer, Piece, Source, Track, lo
 
 use crate::args::Args;
 use crate::new_file::NewFile;
-use crate::picture::{Film, Studio, has_place, not_written};
+use crate::picture::{Film, Progress, Studio, has_place, not_written};
 use crate::{Stop, print};
 
 pub fn video(args: &[OsString]) -> Result<(), Stop> {
-    let args = Args::read(args, &["--from", "--to", "--size", "-o"], &[])?;
+    let args = Args::read(args, &["--from", "--to", "--size", "-o"], &["--progress"])?;
     let range = args.range()?;
     let size = args.size("--size")?;
     if let Some((what, why, fix)) = size.and_then(does_not_fit) {
@@ -57,6 +57,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     // One picture at a time, and what comes out goes into the file at once: a film may be longer
     // than what fits into the memory.
     let mut put = |pieces: Vec<Piece>| pieces.iter().try_for_each(|piece| mp4.piece(piece));
+    let mut progress = Progress::new(&args, frames);
     for (number, n) in (0..).zip(range) {
         let picture = studio.picture(n)?;
         let picture = Source::Memory {
@@ -66,6 +67,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         };
         let pieces = encoder.push(picture, number).map_err(not_encoded)?;
         put(pieces).map_err(not_written)?;
+        progress.done(true);
     }
     put(encoder.finish().map_err(not_encoded)?).map_err(not_written)?;
     let file = mp4.finish(&encoder.description()).map_err(not_written)?;

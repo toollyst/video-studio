@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use later::Later;
-pub use picture::Picture;
+pub use picture::{Coming, Picture};
 pub use wgpu;
 
 /// An open graphics card.

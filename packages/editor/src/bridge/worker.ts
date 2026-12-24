@@ -1,16 +1,14 @@
-import init, { Engine, Files, newProject, Video } from "../../wasm/kino.js";
-import { chooseCodec } from "./codec.ts";
+import init, { Engine, Files, newProject, Pace, Video } from "../../wasm/kino.js";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
-import { type Film, makePictures, makeVideo, ZIP } from "./export.ts";
+import { type Film, PicturesWork, type Source, VideoWork, ZIP } from "./export.ts";
+import { newId } from "./id.ts";
+import { Jobs, type Says } from "./jobs.ts";
 import type {
   Alone,
   Answer,
   Answers,
   Ask,
-  Exported,
-  Exporting,
-  Exports,
   FilmLook,
   FilmView,
   InTheWay,
@@ -18,16 +16,17 @@ import type {
   LastOne,
   Look,
   Lost,
+  News,
   Played,
   PlayState,
   ProjectFile,
   Refused,
   SceneView,
-  SmallPicture,
   Tell,
   Told,
   Views,
 } from "./messages.ts";
+import { SmallWork, type Wanted } from "./small.ts";
 import type { Rate } from "./time.ts";
 
 /** When nothing was done for so long, in milliseconds, the engine writes the files. */
@@ -52,14 +51,23 @@ let playing: PlayState | undefined;
 let begins = false;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
 let due = false;
-/** Whether the engine draws a picture for somebody else than the screen. Nobody can call it then. */
-let drawing = false;
-/** The film that is made into a file, and what stops that. */
-let exporting: { id: number; stop: AbortController } | undefined;
+/** Everything that takes long. It never keeps the engine while it waits. */
+const jobs = new Jobs({
+  tell: (jobs) => tell({ jobs }),
+  made: (id, file) => tell({ made: { id, file } }),
+  broke: (error) => {
+    if (isBroken(error)) tell({ broken: whatOf(error) });
+    return isBroken(error);
+  },
+  pace: () => new Pace(),
+});
+let small: { id: string; work: SmallWork } | undefined;
+/** Whether a hand moves something right now. */
+let dragging = false;
 /** The placements that somebody wants to know the place of. */
 let near: string[] = [];
 
-type Handled = { value: string; views?: Views; small?: SmallPicture };
+type Handled = { value: string; views?: Views };
 
 /** A graphics card that was lost is only back after a moment. */
 async function begin(patience: number): Promise<Engine> {
@@ -99,7 +107,7 @@ async function handle(ask: Ask): Promise<Handled> {
     const files = filesOf(ask.files);
     engine.open(files);
     files.free();
-    playing = undefined;
+    leaves();
     keep(engine);
     return { value: engine.ask(OUTLINE) };
   }
@@ -111,19 +119,23 @@ async function handle(ask: Ask): Promise<Handled> {
     if (!engine.openToSave(filesOf(told.files), !!why, ask.lose)) {
       return { value: JSON.stringify(why) };
     }
-    playing = undefined;
+    leaves();
     place = "folder";
     tellSaver({ do: "use", place, writes: writesOf(engine) });
     return { value: engine.ask(OUTLINE) };
   }
   if (ask.do === "run") {
     const answer = engine.run(ask.command);
+    const { name }: { name: string } = JSON.parse(ask.command);
+    if (name.startsWith("drag.") && !("refused" in JSON.parse(answer))) {
+      drags(name === "drag.begin" || name === "drag.update");
+    }
     const writes = writesOf(engine);
     const run = writes.length > 0;
     engine.tick(Date.now());
     write([...writes, ...writesOf(engine)], run);
     clearTimeout(rest);
-    // In the row with the asks: an engine that is drawing a small picture cannot be called.
+    // In the row with the asks, so that it never comes in the middle of one.
     const running = engine;
     rest = setTimeout(() => {
       last = last.then(() => save(running)).catch((error) => tell({ broken: whatOf(error) }));
@@ -139,29 +151,19 @@ async function handle(ask: Ask): Promise<Handled> {
     const value = engine.play(ask.command);
     const said: PlayState | Refused = JSON.parse(value);
     if ("at" in said) {
-      playing = said;
+      plays(said);
       begins = said.playing;
     }
     wait();
     return { value };
   }
-  if (ask.do === "smallPicture") {
-    drawing = true;
-    const drawn = await engine.smallPicture(JSON.stringify(ask.of), ask.known).finally(() => {
-      drawing = false;
-    });
-    if (!drawn) return { value: "" };
-    const [print, width, height, bytes] = drawn;
-    const points = bytes as Uint8Array<ArrayBuffer>;
-    return { value: "", small: { print, width, height, points } };
-  }
-  if (ask.do === "export") return { value: JSON.stringify(await startExport(engine, ask)) };
-  if (ask.do === "stopExport") {
-    if (exporting?.id === ask.id) {
-      exporting.stop.abort();
-      exporting = undefined;
-    }
+  if (ask.do === "wantSmall") {
+    wantSmall(engine, ask.all);
     return { value: "" };
+  }
+  if (ask.do === "addJob" || ask.do === "job") {
+    const refused = ask.do === "job" ? jobs.do(ask.ask) : addJob(engine, ask);
+    return { value: refused ? JSON.stringify(refused) : "" };
   }
 
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
@@ -292,24 +294,18 @@ function wait(): void {
 function playOn(now: number): void {
   due = false;
   if (!engine || !playing?.playing) return;
-  if (drawing) {
-    // While a film is exported something is always drawn, so this has to stand in the row too.
-    due = true;
-    inTurn(async () => playOn(now));
-    return;
-  }
   try {
     const text = engine.playOn(now);
     if (text) {
       begins = false;
       const { look, ...said }: PlayState & { look: FilmLook | null } = JSON.parse(text);
-      playing = said;
+      plays(said);
       const views: Views = JSON.parse(engine.ask(VIEWS));
       self.postMessage({ ...said, look: placed(engine, look), views } satisfies Played);
     }
   } catch (error) {
     const said = { ...playing, playing: false };
-    playing = said;
+    plays(said);
     const why = whatOf(error);
     self.postMessage(isBroken(error) ? { broken: why } : { ...said, look: null, why });
   }
@@ -329,18 +325,17 @@ const whatOf = (error: unknown) => (error instanceof Error ? error.message : Str
 /** The engine stopped in the middle of something. What it left behind can be anything. */
 const isBroken = (error: unknown) => error instanceof WebAssembly.RuntimeError;
 
-function tell(what: Answer | Lost | Played, transfer: Transferable[] = []): void {
+function tell(what: Answer | Lost | Played | News, transfer: Transferable[] = []): void {
   self.postMessage(what, { transfer });
 }
 
 const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue", say, fix } });
 
-/** Begins to make a file of a film as it is now. What is asked for after this changes nothing. */
-async function startExport(
+/** Puts a film as it is now into the row. What is asked for after this changes nothing in it. */
+function addJob(
   engine: Engine,
-  { id, film, width, height, as }: Extract<Ask, { do: "export" }>,
-): Promise<Exports | Refused> {
-  if (exporting) return no("a film is being exported already", "stop that one first");
+  { id, title, film, width, height, as }: Extract<Ask, { do: "addJob" }>,
+): Refused | undefined {
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
     const say = `the graphics card makes up to ${side} points on a side, not ${width} × ${height}`;
@@ -359,58 +354,65 @@ async function startExport(
   }
   const rate = [...kept.rate] as Rate;
   const about: Film = { frames, rate, cuts: [...kept.cuts], size: [width, height] };
-  const codec = as === "video" ? await chooseCodec(about.size, rate) : null;
-  if (codec && "refused" in codec) return cannot(codec);
-
-  const stop = new AbortController();
-  const { signal } = stop;
-  const mine = { id, stop };
-  exporting = mine;
-  const say = (what: { done: number } | Exported | { failed: string }) => {
-    if (!signal.aborted) self.postMessage({ exporting: { id, ...what } } satisfies Exporting);
+  const source: Source = {
+    draw: (n) => engine.pictureOf(kept, n, width, height),
+    free: () => kept.free(),
   };
-  const draw = (n: number) =>
-    inTurn(async () => {
-      signal.throwIfAborted();
-      drawing = true;
-      const drawn = engine.pictureOf(kept, n, width, height, codec !== null);
-      return (await drawn.finally(() => {
-        drawing = false;
-      })) as Uint8Array<ArrayBuffer>;
-    });
-  const way = { draw, done: (done: number) => say({ done }), signal };
-  (async () => {
-    if (!codec) return say(await makePictures(about, way));
-    const mp4 = new Video(codec.name, codec.level, width, height, rate, frames);
-    try {
-      say(await makeVideo(about, codec, mp4, way));
-    } finally {
-      mp4.free();
-    }
-  })()
-    .catch((error) => {
-      if (isBroken(error)) tell({ broken: whatOf(error) });
-      else say({ failed: whatOf(error) });
-    })
-    .finally(() => {
-      if (exporting === mine) exporting = undefined;
-      kept.free();
-    });
-  return { frames, codec: codec?.name ?? null };
+  jobs.add({ id, kind: "export", title, total: frames }, (says) =>
+    as === "pictures"
+      ? new PicturesWork(about, source, says)
+      : new VideoWork(about, source, says, ({ name, level }) => {
+          return new Video(name, level, width, height, rate, frames);
+        }),
+  );
+}
+
+/** Small pictures go before everything else in the row. */
+function wantSmall(engine: Engine, all: Wanted[]): void {
+  if (!small || !jobs.has(small.id)) {
+    const id = newId("jb");
+    const make = (says: Says) => {
+      const work = new SmallWork(says, (one) => drawSmall(engine, one));
+      small = { id, work };
+      return work;
+    };
+    jobs.add({ id, kind: "small", title: "Small pictures", total: 0 }, make, true);
+    jobs.hold(id, dragging);
+  }
+  small?.work.want(all);
+}
+
+async function drawSmall(engine: Engine, { of, known }: Wanted): Promise<() => void> {
+  const drawn = await engine.smallPicture(JSON.stringify(of), known);
+  if (!drawn) return () => tell({ small: { of } });
+  const [print, width, height, points] = drawn;
+  const picture = { print, width, height, points };
+  return () => tell({ small: { of, picture } }, [points.buffer]);
+}
+
+/** While a hand moves something no small picture begins. */
+function drags(now: boolean): void {
+  dragging = now;
+  if (small) jobs.hold(small.id, now);
+}
+
+/** Another project is open. */
+function leaves(): void {
+  plays(undefined);
+  dragging = false;
+  if (small) jobs.drop(small.id);
+}
+
+function plays(now: PlayState | undefined): void {
+  playing = now;
+  jobs.plays = now?.playing ?? false;
 }
 
 // One after another, so that answers come back in the order of the asks.
 let last: Promise<void> = Promise.resolve();
 
-/** Does something with the engine when everything before it is done. */
-function inTurn<T>(does: () => Promise<T>): Promise<T> {
-  const done = last.then(does);
-  last = done.then(
-    () => {},
-    () => {},
-  );
-  return done;
-}
+/** How many asks have no answer yet. */
+let asked = 0;
 
 self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
   if (data.do === "alone") {
@@ -418,6 +420,8 @@ self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
     for (const told of waiting.splice(0)) told(undefined);
     return;
   }
+  asked++;
+  jobs.busy = true;
   last = last.then(async () => {
     let answer: Answer | Lost;
     try {
@@ -426,6 +430,8 @@ self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
       const why = whatOf(error);
       answer = isBroken(error) ? { broken: why } : { ok: false, why };
     }
-    tell(answer, "small" in answer && answer.small ? [answer.small.points.buffer] : []);
+    tell(answer);
+    asked--;
+    if (asked === 0) jobs.busy = false;
   });
 };

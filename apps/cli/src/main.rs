@@ -55,15 +55,18 @@ kino <command>
         Without --size, the picture is as large as the film.
 
   pictures <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
-           [--again] [--report] -o <folder>
+           [--again] [--progress] [--report] -o <folder>
         these frames and all in between, as film-000000.png and so on. A picture that is
         there already stays as it is, whatever is in it, unless --again is given.
 
         --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
 
   video <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
-        -o <file.mp4>
+        [--progress] -o <file.mp4>
         the film, or these frames and all in between, as one MP4 with AV1 in it, without sound.
+
+        --progress says after every frame how many are done and how long the rest takes.
+        It goes to where the errors go, so the answer stays the same.
 
   set <project folder> <scene> -o <file>
         writes everything that stands in a scene into one file, which can be put into any scene

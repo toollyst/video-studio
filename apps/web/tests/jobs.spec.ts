@@ -1,0 +1,353 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  canLook,
+  downloads,
+  drawn,
+  FIVE_SECONDS,
+  listen,
+  made,
+  near,
+  on,
+  pictures,
+  start,
+} from "./film.ts";
+
+const LONG = !!process.env.KINO_LONG;
+test.setTimeout(LONG ? 1_800_000 : 180_000);
+listen();
+
+const SECOND = 705_600_000;
+/** Counts what a worker holds, and how long the encoder keeps it busy. */
+const COUNT = `
+  const log = { encoders: new Set(), frames: 0, encoded: 0, spent: [], shown: [] };
+  self.log = log;
+  const [Encoder, Frame, wait] = [VideoEncoder, VideoFrame, self.requestAnimationFrame];
+  self.VideoEncoder = class extends Encoder {
+    constructor({ output, error }) {
+      super({ error, output: (...all) => {
+        const from = performance.now();
+        output(...all);
+        log.spent.push([from, performance.now() - from]);
+      } });
+      log.encoders.add(this);
+      log.fail = error;
+    }
+    encode(...all) { log.encoded++; super.encode(...all); }
+  };
+  self.VideoFrame = class extends Frame {
+    constructor(...all) { super(...all); log.frames++; }
+    close() { log.frames--; super.close(); }
+  };
+  self.requestAnimationFrame = (does) => wait((now) => { log.shown.push(performance.now()); does(now); });
+  const load = WebAssembly.instantiateStreaming;
+  WebAssembly.instantiateStreaming = async (...all) => {
+    const made = await load(...all);
+    log.memory = made.instance.exports.memory;
+    return made;
+  };`;
+
+type Log = {
+  encoders: Set<VideoEncoder>;
+  frames: number;
+  encoded: number;
+  spent: [number, number][];
+  shown: number[];
+  memory: WebAssembly.Memory;
+};
+const worker = (page: Page) => {
+  const found = page.workers().find((one) => /worker-/.test(one.url()));
+  if (!found) throw new Error("there is no worker");
+  return found;
+};
+const held = (page: Page) =>
+  worker(page).evaluate(() => {
+    const { encoders, frames, encoded, memory } = (self as never as { log: Log }).log;
+    const open = [...encoders].filter(({ state }) => state !== "closed").length;
+    return { open, frames, encoded, memory: memory.buffer.byteLength };
+  });
+const count = async (page: Page) => Number.parseInt((await on(page).says.textContent()) ?? "", 10);
+const several = (page: Page, least: number) =>
+  expect
+    .poll(() => count(page), { timeout: 60_000, intervals: [50] })
+    .toBeGreaterThanOrEqual(least);
+
+/** A film with an edit that can be taken back, and all that is sent to the engine with its time. */
+async function edited(page: Page, info: TestInfo, second: number, before = COUNT) {
+  await page.addInitScript(() => {
+    const sent: [string, number][] = [];
+    const Real = Worker;
+    window.Worker = class extends Real {
+      constructor(...all: ConstructorParameters<typeof Worker>) {
+        super(...all);
+        Object.assign(window, { sent, line: this });
+        const post = this.postMessage.bind(this);
+        this.postMessage = (ask: { do: string }, more: never) => {
+          sent.push([ask.do, performance.now()]);
+          post(ask, more);
+        };
+      }
+    };
+  });
+  await start(page, info, second, undefined, before);
+  await page.getByRole("button", { name: "Ball (prop)" }).click();
+  await page.getByLabel("color", { exact: true }).fill("#ff0000");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+}
+
+/** Changes a color so many times, and says how long each time was until the next picture. */
+const waits = (page: Page, times: number) =>
+  page.evaluate(async (times) => {
+    const { sent } = window as never as { sent: [string, number][] };
+    const button = (name: string) =>
+      [...document.querySelectorAll("button")].find((one) => one.textContent === name);
+    const waits: number[] = [];
+    let seed = 1;
+    for (let n = 0; n < times; n++) {
+      seed = (seed * 48_271) % 0x7fffffff;
+      await new Promise((go) => setTimeout(go, 40 + (seed % 160)));
+      sent.length = 0;
+      button(n % 2 ? "Redo" : "Undo")?.click();
+      for (let ms = 0; ms < 5000 && !sent.some(([what]) => what === "lookFilm"); ms++)
+        await new Promise((go) => setTimeout(go, 1));
+      const at = (what: string) => sent.find(([is]) => is === what)?.[1] ?? Number.NaN;
+      waits.push(at("lookFilm") - at("run"));
+    }
+    return waits.sort((a, b) => a - b);
+  }, times);
+const late = (waits: number[]) => waits[Math.floor(waits.length * 0.95)] ?? Number.NaN;
+
+test("what somebody does never waits for a film that is made", async ({ page }, info) => {
+  await edited(page, info, (LONG ? 190 : 20) * SECOND);
+  const { make, pictures, stop, jobs } = on(page);
+  for (const [button, times] of [
+    [make, LONG ? 300 : 60],
+    [pictures, 60],
+  ] as const) {
+    await button.click();
+    await several(page, 3);
+    const before = await count(page);
+    expect(late(await waits(page, times))).toBeLessThanOrEqual(20);
+    expect(await count(page)).toBeGreaterThan(before + 5);
+    await stop.click();
+    await expect(jobs).toHaveCount(0);
+  }
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
+  await start(page, info, FIVE_SECONDS, undefined, COUNT);
+  const { make, pictures: zip, stop, jobs, says } = on(page);
+  const files = () =>
+    page.evaluate(async () => {
+      type Folder = AsyncIterable<[string, Folder & FileSystemHandle]>;
+      const list = async (folder: Folder): Promise<string[]> => {
+        const all: string[] = [];
+        for await (const [name, one] of folder)
+          all.push(name, ...(one.kind === "directory" ? await list(one) : []));
+        return all.sort();
+      };
+      return list((await navigator.storage.getDirectory()) as never);
+    });
+  // Before that the files of the project itself are still on their way.
+  await expect(page.getByRole("status").first()).toHaveText("Two shots");
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  const before = await files();
+  await page.locator('[data-do="all.show"]').click();
+  await page.getByLabel("Command", { exact: true }).selectOption("export.stop");
+  for (const end of [stop, page.getByRole("button", { name: "Do", exact: true })]) {
+    await make.click();
+    await several(page, 30);
+    await end.click();
+    await expect(jobs).toHaveCount(0);
+    const { encoded } = await held(page);
+    await page.waitForTimeout(3000);
+    expect((await held(page)).encoded).toBeLessThanOrEqual(encoded + 1);
+  }
+  const times = LONG ? 200 : 40;
+  let half = 0;
+  for (let n = 0; n < times; n++) {
+    await (n % 2 ? make : zip).click();
+    await page.waitForTimeout((n * 137) % 600);
+    await stop.click();
+    await expect(jobs).toHaveCount(0);
+    if (n === times / 2) half = (await held(page)).memory;
+  }
+  await page.waitForTimeout(300);
+  expect(await held(page)).toMatchObject({ open: 0, frames: 0, memory: half });
+  expect(await files()).toEqual(before);
+  await make.click();
+  const film = await made(info, "Two shots.mp4", "film.mp4");
+  await expect(says).toHaveText("120 frames, 5.000 s, H.264");
+  expect(downloads).toHaveLength(1);
+  if (canLook) expect(pictures(film)).toHaveLength(120);
+});
+
+test("three films stand in a row, each as it was at the press", async ({ page }, info) => {
+  await edited(page, info, SECOND);
+  const { make, jobs } = on(page);
+  const color = page.getByLabel("color", { exact: true });
+  for (const is of ["#ff0000", "#00ff00", "#0000ff"]) {
+    await color.fill(is);
+    await expect(color).toHaveValue(is);
+    await page.waitForTimeout(200);
+    await make.click();
+  }
+  await expect(jobs).toHaveCount(3);
+  await expect(page.locator('[data-do="jobs.show"]')).toHaveText("Jobs ● 3");
+  // The last one goes to the front, and the first one to the end.
+  const order = () => jobs.evaluateAll((all) => all.map((one) => one.getAttribute("data-job")));
+  const [red, green, blue] = await order();
+  for (const [job, way, now] of [
+    [blue, /up$/, [red, blue, green]],
+    [blue, /up$/, [blue, red, green]],
+    [red, /down$/, [blue, green, red]],
+  ] as const) {
+    await page.locator(`[data-job="${job}"]`).getByRole("button", { name: way }).click();
+    await expect.poll(order).toEqual(now);
+  }
+  await expect(jobs.first().getByRole("button", { name: /up$/ })).toBeDisabled();
+  // Another project does not take them away.
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "New: 3D" }).click();
+  await expect(page.locator("[data-shot]")).toHaveCount(1);
+  await expect.poll(() => downloads.length, { timeout: 100_000 }).toBe(3);
+  await expect(page.locator('.jobs [data-state="done"]')).toHaveCount(3);
+  const files = [];
+  for (const [at, file] of downloads.entries()) {
+    expect(file.suggestedFilename()).toBe("Two shots.mp4");
+    const to = info.outputPath(`${at}.mp4`);
+    await file.saveAs(to);
+    files.push(to);
+  }
+  // The newest is the first in the list.
+  const again = page.waitForEvent("download");
+  await jobs.first().getByRole("link", { name: "Save" }).click();
+  await (await again).saveAs(info.outputPath("again.mp4"));
+  expect(readFileSync(info.outputPath("again.mp4"))).toEqual(readFileSync(files[2] ?? ""));
+  test.skip(!canLook, "there is no ffmpeg");
+  // Nothing else is another color, so the red one has the most red in it, and so on.
+  const sums = files.map((file) => {
+    const sum = [0, 0, 0];
+    for (const [i, x] of (pictures(file)[0] ?? []).entries()) sum[i % 3] = (sum[i % 3] ?? 0) + x;
+    return sum;
+  });
+  const most = [0, 1, 2].map((c) => {
+    const all = sums.map((sum) => sum[c] ?? 0);
+    return all.indexOf(Math.max(...all));
+  });
+  expect(most).toEqual([2, 1, 0]);
+});
+
+test("a film that plays goes first", async ({ page }, info) => {
+  await start(page, info, FIVE_SECONDS, undefined, COUNT);
+  const { make, says, jobs } = on(page);
+  await make.click();
+  await several(page, 10);
+  const play = page.locator('[data-do="play.toggle"]');
+  await play.click();
+  await expect(says).toContainText("waiting: the film is playing");
+  const frame = page.getByLabel("Frame", { exact: true });
+  const [from, before] = [Number(await frame.inputValue()), await held(page)];
+  await page.waitForTimeout(2000);
+  expect(Number(await frame.inputValue())).toBeGreaterThan(from + 10);
+  expect((await held(page)).encoded).toBe(before.encoded);
+  await play.click();
+  const busy = await worker(page).evaluate(() => {
+    const { shown, spent } = (self as never as { log: Log }).log;
+    const all = shown.slice(2).map((from, at) => {
+      const inside = spent.filter(([when]) => when >= from && when < (shown[at + 3] ?? 0));
+      return inside.reduce((sum, [, ms]) => sum + ms, 0);
+    });
+    return all.sort((a, b) => a - b);
+  });
+  expect(busy.length).toBeGreaterThan(10);
+  expect(late(busy)).toBeLessThanOrEqual(1);
+  await expect(jobs).toHaveAttribute("data-state", "running");
+  await made(info, "Two shots.mp4", "film.mp4");
+  await expect(says).toHaveText("120 frames, 5.000 s, H.264");
+});
+
+test("an encoder that never answers keeps nobody from working", async ({ page }, info) => {
+  const silent = `
+    VideoEncoder.prototype.flush = () => new Promise(() => {});
+    const later = self.setTimeout;
+    self.setTimeout = (does, ms) => later(does, ms === 1000 ? 100 : ms);`;
+  await edited(page, info, FIVE_SECONDS, COUNT + silent);
+  const { make, alert, jobs } = on(page);
+  await make.click();
+  await expect(jobs).toHaveAttribute("data-state", "running");
+  expect(late(await waits(page, 10))).toBeLessThanOrEqual(20);
+  await expect(jobs).toHaveAttribute("data-state", "running");
+  await expect(alert).toContainText(/No answer came for avc1.*av01/, { timeout: 30_000 });
+  expect((await held(page)).open).toBe(0);
+});
+
+test("what failed is done again with the film as it is now", async ({ page }, info) => {
+  const fails = `
+    const encode = self.VideoEncoder.prototype.encode;
+    self.VideoEncoder.prototype.encode = function (...all) {
+      if (log.encoded === 5) {
+        log.encoded++;
+        return log.fail(new Error("no luck"));
+      }
+      encode.apply(this, all);
+    };`;
+  await edited(page, info, SECOND, COUNT + fails);
+  const { make, alert, jobs, says } = on(page);
+  await make.click();
+  await expect(alert).toContainText("no luck");
+  // In another project there is no such film. Both say so, and nothing else is made instead.
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "New: 3D" }).click();
+  for (const name of ["Retry", "Download the pictures"]) {
+    await alert.getByRole("button", { name }).click();
+    await expect(alert.last()).toContainText("there is no film");
+    await page.waitForTimeout(200);
+    await expect(jobs).toHaveCount(1);
+  }
+  await page.getByLabel("Open a project folder").setInputFiles(info.outputPath("project"));
+  await expect(page.getByRole("button", { name: "Ball (prop)" })).toBeVisible();
+  await alert.first().getByRole("button", { name: "Retry" }).click();
+  await expect(jobs).toHaveCount(1);
+  const film = await made(info, "Two shots.mp4", "film.mp4");
+  await expect(says).toHaveText("84 frames, 3.500 s, H.264");
+  // The ball was red when it failed.
+  if (canLook) expect(near(pictures(film)[0], drawn(0))).toBeGreaterThan(35);
+  // Small pictures come again by themselves, so there is nothing to press.
+  await page.evaluate(() => {
+    const failed = { state: "failed", why: "no luck", canCancel: false, done: 0, total: 1 };
+    const data = { jobs: [{ id: "jb_small", kind: "small", title: "Small pictures", ...failed }] };
+    const { line } = window as never as { line: Worker };
+    line.dispatchEvent(new MessageEvent("message", { data }));
+  });
+  await expect(alert).toHaveText(/^no luck\s*$/);
+});
+
+test("a job outlives the engine that did it", async ({ page, browser }, info) => {
+  await start(page, info, FIVE_SECONDS);
+  const { make, alert, jobs, says } = on(page);
+  await make.click();
+  await several(page, 5);
+  const chromium = await browser.newBrowserCDPSession();
+  await chromium.send("Browser.crashGpuProcess");
+  await expect(alert).toContainText(/stopped/);
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  await expect(jobs).toHaveCount(1);
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await made(info, "Two shots.mp4", "film.mp4");
+  await expect(says).toHaveText("120 frames, 5.000 s, H.264");
+});
+
+test("a film that is very wide becomes as large as it can", async ({ page }, info) => {
+  await start(page, info, 0, SECOND, "", "[4000,100]");
+  const { make, alert, says } = on(page);
+  const sizes = page.locator('[data-do="export.size"] option');
+  await expect(sizes).toHaveText(["8192 × 204, the largest here"]);
+  await make.click();
+  const instead = alert.getByText("Download the pictures");
+  await expect(says.or(instead)).toHaveText(/frames,|pictures/, { timeout: 60_000 });
+  if (await instead.isVisible()) await instead.click();
+  await expect.poll(() => downloads.length, { timeout: 100_000 }).toBe(1);
+  await expect(says).toHaveText(/^24 frames, 1\.000 s/);
+});

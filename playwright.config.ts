@@ -31,6 +31,7 @@ export default defineConfig({
         "engine",
         "export",
         "inside",
+        "jobs",
         "make",
         "move",
         "names",

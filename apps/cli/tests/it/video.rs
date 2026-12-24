@@ -81,6 +81,38 @@ fn a_part_of_a_film_begins_and_ends_where_it_was_told_to() {
 }
 
 #[test]
+fn it_says_how_far_it_is_when_somebody_wants_to_know() {
+    let folder = fresh("video-progress");
+    if !has_card(&folder) {
+        return;
+    }
+    let lines = |beside: &str, all: usize| {
+        let lines: Vec<_> = beside.lines().collect();
+        assert_eq!(lines.len(), all, "{beside}");
+        for (at, line) in lines.iter().enumerate() {
+            let rest = line
+                .strip_prefix(&format!("{} of {all}, ", at + 1))
+                .unwrap();
+            assert_eq!(rest == "measuring", at < 2, "{line}");
+            assert!(at < 2 || rest.ends_with(" s left"), "{line}");
+        }
+    };
+    let part = "--from 50 --to 57 --size 64x36";
+    for (words, made) in [
+        ("video {} -o a.mp4", "a.mp4"),
+        ("pictures {} --again -o a", "a/film-000053.png"),
+    ] {
+        let words = format!("{words} {part}");
+        let quiet = answer(&folder, &words);
+        let first = fs::read(folder.join(made)).unwrap();
+        let (number, said, beside) = said(&mut kino(&folder, &format!("{words} --progress")));
+        assert_eq!((number, said), (0, quiet));
+        lines(&beside, 8);
+        assert!(fs::read(folder.join(made)).unwrap() == first);
+    }
+}
+
+#[test]
 fn one_picture_is_a_film_and_none_as_well() {
     let folder = fresh("video-short");
     let [first, second] = ["\"length\":1764000000", "\"length\":1058400000"];

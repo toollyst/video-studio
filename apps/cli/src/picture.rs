@@ -9,8 +9,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Engine, Field, Files, FilmFrames, Picture, PlacementId, Project, camera_of_shot, first_film,
-    frame_of, placement_name, seconds,
+    Engine, Field, Files, FilmFrames, Pace, Picture, PlacementId, Project, camera_of_shot,
+    first_film, frame_of, placement_name, seconds,
 };
 use kino_media::PngWriter;
 
@@ -60,7 +60,7 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     let args = Args::read(
         args,
         &["--from", "--to", "--size", "-o"],
-        &["--again", "--report"],
+        &["--again", "--progress", "--report"],
     )?;
     let range = args.range()?;
     let size = args.size("--size")?;
@@ -72,13 +72,16 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
 
     let mut studio = Studio::new(&film, size, None)?;
     let mut kept = 0;
+    let mut progress = Progress::new(&args, (range.end - range.start).unsigned_abs());
     for n in range {
         let path = folder.join(format!("film-{n:06}.png"));
-        if !args.has("--again") && path.exists() {
-            kept += 1;
-        } else {
+        let draws = args.has("--again") || !path.exists();
+        if draws {
             studio.draw(n, &path)?;
+        } else {
+            kept += 1;
         }
+        progress.done(draws);
     }
     let mut said = format!("drawn: {}, already there: {kept}", studio.drawn);
     if kept > 0 {
@@ -86,6 +89,48 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     }
     print(&(said + "\n"), "the answer")?;
     studio.report(&args, kept)
+}
+
+/// Says after every frame how far it is, when somebody wants to know.
+pub struct Progress {
+    says: bool,
+    all: u64,
+    done: u64,
+    pace: Pace,
+    since: Instant,
+}
+
+impl Progress {
+    pub fn new(args: &Args, all: u64) -> Self {
+        Self {
+            says: args.has("--progress"),
+            all,
+            done: 0,
+            pace: Pace::default(),
+            since: now(),
+        }
+    }
+
+    /// One more is done. What was there already says nothing about how long the others take.
+    pub fn done(&mut self, counts: bool) {
+        let since = std::mem::replace(&mut self.since, now());
+        if counts {
+            let took = self.since.duration_since(since);
+            self.pace.took(took.as_secs_f64() * 1000.0);
+        }
+        self.done += 1;
+        if self.says {
+            let left = self.pace.left((self.all - self.done) as f64);
+            let left = left.map_or("measuring".into(), |left| format!("{left:.1} s left"));
+            eprintln!("{} of {}, {left}", self.done, self.all);
+        }
+    }
+}
+
+/// Only to say how long something takes. No picture depends on it.
+#[allow(clippy::disallowed_methods)]
+fn now() -> Instant {
+    Instant::now()
 }
 
 /// Whether a file can be there: its folder is, and no other folder has its name.
@@ -262,9 +307,7 @@ impl<'a> Studio<'a> {
 }
 
 fn start(film: &Film, size: [u32; 2]) -> Result<(Engine, Instant), Stop> {
-    // Only to say how long it took. No picture depends on it.
-    #[allow(clippy::disallowed_methods)]
-    let since = Instant::now();
+    let since = now();
     let mut engine = pollster::block_on(Engine::start()).map_err(|e| {
         let fix = "install the driver of the graphics card, or use a computer that has one";
         Stop::unable("there is no graphics card to draw with", e.to_string(), fix)

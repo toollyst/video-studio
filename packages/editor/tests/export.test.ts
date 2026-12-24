@@ -1,26 +1,46 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { chooseCodec, codecsFor, sizeFor } from "../src/bridge/codec.ts";
-import { Engine } from "../src/bridge/engine.ts";
-import { type Mp4, makeVideo } from "../src/bridge/export.ts";
-import type { Exports } from "../src/bridge/messages.ts";
+import { codecsFor, sizeFor } from "../src/bridge/codec.ts";
+import { type Film, type Mp4, PicturesWork, type Source, VideoWork } from "../src/bridge/export.ts";
+import { Jobs } from "../src/bridge/jobs.ts";
+import type { Job } from "../src/bridge/messages.ts";
 import { keyFrames, type Rate, timestampOf } from "../src/bridge/time.ts";
-import { line } from "./line.ts";
 
 type Picture = { timestamp: number };
+
+/** What was made and has to be let go of. Doing that twice is a mistake. */
+const held = new Set<object>();
+function hold<T extends object>(it: T) {
+  const free = () => {
+    if (!held.delete(all)) throw new Error("it was let go of twice");
+  };
+  const all = { ...it, free };
+  held.add(all);
+  return all;
+}
 
 /** An encoder that takes everything and is done with a picture when the test says so. */
 class Slow extends EventTarget {
   /** What comes out for the picture at a time. */
   static make = (timestamp: number) => ({ timestamp, avcC: [0x67, 0x64] });
   static all: Slow[] = [];
-  static isConfigSupported = async () => ({ supported: true });
+  static isConfigSupported = async () => {
+    now("choose");
+    if (Slow.takes() !== undefined) await new Promise((done) => setTimeout(done, 2));
+    return { supported: true };
+  };
+  /** How long it takes for a picture by itself, or for ever. */
+  static takes: () => number | undefined = () => undefined;
 
   waiting: number[] = [];
+  /** How many it was given. Whoever only tries it gives it one. */
+  given = 0;
   state = "configured";
   output: (chunk: object, about: object) => void;
-  constructor({ output }: { output: Slow["output"] }) {
+  error: (error: Error) => void;
+  constructor({ output, error }: Pick<Slow, "output" | "error">) {
     super();
     this.output = output;
+    this.error = error;
     Slow.all.push(this);
   }
   configure() {}
@@ -28,9 +48,14 @@ class Slow extends EventTarget {
     return this.waiting.length;
   }
   encode({ timestamp }: Picture) {
+    now("encode");
+    this.given++;
     this.waiting.push(timestamp);
+    const ms = Slow.takes();
+    if (ms !== undefined) setTimeout(() => this.finishOne(), ms);
   }
   finishOne() {
+    if (this.state === "closed" || this.waiting.length === 0) return;
     const { timestamp, avcC } = Slow.make(this.waiting.shift() ?? 0);
     const chunk = { timestamp, type: "key", byteLength: 1, copyTo: () => {} };
     const description = Uint8Array.from([1, 0x64, 0, 31, 255, 225, 0, 20, ...avcC]);
@@ -38,64 +63,244 @@ class Slow extends EventTarget {
     this.dispatchEvent(new Event("dequeue"));
   }
   async flush() {
-    while (this.waiting.length > 0) this.finishOne();
+    if (this.given > 1) now("flush");
+    if (Slow.takes() === undefined) while (this.waiting.length > 0) this.finishOne();
+    while (this.waiting.length > 0) await new Promise((done) => setTimeout(done));
+    if (this.state === "closed") throw new Error("aborted");
   }
   close() {
+    if (this.state === "closed") throw new Error("it was closed already");
     this.state = "closed";
+    this.waiting = [];
   }
 }
 
-const MAKE = Slow.make;
+const { make: MAKE, isConfigSupported: ASK, takes: TAKES } = Slow;
+const { flush: FLUSH } = Slow.prototype;
+/** What was done last, and who waits until so many things were. */
+let phase = "";
+let until = { count: 0, go: () => {} };
+function now(what: string) {
+  phase = what;
+  if (--until.count === 0) until.go();
+}
+/** How often a second went by, and how long that takes here. */
+let seconds = 0;
 beforeEach(() => {
-  Slow.all = [];
-  Slow.make = MAKE;
+  held.clear();
+  seconds = 0;
+  Object.assign(Slow, { all: [], make: MAKE, isConfigSupported: ASK, takes: TAKES });
+  Slow.prototype.flush = FLUSH;
   vi.stubGlobal("VideoEncoder", Slow);
-  const frame = function (this: Picture, _: unknown, { timestamp }: Picture) {
-    Object.assign(this, { timestamp, close: () => {} });
+  const frame = function (this: object, _: unknown, { timestamp }: Picture) {
+    const { free: close } = hold({});
+    Object.assign(this, { timestamp, close });
   };
   vi.stubGlobal("VideoFrame", frame);
+  const real = setTimeout;
+  vi.stubGlobal("setTimeout", (does: () => void, ms = 0) => {
+    if (ms !== 1000) return real(does, ms);
+    return real(() => {
+      seconds++;
+      does();
+    }, 2);
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const FILM = { frames: 12, rate: [24, 1] as Rate, cuts: [0], size: [64, 36] as [number, number] };
-const [CODEC] = codecsFor(FILM.size, FILM.rate);
-if (!CODEC) throw new Error("there is no codec");
+const FILM: Film = { frames: 12, rate: [24, 1], cuts: [0], size: [64, 36] };
+const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms));
+
+/** A row of jobs, and films to put into it. */
+function row(draws: () => Promise<unknown> = async () => {}, frames = 12) {
+  const [drawn, pieces]: [number[], number[]] = [[], []];
+  let told: Job[] = [];
+  const made: string[] = [];
+  const jobs = new Jobs({
+    tell: (jobs) => {
+      told = structuredClone(jobs);
+    },
+    made: (id) => made.push(id),
+    broke: () => false,
+    pace: () => hold({ took: () => {}, left: () => undefined }),
+  });
+  const add = (id: string, as: "video" | "pictures" = "video") => {
+    const draw = async (n: number) => {
+      now("draw");
+      drawn.push(n);
+      const one = hold({ turn: () => --rows < 0, take: () => new Uint8Array(4) });
+      let rows = 3;
+      await draws();
+      return one;
+    };
+    const source: Source = hold({ draw });
+    const mp4 = (): Mp4 =>
+      hold({
+        piece: (n: number) => void pieces.push(n),
+        finish: () => [new Uint8Array(), new Uint8Array(), 12, 0.5] as ReturnType<Mp4["finish"]>,
+      });
+    const about = { id, kind: "export", title: id, total: frames } as const;
+    const film = { ...FILM, frames };
+    jobs.add(about, (says) =>
+      as === "video"
+        ? new VideoWork(film, source, says, mp4)
+        : new PicturesWork(film, source, says),
+    );
+  };
+  const end = async (state: Job["state"]) => {
+    await vi.waitFor(() => expect(told[0]?.state).toBe(state), 5000);
+    return told[0];
+  };
+  return { jobs, add, end, drawn, pieces, made, told: () => told };
+}
+const ALL = Array.from({ length: 12 }, (_, n) => n);
 
 test("pictures are only drawn as fast as the encoder takes them", async () => {
-  const [drawn, pieces]: [number[], number[]] = [[], []];
-  // The row in which everybody stands who wants something of the engine.
-  let last: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(does: () => T) => {
-    const done = last.then(does);
-    last = done;
-    return done;
-  };
-  const draw = (n: number) =>
-    inTurn(() => {
-      drawn.push(n);
-      return new Uint8Array();
-    });
-  const mp4: Mp4 = {
-    piece: (n) => void pieces.push(n),
-    finish: () => [new Uint8Array(), new Uint8Array(), 12, 0.5],
-  };
-  const { signal } = new AbortController();
-  const making = makeVideo(FILM, CODEC, mp4, { draw, done: () => {}, signal });
-  const settle = () => new Promise((done) => setTimeout(done, 120));
+  const { add, end, drawn, pieces, made } = row();
+  add("a");
   await settle();
   expect(drawn).toEqual([0, 1, 2, 3, 4]);
-  // Nobody stands in the row while it waits.
-  expect(await inTurn(() => "an answer")).toBe("an answer");
+  const encoder = Slow.all[1];
   for (const count of [6, 7]) {
-    Slow.all[0]?.finishOne();
+    encoder?.finishOne();
     await settle();
     expect(drawn).toHaveLength(count);
   }
-  const timer = setInterval(() => Slow.all[0]?.finishOne(), 1);
-  expect(await making).toMatchObject({ frames: 12, seconds: 0.5 });
+  const timer = setInterval(() => encoder?.finishOne(), 1);
+  expect(await end("done")).toMatchObject({ made: "12 frames, 0.500 s, H.264", canCancel: false });
   clearInterval(timer);
-  expect(pieces).toEqual(Array.from({ length: 12 }, (_, n) => n));
-  expect(Slow.all[0]?.state).toBe("closed");
+  expect([pieces, made]).toEqual([ALL, ["a"]]);
+  expect([encoder?.state, held.size]).toEqual(["closed", 0]);
+});
+
+test("nothing is left of a job that is cancelled", { timeout: 30_000 }, async () => {
+  let seed = 7;
+  const dice = (sides: number) => {
+    seed = (seed * 48_271) % 0x7fffffff;
+    return seed % sides;
+  };
+  const workers = { open: 0 };
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage = (_: object) => {};
+      constructor() {
+        workers.open++;
+      }
+      postMessage() {
+        now("png");
+        const data = { bytes: new Uint8Array(3), crc: 1 };
+        setTimeout(() => this.onmessage({ data }), dice(3));
+      }
+      terminate() {
+        workers.open--;
+      }
+    },
+  );
+  Slow.takes = () => dice(3);
+  const { jobs, add, told, made } = row(() => settle(dice(2)));
+  const [phases, late] = [new Set<string>(), new Set<string>()];
+  let whole = 0;
+  for (let n = 0; n < 200; n++) {
+    const id = `${n}`;
+    // A video is chosen a codec for, and has a grey picture and an end besides its own. Its
+    // first and its last thing come by chance too seldom.
+    const there = new Promise<void>((go) => {
+      until = { count: [0, 1, 0, 27][n % 10] || 1 + dice(n % 2 ? 27 : 24), go };
+    });
+    add(id, n % 2 ? "video" : "pictures");
+    // Some end before that.
+    await Promise.race([there, settle(100)]);
+    if (dice(2)) await settle(1);
+    if (dice(4) === 0) {
+      jobs.do({ name: "job.pause", args: { job: id } });
+      await settle(dice(5));
+    }
+    if (jobs.do({ name: "job.cancel", args: { job: id } })) whole++;
+    else {
+      phases.add(phase);
+      late.add(id);
+      expect(told()).toEqual([]);
+    }
+  }
+  await settle(50);
+  expect([...phases].sort()).toEqual(["choose", "draw", "encode", "flush", "png"]);
+  expect(late.size).toBeGreaterThan(100);
+  expect(made).toHaveLength(whole);
+  expect(made.filter((id) => late.has(id))).toEqual([]);
+  expect([held.size, workers.open]).toEqual([0, 0]);
+  expect(Slow.all.filter(({ state }) => state !== "closed")).toEqual([]);
+  expect(told().filter(({ canCancel }) => canCancel)).toEqual([]);
+});
+
+test("an encoder that never answers is not waited for", async () => {
+  const tries = /^this browser cannot make a video: it has none of .* No answer came for (.*)$/;
+  for (const [silent, on] of [
+    ["flush", Slow.prototype],
+    ["isConfigSupported", Slow],
+  ] as const) {
+    Object.assign(on, { [silent]: () => new Promise(() => {}) });
+    const { add, end } = row();
+    seconds = 0;
+    add("a");
+    const [, all] = (await end("failed"))?.why?.match(tries) ?? [];
+    expect(all?.split(", ")).toHaveLength(4);
+    expect([seconds, held.size]).toEqual([40, 0]);
+    Object.assign(Slow, { isConfigSupported: ASK });
+    Slow.prototype.flush = FLUSH;
+  }
+  expect(Slow.all.every(({ state }) => state === "closed")).toBe(true);
+
+  const { jobs, add, end, drawn } = row(undefined, 24);
+  add("a");
+  await vi.waitFor(() => expect(drawn).toHaveLength(5));
+  const encoder = Slow.all.at(-1);
+  // It makes ten. Then it only says something now and then, and after that nothing any more.
+  for (let n = 0; n < 14; n++) {
+    if (n < 10) encoder?.finishOne();
+    else encoder?.dispatchEvent(new Event("dequeue"));
+    seconds = 0;
+    await vi.waitFor(() => expect(seconds).toBeGreaterThan(9), { interval: 1 });
+  }
+  jobs.do({ name: "job.pause", args: { job: "a" } });
+  await settle(100);
+  expect(seconds).toBeLessThan(30);
+  jobs.do({ name: "job.resume", args: { job: "a" } });
+  seconds = 0;
+  expect(await end("failed")).toMatchObject({
+    why: "the encoder has not answered for 30 seconds",
+  });
+  expect([seconds, drawn.length]).toEqual([30, 15]);
+  expect([encoder?.state, held.size]).toEqual(["closed", 0]);
+});
+
+test("a film begins once more when the browser took the encoder away", async () => {
+  const { jobs, add, end, drawn, pieces, told } = row(async () => {
+    // The card goes on with a picture that it has begun, so this one is there after the rest.
+    if (Slow.takes() === undefined && drawn.length === 4) rest();
+  });
+  const rest = () => jobs.do({ name: "job.pause", args: { job: "a" } });
+  add("a");
+  await settle();
+  expect([told()[0]?.state, pieces]).toEqual(["paused", []]);
+  const take = (encoder: Slow | undefined) => {
+    encoder?.close();
+    encoder?.error(Object.assign(new Error("taken"), { name: "QuotaExceededError" }));
+  };
+  take(Slow.all[1]);
+  await settle();
+  expect(told()[0]?.state).toBe("paused");
+  Slow.takes = () => 0;
+  [drawn.length, pieces.length] = [0, 0];
+  jobs.do({ name: "job.resume", args: { job: "a" } });
+  await end("done");
+  expect([drawn, pieces, held.size]).toEqual([ALL, ALL, 0]);
+  // Without a rest it is as wrong as anything else.
+  Slow.takes = () => undefined;
+  add("b");
+  await settle();
+  take(Slow.all.at(-1));
+  expect(await end("failed")).toMatchObject({ why: "taken" });
 });
 
 test("times never drift and always grow", () => {
@@ -126,9 +331,17 @@ test("a player can begin at every shot and every two seconds", () => {
 });
 
 test("sizes are even, and levels are the lowest that are enough", () => {
-  expect(sizeFor([1920, 1080], 720)).toEqual([1280, 720]);
-  expect(sizeFor([1080, 1920], 720)).toEqual([720, 1280]);
-  expect(sizeFor([2048, 858], 720)).toEqual([1718, 720]);
+  for (const [size, short, most, is] of [
+    [[1920, 1080], 720, 8192, [1280, 720]],
+    [[1080, 1920], 720, 8192, [720, 1280]],
+    [[2048, 858], 720, 8192, [1718, 720]],
+    [[4000, 100], 720, 8192, [8192, 204]],
+    [[4000, 100], 1080, 8192, [8192, 204]],
+    [[100, 4000], 720, 8192, [204, 8192]],
+    [[90_000, 1], 720, 4095, [4094, 2]],
+  ] as [[number, number], number, number, [number, number]][]) {
+    expect(sizeFor(size, short, most)).toEqual(is);
+  }
   const levels = (size: [number, number], fps: number) =>
     codecsFor(size, [fps, 1]).map(({ config }) => config.codec);
   expect(levels([1920, 1080], 24)).toEqual([
@@ -151,56 +364,20 @@ test("sizes are even, and levels are the lowest that are enough", () => {
 });
 
 test("a codec that makes broken films is not used, whatever the browser says", async () => {
+  Slow.takes = () => 0;
   const chosen = async () => {
-    const codec = await chooseCodec(FILM.size, FILM.rate);
-    return "refused" in codec ? codec.refused.say : codec.name;
+    const { add, end } = row();
+    add("a");
+    return (await end("done"))?.made?.split(", ").at(-1);
   };
   expect(await chosen()).toBe("H.264");
   Slow.make = (timestamp) => ({ timestamp, avcC: [0x67, 0x67] });
   expect(await chosen()).toBe("VP9");
   // Every time is late by one picture.
   Slow.make = (timestamp) => ({ ...MAKE(timestamp), timestamp: timestamp + 41_667 });
-  expect(await chosen()).toContain("cannot make a video");
+  const { add, end } = row();
+  add("a");
+  expect((await end("failed"))?.why).toContain("cannot make a video: it has none of avc1");
   // All that were tried are closed again.
   expect(Slow.all.every(({ state }) => state === "closed")).toBe(true);
-});
-
-test("what is on its way when a film is stopped is not wanted any more", async () => {
-  const { asks, line: worker, answer } = line();
-  const engine = new Engine(worker);
-  const heard: (Exports & { done: number })[] = [];
-  const ask = { film: "fi_1", width: 64, height: 36, as: "video" } as const;
-  const begin = () => engine.export(ask, (now) => heard.push(now));
-  const say = (id: number, what: object) =>
-    worker.onmessage?.({ data: { exporting: { id, ...what } } } as MessageEvent);
-  const file = { file: new Blob(), frames: 2, seconds: 1 };
-
-  const first = begin();
-  await answer({ ok: true, value: '{"frames":2,"codec":"VP9"}' });
-  say(1, { done: 1 });
-  first.stop();
-  say(1, { done: 2 });
-  say(1, file);
-  expect(await first.finished).toBe(null);
-  expect(heard).toEqual([0, 1].map((done) => ({ frames: 2, codec: "VP9", done })));
-  expect(asks).toEqual([
-    { do: "export", id: 1, ...ask },
-    { do: "stopExport", id: 1 },
-  ]);
-  await answer({ ok: true, value: "" });
-
-  const second = begin();
-  await answer({ ok: true, value: '{"frames":2,"codec":"VP9"}' });
-  say(1, file);
-  say(2, file);
-  expect(await second.finished).toEqual(file);
-
-  const third = expect(begin().finished).rejects.toThrow("no luck (try again)");
-  const refused = { code: "badValue", say: "no luck", fix: "try again" };
-  await answer({ ok: true, value: JSON.stringify({ refused }) });
-  await third;
-  const fourth = expect(begin().finished).rejects.toThrow("unplugged");
-  await answer({ ok: true, value: '{"frames":2,"codec":"VP9"}' });
-  worker.onmessage?.({ data: { lost: "unplugged" } } as MessageEvent);
-  await fourth;
 });

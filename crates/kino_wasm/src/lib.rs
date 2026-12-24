@@ -186,28 +186,27 @@ impl Engine {
     }
 
     /// A small picture of a shot or an entity: its fingerprint, width, height and points. Nothing
-    /// when the fingerprint is still the one that is `known`. Nobody may call the engine while this is
-    /// on its way. `of` is JSON: see `kino_engine::Small`.
+    /// when the fingerprint is still the one that is `known`. The engine can be called while this
+    /// is on its way. `of` is JSON: see `kino_engine::Small`.
     ///
     /// # Errors
-    /// When the card fails, or `of` is neither.
+    /// When `of` is neither. What it gives fails when the card does.
     #[wasm_bindgen(
         js_name = smallPicture,
-        unchecked_return_type = "[print: string, width: number, height: number, points: Uint8Array] | undefined"
+        unchecked_return_type = "Promise<[print: string, width: number, height: number, points: Uint8Array<ArrayBuffer>] | undefined>"
     )]
-    pub async fn small_picture(
-        &mut self,
-        of: String,
-        known: Option<String>,
-    ) -> Result<JsValue, JsError> {
+    pub fn small_picture(&mut self, of: String, known: Option<String>) -> Result<Promise, JsError> {
         let of = Small::read(&of).map_err(said)?;
         // As a text, because a number in JavaScript has not enough digits.
         let known = known.and_then(|known| known.parse().ok());
-        let drawn = self.engine.small_picture(of, known).await?;
-        Ok(drawn.map_or(JsValue::UNDEFINED, |(print, picture)| {
-            let points = Uint8Array::from(&picture.rgba[..]);
-            let (width, height) = (picture.width.into(), picture.height.into());
-            Array::of4(&print.to_string().into(), &width, &height, &points).into()
+        let drawn = self.engine.small_picture(of, known);
+        Ok(future_to_promise(async move {
+            let drawn = drawn.await.map_err(JsError::from)?;
+            Ok(drawn.map_or(JsValue::UNDEFINED, |(print, picture)| {
+                let points = Uint8Array::from(&picture.rgba[..]);
+                let (width, height) = (picture.width.into(), picture.height.into());
+                Array::of4(&print.to_string().into(), &width, &height, &points).into()
+            }))
         }))
     }
 

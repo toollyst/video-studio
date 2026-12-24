@@ -79,6 +79,11 @@ export type AppName =
   | "export.stop"
   | "export.video"
   | "history.more"
+  | "job.cancel"
+  | "job.pause"
+  | "job.reorder"
+  | "job.resume"
+  | "job.retry"
   | "jobs.show"
   | "layout.resize"
   | "picture.save"
@@ -233,7 +238,7 @@ export type Args = {
     /** How many points the shorter side has. */
     short: "720" | "1080";
   };
-  /** Ends what is being exported. Nothing is left of it. */
+  /** Ends the first export in the row of jobs. Nothing is left of it. */
   "export.stop": Record<string, never>;
   /** Begins to make the film into a video. */
   "export.video": Record<string, never>;
@@ -301,6 +306,35 @@ export type Args = {
   "history.undoThis": {
     /** The ids of the records. */
     records: string[];
+  };
+  /** Ends a job. Nothing is left of it. */
+  "job.cancel": {
+    /** The id of the job. */
+    job: string;
+  };
+  /** Lets a job rest. What it has done so far stays, and the next one goes on. */
+  "job.pause": {
+    /** The id of the job. */
+    job: string;
+  };
+  /** Puts a job somewhere else in the row. The first one is done first. */
+  "job.reorder": {
+    /** The id of the job. */
+    job: string;
+    /** The job that comes right after it. Without one it goes to the end. */
+    before?: string | null | undefined;
+  };
+  /** Lets a job go on that rests. */
+  "job.resume": {
+    /** The id of the job. */
+    job: string;
+  };
+  /** Does a job again that failed, with the film as it is now. */
+  "job.retry": {
+    /** The id of the job. */
+    job: string;
+    /** What to make now. Without it, the same as before. */
+    as?: "video" | "pictures" | null | undefined;
   };
   /** Shows what the program is busy with, or hides it. */
   "jobs.show": Record<string, never>;
@@ -754,6 +788,11 @@ export type Answers = {
   };
   "history.undo": Done | Refused;
   "history.undoThis": Done | Refused;
+  "job.cancel": Record<string, never> | Refused;
+  "job.pause": Record<string, never> | Refused;
+  "job.reorder": Record<string, never> | Refused;
+  "job.resume": Record<string, never> | Refused;
+  "job.retry": Record<string, never> | Refused;
   "jobs.show": Record<string, never> | Refused;
   "layout.resize": Record<string, never> | Refused;
   "motion.clear": Done | Refused;

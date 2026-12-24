@@ -1,19 +1,27 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Download, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import {
+  canLook,
+  colors,
+  drawn,
+  FIVE_SECONDS,
+  listen,
+  made,
+  near,
+  on,
+  pictures,
+  start,
+} from "./film.ts";
 
 test.setTimeout(120_000);
+listen();
 
-const SHOTS = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
-const PLACEMENTS = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
 /** Frames of the film that `kino picture` has drawn. `kino` is checked against them as well. */
 const DRAWN = readdirSync("tests/images/export")
   .filter((name) => /^\d+\.png$/.test(name))
   .map((name) => Number.parseInt(name, 10));
-
-const canLook =
-  process.env.KINO_FFMPEG === "required" || spawnSync("ffprobe", ["-version"]).status === 0;
 
 /** What `ffprobe` says about the video in a file. */
 function probe(film: string, what: string, more: string[] = []) {
@@ -21,99 +29,10 @@ function probe(film: string, what: string, more: string[] = []) {
   return JSON.parse(execFileSync("ffprobe", [...args, "-of", "json", film]).toString());
 }
 
-/** All of a file as red, green and blue. Fails when anything in it is damaged. */
-function colors(file: string): Buffer {
-  const film = "scale=in_color_matrix=bt709:in_range=tv,format=rgb24";
-  const filter = file.endsWith(".png") ? "format=rgb24" : film;
-  const args = ["-v", "error", "-i", file, "-vf", filter, "-fps_mode", "passthrough"];
-  const { status, stderr, stdout } = spawnSync("ffmpeg", [...args, "-f", "rawvideo", "-"], {
-    maxBuffer: Number.POSITIVE_INFINITY,
-  });
-  expect([status, `${stderr}`]).toEqual([0, ""]);
-  return stdout;
-}
-
-/** Every picture of a film. */
-function pictures(film: string): Buffer[] {
-  const [all, size] = [colors(film), 1280 * 720 * 3];
-  return Array.from({ length: all.length / size }, (_, n) =>
-    all.subarray(n * size, (n + 1) * size),
-  );
-}
-
-const drawn = (name: string | number) => colors(`tests/images/export/${name}.png`);
-
-/** How near two pictures are to each other, in decibels. */
-function near(is: Buffer | undefined, expected: Buffer): number {
-  expect(is?.length).toBe(expected.length);
-  let sum = 0;
-  for (let i = 0; i < expected.length; i++) sum += ((is?.[i] ?? 0) - (expected[i] ?? 0)) ** 2;
-  return 10 * Math.log10(255 ** 2 / (sum / expected.length));
-}
-
-let errors: string[] = [];
-let downloads: Download[] = [];
-test.beforeEach(({ page }) => {
-  [errors, downloads] = [[], []];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-  page.on("download", (file) => downloads.push(file));
-});
-test.afterEach(() => expect(errors).toEqual([]));
-
-/**
- * Opens the film with two shots, the second of them this long, and the place for exporting.
- * What is `before` runs in the worker before anything else does.
- */
-async function start(page: Page, info: TestInfo, second: number, first?: number, before = "") {
-  const project = info.outputPath("project");
-  cpSync("tests/projects/two-shots", project, { recursive: true });
-  const change = (name: string, old: string, to: string) => {
-    const text = readFileSync(join(project, name), "utf8");
-    expect(text).toContain(old);
-    writeFileSync(join(project, name), text.replace(old, to));
-  };
-  change(SHOTS, '"length":1058400000', `"length":${second}`);
-  if (first) change(SHOTS, '"length":1764000000', `"length":${first}`);
-  // At its own height the horizon is in the middle of a row, where every card rounds differently.
-  change(PLACEMENTS, "[0,2.2,14]", "[0,2.18,14]");
-  await page.route("**/worker-*.js", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `${before};${await response.text()}` });
-  });
-  await page.goto("/");
-  const choose = page.getByLabel("Open a project folder");
-  await expect(choose).toBeEnabled();
-  await choose.setInputFiles(project);
-  await expect(page.locator("[data-shot]").first()).toBeVisible();
-  await page.locator('[data-do="export.open"]').click();
-}
-
-const on = (page: Page) => ({
-  make: page.locator('[data-do="export.video"]'),
-  pictures: page.locator('[data-do="export.pictures"]'),
-  stop: page.locator('[data-do="export.stop"]'),
-  says: page.locator(".export output"),
-  alert: page.locator(".export").getByRole("alert"),
-});
-
-/** The file that comes out in the end. */
-async function made(page: Page, info: TestInfo, name: string, as: string) {
-  const at = downloads.length;
-  await expect.poll(() => downloads.length, { timeout: 100_000 }).toBe(at + 1);
-  const file = downloads[at];
-  expect(file?.suggestedFilename()).toBe(name);
-  await file?.saveAs(info.outputPath(as));
-  await expect(on(page).stop).toHaveCount(0);
-  return info.outputPath(as);
-}
-
-const FIVE_SECONDS = 1_764_000_000;
-
 test("a film becomes a video with the pictures that kino draws", async ({ page }, info) => {
   await start(page, info, FIVE_SECONDS);
   await on(page).make.click();
-  const film = await made(page, info, "Two shots.mp4", "film.mp4");
+  const film = await made(info, "Two shots.mp4", "film.mp4");
   await expect(on(page).says).toHaveText("120 frames, 5.000 s, H.264");
   test.skip(!canLook, "there is no ffmpeg");
 
@@ -143,7 +62,7 @@ test("a video is the film as it was at the press, and the next one is new", asyn
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(color).toHaveValue("#bcbcbc");
   await on(page).make.click();
-  const coming = made(page, info, "Two shots.mp4", "old.mp4");
+  const coming = made(info, "Two shots.mp4", "old.mp4");
   await color.fill("#ff0000");
   const seen = info.outputPath("seen.png");
   const redOnScreen = async () => {
@@ -156,10 +75,10 @@ test("a video is the film as it was at the press, and the next one is new", asyn
   };
   if (canLook) await expect.poll(redOnScreen, { timeout: 20_000 }).toBeGreaterThan(1000);
   // It is still at work.
-  await expect(on(page).stop).toBeVisible({ timeout: 1 });
+  await expect(on(page).jobs).toHaveAttribute("data-state", "running", { timeout: 1 });
   const old = await coming;
   await on(page).make.click();
-  const film = await made(page, info, "Two shots.mp4", "new.mp4");
+  const film = await made(info, "Two shots.mp4", "new.mp4");
   test.skip(!canLook, "there is no ffmpeg");
 
   const before = pictures(old);
@@ -170,34 +89,12 @@ test("a video is the film as it was at the press, and the next one is new", asyn
   expect(near(after[0], drawn(0))).toBeLessThan(35);
 });
 
-test("a film that is stopped leaves no file, and the next one is whole", async ({ page }, info) => {
-  await start(page, info, FIVE_SECONDS);
-  const { make, stop, says } = on(page);
-  const count = async () => Number.parseInt((await says.textContent()) ?? "", 10);
-  await make.click();
-  await expect.poll(count, { timeout: 60_000, intervals: [50] }).toBeGreaterThanOrEqual(30);
-  await stop.click();
-  await expect(make).toBeVisible();
-  await page.waitForTimeout(3000);
-  expect(downloads).toEqual([]);
-  await make.click();
-  await expect(stop).toBeVisible();
-  expect(await count()).toBeLessThan(20);
-  // Nobody has to look at it.
-  await page.locator('[data-do="export.open"]').click();
-  await expect(page.locator('[data-do="export.open"]')).toHaveText(/^Export \d+ \/ 120$/);
-  const film = await made(page, info, "Two shots.mp4", "film.mp4");
-  await page.locator('[data-do="export.open"]').click();
-  await expect(says).toHaveText("120 frames, 5.000 s, H.264");
-  if (canLook) expect(pictures(film)).toHaveLength(120);
-});
-
 test("a browser without an encoder says so and gives the pictures", async ({ page }, info) => {
   await start(page, info, FIVE_SECONDS, undefined, "delete self.VideoEncoder");
   await on(page).make.click();
   await expect(on(page).alert).toContainText("this browser cannot make a video: it has no encoder");
-  await on(page).pictures.click();
-  const zip = await made(page, info, "Two shots-pictures.zip", "film.zip");
+  await on(page).alert.getByText("Download the pictures").click();
+  const zip = await made(info, "Two shots-pictures.zip", "film.zip");
   await expect(on(page).says).toHaveText("120 frames, 5.000 s, PNG");
   execFileSync("unzip", ["-tq", zip]);
   const folder = info.outputPath("pictures");
@@ -236,12 +133,12 @@ for (const [refused, tried, codec, name] of [
       }`;
     // One second, and the second shot has no frame.
     await start(page, info, 0, 705_600_000, before);
-    const { make, says, alert, pictures: instead } = on(page);
+    const { make, says, alert } = on(page);
     await make.click();
-    const film = codec && (await made(page, info, "Two shots.mp4", "film.mp4"));
+    const film = codec && (await made(info, "Two shots.mp4", "film.mp4"));
     if (codec) await expect(says).toHaveText(`24 frames, 1.000 s, ${name}`);
     else await expect(alert).toContainText(/avc1\.64001f.*vp09.*av01.*1280 × 720/);
-    await expect(instead).toHaveCount(codec ? 0 : 1);
+    await expect(alert.getByText("Download the pictures")).toHaveCount(codec ? 0 : 1);
     const worker = page.workers().find((worker) => /worker-/.test(worker.url()));
     const asked = await worker?.evaluate(() => (self as unknown as { tried: string[] }).tried);
     expect(asked).toEqual(TRIED.slice(0, tried));

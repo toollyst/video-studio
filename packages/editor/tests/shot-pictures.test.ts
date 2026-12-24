@@ -1,77 +1,56 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
-import type { Answer, Ask } from "../src/bridge/messages.ts";
-import { line, named } from "./line.ts";
+import type { Ask, SmallPicture } from "../src/bridge/messages.ts";
+import { Channel, line, named } from "./line.ts";
 
-const kinds = (asks: Ask[]) =>
-  asks.flatMap((ask) =>
-    ask.do === "smallPicture"
-      ? "shot" in ask.of
-        ? ask.of.shot
-        : []
-      : ask.do === "ask"
-        ? []
-        : ask.do,
-  );
-const small = (print: string): Answer => {
-  return { ok: true, value: "", small: { print, width: 1, height: 1, points: new Uint8Array(4) } };
-};
+/** What is wanted, and what is known of it already. */
+const wanted = (asks: Ask[]) =>
+  asks.map((ask) => {
+    if (ask.do !== "wantSmall") return ask.do;
+    return ask.all.map(({ of, known }) => ("shot" in of ? `${of.shot}${known ?? ""}` : "")).join();
+  });
 const done = { ok: true as const, value: '{"changed":[],"undo":true,"redo":false}' };
+const nothing = { ok: true as const, value: "" };
 
-test("small pictures wait for the big one, for a hand and for nobody else", async () => {
+test("whatever may be old is asked for at once, and what came too early once more", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
-  const heard = ["a", "b", "c", "d"].map((id) => engine.shotPicture(id));
+  const heard = ["a", "b", "c"].map((id) => engine.shotPicture(id));
   engine.shotPicture("nobody hears this one");
   for (const one of heard) one.subscribe(() => {});
-  await vi.waitFor(() => expect(kinds(asks)).toEqual(["a"]));
-  // The big one comes right after the small one that is on its way.
-  const look = engine.lookFilm({ film: "fi_1", n: 1, placements: [] });
-  await answer(small("1"));
-  expect(kinds(asks)).toEqual(["a", "lookFilm"]);
-  await answer({ ok: true, value: "null" });
-  await look;
-  expect(kinds(asks)).toEqual(["a", "lookFilm", "b"]);
-
-  // While a hand moves something none begins. After that all are asked for once more.
-  const begin = engine.run(named("drag.begin"));
-  await answer(small("2"));
+  const small = (shot: string, print?: string) => {
+    const picture: SmallPicture = {
+      print: `${print}`,
+      width: 1,
+      height: 1,
+      points: new Uint8Array(4),
+    };
+    const data = { small: { of: { shot }, ...(print && { picture }) } };
+    worker.onmessage?.({ data } as MessageEvent);
+  };
+  await vi.waitFor(() => expect(wanted(asks)).toEqual(["a,b,c"]));
+  await answer(nothing);
+  small("a", "1");
+  small("b", "2");
+  // While a hand moves something none is asked for, and after that all are.
+  const letGo = engine.run(named("drag.commit"));
   await answer(done);
-  await begin;
-  await answer(small("3"));
-  expect(kinds(asks).slice(3)).toEqual(["run", "c"]);
-  const commit = engine.run(named("drag.commit"));
-  await answer(done);
-  await commit;
-  await vi.waitFor(() => expect(asks.at(-1)).toMatchObject({ of: { shot: "a" }, known: "1" }));
-  await answer({ ok: true, value: "" });
-  expect(heard[0]?.value).toMatchObject({ print: "1", drawn: 1 });
-  await answer(small("new"));
-  expect(heard[1]?.value).toMatchObject({ print: "new", drawn: 2 });
-
-  await answer(small("3"));
-  await answer(small("4"));
-
-  // The same goes for a film that plays, from when that is asked for until it stops by itself.
-  const now = { film: "fi_1", at: 0, playing: true, missed: 0 };
-  const toggled = engine.play("play.toggle", { film: "fi_1" });
-  const waits = asks.length;
-  engine.shotPicture("e").subscribe(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(asks).toHaveLength(waits);
-  await answer({ ok: true, value: JSON.stringify(now) });
-  await toggled;
-  const before = asks.length;
-  const renamed = engine.run(named("shot.rename"));
-  await answer({
-    ok: true,
-    value: done.value.replace("[]", '[{"list":"shots","id":"a","row":null}]'),
-  });
-  await renamed;
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(kinds(asks.slice(before))).toEqual(["run"]);
-  worker.onmessage?.({ data: { ...now, playing: false, look: null } } as MessageEvent);
-  expect(kinds(asks.slice(before))).toEqual(["run", "a"]);
+  await letGo;
+  // The engine drew these two before it heard of that, and once more it has not to tell of `a`.
+  small("c", "old");
+  await vi.waitFor(() => expect(wanted(asks)).toEqual(["a,b,c", "run", "a1,b2,c"]));
+  small("a", "old");
+  await answer(nothing);
+  small("a");
+  small("b", "new");
+  small("c", "3");
+  expect(heard.map(({ value }) => [value?.print, value?.drawn])).toEqual([
+    ["1", 1],
+    ["new", 2],
+    ["3", 1],
+  ]);
+  engine.shotPicture("d").subscribe(() => {});
+  await vi.waitFor(() => expect(wanted(asks).at(-1)).toBe("d"));
 });
 
 afterEach(() => {
@@ -79,44 +58,59 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("nothing is saved or played while a small picture is drawn, and both go on after it", async () => {
+test("everything goes on while a small picture is drawn, and none begins while a hand moves", async () => {
   const calls: string[] = [];
-  let finish = () => {};
+  let finish = (_?: unknown[]) => {};
   class Fake {
     static start = async () => new Fake();
     cardLost = () => new Promise(() => {});
     run = () => "{}";
+    addView = () => {};
     play = () => '{"film":"fi_1","at":0,"playing":true,"missed":0}';
     playOn = () => calls.push("plays") && undefined;
     takeWrites = () => [];
     tick = () => calls.push("tick");
     smallPicture = () =>
-      new Promise<void>((resolve) => {
+      new Promise((resolve) => {
         calls.push("draws");
-        finish = () => {
-          calls.push("drawn");
-          resolve();
-        };
+        finish = resolve;
       });
   }
-  vi.doMock("../wasm/kino.js", () => ({ default: async () => {}, Engine: Fake }));
-  vi.useFakeTimers();
+  class Pace {
+    took() {}
+    left() {}
+    free() {}
+  }
+  vi.doMock("../wasm/kino.js", () => ({ default: async () => {}, Engine: Fake, Pace }));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const self = { postMessage: vi.fn(), onmessage: (_: { data: object }) => {} };
   vi.stubGlobal("self", self);
+  vi.stubGlobal("MessageChannel", Channel);
   let next = () => {};
   vi.stubGlobal("requestAnimationFrame", (then: () => void) => {
     next = then;
   });
   await import("../src/bridge/worker.ts");
   const start = { do: "start", saver: { postMessage: () => {} }, lock: "engine" };
-  for (const ask of [start, { do: "run" }, { do: "play" }, { do: "smallPicture" }]) {
-    self.onmessage({ data: ask });
-  }
+  const say = async (...asks: object[]) => {
+    for (const data of asks) self.onmessage({ data });
+    for (let n = 0; n < 5; n++) await new Promise((done) => setImmediate(done));
+  };
+  const run = (name: string) => ({ do: "run", command: JSON.stringify({ name }) });
+  const want = { do: "wantSmall", all: [{ of: { shot: "a" } }, { of: { shot: "b" } }] };
+  await say(start, run("drag.begin"), want);
+  expect(calls).toEqual(["tick"]);
+  await say(run("drag.commit"));
+  expect(calls).toEqual(["tick", "tick", "draws"]);
+  // It is saved after a rest, and a film begins to play, although the picture is not there yet.
   await vi.advanceTimersByTimeAsync(5000);
+  await say({ do: "play" });
   next();
-  expect(calls).toEqual(["tick", "draws"]);
-  finish();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(calls).toEqual(["tick", "draws", "drawn", "tick", "plays"]);
-  expect(self.postMessage).toHaveBeenCalledTimes(4);
+  expect(calls.splice(0)).toEqual(["tick", "tick", "draws", "tick", "plays"]);
+  // The next one waits until the film stands.
+  finish(["1", 1, 1, new Uint8Array(4)]);
+  await say();
+  expect(calls).toEqual([]);
+  const news = self.postMessage.mock.calls.map(([data]) => data);
+  expect(news.find((one) => "small" in one)).toMatchObject({ small: { of: { shot: "a" } } });
 });

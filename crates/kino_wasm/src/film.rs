@@ -1,9 +1,12 @@
 //! A film on its way into a file.
 
-use kino_engine::FilmId;
-use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, Track, from_rgba, look_again};
+use kino_engine::{FilmId, Picture};
+use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, Track, Yuv, look_again};
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::js_sys::{Array, Uint8Array};
+use wasm_bindgen_futures::{
+    future_to_promise,
+    js_sys::{Array, Promise, Uint8Array},
+};
 
 use crate::{Engine, wrong};
 
@@ -49,31 +52,87 @@ impl Engine {
         Ok(Export(export.map_err(|why| JsError::new(&why))?))
     }
 
-    /// A frame of it, with red, green, blue and opacity in a byte each. As `yuv` it is what an
-    /// encoder wants, called I420, and both sides have to be even. Nobody may call the engine
-    /// while this is on its way.
-    ///
-    /// # Errors
-    /// When the card fails, or there is no such frame.
-    #[wasm_bindgen(js_name = pictureOf)]
-    pub async fn picture_of(
-        &mut self,
-        export: &Export,
-        n: f64,
-        width: u32,
-        height: u32,
-        yuv: bool,
-    ) -> Result<Uint8Array, JsError> {
+    /// A frame of it. The engine can be called while this is on its way. It fails when the card
+    /// does, or when there is no such frame.
+    #[wasm_bindgen(js_name = pictureOf, unchecked_return_type = "Promise<Drawn>")]
+    pub fn picture_of(&mut self, export: &Export, n: f64, width: u32, height: u32) -> Promise {
         let drawn = self
             .engine
             .picture_of_export(&export.0, n as i64, width, height);
-        let none = || JsError::new(&format!("the film has no frame {n}"));
-        let (picture, _) = drawn.await?.ok_or_else(none)?;
-        if !yuv {
-            return Ok(Uint8Array::from(&picture.rgba[..]));
+        future_to_promise(async move {
+            let none = || JsError::new(&format!("the film has no frame {n}"));
+            let (picture, _) = drawn.await.map_err(JsError::from)?.ok_or_else(none)?;
+            Ok(Drawn {
+                picture,
+                yuv: Yuv::default(),
+            }
+            .into())
+        })
+    }
+}
+
+/// A frame that the card is done with. To turn all of it at once would hold up everything else.
+#[wasm_bindgen]
+pub struct Drawn {
+    picture: Picture,
+    yuv: Yuv,
+}
+
+#[wasm_bindgen]
+impl Drawn {
+    /// Turns so many more rows into what an encoder wants, called I420, and says whether these
+    /// were the last ones. The number has to be even, and so do both sides of the picture.
+    pub fn turn(&mut self, rows: usize) -> bool {
+        let (width, rgba) = (self.picture.width as usize, &self.picture.rgba);
+        let from = 4 * self.yuv.y.len();
+        let to = rgba.len().min(from + 4 * width * rows);
+        self.yuv.add(width, &rgba[from..to]);
+        to == rgba.len()
+    }
+
+    /// The bytes as they are now: I420 when it was turned, and otherwise red, green, blue and
+    /// opacity.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
+    #[must_use]
+    pub fn take(&self) -> Uint8Array {
+        let Yuv { y, cb, cr } = &self.yuv;
+        if y.is_empty() {
+            return Uint8Array::from(&self.picture.rgba[..]);
         }
-        let all = from_rgba(width as usize, &picture.rgba);
-        Ok(Uint8Array::from(&[all.y, all.cb, all.cr].concat()[..]))
+        let all = Uint8Array::new_with_length((y.len() + cb.len() + cr.len()) as u32);
+        let mut at = 0;
+        for part in [y, cb, cr] {
+            let end = at + part.len() as u32;
+            all.subarray(at, end).copy_from(part);
+            at = end;
+        }
+        all
+    }
+}
+
+/// How long the rest of some work takes, see `kino_engine::Pace`.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Pace(kino_engine::Pace);
+
+#[wasm_bindgen]
+impl Pace {
+    /// Nothing is done yet.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> Pace {
+        Pace::default()
+    }
+
+    /// One more piece is done. It took so many milliseconds.
+    pub fn took(&mut self, ms: f64) {
+        self.0.took(ms);
+    }
+
+    /// How many seconds so many more pieces take. Nothing until a few are done.
+    #[must_use]
+    pub fn left(&self, pieces: f64) -> Option<f64> {
+        self.0.left(pieces)
     }
 }
 

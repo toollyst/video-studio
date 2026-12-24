@@ -122,7 +122,8 @@ async function own(page: Page) {
       worker.onmessage = ({ data }) => {
         if ("ok" in data) waiting.shift()?.(data);
         else if (data.views) played.push(data.views);
-        else console.error(JSON.stringify(data));
+        else if ("small" in data) Object.assign(window, { small: true });
+        else if (!("jobs" in data)) console.error(JSON.stringify(data));
       };
       const ask: Own["ask"] = (ask, ...more) =>
         new Promise((heard) => {
@@ -178,7 +179,8 @@ test("four views always show the same moment, which is worked out once", async (
   await add("box", { what: { entity: BOX } });
   const all = await ask(Array.from({ length: 100 }, (_, n) => ({ ...LOOK, flicks: n * 2e7 })));
   // This one is only there when the card is done with all the others.
-  await ask([{ do: "smallPicture", of: { entity: BOX } }]);
+  await ask([{ do: "wantSmall", all: [{ of: { entity: BOX } }] }]);
+  await page.waitForFunction(() => "small" in window);
   const [last] = await ask([
     { do: "play", command: `{"name":"play.toggle","args":{"film":"${FILM}"}}` },
   ]);

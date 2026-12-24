@@ -303,3 +303,36 @@ fn an_entity_has_a_small_picture_that_is_drawn_when_it_is_another_one() {
         "{said}"
     );
 }
+
+#[test]
+fn a_picture_that_is_on_its_way_keeps_nobody_from_drawing_others() {
+    let Some(mut engine) = engine() else { return };
+    let files = two_shots();
+    engine.open(&files).unwrap();
+    let frames = frames(&files);
+    let shot = Small::Shot(frames.shots[1].shot);
+    let size = |width| [width, 720_u32, 1920, 1080];
+    let begin = |engine: &mut Engine, [a, b, c, d]: [u32; 4]| {
+        let large = engine.picture_of_film(&frames, 30, None, a, b);
+        // Another size, so that nothing it is drawn with can stay as it was.
+        let other = engine.picture_of_film(&frames, 80, None, c, d);
+        (large, other, engine.small_picture(shot, None))
+    };
+    let too_wide = engine.largest_side() + 2;
+    let (large, other, small) = begin(&mut engine, size(1280));
+    let (wrong, fine, again) = begin(&mut engine, size(too_wide));
+    // What came last is waited for first.
+    let [again, small] = [again, small].map(|it| pollster::block_on(it).unwrap().unwrap());
+    let [fine, other] = [fine, other].map(|it| pollster::block_on(it).unwrap().unwrap().0);
+    assert!(pollster::block_on(wrong).is_err());
+    let large = pollster::block_on(large).unwrap().unwrap().0;
+
+    let mut alone = |n, width, height| {
+        let drawn = engine.picture_of_film(&frames, n, None, width, height);
+        pollster::block_on(drawn).unwrap().unwrap().0
+    };
+    assert!(large == alone(30, 1280, 720));
+    let expected = alone(80, 1920, 1080);
+    assert!(other == expected && fine == expected);
+    assert!(small == again && small.1 == alone(78, 160, 90));
+}

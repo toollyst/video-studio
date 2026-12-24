@@ -1,4 +1,3 @@
-import type { Refused } from "./messages.ts";
 import { type Rate, timestampOf } from "./time.ts";
 
 /** How a browser makes the pieces of a film. The `level` only has to be known for VP9. */
@@ -16,11 +15,15 @@ export const COLORS: VideoColorSpaceInit = {
   fullRange: false,
 };
 
-/** The size of a film whose shorter side has this many points. Both sides are even. */
-export function sizeFor([width, height]: [number, number], short: number): [number, number] {
-  const scale = short / Math.min(width, height);
+/**
+ * The size of a film whose shorter side has this many points, or the largest one of the same
+ * shape with no side longer than `most`. Both sides are even.
+ */
+export function sizeFor(size: [number, number], short: number, most: number): [number, number] {
+  const scale = Math.min(short / Math.min(...size), most / Math.max(...size));
   const side = (points: number) => 2 * Math.max(1, Math.round((points * scale) / 2));
-  return [side(width), side(height)];
+  const [width, height] = size.map((points) => Math.min(side(points), 2 * Math.floor(most / 2)));
+  return [width ?? 2, height ?? 2];
 }
 
 /** The most that a level allows. Every codec counts in its own way. */
@@ -104,58 +107,58 @@ export function codecsFor([width, height]: [number, number], [a, b]: Rate): Code
   ];
 }
 
-/** Whether a grey picture comes out as it should. Some browsers say yes and make broken films. */
-async function works({ name, config }: Codec, rate: Rate): Promise<boolean> {
-  const { width, height } = config;
+/** A try whether a browser can use a codec. `works` is not there until it knows. */
+export type Trial = { works: boolean | undefined; close: () => void };
+
+/**
+ * Finds out whether a grey picture comes out as it should. Some browsers say yes and make broken
+ * films, and some never say anything. `heard` is called when it knows.
+ */
+export function tryCodec({ name, config }: Codec, rate: Rate, heard: () => void): Trial {
+  let encoder: VideoEncoder | undefined;
+  let closed = false;
+  const trial: Trial = {
+    works: undefined,
+    close: () => {
+      closed = true;
+      if (encoder && encoder.state !== "closed") encoder.close();
+    },
+  };
   const timestamp = timestampOf(1, rate);
   const made: [EncodedVideoChunk, EncodedVideoChunkMetadata | undefined][] = [];
-  const encoder = new VideoEncoder({
-    output: (piece, about) => made.push([piece, about]),
-    error: () => {},
-  });
-  try {
+  async function works(): Promise<boolean> {
+    const { supported } = await VideoEncoder.isConfigSupported(config);
+    if (!supported || closed) return false;
+    encoder = new VideoEncoder({
+      output: (piece, about) => made.push([piece, about]),
+      error: () => {},
+    });
     encoder.configure(config);
+    const { width, height } = config;
     const points = new Uint8Array(width * height * 1.5).fill(128);
     const size = { codedWidth: width, codedHeight: height };
-    const frame = new VideoFrame(points, {
-      ...size,
-      format: "I420",
-      timestamp,
-      colorSpace: COLORS,
-    });
+    const about = { ...size, format: "I420", timestamp, colorSpace: COLORS } as const;
+    const frame = new VideoFrame(points, about);
     encoder.encode(frame, { keyFrame: true });
     frame.close();
     await encoder.flush();
-  } finally {
-    if (encoder.state !== "closed") encoder.close();
+    const [[piece, more] = []] = made;
+    if (made.length !== 1 || piece?.type !== "key" || piece.timestamp !== timestamp) return false;
+    if (name !== "H.264") return true;
+    const description = more?.decoderConfig?.description;
+    if (!description) return false;
+    // The first byte of what follows its length there is written twice by a browser.
+    const [first, second] = bytesOf(description).subarray(8);
+    return !(first === 0x67 && second === 0x67);
   }
-  const [[piece, about] = []] = made;
-  if (made.length !== 1 || piece?.type !== "key" || piece.timestamp !== timestamp) return false;
-  if (name !== "H.264") return true;
-  const description = about?.decoderConfig?.description;
-  if (!description) return false;
-  // The first byte of what follows its length there is written twice by a browser.
-  const [first, second] = bytesOf(description).subarray(8);
-  return !(first === 0x67 && second === 0x67);
-}
-
-/** The first codec that this browser can really make a film of this size with, or why none. */
-export async function chooseCodec(size: [number, number], rate: Rate): Promise<Codec | Refused> {
-  const no = (why: string): Refused => ({
-    refused: { code: "badValue", say: `this browser cannot make a video: ${why}` },
+  // It was asked whether it can do this. An error is a no as well.
+  const known = works().catch(() => false);
+  known.then((works) => {
+    trial.works = works;
+    trial.close();
+    heard();
   });
-  if (typeof VideoEncoder === "undefined") return no("it has no encoder");
-  const codecs = codecsFor(size, rate);
-  for (const codec of codecs) {
-    try {
-      const { supported } = await VideoEncoder.isConfigSupported(codec.config);
-      if (supported && (await works(codec, rate))) return codec;
-    } catch {
-      // It was asked whether it can do this. This is a no as well.
-    }
-  }
-  const all = codecs.map(({ config }) => config.codec).join(", ");
-  return no(`it has none of ${all} for ${size[0]} × ${size[1]} points`);
+  return trial;
 }
 
 export function bytesOf(all: AllowSharedBufferSource): Uint8Array {

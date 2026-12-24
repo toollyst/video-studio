@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
           asked.push(ask.do);
           post(ask, more);
         };
+        this.addEventListener("message", ({ data }) => "small" in data && asked.push("small"));
       }
     };
     Object.assign(window, { asked });
@@ -211,30 +212,30 @@ test("without a shot there is one button, and new ones come in their order", asy
 test("the small pictures wait until the film stands", async ({ page }, info) => {
   const { blocks, play } = on(page);
   await open(page, info, [60, 60, 120]);
-  const asked = () =>
+  const drawn = () =>
     page.evaluate(() => {
       const { asked } = window as never as { asked: string[] };
-      return asked.splice(0).filter((one) => one === "smallPicture").length;
+      return asked.splice(0).filter((one) => one === "small").length;
     });
   await expect(blocks.locator("canvas:not([data-drawn='0'])")).toHaveCount(3);
-  await asked();
-  // One is asked for, and in the same moment it begins to play.
+  await drawn();
+  // One is wanted, and in the same moment it begins to play.
   await page.keyboard.press("Alt+Digit2");
   await page.waitForFunction(() =>
-    (window as never as { asked: string[] }).asked.includes("smallPicture"),
+    (window as never as { asked: string[] }).asked.includes("wantSmall"),
   );
   await page.keyboard.press("Space");
   await expect(play).toHaveText("Stop");
   await expect.poll(() => frameOf(page)).toBeGreaterThan(5);
-  await asked();
+  await drawn();
   await page.keyboard.press("Alt+Digit3");
   await expect.poll(async () => (await row(page))[0]?.[0]).toBe("C");
   await blocks.last().click();
   await expect.poll(() => frameOf(page)).toBeGreaterThan(125);
   await expect(play).toHaveText("Stop");
-  expect(await asked()).toBe(0);
+  expect(await drawn()).toBe(0);
   await page.keyboard.press("Space");
-  await expect.poll(asked).toBeGreaterThan(0);
+  await expect.poll(drawn).toBeGreaterThan(0);
 
   // All of it goes away while it plays.
   await page.keyboard.press("Space");
@@ -245,6 +246,39 @@ test("the small pictures wait until the film stands", async ({ page }, info) => 
     await expect(blocks).toHaveCount(left);
   }
   await expect(page.locator("[data-off]")).toHaveCount(3);
+});
+
+test("small pictures are drawn while a film is made, and go before it", async ({ page }, info) => {
+  test.slow();
+  const small = on(page).blocks.locator("canvas");
+  await open(
+    page,
+    info,
+    Array.from({ length: 40 }, () => 12),
+  );
+  await expect(small.and(page.locator("[data-drawn='1']")).first()).toBeVisible();
+  await page.locator('[data-do="export.open"]').click();
+  await page.locator('[data-do="jobs.show"]').click();
+  const jobs = page.locator("[data-job]");
+  await expect(jobs).toHaveCount(0);
+  await page.locator('[data-do="export.video"]').click();
+  await expect(jobs.first()).toContainText(/ [1-9]\d* \/ 480,/);
+  await page.getByRole("button", { name: "Box (prop)" }).click();
+  await page.evaluate(() => {
+    const list = document.querySelector(".jobs");
+    const look = () => {
+      const text = list?.querySelector("[data-job]")?.textContent ?? "";
+      if (text.startsWith("Small pictures")) Object.assign(window, { first: text });
+    };
+    if (list) new MutationObserver(look).observe(list, { childList: true, subtree: true });
+  });
+  await page.getByLabel("color", { exact: true }).fill("#ff0000");
+  await expect(small.first()).toHaveAttribute("data-drawn", "2");
+  expect(await page.evaluate(() => (window as { first?: string }).first)).toContain("/ ");
+  await expect(jobs).toHaveCount(1);
+  await expect(jobs).toHaveAttribute("data-state", "running");
+  await page.locator('[data-do="job.cancel"]').click();
+  await expect(jobs).toHaveCount(0);
 });
 
 test("two thousand shots stand still while the film plays", async ({ page }, info) => {

@@ -35,18 +35,15 @@ impl Engine {
     }
 
     /// The frame `n` of it, as [`Engine::picture_of_film`] makes it.
-    ///
-    /// # Errors
-    /// When the card fails on the way.
-    pub async fn picture_of_export(
+    pub fn picture_of_export(
         &mut self,
         export: &Export,
         n: i64,
         width: u32,
         height: u32,
-    ) -> Result<Option<(Picture, FilmMoment)>, GpuError> {
+    ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
         let is = evaluate_film(&export.project, &export.frames, n, 0.0);
-        self.picture_of_moment(is, width, height).await
+        self.picture_of_moment(is, width, height)
     }
 }
 
