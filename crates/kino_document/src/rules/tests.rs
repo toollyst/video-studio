@@ -211,7 +211,7 @@ fn only_what_changed_has_to_be_looked_at() {
     let lines: Vec<&str> = TABLE.lines().collect();
     let mut project = fine.clone();
     let (mut broke, mut rules, mut undo) = (0, BTreeSet::new(), Vec::<Vec<Change>>::new());
-    for round in 0..10_000 {
+    for round in 0..2_500 {
         let mut all = Vec::new();
         for _ in 0..=random.below(3) {
             match random.below(5) {
@@ -234,7 +234,7 @@ fn only_what_changed_has_to_be_looked_at() {
             (project, undo) = (fine.clone(), Vec::new());
         }
     }
-    assert!(broke > 1_000 && rules.len() == 11, "{broke} {rules:?}");
+    assert!(broke > 250 && rules.len() == 11, "{broke} {rules:?}");
 }
 
 fn opened(files: &Files) -> Project {

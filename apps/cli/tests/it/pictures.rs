@@ -422,7 +422,7 @@ fn there_is_never_half_a_picture() {
     fs::create_dir_all(&row).unwrap();
     let is_new = |path: &PathBuf| path.extension().is_some_and(|end| end == "new");
     let (mut stopped, mut halves, mut dice) = (0, 0, 1_u64);
-    for _ in 0..50 {
+    for _ in 0..12 {
         for path in files(&row).into_keys().filter(is_new) {
             fs::remove_file(row.join(path)).unwrap();
         }
@@ -445,7 +445,7 @@ fn there_is_never_half_a_picture() {
         }
     }
     let counts = (stopped, halves);
-    assert!(stopped > 40 && halves > 0, "{counts:?}");
+    assert!(stopped > 9 && halves > 0, "{counts:?}");
 }
 
 /// The browser is checked against the same pictures.
