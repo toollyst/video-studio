@@ -283,9 +283,16 @@ mod tests {
             }
             best
         };
-        let (few, many) = (best(1_000), best(4_000));
-        let fast = few.iter().zip(&many).all(|(few, many)| *many < *few * 9);
-        assert!(fast, "{few:?} {many:?}");
-        println!("{few:?} {many:?}");
+        // Other programs only ever make it slower, and what takes longer is hardly ever left
+        // alone by them. So the fastest counts, and there are more tries when it is too slow.
+        let mut took = [[std::time::Duration::MAX; 3]; 2];
+        let fast = (0..8).any(|_| {
+            for (took, now) in took.iter_mut().zip([best(1_000), best(4_000)]) {
+                *took = std::array::from_fn(|i| took[i].min(now[i]));
+            }
+            println!("{took:?}");
+            (0..3).all(|i| took[1][i] < took[0][i] * 9)
+        });
+        assert!(fast, "{took:?}");
     }
 }

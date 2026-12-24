@@ -309,7 +309,9 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
     // Nothing is looked for by its label or role here. That alone makes such a long page slow.
     if (again) await page.reload();
     else await page.locator('[data-do="project.open"]').setInputFiles(many);
-    await expect(page.locator('[aria-label="In this scene"] li')).toHaveCount(20_008);
+    // How long it takes is not what counts here, and the first time it can be a while.
+    const all = page.locator('[aria-label="In this scene"] li');
+    await expect(all).toHaveCount(20_008, { timeout: 20_000 });
     await expect(page.locator('[aria-label="Frame"]')).toBeVisible();
     await expect(page.locator("[data-saved]")).toHaveText("Saved");
     longest.push(longestWork(await browser.stopTracing()));

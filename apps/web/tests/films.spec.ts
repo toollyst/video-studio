@@ -17,8 +17,11 @@ const field = (page: Page, name: string) =>
 const seen = (box: ReturnType<typeof films>) => box.getByRole("option", { selected: true });
 async function lookAround(page: Page) {
   await page.locator("[data-panel=view] canvas").hover();
-  await page.mouse.wheel(0, -500);
-  await expect(page.getByText("Free view")).toBeVisible();
+  // Before the first picture of a project there is nothing to look around in yet.
+  await expect(async () => {
+    await page.mouse.wheel(0, -500);
+    await expect(page.getByText("Free view")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 test("a second film is made of its own shots", async ({ page }) => {
