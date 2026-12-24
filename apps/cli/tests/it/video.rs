@@ -128,11 +128,11 @@ fn a_long_film_needs_no_more_memory_than_a_short_one() {
     if !has_card(&folder) {
         return;
     }
-    // 1140 frames instead of 36. All pictures together would be 150 MB.
-    let change = (SHOTS, "\"length\":1058400000", "\"length\":33516000000");
+    // 140 frames instead of 36. All the pictures it has more than the short one are 90 MB.
+    let change = (SHOTS, "\"length\":1058400000", "\"length\":4116000000");
     changed(&folder.join("long"), &[change]);
     let most = |words: &str| {
-        let mut kino = kino(&folder, &format!("video long --size 240x136 {words}"));
+        let mut kino = kino(&folder, &format!("video long --size 480x272 {words}"));
         let mut kino = kino.stdout(std::process::Stdio::null()).spawn().unwrap();
         let status = format!("/proc/{}/status", kino.id());
         let mut most = 0;
@@ -146,7 +146,7 @@ fn a_long_film_needs_no_more_memory_than_a_short_one() {
         assert!(kino.wait().unwrap().success() && most > 0);
         most
     };
-    let (short, long) = (most("--to 59 -o short.mp4"), most("-o long.mp4"));
-    assert_eq!(head(&folder.join("long.mp4")).frames, 1200);
-    assert!(long < short + 50_000, "{short} and {long} kB");
+    let (short, long) = (most("--to 29 -o short.mp4"), most("-o long.mp4"));
+    assert_eq!(head(&folder.join("long.mp4")).frames, 200);
+    assert!(long < short + 30_000, "{short} and {long} kB");
 }
