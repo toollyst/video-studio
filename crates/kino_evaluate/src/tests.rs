@@ -121,6 +121,34 @@ fn a_moment_is_the_same_in_whatever_order_it_is_asked_for() {
 }
 
 #[test]
+fn a_later_point_high_above_does_not_send_anything_through_the_floor() {
+    let (a, b) = ([-2.37, 0.5, -1.22], [2.37, 0.5, -1.22]);
+    let points = [
+        ([0.0, 0.5, 0.0], 0),
+        (a, 2),
+        (b, 4),
+        ([2.37, 3.17, -1.22], 5),
+    ];
+    let mut world = World::new();
+    world.moves(BOX, &points.map(|(p, t)| (p, Some(f64::from(t)))), None);
+    let ask = |frame: i64| {
+        let time = Time::from_flicks(frame * FLICKS_PER_SECOND / 24);
+        whereabouts(&world.0, world.id(BOX), time).unwrap()
+    };
+    for (p, t) in points {
+        assert!(near(ask(i64::from(t) * 24).p, p));
+    }
+    let low = (0..=96).map(|frame| (ask(frame).p[1] - 0.5).abs());
+    let low = low.fold(0.0, f64::max);
+    assert!(low < 1e-9, "{low}");
+    // Played, played backwards, and in any order.
+    let played: Vec<_> = (0..=120).map(|i| format!("{:?}", ask(i))).collect();
+    for i in (0..=120).rev().chain((0..=120).map(|i| i * 50 % 121)) {
+        assert_eq!(format!("{:?}", ask(i)), played[i as usize]);
+    }
+}
+
+#[test]
 fn how_many_pictures_a_film_has_in_a_second_changes_nothing() {
     let worlds = [[24, 1], [30, 1], [30000, 1001]].map(|fps| {
         let mut world = World::new();

@@ -1,5 +1,6 @@
 //! The way through some points, walked by metres. It is a centripetal Catmull-Rom curve, and
 //! goes as somebody said through the points that are a corner or have handles of their own.
+//! Unless they say so, it is never higher or lower between two points than both of them.
 
 use kino_document::Point;
 use kino_math::{Bezier, add, length, on_curve, sqrt, subtract, unit};
@@ -20,8 +21,9 @@ const LOOKS: [(f64, f64); 5] = [
     (0.906_179_845_938_664, 0.236_926_885_056_189_1),
 ];
 
-/// With handles made by hand a curve can turn as sharply as it likes. There a piece is measured
-/// in halves as long as that makes a difference of so many metres, but not deeper than this.
+/// With handles made by hand a curve can turn as sharply as it likes, and more sharply than
+/// others where its climb is held back. There a piece is measured in halves as long as that makes
+/// a difference of so many metres, but not deeper than this.
 const FINE: f64 = 1e-6;
 const DEEP: u32 = 12;
 
@@ -30,7 +32,8 @@ pub struct Corners {
     places: Vec<[f64; 3]>,
     /// Which of them each point is.
     pub which: Vec<usize>,
-    /// How far from there the handles are, on the way in and out, and whether by hand.
+    /// How far from there the handles are, on the way in and out, and whether the curve can turn
+    /// sharply because of them.
     pub handles: Vec<[([f64; 3], bool); 2]>,
 }
 
@@ -72,16 +75,21 @@ impl Corners {
         let ways = places.windows(2).map(|two| subtract(two[1], two[0]));
         // Square roots of the distances: with these the curve never makes a loop of its own.
         let steps: Vec<([f64; 3], f64)> = ways.map(|way| (way, sqrt(length(way)))).collect();
-        // Which way and how fast it goes through a corner. At an end it goes straight to the
-        // neighbour, as if a mirrored one stood on the other side.
+        // Which way and how fast it goes through a corner, and whether its climb was held back.
+        // At an end it goes straight to the neighbour, as if a mirrored one stood on the other
+        // side.
         let through = |corner: usize| match (corner.checked_sub(1), steps.get(corner)) {
             (Some(before), Some((b, next))) => {
                 let (a, last) = steps[before];
-                [0, 1, 2].map(|i| a[i] / last - (a[i] + b[i]) / (last + next) + b[i] / next)
+                let mut way =
+                    [0, 1, 2].map(|i| a[i] / last - (a[i] + b[i]) / (last + next) + b[i] / next);
+                let like = way[1];
+                way[1] = climb(like, [a[1] / last, b[1] / next]);
+                (way, way[1] != like)
             }
-            (Some(only), None) => steps[only].0.map(|x| x / steps[only].1),
-            (None, Some((way, step))) => way.map(|x| x / step),
-            (None, None) => [0.0; 3],
+            (Some(only), None) => (steps[only].0.map(|x| x / steps[only].1), false),
+            (None, Some((way, step))) => (way.map(|x| x / step), false),
+            (None, None) => ([0.0; 3], false),
         };
         let handle = |corner: usize, out: bool| {
             let [first, last] = ends[corner];
@@ -92,14 +100,19 @@ impl Corners {
                 (first, first.r#in, corner.checked_sub(1), -1.0)
             };
             let by_hand = by_hand.filter(|_| point.shape == "free");
-            let calculated = match next.and_then(|step| steps.get(step)) {
+            if let Some(by_hand) = by_hand {
+                return (by_hand, true);
+            }
+            match next.and_then(|step| steps.get(step)) {
                 Some((way, _)) if ["corner", "free"].contains(&&*point.shape) => {
-                    way.map(|x| sign * (x / 3.0))
+                    (way.map(|x| sign * (x / 3.0)), false)
                 }
-                Some((_, step)) => through(corner).map(|x| sign * (x * step / 3.0)),
-                None => [0.0; 3],
-            };
-            (by_hand.unwrap_or(calculated), by_hand.is_some())
+                Some((_, step)) => {
+                    let (way, held) = through(corner);
+                    (way.map(|x| sign * (x * step / 3.0)), held)
+                }
+                None => ([0.0; 3], false),
+            }
         };
         let both = (0..places.len()).map(|corner| [false, true].map(|out| handle(corner, out)));
         let handles = both.collect();
@@ -108,6 +121,23 @@ impl Corners {
             which,
             handles,
         }
+    }
+}
+
+/// How fast it climbs through a corner, when it would like to climb by `like` and the lines
+/// before and after it do by these. It is level on top of a hill and at the bottom of a valley,
+/// and elsewhere so slow that both handles end between the heights of their two points: then so
+/// does the whole curve.
+fn climb(like: f64, [a, b]: [f64; 2]) -> f64 {
+    // What is not a number is level as well.
+    if !((a > 0.0 && b > 0.0) || (a < 0.0 && b < 0.0)) {
+        return 0.0;
+    }
+    let most = 3.0 * if a.abs() < b.abs() { a.abs() } else { b.abs() };
+    if like.abs() > most {
+        most.copysign(a)
+    } else {
+        like
     }
 }
 

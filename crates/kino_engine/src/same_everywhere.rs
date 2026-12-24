@@ -7,7 +7,8 @@ use kino_math::{FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow,
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
 /// project would look different on the two. `files` is a project to open and write again, and to
-/// look at through each of its cameras for 240 moments. `commands` is a text that makes a new one.
+/// look at through each of its cameras for 240 moments, as it is and with paths that climb.
+/// `commands` is a text that makes a new one.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
@@ -35,15 +36,17 @@ pub fn same_everywhere(files: &Files, commands: &str) -> Result<String, Wrong> {
         }
     }
     let project = Project::open(files)?.0;
-    for (id, (scene, placement)) in &project.placements {
-        let entity = project.entities.get(&placement.entity);
-        if entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
-            for i in 0..240 {
-                let time = Time::from_flicks(i * FLICKS_PER_SECOND / 60);
-                sum.moment(&evaluate_scene(&project, *scene, Some(*id), time).moment);
-            }
+    sum.cameras(&project);
+    let mut climbs = project.clone();
+    let takes = climbs.motions.values_mut().flat_map(|it| &mut it.takes);
+    let layers = takes.flat_map(|take| &mut take.layers);
+    let paths = layers.filter_map(|layer| layer.position.as_mut()?.path.as_mut());
+    for path in paths {
+        for (i, point) in path.points.iter_mut().enumerate() {
+            point.p[1] += (i * i * i) as f64;
         }
     }
+    sum.cameras(&climbs);
     let again = project.to_files();
     let made = run_file(&Files::new(), commands)?.files;
     for (path, bytes) in again.into_iter().chain(made) {
@@ -66,6 +69,19 @@ impl Sum {
     fn numbers(&mut self, all: impl IntoIterator<Item = f64>) {
         for x in all {
             self.add(&x.to_bits().to_le_bytes());
+        }
+    }
+
+    /// What each camera sees.
+    fn cameras(&mut self, project: &Project) {
+        for (id, (scene, placement)) in &project.placements {
+            let entity = project.entities.get(&placement.entity);
+            if entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
+                for i in 0..240 {
+                    let time = Time::from_flicks(i * FLICKS_PER_SECOND / 60);
+                    self.moment(&evaluate_scene(project, *scene, Some(*id), time).moment);
+                }
+            }
         }
     }
 

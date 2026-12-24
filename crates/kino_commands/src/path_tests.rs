@@ -1,5 +1,6 @@
 //! Changing the shape of a path, and what stays as it is.
 
+use std::f64::consts::FRAC_PI_6;
 use std::ops::Range;
 
 use kino_document::{PlacementId, Point, PointId};
@@ -435,5 +436,37 @@ fn handles_turn_with_the_whole_path() {
         let expected: Vec<_> = before.iter().map(moved).collect();
         let off = most(&expected, &moving.frames(1));
         assert!(off < 1e-4, "{off}");
+    }
+}
+
+#[test]
+fn a_turned_path_stays_as_it_was_made_and_a_tilted_one_keeps_its_shape() {
+    let mut moving = Moving::new();
+    let (a, b) = ([-2.37, 0.5, -1.22], [2.37, 0.5, -1.22]);
+    let mut points = every_second(&[[0.0, 0.5, 0.0], a, b, [2.37, 3.17, -1.22]]);
+    for (point, t) in points.iter_mut().zip([0, 2, 4, 5]) {
+        point.t = Some(Time::from_flicks(t * SECOND));
+    }
+    moving.put(&points);
+    let (start, before) = (moving.world.project.to_files(), moving.frames(1));
+    let stands = &moving.world.project.placements[&moving.id].1.at.p;
+    let from = *stands.fixed().unwrap();
+    for (axis, stays) in [([0.0, 1.0, 0.0], true), ([1.0, 0.0, 0.0], false)] {
+        let turn = Quat::about(axis, FRAC_PI_6).unwrap();
+        let to = [1.0, 2.0, 3.0];
+        moving.did(&format!(r#"placement.move "p":{to:?}"#));
+        assert!(moving.points().iter().all(|point| point.shape == "auto"));
+        moving.did(&format!(r#"placement.rotate "q":{:?}"#, turn.0));
+        let now = moving.points();
+        let as_made = |point: &Point| point.shape == "auto" && point.r#in.or(point.out).is_none();
+        assert_eq!(now.iter().all(as_made), stays, "{now:?}");
+        let moved = |p: &Three| add(to, turn.turn(subtract(*p, from)));
+        let expected: Vec<_> = before.iter().map(moved).collect();
+        let off = most(&expected, &moving.frames(1));
+        assert!(off < 1e-4, "{off}");
+        for _ in 0..2 {
+            moving.world.run("history.undo", "{}").unwrap();
+        }
+        assert!(moving.world.project.to_files() == start);
     }
 }

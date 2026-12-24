@@ -1,7 +1,7 @@
 //! The curves between the points of a path.
 
 use kino_document::Point;
-use kino_math::{Bezier, add, length, subtract, unit};
+use kino_math::{Bezier, add, length, on_curve, pow, sqrt, subtract, unit};
 
 use crate::path::Path;
 use crate::tests::Dice;
@@ -124,6 +124,104 @@ fn a_smooth_path_never_makes_a_loop_between_two_points() {
         }
     }
     assert!(slowest < 1e-5);
+}
+
+/// From 2 to 8 places, each between a millimetre and twenty metres from the one before, every
+/// size as often, or at the same place. A third of the ways is level.
+fn hills(dice: &mut Dice) -> Vec<[f64; 3]> {
+    let mut places = vec![dice.place(20.0)];
+    for _ in 0..=dice.below(7) {
+        let mut way = dice.place(1.0);
+        way[1] *= [0.0, 1.0, 1.0][dice.below(3) as usize];
+        let far = 0.001 * pow(20_000.0, dice.part()) * [0.0, 1.0][usize::from(dice.below(9) > 0)];
+        let way = unit(way).unwrap().map(|x| x * far);
+        places.push(add(places[places.len() - 1], way));
+    }
+    places
+}
+
+#[test]
+fn a_smooth_path_is_never_higher_or_lower_than_both_points_beside_it() {
+    let mut dice = Dice(12);
+    let (mut most, mut turns) = (0.0, 0.0);
+    for _ in 0..10_000 {
+        let all = points(&hills(&mut dice), "auto");
+        for curve in curves(&all) {
+            let [a, b] = [curve[0][1], curve[3][1]];
+            for i in 0..=64 {
+                let y = on_curve(&curve, f64::from(i) / 64.0)[1];
+                most = f64::max(most, f64::max(y - a.max(b), a.min(b) - y));
+            }
+        }
+        // It still comes in and goes out the same way.
+        for both in handles_of(&all) {
+            if let [Some(into), Some(out)] = both.map(|x| unit(x).filter(|_| length(x) > 1e-9)) {
+                turns = length(add(into, out)).max(turns);
+            }
+        }
+    }
+    assert!(most < 1e-9 && turns < 1e-9, "{most} m, {turns}");
+}
+
+/// The handles of points at different places, if up were a direction like the others.
+fn without_an_up(points: &[Point]) -> Vec<[[f64; 3]; 2]> {
+    let ways = points.windows(2).map(|two| subtract(two[1].p, two[0].p));
+    let ways: Vec<_> = ways.map(|way| (way, sqrt(length(way)))).collect();
+    let handle = |at: usize, out: bool| {
+        let before = at.checked_sub(1).map(|before| ways[before]);
+        let beside = [before, ways.get(at).copied()];
+        let (point, sign) = (&points[at], [-1.0, 1.0][usize::from(out)]);
+        let by_hand = [point.r#in, point.out][usize::from(out)];
+        let Some((way, step)) = beside[usize::from(out)] else {
+            return by_hand.unwrap_or_default();
+        };
+        if point.shape != "auto" {
+            return by_hand.unwrap_or(way.map(|x| sign * (x / 3.0)));
+        }
+        let through = match beside {
+            [Some((a, last)), Some((b, next))] => {
+                [0, 1, 2].map(|i| a[i] / last - (a[i] + b[i]) / (last + next) + b[i] / next)
+            }
+            _ => way.map(|x| x / step),
+        };
+        through.map(|x| sign * (x * step / 3.0))
+    };
+    let all = (0..points.len()).map(|at| [false, true].map(|out| handle(at, out)));
+    all.collect()
+}
+
+#[test]
+fn only_the_height_of_smooth_points_knows_what_is_up() {
+    let (mut dice, mut held) = (Dice(13), 0);
+    for round in 0..4000 {
+        let level = round % 4 == 0;
+        let mut places = hills(&mut dice);
+        places.dedup();
+        let height = [0.0, places[0][1]][round / 4 % 2];
+        if level {
+            places.iter_mut().for_each(|p| p[1] = height);
+        }
+        let mut all = points(&places, "auto");
+        for point in all.iter_mut().filter(|_| !level) {
+            point.shape = ["auto", "corner", "free"][dice.below(3) as usize].into();
+            if point.shape == "free" && dice.below(4) > 0 {
+                (point.r#in, point.out) = (Some(dice.place(5.0)), Some(dice.place(5.0)));
+            }
+        }
+        // Equal numbers have the same bits here, but for the sign of a zero.
+        let (is, was) = (handles_of(&all), without_an_up(&all));
+        assert!(!level || curves_of(&all, &is) == curves_of(&all, &was));
+        for ((is, was), point) in is.into_iter().zip(was).zip(&all) {
+            assert!(
+                [0, 1]
+                    .iter()
+                    .all(|i| is[*i][0] == was[*i][0] && is[*i][2] == was[*i][2])
+            );
+            assert!(is == was || (point.shape == "auto" && !level), "{point:?}");
+            held += usize::from(is != was);
+        }
+    }
+    assert!(held > 1000, "{held}");
 }
 
 #[test]

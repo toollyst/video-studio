@@ -37,12 +37,14 @@ pub fn in_reach(point: &Point) -> Done {
     all.all(|x| x.is_finite()).then_some(()).ok_or_else(why)
 }
 
-/// Changes where the points of all these paths are, and which way their handles go.
+/// Changes where the points of all these paths are, and which way their handles go. What is up is
+/// not calculated like the other directions. So a point whose handles would come out differently
+/// now gets its old ones as its own, and the path keeps its shape.
 pub fn carry(
     work: &mut Work,
     scene: SceneId,
     id: PlacementId,
-    to: impl Fn([f64; 3]) -> [f64; 3],
+    to: &dyn Fn([f64; 3]) -> [f64; 3],
 ) -> Done {
     let Some(motion) = work.project.motions.get(&(scene, id)) else {
         return Ok(());
@@ -52,12 +54,26 @@ pub fn carry(
     let paths = layers
         .filter(|layer| layer.mode == "over")
         .filter_map(|layer| layer.position.as_mut()?.path.as_mut());
-    for point in paths.flat_map(|path| &mut path.points) {
-        let old = point.p;
-        let handle = |handle| tidy(subtract(to(add(old, handle)), to(old)));
-        (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
-        point.p = tidy(to(old));
-        in_reach(point)?;
+    let turned = |p, handle| subtract(to(add(p, handle)), to(p));
+    for points in paths.map(|path| &mut path.points) {
+        let was = points.iter().zip(handles_of(points));
+        let was = was.map(|(point, both)| both.map(|handle| turned(point.p, handle)));
+        let was: Vec<_> = was.collect();
+        for point in &mut *points {
+            let handle = |handle| tidy(turned(point.p, handle));
+            (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
+            point.p = tidy(to(point.p));
+            in_reach(point)?;
+        }
+        let now = handles_of(points);
+        for (point, both) in points.iter_mut().zip(was.into_iter().zip(now)) {
+            let differs = |side: usize| length(subtract(both.0[side], both.1[side])) > 1e-5;
+            if point.shape == "auto" && (differs(0) || differs(1)) {
+                point.shape = "free".into();
+                [point.r#in, point.out] = both.0.map(|handle| Some(tidy(handle)));
+                in_reach(point)?;
+            }
+        }
     }
     work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)
 }

@@ -106,7 +106,7 @@ fn go_to(work: &mut Work, Move { placement: id, p }: Move) -> Done {
     let (scene, old) = (*scene, placement.at.p.fixed().copied());
     if has_path(work, scene, id) {
         let way = subtract(p, old.ok_or_else(not_fixed)?);
-        carry(work, scene, id, |point| add(point, way))?;
+        carry(work, scene, id, &|point| add(point, way))?;
     }
     work.set(Place::Placement(scene, id), &POSITION, &p)
 }
@@ -120,7 +120,7 @@ fn rotate(work: &mut Work, Rotate { placement: id, q }: Rotate) -> Done {
         let old = at.q.fixed().ok_or_else(not_fixed)?;
         let turn = new * Quat(old.0).back();
         let turned = |point| add(middle, turn.turn(subtract(point, middle)));
-        carry(work, scene, id, turned)?;
+        carry(work, scene, id, &turned)?;
     }
     work.set(Place::Placement(scene, id), &DIRECTION, &new.0)
 }
