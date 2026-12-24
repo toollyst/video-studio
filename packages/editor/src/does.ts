@@ -1,7 +1,7 @@
 import type { When } from "@kopfkino/api/table";
 import { about } from "./all/app.ts";
 import { newId } from "./bridge/id.ts";
-import type { Job, Name, Outline, Path } from "./bridge/messages.ts";
+import type { Job, Name, Outline, Path, Project } from "./bridge/messages.ts";
 import type { OnPath } from "./move/path.ts";
 import { byId, chosenIn } from "./names.ts";
 
@@ -60,6 +60,8 @@ export type Here = {
   /** What is chosen of one of them. */
   on: OnPath | undefined;
   jobs: Job[];
+  /** What is kept in the browser. */
+  projects: Project[];
   /** What is chosen of what the page keeps itself. */
   now: Partial<Record<Name, string>>;
 };
@@ -70,7 +72,7 @@ export function meant({
   chosen,
   scene,
   film,
-}: Omit<Here, "shot" | "paths" | "on" | "jobs" | "now">) {
+}: Omit<Here, "shot" | "paths" | "on" | "jobs" | "projects" | "now">) {
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline?.shots ?? [], chosen);
   return {

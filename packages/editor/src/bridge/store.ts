@@ -1,8 +1,10 @@
-import type { Assets, SaverAsk, SaverSays, Saving, Used } from "./messages.ts";
+import type { Assets, Project, Raw, SaverAsk, SaverSays, Saving, Used } from "./messages.ts";
 import { Value, type Watched } from "./watch.ts";
 
+type Numbered = Extract<SaverSays, { n: number }>;
+const STOPPED = "the part that saves stopped";
 /** Nobody can say any more where the files of the project are. */
-const NONE: Assets = { all: [], lost: [{ path: "assets", why: "the part that saves stopped" }] };
+const NONE: Assets = { all: [], lost: [{ path: "assets", why: STOPPED }] };
 
 /**
  * The one who saves, as the page sees it. It runs in a worker of its own and outlives every
@@ -21,6 +23,13 @@ export class Store {
   #sent = 0;
   #waiting: ((used: Used) => void)[] = [];
   #forAssets: ((all: Assets) => void)[] = [];
+  #projects = new Value<Project[]>([]);
+  /** The list that is read right now, and the one after that. */
+  #reading: Promise<unknown> = Promise.resolve();
+  #next: Promise<Project[]> | undefined;
+  /** Who waits for an answer with this number. */
+  #asking = new Map<number, (says: Numbered) => void>();
+  #numbers = 0;
   /** Whether a command was run, and whether the browser was asked to keep what it did. */
   #ran = false;
   #asked = false;
@@ -29,18 +38,20 @@ export class Store {
     this.#worker.onmessage = ({ data }: MessageEvent<SaverSays>) => {
       if ("used" in data) return this.#waiting.shift()?.(data.used);
       if ("assets" in data) return this.#forAssets.shift()?.(data.assets);
+      if ("n" in data) return this.#asking.get(data.n)?.(data);
       this.#said = data.saving;
       this.#show();
     };
     this.#worker.onerror = () => {
-      const none = { folder: "", at: 0, full: false, exported: true, left: "" as const, heard: 0 };
+      const none = { folder: "", project: "", at: 0, full: false, exported: true, heard: 0 };
       this.isGone = true;
       for (const all of this.#forAssets.splice(0)) all(NONE);
       this.#saving.value = {
-        ...(this.#said ?? none),
+        ...(this.#said ?? { ...none, left: "" }),
         state: "failed",
         why: "the part that saves stopped. Download the project and load this page again",
       };
+      for (const [n, told] of this.#asking) told({ n, why: STOPPED });
       this.ongone();
     };
   }
@@ -85,6 +96,44 @@ export class Store {
     if (this.isGone) return NONE;
     this.#worker.postMessage({ do: "assets" } satisfies SaverAsk);
     return new Promise((all) => this.#forAssets.push(all));
+  }
+
+  /** The projects in the browser as they were read last. */
+  get projects(): Watched<Project[]> {
+    return this.#projects;
+  }
+
+  /**
+   * Reads them again, the newest first. That can take long, so it is only done once at a time.
+   * Everybody who asks meanwhile gets what is read right after it.
+   */
+  list(): Promise<Project[]> {
+    this.#next ??= this.#reading.then(() => {
+      this.#next = undefined;
+      const read = this.#askFor((n) => ({ do: "list", n }));
+      this.#reading = read.catch(() => {});
+      return read.then((says) => {
+        this.#projects.value = "list" in says ? says.list : [];
+        return this.#projects.value;
+      });
+    });
+    return this.#next;
+  }
+
+  /** All that is there of one of them, even when it cannot be opened, or nothing. */
+  async raw(project: string): Promise<Raw | undefined> {
+    const says = await this.#askFor((n) => ({ do: "raw", n, project }));
+    return "raw" in says ? says.raw : undefined;
+  }
+
+  async #askFor(ask: (n: number) => SaverAsk): Promise<Numbered> {
+    if (this.isGone) throw new Error(STOPPED);
+    const n = ++this.#numbers;
+    this.#worker.postMessage(ask(n));
+    const says = await new Promise<Numbered>((told) => this.#asking.set(n, told));
+    this.#asking.delete(n);
+    if ("why" in says) throw new Error(says.why);
+    return says;
   }
 
   /** What was kept from another visit can go when nobody promised otherwise. */

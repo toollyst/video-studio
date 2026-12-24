@@ -3,6 +3,7 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
 import { again } from "./again.ts";
+import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
 
 /** How often the page is killed while it saves. Once in a while CI does it more often. */
 const KILLS = Number(process.env.KINO_KILLS ?? 20);
@@ -26,21 +27,6 @@ const entity = (page: Page) =>
 const steps = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const main = (page: Page) => page.locator("main");
-
-/** One of the two workers: the engine, or the one that saves. */
-function worker(page: Page, is: "worker" | "saver") {
-  const found = page.workers().findLast((worker) => worker.url().includes(`/${is}-`));
-  if (!found) throw new Error(`there is no ${is}`);
-  return found;
-}
-
-/** Runs this in every worker that saves, before anything else in there. */
-async function inSaver(page: Page, code: string) {
-  await page.context().route(/\/saver-.*\.js$/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `${code}\n${await response.text()}` });
-  });
-}
 
 /**
  * Folders that only the browser has. What is in the one called "bad" cannot be written while
@@ -218,18 +204,7 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
 });
 
 test("nothing is called saved before the disk says so", async ({ page }) => {
-  await inSaver(
-    page,
-    `self.flushed=[];let wrote=0;const files=FileSystemSyncAccessHandle.prototype;
-    const {write,flush}=files;
-    files.write=function(bytes,how){
-      for(const [,n] of new TextDecoder().decode(bytes).matchAll(/"n(\\d+)"/g))
-        wrote=Math.max(wrote,n);
-      return write.call(this,bytes,how)};
-    files.flush=function(){const n=wrote;const end=performance.now()+300;
-      while(performance.now()<end);flush.call(this);
-      self.flushed.push([n,performance.timeOrigin+performance.now()])};`,
-  );
+  await flushSlowly(page, 300);
   await begin(page);
   // Every file of the project takes its time.
   const slowly = { timeout: 30_000 };
@@ -240,13 +215,11 @@ test("nothing is called saved before the disk says so", async ({ page }) => {
     await hurry(page, n, 5, 40);
     await expect(saved(page)).toHaveText("Saved", slowly);
   }
-  const flushed: [number, number][] = await worker(page, "saver").evaluate(() =>
-    Reflect.get(self, "flushed"),
-  );
+  const all = await flushed(page);
   await expect.poll(() => said.at(-1)?.[0]).toBe(20);
-  const early = said.filter(([n, when]) => !flushed.some(([to, at]) => to >= n && at <= when));
+  const early = said.filter(([n, when]) => !all.some(([to, at]) => to >= n && at <= when));
   expect(early).toEqual([]);
-  expect(flushed.length).toBeGreaterThan(20);
+  expect(all.length).toBeGreaterThan(20);
 });
 
 test("what the browser kept is the same, byte for byte", async ({ page }, info) => {
@@ -358,13 +331,14 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
 
   // From the browser into an empty folder: all of it goes there.
   await begin(page);
-  await rename(page, "Moved");
+  for (const name of ["One", "Two", "Moved"]) await rename(page, name);
   await open("one");
   await expect(saved(page)).toHaveText("Saved");
   await saved(page).click();
   await isIn("in the folder one · this project");
   await expect(entity(page)).toHaveText("Moved (prop)");
-  await undo(page).click();
+  await expect(steps(page)).toHaveCount(4);
+  for (let undone = 0; undone < 3; undone++) await undo(page).click();
   await expect(entity(page)).toHaveText("Box (prop)");
   await expect(saved(page)).toHaveText("Saved");
 
@@ -390,16 +364,23 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
   await expect(title(page)).toHaveText("Untitled");
   await saved(page).click();
 
-  // From the browser into one with a project: that asks, because nothing leads back.
+  // From the browser into one with a project: the list leads back to what stays, and to what
+  // went to an empty folder before.
   await read(page);
   await rename(page, "Stays");
   await open("one");
-  await expect.poll(() => asked).toHaveLength(1);
-  expect(asked[0]).toContain("stays in this browser");
-  await expect(entity(page)).toHaveText("Stays (prop)");
-  answer = true;
-  await open("one");
   await expect(entity(page)).toHaveText("Box (prop)");
+  expect(asked).toEqual([]);
+  await page.locator('[data-do="project.list"]').click();
+  const kept = page.getByRole("list", { name: "Projects" }).getByRole("listitem");
+  await expect(kept).toHaveText([/^Two shots .* Open$/, /^Two shots .* Open$/]);
+  for (const [at, name] of ["Stays", "Moved"].entries()) {
+    await kept.nth(at).getByRole("button").click();
+    await isIn("in this browser");
+    await expect(entity(page)).toHaveText(`${name} (prop)`);
+    await open("one");
+    await expect(entity(page)).toHaveText("Box (prop)");
+  }
 
   // From a folder that cannot be written: into an empty one goes all of it.
   await read(page);
@@ -518,7 +499,7 @@ test("of two tabs, the one that saved last opens again, and the other says so", 
 }) => {
   let page = first;
   const left = (page: Page) => notice(page, "left");
-  const none = "stays in this browser, but there is no list yet to open it from again.";
+  const none = "stays in this browser. Projects opens it again.";
   const [mine, others] = [
     `This project ${none} Download the project`,
     `The project of another tab ${none}`,
@@ -543,10 +524,6 @@ test("of two tabs, the one that saved last opens again, and the other says so", 
   await makeNew(other);
   await expect(left(page)).toHaveText(mine);
   await expect(left(other)).toHaveCount(0);
-  const asked = page.waitForEvent("dialog");
-  await page.close({ runBeforeUnload: true });
-  expect((await asked).type()).toBe("beforeunload");
-  await (await asked).dismiss();
   // Going on here takes that back.
   await rename(page, "Second");
   await expect(left(page)).toHaveCount(0);

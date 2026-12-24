@@ -56,7 +56,6 @@ test("the example plays for whoever is here first, in a folder of a site too", a
 });
 
 test("whoever comes back finds what was open last, and it stands", async ({ page }) => {
-  page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/");
   await plays(page);
   await rename(page);
@@ -77,12 +76,9 @@ test("the example opens as new as it was, and what was open stays", async ({ pag
   await expect.poll(() => frame(page), { intervals: [100] }).toBeLessThan(20);
   await plays(page);
   await rename(page);
-  for (const answer of ["dismiss", "accept"] as const) {
-    const asked = page.waitForEvent("dialog").then((dialog) => dialog[answer]());
-    await button(page, "Open the example").click();
-    await asked;
-    await expect(car(page)).toHaveText(answer === "accept" ? "Car (prop)" : "Bus (prop)");
-  }
+  page.on("dialog", () => errors.push("somebody was asked"));
+  await button(page, "Open the example").click();
+  await expect(car(page)).toHaveText("Car (prop)");
   await expect(button(page, "Undo")).toBeDisabled();
   await plays(page);
   const kept = await page.evaluate(async () => {

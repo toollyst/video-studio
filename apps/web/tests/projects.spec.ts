@@ -1,0 +1,534 @@
+import { execFileSync } from "node:child_process";
+import { expect, type Page, test } from "@playwright/test";
+import type { Project } from "../../../packages/api/src/types.ts";
+import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
+
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).first();
+const press = (page: Page, name: string) => button(page, name).click();
+const title = (page: Page) => page.getByRole("status").first();
+const saved = (page: Page) => page.locator("[data-saved]");
+const entity = (page: Page) =>
+  page.getByRole("list", { name: "Entities" }).locator("[aria-pressed]").first();
+const steps = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
+/** The lines of the list of projects, or the one with this in it. */
+const rows = (page: Page, of = "") => page.locator("[data-project]").filter({ hasText: of });
+const openIt = (page: Page, of: string) =>
+  rows(page, of).getByRole("button", { name: "Open", exact: true });
+
+let asked: string[] = [];
+let answer: "accept" | "dismiss" = "dismiss";
+test.beforeEach(({ page }) => {
+  [asked, answer] = [[], "dismiss"];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    return dialog[answer]();
+  });
+});
+
+async function start(page: Page) {
+  await page.goto("/");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+}
+
+async function list(page: Page) {
+  const show = page.locator('[data-do="project.list"]');
+  if ((await show.getAttribute("aria-expanded")) === "true") await show.click();
+  await show.click();
+  await expect(show).toHaveAttribute("aria-expanded", "true");
+}
+
+/** Makes one, and gives it a step so that it is worth something. */
+async function make(page: Page, name: string) {
+  await press(page, "New: 3D");
+  await expect(title(page)).toHaveText(name);
+  await rename(page, `${name} first`);
+}
+
+async function openShots(page: Page) {
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(title(page)).toHaveText("Two shots");
+}
+
+async function rename(page: Page, name: string) {
+  await entity(page).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Name", { exact: true }).press("Enter");
+  await expect(entity(page)).toContainText(`${name} (`);
+}
+
+/** Does something by its name, and gives the answer. */
+async function call(page: Page, name: string, args: object = {}): Promise<string> {
+  const all = page.locator('[data-do="all.show"]');
+  if ((await all.getAttribute("aria-expanded")) !== "true") await all.click();
+  await page.getByLabel("Command", { exact: true }).selectOption(name);
+  // Not the answer from before.
+  await expect(page.getByLabel("Answer")).toBeEmpty();
+  await page.getByLabel("Arguments").fill(JSON.stringify(args));
+  await press(page, "Do");
+  await expect(page.getByLabel("Answer")).not.toBeEmpty();
+  return page.getByLabel("Answer").innerText();
+}
+
+type Disk = Record<string, string>;
+/** Every file of ours inside the browser. Every letter stands for one byte. */
+const disk = (page: Page): Promise<Disk> =>
+  page.evaluate(async () => {
+    const all: Record<string, string> = {};
+    const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
+      for await (const [name, one] of folder.entries()) {
+        if (one instanceof FileSystemFileHandle) {
+          const bytes = await (await one.getFile()).arrayBuffer();
+          all[inside + name] = new TextDecoder("latin1").decode(bytes);
+        } else await walk(one as FileSystemDirectoryHandle, `${inside}${name}/`);
+      }
+    };
+    const top = await navigator.storage.getDirectory();
+    await walk(await top.getDirectoryHandle("kino"), "");
+    return all;
+  });
+
+/** Both tables of a project, the newest first. */
+const tables = (disk: Disk, id: string): { n: number; files: Record<string, number> }[] =>
+  ["a", "b"]
+    .flatMap((side) => disk[`projects/${id}/table.${side}`]?.slice(65) ?? [])
+    .map((json) => JSON.parse(json))
+    .sort((a, b) => b.n - a.n);
+
+/** The files of a project, as the newest table names them. */
+function filesOf(disk: Disk, id: string): Disk {
+  const parts = Object.entries(tables(disk, id)[0]?.files ?? {});
+  return Object.fromEntries(
+    parts.map(([path, n]) => [path, disk[`projects/${id}/parts/${n}`] ?? ""]),
+  );
+}
+
+const sizeOf = (disk: Disk, id: string) =>
+  Object.values(filesOf(disk, id)).reduce((sum, file) => sum + file.length, 0);
+
+const row = (page: Page, id: string) => page.locator(`[data-project=${id}]`);
+const idOf = async (page: Page, of: string) =>
+  (await rows(page, of).getAttribute("data-project")) ?? "";
+
+/** What is in the list of what was done, and what can be done with it. */
+const history = async (page: Page) => ({
+  steps: await steps(page).allInnerTexts(),
+  undo: await button(page, "Undo").isEnabled(),
+  redo: await button(page, "Redo").isEnabled(),
+  first: await entity(page).innerText(),
+});
+
+/** The projects that no other page can open now. */
+const taken = (page: Page) =>
+  page.evaluate(async () => {
+    const { held } = await navigator.locks.query();
+    return held?.flatMap(({ name }) => name?.match(/^kino:(.*)/)?.[1] ?? []);
+  });
+
+/** Opens one from the list and waits until it is there and nothing is on its way any more. */
+async function goTo(page: Page, name: string) {
+  const id = await idOf(page, name);
+  await row(page, id).getByRole("button").click();
+  await expect(row(page, id)).toContainText("Open now");
+  await expect(title(page)).toHaveText(name);
+  await expect(saved(page)).toHaveText("Saved");
+}
+
+test("projects open again as they were left, and that changes nothing in them", async ({
+  page,
+}) => {
+  await start(page);
+  await list(page);
+  await expect(page.getByText("Nothing is kept in this browser yet")).toBeVisible();
+  const left = new Map<string, Awaited<ReturnType<typeof history>>>();
+  for (const name of ["Untitled 1", "Two shots", "Untitled 2"]) {
+    if (name === "Two shots") await openShots(page);
+    else await make(page, name);
+    for (const step of ["second", "third"]) await rename(page, `${name} ${step}`);
+    if (name === "Two shots") {
+      await rename(page, "Taken back");
+      await press(page, "Undo");
+      await expect(button(page, "Redo")).toBeEnabled();
+    }
+    left.set(name, await history(page));
+  }
+  await press(page, "New: 3D");
+  await expect(rows(page)).toHaveText([/^Untitled 3/, /^Untitled 2/, /^Two sh/, /^Untitled 1/]);
+  const before = await disk(page);
+  const listing = async () => JSON.parse(await call(page, "project.list")).all;
+  /** The clock of the disk is a moment behind for the one that was open first. */
+  const times = async () =>
+    (await listing()).map(({ id, name, at }: Project) => [id, name === "Untitled 3" ? 0 : at]);
+  const [all, listed] = [await listing(), await times()];
+  expect(all.map(({ open }: Project) => open)).toEqual(["here", "", "", ""]);
+  for (const { id, name, size, why } of all) {
+    expect(JSON.parse(filesOf(before, id)["project.json"] ?? "").name).toBe(name);
+    expect([size, why]).toEqual([sizeOf(before, id), ""]);
+  }
+
+  // Opening them, and loading the page again, leaves every byte and every time as it was.
+  for (const [name, was] of left) {
+    await goTo(page, name);
+    const id = await idOf(page, name);
+    for (const again of [false, true]) {
+      if (again) await page.reload();
+      await expect(title(page)).toHaveText(name);
+      await expect(steps(page)).toHaveCount(was.steps.length);
+      expect(await history(page)).toEqual(was);
+      expect(await times()).toEqual(listed);
+      expect(filesOf(await disk(page), id)).toEqual(filesOf(before, id));
+    }
+  }
+
+  // The one that is open stays as it is, and so does the time. Another one is at its beginning.
+  await goTo(page, "Two shots");
+  const frame = page.getByLabel("Frame", { exact: true });
+  await frame.fill("50");
+  const itself = { project: await idOf(page, "Open now") };
+  expect(await call(page, "project.openEarlier", itself)).toBe("Done");
+  await expect(frame).toHaveValue("50");
+  await press(page, "Play");
+  await goTo(page, "Untitled 2");
+  await expect(button(page, "Play")).toBeVisible();
+  await expect(frame).toHaveValue("0");
+
+  // A change after that is there when the page is loaded again, and so is all before it.
+  await goTo(page, "Two shots");
+  await rename(page, "Goes on");
+  await expect(saved(page)).toHaveText("Saved");
+  await expect(rows(page).first()).toContainText("Two shots");
+  await page.reload();
+  await expect(entity(page)).toContainText("Goes on (");
+  for (let undone = 0; undone < 3; undone++) await press(page, "Undo");
+  await expect(button(page, "Undo")).toBeDisabled();
+  await expect(entity(page)).toHaveText("Floor (background)");
+  expect(asked).toEqual([]);
+});
+
+test("what is done right before another one is opened is not lost", async ({ page }) => {
+  test.setTimeout(600_000);
+  await flushSlowly(page, 100);
+  await start(page);
+  await list(page);
+  const last = new Map<string, string[]>();
+  for (const name of ["Untitled 1", "Untitled 2"]) {
+    await make(page, name);
+    last.set(name, [`${name} first`]);
+  }
+  await page.evaluate(() => {
+    const click = () =>
+      Object.assign(window, { clicked: performance.timeOrigin + performance.now() });
+    window.addEventListener("click", click, true);
+  });
+  const opened: number[] = [];
+  for (let n = 1; n <= 50; n++) {
+    const [from, to] = n % 2 ? ["Untitled 2", "Untitled 1"] : ["Untitled 1", "Untitled 2"];
+    await entity(page).click();
+    await page.getByLabel("Name", { exact: true }).fill(`n${n}`);
+    // What stands in the field goes there first, though nobody pressed Enter.
+    await openIt(page, to).click();
+    opened[n] = await page.evaluate(() => Reflect.get(window, "clicked"));
+    last.get(from)?.push(`n${n}`);
+    const all = last.get(to) ?? [];
+    await expect(title(page)).toHaveText(to);
+    await expect(entity(page)).toHaveText(`${all.at(-1)} (background)`);
+    // The first line is the beginning.
+    await expect(steps(page)).toHaveCount(all.length + 1);
+    await expect(button(page, "Undo")).toBeEnabled();
+  }
+  await press(page, "Undo");
+  await expect(entity(page)).toHaveText("n47 (background)");
+  expect(asked).toEqual([]);
+  // Otherwise nothing was still on its way when the other one was opened.
+  const all = await flushed(page);
+  const late = opened.filter((at, n) => (all.find(([to]) => to >= n)?.[1] ?? 0) > at);
+  expect(late.length).toBeGreaterThanOrEqual(40);
+});
+
+test("one that cannot be opened says why, and can be taken as it is", async ({ page }, info) => {
+  await start(page);
+  await list(page);
+  const names = [1, 2, 3, 4, 5, 6].map((n) => `Untitled ${n}`);
+  for (const name of names) await make(page, name);
+  await expect(rows(page)).toHaveCount(6);
+  await expect(rows(page).first()).toContainText("Open now");
+  const [torn = "", gone = "", empty = "", newer = "", , now = ""] = await Promise.all(
+    names.map((name) => idOf(page, name)),
+  );
+  const was = await disk(page);
+  const part = (id: string, path: string, at = 0) => {
+    const n = tables(was, id)[at]?.files[path];
+    return n === undefined ? "" : `projects/${id}/parts/${n}`;
+  };
+  const inBoth = (path: string) => /^scenes/.test(path) && part(gone, path) === part(gone, path, 1);
+  const both = Object.keys(filesOf(was, gone)).find(inBoth);
+  const project = was[part(newer, "project.json")] ?? "";
+  await page.evaluate(
+    async (all) => {
+      for (const [path, text] of all) {
+        const [name = "", ...names] = path.split("/").reverse();
+        let folder = await navigator.storage.getDirectory();
+        for (const one of ["kino", ...names.reverse()]) {
+          folder = await folder.getDirectoryHandle(one, { create: true });
+        }
+        const file = await folder.getFileHandle(name, { create: true });
+        const writer = await file.createWritable();
+        await writer.write(text ?? "");
+        await writer.close();
+        if (text === null) await folder.removeEntry(name);
+      }
+    },
+    [
+      [`projects/${torn}/table.a`, "half"],
+      [`projects/${torn}/table.b`, "half"],
+      [part(gone, both ?? ""), null],
+      [part(empty, "project.json"), ""],
+      [part(newer, "project.json"), project.replace(/project\/\d+/, "project/999")],
+      ["projects/br_never/table.a", "half"],
+    ] as [string, string | null][],
+  );
+
+  const says = async (id: string, why: string) => {
+    await expect(row(page, id)).toContainText(`Cannot be opened: ${why}`);
+    await expect(row(page, id).getByRole("button")).toHaveText("Download it as it is");
+  };
+  // The one that is open can still be written to.
+  const others = async (inside = "") => {
+    const all = Object.entries(await disk(page));
+    const some = all.filter(([path]) => !path.includes(now) && path.startsWith(inside));
+    return Object.fromEntries(some.map(([path, text]) => [path.slice(inside.length), text]));
+  };
+  const before = await others();
+  await list(page);
+  await says(torn, "it is damaged");
+  await says(gone, "some of its files are gone");
+  await says(empty, "its project.json is empty");
+  await expect(rows(page)).toHaveCount(6);
+
+  const take = async (id: string) => {
+    const coming = page.waitForEvent("download");
+    await row(page, id).getByRole("button").click();
+    const file = await coming;
+    const path = info.outputPath(`${id}.zip`);
+    await file.saveAs(path);
+    const unzip = (...how: string[]) => execFileSync("unzip", how, { encoding: "latin1" });
+    const paths = unzip("-Z1", path).trim().split("\n");
+    const files = Object.fromEntries(paths.map((one) => [one, unzip("-p", path, one)]));
+    return { name: file.suggestedFilename(), files };
+  };
+  const { [both ?? ""]: _, ...rest } = filesOf(was, gone);
+  expect(await take(gone)).toEqual({ name: "Untitled 2.zip", files: rest });
+  expect(await take(torn)).toEqual({
+    name: `${torn}.zip`,
+    files: await others(`projects/${torn}/`),
+  });
+  expect(await others()).toEqual(before);
+
+  // Neither by its name, nor when only the engine finds out that it cannot be opened.
+  const why = "some of its files are gone";
+  expect(await call(page, "project.openEarlier", { project: gone })).toBe(why);
+  await expect(page.getByRole("alert")).toHaveText(why);
+  await expect(title(page)).toHaveText("Untitled 6");
+  await row(page, newer).getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("newer version");
+  await says(newer, (await page.getByRole("alert").innerText()).trim());
+  await expect.poll(() => taken(page)).toEqual([now]);
+  await expect(saved(page)).toHaveText("Saved");
+  await page.screenshot({ path: info.outputPath("projects.png") });
+  await expect(title(page)).toHaveText("Untitled 6");
+  await rename(page, "Goes on");
+  await goTo(page, "Untitled 5");
+  await expect(entity(page)).toHaveText("Untitled 5 first (background)");
+  await goTo(page, "Untitled 6");
+  await expect(entity(page)).toHaveText("Goes on (background)");
+
+  // One that is not there makes nothing.
+  for (const name of ["project.openEarlier", "project.downloadEarlier"]) {
+    expect(await call(page, name, { project: "br_none" })).toBe('"br_none" is not here');
+  }
+  expect(Object.keys(await disk(page)).join()).not.toContain("br_none");
+});
+
+test("the example is there once, until somebody changes it", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  // Somebody who was never here before.
+  await page.addInitScript(() => localStorage.removeItem("kopfkino.example"));
+  const example = rows(page, "First film");
+  const again = async () => {
+    await press(page, "Open the example");
+    await expect(title(page)).toHaveText("First film");
+    await expect(saved(page)).toHaveText("Saved");
+    await expect(button(page, "Undo")).toBeDisabled();
+    await list(page);
+    await expect(rows(page, "Open now")).toContainText("First film");
+  };
+  await start(page);
+  await expect(title(page)).toHaveText("First film");
+  await expect(saved(page)).toHaveText("Saved");
+  for (let n = 1; n <= 10; n++) {
+    // It is still open, or another one is, or the page is a new one.
+    if (n % 3 === 0) await press(page, "New: 3D");
+    if (n % 3 === 0) await expect(title(page)).toHaveText(`Untitled ${n / 3}`);
+    if (n === 10) await page.reload();
+    await again();
+    await expect(example).toHaveCount(1);
+  }
+  const folders = Object.keys(await disk(page)).map((path) => path.split("/")[1]);
+  expect(new Set(folders).size).toBe(1 + 4);
+
+  const changed = (await example.getAttribute("data-project")) ?? "";
+  const first = await entity(page).innerText();
+  await rename(page, "Mine");
+  await expect(saved(page)).toHaveText("Saved");
+  await again();
+  await expect(entity(page)).toHaveText(first);
+  await expect(example).toHaveCount(2);
+  const left = filesOf(await disk(page), changed);
+  // To be given away does not make it new again.
+  await row(page, changed).getByRole("button").click();
+  await expect(entity(page)).toContainText("Mine (");
+  const coming = page.waitForEvent("download");
+  await press(page, "Download the project");
+  await (await coming).saveAs(info.outputPath("mine.zip"));
+  await expect(saved(page)).toHaveText("Saved");
+  await again();
+  await expect(entity(page)).toHaveText(first);
+  await expect(example).toHaveCount(2);
+  expect(filesOf(await disk(page), changed)).toEqual(left);
+});
+
+test("one that is open in another tab is left alone", async ({ page }) => {
+  // Two pages draw at once, and the list is read twenty times.
+  test.setTimeout(120_000);
+  await start(page);
+  await make(page, "Untitled 1");
+  await expect(saved(page)).toHaveText("Saved");
+  const other = await page.context().newPage();
+  await start(other);
+  await openShots(other);
+  await rename(other, "First");
+  await expect(saved(other)).toHaveText("Saved");
+  for (const [here, name] of [
+    [page, "Two shots"],
+    [other, "Untitled 1"],
+  ] as const) {
+    await list(here);
+    await expect(rows(here, name)).toContainText("Open in another tab");
+    await expect(rows(here, name).getByRole("button")).toHaveCount(0);
+    await expect(rows(here, "Open now")).toHaveCount(1);
+    const said = await call(here, "project.openEarlier", { project: await idOf(here, name) });
+    expect(said).toBe("it is open in another tab");
+  }
+
+  // To read the list while the other one writes breaks nothing there.
+  const states = await saved(other).evaluateHandle((saved) => {
+    const states = new Set<string | undefined>();
+    const look = () => states.add(saved.dataset.saved);
+    new MutationObserver(look).observe(saved, { attributeFilter: ["data-saved"] });
+    return states;
+  });
+  let reads = 0;
+  const reading = (async () => {
+    for (; reads < 20; reads++) {
+      const { all } = JSON.parse(await call(page, "project.list"));
+      expect(all.map(({ why }: Project) => why)).toEqual(all.map(() => ""));
+    }
+  })();
+  for (let n = 0; reads < 20; n++) await rename(other, `Name ${n}`);
+  await reading;
+  await expect(saved(other)).toHaveText("Saved");
+  expect((await states.evaluate((all) => [...all])).sort()).toEqual(["saved", "saving"]);
+
+  const name = await entity(other).innerText();
+  await other.close();
+  await list(page);
+  await goTo(page, "Two shots");
+  await expect(entity(page)).toHaveText(name);
+});
+
+test("what is not saved asks before another one opens", async ({ page }) => {
+  await inSaver(
+    page,
+    `const files=FileSystemSyncAccessHandle.prototype;const {flush}=files;
+    files.flush=function(){if(self.bad)throw new Error("no");flush.call(this)};`,
+  );
+  const bad = (bad: boolean) =>
+    worker(page, "saver").evaluate((bad) => Object.assign(self, { bad }), bad);
+  await start(page);
+  for (const name of ["Untitled 1", "Untitled 2"]) await make(page, name);
+  await list(page);
+  await bad(true);
+  await rename(page, "Second");
+  await expect(saved(page)).toHaveText("Could not save: no");
+  await openIt(page, "Untitled 1").click();
+  await expect.poll(() => asked).toEqual([expect.stringContaining("is not saved")]);
+  await expect(title(page)).toHaveText("Untitled 2");
+  await expect.poll(() => taken(page)).toEqual([await idOf(page, "Untitled 2")]);
+  await bad(false);
+  await rename(page, "Third");
+  await expect(saved(page)).toHaveText("Saved");
+  await goTo(page, "Untitled 1");
+  await goTo(page, "Untitled 2");
+  await expect(entity(page)).toHaveText("Third (background)");
+  await expect(steps(page)).toHaveCount(4);
+
+  await bad(true);
+  await rename(page, "Lost");
+  await expect(saved(page)).toHaveText("Could not save: no");
+  answer = "accept";
+  await openIt(page, "Untitled 1").click();
+  await expect(title(page)).toHaveText("Untitled 1");
+  await expect(entity(page)).toHaveText("Untitled 1 first (background)");
+  expect(asked).toHaveLength(2);
+});
+
+test("the list is read once at a time, and says how it is in the end", async ({ page }) => {
+  await inSaver(
+    page,
+    `self.lists=[0,0];let now=0;const {getFile}=FileSystemFileHandle.prototype;
+    FileSystemFileHandle.prototype.getFile=async function(){
+      if(now)await new Promise((later)=>setTimeout(later,300));return getFile.call(this)};
+    self.addEventListener("message",({data})=>{if(data.do!=="list")return;
+      self.lists=[self.lists[0]+1,Math.max(self.lists[1],++now)]});
+    const {postMessage}=self;
+    self.postMessage=(says)=>{if(says.list)now--;postMessage.call(self,says)};`,
+  );
+  await start(page);
+  await make(page, "Untitled 1");
+  await list(page);
+  const id = await idOf(page, "Open now");
+  for (let n = 1; n <= 6; n++) {
+    await rename(page, "long".repeat(100 * n));
+    await expect(saved(page)).toHaveText("Saved");
+    await page.waitForTimeout(250);
+  }
+  await expect(async () => {
+    const size = (sizeOf(await disk(page), id) / 1000).toFixed(1);
+    await expect(row(page, id)).toContainText(` ${size} KB `, { timeout: 1 });
+  }).toPass({ timeout: 10_000 });
+  const [all, atOnce] = await worker(page, "saver").evaluate(() => Reflect.get(self, "lists"));
+  expect(all).toBeGreaterThan(2);
+  expect(atOnce).toBe(1);
+});
+
+test("an earlier project is found by its name, in either language", async ({ page }) => {
+  await start(page);
+  for (const name of ["Untitled 1", "Untitled 2", "Untitled 3"]) await make(page, name);
+  await expect(saved(page)).toHaveText("Saved");
+  for (const [words, name, other] of [
+    ["앞 작품", "Untitled 1", "Untitled 3"],
+    ["earlier", "Untitled 3", "Untitled 1"],
+  ] as const) {
+    await page.keyboard.press("ControlOrMeta+k");
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("input").fill(words);
+    await dialog.getByRole("option", { name: "Open an earlier project" }).click();
+    // Not the one that is open.
+    await expect(dialog.getByRole("option")).toHaveCount(2);
+    await expect(dialog.getByRole("option", { name: other })).toHaveCount(0);
+    await dialog.locator("input").fill(name);
+    await page.keyboard.press("Enter");
+    await expect(title(page)).toHaveText(name);
+    await expect(saved(page)).toHaveText("Saved");
+  }
+});

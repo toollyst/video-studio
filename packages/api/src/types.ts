@@ -107,9 +107,12 @@ export type AppName =
   | "point.choose"
   | "problems.show"
   | "project.download"
+  | "project.downloadEarlier"
   | "project.keepInBrowser"
+  | "project.list"
   | "project.new"
   | "project.open"
+  | "project.openEarlier"
   | "project.openExample"
   | "project.openFolder"
   | "project.saved"
@@ -577,8 +580,15 @@ export type Args = {
   };
   /** Gives the project away as one file. */
   "project.download": Record<string, never>;
+  /** Gives a project that is kept in this browser away as one file, just as it is there. That also works for one that cannot be opened. */
+  "project.downloadEarlier": {
+    /** Its id in the list of projects. */
+    project: string;
+  };
   /** Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is. */
   "project.keepInBrowser": Record<string, never>;
+  /** Shows the projects that are kept in this browser, the newest first. Doing it again reads the list again. */
+  "project.list": Record<string, never>;
   /** Begins a new project with a camera and a shot, or one that is a single color. */
   "project.new": {
     /** With a scene in three dimensions, or flat. */
@@ -588,6 +598,11 @@ export type Args = {
   };
   /** Lets somebody choose a project, and opens it. Nothing is saved in it. */
   "project.open": Record<string, never>;
+  /** Opens a project that is kept in this browser as it was left, with its history. The open one is saved first. */
+  "project.openEarlier": {
+    /** Its id in the list of projects. */
+    project: string;
+  };
   /** Opens the film that comes with this program, as new as the first time. */
   "project.openExample": Record<string, never>;
   /** Lets somebody choose a folder. From then on everything is saved there. */
@@ -974,9 +989,12 @@ export type Answers = {
   "point.choose": Record<string, never> | Refused;
   "problems.show": Record<string, never> | Refused;
   "project.download": Record<string, never> | Refused;
+  "project.downloadEarlier": Record<string, never> | Refused;
   "project.keepInBrowser": Record<string, never> | Refused;
+  "project.list": Projects | Refused;
   "project.new": Record<string, never> | Refused;
   "project.open": Record<string, never> | Refused;
+  "project.openEarlier": Record<string, never> | Refused;
   "project.openExample": Record<string, never> | Refused;
   "project.openFolder": Record<string, never> | Refused;
   "project.outline": Outline;
@@ -1330,6 +1348,26 @@ export type Problems = {
     /** What stands there, when it cannot be read. */
     text?: string;
   }[];
+};
+
+export type Project = {
+  /** It means nothing outside of this browser. */
+  id: string;
+  /** Empty when it cannot be read. */
+  name: string;
+  /** When it was changed last, in milliseconds since 1970, or 0 when nobody knows. */
+  at: number;
+  /** How many bytes it has. */
+  size: number;
+  /** Whether it is open here, or in another tab. */
+  open: "" | "here" | "elsewhere";
+  /** Why it cannot be opened, or nothing. */
+  why: string;
+};
+
+export type Projects = {
+  /** The projects that are kept in this browser, the newest first. */
+  all: Project[];
 };
 
 export type Recount = {

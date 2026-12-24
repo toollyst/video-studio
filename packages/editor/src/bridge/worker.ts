@@ -1,4 +1,5 @@
 import init, { Engine, Files, newProject, Pace, Video } from "../../wasm/kino.js";
+import { sumOfAll } from "./browser.ts";
 import { tooLarge } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
@@ -49,6 +50,8 @@ let sent = 0;
 /** Whether the browser can keep projects, and where the open one is. */
 let browser = false;
 let place: "browser" | "folder" | "nowhere" = "nowhere";
+/** What opening the project made of its history. It is written before the next thing that is. */
+let held: Write[] = [];
 let rest: ReturnType<typeof setTimeout> | undefined;
 /** What plays, as the engine said it last. */
 let playing: PlayState | undefined;
@@ -110,7 +113,19 @@ async function handle(ask: Ask): Promise<Handled> {
   }
   if (ask.do === "create") return { value: newProject(ask.project) };
   if (ask.do === "openLast") return { value: JSON.stringify(await openLast(engine)) };
+  if (ask.do === "openEarlier") {
+    const { project, lose } = ask;
+    return { value: (await openEarlier(engine, { project }, lose)) ?? "null" };
+  }
   if (ask.do === "open") {
+    const example = ask.example && browser ? await sumOfAll(ask.files) : undefined;
+    const copy =
+      example &&
+      (await openEarlier(engine, { example }, ask.lose).catch((error) => {
+        // Otherwise a new copy is as good.
+        if (isBroken(error)) throw error;
+      }));
+    if (copy) return { value: copy };
     const why = await leave(engine);
     if (why && engine.touched() && !ask.lose) return { value: JSON.stringify(why) };
     // The files that its records name are there before it is.
@@ -127,7 +142,7 @@ async function handle(ask: Ask): Promise<Handled> {
       files.free();
     }
     leaves();
-    keep(engine);
+    keep(engine, example);
     return { value: engine.ask(OUTLINE) };
   }
   if (ask.do === "keep") {
@@ -140,10 +155,12 @@ async function handle(ask: Ask): Promise<Handled> {
   }
   if (ask.do === "openToSave") {
     const why = await leave(engine);
-    const told = await askSaver({ do: "look", folder: ask.folder, take: !!why });
+    // One that is saved in the browser goes into an empty folder too. Nothing else is lost then.
+    const take = !!why || place === "browser";
+    const told = await askSaver({ do: "look", folder: ask.folder, take });
     if (told && "why" in told) throw new Error(told.why);
     if (!told || !("files" in told)) throw new Error("the part that saves stopped");
-    if (!engine.openToSave(filesOf(told.files), !!why, ask.lose)) {
+    if (!engine.openToSave(filesOf(told.files), take, ask.lose || !why)) {
       return { value: JSON.stringify(why) };
     }
     leaves();
@@ -262,7 +279,23 @@ const writesOf = (engine: Engine) => engine.takeWrites() as Write[];
 
 /** Nobody waits for it: what was pressed is answered right away. */
 function write(writes: Write[], run: boolean): void {
-  if (writes.length > 0) tellSaver({ do: "write", writes, run });
+  if (writes.length === 0) return;
+  tellSaver({ do: "write", writes: [...held, ...writes], run });
+  held = [];
+}
+
+/**
+ * What has to be written after a project of the browser was opened. Usually that is only its
+ * history once more, but shorter. It is whole without that, and stays as somebody left it.
+ */
+function writesOfOpening(engine: Engine): Write[] {
+  const writes = writesOf(engine);
+  const ours = (path: unknown) => String(path).startsWith(".history/");
+  const only = writes.every(([what, path, rest]) => {
+    return what === "sync" || (ours(path) && (what !== "rename" || ours(rest)));
+  });
+  held = only ? writes : [];
+  return only ? [] : writes;
 }
 
 /** Writes the files of the project now. */
@@ -271,10 +304,7 @@ function save(engine: Engine): void {
   write(writesOf(engine), false);
 }
 
-/**
- * Before another project is opened, everything of this one has to be saved. Says why it would
- * be gone all the same.
- */
+/** Before another project is opened, everything of this one is saved. Says when it cannot be. */
 async function leave(engine: Engine): Promise<InTheWay | undefined> {
   clearTimeout(rest);
   save(engine);
@@ -287,8 +317,40 @@ async function leave(engine: Engine): Promise<InTheWay | undefined> {
   }
   behind = files;
   const saved = told && "failed" in told && !told.failed;
-  if (place === "nowhere" || !saved) return "unsaved";
-  return place === "browser" ? "stays" : undefined;
+  return place === "nowhere" || !saved ? "unsaved" : undefined;
+}
+
+/**
+ * Opens a project that is in the browser, or a copy of this example that nobody changed. Gives
+ * the outline, or what is in the way, and nothing when there is no such project. One that is
+ * open already is `"here"`, and an example then begins once more.
+ */
+async function openEarlier(
+  engine: Engine,
+  which: { project: string } | { example: string },
+  lose: boolean,
+): Promise<string | undefined> {
+  const told = await askSaver({ do: "earlier", ...which });
+  if (told && "why" in told) throw new Error(told.why);
+  if (!told || !("earlier" in told)) throw new Error("the part that saves stopped");
+  const { earlier } = told;
+  if (earlier === "unknown") return undefined;
+  if (earlier === "here") return "example" in which ? engine.ask(OUTLINE) : '"here"';
+  const why = await leave(engine);
+  if (why && engine.touched() && !lose) {
+    tellSaver({ do: "drop" });
+    return JSON.stringify(why);
+  }
+  try {
+    engine.openToSave(filesOf(earlier), false, true);
+  } catch (error) {
+    tellSaver({ do: "drop", why: whatOf(error) });
+    throw error;
+  }
+  leaves();
+  place = "browser";
+  tellSaver({ do: "use", place: "earlier", writes: writesOfOpening(engine) });
+  return engine.ask(OUTLINE);
 }
 
 /** One of the files next to the records of the open project. It is not read yet. */
@@ -299,10 +361,10 @@ async function fileOf(path: string): Promise<Blob | undefined> {
 }
 
 /** Puts a project that was just opened into a new place in the browser, when it has any. */
-function keep(engine: Engine): void {
+function keep(engine: Engine, example?: string): void {
   place = browser ? "browser" : "nowhere";
   if (browser) engine.openToSave(new Files(), true, true);
-  tellSaver({ do: "use", place: browser ? "new" : "nowhere", writes: writesOf(engine) });
+  tellSaver({ do: "use", place: browser ? "new" : "nowhere", writes: writesOf(engine), example });
 }
 
 /** Goes on with what is saved. Gives nothing when there is no place to save anything in. */
@@ -316,7 +378,7 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
   try {
     engine.openToSave(filesOf(kept.files), false, true);
     place = kept.folder ? "folder" : "browser";
-    write(writesOf(engine), false);
+    write(kept.folder ? writesOf(engine) : writesOfOpening(engine), false);
   } catch (error) {
     if (isBroken(error)) throw error;
     why = `The last project could not be opened: ${whatOf(error)}`;
@@ -497,6 +559,7 @@ function drags(now: boolean): void {
 
 /** Another project is open. */
 function leaves(): void {
+  held = [];
   plays(undefined);
   dragging = false;
   if (small) jobs.drop(small.id);

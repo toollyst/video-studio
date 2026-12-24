@@ -1,5 +1,5 @@
 import { CACHE, forEach, isAsset, JOURNAL, missing, name, type Place, type Write } from "./disk.ts";
-import type { ProjectFile } from "./messages.ts";
+import type { Packed, Project, ProjectFile } from "./messages.ts";
 
 /** A file that only one can have open. The types of a page do not know what workers have. */
 export type OpenFile = {
@@ -8,6 +8,7 @@ export type OpenFile = {
   flush(): void;
   close(): void;
 };
+type Folder = FileSystemDirectoryHandle;
 type CanOpen = FileSystemFileHandle & { createSyncAccessHandle(): Promise<OpenFile> };
 
 const FORMAT = "browser/1";
@@ -19,7 +20,13 @@ const PIECE = 8 << 20;
 /** Written again and again into two files in turn, so that one of them is always whole. */
 type Turned = { format: string; n: number };
 /** Which part holds what. A part is a file with a number for a name, which is never used again. */
-type Table = Turned & { next: number; exported: boolean; files: Record<string, number> };
+type Table = Turned & {
+  next: number;
+  exported: boolean;
+  /** Which example this is a copy of. With the first change it is none any more. */
+  example?: string | undefined;
+  files: Record<string, number>;
+};
 type Last = Turned & { project: string | null };
 
 /**
@@ -43,9 +50,10 @@ export class BrowserDisk implements Place {
   #loose: number | undefined;
 
   /** One that is not there yet begins with the first thing that is written. */
-  constructor(root: FileSystemDirectoryHandle, id: string) {
+  constructor(root: FileSystemDirectoryHandle, id: string, example?: string) {
     this.#root = root;
     this.id = id;
+    if (example) this.#table.example = example;
   }
 
   /** Finds one that is there. When it cannot be read this fails and leaves it as it is. */
@@ -59,7 +67,7 @@ export class BrowserDisk implements Place {
       Object.entries(files).every(([path, part]) => isAsset(path) || disk.#parts.has(part));
     // When the power went, a new part can be gone while the table that names it is there.
     const table = all.find(isWhole);
-    if (!table) throw new Error(why || "some of its files are gone");
+    if (!table) throw new Error(why || GONE);
     disk.#written = all.flatMap(({ files }) => Object.values(files));
     disk.#table = table;
     // One of them can belong to a table that was not taken.
@@ -84,6 +92,10 @@ export class BrowserDisk implements Place {
   /** Whether nothing was done since all of it was given out as one file. */
   get exported(): boolean {
     return this.#table.exported;
+  }
+
+  get example(): string | undefined {
+    return this.#table.example;
   }
 
   async read(): Promise<ProjectFile[]> {
@@ -132,6 +144,7 @@ export class BrowserDisk implements Place {
       if (part === this.#loose) this.#loose = undefined;
     } else if (what === "exported") {
       this.#table.exported = rest === "yes";
+      if (rest === "no") delete this.#table.example;
       // Without a table nothing is there yet.
       if (this.#table.n > 0) await this.#name();
     } else throw new Error(`cannot ${what} ${path}`);
@@ -251,6 +264,116 @@ export class BrowserDisk implements Place {
   }
 }
 
+const GONE = "some of its files are gone";
+
+/** A project as it is there, and maybe its files. */
+export type Seen = Omit<Project, "open"> & { files: Packed[] };
+
+/** All projects that are there. */
+export async function list(root: Folder): Promise<Seen[]> {
+  const projects = await root.getDirectoryHandle("projects").catch(missing);
+  const all = await forEach(await idsIn(projects), (id) => peek(root, id));
+  return all.filter((one) => one !== undefined);
+}
+
+/** The copies of this example that nobody changed. Nothing but the tables is read for that. */
+export async function copiesOf(root: Folder, example: string): Promise<string[]> {
+  const projects = await root.getDirectoryHandle("projects").catch(missing);
+  const ids = await idsIn(projects);
+  const tables = await forEach(ids, async (id) => {
+    const folder = await projects?.getDirectoryHandle(id).catch(() => undefined);
+    // One that cannot be read now is not opened again.
+    return folder && readTurned<Table>(folder, "table").catch(() => undefined);
+  });
+  const isOne = (table?: Table) => table?.exported && table.example === example;
+  return ids.filter((_, n) => isOne(tables[n]?.all[0]));
+}
+
+async function idsIn(projects: Folder | undefined): Promise<string[]> {
+  const ids: string[] = [];
+  if (projects) for await (const id of projects.keys()) ids.push(id);
+  return ids;
+}
+
+/**
+ * Looks at a project and changes nothing, since another page can have it open. With `whole` it
+ * brings its files. Gives nothing when it is not there, or was never saved to the end.
+ */
+export async function peek(root: Folder, id: string, whole = false): Promise<Seen | undefined> {
+  if (!/^br_\w+$/.test(id)) return undefined;
+  const projects = await root.getDirectoryHandle("projects").catch(missing);
+  const folder = await projects?.getDirectoryHandle(id).catch(missing);
+  let seen: Seen | undefined;
+  // That other page can change it right now. When it is never right, that is not why.
+  for (let times = 0; folder && times < 3; times++) {
+    seen = await peekInto(folder, id, whole).catch(({ message }: Error) => {
+      const why = `it cannot be read here: ${message}`;
+      return { id, name: "", at: 0, size: 0, why, files: [] };
+    });
+    if (!seen?.why) break;
+  }
+  return seen;
+}
+
+async function peekInto(folder: Folder, id: string, whole: boolean): Promise<Seen | undefined> {
+  const { all, why: broken } = await readTurned<Table>(folder, "table");
+  if (all.length === 0 && !broken) return undefined;
+  const parts = await folder.getDirectoryHandle("parts").catch(missing);
+  const get = async (path: string, inside = parts, name = path) => {
+    // Whatever is wrong with one that is no record, the project opens without it.
+    const none = (error: Error) => (isAsset(path) ? undefined : missing(error));
+    const handle = await inside?.getFileHandle(name).catch(none);
+    const file = await handle?.getFile().catch(none);
+    return file ? [{ path, file }] : [];
+  };
+  let [table, why]: [Table | undefined, string] = [undefined, broken];
+  let found: { path: string; file: File }[] = [];
+  for (const one of all) {
+    const named = Object.entries(one.files);
+    const there = await forEach(named, ([path, part]) => get(path, parts, String(part)));
+    const isWhole = there.every(({ length }, n) => length > 0 || isAsset(named[n]?.[0] ?? ""));
+    // Without a whole one, the newest says most about what is still there.
+    if (!table || isWhole) [table, found, why] = [one, there.flat(), isWhole ? "" : broken || GONE];
+    if (isWhole) break;
+  }
+  if (!table) {
+    // Nobody knows what is what. All of it is still there to be given away.
+    const names: string[] = [];
+    if (parts) for await (const name of parts.keys()) names.push(name);
+    const tables = await forEach(["table.a", "table.b"], (name) => get(name, folder));
+    const rest = await forEach(names, (name) => get(`parts/${name}`, parts, name));
+    found = [...tables, ...rest].flat();
+  }
+  const fileOf = (path: string) => found.find((one) => one.path === path)?.file;
+  const about = nameIn(await fileOf("project.json")?.text());
+  const files = whole ? found : [];
+  // Another page can go on with these. All others stay as they are, and can be large.
+  const canChange = (path: string) => table && !isAsset(path);
+  return {
+    id,
+    name: about.name,
+    at: fileOf(JOURNAL)?.lastModified ?? 0,
+    size: found.reduce((sum, { file }) => sum + file.size, 0),
+    why: why || about.why,
+    files: await forEach(files, async ({ path, file }) => {
+      return { path, bytes: canChange(path) ? new Uint8Array(await file.arrayBuffer()) : file };
+    }),
+  };
+}
+
+/** What a project is called, or why its first file says nothing. */
+function nameIn(text: string | undefined): { name: string; why: string } {
+  const no = (is: string) => ({ name: "", why: `its project.json ${is}` });
+  if (text === undefined) return no("is missing");
+  if (!text.trim()) return no("is empty");
+  try {
+    const name: unknown = JSON.parse(text)?.name;
+    return { name: typeof name === "string" ? name : "", why: "" };
+  } catch {
+    return no("cannot be read");
+  }
+}
+
 /** Every page hears it here when another project becomes the last, and only one writes it. */
 export const LAST = "kino-last";
 
@@ -328,9 +451,20 @@ async function writeTurned(
 }
 
 async function withSum(json: string): Promise<string> {
-  const sum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
-  const letters = [...new Uint8Array(sum)].map((byte) => byte.toString(16).padStart(2, "0"));
-  return `${letters.join("")}\n${json}`;
+  return `${await sumOf(new TextEncoder().encode(json))}\n${json}`;
+}
+
+/** The SHA-256 of a text or a file, as letters. */
+async function sumOf(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...sum].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The same for the same files, whatever order they come in. */
+export async function sumOfAll(files: ProjectFile[]): Promise<string> {
+  const all = files.toSorted((a, b) => (a.path < b.path ? -1 : 1));
+  const parts = all.flatMap(({ path, bytes }) => [`${path}\n${bytes.length}\n`, bytes]);
+  return sumOf(new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()));
 }
 
 function put(file: OpenFile, bytes: Uint8Array, at: number): void {

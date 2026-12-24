@@ -759,9 +759,27 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "project.downloadEarlier", kind: "app", permission: "export", cost: "quick", cancel: false,
+    title: { ko: "앞 작품 내려받기", en: "Download an earlier project" },
+    help: "Gives a project that is kept in this browser away as one file, just as it is there. That also works for one that cannot be opened.",
+    args: [
+      { name: "project", is: "a text", needed: true, help: "Its id in the list of projects." },
+    ],
+    when: ["engine"],
+    example: "{\"project\":\"br_…\"}",
+  },
+  {
     name: "project.keepInBrowser", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "브라우저에 두기", en: "Keep it in this browser" },
     help: "Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is.",
+    args: [],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
+    name: "project.list", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "작품 목록", en: "Projects" },
+    help: "Shows the projects that are kept in this browser, the newest first. Doing it again reads the list again.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -784,6 +802,16 @@ export const TABLE = [
     args: [],
     when: ["engine"],
     example: "{}",
+  },
+  {
+    name: "project.openEarlier", kind: "app", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "앞 작품 열기", en: "Open an earlier project" },
+    help: "Opens a project that is kept in this browser as it was left, with its history. The open one is saved first.",
+    args: [
+      { name: "project", is: "a text", needed: true, help: "Its id in the list of projects." },
+    ],
+    when: ["engine"],
+    example: "{\"project\":\"br_…\"}",
   },
   {
     name: "project.openExample", kind: "app", permission: "edit", cost: "quick", cancel: false,

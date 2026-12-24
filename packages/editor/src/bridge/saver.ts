@@ -1,13 +1,16 @@
 // The worker that saves. It is apart from the engine, so that what was done is still there when
 // the engine is not. What to do in which order is up to `kino_store` in the engine.
-import { BrowserDisk, LAST, readLast, writeLast } from "./browser.ts";
+import { BrowserDisk, copiesOf, LAST, list, peek, readLast, writeLast } from "./browser.ts";
 import { assetsIn, FolderDisk, isAsset, NO_FILE, type Place, type Write, whatOf } from "./disk.ts";
 import { newId } from "./id.ts";
 import type {
   Assets,
+  Earlier,
   Kept,
   Packed,
+  Project,
   ProjectFile,
+  Raw,
   SaverAsk,
   SaverSays,
   Saving,
@@ -46,6 +49,12 @@ const passed = new Set<string>();
 let looked: { disk: FolderDisk; empty: boolean } | undefined;
 /** A place in the browser that has files already, for a project that is about to be opened. */
 let brought: { disk: BrowserDisk; release: (() => void) | undefined } | undefined;
+/** An earlier project that was read and can be used after that. No other page can open it. */
+let ready: { disk: BrowserDisk; release: () => void } | undefined;
+/** Why an engine could not open these, by their ids. */
+const refusals = new Map<string, string>();
+/** Whether more than a word about the project was written since it was saved. */
+let wrote = false;
 let letGo = () => {};
 let engine: { port: MessagePort; lock: string } | undefined;
 
@@ -53,6 +62,7 @@ let saving: Saving = {
   state: "none",
   why: "",
   folder: "",
+  project: "",
   at: 0,
   full: false,
   exported: true,
@@ -64,7 +74,8 @@ let [refused, little] = [false, false];
 
 function say(now: Partial<Saving>): void {
   const full = !!place && !place.folder && (refused || little);
-  saving = { ...saving, folder: place?.folder ?? "", ...now, full, left };
+  const project = place instanceof BrowserDisk ? place.id : "";
+  saving = { ...saving, folder: place?.folder ?? "", project, ...now, full, left };
   self.postMessage({ saving } satisfies SaverSays);
 }
 
@@ -84,6 +95,7 @@ async function work(place: Place): Promise<void> {
     do {
       for (let next = writes[0]; next; next = writes[0]) {
         await place.do(next);
+        wrote ||= next[0] !== "exported";
         writes.shift();
       }
       await place.flush();
@@ -92,8 +104,8 @@ async function work(place: Place): Promise<void> {
       if (settle === now) settle = undefined;
       // More can have come while this was done.
     } while (writes.length > 0);
-    place.at = Date.now();
-    [safe, refused] = [true, false];
+    if (wrote) place.at = Date.now();
+    [safe, refused, wrote] = [true, false, false];
     say({ state: "saved", at: place.at });
   } catch (error) {
     refused = noRoom(error);
@@ -120,7 +132,7 @@ function use(next: Place | undefined, release = () => {}, more = false): void {
   if (place instanceof BrowserDisk) passed.add(place.id);
   letGo();
   letGo = release;
-  [place, writes, safe, settle] = [next, [], true, undefined];
+  [place, writes, safe, settle, wrote] = [next, [], true, undefined, false];
   [refused, little, mine, left] = [false, false, false, ""];
   const state = more ? "saving" : "saved";
   const why = next ? "" : denied;
@@ -129,15 +141,15 @@ function use(next: Place | undefined, release = () => {}, more = false): void {
 }
 
 /** A place in the browser for a project that is not there yet. */
-async function beginNew(root: FileSystemDirectoryHandle, more = false): Promise<void> {
-  const { disk, release } = brought ?? (await make(root));
+async function beginNew(root: FileSystemDirectoryHandle, more = false, example?: string) {
+  const { disk, release } = brought ?? (await make(root, example));
   brought = undefined;
   use(disk, release, more);
   claim();
 }
 
-async function make(root: FileSystemDirectoryHandle): Promise<NonNullable<typeof brought>> {
-  const disk = new BrowserDisk(root, newId("br"));
+async function make(root: FileSystemDirectoryHandle, example?: string) {
+  const disk = new BrowserDisk(root, newId("br"), example);
   return { disk, release: await hold(disk.id) };
 }
 
@@ -227,6 +239,8 @@ async function browser(): Promise<FileSystemDirectoryHandle | undefined> {
 
 /** The project of an engine that is gone, or the one of the last visit, or a new one. */
 async function last(): Promise<Kept | undefined> {
+  // The engine that asked for it can be gone.
+  drop();
   root ??= await browser();
   const kept = { browser: !!root, why: "" };
   if (place) {
@@ -244,7 +258,7 @@ async function last(): Promise<Kept | undefined> {
     if (why) throw new Error(why);
     if (project) {
       release = await hold(project);
-      if (!release) throw new Error("it is open in another tab");
+      if (!release) throw new Error(ELSEWHERE);
       const disk = await BrowserDisk.find(root, project);
       const files = await disk.read();
       use(disk, release);
@@ -259,6 +273,75 @@ async function last(): Promise<Kept | undefined> {
   }
   await beginNew(root);
   return none;
+}
+
+const ELSEWHERE = "it is open in another tab";
+
+/** Nobody wants the project that was read last any more. */
+function drop(): void {
+  ready?.release();
+  ready = undefined;
+}
+
+/** Reads a project that is in the browser. All that can go wrong does so here, and not later. */
+async function earlier(project: string): Promise<Earlier> {
+  drop();
+  if (place instanceof BrowserDisk && place.id === project) return "here";
+  const seen = root && (await peek(root, project));
+  if (!root || !seen) return "unknown";
+  const why = seen.why || refusals.get(project);
+  if (why) throw new Error(why);
+  const release = await hold(project);
+  if (!release) throw new Error(ELSEWHERE);
+  try {
+    const disk = await BrowserDisk.find(root, project);
+    const files = await disk.read();
+    ready = { disk, release };
+    return files;
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+/** The same for a copy of an example, as long as nobody changed it. */
+async function untouched(example: string): Promise<Earlier> {
+  await busy;
+  const open = place instanceof BrowserDisk ? place : undefined;
+  if (open?.example === example && saving.exported && safe) return "here";
+  for (const id of root ? await copiesOf(root, example) : []) {
+    const files = !(await isOpen(id)) && (await earlier(id).catch(() => undefined));
+    if (files) return files;
+  }
+  return "unknown";
+}
+
+/** What is in the browser, the newest first. */
+async function projects(): Promise<Project[]> {
+  if (!root) throw new Error(`this browser cannot keep projects${denied && `: ${denied}`}`);
+  // One that is still made for another project is none yet.
+  const all = (await list(root)).filter(({ id }) => id !== brought?.disk.id);
+  const { held = [] } = await navigator.locks.query();
+  const taken = new Set(held.map(({ name }) => name));
+  const [open, own] = [place instanceof BrowserDisk ? place : undefined, ready?.disk.id];
+  const rows = all.map(({ files: _, ...one }) => {
+    // What the disk says about this one can be a little older.
+    if (open?.id === one.id) {
+      return { ...one, at: open.at || one.at, size: open.size, open: "here" as const, why: "" };
+    }
+    const elsewhere = one.id !== own && taken.has(`kino:${one.id}`);
+    const why = one.why || (refusals.get(one.id) ?? "");
+    return { ...one, open: elsewhere ? ("elsewhere" as const) : ("" as const), why };
+  });
+  return rows.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
+}
+
+/** All that is there of one of them. It does not have to be whole. */
+async function raw(project: string): Promise<Raw | undefined> {
+  if (place instanceof BrowserDisk && place.id === project) await busy;
+  const seen = root && (await peek(root, project, true));
+  if (seen?.files.length === 0) throw new Error(seen.why);
+  return seen && { name: seen.name, files: seen.files };
 }
 
 /** The files as they will be when all of this is done to them. */
@@ -281,7 +364,8 @@ function onto(files: ProjectFile[], writes: Write[]): ProjectFile[] {
   return [...all].map(([path, bytes]) => ({ path, bytes }));
 }
 
-const ANSWERED: Tell["do"][] = ["last", "look", "bring", "finish", "file", "put"];
+/** For these somebody waits. */
+const ANSWERED: Tell["do"][] = ["last", "look", "bring", "finish", "file", "put", "earlier"];
 
 /** What somebody waits for. */
 async function answer(tell: Tell): Promise<Told | undefined> {
@@ -297,6 +381,10 @@ async function answer(tell: Tell): Promise<Told | undefined> {
   if (tell.do === "bring") {
     await bring(tell.assets);
     return { failed: false };
+  }
+  if (tell.do === "earlier") {
+    const { project = "", example } = tell;
+    return { earlier: await (example ? untouched(example) : earlier(project)) };
   }
   if (tell.do !== "look") return undefined;
   const disk = new FolderDisk(tell.folder);
@@ -336,7 +424,16 @@ async function follow(tell: Tell): Promise<void> {
     // What is still being written goes to where it was, and nothing after it does.
     await busy;
     const more = tell.writes.length > 0;
-    if (tell.place === "new" && root) await beginNew(root, more);
+    if (tell.place !== "earlier") drop();
+    if (ready) {
+      const { disk, release } = ready;
+      ready = undefined;
+      use(disk, release, true);
+      say({ exported: disk.exported });
+      claim();
+      // Also without anything to write it is the last one from now on.
+      safe = false;
+    } else if (tell.place === "new" && root) await beginNew(root, more, tell.example);
     else if (tell.place === "folder" && looked) {
       const [all, from, { disk, empty }] = [root, place, looked];
       use(disk, undefined, more);
@@ -346,6 +443,11 @@ async function follow(tell: Tell): Promise<void> {
       }
     } else use(undefined);
     write(tell.writes);
+  } else if (tell.do === "drop") {
+    if (ready && tell.why) refusals.set(ready.disk.id, tell.why);
+    drop();
+    // Or the page thinks that something is still on its way.
+    say({});
   } else if (tell.do === "write" && !tell.run) write(tell.writes);
   else if (tell.do === "write" || tell.do === "exported") {
     const exported = tell.do === "exported";
@@ -415,6 +517,16 @@ async function connect(next: { port: MessagePort; lock: string }): Promise<void>
   };
 }
 
+async function answerPage(ask: Extract<SaverAsk, { n: number }>): Promise<SaverSays> {
+  const { n } = ask;
+  try {
+    if (ask.do === "raw") return { n, raw: await raw(ask.project) };
+    return { n, list: await projects() };
+  } catch (error) {
+    return { n, why: whatOf(error) };
+  }
+}
+
 self.onmessage = ({ data }: MessageEvent<SaverAsk>) => {
   if ("engine" in data) {
     const next = { port: data.engine, lock: data.lock };
@@ -425,6 +537,8 @@ self.onmessage = ({ data }: MessageEvent<SaverAsk>) => {
       say({ all: [], lost: [{ path: "assets", why: whatOf(error) }] });
     // After what the engine said before.
     telling.then(assets).then(say, none);
+  } else if ("n" in data) {
+    answerPage(data).then((says) => self.postMessage(says));
   } else {
     measure();
     used().then((used) => self.postMessage({ used } satisfies SaverSays));

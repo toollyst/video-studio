@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
-import { BrowserDisk, readLast, writeLast } from "../src/bridge/browser.ts";
+import { BrowserDisk, copiesOf, list, peek, readLast, writeLast } from "../src/bridge/browser.ts";
 import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/disk.ts";
 
 /** The files inside a browser that is gone after so many more things were done to them. */
 class Inside {
   left = Number.POSITIVE_INFINITY;
+  /** So many files cannot be read, because somebody else is just writing to them. */
+  written = 0;
   readonly all: Map<string, Uint8Array>;
 
   constructor(all = new Map<string, Uint8Array>()) {
@@ -42,7 +44,10 @@ class Inside {
       close: () => {},
     };
     return {
-      getFile: async () => new File([(all.get(path) ?? new Uint8Array()) as BlobPart], "it"),
+      getFile: async () => {
+        if (this.written > 0 && this.written--) throw new DOMException("no", "NotReadableError");
+        return new File([(all.get(path) ?? new Uint8Array()) as BlobPart], "it");
+      },
       createSyncAccessHandle: async () => open,
     };
   }
@@ -51,7 +56,11 @@ class Inside {
     const { all } = this;
     const gone = () => Object.assign(new Error("not there"), { name: "NotFoundError" });
     const folder = {
-      getDirectoryHandle: async (name: string) => this.folder(`${inside}${name}/`),
+      getDirectoryHandle: async (name: string, how?: { create: boolean }) => {
+        const path = `${inside}${name}/`;
+        if (!how?.create && ![...all.keys()].some((it) => it.startsWith(path))) throw gone();
+        return this.folder(path);
+      },
       getFileHandle: async (name: string, how?: { create: boolean }) => {
         const path = inside + name;
         if (!all.has(path)) {
@@ -66,9 +75,8 @@ class Inside {
         if (!all.delete(inside + name)) throw gone();
       },
       keys: async function* () {
-        for (const path of [...all.keys()]) {
-          if (path.startsWith(inside)) yield path.slice(inside.length);
-        }
+        const here = [...all.keys()].filter((path) => path.startsWith(inside));
+        yield* new Set(here.map((path) => path.slice(inside.length).split("/")[0]));
       },
     };
     return folder as unknown as FileSystemDirectoryHandle;
@@ -305,4 +313,76 @@ test("what cannot be read is said, and only a first try that was never finished 
   inside.all.set("last.a", bytes("half"));
   expect(await readLast(root)).toEqual({ project: null, why: "it is damaged" });
   await expect(read(root)).rejects.toThrow("gone");
+});
+
+test("a look at the projects changes nothing, and says what is wrong with them", async () => {
+  const inside = new Inside();
+  const root = inside.folder();
+  expect(await list(root)).toEqual([]);
+  const make = async (id: string, project = `{"name":"${id}"}`) => {
+    const disk = new BrowserDisk(root, id, "sum");
+    const files: Write[] = [
+      ["write", "project.json", bytes(project)],
+      ["write", NEW, bytes("a scene")],
+      ["rename", NEW, "scenes/a.json"],
+      ["sync", ""],
+    ];
+    for (const write of [...journal(0), ...files]) await disk.do(write);
+    return disk;
+  };
+  const damage = (path: string) => inside.all.set(`projects/${path}`, bytes("half"));
+  await make("br_whole");
+  await (await make("br_changed")).do(["exported", "", "no"]);
+  await make("br_damaged");
+  for (const table of ["table.a", "table.b"]) damage(`br_damaged/${table}`);
+  await make("br_gone");
+  // The first part is the journal, and both tables have it.
+  inside.all.delete("projects/br_gone/parts/1");
+  await make("br_empty", "");
+  await make("br_other", "{");
+  await make("br_nameless", "{}");
+  const picture = "assets/aa/a.png";
+  for (const id of ["br_picture", "br_bare"]) await (await make(id)).put(picture, new Blob(["a"]));
+  const itsPart = ([path, is]: [string, Uint8Array]) => /bare.*parts/.test(path) && is.length === 1;
+  inside.all.delete([...inside.all].find(itsPart)?.[0] ?? "");
+  const only = new BrowserDisk(root, "br_without");
+  for (const write of journal(0)) await only.do(write);
+  damage("br_never/table.a");
+
+  const before = new Map(inside.all);
+  const all = new Map((await list(root)).map((one) => [one.id, one]));
+  expect([...all].map(([id, { name, why }]) => [id, name, why])).toEqual([
+    ["br_whole", "br_whole", ""],
+    ["br_changed", "br_changed", ""],
+    ["br_damaged", "", "it is damaged"],
+    ["br_gone", "br_gone", "some of its files are gone"],
+    ["br_empty", "", "its project.json is empty"],
+    ["br_other", "", "its project.json cannot be read"],
+    ["br_nameless", "", ""],
+    ["br_picture", "br_picture", ""],
+    // It opens all the same, and only the picture is missing.
+    ["br_bare", "br_bare", ""],
+    ["br_without", "", "its project.json is missing"],
+  ]);
+  expect(all.get("br_whole")).toMatchObject({ size: 7 + 19 + 7, files: [] });
+  // Whoever takes it away gets the picture too, and that is not read before.
+  const whole = await peek(root, "br_picture", true);
+  expect(whole?.files.at(-1)).toEqual({ path: picture, bytes: expect.any(File) });
+  for (const id of ["br_none", "br_never", "", "../kino", "table.a"]) {
+    expect(await peek(root, id), id).toBeUndefined();
+  }
+  expect(inside.all).toEqual(before);
+
+  // Another page writes there right now. Only when it never ends, that is why.
+  inside.written = 2;
+  expect(await peek(root, "br_whole")).toMatchObject({ name: "br_whole", why: "" });
+  inside.written = 3;
+  expect(await peek(root, "br_whole")).toMatchObject({ why: "it cannot be read here: no" });
+
+  // The tables are enough to find the copies of an example that nobody changed.
+  for (const path of before.keys()) if (path.includes("/parts/")) inside.all.delete(path);
+  const none = ["br_changed", "br_damaged", "br_without"];
+  const copies = [...all.keys()].filter((id) => !none.includes(id));
+  expect(await copiesOf(root, "sum")).toEqual(copies);
+  expect(await copiesOf(root, "another")).toEqual([]);
 });

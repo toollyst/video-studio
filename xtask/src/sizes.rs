@@ -52,8 +52,11 @@ use crate::{run::Outcome, wasm};
 // where they were said to be, asks for them and keeps those that a film on its way still needs. The
 // page needs 19 for the worker that reads them, for keeping files that are no records and for
 // choosing one.
-const ENGINE_KB: usize = 911;
-const EVERYTHING_KB: usize = 1086;
+// Listing the projects in the browser, opening them again and giving away what is left of a broken
+// one cost the page 3. Nobody uses 4 of the engine and 1 of the page yet, so that changes made side
+// by side fit together.
+const ENGINE_KB: usize = 913;
+const EVERYTHING_KB: usize = 1092;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

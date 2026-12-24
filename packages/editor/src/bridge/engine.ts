@@ -225,17 +225,32 @@ export class Engine {
    * Opens a project and says what is in it. When that fails, the old one stays open. It also
    * does when something is in the way: then this says what, and whoever does not mind asks once
    * more with `lose`. Where the browser can keep projects, this one is saved there from now on.
+   * When it is the `example`, that can be a copy that was opened before and never changed.
    */
   async open(
     files: ProjectFile[],
     lose = false,
     assets: Packed[] = [],
+    example = false,
   ): Promise<Outline | InTheWay> {
-    const ask: Ask = { do: "open", files, lose, assets };
+    const ask: Ask = { do: "open", files, lose, assets, example };
     const said: Outline | InTheWay = JSON.parse(await this.#ask(ask));
     if (typeof said === "string") return said;
     this.past.opened(this.#keeps ? [] : files);
     this.#opened(said, { undo: false, redo: false });
+    return said;
+  }
+
+  /**
+   * The same for a project that is in the browser, with all that was done to it. Gives nothing
+   * when it is not there, and changes nothing when it is `here` already.
+   */
+  async openEarlier(project: string, lose: boolean): Promise<Outline | InTheWay | "here" | null> {
+    const said = JSON.parse(await this.#ask({ do: "openEarlier", project, lose }));
+    if (!said || typeof said === "string") return said;
+    this.past.opened([]);
+    await this.#saved(said);
+    if (!this.#store?.saving.value?.exported) await this.#store?.wasKept();
     return said;
   }
 

@@ -98,6 +98,8 @@ projects/<id>/parts/<number>      the contents; a number is never used twice
 
 Nothing there is renamed. A change writes new parts and then the table, into the one of its two files that is older. Each begins with the SHA-256 of the rest, so one that was cut off is seen, and the other one still counts. Parts are only removed when neither table names them. One page at a time has a project, by a Web Lock. With several pages open, the one in which something was done last says which project opens by itself the next time. The others hear that and tell that theirs does not.
 
+The list of projects only reads, so that another page can go on writing. Opening a project makes its journal shorter, and that is only written together with the next change: whoever just looks at an old project does not make it a new one. The table of a copy of the example that nobody changed says which example it is, so that it is opened again instead of making one more.
+
 "Saved" means that `flush()` came back. That is enough when the page or the browser is killed. When the power goes, it is as good as the browser's `flush()`.
 
 | | Chromium | Firefox | Safari |

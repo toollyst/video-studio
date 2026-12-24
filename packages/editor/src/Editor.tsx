@@ -13,6 +13,7 @@ import type {
   Done,
   FilmLook,
   InTheWay,
+  Projects as Listed,
   Look,
   Name,
   Outline,
@@ -28,7 +29,7 @@ import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
-import { pack } from "./bridge/zip.ts";
+import { pack, zip } from "./bridge/zip.ts";
 import { Cameras } from "./cameras/Cameras.tsx";
 import { Grade } from "./color/Grade.tsx";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
@@ -85,7 +86,7 @@ import { FilmSettings } from "./timeline/FilmSettings.tsx";
 import { lengthOf, Strip, whatIsSeen } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import { Export, type Exporter } from "./top/Export.tsx";
-import { STAYS } from "./top/Saved.tsx";
+import { Projects } from "./top/Projects.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useWatch, useWatchEach } from "./use.ts";
@@ -125,7 +126,6 @@ const picker = () => (window as { showDirectoryPicker?: Picker }).showDirectoryP
 
 const QUESTIONS: Record<InTheWay, string> = {
   unsaved: "What you did here is not saved, and opening this project loses it. Open it?",
-  stays: `This project ${STAYS} Go on?`,
 };
 
 /** The film that comes with the program. It is only loaded when somebody is to see it. */
@@ -196,6 +196,8 @@ export function Editor() {
   const [trouble, setTrouble] = useState<Trouble>();
   const [sizes, setSizes] = useState(remembered);
   const [jobs, setJobs] = useState(false);
+  /** Whether the projects of this browser are shown. */
+  const [kept, setKept] = useState(false);
   const [used, setUsed] = useState<Used>();
   const exporter = useRef<Exporter>(null);
   /** How many steps of the history are shown. */
@@ -307,7 +309,7 @@ export function Editor() {
   async function showExample(started: Engine): Promise<string> {
     const files = await example();
     // Nothing was done to the empty project yet, so nothing is in the way.
-    if (typeof (await started.open(files)) === "string") return "";
+    if (typeof (await started.open(files, false, [], true)) === "string") return "";
     if (started.keeps) setShown();
     setBegins(true);
     return "";
@@ -530,9 +532,38 @@ export function Editor() {
   }
 
   async function openExample() {
-    const opened = await open(async (engine, lose) => engine.open(await example(), lose));
+    const opened = await open(async (engine, lose) => engine.open(await example(), lose, [], true));
     if (opened) setBegins(true);
     return opened;
+  }
+
+  /** Opens one that is kept in this browser, or says why not. */
+  async function openEarlier(id: string) {
+    let no = refused("badValue", "no project was opened");
+    const ask = async (lose: boolean) => {
+      try {
+        const said = await running.current?.openEarlier(id, lose);
+        if (said) return said;
+        no = unknownId(id);
+      } catch (error) {
+        no = refused("badValue", (error as Error).message);
+      }
+      throw new Error(no.refused.say);
+    };
+    // The one that is open stays as it is, also what is looked at and whether it plays.
+    const first = ask(false);
+    if ((await first.catch(() => {})) === "here") return;
+    const opened = await open(
+      (_, lose) => (lose ? ask(true) : first) as Promise<Outline | InTheWay>,
+    );
+    // Now more can be known about it.
+    if (kept) store.list().catch(() => {});
+    return opened ? undefined : no;
+  }
+
+  function saveZip(parts: BlobPart[], name: string, left: string[]) {
+    saveAs(new Blob(parts, { type: "application/zip" }), `${name}.zip`);
+    if (left.length > 0) refuse(`Not everything is in the zip. ${left.join(". ")}`);
   }
 
   async function download() {
@@ -540,8 +571,7 @@ export function Editor() {
       const files = await running.current?.files();
       if (!files) return;
       const { parts, left } = await pack(files, await store.assets());
-      saveAs(new Blob(parts, { type: "application/zip" }), `${outline?.name || "project"}.zip`);
-      if (left.length > 0) refuse(`Not everything is in the zip. ${left.join(". ")}`);
+      saveZip(parts, outline?.name || "project", left);
     } catch (error) {
       refuse(error);
     }
@@ -912,9 +942,9 @@ export function Editor() {
   const isTyping = () =>
     [document, second?.window.document].some((page) => page?.querySelector(UNSENT));
   const leave = useEffectEvent((event: BeforeUnloadEvent) => {
-    const { state: is, left } = store.saving.value ?? {};
+    const is = store.saving.value?.state;
     const saves = is === "saving" || is === "failed";
-    const gone = is === "none" || left === "this";
+    const gone = is === "none";
     if (saves || isTyping() || (gone && engine?.history.value.undo)) event.preventDefault();
   });
   useEffect(() => {
@@ -982,6 +1012,12 @@ export function Editor() {
   // When something went wrong, the top of the page says what.
   const opened = async (how: Promise<Outline | undefined>) =>
     (await how) ? undefined : refused("badValue", "no project was opened");
+  /** Nobody else says why something with the projects of this browser cannot be done. */
+  const saying = async (does: () => Promise<Listed | Refused | undefined>) => {
+    const said = await does().catch(({ message }: Error) => refused("badValue", message));
+    if (said && "refused" in said) refuse(said.refused.say);
+    return said;
+  };
   /** What was typed right before is on its way, and the engine answers in order. */
   const typedFirst = async (does: () => unknown) => {
     if (isTyping()) await running.current?.ask("engine.card");
@@ -996,6 +1032,21 @@ export function Editor() {
       picker()
         ? opened(openToSave())
         : refused("badValue", "this browser cannot write to a folder"),
+    "project.list": () =>
+      saying(async () => {
+        const all = await store.list();
+        setKept(true);
+        return { all };
+      }),
+    "project.openEarlier": ({ project }) => openEarlier(project),
+    "project.downloadEarlier": ({ project }) =>
+      saying(async () => {
+        const its = await store.raw(project);
+        if (!its) return unknownId(project);
+        const { parts, lost } = await zip(its.files);
+        const left = lost.map(({ path, why }) => `${path}: ${why}`);
+        saveZip(parts, its.name || project, left);
+      }),
     "project.keepInBrowser": async () => {
       stop();
       const said = await running.current?.keepInBrowser();
@@ -1172,6 +1223,9 @@ export function Editor() {
     get jobs() {
       return list.value;
     },
+    get projects() {
+      return store.projects.value;
+    },
     now: {
       "film.choose": filmNow,
       "view.scene": filmId ?? sceneId ?? "",
@@ -1197,6 +1251,8 @@ export function Editor() {
 
   /** Shows the field in which one finds things, or in which one is asked. */
   function ask(first: Finding) {
+    // When it cannot be read, there is nothing to choose from.
+    store.list().catch(() => {});
     setFinding({ first, turn: performance.now(), page: front.current });
   }
 
@@ -1332,6 +1388,9 @@ export function Editor() {
         store={store}
         used={used}
         files={files}
+        projects={
+          <Projects store={store} title={outline?.name} open={kept} close={() => setKept(false)} />
+        }
         jobs={<Jobs open={jobs} list={list} app={app} />}
         open={(files) =>
           open(async (engine, lose) => engine.open(await readFolder(files), lose, assetsOf(files)))

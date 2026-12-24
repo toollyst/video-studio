@@ -3,7 +3,7 @@ import type { Store } from "../bridge/store.ts";
 import { Do } from "../Do.tsx";
 import { useValue } from "../use.ts";
 
-export const STAYS = "stays in this browser, but there is no list yet to open it from again.";
+const STAYS = "stays in this browser. Projects opens it again.";
 
 type Props = {
   store: Store;
@@ -66,7 +66,7 @@ export function Saved({ store, can, used }: Props) {
   );
 }
 
-function size(bytes: number | undefined): string {
+export function size(bytes: number | undefined): string {
   if (bytes === undefined) return "an unknown amount";
   return bytes < 100_000 ? `${(bytes / 1000).toFixed(1)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
 }

@@ -8,6 +8,7 @@ import { camerasIn, nextName, numbered } from "../names.ts";
 import { DAY } from "../scene/Scene.tsx";
 import { SETS } from "../scene/SetPicker.tsx";
 import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
+import { about as aboutProject } from "../top/Projects.tsx";
 import { GREY, measures } from "../values/Made.tsx";
 import { turning } from "../values/Turned.tsx";
 
@@ -178,6 +179,13 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const as = (id: string) => id || null;
     return [pick("after", "Where", [["", "At the beginning"], ...after], undefined, as)];
   },
+  "project.openEarlier": ({ projects }) => {
+    const can = projects.filter(({ open, why }) => !open && !why);
+    return [pick("project", "Project", listed(can, aboutProject))];
+  },
+  "project.downloadEarlier": ({ projects }) => [
+    pick("project", "Project", listed(projects, aboutProject)),
+  ],
   "job.pause": job((one) => inRow(one) && one.state !== "paused"),
   "job.resume": job(({ state }) => state === "paused"),
   "job.cancel": job(inRow),

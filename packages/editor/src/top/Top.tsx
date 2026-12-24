@@ -27,6 +27,8 @@ type Props = {
   open: (files: File[]) => void;
   /** Whether there are folders to save in. Not every browser can write to one. */
   can: boolean;
+  /** The projects that are kept in the browser. */
+  projects: ReactNode;
   /** Everything that takes long. */
   jobs: ReactNode;
   /** Where the files of a project are chosen. */
@@ -40,8 +42,8 @@ type Props = {
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
-  const { title, room, store, used, open, can, jobs, files, disabled, trouble, end, children } =
-    props;
+  const { title, room, store, used, open, can, projects, jobs, files, disabled } = props;
+  const { trouble, end, children } = props;
   return (
     <Panel is="top" label="Top">
       <strong role="status">{title}</strong>
@@ -82,6 +84,7 @@ export function Top(props: Props) {
       </nav>
       {children}
       <Saved store={store} can={can} used={used} />
+      {projects}
       {jobs}
       {end}
       {trouble && (

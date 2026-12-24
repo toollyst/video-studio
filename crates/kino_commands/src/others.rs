@@ -8,8 +8,8 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER,
-    VIEWS, WHERE,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING, STEPS,
+    SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -241,6 +241,29 @@ define! {
     /// yet: `entity.setMaterial` does that with the `asset` it says.
     App "picture.add" -> NOTHING, Person, Long, ["그림 넣기", "Add a picture"] when ["engine"],
     AddPicture {}
+
+    /// Shows the projects that are kept in this browser, the newest first. Doing it again reads
+    /// the list again.
+    App "project.list" -> PROJECTS, See, Quick, ["작품 목록", "Projects"] when ["engine"],
+    ListProjects {}
+
+    /// Opens a project that is kept in this browser as it was left, with its history. The open
+    /// one is saved first.
+    App "project.openEarlier" -> NOTHING, Edit, Long,
+        ["앞 작품 열기", "Open an earlier project"] when ["engine"],
+    OpenEarlier {
+        /// Its id in the list of projects.
+        project: String => ["\"br_…\""],
+    }
+
+    /// Gives a project that is kept in this browser away as one file, just as it is there. That
+    /// also works for one that cannot be opened.
+    App "project.downloadEarlier" -> NOTHING, Export, Quick,
+        ["앞 작품 내려받기", "Download an earlier project"] when ["engine"],
+    DownloadEarlier {
+        /// Its id in the list of projects.
+        project: String => ["\"br_…\""],
+    }
 
     /// Gives the project away as one file.
     App "project.download" -> NOTHING, Export, Quick, ["프로젝트 내려받기", "Download the project"] when ["engine"],

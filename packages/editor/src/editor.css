@@ -298,3 +298,7 @@ main [data-panel="help"] {
   background: white;
   z-index: 5;
 }
+main ul[aria-label="Projects"] {
+  max-height: 30vh;
+  overflow: auto;
+}

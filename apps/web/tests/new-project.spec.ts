@@ -30,7 +30,7 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
   const asked: string[] = [];
   page.on("dialog", (dialog) => {
     asked.push(dialog.message());
-    return asked.length === 1 ? dialog.dismiss() : dialog.accept();
+    return dialog.dismiss();
   });
   const sample = await page.locator("[data-panel=view] canvas").screenshot();
   const make = page.getByRole("button", { name: "New: 3D" });
@@ -65,17 +65,16 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("Start")).toHaveValue("01:00:00:00");
 
-  // What was changed is not given away without a question.
-  await make.click();
-  await expect.poll(() => asked.length).toBe(1);
-  await expect(page.getByRole("status")).toHaveText("Untitled 1");
+  // What was changed stays in the list of projects, so nobody has to be asked.
+  await page.locator('[data-do="project.list"]').click();
   await make.click();
   await expect(page.getByRole("status")).toHaveText("Untitled 2");
   await expect(width).toHaveValue("1920");
-  expect(asked[0]).toContain("stays in this browser");
-  await make.click();
-  await expect(page.getByRole("status")).toHaveText("Untitled 3");
-  expect(asked).toHaveLength(2);
+  const projects = page.getByRole("list", { name: "Projects" }).getByRole("listitem");
+  await expect(projects).toHaveText([/^Untitled 2 .* Open now$/, /^Untitled 1 .* Open$/]);
+  await projects.nth(1).getByRole("button").click();
+  await expect(width).toHaveValue("1080");
+  expect(asked).toEqual([]);
   expect(errors).toEqual([]);
 });
 

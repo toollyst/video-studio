@@ -50,6 +50,7 @@ export default defineConfig({
         "picture",
         "play",
         "problems",
+        "projects",
         "saving",
         "shell",
         "strip",

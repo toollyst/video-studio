@@ -383,6 +383,27 @@ pub(crate) const PLAY_STATE: Shape = named!["PlayState":
 ];
 pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
 
+pub(crate) const PROJECTS: Shape = Either(&[
+    named!["Projects":
+        /// The projects that are kept in this browser, the newest first.
+        all: List(&named!["Project":
+            /// It means nothing outside of this browser.
+            id: Text,
+            /// Empty when it cannot be read.
+            name: Text,
+            /// When it was changed last, in milliseconds since 1970, or 0 when nobody knows.
+            at: Whole,
+            /// How many bytes it has.
+            size: Whole,
+            /// Whether it is open here, or in another tab.
+            open: Word(&["", "here", "elsewhere"]),
+            /// Why it cannot be opened, or nothing.
+            why: Text,
+        ]),
+    ],
+    REFUSED,
+]);
+
 pub(crate) const CARD: Shape = Group(group![
     name: Text,
     /// How many points a picture can have on its longer side.
