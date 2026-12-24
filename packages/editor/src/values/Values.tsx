@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, Look, Outline, Path, Point } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
@@ -18,8 +19,6 @@ type Does = {
 type ValuesProps = Does & {
   engine: Engine | undefined;
   chosen: string;
-  choose: (id: string) => void;
-  undoThis: () => void;
   /** Where things are at the time that is on screen. */
   where: Look["where"];
   /** The paths of what is chosen and moves. */
@@ -31,22 +30,17 @@ type ValuesProps = Does & {
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, choose, undoThis, where, paths, refused, children } =
-    props;
+  const { engine, outline, run, drag, chosen, where, paths, refused, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
-  const undo = (
-    <button type="button" data-do="history.undoThis" onClick={undoThis}>
-      Undo only this
-    </button>
-  );
+  const undo = <Do name="history.undoThis">Undo only this</Do>;
   return (
     <Panel is="values" label="Values">
       {children}
       {shot && (
         <fieldset>
           <legend>Shot</legend>
-          <ShotValues key={shot.id} shot={shot} run={run} choose={choose} />
+          <ShotValues key={shot.id} shot={shot} run={run} />
           {undo}
         </fieldset>
       )}

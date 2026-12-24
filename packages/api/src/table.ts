@@ -13,6 +13,8 @@ export type About = {
   title: { ko: string; en: string };
   help: string;
   args: readonly { name: string; is: string; needed: boolean; help: string }[];
+  /** What has to be so before it can be done. The first that is not so is the reason why not. */
+  when: readonly string[];
   /** Arguments to begin with, as JSON. An id in it is only its first letters, like `sh_…`. */
   example: string;
 };
@@ -25,6 +27,7 @@ export const TABLE = [
     args: [
       { name: "name", is: "a text", needed: true, help: "Its name." },
     ],
+    when: [],
     example: "{\"name\":\"shot.add\"}",
   },
   {
@@ -32,6 +35,7 @@ export const TABLE = [
     title: { ko: "고른 일 하기", en: "Do what is chosen" },
     help: "Does what is chosen in that list.",
     args: [],
+    when: ["list"],
     example: "{}",
   },
   {
@@ -39,6 +43,7 @@ export const TABLE = [
     title: { ko: "모든 일 보기", en: "Show or hide all commands" },
     help: "Shows this list of everything that can be done, or hides it.",
     args: [],
+    when: [],
     example: "{}",
   },
   {
@@ -48,6 +53,7 @@ export const TABLE = [
     args: [
       { name: "text", is: "a text", needed: true, help: "As JSON." },
     ],
+    when: ["list"],
     example: "{\"text\":\"{}\"}",
   },
   {
@@ -58,6 +64,7 @@ export const TABLE = [
       { name: "name", is: "a text", needed: true, help: "What the step is called." },
       { name: "commands", is: "a list, each { name, args }", needed: true, help: "The commands." },
     ],
+    when: ["engine"],
     example: "{\"name\":\"A\",\"commands\":[{\"name\":\"project.rename\",\"args\":{\"name\":\"A\"}}]}",
   },
   {
@@ -65,6 +72,7 @@ export const TABLE = [
     title: { ko: "계산하기", en: "Calculate" },
     help: "Calculates what takes long, like water or cloth.",
     args: [],
+    when: ["later"],
     example: "{}",
   },
   {
@@ -78,6 +86,7 @@ export const TABLE = [
       { name: "name", is: "a text", needed: true, help: "What it is called." },
       { name: "view", is: "{ p, q, lens, sensor }", needed: true, help: "From where one looks." },
     ],
+    when: ["engine", "stage"],
     example: "{\"id\":\"pl_…\",\"newEntity\":\"en_…\",\"scene\":\"sc_…\",\"name\":\"A\",\"view\":{\"p\":[1,1,1]}}",
   },
   {
@@ -89,6 +98,7 @@ export const TABLE = [
       { name: "to", is: "\"srgb\" or \"p3\" or \"acescg\" or \"linear\"", needed: true, help: "The other space." },
       { name: "surface", is: "true or false", needed: false, help: "Whether something is made of it. Then it is never brighter than white." },
     ],
+    when: ["engine"],
     example: "{\"color\":{\"space\":\"srgb\",\"v\":[1,0,0]},\"to\":\"srgb\"}",
   },
   {
@@ -98,6 +108,7 @@ export const TABLE = [
     args: [
       { name: "name", is: "a text", needed: true, help: "The command it will be in the end." },
     ],
+    when: ["engine"],
     example: "{\"name\":\"placement.move\"}",
   },
   {
@@ -105,6 +116,7 @@ export const TABLE = [
     title: { ko: "끌기 그만두기", en: "Give up dragging" },
     help: "Ends it as if nothing had been.",
     args: [],
+    when: ["engine", "dragging"],
     example: "{}",
   },
   {
@@ -112,6 +124,7 @@ export const TABLE = [
     title: { ko: "놓기", en: "Let go" },
     help: "Runs the command as it was last, as one step.",
     args: [],
+    when: ["engine", "dragging"],
     example: "{}",
   },
   {
@@ -121,6 +134,7 @@ export const TABLE = [
     args: [
       { name: "args", is: "as in the example", needed: true, help: "All arguments of the command." },
     ],
+    when: ["engine", "dragging"],
     example: "{\"args\":{\"placement\":\"pl_…\",\"p\":[1,0,2]}}",
   },
   {
@@ -128,6 +142,7 @@ export const TABLE = [
     title: { ko: "그래픽카드", en: "The graphics card" },
     help: "The graphics card, and how big a picture it can make.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -135,6 +150,7 @@ export const TABLE = [
     title: { ko: "엔진 다시 켜기", en: "Restart the engine" },
     help: "Starts the engine again after it stopped, with everything that was done.",
     args: [],
+    when: [],
     example: "{}",
   },
   {
@@ -142,6 +158,7 @@ export const TABLE = [
     title: { ko: "화면의 그림들", en: "The pictures on screen" },
     help: "The pictures that are on screen now, and which moment each of them shows.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -155,6 +172,7 @@ export const TABLE = [
       { name: "body", is: "as in the example", needed: false, help: "What it is made of, with its measures in meters. A shape needs one." },
       { name: "category", is: "a text", needed: false, help: "Where it is found in the library. Without one, what its kind says." },
     ],
+    when: ["engine"],
     example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
   },
   {
@@ -165,6 +183,7 @@ export const TABLE = [
       { name: "entity", is: "en_…", needed: true, help: "The entity." },
       { name: "name", is: "a text", needed: true, help: "What it is called from now on." },
     ],
+    when: ["engine", "entity"],
     example: "{\"entity\":\"en_…\",\"name\":\"A\"}",
   },
   {
@@ -175,6 +194,7 @@ export const TABLE = [
       { name: "entity", is: "en_…", needed: true, help: "The entity." },
       { name: "body", is: "as in the example", needed: true, help: "The part of its body that changes." },
     ],
+    when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
   },
   {
@@ -186,6 +206,7 @@ export const TABLE = [
       { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
       { name: "values", is: "as in the example", needed: true, help: "What changes." },
     ],
+    when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\",\"values\":{\"base_color\":{\"space\":\"srgb\",\"v\":[0.8,0.2,0.1]}}}",
   },
   {
@@ -193,6 +214,7 @@ export const TABLE = [
     title: { ko: "내보내기 열기", en: "Show or hide the export" },
     help: "Shows how a film becomes a file, or hides it.",
     args: [],
+    when: [],
     example: "{}",
   },
   {
@@ -200,6 +222,7 @@ export const TABLE = [
     title: { ko: "그림으로 내보내기", en: "Export the pictures" },
     help: "Begins to make the film into a zip with a PNG for every frame.",
     args: [],
+    when: ["engine", "film"],
     example: "{}",
   },
   {
@@ -209,6 +232,7 @@ export const TABLE = [
     args: [
       { name: "short", is: "\"720\" or \"1080\"", needed: true, help: "How many points the shorter side has." },
     ],
+    when: [],
     example: "{\"short\":\"720\"}",
   },
   {
@@ -216,6 +240,7 @@ export const TABLE = [
     title: { ko: "내보내기 멈추기", en: "Stop the export" },
     help: "Ends the first export in the row of jobs. Nothing is left of it.",
     args: [],
+    when: ["exporting"],
     example: "{}",
   },
   {
@@ -223,6 +248,7 @@ export const TABLE = [
     title: { ko: "비디오로 내보내기", en: "Export a video" },
     help: "Begins to make the film into a video.",
     args: [],
+    when: ["engine", "film"],
     example: "{}",
   },
   {
@@ -233,6 +259,7 @@ export const TABLE = [
       { name: "id", is: "a new fi_…", needed: true, help: "The new film." },
       { name: "name", is: "a text", needed: true, help: "What it is called." },
     ],
+    when: ["engine"],
     example: "{\"id\":\"fi_…\",\"name\":\"A\"}",
   },
   {
@@ -242,6 +269,7 @@ export const TABLE = [
     args: [
       { name: "film", is: "fi_…", needed: true, help: "The film." },
     ],
+    when: ["engine", "film"],
     example: "{\"film\":\"fi_…\"}",
   },
   {
@@ -255,6 +283,7 @@ export const TABLE = [
       { name: "fps", is: "a list of 2, each a whole number from 1", needed: false, help: "So many frames in so many seconds." },
       { name: "startTimecode", is: "a text", needed: false, help: "What the first frame is called: hours, minutes, seconds, frames." },
     ],
+    when: ["engine", "film"],
     example: "{\"film\":\"fi_…\",\"size\":[1920,1080],\"fps\":[24,1],\"startTimecode\":\"01:00:00:00\"}",
   },
   {
@@ -270,7 +299,28 @@ export const TABLE = [
       { name: "tint", is: "a number", needed: false, help: "Above 0 more magenta, below 0 more green, from -150 to 150." },
       { name: "compress", is: "true or false", needed: false, help: "Whether colors that are too strong for the screen are pulled in." },
     ],
+    when: ["engine", "film"],
     example: "{\"film\":\"fi_…\",\"bright\":1,\"contrast\":1.2,\"temperature\":5000,\"tint\":10}",
+  },
+  {
+    name: "find.open", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "할 일 찾기", en: "Find something to do" },
+    help: "Finds anything that can be done and does it. When it is open already it is closed.",
+    args: [
+      { name: "text", is: "a text", needed: false, help: "What to look for. Then it stays open." },
+    ],
+    when: [],
+    example: "{}",
+  },
+  {
+    name: "help.show", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "도움말 보기", en: "Explain a button" },
+    help: "Tells what a button does and when it can be pressed.",
+    args: [
+      { name: "name", is: "a text", needed: false, help: "The name of what it does. Without it the help is closed." },
+    ],
+    when: [],
+    example: "{\"name\":\"shot.add\"}",
   },
   {
     name: "history.goTo", kind: "history", permission: "edit", cost: "quick", cancel: false,
@@ -279,6 +329,7 @@ export const TABLE = [
     args: [
       { name: "step", is: "a whole number", needed: true, help: "The number of the step, or 0 for the beginning." },
     ],
+    when: ["engine"],
     example: "{\"step\":1}",
   },
   {
@@ -288,6 +339,7 @@ export const TABLE = [
     args: [
       { name: "last", is: "a whole number from 1", needed: false, help: "So many of the newest steps. Without it 200." },
     ],
+    when: ["engine"],
     example: "{\"last\":20}",
   },
   {
@@ -295,6 +347,7 @@ export const TABLE = [
     title: { ko: "기록 더 보기", en: "Show older steps" },
     help: "Shows older steps.",
     args: [],
+    when: [],
     example: "{}",
   },
   {
@@ -302,6 +355,7 @@ export const TABLE = [
     title: { ko: "다시 하기", en: "Redo" },
     help: "Does the step again that was taken back last.",
     args: [],
+    when: ["engine", "redo"],
     example: "{}",
   },
   {
@@ -309,6 +363,7 @@ export const TABLE = [
     title: { ko: "한 일의 크기", en: "How big the history is" },
     help: "How much memory the steps need.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -316,6 +371,7 @@ export const TABLE = [
     title: { ko: "되돌리기", en: "Undo" },
     help: "Takes back the last step.",
     args: [],
+    when: ["engine", "undo"],
     example: "{}",
   },
   {
@@ -325,6 +381,7 @@ export const TABLE = [
     args: [
       { name: "records", is: "a list, each a text", needed: true, help: "The ids of the records." },
     ],
+    when: ["engine", "chosen"],
     example: "{\"records\":[\"en_…\"]}",
   },
   {
@@ -334,6 +391,7 @@ export const TABLE = [
     args: [
       { name: "job", is: "a text", needed: true, help: "The id of the job." },
     ],
+    when: ["job"],
     example: "{\"job\":\"jb_…\"}",
   },
   {
@@ -343,6 +401,7 @@ export const TABLE = [
     args: [
       { name: "job", is: "a text", needed: true, help: "The id of the job." },
     ],
+    when: ["job"],
     example: "{\"job\":\"jb_…\"}",
   },
   {
@@ -353,6 +412,7 @@ export const TABLE = [
       { name: "job", is: "a text", needed: true, help: "The id of the job." },
       { name: "before", is: "a text", needed: false, help: "The job that comes right after it. Without one it goes to the end." },
     ],
+    when: ["job"],
     example: "{\"job\":\"jb_…\",\"before\":\"jb_…\"}",
   },
   {
@@ -362,6 +422,7 @@ export const TABLE = [
     args: [
       { name: "job", is: "a text", needed: true, help: "The id of the job." },
     ],
+    when: ["job"],
     example: "{\"job\":\"jb_…\"}",
   },
   {
@@ -372,6 +433,7 @@ export const TABLE = [
       { name: "job", is: "a text", needed: true, help: "The id of the job." },
       { name: "as", is: "\"video\" or \"pictures\"", needed: false, help: "What to make now. Without it, the same as before." },
     ],
+    when: ["job"],
     example: "{\"job\":\"jb_…\"}",
   },
   {
@@ -379,6 +441,7 @@ export const TABLE = [
     title: { ko: "하는 일 보기", en: "Show or hide the jobs" },
     help: "Shows what the program is busy with, or hides it.",
     args: [],
+    when: [],
     example: "{}",
   },
   {
@@ -389,6 +452,7 @@ export const TABLE = [
       { name: "edge", is: "\"left\" or \"right\" or \"bottom\"", needed: true, help: "Which one." },
       { name: "size", is: "a number", needed: true, help: "In points of the screen." },
     ],
+    when: [],
     example: "{\"edge\":\"left\",\"size\":300}",
   },
   {
@@ -399,6 +463,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: true, help: "What stands still." },
       { name: "p", is: "a list of 3, each a number", needed: false, help: "Where it stands, in meters. Without it where it stood before." },
     ],
+    when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\"}",
   },
   {
@@ -408,6 +473,7 @@ export const TABLE = [
     args: [
       { name: "placements", is: "a list, each pl_…", needed: true, help: "What moves." },
     ],
+    when: ["engine"],
     example: "{\"placements\":[\"pl_…\"]}",
   },
   {
@@ -424,6 +490,7 @@ export const TABLE = [
       { name: "point", is: "a new pt_…", needed: false, help: "Needed when there is no point at this moment yet." },
       { name: "start", is: "a new pt_…", needed: false, help: "Needed when the path begins earlier with this." },
     ],
+    when: ["engine", "placement", "here"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000,\"p\":[1,1,1],\"take\":\"tk_…\",\"layer\":\"ly_…\",\"point\":\"pt_…\",\"start\":\"pt_…\"}",
   },
   {
@@ -435,6 +502,7 @@ export const TABLE = [
       { name: "point", is: "pt_…", needed: true, help: "The point." },
       { name: "name", is: "a text", needed: true, help: "What it is called from now on. An empty text takes the name away." },
     ],
+    when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"name\":\"A\"}",
   },
   {
@@ -442,6 +510,7 @@ export const TABLE = [
     title: { ko: "사진 저장", en: "Save the picture" },
     help: "Makes the picture on screen into a file.",
     args: [],
+    when: ["later"],
     example: "{}",
   },
   {
@@ -451,6 +520,7 @@ export const TABLE = [
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What goes away." },
     ],
+    when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
   },
   {
@@ -465,6 +535,7 @@ export const TABLE = [
       { name: "q", is: "a list of 4, each a number", needed: false, help: "Its direction, as a quaternion." },
       { name: "s", is: "a list of 3, each a number", needed: false, help: "How many times bigger it is. Below 0 is mirrored." },
     ],
+    when: ["engine"],
     example: "{\"id\":\"pl_…\",\"scene\":\"sc_…\",\"entity\":\"en_…\"}",
   },
   {
@@ -475,6 +546,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: true, help: "What is moved." },
       { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it goes, in meters." },
     ],
+    when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"p\":[1,1,1]}",
   },
   {
@@ -485,6 +557,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
       { name: "q", is: "a list of 4, each a number", needed: true, help: "Its new direction, as a quaternion." },
     ],
+    when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"q\":[1,1,1,1]}",
   },
   {
@@ -495,6 +568,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: true, help: "What gets another size." },
       { name: "s", is: "a list of 3, each a number", needed: true, help: "How many times bigger it is than the entity. Below 0 is mirrored." },
     ],
+    when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"s\":[1,1,1]}",
   },
   {
@@ -505,6 +579,7 @@ export const TABLE = [
       { name: "film", is: "fi_…", needed: true, help: "The film." },
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the film." },
     ],
+    when: ["engine", "filmSeen"],
     example: "{\"film\":\"fi_…\",\"t\":705600000}",
   },
   {
@@ -512,6 +587,7 @@ export const TABLE = [
     title: { ko: "재생 상태", en: "What plays" },
     help: "Which film plays, and the frame it is at.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -519,6 +595,7 @@ export const TABLE = [
     title: { ko: "멈추기", en: "Stop" },
     help: "Stops what plays.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -528,6 +605,7 @@ export const TABLE = [
     args: [
       { name: "film", is: "fi_…", needed: true, help: "The film." },
     ],
+    when: ["engine", "filmSeen"],
     example: "{\"film\":\"fi_…\"}",
   },
   {
@@ -535,6 +613,7 @@ export const TABLE = [
     title: { ko: "프로젝트 내려받기", en: "Download the project" },
     help: "Gives the project away as one file.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -545,6 +624,7 @@ export const TABLE = [
       { name: "kind", is: "\"3d\" or \"flat\"", needed: true, help: "With a scene in three dimensions, or flat." },
       { name: "color", is: "a list of 3, each a number", needed: false, help: "The color of a flat one: red, green and blue from 0 to 1." },
     ],
+    when: ["engine"],
     example: "{\"kind\":\"3d\"}",
   },
   {
@@ -552,6 +632,7 @@ export const TABLE = [
     title: { ko: "프로젝트 열기", en: "Open a project" },
     help: "Lets somebody choose a project, and opens it. Nothing is saved in it.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -559,6 +640,7 @@ export const TABLE = [
     title: { ko: "폴더 열고 저장", en: "Open a folder to save in" },
     help: "Lets somebody choose a folder. From then on everything is saved there.",
     args: [],
+    when: ["engine", "folder"],
     example: "{}",
   },
   {
@@ -566,6 +648,7 @@ export const TABLE = [
     title: { ko: "프로젝트에 있는 것", en: "What is in the project" },
     help: "Everything that is in the project, one list for every kind of record.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -575,6 +658,7 @@ export const TABLE = [
     args: [
       { name: "name", is: "a text", needed: true, help: "What it is called from now on." },
     ],
+    when: ["engine"],
     example: "{\"name\":\"A\"}",
   },
   {
@@ -582,6 +666,7 @@ export const TABLE = [
     title: { ko: "저장 상태 보기", en: "Show how it is saved" },
     help: "Shows where and when the project was saved and how big it is, or hides it.",
     args: [],
+    when: ["saved"],
     example: "{}",
   },
   {
@@ -591,6 +676,7 @@ export const TABLE = [
     args: [
       { name: "style", is: "\"tens\" or \"letters\"", needed: true, help: "`tens` is 012-0030, `letters` is 12A." },
     ],
+    when: ["engine"],
     example: "{\"style\":\"tens\"}",
   },
   {
@@ -598,6 +684,7 @@ export const TABLE = [
     title: { ko: "적혀 있지만 아직 안 하는 것", en: "What does nothing yet" },
     help: "What is written in the project and does nothing yet.",
     args: [],
+    when: ["engine"],
     example: "{}",
   },
   {
@@ -607,6 +694,7 @@ export const TABLE = [
     args: [
       { name: "room", is: "\"make\" or \"place\" or \"move\" or \"shoot\" or \"join\" or \"sound\" or \"color\"", needed: true, help: "The room." },
     ],
+    when: [],
     example: "{\"room\":\"make\"}",
   },
   {
@@ -619,6 +707,7 @@ export const TABLE = [
       { name: "seed", is: "a new sd_…", needed: true, help: "All ids of what is new are made from this one." },
       { name: "camera", is: "pl_…", needed: false, help: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more." },
     ],
+    when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/1\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
@@ -633,6 +722,7 @@ export const TABLE = [
       { name: "locationName", is: "a text", needed: false, help: "What the new location is called. Without it like the scene." },
       { name: "sky", is: "as in the example", needed: false, help: "What is behind everything." },
     ],
+    when: ["engine"],
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
   },
   {
@@ -643,6 +733,7 @@ export const TABLE = [
       { name: "scene", is: "sc_…", needed: true, help: "The scene." },
       { name: "number", is: "a text", needed: true, help: "One line. Digits alone get zeros in front: 12 is 012." },
     ],
+    when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"number\":\"A\"}",
   },
   {
@@ -653,6 +744,7 @@ export const TABLE = [
       { name: "scene", is: "sc_…", needed: true, help: "The scene." },
       { name: "sky", is: "as in the example", needed: true, help: "A day, or one color." },
     ],
+    when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"sky\":{\"kind\":\"color\",\"color\":{\"space\":\"srgb\",\"v\":[0,0,0.2]}}}",
   },
   {
@@ -668,6 +760,7 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which it begins. Without it at 0." },
       { name: "after", is: "sh_… or null", needed: false, help: "The shot before it. `null` is the beginning of the film." },
     ],
+    when: ["engine", "film", "anyScene"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"scene\":\"sc_…\",\"length\":705600000}",
   },
   {
@@ -680,6 +773,7 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the film." },
       { name: "camera", is: "pl_…", needed: true, help: "The camera from there on." },
     ],
+    when: ["engine", "filmSeen", "camera"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000,\"camera\":\"pl_…\"}",
   },
   {
@@ -689,6 +783,7 @@ export const TABLE = [
     args: [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
     ],
+    when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\"}",
   },
   {
@@ -700,6 +795,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The one it is like." },
       { name: "after", is: "sh_… or null", needed: false, help: "The shot before it, without this the one it is like. `null` is the beginning." },
     ],
+    when: ["engine", "shot"],
     example: "{\"id\":\"sh_…\",\"shot\":\"sh_…\"}",
   },
   {
@@ -710,6 +806,7 @@ export const TABLE = [
       { name: "front", is: "sh_…", needed: true, help: "The one that stays." },
       { name: "back", is: "sh_…", needed: true, help: "The one right after it." },
     ],
+    when: ["engine", "joint"],
     example: "{\"front\":\"sh_…\",\"back\":\"sh_…\"}",
   },
   {
@@ -720,6 +817,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
       { name: "name", is: "a text", needed: true, help: "What it is called from now on." },
     ],
+    when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"name\":\"A\"}",
   },
   {
@@ -730,6 +828,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
       { name: "after", is: "sh_… or null", needed: true, help: "The shot before it. `null` is the beginning of the film." },
     ],
+    when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"after\":\"sh_…\"}",
   },
   {
@@ -740,6 +839,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
       { name: "camera", is: "pl_… or null", needed: true, help: "The camera. `null` takes it away." },
     ],
+    when: ["engine", "filmSeen", "camera"],
     example: "{\"shot\":\"sh_…\",\"camera\":\"pl_…\"}",
   },
   {
@@ -750,6 +850,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
       { name: "enabled", is: "true or false", needed: true, help: "Whether it is in the film." },
     ],
+    when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"enabled\":true}",
   },
   {
@@ -760,6 +861,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
       { name: "note", is: "a text", needed: true, help: "The whole note." },
     ],
+    when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"note\":\"A\"}",
   },
   {
@@ -770,6 +872,7 @@ export const TABLE = [
       { name: "shot", is: "sh_…", needed: true, help: "The shot." },
       { name: "number", is: "a text", needed: true, help: "One line, which no other shot of the film has or had." },
     ],
+    when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"number\":\"A\"}",
   },
   {
@@ -781,6 +884,7 @@ export const TABLE = [
       { name: "film", is: "fi_…", needed: true, help: "The film." },
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the film." },
     ],
+    when: ["engine", "filmSeen"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000}",
   },
   {
@@ -791,6 +895,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: true, help: "What stands there." },
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
     ],
+    when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
@@ -801,6 +906,7 @@ export const TABLE = [
       { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, or `project`." },
       { name: "path", is: "a list, each as in the example", needed: false, help: "Names and numbers that lead to the group. The first entry of a list is 0. Without it the whole record." },
     ],
+    when: ["engine"],
     example: "{\"of\":\"project\",\"path\":[]}",
   },
   {
@@ -812,6 +918,7 @@ export const TABLE = [
       { name: "path", is: "a list, each as in the example", needed: true, help: "Names and numbers that lead to the field. The first entry of a list is 0." },
       { name: "to", is: "as in the example", needed: false, help: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole." },
     ],
+    when: ["engine"],
     example: "{\"of\":\"project\",\"path\":[\"name\"],\"to\":\"A\"}",
   },
   {
@@ -819,6 +926,7 @@ export const TABLE = [
     title: { ko: "보던 곳으로", en: "Back to where you were" },
     help: "Goes back to what was seen before somebody looked around.",
     args: [],
+    when: ["around"],
     example: "{}",
   },
   {
@@ -828,6 +936,7 @@ export const TABLE = [
     args: [
       { name: "id", is: "a text", needed: true, help: "The camera in the scene. An empty text is the one of the shot." },
     ],
+    when: ["camera"],
     example: "{\"id\":\"A\"}",
   },
   {
@@ -837,6 +946,7 @@ export const TABLE = [
     args: [
       { name: "id", is: "a text", needed: true, help: "An entity, something in a scene or a shot. An empty text is nothing." },
     ],
+    when: [],
     example: "{\"id\":\"A\"}",
   },
   {
@@ -846,6 +956,7 @@ export const TABLE = [
     args: [
       { name: "n", is: "a whole number", needed: true, help: "Its number. The first one is 0." },
     ],
+    when: ["filmSeen"],
     example: "{\"n\":1}",
   },
   {
@@ -853,6 +964,7 @@ export const TABLE = [
     title: { ko: "작은 그림 접기", en: "Show or hide the small picture" },
     help: "Folds the small picture away, or shows it again.",
     args: [],
+    when: ["small"],
     example: "{}",
   },
   {
@@ -864,6 +976,7 @@ export const TABLE = [
       { name: "y", is: "a number", needed: false, help: "So many points of the screen down." },
       { name: "nearer", is: "a number", needed: false, help: "How far the wheel goes. Less than 0 is nearer." },
     ],
+    when: ["scene"],
     example: "{\"x\":40}",
   },
   {
@@ -880,6 +993,7 @@ export const TABLE = [
       { name: "point", is: "a list of 2, each a number", needed: true, help: "From (0, 0) at the top left to (1, 1)." },
       { name: "aspect", is: "a number", needed: true, help: "The width of the picture divided by its height." },
     ],
+    when: ["engine"],
     example: "{\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
   },
   {
@@ -889,6 +1003,7 @@ export const TABLE = [
     args: [
       { name: "quality", is: "\"full\" or \"half\" or \"quarter\"", needed: true, help: "All points of the screen, or so much of them on every side." },
     ],
+    when: [],
     example: "{\"quality\":\"full\"}",
   },
   {
@@ -898,6 +1013,7 @@ export const TABLE = [
     args: [
       { name: "id", is: "a text", needed: true, help: "The scene or the film. An empty text is the first film." },
     ],
+    when: [],
     example: "{\"id\":\"A\"}",
   },
   {
@@ -907,6 +1023,7 @@ export const TABLE = [
     args: [
       { name: "what", is: "\"above\" or \"chosen\"", needed: true, help: "The scene from above, or what is chosen, alone." },
     ],
+    when: ["small"],
     example: "{\"what\":\"above\"}",
   },
   {
@@ -914,6 +1031,7 @@ export const TABLE = [
     title: { ko: "바꿔 크게", en: "Swap the pictures" },
     help: "Shows in the big picture what the small one shows, and the other way round.",
     args: [],
+    when: ["small"],
     example: "{}",
   },
   {
@@ -923,6 +1041,7 @@ export const TABLE = [
     args: [
       { name: "seconds", is: "a number", needed: true, help: "In seconds." },
     ],
+    when: ["sceneSeen"],
     example: "{\"seconds\":1}",
   },
   {
@@ -930,6 +1049,7 @@ export const TABLE = [
     title: { ko: "자르기 도구", en: "Take the cut tool" },
     help: "Takes the tool that cuts a shot where it is pressed, or puts it away.",
     args: [],
+    when: [],
     example: "{}",
   },
   {
@@ -941,6 +1061,7 @@ export const TABLE = [
       { name: "placements", is: "a list, each pl_…", needed: false, help: "Instead of `placement` several at once." },
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
     ],
+    when: ["engine"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
@@ -950,6 +1071,9 @@ export const TABLE = [
     args: [
       { name: "shows", is: "\"picture\" or \"timeline\" or \"library\" or \"none\"", needed: true, help: "What it shows. The panels go there and come back when it is closed." },
     ],
+    when: [],
     example: "{\"shows\":\"picture\"}",
   },
 ] as const satisfies readonly About[];
+
+export type When = (typeof TABLE)[number]["when"][number];

@@ -7,12 +7,12 @@ import { Fields } from "../values/Fields.tsx";
 type Pair = [number, number];
 type Options = [id: string, name: string][];
 
-const SIZES: Pair[] = [
+export const SIZES: Pair[] = [
   [1280, 720],
   [1920, 1080],
   [3840, 2160],
 ];
-const ASPECTS: [name: string, Pair][] = [
+export const ASPECTS: [name: string, Pair][] = [
   ["16:9", [16, 9]],
   ["1.85", [37, 20]],
   ["2.39", [239, 100]],
@@ -34,7 +34,7 @@ export const RATES: Pair[] = [
   [60, 1],
 ];
 
-const rate = ([frames, seconds]: Pair) => `${Math.round((frames / seconds) * 1000) / 1000}`;
+export const rate = ([frames, seconds]: Pair) => `${Math.round((frames / seconds) * 1000) / 1000}`;
 
 /** The name of the ratio a size has. Its sides are even, so they can be one point off. */
 export function aspectOf([width, height]: Pair): string {

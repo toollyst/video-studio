@@ -30,6 +30,8 @@ export type About = {
   title: { ko: string; en: string };
   help: string;
   args: readonly { name: string; is: string; needed: boolean; help: string }[];
+  /** What has to be so before it can be done. The first that is not so is the reason why not. */
+  when: readonly string[];
   /** Arguments to begin with, as JSON. An id in it is only its first letters, like `sh_…`. */
   example: string;
 };
@@ -161,6 +163,22 @@ fn note(help: &str, deep: usize) -> String {
     }
 }
 
+/// What has to be so: what was written, or else that everything it is about is there.
+fn when(one: &About) -> Vec<&'static str> {
+    let engine = (one.kind != Kind::App).then_some("engine");
+    let its = one.args.iter().filter(|arg| arg.needed && !arg.new);
+    let ids = its.filter_map(|arg| match arg.is {
+        Shape::Id("en") => Some("entity"),
+        Shape::Id("pl") => Some("placement"),
+        Shape::Id("sh") => Some("shot"),
+        Shape::Id("sc") => Some("scene"),
+        Shape::Id("fi") => Some("film"),
+        _ => None,
+    });
+    let words = one.when.map_or_else(|| ids.collect(), <[_]>::to_vec);
+    engine.into_iter().chain(words).collect()
+}
+
 fn table(all: &[&About]) -> String {
     let mut out = format!("{HEAD}\nimport type {{ Name }} from \"./types.ts\";\n{TABLE}");
     for one in all {
@@ -195,7 +213,10 @@ fn table(all: &[&About]) -> String {
             .unwrap();
         }
         let end = if one.args.is_empty() { "" } else { "\n    " };
-        write!(out, "{end}],\n    example: {:?},\n  }},\n", one.example()).unwrap();
+        let (when, example) = (when(one), one.example());
+        writeln!(out, "{end}],\n    when: {when:?},").unwrap();
+        writeln!(out, "    example: {example:?},\n  }},").unwrap();
     }
-    out + "] as const satisfies readonly About[];\n"
+    let words = "(typeof TABLE)[number][\"when\"][number]";
+    out + &format!("] as const satisfies readonly About[];\n\nexport type When = {words};\n")
 }

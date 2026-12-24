@@ -12,7 +12,7 @@ use crate::work::{Done, Work};
 
 define! {
     /// Cuts a shot in two, right before the frame that is on screen at this moment.
-    Command "shot.split" => split, Edit, Quick, ["샷 자르기", "Cut a shot in two"],
+    Command "shot.split" => split, Edit, Quick, ["샷 자르기", "Cut a shot in two"] when ["filmSeen"],
     Split {
         /// The new shot, which has the rest.
         id: ShotId = new,
@@ -25,7 +25,7 @@ define! {
     /// Goes on with another camera of the scene, from the frame that is on screen at this moment
     /// to the end of the shot.
     Command "shot.cutTo" => cut_to, Edit, Quick,
-        ["다른 카메라로 자르기", "Cut to another camera"],
+        ["다른 카메라로 자르기", "Cut to another camera"] when ["filmSeen", "camera"],
     CutTo {
         /// The new shot, which has the rest.
         id: ShotId = new,
@@ -38,7 +38,7 @@ define! {
     }
 
     /// Makes one shot of two that show the scene without a gap.
-    Command "shot.join" => join, Edit, Quick, ["샷 붙이기", "Join two shots"],
+    Command "shot.join" => join, Edit, Quick, ["샷 붙이기", "Join two shots"] when ["joint"],
     Join {
         /// The one that stays.
         front: ShotId,

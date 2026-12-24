@@ -1,44 +1,34 @@
 import type { Engine } from "../bridge/engine.ts";
-import type { Command, Outline } from "../bridge/messages.ts";
+import type { Outline } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 
 type Props = {
   engine: Engine | undefined;
   outline: Outline;
-  run: (command: Command) => Promise<boolean>;
-  /** How many steps are shown, and how to see more. */
+  /** How many steps are shown. */
   last: number;
-  more: () => void;
 };
 
 /** What was done. Pressing a line goes back or forth to when it was the last thing. */
-export function History({ engine, outline, run, last, more }: Props) {
+export function History({ engine, outline, last }: Props) {
   const list = useWatch(engine, "history.list", { last });
   if (!list) return null;
 
   const line = (step: number, text: string, done: boolean) => (
     // The engine calls a step by its number when it refuses something.
     <li key={step} value={step} aria-current={step === list.at ? "step" : undefined}>
-      <button
-        type="button"
-        data-do="history.goTo"
-        style={{ opacity: done ? 1 : 0.5 }}
-        onClick={() => run({ name: "history.goTo", args: { step } })}
-      >
+      <Do name="history.goTo" given={{ step }} style={{ opacity: done ? 1 : 0.5 }}>
         {text}
-      </button>
+      </Do>
       {step === list.at && " ◀"}
     </li>
   );
   return (
     <>
       <h2>History</h2>
-      {list.more && (
-        <button type="button" data-do="history.more" onClick={more}>
-          Show older
-        </button>
-      )}
+      {list.more && <Do name="history.more">Show older</Do>}
       <ol aria-label="History">
         {line(0, "Beginning", true)}
         {list.steps.map(({ step, name, records, when, done }) => {

@@ -11,7 +11,7 @@ use crate::work::{Done, Work, between, there};
 
 define! {
     /// Puts a shot into a film: at its end, or right after another one.
-    Command "shot.add" => add, Edit, Quick, ["샷 더하기", "Add a shot"],
+    Command "shot.add" => add, Edit, Quick, ["샷 더하기", "Add a shot"] when ["film", "anyScene"],
     Add {
         /// The new shot.
         id: ShotId = new,
@@ -31,7 +31,7 @@ define! {
 
     /// Takes a shot with another camera of its scene, or with none.
     Command "shot.setCamera" => set_camera, Edit, Quick,
-        ["샷의 카메라 바꾸기", "Choose the camera of a shot"],
+        ["샷의 카메라 바꾸기", "Choose the camera of a shot"] when ["filmSeen", "camera"],
     SetCamera {
         /// The shot.
         shot: ShotId,

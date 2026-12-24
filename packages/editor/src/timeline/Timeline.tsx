@@ -19,8 +19,6 @@ type Props = {
   go: (to: Partial<Time>) => void;
   playing: boolean;
   missed: number;
-  /** Plays the film, or stops it. */
-  toggle: () => void;
   disabled: boolean;
   /** The shots, right below the slider. */
   strip: ReactNode;
@@ -28,7 +26,7 @@ type Props = {
 };
 
 export function Timeline(props: Props) {
-  const { outline, seen, look, seconds, go, playing, missed, toggle, disabled } = props;
+  const { outline, seen, look, seconds, go, playing, missed, disabled } = props;
   const { frames, n, waiting } = seen;
   return (
     <Panel is="timeline" label="Timeline">
@@ -41,7 +39,6 @@ export function Timeline(props: Props) {
           go={(n) => go({ moment: startOf(n, frames.fps) })}
           playing={playing}
           missed={missed}
-          toggle={toggle}
           disabled={disabled}
         >
           {props.strip}

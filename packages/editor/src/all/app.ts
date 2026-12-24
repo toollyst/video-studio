@@ -6,7 +6,9 @@ export type App = { [Name in AppName]: (args: Args[Name]) => unknown };
 
 const ALL: readonly About[] = TABLE;
 
-export const about = (name: string) => ALL.find((one) => one.name === name);
+const BY_NAME = new Map<string, About>(ALL.map((one) => [one.name, one]));
+
+export const about = (name: string) => BY_NAME.get(name);
 
 export function refused(code: Refused["refused"]["code"], say: string, fix?: string): Refused {
   return { refused: fix ? { code, say, fix } : { code, say } };

@@ -78,6 +78,8 @@ export type AppName =
   | "export.size"
   | "export.stop"
   | "export.video"
+  | "find.open"
+  | "help.show"
   | "history.more"
   | "job.cancel"
   | "job.pause"
@@ -283,6 +285,16 @@ export type Args = {
     tint?: number | null | undefined;
     /** Whether colors that are too strong for the screen are pulled in. */
     compress?: boolean | null | undefined;
+  };
+  /** Finds anything that can be done and does it. When it is open already it is closed. */
+  "find.open": {
+    /** What to look for. Then it stays open. */
+    text?: string | null | undefined;
+  };
+  /** Tells what a button does and when it can be pressed. */
+  "help.show": {
+    /** The name of what it does. Without it the help is closed. */
+    name?: string | null | undefined;
   };
   /** Takes back or does again until this step is the last one that is done. */
   "history.goTo": {
@@ -775,6 +787,8 @@ export type Answers = {
   "film.frames": FilmFrames | Refused;
   "film.setFormat": Done | Refused;
   "film.setGrade": Done | Refused;
+  "find.open": Record<string, never> | Refused;
+  "help.show": Record<string, never> | Refused;
   "history.goTo": Done | Refused;
   "history.list": Steps;
   "history.more": Record<string, never> | Refused;

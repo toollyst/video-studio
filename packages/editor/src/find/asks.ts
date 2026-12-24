@@ -1,0 +1,244 @@
+import { TABLE } from "@kopfkino/api/table";
+import { about } from "../all/app.ts";
+import type { Job, Name } from "../bridge/messages.ts";
+import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { fill, type Given, type Here, meant } from "../does.ts";
+import { KINDS } from "../library/Make.tsx";
+import { camerasIn, nextName, numbered } from "../names.ts";
+import { DAY } from "../scene/Scene.tsx";
+import { SETS } from "../scene/SetPicker.tsx";
+import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
+import { GREY, measures } from "../values/Made.tsx";
+import { turning } from "../values/Turned.tsx";
+
+type Options = [value: string, label: string][];
+type As = ((said: never) => unknown) | undefined;
+/**
+ * One thing to ask for. `usual` is what it is now, `blank` what an empty field stands for, and
+ * `as` makes the argument of what somebody chose or wrote.
+ */
+export type Step = { arg: string; label: string; usual?: unknown; as?: As; blank?: string } & (
+  | { options: Options }
+  | { type: "text" | "number" | "numbers" | "color" }
+);
+
+/** One line of the list. Most names have one. Only a line of its own way has a title. */
+export type Way = {
+  name: Name;
+  title?: { ko: string; en: string };
+  given?: Given;
+  /** What it asks for. Without it that follows from the arguments. */
+  ask?: (here: Here, given: Given) => Step[];
+};
+
+/** Asks which of the arguments that can be left out is meant. */
+export const WHICH = "";
+
+const pick = (arg: string, label: string, options: Options, usual?: unknown, as?: As) => {
+  return { arg, label, options, usual, as };
+};
+/** What there is, each with its id and what it is called. */
+const listed = <R extends { id: string }>(rows: R[] = [], say: (row: R) => string): Options =>
+  rows.map((row) => [row.id, say(row)]);
+const byName = ({ name }: { name: string }) => name;
+const byNumber = ({ number, name }: { number: string; name: string }) => `${number} ${name}`;
+const words = (all: string[]): Options => all.map((word) => [word, word]);
+/** A name for something new. */
+const called = (kind: string, all: { name: string }[] = []): Step[] => {
+  const blank = nextName(kind, all.map(byName));
+  return [{ arg: "name", label: "Name", type: "text", blank }];
+};
+const camera = (arg: string, { outline }: Here, scene?: string | null, usual?: string | null) => {
+  const cameras = outline ? numbered(outline, camerasIn(outline, scene)) : [];
+  return [pick(arg, "Camera", cameras, usual)];
+};
+const ofShot = (here: Here) => camera("camera", here, here.shot?.scene, here.shot?.camera);
+const NAMES: Options = TABLE.map(({ name, title }) => [name, title.en]);
+const anyName = () => [pick("name", "What", NAMES)];
+/** Nothing has to be given, but something should be. */
+const which = (name: Name) => (_: Here, given: Given) => {
+  const left = about(name)?.args.filter(({ needed }) => !needed) ?? [];
+  if (left.some((arg) => arg.name in given)) return [];
+  return [pick(WHICH, "What to change", words(left.map(byName)))];
+};
+/** Asks which job is meant, of those for which this makes sense. */
+const job =
+  (when: (job: Job) => boolean) =>
+  ({ jobs }: Here) => {
+    return [
+      pick(
+        "job",
+        "Job",
+        listed(jobs.filter(when), ({ title }) => title),
+      ),
+    ];
+  };
+const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
+/** Everything else about these follows from what is seen and chosen, or is pressed there. */
+const nothing = () => [];
+
+const KOREAN = { Box: "상자", Ball: "공", Plane: "판", Sun: "해", Camera: "카메라" };
+const makes = (Object.keys(KINDS) as (keyof typeof KINDS)[]).map((kind): Way => {
+  const title = { ko: `${KOREAN[kind]} 만들기`, en: `Make a ${kind.toLowerCase()}` };
+  const ask = ({ outline }: Here) => called(kind, outline?.entities);
+  return { name: "entity.create", title, given: KINDS[kind], ask };
+});
+
+const format = (ko: string, en: string, step: (film: Here["film"]) => Step): Way => ({
+  name: "film.setFormat",
+  title: { ko: `${ko} 바꾸기`, en: `Change the ${en}` },
+  ask: ({ film }) => [step(film)],
+});
+const pair = (text: string) => text.split("/").map(Number);
+const pairs = (all: [number, number][], say: (one: [number, number]) => string): Options =>
+  all.map((one) => [one.join("/"), say(one)]);
+const sizes = pairs(SIZES, (size) => size.join("×"));
+const aspects = ASPECTS.map(([name, one]): [string, string] => [one.join("/"), name]);
+
+const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
+  "film.setGrade": which("film.setGrade"),
+  "view.look": which("view.look"),
+  "help.show": anyName,
+  "all.choose": anyName,
+  "camera.createFromView": nothing,
+  "history.undoThis": nothing,
+  "motion.setPointAt": nothing,
+  "shot.add": nothing,
+  "shot.join": nothing,
+  "shot.split": nothing,
+  "shot.cutTo": ofShot,
+  "shot.setCamera": ofShot,
+  "view.camera": (here) => camera("id", here, here.scene, here.now["view.camera"]),
+  "film.create": ({ outline }) => called("Film", outline?.films),
+  "scene.create": ({ outline }) => called("Scene", outline?.scenes),
+  "placement.drop": ({ outline }) => [pick("entity", "What", listed(outline?.entities, byName))],
+  "scene.setSky": (here) => {
+    const as = (color: unknown) => ({ kind: "color", color });
+    const usual = meant(here).scene?.skyColor ?? DAY;
+    return [{ arg: "sky", label: "Color", type: "color", usual, as }];
+  },
+  "scene.applySet": () => {
+    const as = (name: string) => SETS.find((set) => set.name === name);
+    return [pick("set", "Set", words(SETS.map(({ name = "" }) => name)), undefined, as)];
+  },
+  "entity.setBody": (here) => {
+    const { labels = [], values, params } = measures(meant(here).entity?.body) ?? {};
+    const as = (all: number[]) => ({ params: params?.(all) });
+    return [{ arg: "body", label: labels.join(", "), type: "numbers", usual: values, as }];
+  },
+  "entity.setMaterial": (here) => {
+    const as = (color: unknown) => ({ base_color: color });
+    const usual = meant(here).entity?.color ?? GREY;
+    return [{ arg: "values", label: "Color", type: "color", usual, as }];
+  },
+  "placement.rotate": (here) => {
+    const { shown: usual, say } = turning(meant(here).placement?.q);
+    const as = (typed: number[]) => say(typed.map(String));
+    return [{ arg: "q", label: "Turn x, y and z in degrees", type: "numbers", usual, as }];
+  },
+  "placement.scale": (here) => {
+    const as = (x: number) => [x, x, x];
+    const s = meant(here).placement?.s;
+    const usual = s?.every((x) => x === s[0]) ? s[0] : undefined;
+    return [{ arg: "s", label: "How many times as big", type: "number", usual, as }];
+  },
+  "motion.setPointName": (here, { point }) => {
+    const points = here.paths[meant(here).placement?.id ?? ""]?.points ?? [];
+    const all = points.map(({ id, name, t }, at): [string, string] => {
+      const when = t === null ? "" : `${(t / FLICKS_PER_SECOND).toFixed(2)} s`;
+      return [id, `Point ${at + 1} ${name ?? ""} ${when}`];
+    });
+    const usual = points.find(({ id }) => id === point)?.name;
+    return [pick("point", "Point", all), { arg: "name", label: "Name", type: "text", usual }];
+  },
+  "shot.reorder": (here) => {
+    const { shot } = meant(here);
+    const same = here.outline?.shots.filter(({ film, off }) => film === shot?.film && !off);
+    const others = same?.filter(({ id }) => id !== shot?.id);
+    const after = listed(others, ({ number }) => `After ${number}`);
+    const as = (id: string) => id || null;
+    return [pick("after", "Where", [["", "At the beginning"], ...after], undefined, as)];
+  },
+  "job.pause": job((one) => inRow(one) && one.state !== "paused"),
+  "job.resume": job(({ state }) => state === "paused"),
+  "job.cancel": job(inRow),
+  "job.retry": job(({ state }) => state === "failed"),
+  "job.reorder": (here, { job: id }) => {
+    const others = here.jobs.filter((one) => inRow(one) && one.id !== id);
+    const before = listed(others, ({ title }) => `Before ${title}`);
+    const as = (id: string) => id || undefined;
+    return [
+      ...job(inRow)(here),
+      pick("before", "Where", [["", "At the end"], ...before], undefined, as),
+    ];
+  },
+  "view.choose": ({ outline, chosen }) => {
+    const shots = listed(outline?.shots, (shot) => `Shot ${byNumber(shot)}`);
+    return [pick("id", "What", [...listed(outline?.entities, byName), ...shots], chosen)];
+  },
+  "view.scene": ({ outline, now }) => {
+    const all = [...listed(outline?.films, byName), ...listed(outline?.scenes, byNumber)];
+    return [pick("id", "Film or scene", all, now["view.scene"])];
+  },
+};
+
+export const WAYS: Way[] = [
+  ...makes,
+  format("프레임률", "frame rate", (film) =>
+    pick("fps", "Frames per second", pairs(RATES, rate), film?.fps.join("/"), pair),
+  ),
+  format("영화 크기", "size of the film", (film) =>
+    pick("size", "Size", sizes, film?.size.join("/"), pair),
+  ),
+  format("화면비", "aspect ratio", (film) => {
+    const usual = aspects.find(([, name]) => film && name === aspectOf(film.size))?.[0];
+    return pick("aspect", "Aspect", aspects, usual, pair);
+  }),
+  format("시작 타임코드", "start timecode", (film) => {
+    return { arg: "startTimecode", label: "Start", type: "text", usual: film?.startTimecode };
+  }),
+  ...Object.entries(asks).map(([name, ask]) => ({ name: name as Name, ask })),
+];
+const YES_NO: Options = Object.entries({ true: "Yes", false: "No" });
+
+/** How to ask for an argument of which nothing more is known than what the table says. */
+function plainly(name: Name, arg: string, here: Here): Step | undefined {
+  const { args = [], kind } = about(name) ?? {};
+  const { is = "", help = "" } = args.find((one) => one.name === arg) ?? {};
+  const { film, shot, ...others } = meant(here);
+  const rows: Record<string, object | undefined> = {
+    ...others,
+    film: film && { ...film, ...film.grade, ...film.output },
+    shot: shot && { ...shot, enabled: !shot.off },
+  };
+  const target = args.find(({ name }) => name in rows)?.name;
+  const row = (target ? rows[target] : here.outline) as Given | undefined;
+  const usual = here.now[name] ?? (kind === "command" ? row?.[arg] : undefined);
+  const label = help.replace(/\.$/, "");
+
+  if (is.startsWith('"')) {
+    const all = is.split(" or ").map((word) => JSON.parse(word));
+    return pick(arg, label, words(all), usual);
+  }
+  if (is === "true or false") {
+    return pick(arg, label, YES_NO, String(usual), (said: string) => said === "true");
+  }
+  if (is === "a time in flicks") return { arg, label: "Seconds", type: "number", as: flicks };
+  if (is === "a text") return { arg, label, type: "text", usual };
+  const number = /^a (list of \d, each a )?(whole )?number/.exec(is);
+  return number ? { arg, label, type: number[1] ? "numbers" : "number", usual } : undefined;
+}
+
+/** What still has to be asked for. Nothing at all when only the list of all commands can. */
+export function stepsOf(way: Way, here: Here, given: Given, which?: string): Step[] | undefined {
+  const is = about(way.name);
+  if (!is || is.kind === "question" || is.kind === "drag") return undefined;
+  const has = fill(way.name, { ...way.given, ...given }, here, () => "new");
+  const left = which ? [which] : is.args.filter(({ needed }) => needed).map(byName);
+  const steps =
+    way.ask && !which
+      ? way.ask(here, has)
+      : left.filter((arg) => !(arg in has)).map((arg) => plainly(way.name, arg, here));
+  if (steps.includes(undefined)) return undefined;
+  return steps.filter((step) => step !== undefined && !(step.arg in has)) as Step[];
+}

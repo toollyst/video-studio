@@ -1,0 +1,97 @@
+import type { When } from "@kopfkino/api/table";
+import { about } from "./all/app.ts";
+import { newId } from "./bridge/id.ts";
+import type { Job, Name, Outline, Path } from "./bridge/messages.ts";
+import { byId, chosenIn } from "./names.ts";
+
+export type Given = Record<string, unknown>;
+
+/** Whether each of these is so right now. */
+export type Facts = Record<When, boolean>;
+
+/** What to say when it is not so. */
+export const WHY: Record<When, string> = {
+  engine: "The engine is not running",
+  entity: "Choose a thing first",
+  placement: "Choose something in a scene first",
+  shot: "Choose a shot first",
+  scene: "There is no scene on screen",
+  film: "There is no film yet",
+  chosen: "Choose something first",
+  joint: "Choose the place between two shots first",
+  shape: "Only a shape has this",
+  moves: "It does not move",
+  here: "It is not in the scene on screen",
+  anyScene: "There is no scene yet",
+  stage: "There is no scene on screen",
+  sceneSeen: "A film is seen now",
+  filmSeen: "No film is seen now",
+  camera: "There is no camera in this scene",
+  undo: "Nothing was done yet",
+  redo: "Nothing was taken back",
+  around: "Nobody looked around",
+  small: "There is no small picture in this room",
+  folder: "This browser cannot write to a folder",
+  saved: "Nothing is saved",
+  exporting: "Nothing is being exported",
+  job: "There is no job in the list",
+  dragging: "Only while something is dragged",
+  list: "The list of all commands is closed",
+  later: "Not here yet",
+};
+
+/** Why it cannot be done now. Whatever somebody gives with it does not have to be chosen. */
+export function why(name: Name, facts: Facts, given: object = {}): string | undefined {
+  const words = (about(name)?.when ?? []) as When[];
+  const word = words.find((word) => !facts[word] && !(word in given));
+  return word && WHY[word];
+}
+
+/** What is there, chosen and seen right now. What a button does follows from it. */
+export type Here = {
+  outline: Outline | undefined;
+  chosen: string;
+  /** What is on screen: a scene, a shot, and the film whose shots are shown. */
+  scene: string | undefined;
+  shot: Outline["shots"][number] | undefined;
+  film: Outline["films"][number] | undefined;
+  paths: Partial<Record<string, Path>>;
+  jobs: Job[];
+  /** What is chosen of what the page keeps itself. */
+  now: Partial<Record<Name, string>>;
+};
+
+/** The records that are meant when nobody says which, by what an argument calls them. */
+export function meant({
+  outline,
+  chosen,
+  scene,
+  film,
+}: Omit<Here, "shot" | "paths" | "jobs" | "now">) {
+  const { entity, placements } = chosenIn(outline, chosen);
+  const shot = byId(outline?.shots ?? [], chosen);
+  return {
+    entity,
+    placement: placements[0],
+    shot,
+    scene: byId(outline?.scenes ?? [], scene),
+    film,
+  };
+}
+
+/** Everything that nobody has to be asked for: what is given, what is meant, and new ids. */
+export function fill(name: Name, given: Given, here: Here, fresh = newId): Given {
+  const all: Partial<Record<string, { id: string }>> = meant(here);
+  // The camera on screen is the one to change, whatever is chosen.
+  if (name === "shot.setCamera") all.shot = here.shot;
+  const args = about(name)?.args ?? [];
+  return Object.fromEntries(
+    args.flatMap(({ name, is, needed }) => {
+      if (name in given) return [[name, given[name]]];
+      // A new scene also needs a new place.
+      if (is.startsWith("a new ")) return [[name, fresh(is.slice(6, 8))]];
+      const id = needed && all[name]?.id;
+      return id ? [[name, id]] : [];
+    }),
+  );
+}

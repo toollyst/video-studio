@@ -10,10 +10,10 @@ type Props = {
 };
 
 /** What a shape without a color looks like: it sends half of the light back. */
-const GREY: Color = { space: "srgb", v: [188 / 255, 188 / 255, 188 / 255] };
+export const GREY: Color = { space: "srgb", v: [188 / 255, 188 / 255, 188 / 255] };
 
 /** The measures of a shape: what they are called, what they are, and how to say new ones. */
-function measures(body: Body | null) {
+export function measures(body: Body | null | undefined) {
   if (!body || !("shape" in body) || body.shape === "sun") return undefined;
   if (body.shape === "ball") {
     const values = body.radius === null ? null : [body.radius];

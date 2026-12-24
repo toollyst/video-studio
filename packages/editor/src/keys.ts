@@ -1,24 +1,38 @@
-/** What a key can stand for. From `play` on they are for a film that is looked at. */
-export type Does =
-  | "undo"
-  | "redo"
-  | "undoThis"
-  | "here"
-  | "play"
-  | "split"
-  | "tool"
-  | "delete"
-  | "cutTo"
-  | "setCamera";
+import type { Name } from "./bridge/messages.ts";
 
-/** `camera` is its number, from 1 to 9. */
-export type Pressed = { does: Does; camera?: number };
+/** The key of everything that has one, right beside `shortcut`, which hears them. */
+export const KEYS = {
+  "find.open": "Ctrl+K",
+  "help.show": "F1",
+  "history.undo": "Ctrl+Z",
+  "history.redo": "Ctrl+Shift+Z",
+  "history.undoThis": "Ctrl+Alt+Z",
+  "motion.setPointAt": "Shift+P",
+  "play.toggle": "Space",
+  "shot.cutTo": "1–9",
+  "shot.delete": "Delete",
+  "shot.join": "Delete",
+  "shot.setCamera": "Alt+1–9",
+  "shot.split": "Ctrl+B",
+  "view.tool": "B",
+} as const satisfies Partial<Record<Name, string>>;
+
+/** How the key of a name is written on this computer. */
+export function keyOf(name: Name): string | undefined {
+  const key: string | undefined = (KEYS as Partial<Record<Name, string>>)[name];
+  if (!/Mac|iP/.test(navigator.platform)) return key;
+  // There F1 alone changes how bright the screen is.
+  return key?.replace("Ctrl", "⌘").replace("Alt", "⌥").replace("F1", "Fn F1");
+}
+
+/** `camera` is its number, from 1 to 9. The key of `shot.delete` also stands for `shot.join`. */
+export type Pressed = { does: Exclude<keyof typeof KEYS, "shot.join">; camera?: number };
 
 /** What a key stands for, or nothing. */
 export function shortcut(event: KeyboardEvent): Pressed | undefined {
   const mac = /Mac|iP/.test(navigator.platform);
   // AltGr writes signs, and on some systems it also counts as Ctrl and Alt.
-  if (event.isComposing || event.getModifierState("AltGraph")) return;
+  if (event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph")) return;
   const { code, key, ctrlKey, metaKey, altKey, shiftKey } = event;
   const alone = !(ctrlKey || metaKey || altKey || shiftKey);
   const command = mac ? metaKey && !ctrlKey : ctrlKey && !metaKey;
@@ -30,28 +44,31 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (is("z") && (mac ? metaKey : ctrlKey)) {
     // What was typed and not sent yet belongs to the field.
     if ((event.target as Partial<HTMLElement> | null)?.dataset?.unsent) return;
-    if (altKey) return shiftKey ? undefined : { does: "undoThis" };
-    return { does: shiftKey ? "redo" : "undo" };
+    if (altKey) return shiftKey ? undefined : { does: "history.undoThis" };
+    return { does: shiftKey ? "history.redo" : "history.undo" };
   }
+  if (is("k") && command && !altKey && !shiftKey) return { does: "find.open" };
+  if (key === "F1" && alone) return { does: "help.show" };
   if (takesText(event.target)) return;
-  if (code === "Space") return alone ? { does: "play" } : undefined;
+  if (code === "Space") return alone ? { does: "play.toggle" } : undefined;
   // By their place, because not every keyboard writes numbers without Shift, and a Mac writes
   // other signs with Alt. Without its lock the block of numbers moves the caret.
   const [, block, number] = /^(Digit|Numpad)([1-9])$/.exec(code) ?? [];
   if (number && (block === "Digit" || (alone && key === number))) {
-    if (alone) return { does: "cutTo", camera: Number(number) };
+    if (alone) return { does: "shot.cutTo", camera: Number(number) };
     const alt = altKey && !(ctrlKey || metaKey || shiftKey);
-    return alt ? { does: "setCamera", camera: Number(number) } : undefined;
+    return alt ? { does: "shot.setCamera", camera: Number(number) } : undefined;
   }
   if (is("b") && !altKey && !shiftKey) {
-    if (command) return { does: "split" };
-    return alone ? { does: "tool" } : undefined;
+    if (command) return { does: "shot.split" };
+    return alone ? { does: "view.tool" } : undefined;
   }
-  if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "here" };
-  return alone && (key === "Delete" || key === "Backspace") ? { does: "delete" } : undefined;
+  if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };
+  return alone && (key === "Delete" || key === "Backspace") ? { does: "shot.delete" } : undefined;
 }
 
-function takesText(target: EventTarget | null): boolean {
+/** Whether somebody writes in there. */
+export function takesText(target: EventTarget | null): boolean {
   // By its name, because in the second window the classes are other ones.
   const { tagName, type = "", isContentEditable } = (target ?? {}) as Partial<HTMLInputElement>;
   if (tagName === "INPUT") {

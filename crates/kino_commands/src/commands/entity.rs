@@ -41,7 +41,7 @@ define! {
     /// Changes what an entity is made of. Only what is given changes. A new shape starts with
     /// its usual size.
     Command "entity.setBody" => set_body, Edit, Quick,
-        ["모양과 크기 바꾸기", "Change the shape of an entity"],
+        ["모양과 크기 바꾸기", "Change the shape of an entity"] when ["entity", "shape"],
     SetBody {
         /// The entity.
         entity: EntityId,
@@ -56,7 +56,7 @@ define! {
 
     /// Changes how the surface of an entity looks. Only what is given changes.
     Command "entity.setMaterial" => set_material, Edit, Quick,
-        ["색 바꾸기", "Change the color of an entity"],
+        ["색 바꾸기", "Change the color of an entity"] when ["entity", "shape"],
     SetMaterial {
         /// The entity.
         entity: EntityId,

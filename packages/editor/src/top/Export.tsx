@@ -1,9 +1,9 @@
 import { type Ref, useImperativeHandle, useState } from "react";
-import { words } from "../all/All.tsx";
 import { type App, refused } from "../all/app.ts";
 import { sizeFor } from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Lists } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
 
 /** What can be done here, also from the list of all commands. */
@@ -23,7 +23,6 @@ const SHORT = [720, 1080];
 export function Export({ ref, engine, film, disabled }: Props) {
   const [open, setOpen] = useState(false);
   const [short, setShort] = useState(720);
-  const [why, setWhy] = useState("");
   const side = useWatch(engine, "engine.card")?.side ?? Number.POSITIVE_INFINITY;
 
   const all = SHORT.map((short) => {
@@ -40,9 +39,7 @@ export function Export({ ref, engine, film, disabled }: Props) {
     const no = "there is no film to export yet";
     if (disabled || !engine || !film || !chosen) return refused("badValue", no);
     const [width, height] = chosen.size;
-    const said = await engine.export({ film: film.id, width, height, as });
-    setWhy(said ? words(said) : "");
-    return said;
+    return engine.export({ film: film.id, width, height, as });
   }
   /** The first one in the row. */
   function stop() {
@@ -61,14 +58,9 @@ export function Export({ ref, engine, film, disabled }: Props) {
 
   return (
     <span className="export">
-      <button
-        type="button"
-        data-do="export.open"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
+      <Do name="export.open" aria-expanded={open}>
         Export
-      </button>
+      </Do>
       {open && (
         <fieldset aria-label="Export">
           <label>
@@ -85,23 +77,8 @@ export function Export({ ref, engine, film, disabled }: Props) {
               ))}
             </select>
           </label>{" "}
-          <button
-            type="button"
-            data-do="export.video"
-            disabled={disabled || !film}
-            onClick={() => make("video")}
-          >
-            Make the video
-          </button>
-          <button
-            type="button"
-            data-do="export.pictures"
-            disabled={disabled || !film}
-            onClick={() => make("pictures")}
-          >
-            Make the pictures
-          </button>
-          {why && <p role="alert">{why}</p>}
+          <Do name="export.video">Make the video</Do>
+          <Do name="export.pictures">Make the pictures</Do>
           {!film && " There is no film to export yet"}
         </fieldset>
       )}

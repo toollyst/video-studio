@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
 
 type FilmBarProps = {
@@ -12,7 +13,6 @@ type FilmBarProps = {
   playing: boolean;
   /** How many frames there was no time for. */
   missed: number;
-  toggle: () => void;
   disabled: boolean;
   /** What belongs right below the slider and is as wide. */
   children: ReactNode;
@@ -20,7 +20,7 @@ type FilmBarProps = {
 
 /** The time of a film in frames. */
 export function FilmBar(props: FilmBarProps) {
-  const { outline, frames, n, look, go, playing, missed, toggle, disabled, children } = props;
+  const { outline, frames, n, look, go, playing, missed, disabled, children } = props;
   /** What was typed in the box for the frame since somebody is in there. */
   const [typed, setTyped] = useState<{ text: string; n: number }>();
   // A film that plays does not write over it. One that stands does when it goes elsewhere.
@@ -37,9 +37,9 @@ export function FilmBar(props: FilmBarProps) {
   const now = "shot" in look ? byId(outline.shots, look.shot) : undefined;
   return (
     <fieldset disabled={disabled}>
-      <button type="button" data-do="play.toggle" aria-pressed={playing} onClick={toggle}>
+      <Do name="play.toggle" aria-pressed={playing}>
         {playing ? "Stop" : "Play"}
-      </button>{" "}
+      </Do>{" "}
       {missed > 0 && <span data-missed>Missed frames {missed}</span>}
       <input
         type="range"

@@ -1,6 +1,7 @@
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Args, Look, Outline, Path } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
+import { Do } from "../Do.tsx";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import type { Spot } from "../move/plane.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
@@ -28,8 +29,8 @@ type Props = {
   show: (show: Show) => void;
   /** Looks from somewhere else, seen from where one looks now. Changes nothing in the project. */
   lookAround: (change: (from: Around) => Around) => void;
-  /** Goes back to what was seen before that, while one does. */
-  back: (() => void) | undefined;
+  /** Whether one does right now. */
+  free: boolean;
   /** Finds out what a press meets. It is its turn until it is done. */
   touch: (spot: Spot, aspect: number) => { turn: Turn; touched: Promise<Touched | undefined> };
   /** It was only pressed. `more` is for adding to what is chosen. */
@@ -64,7 +65,7 @@ type Hand = {
 
 /** What is filmed, as big as it fits, and what to look at. It is there in every room. */
 export function View(props: Props) {
-  const { canvas, filmed, turn, quality, setQuality, outline, seen, look, show, back } = props;
+  const { canvas, filmed, turn, quality, setQuality, outline, seen, look, show, free } = props;
   const { touch, press, grab, placing, paths } = props;
   const lookAround: Props["lookAround"] = (change) => filmed && props.lookAround(change);
   const hand = useRef<Hand>(undefined);
@@ -191,22 +192,19 @@ export function View(props: Props) {
           <Choice
             label="Camera"
             does="view.camera"
-            value={back ? "" : camera.id}
+            value={free ? "" : camera.id}
             options={[
-              ...(back ? [["", "None"] as [string, string]] : []),
+              ...(free ? [["", "None"] as [string, string]] : []),
               ...numbered(outline, cameras),
             ]}
             choose={(id) => show({ show: scene.id, camera: id })}
           />
         )}
         {scene && !camera && "This scene has no camera"}
-        {back && (
+        {free && (
           <span>
             {" "}
-            Free view{" "}
-            <button type="button" data-do="view.back" onClick={back}>
-              Back
-            </button>
+            Free view <Do name="view.back">Back</Do>
           </span>
         )}
         {outline &&

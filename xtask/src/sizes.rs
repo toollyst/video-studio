@@ -27,9 +27,10 @@ use crate::{run::Outcome, wasm};
 // the page 7. Showing any number of pictures at once, also in a second window, took 7 of the
 // engine and 3 of the page. Every field and record that a scene will need, each of them known
 // by name, copied, compared, written and changed alone, took 68, and showing them 2 of the page. The row
-// of everything that takes long took 5 of the page.
+// of everything that takes long took 5 of the page. Finding everything by a few letters, asking for
+// what is missing, and saying of every button why it is off costs the page 8.
 const ENGINE_KB: usize = 486;
-const EVERYTHING_KB: usize = 621;
+const EVERYTHING_KB: usize = 629;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

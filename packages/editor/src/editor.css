@@ -268,3 +268,29 @@ main .edge[data-edge="bottom"] {
 main > .bottom > * {
   height: 100%;
 }
+main .find {
+  width: 560px;
+}
+main .find input:not([type="color"]) {
+  width: 100%;
+  box-sizing: border-box;
+}
+main .find [role="listbox"] {
+  max-height: 50vh;
+  overflow: auto;
+}
+main .find [aria-selected="true"] {
+  background: lightblue;
+}
+main .find [aria-disabled="true"] {
+  opacity: 0.6;
+}
+main [data-panel="help"] {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  width: 360px;
+  max-height: 40vh;
+  background: white;
+  z-index: 5;
+}

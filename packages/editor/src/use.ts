@@ -48,7 +48,7 @@ export function useWatchEach<Name extends keyof Answers>(
 }
 
 /** Always the same function, which does what the newest one does. */
-export function useSteady<Args extends unknown[]>(does: (...args: Args) => void) {
+export function useSteady<Args extends unknown[], Said>(does: (...args: Args) => Said) {
   const newest = useRef(does);
   useLayoutEffect(() => {
     newest.current = does;

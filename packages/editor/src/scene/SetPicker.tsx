@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
-import { cameWith, newId } from "../bridge/id.ts";
+import { use, useMemo } from "react";
+import { cameWith } from "../bridge/id.ts";
 import type { Args, Command, Outline } from "../bridge/messages.ts";
+import { Do, DoingContext } from "../Do.tsx";
 import { kindOf } from "../names.ts";
 import blocks from "../sets/blocks.json";
 
-const SETS: SetFile[] = [blocks];
+export const SETS: SetFile[] = [blocks];
 
 /** What the page reads in a set. The rest is for the engine. */
 export type SetFile = { name?: string; entities?: { category?: string }[] };
@@ -12,27 +13,22 @@ export type SetFile = { name?: string; entities?: { category?: string }[] };
 type Props = {
   outline: Outline;
   scene: string;
-  run: (command: Command) => Promise<boolean>;
   refuse: (why: string) => void;
+  /** One is on its way already. Until it is there, a second press waits. */
+  disabled: boolean;
 };
 
 /** Sets to begin a scene with. Only there while nothing was put into the scene. */
-export function SetPicker({ outline, scene, run, refuse }: Props) {
-  // Until the answer is there, a second press would put a second one in.
-  const [busy, setBusy] = useState(false);
+export function SetPicker({ outline, scene, refuse, disabled }: Props) {
+  const doing = use(DoingContext);
   // There can be thousands of things, and this is asked at every frame.
   const empty = useMemo(() => isEmpty(outline, scene), [outline, scene]);
   if (!empty) return null;
-  async function put(set: SetFile) {
-    setBusy(true);
-    await run(putIn(outline, scene, set, newId("sd")));
-    setBusy(false);
-  }
   async function read(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      await put(JSON.parse(await file.text()));
+      doing?.act("scene.applySet", { set: JSON.parse(await file.text()) });
     } catch {
       refuse(`${file.name} is not a set`);
     }
@@ -40,12 +36,12 @@ export function SetPicker({ outline, scene, run, refuse }: Props) {
     input.value = "";
   }
   return (
-    <fieldset disabled={busy}>
+    <fieldset disabled={disabled}>
       <legend>Choose a set</legend>
       {SETS.map((set) => (
-        <button key={set.name} type="button" data-do="scene.applySet" onClick={() => put(set)}>
+        <Do key={set.name} name="scene.applySet" given={{ set }}>
           {set.name}
-        </button>
+        </Do>
       ))}{" "}
       <label>
         From a file…{" "}

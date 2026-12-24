@@ -2,6 +2,7 @@ import { memo, type ReactNode } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
+import { Do } from "../Do.tsx";
 import { byId, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields } from "../values/Fields.tsx";
@@ -24,7 +25,7 @@ type Props = InsideProps & {
 };
 
 /** What a day looks like behind everything. */
-const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
+export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
 
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene(props: Props) {
@@ -86,15 +87,14 @@ const Inside = memo(function Inside({ outline, scene, quiet, all, choose }: Insi
         .filter((placement) => placement.scene === scene && placement.entity !== quiet)
         .map(({ id, entity }) => (
           <li key={id}>
-            <button
-              type="button"
-              data-do="view.choose"
+            <Do
+              name="view.choose"
               aria-pressed={all.includes(id)}
               onClick={({ ctrlKey, metaKey }) => choose(id, ctrlKey || metaKey)}
             >
               {placementName(outline, id)}
               {byId(outline.entities, entity)?.kind === "camera" && " (camera)"}
-            </button>
+            </Do>
           </li>
         ))}
     </ul>

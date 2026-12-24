@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Command, Outline } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { entered } from "../keys.ts";
 import { byId, placementName } from "../names.ts";
 import { nameOf } from "../scene/History.tsx";
@@ -73,14 +74,9 @@ function Row({ of, path, label, within, look, children }: RowProps) {
   const is = within?.of === of && within.path.join() === path.join();
   return (
     <li>
-      <button
-        type="button"
-        data-do="view.choose"
-        aria-pressed={is}
-        onClick={() => look(is ? undefined : { of, path })}
-      >
+      <Do name="view.choose" aria-pressed={is} onClick={() => look(is ? undefined : { of, path })}>
         {label}
-      </button>
+      </Do>
       {children}
     </li>
   );

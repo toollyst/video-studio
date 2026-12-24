@@ -3,24 +3,25 @@ import { words } from "../all/All.tsx";
 import type { App } from "../all/app.ts";
 import type { JobArgs, JobList } from "../bridge/job-list.ts";
 import type { Job } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { useValue } from "../use.ts";
 
 type Does = Pick<App, Extract<keyof App, `job.${string}`>>;
 
-type Props = { open: boolean; show: () => void; list: JobList; app: Does };
+type Props = { open: boolean; list: JobList; app: Does };
 
 /** What takes longer than a moment and runs beside the work. */
-export function Jobs({ open, show, list, app }: Props) {
+export function Jobs({ open, list, app }: Props) {
   const all = useValue(list) ?? [];
   const row = all.filter(({ state }) => state !== "done" && state !== "failed");
   const failed = all.some(({ state }) => state === "failed");
   return (
     <span className="jobs">
-      <button type="button" aria-expanded={open} data-do="jobs.show" onClick={show}>
+      <Do name="jobs.show" aria-expanded={open}>
         Jobs{row.length > 0 && ` ● ${row.length}`}
         {failed && " !"}
-      </button>
+      </Do>
       {open && (
         <Panel is="jobs" label="Jobs">
           {row.length === 0 && <p>Nothing is running</p>}
@@ -46,9 +47,9 @@ function One({ job, row, list, app }: { job: Job; row: Job[]; list: JobList; app
       setRefused(said ? words(said) : "");
     };
     return (
-      <button type="button" data-do={does} onClick={go} {...more}>
+      <Do name={does} onClick={go} {...more}>
         {text}
-      </button>
+      </Do>
     );
   };
   const move = (text: string, way: string, past?: Job, before?: Job) => {

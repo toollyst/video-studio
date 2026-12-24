@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
-import type { Point, Used } from "../bridge/messages.ts";
+import type { Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
+import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { ROOMS, type Room } from "../rooms.ts";
 import { NewProject } from "./NewProject.tsx";
@@ -15,24 +16,18 @@ export type Trouble = { why: string; restart: boolean; refused?: boolean };
 type Props = {
   title: string;
   room: Room;
-  enter: (room: Room) => void;
   store: Store;
   /** How much room everything takes, while that is shown. */
   used: Used | undefined;
-  showUsed: () => void;
-  make: (kind: "3d" | "flat", color?: Point) => void;
   open: (files: File[]) => void;
-  /** Opens a folder to save in it. Not every browser can write to one. */
-  openToSave: (() => void) | undefined;
-  /** Gives the open project as one file. */
-  download: () => void;
+  /** Whether there are folders to save in. Not every browser can write to one. */
+  can: boolean;
   /** Everything that takes long. */
   jobs: ReactNode;
   /** Where the files of a project are chosen. */
   files: Ref<HTMLInputElement>;
   disabled: boolean;
   trouble: Trouble | undefined;
-  restart: () => void;
   /** What stands at the end of it. */
   end: ReactNode;
   children: ReactNode;
@@ -40,17 +35,14 @@ type Props = {
 
 /** What stays the same in every room. */
 export function Top(props: Props) {
-  const { title, room, enter, store, used, showUsed, make, open, openToSave, download } = props;
-  const { jobs, files, disabled, trouble, restart, end, children } = props;
+  const { title, room, store, used, open, can, jobs, files, disabled, trouble, end, children } =
+    props;
   return (
     <Panel is="top" label="Top">
       <strong role="status">{title}</strong>
-      <NewProject make={make} disabled={disabled} />
-      {openToSave && (
-        <button type="button" data-do="project.openFolder" disabled={disabled} onClick={openToSave}>
-          Open a folder
-        </button>
-      )}
+      <Do name="find.open">Find</Do>
+      <NewProject />
+      {can && <Do name="project.openFolder">Open a folder</Do>}
       <label>
         Open a project folder{" "}
         <input
@@ -68,31 +60,22 @@ export function Top(props: Props) {
           }}
         />
       </label>
-      <button type="button" data-do="project.download" disabled={disabled} onClick={download}>
-        Download the project
-      </button>
+      <Do name="project.download">Download the project</Do>
       <nav>
         {(Object.keys(ROOMS) as Room[]).map((one) => (
-          <button
+          <Do
             key={one}
-            type="button"
-            data-do="room.enter"
+            name="room.enter"
+            given={{ room: one }}
             data-room={one}
             aria-pressed={one === room}
-            onClick={() => enter(one)}
           >
             {ROOMS[one].name}
-          </button>
+          </Do>
         ))}
       </nav>
       {children}
-      <Saved
-        store={store}
-        can={openToSave !== undefined}
-        used={used}
-        show={showUsed}
-        download={download}
-      />
+      <Saved store={store} can={can} used={used} />
       {jobs}
       {end}
       {trouble && (
@@ -101,9 +84,7 @@ export function Top(props: Props) {
           {trouble.restart && (
             <>
               {" "}
-              <button type="button" data-do="engine.restart" onClick={restart}>
-                Restart
-              </button>
+              <Do name="engine.restart">Restart</Do>
             </>
           )}
         </p>

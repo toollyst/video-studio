@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { Fields } from "./Fields.tsx";
 
 type Props = {
   shot: Outline["shots"][number];
   run: (command: Command) => Promise<boolean>;
-  choose: (id: string) => void;
 };
 
 /** What there is to know and to change about a shot. */
-export function ShotValues({ shot, run, choose }: Props) {
+export function ShotValues({ shot, run }: Props) {
   /** The note while it is typed. It is sent when the field is left. */
   const [note, setNote] = useState<string>();
   const is = { shot: shot.id };
@@ -63,23 +62,12 @@ export function ShotValues({ shot, run, choose }: Props) {
           In the film
         </label>
       </p>
-      <button
-        type="button"
-        data-do="shot.duplicate"
-        onClick={async () => {
-          const id = newId("sh");
-          if (await run({ name: "shot.duplicate", args: { ...is, id } })) choose(id);
-        }}
-      >
+      <Do name="shot.duplicate" given={is}>
         Duplicate
-      </button>{" "}
-      <button
-        type="button"
-        data-do="shot.delete"
-        onClick={() => run({ name: "shot.delete", args: is })}
-      >
+      </Do>{" "}
+      <Do name="shot.delete" given={is}>
         Take out
-      </button>{" "}
+      </Do>{" "}
     </>
   );
 }

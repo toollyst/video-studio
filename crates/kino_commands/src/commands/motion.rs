@@ -57,7 +57,7 @@ define! {
     /// Says where something is at a moment. The first time this makes a path from where it
     /// stood when the shot on screen began.
     Command "motion.setPointAt" => set_point_at, Edit, Quick,
-        ["이 순간에 여기", "At this moment it is here"],
+        ["이 순간에 여기", "At this moment it is here"] when ["placement", "here"],
     SetPointAt {
         /// What moves.
         placement: PlacementId,
@@ -79,7 +79,7 @@ define! {
 
     /// Gives a point of a path a name.
     Command "motion.setPointName" => set_point_name, Edit, Quick,
-        ["지점 이름", "Name a point of a path"],
+        ["지점 이름", "Name a point of a path"] when ["placement", "moves"],
     SetPointName {
         /// What moves.
         placement: PlacementId,
@@ -90,7 +90,7 @@ define! {
     }
 
     /// Takes away everything that moves something. It stands still from now on.
-    Command "motion.clear" => clear, Delete, Quick, ["움직임 지우기", "Make it stand still"],
+    Command "motion.clear" => clear, Delete, Quick, ["움직임 지우기", "Make it stand still"] when ["placement", "moves"],
     Clear {
         /// What stands still.
         placement: PlacementId,

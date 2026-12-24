@@ -1,5 +1,5 @@
 import { anglesOf, turnOf } from "../angles.ts";
-import type { Command, Outline, Point } from "../bridge/messages.ts";
+import type { Command, Outline, Point, Turn } from "../bridge/messages.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 
 type Props = {
@@ -9,15 +9,21 @@ type Props = {
 
 const short = (x: number) => String(Math.round(x * 1000) / 1000 + 0);
 
-/** How it is turned, as three angles in degrees. */
-export function Angles({ placement: { id, q, moves }, run }: Props) {
-  if (!q) return <p>direction: not a fixed value</p>;
-  const angles = anglesOf(q);
+/** Three angles in degrees, short enough to read, and the turn that new ones make. */
+export function turning(q: Turn | null | undefined) {
+  const angles = q ? anglesOf(q) : [];
   const shown = angles.map(short);
   // One that was not touched stays as exact as it is.
   const exact = (text: string, at: number) => (text === shown[at] ? angles[at] : numberIn(text));
+  return { shown, say: (texts: string[]) => turnOf(texts.map(exact) as Point) };
+}
+
+/** How it is turned, as three angles in degrees. */
+export function Angles({ placement: { id, q, moves }, run }: Props) {
+  if (!q) return <p>direction: not a fixed value</p>;
+  const { shown, say } = turning(q);
   const enter = (texts: string[]) => {
-    const q = turnOf(texts.map(exact) as Point);
+    const q = say(texts);
     return run({ name: "placement.rotate", args: { placement: id, q } });
   };
   return (

@@ -14,11 +14,11 @@ use crate::shape::Shape::Either;
 
 define! {
     /// Takes back the last step.
-    History "history.undo", Edit, Quick, ["되돌리기", "Undo"],
+    History "history.undo", Edit, Quick, ["되돌리기", "Undo"] when ["undo"],
     Undo {}
 
     /// Does the step again that was taken back last.
-    History "history.redo", Edit, Quick, ["다시 하기", "Redo"],
+    History "history.redo", Edit, Quick, ["다시 하기", "Redo"] when ["redo"],
     Redo {}
 
     /// Takes back or does again until this step is the last one that is done.
@@ -30,7 +30,7 @@ define! {
 
     /// Takes back the last thing that was done to these records, and nothing that was done to
     /// others since. It becomes a new step.
-    History "history.undoThis", Edit, Quick, ["이것만 되돌리기", "Undo only this"],
+    History "history.undoThis", Edit, Quick, ["이것만 되돌리기", "Undo only this"] when ["chosen"],
     UndoThis {
         /// The ids of the records.
         records: Vec<String> => ["[\"en_…\"]"],
@@ -44,18 +44,18 @@ define! {
     }
 
     /// Says how it is now. Only the last time counts.
-    Drag "drag.update", Edit, Quick, ["끄는 중", "Go on dragging"],
+    Drag "drag.update", Edit, Quick, ["끄는 중", "Go on dragging"] when ["dragging"],
     DragUpdate {
         /// All arguments of the command.
         args: Json => [r#"{"placement":"pl_…","p":[1,0,2]}"#],
     }
 
     /// Runs the command as it was last, as one step.
-    Drag "drag.commit", Edit, Quick, ["놓기", "Let go"],
+    Drag "drag.commit", Edit, Quick, ["놓기", "Let go"] when ["dragging"],
     DragCommit {}
 
     /// Ends it as if nothing had been.
-    Drag "drag.cancel", Edit, Quick, ["끌기 그만두기", "Give up dragging"],
+    Drag "drag.cancel", Edit, Quick, ["끌기 그만두기", "Give up dragging"] when ["dragging"],
     DragCancel {}
 
     /// Where something in a scene is at a moment, which way it faces and how fast it is.
@@ -173,7 +173,7 @@ define! {
     EngineViews {}
 
     /// Begins a new project with a camera and a shot, or one that is a single color.
-    App "project.new" -> NOTHING, Edit, Quick, ["새 프로젝트", "New project"],
+    App "project.new" -> NOTHING, Edit, Quick, ["새 프로젝트", "New project"] when ["engine"],
     NewProject {
         /// With a scene in three dimensions, or flat.
         kind: String where ["3d", "flat"],
@@ -182,20 +182,20 @@ define! {
     }
 
     /// Lets somebody choose a project, and opens it. Nothing is saved in it.
-    App "project.open" -> NOTHING, Person, Long, ["프로젝트 열기", "Open a project"],
+    App "project.open" -> NOTHING, Person, Long, ["프로젝트 열기", "Open a project"] when ["engine"],
     OpenProject {}
 
     /// Lets somebody choose a folder. From then on everything is saved there.
     App "project.openFolder" -> NOTHING, Person, Long,
-        ["폴더 열고 저장", "Open a folder to save in"],
+        ["폴더 열고 저장", "Open a folder to save in"] when ["engine", "folder"],
     OpenFolder {}
 
     /// Gives the project away as one file.
-    App "project.download" -> NOTHING, Export, Quick, ["프로젝트 내려받기", "Download the project"],
+    App "project.download" -> NOTHING, Export, Quick, ["프로젝트 내려받기", "Download the project"] when ["engine"],
     Download {}
 
     /// Shows where and when the project was saved and how big it is, or hides it.
-    App "project.saved" -> NOTHING, See, Quick, ["저장 상태 보기", "Show how it is saved"],
+    App "project.saved" -> NOTHING, See, Quick, ["저장 상태 보기", "Show how it is saved"] when ["saved"],
     ShowSaved {}
 
     /// Starts the engine again after it stopped, with everything that was done.
@@ -217,14 +217,14 @@ define! {
     }
 
     /// Goes to a frame of the film.
-    App "view.frame" -> NOTHING, See, Quick, ["프레임으로 가기", "Go to a frame"],
+    App "view.frame" -> NOTHING, See, Quick, ["프레임으로 가기", "Go to a frame"] when ["filmSeen"],
     GoToFrame {
         /// Its number. The first one is 0.
         n: i64,
     }
 
     /// Goes to a moment of the scene.
-    App "view.time" -> NOTHING, See, Quick, ["순간으로 가기", "Go to a moment"],
+    App "view.time" -> NOTHING, See, Quick, ["순간으로 가기", "Go to a moment"] when ["sceneSeen"],
     GoToTime {
         /// In seconds.
         seconds: f64,
@@ -238,14 +238,14 @@ define! {
     }
 
     /// Looks through a camera of the scene.
-    App "view.camera" -> NOTHING, See, Quick, ["카메라로 보기", "Look through a camera"],
+    App "view.camera" -> NOTHING, See, Quick, ["카메라로 보기", "Look through a camera"] when ["camera"],
     LookThrough {
         /// The camera in the scene. An empty text is the one of the shot.
         id: String,
     }
 
     /// Looks from somewhere else, around what is in the middle now. The project stays as it is.
-    App "view.look" -> NOTHING, See, Quick, ["둘러보기", "Look around"],
+    App "view.look" -> NOTHING, See, Quick, ["둘러보기", "Look around"] when ["scene"],
     LookAround {
         /// So many points of the screen to the right.
         x: Option<f64> => ["40"],
@@ -256,22 +256,22 @@ define! {
     }
 
     /// Goes back to what was seen before somebody looked around.
-    App "view.back" -> NOTHING, See, Quick, ["보던 곳으로", "Back to where you were"],
+    App "view.back" -> NOTHING, See, Quick, ["보던 곳으로", "Back to where you were"] when ["around"],
     LookBack {}
 
     /// Chooses what the small picture beside the big one shows.
-    App "view.small" -> NOTHING, See, Quick, ["작은 그림 고르기", "Choose the small picture"],
+    App "view.small" -> NOTHING, See, Quick, ["작은 그림 고르기", "Choose the small picture"] when ["small"],
     ChooseSmall {
         /// The scene from above, or what is chosen, alone.
         what: String where ["above", "chosen"],
     }
 
     /// Shows in the big picture what the small one shows, and the other way round.
-    App "view.swap" -> NOTHING, See, Quick, ["바꿔 크게", "Swap the pictures"],
+    App "view.swap" -> NOTHING, See, Quick, ["바꿔 크게", "Swap the pictures"] when ["small"],
     SwapPictures {}
 
     /// Folds the small picture away, or shows it again.
-    App "view.hide" -> NOTHING, See, Quick, ["작은 그림 접기", "Show or hide the small picture"],
+    App "view.hide" -> NOTHING, See, Quick, ["작은 그림 접기", "Show or hide the small picture"] when ["small"],
     HideSmall {}
 
     /// Chooses how many points the big picture is made of on this screen. Files stay as they are.
@@ -321,25 +321,39 @@ define! {
     }
 
     /// Writes the arguments for what is chosen in that list.
-    App "all.type" -> NOTHING, See, Quick, ["인자 적기", "Write the arguments"],
+    App "all.type" -> NOTHING, See, Quick, ["인자 적기", "Write the arguments"] when ["list"],
     TypeArgs {
         /// As JSON.
         text: String => ["\"{}\""],
     }
 
     /// Does what is chosen in that list.
-    App "all.do" -> NOTHING, See, Quick, ["고른 일 하기", "Do what is chosen"],
+    App "all.do" -> NOTHING, See, Quick, ["고른 일 하기", "Do what is chosen"] when ["list"],
     DoChosen {}
 
+    /// Finds anything that can be done and does it. When it is open already it is closed.
+    App "find.open" -> NOTHING, See, Quick, ["할 일 찾기", "Find something to do"],
+    OpenFind {
+        /// What to look for. Then it stays open.
+        text: Option<String>,
+    }
+
+    /// Tells what a button does and when it can be pressed.
+    App "help.show" -> NOTHING, See, Quick, ["도움말 보기", "Explain a button"],
+    ShowHelp {
+        /// The name of what it does. Without it the help is closed.
+        name: Option<String> => ["\"shot.add\""],
+    }
+
     /// Plays a film from where it is, or stops it.
-    App "play.toggle" -> PLAYS, See, Quick, ["재생하고 멈추기", "Play or stop"],
+    App "play.toggle" -> PLAYS, See, Quick, ["재생하고 멈추기", "Play or stop"] when ["engine", "filmSeen"],
     Toggle {
         /// The film.
         film: FilmId,
     }
 
     /// Goes to a moment of a film, also while it plays.
-    App "play.seek" -> PLAYS, See, Quick, ["재생 머리 옮기기", "Go to a moment of a film"],
+    App "play.seek" -> PLAYS, See, Quick, ["재생 머리 옮기기", "Go to a moment of a film"] when ["engine", "filmSeen"],
     Seek {
         /// The film.
         film: FilmId,
@@ -348,7 +362,7 @@ define! {
     }
 
     /// Stops what plays.
-    App "play.stop" -> PLAYS, See, Quick, ["멈추기", "Stop"],
+    App "play.stop" -> PLAYS, See, Quick, ["멈추기", "Stop"] when ["engine"],
     Stop {}
 
     /// Shows how a film becomes a file, or hides it.
@@ -363,41 +377,41 @@ define! {
     }
 
     /// Begins to make the film into a video.
-    App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"],
+    App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"] when ["engine", "film"],
     ExportVideo {}
 
     /// Begins to make the film into a zip with a PNG for every frame.
     App "export.pictures" -> NOTHING, Export, Stoppable,
-        ["그림으로 내보내기", "Export the pictures"],
+        ["그림으로 내보내기", "Export the pictures"] when ["engine", "film"],
     ExportPictures {}
 
     /// Ends the first export in the row of jobs. Nothing is left of it.
-    App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"],
+    App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"] when ["exporting"],
     StopExport {}
 
     /// Lets a job rest. What it has done so far stays, and the next one goes on.
-    App "job.pause" -> NOTHING, See, Quick, ["하는 일 멈춰 두기", "Pause a job"],
+    App "job.pause" -> NOTHING, See, Quick, ["하는 일 멈춰 두기", "Pause a job"] when ["job"],
     PauseJob {
         /// The id of the job.
         job: String => ["\"jb_…\""],
     }
 
     /// Lets a job go on that rests.
-    App "job.resume" -> NOTHING, See, Quick, ["하는 일 이어 하기", "Resume a job"],
+    App "job.resume" -> NOTHING, See, Quick, ["하는 일 이어 하기", "Resume a job"] when ["job"],
     ResumeJob {
         /// The id of the job.
         job: String => ["\"jb_…\""],
     }
 
     /// Ends a job. Nothing is left of it.
-    App "job.cancel" -> NOTHING, See, Quick, ["하는 일 취소", "Cancel a job"],
+    App "job.cancel" -> NOTHING, See, Quick, ["하는 일 취소", "Cancel a job"] when ["job"],
     CancelJob {
         /// The id of the job.
         job: String => ["\"jb_…\""],
     }
 
     /// Puts a job somewhere else in the row. The first one is done first.
-    App "job.reorder" -> NOTHING, See, Quick, ["하는 일 차례 바꾸기", "Move a job"],
+    App "job.reorder" -> NOTHING, See, Quick, ["하는 일 차례 바꾸기", "Move a job"] when ["job"],
     ReorderJob {
         /// The id of the job.
         job: String => ["\"jb_…\""],
@@ -406,7 +420,7 @@ define! {
     }
 
     /// Does a job again that failed, with the film as it is now.
-    App "job.retry" -> NOTHING, Export, Stoppable, ["하는 일 다시 하기", "Do a job again"],
+    App "job.retry" -> NOTHING, Export, Stoppable, ["하는 일 다시 하기", "Do a job again"] when ["job"],
     RetryJob {
         /// The id of the job.
         job: String => ["\"jb_…\""],
@@ -415,10 +429,10 @@ define! {
     }
 
     /// Makes the picture on screen into a file.
-    App "picture.save" -> NOTHING, Export, Long, ["사진 저장", "Save the picture"],
+    App "picture.save" -> NOTHING, Export, Long, ["사진 저장", "Save the picture"] when ["later"],
     SavePicture {}
 
     /// Calculates what takes long, like water or cloth.
-    App "calc.run" -> NOTHING, Calculate, Stoppable, ["계산하기", "Calculate"],
+    App "calc.run" -> NOTHING, Calculate, Stoppable, ["계산하기", "Calculate"] when ["later"],
     Calculate {}
 }

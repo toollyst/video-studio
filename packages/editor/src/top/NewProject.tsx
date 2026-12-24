@@ -1,28 +1,18 @@
 import { useState } from "react";
-import type { Point } from "../bridge/messages.ts";
 import { fromHex } from "../colors.ts";
-
-type Props = {
-  make: (kind: "3d" | "flat", color?: Point) => void;
-  disabled: boolean;
-};
+import { Do } from "../Do.tsx";
 
 /** Two ways to begin. Nothing is asked, everything can be changed later. */
-export function NewProject({ make, disabled }: Props) {
+export function NewProject() {
   const [color, setColor] = useState("#000000");
   return (
     <span>
-      <button type="button" data-do="project.new" disabled={disabled} onClick={() => make("3d")}>
+      <Do name="project.new" given={{ kind: "3d" }}>
         New: 3D
-      </button>{" "}
-      <button
-        type="button"
-        data-do="project.new"
-        disabled={disabled}
-        onClick={() => make("flat", fromHex(color))}
-      >
+      </Do>{" "}
+      <Do name="project.new" given={{ kind: "flat", color: fromHex(color) }}>
         New: photos and text
-      </button>{" "}
+      </Do>{" "}
       <input
         type="color"
         data-do="project.new"

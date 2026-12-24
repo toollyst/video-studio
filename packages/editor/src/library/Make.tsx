@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { newId } from "../bridge/id.ts";
-import type { Command, Outline } from "../bridge/messages.ts";
+import { use, useState } from "react";
+import type { Outline } from "../bridge/messages.ts";
+import { Do, DoingContext } from "../Do.tsx";
 import { entered } from "../keys.ts";
 import { nextName } from "../names.ts";
 
 /** Everything that can be made, with the usual measures. */
-const KINDS = {
+export const KINDS = {
   Box: { kind: "shape", body: { shape: "box" } },
   Ball: { kind: "shape", body: { shape: "ball" } },
   Plane: { kind: "shape", body: { shape: "plane" } },
@@ -14,16 +14,11 @@ const KINDS = {
 } as const;
 type Kind = keyof typeof KINDS;
 
-type Props = {
-  outline: Outline;
-  run: (command: Command) => Promise<boolean>;
-  choose: (id: string) => void;
-};
-
 const focus = (input: HTMLInputElement | null) => input?.focus();
 
 /** Makes an entity: what it is, then what it is called. */
-export function Make({ outline, run, choose }: Props) {
+export function Make({ outline }: { outline: Outline }) {
+  const doing = use(DoingContext);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>();
   const [typed, setTyped] = useState("");
@@ -34,34 +29,30 @@ export function Make({ outline, run, choose }: Props) {
     setTyped("");
     setOpen(false);
   };
-  async function make(kind: Kind, name: string) {
+  function make(kind: Kind, name: string) {
     // Closed at once, so that a second Enter makes no second one.
     close();
-    const id = newId("en");
-    const { body, ...is } = { body: undefined, ...KINDS[kind] };
-    if (await run({ name: "entity.create", args: { id, name, ...is, body } })) choose(id);
+    doing?.act("entity.create", { name, ...KINDS[kind] });
   }
   return (
     <div>
-      <button
-        type="button"
-        data-do="entity.create"
+      <Do
+        name="entity.create"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
       >
         + Make
-      </button>
+      </Do>
       {open &&
         (Object.keys(KINDS) as Kind[]).map((one) => (
-          <button
+          <Do
             key={one}
-            type="button"
-            data-do="entity.create"
+            name="entity.create"
             aria-pressed={one === kind}
             onClick={() => setKind(one)}
           >
             {one}
-          </button>
+          </Do>
         ))}
       {open && kind && usual && (
         <input

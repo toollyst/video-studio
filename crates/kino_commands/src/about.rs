@@ -65,6 +65,9 @@ pub struct About {
     pub title: [&'static str; 2],
     /// A sentence or two.
     pub help: &'static str,
+    /// What has to be so before it can be done, in the words of `packages/api`. When nobody
+    /// says, it follows from the arguments.
+    pub when: Option<&'static [&'static str]>,
 }
 
 impl About {
@@ -158,12 +161,13 @@ const fn same(a: &[u8], b: &[u8]) -> bool {
 /// This makes `struct Rename`, reads it from what somebody sent, and calls
 /// `rename(work, Rename { … })`. An `Option` may be left out. After the type there can be
 /// `where ["a", "b"]` for the only texts it can be, `= new` for the id of something that is
-/// made, and `=> ["{}"]` for examples. `-> SHAPE` after the name is what the answer looks like.
+/// made, and `=> ["{}"]` for examples. `-> SHAPE` after the name is what the answer looks like,
+/// and `when ["joint"]` after the titles is what has to be so before it can be done.
 macro_rules! define {
     ($(
         $(#[doc = $help:literal])+
         $kind:ident $name:literal $(-> $returns:expr)? $(=> $run:path)?,
-        $may:ident, $cost:ident, [$ko:literal, $en:literal],
+        $may:ident, $cost:ident, [$ko:literal, $en:literal] $(when [$($when:literal),*])?,
         $args:ident { $(
             $(#[doc = $about:literal])+
             $field:ident $(as $written:literal)?: $type:ty
@@ -224,6 +228,7 @@ macro_rules! define {
                 cost: $crate::about::Cost::$cost,
                 title: [$ko, $en],
                 help: concat!($($help),+),
+                when: $crate::about::define!(@when $([$($when),*])?),
             },
         )*];
     };
@@ -240,6 +245,8 @@ macro_rules! define {
     };
     (@is_new) => { false };
     (@is_new new) => { true };
+    (@when) => { None };
+    (@when [$($word:literal),*]) => { Some(&[$($word),*]) };
     (@returns) => { $crate::answers::DONE };
     (@returns $returns:expr) => { $returns };
 }

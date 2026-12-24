@@ -12,7 +12,7 @@ const SIZE: [Step; 2] = [Step::Field("at"), Step::Field("s")];
 
 define! {
     /// Puts an entity into a scene. The same one can stand in it many times.
-    Command "placement.drop" => drop, Edit, Quick, ["씬에 떨구기", "Put into a scene"],
+    Command "placement.drop" => drop, Edit, Quick, ["씬에 떨구기", "Put into a scene"] when [],
     Drop {
         /// What stands there from now on.
         id: PlacementId = new,

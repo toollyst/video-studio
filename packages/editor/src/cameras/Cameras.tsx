@@ -1,38 +1,27 @@
+import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 
 type Props = {
   /** The cameras of the scene that is on screen, and the one it is seen by. */
   cameras: [id: string, name: string][];
   now: string | undefined;
-  look: (camera: string) => void;
-  /** Puts a new camera to where one looks from. */
-  place: () => void;
+  /** Something is on its way into the scene already. */
   disabled: boolean;
 };
 
 /** The cameras of the scene, and a new one from what is seen now. */
-export function Cameras({ cameras, now, look, place, disabled }: Props) {
+export function Cameras({ cameras, now, disabled }: Props) {
   return (
     <Panel is="cameras" label="Cameras">
-      <button
-        type="button"
-        data-do="camera.createFromView"
-        disabled={disabled}
-        onClick={() => place()}
-      >
+      <Do name="camera.createFromView" disabled={disabled}>
         Place a camera here
-      </button>
+      </Do>
       <ul aria-label="Cameras">
         {cameras.map(([id, name]) => (
           <li key={id}>
-            <button
-              type="button"
-              data-do="view.camera"
-              aria-pressed={id === now}
-              onClick={() => look(id)}
-            >
+            <Do name="view.camera" given={{ id }} aria-pressed={id === now}>
               {name}
-            </button>
+            </Do>
           </li>
         ))}
       </ul>

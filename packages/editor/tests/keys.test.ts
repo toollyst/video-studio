@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Lists, Outline } from "../src/bridge/messages.ts";
-import { shortcut } from "../src/keys.ts";
+import { KEYS, keyOf, shortcut } from "../src/keys.ts";
 import { camerasIn, numbered, shotAt } from "../src/names.ts";
 
 const element = (tagName: string, more = {}) => ({ tagName, dataset: {}, type: "", ...more });
@@ -23,37 +23,59 @@ function press(keys: string, platform = "Linux", target: object = element("MAIN"
 
 test("a key means the same on every keyboard", () => {
   for (const [keys, platform, does] of [
-    ["Digit1 1", "Linux", "cutTo1"],
-    ["Shift+KeyP P", "Linux", "here"],
+    ["Digit1 1", "Linux", "shot.cutTo1"],
+    ["Shift+KeyP P", "Linux", "motion.setPointAt"],
     ["KeyP p", "Linux", undefined],
-    ["Digit2 é", "Win32", "cutTo2"],
-    ["Alt+Digit9 9", "Linux", "setCamera9"],
-    ["Alt+Digit1 ¡", "MacIntel", "setCamera1"],
-    ["Numpad3 3", "Linux", "cutTo3"],
+    ["Digit2 é", "Win32", "shot.cutTo2"],
+    ["Alt+Digit9 9", "Linux", "shot.setCamera9"],
+    ["Alt+Digit1 ¡", "MacIntel", "shot.setCamera1"],
+    ["Numpad3 3", "Linux", "shot.cutTo3"],
     ["Numpad3 PageDown", "Linux", undefined],
     ["Alt+Numpad3 3", "Win32", undefined],
     ["Digit0 0", "Linux", undefined],
     ["Shift+Digit1 !", "Linux", undefined],
     ["Ctrl+Digit1 1", "Linux", undefined],
     ["AltGraph+Digit2 @", "Win32", undefined],
-    ["Ctrl+KeyB b", "Linux", "split"],
-    ["Meta+KeyB b", "MacIntel", "split"],
+    ["Ctrl+KeyB b", "Linux", "shot.split"],
+    ["Meta+KeyB b", "MacIntel", "shot.split"],
     ["Ctrl+KeyB b", "MacIntel", undefined],
-    ["Ctrl+KeyB ㅠ", "Linux", "split"],
-    ["KeyB ㅠ", "Linux", "tool"],
-    ["KeyN b", "Linux", "tool"],
+    ["Ctrl+KeyB ㅠ", "Linux", "shot.split"],
+    ["KeyB ㅠ", "Linux", "view.tool"],
+    ["KeyN b", "Linux", "view.tool"],
     ["KeyB x", "Linux", undefined],
     ["Shift+KeyB B", "Linux", undefined],
-    ["Delete Delete", "Linux", "delete"],
-    ["Backspace Backspace", "MacIntel", "delete"],
+    ["Delete Delete", "Linux", "shot.delete"],
+    ["Backspace Backspace", "MacIntel", "shot.delete"],
     ["Ctrl+Delete Delete", "Linux", undefined],
-    ["Space ", "Linux", "play"],
-    ["Ctrl+KeyZ z", "Linux", "undo"],
-    ["Ctrl+Shift+KeyZ Z", "Linux", "redo"],
-    ["Meta+Alt+KeyZ Ω", "MacIntel", "undoThis"],
+    ["Space ", "Linux", "play.toggle"],
+    ["Ctrl+KeyZ z", "Linux", "history.undo"],
+    ["Ctrl+Shift+KeyZ Z", "Linux", "history.redo"],
+    ["Meta+Alt+KeyZ Ω", "MacIntel", "history.undoThis"],
   ] as const) {
     expect(press(keys, platform), `${keys} ${platform}`).toBe(does);
   }
+});
+
+test("every key that is told is one that is heard, and the other way round", () => {
+  const heard = Object.entries(KEYS).map(([name, keys]) => {
+    const how = keys
+      .replace("1–9", "Digit7 7")
+      .replace(/\b[A-Z]$/, (key) => `Key${key} ${key}`)
+      .replace("Space", "Space  ")
+      .replace(/^(Delete|F1)$/, "$1 $1");
+    // The same key stands for both.
+    const does = name.replace("shot.join", "shot.delete");
+    expect(press(how), keys).toBe(does + (keys.includes("9") ? "7" : ""));
+    return does;
+  });
+  expect(new Set(heard).size).toBe(Object.keys(KEYS).length - 1);
+  const typed = element("INPUT", { type: "text" });
+  expect(press("Ctrl+KeyK k", "Linux", typed)).toBe("find.open");
+  expect(press("F1 F1", "Linux", typed)).toBe("help.show");
+  expect(press("Ctrl+KeyK k", "Linux", typed, { keyCode: 229 })).toBeUndefined();
+  vi.stubGlobal("navigator", { platform: "MacIntel" });
+  const mac = (["history.undoThis", "help.show", "view.look"] as const).map(keyOf);
+  expect(mac).toEqual(["⌘+⌥+Z", "Fn F1", undefined]);
 });
 
 test("where somebody writes, letters and numbers stay what they are", () => {
@@ -67,7 +89,7 @@ test("where somebody writes, letters and numbers stay what they are", () => {
     expect(press(keys, "Linux", slider), keys).toBeDefined();
     expect(press(keys, "Linux", slider, { isComposing: true }), keys).toBeUndefined();
   }
-  expect(press("Ctrl+KeyZ z", "Linux", typed)).toBe("undo");
+  expect(press("Ctrl+KeyZ z", "Linux", typed)).toBe("history.undo");
 });
 
 test("a camera is counted in its scene, and a frame is in the shot that begins last", () => {

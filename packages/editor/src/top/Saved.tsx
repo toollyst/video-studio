@@ -1,5 +1,6 @@
 import type { Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
+import { Do } from "../Do.tsx";
 import { useValue } from "../use.ts";
 
 export const STAYS = "stays in this browser, but there is no list yet to open it from again.";
@@ -10,12 +11,10 @@ type Props = {
   can: boolean;
   /** How much room everything takes, while that is shown. */
   used: Used | undefined;
-  show: () => void;
-  download: () => void;
 };
 
 /** Whether everything is saved, where, and what to do when it may not stay there. */
-export function Saved({ store, can, used, show, download }: Props) {
+export function Saved({ store, can, used }: Props) {
   const saving = useValue(store.saving);
   const loose = useValue(store.loose);
   if (!saving) return null;
@@ -35,24 +34,17 @@ export function Saved({ store, can, used, show, download }: Props) {
     `this browser uses ${size(used?.browser)}`,
   ];
   const mayGo = loose && !exported && !folder && state !== "none";
-  const button = (
-    <button type="button" data-do="project.download" onClick={download}>
-      Download the project
-    </button>
-  );
+  const button = <Do name="project.download">Download the project</Do>;
   return (
     <>
-      <button
-        type="button"
-        data-do="project.saved"
+      <Do
+        name="project.saved"
         data-saved={state}
         data-in={folder}
-        disabled={state === "none"}
         aria-expanded={used !== undefined}
-        onClick={show}
       >
         {words[state]}
-      </button>
+      </Do>
       {used && <span data-used={`${used.project} ${used.browser}`}>{about.join(" · ")}</span>}
       {left === "this" && (
         <span data-notice="left">

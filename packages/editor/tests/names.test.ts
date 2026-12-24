@@ -21,7 +21,7 @@ const HANDLER = /^on(Click|Change|Input|Pointer|Mouse|Key|Drag|Drop|Wheel|Double
 
 /**
  * Everything in this code that can be pressed or dragged, and does not say what it does: with a
- * name of the table, or with `does`, which is a `Name` wherever it comes from.
+ * name of the table, or with `does` or `name`, which are a `Name` wherever they come from.
  */
 function nameless(file: string, code: string): { all: number; without: string[] } {
   const found = { all: 0, without: [] as string[] };
@@ -35,11 +35,16 @@ function nameless(file: string, code: string): { all: number; without: string[] 
       // What is handed on with `...` may or may not have a name, so it counts as none.
       const has = attributes.map((one) => String((one.name as Node | undefined)?.name));
       const says = attributes[has.indexOf("data-do")]?.value as Node | undefined;
-      const known = NAMES.includes(says?.value) || says?.expression?.name === "does";
-      if (PRESSED.test(tag) || (/^[a-z]/.test(tag) && has.some((one) => HANDLER.test(one)))) {
+      const its = says?.expression?.name;
+      const known = NAMES.includes(says?.value) || its === "does" || its === "name";
+      // Its name is a `Name`, or this code is not even built.
+      if (tag === "Do") found.all++;
+      else if (PRESSED.test(tag) || (/^[a-z]/.test(tag) && has.some((one) => HANDLER.test(one)))) {
         found.all++;
         const line = code.slice(0, start).split("\n").length;
-        if (!known) found.without.push(`${file}:${line} <${tag}>`);
+        // A button also has to say why it is off, and only one file does that for all of them.
+        const alone = tag === "button" && !file.endsWith("/Do.tsx");
+        if (!known || alone) found.without.push(`${file}:${line} <${tag}>`);
       }
     }
     for (const part of Object.values(node)) look(part);
@@ -62,7 +67,13 @@ test("everything that can be pressed or dragged says what it does", () => {
     <button data-do="shot.remove" />
     <input data-do={other} />
   </i>`;
-  const without = ["a.tsx:3 <button>", "a.tsx:4 <b>", "a.tsx:5 <button>", "a.tsx:6 <input>"];
+  const without = [
+    "a.tsx:2 <button>",
+    "a.tsx:3 <button>",
+    "a.tsx:4 <b>",
+    "a.tsx:5 <button>",
+    "a.tsx:6 <input>",
+  ];
   expect(nameless("a.tsx", bad)).toEqual({ all: 6, without });
 });
 

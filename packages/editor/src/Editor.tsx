@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { All } from "./all/All.tsx";
-import { type App, refused, unknownId } from "./all/app.ts";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { All, type Mine } from "./all/All.tsx";
+import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
 import { Engine } from "./bridge/engine.ts";
 import { readFolder } from "./bridge/folder.ts";
@@ -14,6 +22,7 @@ import type {
   FilmLook,
   InTheWay,
   Look,
+  Name,
   Outline,
   Path,
   Played,
@@ -26,14 +35,22 @@ import type {
 import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
+import { Value } from "./bridge/watch.ts";
 import { zip } from "./bridge/zip.ts";
 import { Cameras } from "./cameras/Cameras.tsx";
 import { Grade } from "./color/Grade.tsx";
+import { Do, type Doing, DoingContext } from "./Do.tsx";
+import { type Facts, fill, type Given, type Here, meant, why } from "./does.ts";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
+import { stepsOf, WAYS, type Way } from "./find/asks.ts";
+import { Find, type Finding } from "./find/Find.tsx";
+import { idOf } from "./find/find.ts";
+import { did } from "./find/recent.ts";
+import { Help } from "./help/Help.tsx";
 import { AllFields, Inside, type Within } from "./inside/Inside.tsx";
 import { Jobs } from "./jobs/Jobs.tsx";
-import { type Pressed, shortcut } from "./keys.ts";
+import { shortcut, takesText } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import { together } from "./move/command.ts";
 import { hold, type Moment, type Moving, type Touched, type Turn, touch } from "./move/hand.ts";
@@ -56,18 +73,18 @@ import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { saveAs } from "./save-as.ts";
 import { History } from "./scene/History.tsx";
 import { Scene } from "./scene/Scene.tsx";
-import { SetPicker } from "./scene/SetPicker.tsx";
+import { putIn, type SetFile, SetPicker } from "./scene/SetPicker.tsx";
 import { type Show, seen as see } from "./seen.ts";
 import { remember, remembered, within } from "./sizes.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
 import { FilmSettings } from "./timeline/FilmSettings.tsx";
-import { Strip } from "./timeline/Strip.tsx";
+import { lengthOf, Strip, whatIsSeen } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import { Export, type Exporter } from "./top/Export.tsx";
 import { STAYS } from "./top/Saved.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
-import { useSteady, useWatch, useWatchEach } from "./use.ts";
+import { useSteady, useValue, useWatch, useWatchEach } from "./use.ts";
 import { CutTo } from "./values/CutTo.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
@@ -158,6 +175,15 @@ export function Editor() {
   const [recount, setRecount] = useState<Recount>();
   /** Something is on its way into a scene. Until it is there, a second press waits. */
   const [putting, setPutting] = useState(false);
+  /** What is looked for, since when, and in which window. */
+  const [finding, setFinding] = useState<{ first: Finding; turn: number; page: Document }>();
+  /** The window in which something was pressed last. What is typed next goes there. */
+  const front = useRef(document);
+  const [explained, setExplained] = useState<Name>();
+  /** Whether the list of all commands is open, and what it does. */
+  const [listed, setListed] = useState(false);
+  const commands = useRef<Pick<App, Mine>>(null);
+  const [dragging, setDragging] = useState(false);
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
   const [engine, setEngine] = useState<Engine>();
@@ -307,12 +333,6 @@ export function Editor() {
     setTrouble({ why, restart: false, refused });
   }, []);
 
-  function toggle() {
-    if (!ready || !filmId) return;
-    const said = running.current?.play("play.toggle", { film: filmId });
-    said?.then((said) => "refused" in said && refuse(said.refused.say), refuse);
-  }
-
   /** What is not looked at does not play. */
   function stop() {
     running.current?.play("play.stop").catch(() => {});
@@ -444,6 +464,7 @@ export function Editor() {
         }
         // This one only follows a refusal, or a key that has nothing to do with one.
         if (command.name !== "drag.cancel") setTrouble(undefined);
+        if (command.name.startsWith("drag.")) setDragging(!/commit|cancel/.test(command.name));
         setRecount(said.frames);
         return said;
       } catch (error) {
@@ -469,22 +490,30 @@ export function Editor() {
     return all[0] && all.length === 1 ? all[0] : { name: "batch", args: { name, commands: all } };
   }
 
-  async function drop(entity: Outline["entities"][number]) {
-    const [id, scene] = [newId("pl"), inView ?? outline?.scenes[0]?.id ?? newId("sc")];
+  /** Until it is there, a second press waits. */
+  async function put(command: Command, then?: () => void) {
+    setPutting(true);
+    const done = await run(command);
+    setPutting(false);
+    if (done) then?.();
+    return done;
+  }
+
+  async function drop(id: string, entity?: Outline["entities"][number]) {
+    if (!entity) return;
+    const scene = inView ?? outline?.scenes[0]?.id ?? newId("sc");
     const args = { id, scene, entity: entity.id, ...placeOf(entity, look.camera) };
     const command: Call = { name: "placement.drop", args };
-    setPutting(true);
-    if (await run(intoScene("Put in the scene", scene, [command]))) choose(id);
-    setPutting(false);
+    return put(intoScene("Put in the scene", scene, [command]), () => choose(id));
   }
 
   /** Puts a camera to where one looks from. The first one of a project also gets a shot. */
-  async function placeCamera() {
+  async function placeCamera({ id, newEntity }: Args["camera.createFromView"]) {
     if (!outline) return;
-    const [id, scene] = [newId("pl"), inView ?? newId("sc")];
+    const scene = inView ?? newId("sc");
     const names = outline.entities.map(({ name }) => name);
     const view = eyeOf(eye ?? look.camera ?? START);
-    const args = { id, newEntity: newId("en"), scene, name: nextName("Camera", names), view };
+    const args = { id, newEntity, scene, name: nextName("Camera", names), view };
     const commands: Call[] = [{ name: "camera.createFromView", args }];
     if (outline.shots.length === 0) {
       const film = outline.films[0]?.id ?? newId("fi");
@@ -493,12 +522,10 @@ export function Editor() {
       const shot = { id: newId("sh"), film, scene, camera: id, length: FIRST_SHOT };
       commands.push({ name: "shot.add", args: shot });
     }
-    setPutting(true);
-    const placed = await run(intoScene("Place a camera", scene, commands));
-    setPutting(false);
-    if (!placed) return;
-    setFree(undefined);
-    enterScene(scene, id);
+    return put(intoScene("Place a camera", scene, commands), () => {
+      setFree(undefined);
+      enterScene(scene, id);
+    });
   }
 
   function newTurn(): Turn {
@@ -614,7 +641,7 @@ export function Editor() {
     const shot = byId(outline?.shots ?? [], chosen);
     const records = [entity ?? shot, ...placements].flatMap((one) => one?.id ?? []);
     if (records.length === 0) return;
-    run({ name: "history.undoThis", args: { records } });
+    return run({ name: "history.undoThis", args: { records } });
   }
 
   /** With `more` it comes to what is chosen already, or is taken away from that. */
@@ -630,53 +657,44 @@ export function Editor() {
   const atOnce = () => (playing ? heard.current : n);
 
   /** Cuts right before a frame. From there on the shot has this camera, when one is meant. */
-  function cut(at: number, camera?: string) {
+  function cut(at: number, camera?: string, id = newId("sh")) {
     if (!settings) return;
-    const args = { id: newId("sh"), film: settings.id, t: startOf(at, settings.fps) };
-    if (camera) run({ name: "shot.cutTo", args: { ...args, camera } });
-    else run({ name: "shot.split", args });
+    const args = { id, film: settings.id, t: startOf(at, settings.fps) };
+    if (camera) return run({ name: "shot.cutTo", args: { ...args, camera } });
+    return run({ name: "shot.split", args });
   }
 
-  const cutTo = useSteady((camera: string) => cut(atOnce(), camera));
+  /** Adds a shot of what is seen. The next one goes after this one, and so on. */
+  async function addShot({ id }: { id: string }) {
+    if (!outline || !settings) return;
+    const seeing = { outline, film: settings, seen, look, time, chosen };
+    const args = { id, film: settings.id, ...whatIsSeen(seeing) };
+    if (!(await run({ name: "shot.add", args }))) return false;
+    choose(id);
+    const row = outline.shots.filter(({ film }) => film === settings.id);
+    const before = args.after ? row.findIndex(({ id }) => id === args.after) + 1 : row.length;
+    if (filmId === settings.id)
+      goInFilm(nearestFrame(lengthOf(row.slice(0, before)), settings.fps));
+  }
 
-  async function takeOut() {
+  /** Whether the two shots of the joint still stand side by side. */
+  function isJoined() {
     const on = outline?.shots.filter((shot) => shot.film === settings?.id && !shot.off) ?? [];
     // By now one of them can be gone, or something else stands between them.
     const at = on.findIndex(({ id }) => id === joint?.front);
-    const together = joint && at >= 0 && on[at + 1]?.id === joint.back;
-    const two: Command | undefined = together ? { name: "shot.join", args: joint } : undefined;
-    const one = byId(outline?.shots ?? [], chosen);
-    const command: Command | undefined =
-      two || (one && { name: "shot.delete", args: { shot: chosen } });
-    if (command && (await run(command))) choose("");
+    return at >= 0 && on[at + 1]?.id === joint?.back;
   }
 
   /** What a key does here. A film is there whatever was clicked last, but letters stay letters. */
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
-    const always = /^(undo|redo|undoThis|here)$/.test(pressed?.does ?? "");
+    const always = /^(history|motion|find|help)/.test(pressed?.does ?? "");
     return always || (ready && filmId) ? pressed : undefined;
   }
 
   /** The next press on the picture puts there what is chosen, or that is called off. */
   function placeHere() {
     setHere(here || picked.length === 0 ? undefined : all);
-  }
-
-  /** The keys that do nothing more as long as they are held down. */
-  function pressOnce({ does, camera = 0 }: Pressed) {
-    if (does === "play") toggle();
-    else if (does === "tool") setTool(!tool);
-    else if (does === "here") placeHere();
-    else if (does === "delete") takeOut();
-    else if (does === "split") cut(atOnce());
-    else if (outline && film) {
-      const shot = shotAt(outline, film, atOnce());
-      const wanted = camerasIn(outline, shot?.scene)[camera - 1]?.id;
-      if (!shot || !wanted) return;
-      if (does === "cutTo") cut(atOnce(), wanted);
-      else run({ name: "shot.setCamera", args: { shot: shot.id, camera: wanted } });
-    }
   }
 
   const press = useEffectEvent((event: KeyboardEvent) => {
@@ -693,14 +711,30 @@ export function Editor() {
     if (!pressed) return;
     // Right now, or the browser does something else with it.
     event.preventDefault();
-    const { does } = pressed;
-    if (does === "undoThis") undoThis();
-    else if (does === "undo" || does === "redo") run({ name: `history.${does}` });
-    else if (!event.repeat) pressOnce(pressed);
+    const { does, camera } = pressed;
+    if (/^history/.test(does)) return act(does);
+    // The others do nothing more as long as they are held down.
+    if (event.repeat) return;
+    if (does === "help.show") return explain(event);
+    if (does === "shot.delete" && joint) return act("shot.join");
+    if (!camera) return act(does);
+    const shot = outline && film && shotAt(outline, film, atOnce());
+    const wanted = outline && camerasIn(outline, shot?.scene)[camera - 1]?.id;
+    if (wanted) act(does, { camera: wanted });
   });
+  /** Tells about what the mouse is over, or about where somebody writes. */
+  function explain({ target }: KeyboardEvent) {
+    // A button that is off hears nothing of the mouse, but this finds it too.
+    const over = [...front.current.querySelectorAll("[data-do]:hover")].at(-1);
+    const its = (target as Partial<Element> | null)?.closest?.("[data-do]");
+    const one = (takesText(target) ? undefined : over) ?? its;
+    const name = about(one?.getAttribute("data-do") ?? "")?.name;
+    if (name) app["help.show"]({ name });
+    else act("find.open");
+  }
   const release = useEffectEvent((event: KeyboardEvent) => {
     // This is when a button would be pressed.
-    if (keyOf(event)?.does === "play") event.preventDefault();
+    if (keyOf(event)?.does === "play.toggle") event.preventDefault();
   });
   const hide = useEffectEvent(() => {
     // A hidden page gets no pictures, and all of them would count as missed.
@@ -717,9 +751,14 @@ export function Editor() {
     const down = (event: KeyboardEvent) => press(event);
     const up = (event: KeyboardEvent) => release(event);
     const hidden = () => hide();
+    const there = ({ currentTarget }: Event) => {
+      front.current = (currentTarget as Window).document;
+    };
     const windows = [window, second?.window];
     window.addEventListener("beforeunload", leaving);
     for (const one of windows) {
+      // Before anything else hears of it.
+      for (const press of ["keydown", "click"]) one?.addEventListener(press, there, true);
       one?.addEventListener("keydown", down);
       one?.addEventListener("keyup", up);
     }
@@ -727,6 +766,7 @@ export function Editor() {
     return () => {
       window.removeEventListener("beforeunload", leaving);
       for (const one of windows) {
+        for (const press of ["keydown", "click"]) one?.removeEventListener(press, there, true);
         one?.removeEventListener("keydown", down);
         one?.removeEventListener("keyup", up);
       }
@@ -818,6 +858,16 @@ export function Editor() {
       remember(now);
     },
     "jobs.show": () => setJobs(!jobs),
+    "find.open": ({ text }) => {
+      if (held.current) return;
+      if (finding?.page === front.current && text == null) return setFinding(undefined);
+      ask({ text: text ?? "" });
+    },
+    "help.show": ({ name }) => {
+      const is = name == null ? undefined : about(name);
+      if (name != null && !is) return refused("badValue", `there is no "${name}"`);
+      setExplained(is?.name);
+    },
     "history.more": () => setSteps(steps + 200),
     "play.toggle": (args) => unseen(args.film) ?? running.current?.play("play.toggle", args),
     "play.seek": async (args) => {
@@ -851,10 +901,128 @@ export function Editor() {
     "calc.run": notYet,
   } satisfies Omit<App, `all.${string}`>;
 
+  const rows = meant({ outline, chosen, scene: inView, film: settings });
+  const history = useValue(engine?.history);
+  const saving = useValue(store.saving);
+  const scenes = outline?.scenes.length ?? 0;
+  // Only these two, or the whole page would be drawn again for every frame of a film that is made.
+  const working = useSyncExternalStore(list.subscribe, () =>
+    list.value.some(({ state }) => state !== "done"),
+  );
+  const exporting = useSyncExternalStore(list.subscribe, () =>
+    list.value.some(({ kind, canCancel }) => kind === "export" && canCancel),
+  );
+  const isSo: Facts = {
+    engine: ready,
+    entity: rows.entity !== undefined,
+    placement: rows.placement !== undefined,
+    shot: rows.shot !== undefined,
+    scene: inView !== undefined,
+    film: settings !== undefined,
+    chosen: rows.entity !== undefined || rows.shot !== undefined,
+    joint: joint !== undefined && isJoined(),
+    shape: rows.entity?.kind === "shape",
+    moves: rows.placement?.moves === true,
+    here: picked.length > 0 && says !== undefined,
+    anyScene: scenes > 0,
+    stage: inView !== undefined || (outline !== undefined && scenes === 0),
+    sceneSeen: !filmId,
+    filmSeen: filmId !== undefined,
+    camera: outline !== undefined && camerasIn(outline, inView).length > 0,
+    undo: history?.undo === true,
+    redo: history?.redo === true,
+    around: isFree,
+    small: room === "shoot",
+    folder: picker() !== undefined,
+    saved: saving !== undefined && saving.state !== "none",
+    exporting,
+    job: working,
+    dragging,
+    list: listed,
+    later: false,
+  };
+  const [facts] = useState(() => new Value(isSo));
+  useLayoutEffect(() => {
+    const before = facts.value;
+    const words = Object.keys(isSo) as (keyof Facts)[];
+    if (words.some((word) => isSo[word] !== before[word])) facts.value = isSo;
+  });
+  const now: Here = {
+    ...{ outline, chosen, scene: inView, shot, film: settings, paths, jobs: list.value },
+    now: {
+      "view.scene": filmId ?? sceneId ?? "",
+      "view.camera": cameraId ?? shot?.camera ?? "",
+      "view.quality": quality,
+      "view.small": small,
+      "room.enter": room,
+    },
+  };
+  /** The commands that need more than their name and what is given. */
+  const own: { [N in Name]?: (args: Args[N]) => unknown } = {
+    "camera.createFromView": placeCamera,
+    "history.undoThis": undoThis,
+    "motion.setPointAt": placeHere,
+    "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
+    "scene.applySet": ({ scene, set, seed }) =>
+      outline && put(putIn(outline, scene, set as SetFile, seed)),
+    "shot.add": addShot,
+    "shot.cutTo": ({ id, camera }) => cut(atOnce(), camera, id),
+    "shot.join": () => joint && command("shot.join", joint),
+    "shot.split": ({ id }) => cut(atOnce(), undefined, id),
+  };
+
+  /** Shows the field in which one finds things, or in which one is asked. */
+  function ask(first: Finding) {
+    setFinding({ first, turn: performance.now(), page: front.current });
+  }
+
+  /** Runs a command. What is new is chosen from then on, and what is gone no more. */
+  async function command(name: Name, args: Given) {
+    const done = await run({ name, args } as Command);
+    if (done && /^shot\.(delete|join)$/.test(name)) choose("");
+    if (done && /^(entity\.create|shot\.duplicate)$/.test(name)) choose(String(args.id));
+    return done;
+  }
+
+  /**
+   * Everything that can be done is done here, whoever wants it: a button, a key or the finder.
+   * Returns why nothing was done, when that is clear at once.
+   */
+  const act: Doing["act"] = useSteady((name, given = {}, way = wayOf(name, given)) => {
+    const no = why(name, facts.value, given);
+    // What is on its way can be taken back too, and only the engine knows about that.
+    if (no && !/^history\.(un|re)do$/.test(name)) return refused("badValue", no);
+    // Until something is there, a second press waits.
+    if (putting && /^(placement\.drop|camera\.create|scene\.applySet)/.test(name)) return;
+    const here = { ...now, shot: outline && film && shotAt(outline, film, atOnce()) };
+    const steps = stepsOf(way, here, given);
+    if (!steps) return void commands.current?.["all.choose"]({ name });
+    if (steps.length > 0) return void ask({ text: "", way, given, step: steps[0] });
+    const args = fill(name, { ...way.given, ...given }, here);
+    const is = about(name);
+    // A field can be empty. The engine looks at its commands, but nobody else looks at these.
+    const bad = is?.kind === "app" && wrong(is, args);
+    if (bad) return bad;
+    const does = { ...app, ...commands.current, ...own }[name as keyof App];
+    const end = (said: unknown) => {
+      if (typeof said === "object" && said && "refused" in said) {
+        // Whoever opens a project hears of it already.
+        if (!name.startsWith("project.")) refuse((said as Refused).refused.say, true);
+      } else if (said !== false && !/^(find|help)/.test(name)) did(idOf(way));
+    };
+    Promise.resolve(does ? does(args as never) : command(name, args)).then(end, refuse);
+  });
+  const [doing] = useState<Doing>(() => ({ act, facts }));
+
+  function goInFilm(n: number) {
+    if (!settings) return;
+    lookAt({ show: settings.id, camera: "" });
+    go({ moment: startOf(n, settings.fps) });
+  }
+
   /** A panel that is in the second window is not here. */
   const has = (panel: Is) =>
     (ROOMS[room].panels as readonly Is[]).includes(panel) && second?.shows !== panel;
-  const undo = <Undo engine={engine} run={run} disabled={!ready} />;
   const words = {
     starting: "Starting the engine…",
     ready: outline?.name,
@@ -871,14 +1039,7 @@ export function Editor() {
   const big = swapped ? beyond : "filmed";
   const picture = { engine, shape: (film ?? outline?.films[0])?.size, refuse };
   const library = outline && (
-    <Library
-      outline={outline}
-      quiet={quiet}
-      {...chooses}
-      run={run}
-      drop={drop}
-      disabled={!ready || putting}
-    />
+    <Library outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />
   );
   const timeline = outline && (
     <Timeline
@@ -889,7 +1050,6 @@ export function Editor() {
       go={go}
       playing={playing}
       missed={missed}
-      toggle={toggle}
       disabled={!ready}
       strip={
         settings && (
@@ -901,7 +1061,6 @@ export function Editor() {
             frames={counted}
             seen={seen}
             look={look}
-            time={time}
             playing={playing}
             {...chooses}
             joint={joint}
@@ -910,13 +1069,8 @@ export function Editor() {
               setJoint(joint);
             }}
             tool={tool}
-            setTool={setTool}
             cut={cut}
-            here={atOnce}
-            go={(n) => {
-              lookAt({ show: settings.id, camera: "" });
-              go({ moment: startOf(n, settings.fps) });
-            }}
+            go={goInFilm}
             run={run}
             disabled={!ready}
           />
@@ -934,24 +1088,28 @@ export function Editor() {
       )}
     </Timeline>
   );
-  return (
+  const finder = finding && (
+    <Find
+      key={finding.turn}
+      first={finding.first}
+      close={() => setFinding(undefined)}
+      here={now}
+      {...{ engine, act, facts }}
+    />
+  );
+  const page = (
     <main data-state={state}>
       <Top
         title={words[state] ?? ""}
         room={room}
-        enter={(room) => app["room.enter"]({ room })}
         store={store}
         used={used}
-        showUsed={app["project.saved"]}
-        make={(kind, color) => app["project.new"]({ kind, color })}
         files={files}
-        jobs={<Jobs open={jobs} show={app["jobs.show"]} list={list} app={app} />}
+        jobs={<Jobs open={jobs} list={list} app={app} />}
         open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
-        openToSave={picker() && openToSave}
-        download={app["project.download"]}
+        can={isSo.folder}
         disabled={!ready}
         trouble={trouble?.refused && has("values") ? undefined : trouble}
-        restart={app["engine.restart"]}
         end={
           <Export
             ref={exporter}
@@ -961,8 +1119,8 @@ export function Editor() {
           />
         }
       >
-        <SecondButtons open={second !== undefined} show={showSecond} />
-        {!has("values") && undo}
+        <SecondButtons open={second !== undefined} />
+        {!has("values") && <Undo />}
       </Top>
       <div className="middle">
         {left && (
@@ -979,15 +1137,9 @@ export function Editor() {
                 choose={choose}
               >
                 {inView && ready && (
-                  <SetPicker outline={outline} scene={inView} run={run} refuse={refuse} />
+                  <SetPicker outline={outline} scene={inView} refuse={refuse} disabled={putting} />
                 )}
-                <History
-                  engine={engine}
-                  outline={outline}
-                  run={run}
-                  last={steps}
-                  more={app["history.more"]}
-                />
+                <History engine={engine} outline={outline} last={steps} />
                 <Inside
                   engine={engine}
                   outline={outline}
@@ -1001,9 +1153,7 @@ export function Editor() {
               <Cameras
                 cameras={numbered(outline, camerasIn(outline, inView))}
                 now={isFree ? undefined : (cameraId ?? shot?.camera ?? undefined)}
-                look={seeCamera}
-                place={placeCamera}
-                disabled={!ready || putting || (!inView && outline.scenes.length > 0)}
+                disabled={putting}
               />
             )}
           </aside>
@@ -1028,7 +1178,7 @@ export function Editor() {
               lookAt(to);
             }}
             lookAround={lookAround}
-            back={isFree ? () => lookBack(free) : undefined}
+            free={isFree}
             touch={touchAt}
             press={pressAt}
             grab={grab}
@@ -1040,10 +1190,8 @@ export function Editor() {
               canvas={<Canvas id="small" what={swapped ? "filmed" : beyond} {...picture} />}
               what={small}
               choose={setSmall}
-              swap={app["view.swap"]}
               swapped={swapped}
               folded={folded}
-              fold={app["view.hide"]}
             />
           )}
         </div>
@@ -1054,9 +1202,7 @@ export function Editor() {
               width: `max(320px, min(${sizes.right}px, 100% - ${left ? sizes.left : 0}px - 252px))`,
             }}
           >
-            {outline && has("values") && film && shot && (
-              <CutTo outline={outline} shot={shot} cutTo={cutTo} />
-            )}
+            {outline && has("values") && film && shot && <CutTo outline={outline} shot={shot} />}
             {has("plan") && <Plan />}
             {outline && has("grade") && <Grade film={settings} run={run} drag={startDrag} />}
             {has("empty") && (
@@ -1068,24 +1214,17 @@ export function Editor() {
               <Values
                 engine={engine}
                 outline={outline}
-                {...chooses}
+                chosen={chosen}
                 where={where}
                 paths={paths}
-                undoThis={undoThis}
                 refused={trouble?.refused ? trouble.why : undefined}
                 drag={startDrag}
                 run={run}
               >
-                {undo}{" "}
-                <button
-                  type="button"
-                  data-do="motion.setPointAt"
-                  aria-pressed={here !== undefined}
-                  disabled={!ready || picked.length === 0 || says === undefined}
-                  onClick={placeHere}
-                >
+                <Undo />{" "}
+                <Do name="motion.setPointAt" aria-pressed={here !== undefined}>
                   Be here at {says}
-                </button>
+                </Do>
                 {group && (
                   <AllFields key={JSON.stringify(group)} engine={engine} within={group} run={run} />
                 )}
@@ -1115,9 +1254,13 @@ export function Editor() {
           )}
           {second.shows === "timeline" && timeline}
           {second.shows === "library" && library}
+          {finding?.page === second.window.document && finder}
         </SecondWindow>
       )}
       <All
+        ref={commands}
+        open={listed}
+        setOpen={setListed}
         engine={engine}
         tell={tell}
         app={app}
@@ -1130,6 +1273,16 @@ export function Editor() {
         }}
         ready={ready}
       />
+      {explained && <Help name={explained} facts={facts} close={() => setExplained(undefined)} />}
+      {finding?.page === document && finder}
     </main>
   );
+  return <DoingContext value={doing}>{page}</DoingContext>;
+}
+
+/** The line that says what is done here, when a name has more than one. */
+function wayOf(name: Name, given: Given): Way {
+  const same = ({ given: its = {} }: Way) =>
+    Object.keys(its).every((key) => JSON.stringify(its[key]) === JSON.stringify(given[key]));
+  return WAYS.find((way) => way.name === name && same(way)) ?? { name };
 }

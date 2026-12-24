@@ -32,7 +32,8 @@ async function call(page: Page, name: string, change?: (example: object) => obje
 /** Everything on the page that can be pressed or dragged: what it is, its name, how it is found. */
 const pressed = (page: Page) =>
   page.evaluate(() => {
-    const plain = "button, input, select, textarea, summary, a[href]";
+    const plain =
+      "button, input, select, textarea, summary, a[href], [role=menuitem], [role=option]";
     const handler = /^on(Click|Change|Input|Pointer|Mouse|Key|Drag|Drop|Wheel|DoubleClick)/;
     return [...document.querySelectorAll<HTMLElement>("body *")].flatMap((one) => {
       // What React keeps on an element. When it calls this something else, nothing is found.
@@ -40,7 +41,9 @@ const pressed = (page: Page) =>
       const props = Object.keys((key && (one as never)[key]) || {});
       const heard = props.some((name) => handler.test(name));
       if (!heard && !one.matches(plain)) return [];
-      return [{ is: one.outerHTML.slice(0, 120), name: one.dataset.do ?? "", heard }];
+      const { title, disabled: off } = one as HTMLButtonElement;
+      const says = one.matches("button") ? title : undefined;
+      return [{ is: one.outerHTML.slice(0, 120), name: one.dataset.do ?? "", heard, says, off }];
     });
   });
 
@@ -51,7 +54,7 @@ test("everything that can be pressed or dragged has a name that the table knows"
   await open(page);
   await page.locator('[data-do="jobs.show"]').click();
   await page.locator('[data-do="all.show"]').click();
-  const all = new Map<string, { name: string; heard: boolean }>();
+  const all = new Map<string, Omit<Awaited<ReturnType<typeof pressed>>[number], "is">>();
   const look = async () => {
     for (const { is, ...one } of await pressed(page)) all.set(is, one);
   };
@@ -66,10 +69,25 @@ test("everything that can be pressed or dragged has a name that the table knows"
       await look();
     }
   }
+  // The finder: its list, where it asks, and what it says about one button.
+  await page.keyboard.press("ControlOrMeta+k");
+  await look();
+  const field = page.getByRole("dialog").locator("input");
+  for (const what of ["Explain a button", "Delete a shot"]) {
+    await field.fill(what);
+    await page.keyboard.press("Enter");
+    await look();
+  }
+  await expect(page.locator("[data-panel=help]")).toBeVisible();
+
   await page.locator("[data-room=shoot]").click();
   await page.locator("[data-shot]").first().click();
   await expect(page.getByRole("button", { name: "Take out" })).toBeVisible();
   await look();
+  // A button without a name would be seen.
+  await page.evaluate(() => document.body.append(document.createElement("button")));
+  expect((await pressed(page)).filter(({ name }) => !name)).toHaveLength(1);
+  await page.evaluate(() => document.querySelector("body > button")?.remove());
   // The first time it starts again by itself.
   const chromium = await browser.newBrowserCDPSession();
   await again(page, () => chromium.send("Browser.crashGpuProcess"));
@@ -83,6 +101,14 @@ test("everything that can be pressed or dragged has a name that the table knows"
   expect(found.length).toBeGreaterThanOrEqual(30);
   expect(found.filter(({ heard }) => heard).length).toBeGreaterThanOrEqual(10);
   expect(found.map(({ name }) => name)).toContain("engine.restart");
+  // A button also says what it is for, and why when it is off.
+  for (const { name, says, off } of found.filter(({ says }) => says !== undefined)) {
+    const is = TABLE.find((one) => one.name === name);
+    expect(says).toContain(is?.title.en);
+    expect(says).toContain(is?.help);
+    // Without an engine only what stands in the list can be off by itself.
+    if (name !== "all.do") expect(says?.split("\n"), says).toHaveLength(off ? 3 : 2);
+  }
 });
 
 test("anything can be done by its name", async ({ page }) => {
@@ -159,6 +185,8 @@ test("every name does something or says why not", async ({ page }) => {
     await page.getByLabel("Command", { exact: true }).selectOption(name);
     await page.getByRole("button", { name: "Do", exact: true }).click();
     if (name === "all.show") continue;
+    // Nothing else can be pressed while one is asked.
+    if (name === "find.open") await page.keyboard.press("Escape");
     await expect(page.getByLabel("Answer"), name).not.toBeEmpty();
     const said = await page.getByLabel("Answer").innerText();
     expect(said, name).not.toMatch(/there is no (command|question)|is not a function/);

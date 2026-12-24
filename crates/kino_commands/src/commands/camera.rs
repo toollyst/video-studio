@@ -8,7 +8,7 @@ use crate::work::{Done, Work, tidy};
 define! {
     /// Makes a camera that sees what is seen now, and puts it there.
     Command "camera.createFromView" => create_from_view, Edit, Quick,
-        ["보는 곳에 카메라 놓기", "Place a camera where you look from"],
+        ["보는 곳에 카메라 놓기", "Place a camera where you look from"] when ["stage"],
     CreateFromView {
         /// The camera in the scene.
         id: PlacementId = new,

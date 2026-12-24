@@ -30,6 +30,7 @@ export default defineConfig({
         "cut",
         "engine",
         "export",
+        "find",
         "inside",
         "jobs",
         "make",

@@ -1,8 +1,8 @@
 import type { Engine } from "../bridge/engine.ts";
-import { newId } from "../bridge/id.ts";
 import type { Command, FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
+import { Do } from "../Do.tsx";
 import { byId, camerasIn, shotAt } from "../names.ts";
 import type { Seen } from "../seen.ts";
 import { useSteady } from "../use.ts";
@@ -20,7 +20,6 @@ export type StripProps = {
   /** What is on screen, which can be a scene. */
   seen: Seen;
   look: Look | FilmLook;
-  time: Time;
   playing: boolean;
   chosen: string;
   choose: (id: string) => void;
@@ -28,11 +27,8 @@ export type StripProps = {
   chooseJoint: (joint: Joint) => void;
   /** Whether a press on a block cuts there. */
   tool: boolean;
-  setTool: (tool: boolean) => void;
   /** Cuts the film right before this frame. */
   cut: (n: number) => void;
-  /** The frame on screen right now. */
-  here: () => number;
   /** Shows this frame of the film. */
   go: (n: number) => void;
   run: (command: Command) => Promise<boolean>;
@@ -64,23 +60,10 @@ export function Strip(props: StripProps) {
     run({ name: "shot.reorder", args: { shot, after } });
   });
 
-  const add = async () => {
-    const args = { id: newId("sh"), film: film.id, ...whatIsSeen(props) };
-    if (!(await run({ name: "shot.add", args }))) return;
-    choose(args.id);
-    // The next one goes after this one, and so on.
-    const before = args.after ? row.findIndex(({ id }) => id === args.after) + 1 : row.length;
-    if (isSeen) props.go(nearestFrame(lengthOf(row.slice(0, before)), film.fps));
-  };
-  const adds = (label: string) => (
-    <button type="button" data-do="shot.add" disabled={outline.scenes.length === 0} onClick={add}>
-      {label}
-    </button>
-  );
   if (row.length === 0) {
     return (
       <fieldset disabled={props.disabled} aria-label="Shots">
-        {adds("Make a shot")}
+        <Do name="shot.add">Make a shot</Do>
       </fieldset>
     );
   }
@@ -109,23 +92,10 @@ export function Strip(props: StripProps) {
           />
         )}
       </div>
-      {adds("+ Shot")}{" "}
-      <button
-        type="button"
-        data-do="shot.split"
-        disabled={!isSeen}
-        onClick={() => props.cut(props.here())}
-      >
-        Cut here
-      </button>{" "}
-      <button
-        type="button"
-        data-do="view.tool"
-        aria-pressed={tool}
-        onClick={() => props.setTool(!tool)}
-      >
+      <Do name="shot.add">+ Shot</Do> <Do name="shot.split">Cut here</Do>{" "}
+      <Do name="view.tool" aria-pressed={tool}>
         Cut tool
-      </button>{" "}
+      </Do>{" "}
       <Choice
         label="New numbers"
         does="project.setShotNumbers"
@@ -144,12 +114,14 @@ export function Strip(props: StripProps) {
 }
 
 /** How long those of the shots are that are on. */
-function lengthOf(shots: Outline["shots"]): number {
+export function lengthOf(shots: Outline["shots"]): number {
   return shots.reduce((all, shot) => all + (shot.off ? 0 : Math.max(shot.length, 0)), 0);
 }
 
+type Seeing = Pick<StripProps, "outline" | "film" | "seen" | "look" | "chosen"> & { time: Time };
+
 /** What a new shot has to show what is on screen: right after that shot, or the chosen one. */
-function whatIsSeen({ outline, film, seen, look, time, chosen }: StripProps) {
+export function whatIsSeen({ outline, film, seen, look, time, chosen }: Seeing) {
   const shot = seen.film
     ? shotAt(outline, seen.film, nearestFrame(time.moment, seen.film.fps))
     : undefined;

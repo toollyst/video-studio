@@ -1,17 +1,16 @@
 import { memo } from "react";
 import type { Outline } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { camerasIn, numbered, quietCamera } from "../names.ts";
 
 type Props = {
   outline: Outline;
   /** The one on screen. */
   shot: Outline["shots"][number];
-  /** Goes on with another camera from the frame on screen. */
-  cutTo: (camera: string) => void;
 };
 
 /** The cameras that the film can go on with. The number of each is also its key. */
-export const CutTo = memo(function CutTo({ outline, shot, cutTo }: Props) {
+export const CutTo = memo(function CutTo({ outline, shot }: Props) {
   const { scene, camera } = shot;
   if (quietCamera(outline, scene)) return null;
   const cameras = numbered(outline, camerasIn(outline, scene));
@@ -20,15 +19,9 @@ export const CutTo = memo(function CutTo({ outline, shot, cutTo }: Props) {
     <section className="cameras" aria-label="Cut to">
       Cut to
       {cameras.map(([id, name]) => (
-        <button
-          key={id}
-          type="button"
-          data-do="shot.cutTo"
-          aria-current={id === camera}
-          onClick={() => cutTo(id)}
-        >
+        <Do key={id} name="shot.cutTo" given={{ camera: id }} aria-current={id === camera}>
           {name}
-        </button>
+        </Do>
       ))}
     </section>
   );

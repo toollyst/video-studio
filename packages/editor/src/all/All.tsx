@@ -1,8 +1,9 @@
 import { TABLE } from "@kopfkino/api/table";
-import { useState } from "react";
+import { type Ref, useImperativeHandle, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Command, Done, Name, QuestionName, Refused } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { type App, about, example, refused, wrong } from "./app.ts";
 
@@ -10,8 +11,12 @@ const KINDS = ["command", "history", "drag", "question", "app"] as const;
 /** So many characters of an answer are shown. More would make the page slow. */
 const MOST = 20_000;
 
-type Mine = "all.show" | "all.choose" | "all.type" | "all.do";
+export type Mine = "all.show" | "all.choose" | "all.type" | "all.do";
 type Props = {
+  ref: Ref<Pick<App, Mine>>;
+  /** Whether the list is open. */
+  open: boolean;
+  setOpen: (open: boolean) => void;
   engine: Engine | undefined;
   /** Runs a command the way every button does. Nothing when there was nobody to do it. */
   tell: (command: Command) => Promise<Done | Refused | undefined>;
@@ -23,8 +28,7 @@ type Props = {
 };
 
 /** Everything that can be done, by name. What has no button yet can be done here. */
-export function All({ engine, tell, app, here, ready }: Props) {
-  const [open, setOpen] = useState(false);
+export function All({ ref, open, setOpen, engine, tell, app, here, ready }: Props) {
   const [name, setName] = useState<Name>("batch");
   const [text, setText] = useState<string>();
   const [said, setSaid] = useState("");
@@ -40,11 +44,13 @@ export function All({ engine, tell, app, here, ready }: Props) {
       // Kept from now on, so that a new id in it stays the same.
       setText(example(is, here, newId));
       setSaid("");
+      setOpen(true);
     },
     "all.type": ({ text }) => setText(text),
     "all.do": () => refused("badValue", "this would do itself without an end"),
   };
   const all: App = { ...app, ...mine };
+  useImperativeHandle(ref, () => ({ ...mine, "all.do": run }));
 
   /** Nothing is waited for before it is called: a window to choose a file only opens then. */
   function call(args: unknown): unknown {
@@ -70,9 +76,9 @@ export function All({ engine, tell, app, here, ready }: Props) {
 
   return (
     <Panel is="all" label="All commands">
-      <button type="button" data-do="all.show" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Do name="all.show" aria-expanded={open}>
         All commands
-      </button>
+      </Do>
       {open && (
         <>
           <p>
@@ -110,14 +116,9 @@ export function All({ engine, tell, app, here, ready }: Props) {
             value={args}
             onChange={({ target }) => setText(target.value)}
           />
-          <button
-            type="button"
-            data-do="all.do"
-            disabled={!ready && name !== "engine.restart"}
-            onClick={run}
-          >
+          <Do name="all.do" disabled={!ready && name !== "engine.restart"} onClick={run}>
             Do
-          </button>
+          </Do>
           <pre role="status" aria-label="Answer">
             {said}
           </pre>

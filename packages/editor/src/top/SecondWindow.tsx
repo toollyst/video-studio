@@ -1,26 +1,27 @@
 import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Args } from "../bridge/messages.ts";
+import { Do } from "../Do.tsx";
 
 type Shows = Args["window.second"]["shows"];
 export type Second = { window: Window; shows: Exclude<Shows, "none"> };
 
 /** The buttons that open a second window and close it. */
-export function SecondButtons({ open, show }: { open: boolean; show: (shows: Shows) => void }) {
+export function SecondButtons({ open }: { open: boolean }) {
   if (open) {
     return (
-      <button type="button" data-do="window.second" onClick={() => show("none")}>
+      <Do name="window.second" given={{ shows: "none" }}>
         Close the second window
-      </button>
+      </Do>
     );
   }
   return (
     <details className="second">
       <summary data-do="window.second">Second window</summary>
       {(["picture", "timeline", "library"] as const).map((shows) => (
-        <button key={shows} type="button" data-do="window.second" onClick={() => show(shows)}>
+        <Do key={shows} name="window.second" given={{ shows }}>
           {shows[0]?.toUpperCase() + shows.slice(1)}
-        </button>
+        </Do>
       ))}
     </details>
   );

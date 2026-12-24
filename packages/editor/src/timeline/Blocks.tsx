@@ -2,6 +2,7 @@ import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Name, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
+import { Do } from "../Do.tsx";
 import { placementName, quietCamera } from "../names.ts";
 import { useValue } from "../use.ts";
 
@@ -113,11 +114,10 @@ export const Blocks = memo(function Blocks(props: Props) {
     <>
       <div ref={bar} className="blocks" data-tool={tool || undefined}>
         {on.map(({ shot, number, length }) => (
-          <button
+          <Do
             key={shot.id}
-            type="button"
+            name={does}
             data-shot={shot.id}
-            data-do={does}
             aria-current={shot.id === now}
             aria-pressed={shot.id === chosen}
             style={{ flex: `${length} 0 0` }}
@@ -137,7 +137,7 @@ export const Blocks = memo(function Blocks(props: Props) {
             <b>{number}</b> <small>{shot.number}</small> {shot.name}
             <br />
             {camera(outline, shot)} {(shot.length / FLICKS_PER_SECOND).toFixed(2)} s
-          </button>
+          </Do>
         ))}
         {on.slice(1).map((next, at) => {
           const { shot, length, end } = on[at] ?? next;
@@ -145,11 +145,10 @@ export const Blocks = memo(function Blocks(props: Props) {
           // It leaves at least half of a short block free.
           const wide = Math.min(JOINT, (width * part(Math.min(length, next.length))) / 2);
           return (
-            <button
+            <Do
               key={front}
-              type="button"
+              name="view.choose"
               data-joint={front}
-              data-do="view.choose"
               aria-label={`Between ${shot.number} and ${next.shot.number}`}
               aria-pressed={joint?.front === front && joint.back === back}
               style={{ left: `calc(${part(end) * 100}% - ${wide / 2}px)`, width: wide }}
@@ -164,16 +163,15 @@ export const Blocks = memo(function Blocks(props: Props) {
       {off.length > 0 && (
         <div className="off">
           {off.map(({ shot: { id, number: its }, number }) => (
-            <button
+            <Do
               key={id}
-              type="button"
+              name="view.choose"
               data-off={id}
-              data-do="view.choose"
               aria-pressed={id === chosen}
               onClick={() => press(id)}
             >
               {number} <small>{its}</small>
-            </button>
+            </Do>
           ))}
         </div>
       )}
