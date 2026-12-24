@@ -31,7 +31,7 @@ pub enum Place {
 }
 
 /// One step on the way to a value inside a record.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[allow(missing_docs)]
 pub enum Step {
     Field(&'static str),
@@ -41,7 +41,7 @@ pub enum Step {
 }
 
 impl Step {
-    fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         match self {
             Self::Field(name) => name,
             Self::Name(name) => name,
@@ -164,6 +164,7 @@ impl Project {
                 if taken {
                     return Err(wrong(format!("{} is already used", at.what())));
                 }
+                self.is_free(&at)?;
                 self.put(&at, is)?;
                 Ok(Change::Delete { at })
             }
@@ -236,6 +237,37 @@ impl Project {
         }
     }
 
+    /// Refuses a record that would be written over what could not be read.
+    fn is_free(&self, at: &Place) -> Result<(), Problem> {
+        if self.held.is_empty() {
+            return Ok(());
+        }
+        let (file, id) = (at.file(), at.what());
+        let mut all = self.held.iter();
+        let held = all.find(|one| match one.whole {
+            true => one.file == file,
+            false => !one.twin && one.id.as_ref() == Some(&id),
+        });
+        held.map_or(Ok(()), |one| {
+            if one.bytes.is_empty() {
+                return Err(wrong(format!(
+                    "{file} is empty, and writing to it could hide what is lost: put an older \
+                     copy in its place, or delete it, and open the project again"
+                )));
+            }
+            let what = if one.whole {
+                "it"
+            } else {
+                "a line with this id"
+            };
+            Err(wrong(format!(
+                "{id} belongs into {}, but {what} cannot be read and would be lost: repair that \
+                 file and open the project again",
+                one.file
+            )))
+        })
+    }
+
     /// The record as it stands in its file.
     #[must_use]
     pub fn record(&self, at: &Place) -> Option<Json> {
@@ -285,18 +317,6 @@ impl Project {
 
     fn put(&mut self, at: &Place, json: Json) -> Result<(), Problem> {
         written(&json)?;
-        let file = (!self.others.is_empty()).then(|| at.file());
-        if let Some(file) = file.filter(|file| self.others.contains_key(file)) {
-            return Err(wrong(match at {
-                Place::Code(..) => "the text of this code cannot be read, so it would be lost: \
-                                    save it as UTF-8 and open the project again"
-                    .into(),
-                _ => format!(
-                    "{file} is empty, and writing to it could hide what is lost: put an older \
-                     copy in its place, or delete it, and open the project again"
-                ),
-            }));
-        }
         let notes = &mut Notes::new();
         let same = |same| {
             let why = || wrong("another id is in the record than on its place");
@@ -346,6 +366,11 @@ impl Project {
                 self.rows.insert(id, (home, row));
             }
             Place::Code(entity, id) => {
+                if self.others.contains_key(&at.file()) {
+                    let why = "the text of this code cannot be read, so it would be lost: save it \
+                               as UTF-8 and open the project again";
+                    return Err(wrong(why));
+                }
                 let CodeText { text, .. } = made(json, notes)?;
                 self.codes
                     .insert((entity, id), text.ok_or_else(does_not_fit)?);
@@ -389,7 +414,7 @@ impl Place {
         }
     }
 
-    fn what(&self) -> String {
+    pub(crate) fn what(&self) -> String {
         match self {
             Self::Project => "project".into(),
             Self::Entity(id) => id.to_string(),

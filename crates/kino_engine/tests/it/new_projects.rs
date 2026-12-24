@@ -76,7 +76,7 @@ fn a_new_project_shows_its_floor_below_the_sky() {
     let undo = engine.run(r#"{"name":"history.undo","by":"pe_me"}"#);
     assert_eq!(
         undo.trim_end(),
-        r#"{"changed":[],"undo":false,"redo":false}"#
+        r#"{"changed":[],"undo":false,"redo":false,"problems":0}"#
     );
 
     // The sun stands where the light comes from when there is none.

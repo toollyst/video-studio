@@ -169,6 +169,10 @@ impl Film {
         let (files, project) = open(folder)?;
         let id = first_film(&project).ok_or_else(|| {
             let what = "there is no film in this project";
+            if let Some(held) = project.held.first() {
+                let why = format!("{}, line {}: {}", held.file, held.line, held.say);
+                return Stop::wrong(what, why, "see what is wrong with: kino check");
+            }
             let why = "a picture is one frame of a film";
             Stop::wrong(what, why, "make a film with a shot in it")
         })?;

@@ -6,12 +6,13 @@ use kino_evaluate::FilmFrames;
 use kino_session::Drag;
 
 use crate::outline::{object, row, text};
+use crate::problems::count;
 
 /// Runs a command and says what is different now, as rows of the outline, or why not. A row is
 /// `null` when the record is gone. While something is being dragged, the rows are as it looks.
 ///
 /// ```json
-/// {"changed":[{"list":"entities", "id":"en_…", "row":{}}], "undo":true, "redo":false}
+/// {"changed":[{"list":"entities", "id":"en_…", "row":{}}], "undo":true, "redo":false, "problems":0}
 /// {"refused":{"code":"unknownId", "say":"there is no entity en_…", "fix":"…"}}
 /// ```
 ///
@@ -19,7 +20,7 @@ use crate::outline::{object, row, text};
 /// those with another number, and `unseen` all that have none now:
 ///
 /// ```json
-/// {"changed":[], "undo":true, "redo":false,
+/// {"changed":[], "undo":true, "redo":false, "problems":0,
 ///  "frames":{"before":96, "after":120, "shots":[{"shot":"sh_…", "before":60, "after":75}],
 ///            "unseen":[]}}
 /// ```
@@ -31,15 +32,16 @@ pub fn answer(
 ) -> String {
     let done = Envelope::read(command).and_then(|envelope| {
         let film = film_of(&envelope);
-        let count = |project: &Project| FilmFrames::of(project, film?).ok();
-        let before = count(project);
+        let frames_of = |project: &Project| FilmFrames::of(project, film?).ok();
+        let before = frames_of(project);
         let changed = drag.run(project, history, envelope, changed)?;
         let mut all = vec![
             ("changed".into(), changed),
             ("undo".into(), Is::Bool(history.done().len() > 0).into()),
             ("redo".into(), Is::Bool(history.undone().len() > 0).into()),
+            ("problems".into(), (count(project) as i64).write()),
         ];
-        if let (Some(before), Some(after)) = (before, count(project)) {
+        if let (Some(before), Some(after)) = (before, frames_of(project)) {
             all.push(("frames".into(), frames(&before, &after)));
         }
         Ok(Is::Object(all).into())
@@ -155,6 +157,9 @@ mod tests {
         let Is::List(changed) = &answer[0].1.is else {
             panic!()
         };
+        let problems = answer.iter().find(|(name, _)| name == "problems").unwrap();
+        let own = outline.iter_mut().find(|(name, _)| name == "problems");
+        own.unwrap().1 = problems.1.clone();
         for one in changed {
             let (list, id) = (field(one, "list"), field(one, "id"));
             let row = fields(one.clone()).pop().unwrap().1;
@@ -346,7 +351,7 @@ mod tests {
         assert_eq!(
             answer(&mut project, &mut history, &mut drag, &command),
             format!(
-                "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\",\"body\":{{\"shape\":\"plane\",\"size\":[40,40]}},\"color\":null}}}}],\"undo\":true,\"redo\":false}}\n",
+                "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\",\"body\":{{\"shape\":\"plane\",\"size\":[40,40]}},\"color\":null}}}}],\"undo\":true,\"redo\":false,\"problems\":0}}\n",
                 entity.id
             )
         );

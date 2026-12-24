@@ -19,6 +19,8 @@ const ASLEEP: &[(&str, &str)] = &[
          parts edits releases variants wearing rigMap standin physics locked source/notice \
          source/changed code",
     ),
+    ("entities/en_01kdvdna05e008000000000005.json", "releases"),
+    ("entities/en_01kdvdna06e008000000000006.json", "releases"),
     ("entities/en_01kdvdna21e008000000000021.json", "body"),
     ("entities/en_01kdvdna22e008000000000022.json", "body"),
     (
@@ -191,7 +193,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 130);
+    assert_eq!(wanted.len(), 132);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

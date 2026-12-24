@@ -187,6 +187,95 @@ fn it_says_what_is_wrong_and_ends_with_the_right_number() {
     assert!(files(&project) == before);
 }
 
+/// One line that breaks each rule: the file, what stands there, what stands there then, and the
+/// line that is named.
+const BROKEN: &str = r#"
+V-01 | scenes/SCENE/placements.jsonl | "entity":"en_01kdvdna06e008000000000006" | "entity":"en_00000000000000000000000009" | 4
+V-02 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "parent":{"placement":"pl_01kdvdna0be00800000000000b"} | 4
+V-04 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "t":1411200000,"shape" | "t":5,"shape" | 1
+V-05 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "p":[-10,0.7,0],"t":0 | "p":[-10,0.7,0] | 1
+V-06 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "at":{"q":[0,0,0,2]} | 4
+V-07 | scenes/SCENE/scene.json | "sun":"pl_01kdvdna13e008000000000013" | "sun":"pl_01kdvdna0be00800000000000b" | 1
+V-08 | films/FILM/shots.jsonl | "length":1764000000 | "length":0 | 2
+V-11 | films/FILM/shots.jsonl | "number":"001-0020" | "number":"001-0010" | 2
+V-12 | films/FILM/layers.jsonl | "of":"sh_01kdvdna0pe00800000000000p" | "of":"cp_00000000000000000000000001" | 2
+V-13 | scenes/SCENE/placements.jsonl | "release":2 | "release":7 | 3
+V-14 | entities/en_01kdvdna20e008000000000020.json | "slot":"shape" | "slot":"moment" | 1
+"#;
+
+#[test]
+fn a_project_can_be_checked() {
+    let folder = fresh("check");
+    let check = |project: &Path| {
+        let out = Command::new(env!("CARGO_BIN_EXE_kino"))
+            .args([Path::new("check"), project])
+            .output()
+            .unwrap();
+        let [answer, beside] = [out.stdout, out.stderr].map(|is| String::from_utf8(is).unwrap());
+        (out.status.code().unwrap(), answer, beside)
+    };
+    let all = fs::read_dir(root().join("tests/projects")).unwrap();
+    for project in all.map(|entry| entry.unwrap().path()) {
+        let fine = (0, "problems: 0\n".to_string(), String::new());
+        assert_eq!(check(&project), fine, "{}", project.display());
+    }
+    let every = files(&root().join("tests/projects/every-field"));
+    let write = |name: &str| {
+        let project = folder.join(name);
+        for (path, bytes) in &every {
+            fs::create_dir_all(project.join(path).parent().unwrap()).unwrap();
+            fs::write(project.join(path), bytes).unwrap();
+        }
+        project
+    };
+    // An asset that is not any more what its name says.
+    let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let asset = format!("assets/ba/{sum}.txt");
+    let rows = BROKEN.trim().lines();
+    let rows = rows.map(|line| line.split(" | ").collect::<Vec<_>>());
+    for row in rows.chain([vec!["V-09", &asset, "", "abc and more", "1"]]) {
+        let [rule, path, old, new, line] = row[..] else {
+            panic!("{row:?}")
+        };
+        let path = path.replace("SCENE", "sc_01kdvdna02e008000000000002");
+        let path = path.replace("FILM", "fi_01kdvdna01e008000000000001");
+        let (project, mut new) = (write(rule), new.to_string());
+        if !old.is_empty() {
+            let text = fs::read_to_string(project.join(&path)).unwrap();
+            assert!(text.contains(old), "{rule}: {text}");
+            new = text.replacen(old, &new, 1);
+        }
+        fs::create_dir_all(project.join(&path).parent().unwrap()).unwrap();
+        fs::write(project.join(&path), new).unwrap();
+        let before = files(&project);
+        let (number, answer, beside) = check(&project);
+        assert_eq!((number, beside.as_str()), (1, ""), "{answer}");
+        let begin = format!("{path}, line {line}: {rule} ");
+        let lines: Vec<&str> = answer.lines().collect();
+        let named = lines.iter().any(|line| line.starts_with(&begin));
+        assert!(named, "{begin}\n{answer}");
+        for two in lines[..lines.len() - 1].chunks(2) {
+            assert!(two[0].contains(&format!(": {rule} ")), "{answer}");
+            let fix = two[1].strip_prefix("  fix: ");
+            assert!(fix.is_some_and(|fix| fix.len() > 3), "{answer}");
+        }
+        let count = format!("problems: {}", lines.len() / 2);
+        assert_eq!(lines[lines.len() - 1], count);
+        assert!(files(&project) == before);
+    }
+    let newer = write("newer");
+    let text = r#"{"format":"project/9","name":"A"}"#;
+    fs::write(newer.join("project.json"), text).unwrap();
+    for (project, why) in [
+        (newer, "newer version"),
+        (folder.join("nowhere"), "no project.json"),
+    ] {
+        let (number, answer, beside) = check(&project);
+        assert_eq!((number, answer.as_str()), (2, ""), "{beside}");
+        assert!(beside.contains(why) && beside.contains("fix: "), "{beside}");
+    }
+}
+
 #[test]
 fn an_empty_file_is_named_and_nothing_is_written_to_it() {
     let folder = fresh("empty");

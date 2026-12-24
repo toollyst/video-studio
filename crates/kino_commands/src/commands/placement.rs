@@ -169,7 +169,8 @@ pub fn direction(q: [f64; 4]) -> Done<Quat> {
     let unit = Quat(q)
         .unit()
         .ok_or_else(|| Refusal::range("\"q\" needs a length to be a direction"))?;
-    let near = unit.0.iter().zip(&q).all(|(a, b)| (a - b).abs() <= 1e-6);
+    let length = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let near = (length - 1.0).abs() <= 1e-6;
     Ok(if near { Quat(q) } else { unit })
 }
 

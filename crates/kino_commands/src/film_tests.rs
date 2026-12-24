@@ -95,6 +95,8 @@ fn a_second_shot_like_one_has_ids_of_its_own() {
     let split = format!(r#"{{"id":"{NEW}","film":"{FILM}","t":{}}}"#, 2_000_000_000);
     for (name, args) in [("shot.duplicate", duplicate), ("shot.split", split)] {
         let mut world = world(&every);
+        let films = world.project.films.values_mut();
+        films.for_each(|film| film.lock = None);
         let before = world.project.to_files();
         world.run(name, &args).unwrap();
 

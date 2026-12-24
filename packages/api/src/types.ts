@@ -68,6 +68,7 @@ export type QuestionName =
   | "motion.path"
   | "play.state"
   | "project.outline"
+  | "project.problems"
   | "project.sleeping"
   | "under"
   | "value.fields"
@@ -103,6 +104,7 @@ export type AppName =
   | "play.stop"
   | "play.toggle"
   | "point.choose"
+  | "problems.show"
   | "project.download"
   | "project.keepInBrowser"
   | "project.new"
@@ -563,6 +565,11 @@ export type Args = {
     /** Whether the others stay chosen. Then one that is chosen already is no more. */
     more?: boolean | null | undefined;
   };
+  /** Goes to what is wrong and shows what to do about it. Doing it again hides that. */
+  "problems.show": {
+    /** Its number in the list, from 0 on. Without it the first one. */
+    problem?: number | null | undefined;
+  };
   /** Gives the project away as one file. */
   "project.download": Record<string, never>;
   /** Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is. */
@@ -582,6 +589,8 @@ export type Args = {
   "project.openFolder": Record<string, never>;
   /** Everything that is in the project, one list for every kind of record. */
   "project.outline": Record<string, never>;
+  /** Where something is wrong in the project, and what to do about it. */
+  "project.problems": Record<string, never>;
   /** Gives the project another name. */
   "project.rename": {
     /** What it is called from now on. */
@@ -957,6 +966,7 @@ export type Answers = {
   "play.stop": PlayState | Refused;
   "play.toggle": PlayState | Refused;
   "point.choose": Record<string, never> | Refused;
+  "problems.show": Record<string, never> | Refused;
   "project.download": Record<string, never> | Refused;
   "project.keepInBrowser": Record<string, never> | Refused;
   "project.new": Record<string, never> | Refused;
@@ -964,6 +974,7 @@ export type Answers = {
   "project.openExample": Record<string, never> | Refused;
   "project.openFolder": Record<string, never> | Refused;
   "project.outline": Outline;
+  "project.problems": Problems;
   "project.rename": Done | Refused;
   "project.saved": Record<string, never> | Refused;
   "project.setShotNumbers": Done | Refused;
@@ -1084,6 +1095,8 @@ export type Done = {
   undo: boolean;
   /** Whether there is something to redo now. */
   redo: boolean;
+  /** How many there are now, see `project.problems`. */
+  problems: number;
   /** Only after `film.setFormat`. */
   frames?: Recount;
 };
@@ -1223,6 +1236,8 @@ export type Outline = {
     line: number;
     say: string;
   }[];
+  /** How many places there are where something is wrong. `project.problems` says which. */
+  problems: number;
 };
 
 export type Path = {
@@ -1287,6 +1302,30 @@ export type PlayState = {
 
 export type Point = [number, number, number];
 
+export type Problems = {
+  problems: {
+    /** `V-01` to `V-14`, or `read` for what cannot be read. */
+    rule: string;
+    /** The id of the record, that with `/motion`, or `project`. `null` when it cannot be read. */
+    of: string | null;
+    /** The way to the field in it. */
+    path: (string | number)[];
+    /** Why. */
+    say: string;
+    /** What to do about it. */
+    fix: string;
+    /** The others it is about. For a cycle these are on the way around, in turn. */
+    with: string[];
+    file: string;
+    /** Where that was when the project was opened, or `null` when it came later. */
+    line: number | null;
+    /** Whether something is not calculated because of this. */
+    stops: boolean;
+    /** What stands there, when it cannot be read. */
+    text?: string;
+  }[];
+};
+
 export type Recount = {
   /** How many frames the film had. */
   before: number;
@@ -1306,7 +1345,7 @@ export type Refused = {
   /** Why it was not done or not answered. Nothing has changed then. */
   refused: {
     /** For programs. */
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "wrongSlot";
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot";
     /** For people. */
     say: string;
     /** What to do instead. */

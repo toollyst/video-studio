@@ -5,5 +5,6 @@
   "order": "a2",
   "kind": "shape",
   "category": "prop",
-  "body": {"shape":"ball","params":{"radius":1}}
+  "body": {"shape":"ball","params":{"radius":1}},
+  "releases": [{"number":1,"hash":"ab06"}]
 }

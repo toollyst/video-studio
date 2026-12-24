@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use kino_document::{EntityId, PointId, Project};
+use kino_document::{EntityId, Is, Json, Place, PointId, Project};
 use kino_math::FLICKS_PER_SECOND;
 
 use super::{About, Shape, about, names};
@@ -46,6 +46,9 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
     let all = about().filter(|one| names().any(|name| name == one.name));
     let all: Vec<_> = all.filter(|one| depth < 2 || one.name != "batch").collect();
     let one = dice.pick(&all)?;
+    if one.name == "value.set" && dice.below(8) > 0 {
+        return Some((one.name, some_field(project, dice)?));
+    }
     Some((one.name, some_args(one, project, dice, depth)?))
 }
 
@@ -64,6 +67,46 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         all.push(format!(r#""{}":{value}"#, arg.name));
     }
     Some(format!("{{{}}}", all.join(",")))
+}
+
+/// Puts into any field what stands in another one of that record, or something close to it.
+fn some_field(project: &Project, dice: &mut Dice) -> Option<String> {
+    let at = dice.pick(&project.pointing())?;
+    let mut all = vec![(String::new(), project.record(&at)?)];
+    let mut next = 0;
+    while let Some((way, json)) = all.get(next).cloned() {
+        let inside: Vec<(String, Json)> = match json.is {
+            Is::Object(all) => all
+                .into_iter()
+                .map(|(name, is)| (format!("{name:?}"), is))
+                .collect(),
+            Is::List(all) => (0..).map(|at: usize| at.to_string()).zip(all).collect(),
+            _ => Vec::new(),
+        };
+        let comma = if way.is_empty() { "" } else { "," };
+        all.extend(
+            inside
+                .into_iter()
+                .map(|(step, is)| (format!("{way}{comma}{step}"), is)),
+        );
+        next += 1;
+    }
+    all.remove(0);
+    let (way, is) = &all[dice.below(all.len())];
+    let mut to = String::new();
+    match (dice.below(4), &is.is) {
+        (0, _) => all[dice.below(all.len())].1.write_line(&mut to),
+        (_, Is::Bool(is)) => to = (!is).to_string(),
+        (_, Is::Number(_)) if dice.below(2) == 0 => to = dice.below(9).to_string(),
+        (_, Is::Number(_)) => to = dice.number().to_string(),
+        (1, _) => to = "null".into(),
+        _ => is.write_line(&mut to),
+    }
+    let of = match at {
+        Place::Motion(..) | Place::WithinMotion(..) => format!("{}/motion", at.id()),
+        _ => at.id(),
+    };
+    Some(format!(r#"{{"of":"{of}","path":[{way}],"to":{to}}}"#))
 }
 
 fn some_id(shape: &Shape, dice: &mut Dice) -> String {

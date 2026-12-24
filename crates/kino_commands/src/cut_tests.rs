@@ -22,7 +22,7 @@ fn time(flicks: i64) -> Time {
 /// the shot without saying so.
 fn any_map(dice: &mut Dice, length: i64) -> Vec<Span> {
     const SPEEDS: [(i32, u32); 6] = [(1, 1), (33, 100), (0, 1), (-1, 1), (1, 7), (2, 1)];
-    let mut u = dice.below(length as usize) as i64 - length / 2;
+    let mut u = 0;
     let spans = (0..=dice.below(3)).map(|at| {
         let mut speed = || {
             let (above, below) = SPEEDS[dice.below(6)];
@@ -70,7 +70,7 @@ fn any_film(dice: &mut Dice, like: &Project, rate: [u32; 2], shots: usize) -> Wo
             number: format!("001-00{}0", at + 1),
             length,
             time: any_map(dice, length.flicks()),
-            skip: time([0, 7, FRAME * 5][dice.below(3)]),
+            skip: time([0, 7, FRAME * 5, FRAME * -5][dice.below(4)]),
             ..usual.clone()
         };
         shot.unknown.insert("newer".into(), true.write());
@@ -195,7 +195,8 @@ fn shots_that_meet_become_one() {
         let from = scene_time(a, a.length).flicks() - scene_time(b, Time::default()).flicks();
         b.time[0].t = Some(time(from));
         let (front, back, first) = (a.id, b.id, a.length.flicks() / FRAME);
-        let once = number % 4 < 3 && a.time[0].rate == b.time[0].rate;
+        // One that begins before its map keeps the piece with which that map begins.
+        let once = number % 4 < 3 && a.time[0].rate == b.time[0].rate && b.skip >= Time::default();
         let before = (world.project.clone(), pictures(&world.project));
         if let Err(refusal) = join(&mut world, front, back) {
             assert_eq!(refusal.code, Code::NotContinuous);

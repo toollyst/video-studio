@@ -132,11 +132,13 @@ impl History {
     ) -> Result<T, Refusal> {
         sees(project, envelope)?;
         let mut work = Work::new(project, envelope.seen_shot);
-        if let Err(refusal) = commands::run(&mut work, &envelope.name, envelope.args.clone()) {
+        let done = commands::run(&mut work, &envelope.name, envelope.args.clone());
+        if let Err(refusal) = done.and_then(|()| work.check()) {
             work.take_back();
             return Err(refusal);
         }
-        let seen = look(work.project, work.touched());
+        let touched = work.touched();
+        let seen = look(work.project, &touched);
         work.take_back();
         Ok(seen)
     }
@@ -179,7 +181,7 @@ impl History {
             let entry = &mut self.entries[if back { self.done - 1 } else { self.done }];
             let mut work = Work::new(project, None);
             let done = work.go_the_other_way(&entry.other_way);
-            let done = work.end(done)?;
+            let done = work.end_anyway(done)?;
             touched.extend(done.touched);
             self.bytes -= entry.bytes();
             entry.other_way = done.back.into();

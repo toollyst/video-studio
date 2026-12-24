@@ -12,6 +12,10 @@ pub struct Random {
 }
 
 impl Random {
+    pub fn new(state: u64) -> Self {
+        let unknown = false;
+        Self { state, unknown }
+    }
     pub fn next(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let z = (self.state ^ self.state >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -230,7 +234,7 @@ fn saving_and_opening_changes_nothing() {
     let check = |seed| {
         let project = some_project(seed, true);
         let files = project.to_files();
-        let (again, _) = Project::open(&files).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        let (again, _) = Project::open_as_is(&files).unwrap_or_else(|e| panic!("{seed}: {e}"));
         assert!(again == project, "{seed}: another project came back");
         assert!(again.to_files() == files, "{seed}: other bytes came back");
         let kept = |path: &String| project.others.contains_key(path);
@@ -446,14 +450,14 @@ fn a_damaged_file_is_named_with_its_line_and_never_crashes() {
                 assert_eq!(&e.file, path, "{seed}: {e}");
                 assert!((1..=lines).contains(&e.line), "{seed}: {e}");
             }
-            // One that is empty is said and kept, and all others are there.
-            Ok((_, said)) if files[path].is_empty() && Project::knows(path) => {
-                assert!(said.iter().any(|one| one.file == *path), "{seed}: {path}");
+            Ok((open, _)) => {
+                for held in &open.held {
+                    assert_eq!(&held.file, path, "{seed}");
+                    assert!((1..=lines).contains(&held.line), "{seed}: {held:?}");
+                }
+                let whole = cut > 0 || at > end || path.ends_with(".jsonl");
+                assert!(whole || !open.held.is_empty(), "{seed}: {path}");
             }
-            Ok(_) => assert!(
-                cut > 0 || at > end || path.ends_with(".jsonl"),
-                "{seed}: {path}"
-            ),
         }
     }
 }
@@ -594,7 +598,7 @@ scene.json       | "sc_000          | "sc_001          | 3 | the id in the file 
 scene.json       | 5                | 2.5              | 8 | "length" should be "auto" or a whole number of flicks
 placements.jsonl | [2,2,2]          | [2,2]            | 3 | "s" should be a list of 3, each a number below 1.8e308
 placements.jsonl | [2,2,2]          | [2,1e999,2]      | 3 | "s" should be a list of 3, each a number below 1.8e308
-placements.jsonl | {"from":"rs_1"}  | [0,1e-200,0,0]   | 3 | "q" should be a list of 4 numbers with a length that is neither zero nor endless
+placements.jsonl | {"from":"rs_1"}  | [0,0,1]          | 3 | "q" should be a list of 4 numbers
 placements.jsonl | "rs_1"           | "rs_1","f":"1"   | 3 | "q" should have only one of keys, f and from
 placements.jsonl | "entity":        | "thing":         | 2 | "entity" is missing
 placements.jsonl | "entity":"en_    | "entity":"sc_    | 2 | "entity" should be an id that begins with "en_"
@@ -623,7 +627,25 @@ fn a_file_that_cannot_be_read_says_why() {
         let deep = "[".repeat(200) + &"]".repeat(200);
         let text = text.replacen(from, &to.replace("DEEP", &deep), 1);
         files.insert(path.clone(), text.into_bytes());
-        let said = Project::open(&files).unwrap_err().to_string();
+        // Only what is from another version, or without which there is no project, stops all.
+        let said = match Project::open(&files) {
+            Err(e) => {
+                assert!(
+                    name == "project.json" || to.ends_with("/1") || to.ends_with("/2"),
+                    "{e}"
+                );
+                e.to_string()
+            }
+            Ok((open, _)) => {
+                let [held] = &open.held[..] else {
+                    panic!("{row:?}: {:?}", open.held)
+                };
+                let now = &open.to_files()[&path];
+                assert!(now.windows(held.bytes.len()).any(|part| part == held.bytes));
+                assert_eq!(held.whole, !path.ends_with("l"));
+                format!("{}, line {}: {}", held.file, held.line, held.say)
+            }
+        };
         assert_eq!(said, format!("{path}, line {line}: {why}"));
     }
     let open = |bytes: &[u8]| Project::open(&[("project.json".into(), bytes.into())].into());
@@ -782,7 +804,7 @@ fn there_is_always_room_between_two_orders() {
 }
 
 /// Any change to any record of the project, most of them possible.
-fn some_change(project: &Project, random: &mut Random) -> Change {
+pub fn some_change(project: &Project, random: &mut Random) -> Change {
     let mut all = vec![Place::Project];
     all.extend(project.entities.keys().map(|id| Place::Entity(*id)));
     all.extend(project.locations.keys().map(|id| Place::Location(*id)));
@@ -867,7 +889,8 @@ fn some_change(project: &Project, random: &mut Random) -> Change {
                 to = random.any::<[f64; 3]>().write();
             }
             // What is only kept has an order of its own, and a value put back goes to its end.
-            let loose = ["materials", "sky", "fx", "solve", "ground", "light"].map(Step::Field);
+            let loose = ["materials", "sky", "fx", "solve", "ground", "light", "cast"];
+            let loose = loose.map(Step::Field);
             let kept = path.len() > 1 && loose.contains(&path[0]);
             let to = (kept || random.below(4) > 0).then_some(to);
             Change::Set { at, path, to }
@@ -899,7 +922,7 @@ fn every_change_can_be_taken_back() {
             if let Ok(back) = project.apply(change) {
                 let after = project.to_files();
                 if round % 5 == 0 {
-                    assert!(Project::open(&after).unwrap().0 == project, "{said}");
+                    assert!(Project::open_as_is(&after).unwrap().0 == project, "{said}");
                 }
                 let again = project.apply(back).unwrap();
                 assert!(project.to_files() == before, "{said}");

@@ -104,6 +104,7 @@ function newProject(sky: "day" | "color"): Outline {
     shots: [{ ...shot, id: "sh", film: "fi", camera: PLACED.cam ?? null }],
     placements: [placed("floor"), placed("sun"), placed("cam")],
     notices: [],
+    problems: 0,
   };
 }
 

@@ -8,8 +8,8 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS,
-    WHERE,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER,
+    VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -149,6 +149,11 @@ define! {
         /// the whole record.
         path: Option<Vec<Json>> => ["[]"],
     }
+
+    /// Where something is wrong in the project, and what to do about it.
+    Question "project.problems" -> PROBLEMS, See, Quick,
+        ["작품에서 잘못된 곳", "What is wrong in the project"],
+    ProjectProblems {}
 
     /// What is written in the project and does nothing yet.
     Question "project.sleeping" -> SLEEPING, See, Quick,
@@ -362,6 +367,13 @@ define! {
     /// Shows what the program is busy with, or hides it.
     App "jobs.show" -> NOTHING, See, Quick, ["하는 일 보기", "Show or hide the jobs"],
     ShowJobs {}
+
+    /// Goes to what is wrong and shows what to do about it. Doing it again hides that.
+    App "problems.show" -> NOTHING, See, Quick, ["잘못된 곳 보기", "Show a problem"],
+    ShowProblem {
+        /// Its number in the list, from 0 on. Without it the first one.
+        problem: Option<i64> => ["0"],
+    }
 
     /// Shows older steps.
     App "history.more" -> NOTHING, See, Quick, ["기록 더 보기", "Show older steps"],

@@ -48,6 +48,7 @@ export default defineConfig({
         "new-project",
         "paths",
         "play",
+        "problems",
         "saving",
         "shell",
         "strip",

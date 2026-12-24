@@ -283,7 +283,7 @@ fn redo<'a>(
 ) -> Option<Option<Vec<u8>>> {
     let mut files = Files::from([("project.json".into(), ALONE.into())]);
     files.extend(bytes.map(|bytes| (path.into(), bytes.clone())));
-    let mut alone = Project::open(&files).ok()?.0;
+    let mut alone = Project::open_as_is(&files).ok()?.0;
     changes
         .try_for_each(|change| alone.apply(change.clone()).map(|_| ()))
         .ok()?;

@@ -254,9 +254,11 @@ export class Engine {
     const said: Done | Refused = JSON.parse(await this.#ask({ do: "run", command: envelope }));
     this.past.add(name, envelope, "changed" in said);
     if ("refused" in said) return said;
-    const { changed, undo, redo } = said;
+    const { changed, undo, redo, problems } = said;
     const outline = this.#outline.value;
-    if (outline && changed.length > 0) this.#outline.value = apply(outline, changed);
+    if (outline && (changed.length > 0 || outline.problems !== problems)) {
+      this.#outline.value = { ...apply(outline, changed), problems };
+    }
     const { value } = this.#history;
     if (value.undo !== undo || value.redo !== redo) this.#history.value = { undo, redo };
     // While a hand moves, the outline is all that follows it.

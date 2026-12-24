@@ -99,9 +99,18 @@ test("the way back from looking around chooses no film", async ({ page }) => {
   await expect(seen(show(page))).toHaveText("Film 2");
 });
 
+/** Lets the shots of the first film change. It has to be seen in "Inside the project". */
+async function unlock(page: Page) {
+  await page.getByRole("button", { name: "Film Film", exact: true }).click();
+  await field(page, "lock").fill("");
+  await field(page, "lock").press("Enter");
+  await expect(field(page, "lock")).not.toHaveAttribute("data-unsent");
+}
+
 test("it is the first film until somebody chooses another", async ({ page }) => {
   await open(page, "every-field");
   await page.getByText("Inside the project").click();
+  await unlock(page);
   await page.getByText("In the film", { exact: true }).first().click();
   for (const left of [1, 0]) {
     await page.getByRole("button", { name: `Shot 001-00${2 - left}0` }).click();
@@ -200,7 +209,7 @@ test("nothing but somebody's hand chooses another film", async ({ page }) => {
   await open(page, "every-field");
   // Nobody has chosen one so far, and now it is not the first one any more.
   await page.getByText("Inside the project").click();
-  await page.getByRole("button", { name: "Film Film", exact: true }).click();
+  await unlock(page);
   await field(page, "order").fill('"a5"');
   await field(page, "order").press("Enter");
   await expect(films(page).getByRole("option")).toHaveText(["Trailer", "Film"]);

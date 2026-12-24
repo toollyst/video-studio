@@ -330,7 +330,10 @@ fn it_says_what_is_wrong_why_and_what_to_do() {
         let (number, answer, beside) = said(&mut kino);
         assert_eq!((number.to_string(), &*answer), (expected.into(), ""));
         let lines: Vec<_> = beside.lines().collect();
-        assert_eq!(lines.len(), 3, "{words}\n{beside}");
+        // What cannot be read is said before that.
+        let unread = usize::from(words.contains(" damaged "));
+        assert_eq!(lines.len(), 3 + unread, "{words}\n{beside}");
+        let lines = &lines[unread..];
         assert!(lines[1].starts_with("  why: ") && lines[2].starts_with("  fix: "));
         assert!(beside.contains(word), "{words}\n{beside}");
     }

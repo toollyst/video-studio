@@ -18,6 +18,7 @@ use kino_store::{Kind, Memory, Store, Trouble, Write};
 use crate::answer::{answer, files_as_text, line};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
+use crate::problems::Lines;
 use crate::sample::daylight;
 
 #[cfg(test)]
@@ -42,6 +43,7 @@ pub struct Engine {
     drag: Drag,
     play: Play,
     remarks: Vec<Remark>,
+    lines: Lines,
     /// Where it is kept, when it was opened for that.
     store: Option<Store<Memory>>,
     gpu: Gpu,
@@ -130,6 +132,7 @@ impl Engine {
             drag: Drag::default(),
             play: Play::default(),
             remarks: Vec::new(),
+            lines: Lines::default(),
             store: None,
             gpu: Gpu::open().await?,
             views: Views::default(),
@@ -147,6 +150,7 @@ impl Engine {
     pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
         let (project, mut remarks) = Project::open(files)?;
         remarks.extend(project.missing(files));
+        self.lines = Lines::of(&project, files);
         (self.project, self.remarks) = (Arc::new(project), remarks);
         self.history = History::default();
         self.drag = Drag::default();
@@ -186,6 +190,7 @@ impl Engine {
         } else if take && self.touched() && !lose {
             return Ok(false);
         } else {
+            self.lines = Lines::of(&found.project, &found.files);
             (self.project, self.remarks) = (Arc::new(found.project), found.remarks);
             self.history = found.history;
         }
@@ -251,6 +256,7 @@ impl Engine {
         let around = Around {
             history: &self.history,
             remarks: &self.remarks,
+            lines: &self.lines,
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
             play: &self.play,
             views: &|| self.views.answer(OnScreen::is, self.meshes.size()),

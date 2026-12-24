@@ -121,6 +121,28 @@ pub enum Code {
     NotContinuous,
     /// Somebody else did it.
     NotYours,
+    /// Something would need itself.
+    Cycle,
+    /// It is pinned.
+    Pinned,
+    /// The moments on a path would not follow each other.
+    TimeOrder,
+    /// A path would not begin at a moment.
+    NoFirstTime,
+    /// A direction would not have the length 1, or something the size 0.
+    BadNumber,
+    /// The light of the sky would not be a sun that stands in the scene.
+    NotTheSun,
+    /// A shot would have no length, no moment to begin at, or a camera from elsewhere.
+    BadShot,
+    /// The cut of the film is locked.
+    Locked,
+    /// Another shot has this number, or had it.
+    NumberTaken,
+    /// Something would be attached to itself.
+    AnchorCycle,
+    /// A release, an edition or a result that is kept would change, or is not there.
+    Released,
     /// The edits of an entity would not stand in the order in which they are made.
     WrongSlot,
 }
@@ -136,6 +158,17 @@ impl Code {
             Self::LaterChange => "laterChange",
             Self::NotContinuous => "notContinuous",
             Self::NotYours => "notYours",
+            Self::Cycle => "cycle",
+            Self::Pinned => "pinned",
+            Self::TimeOrder => "timeOrder",
+            Self::NoFirstTime => "noFirstTime",
+            Self::BadNumber => "badNumber",
+            Self::NotTheSun => "notTheSun",
+            Self::BadShot => "badShot",
+            Self::Locked => "locked",
+            Self::NumberTaken => "numberTaken",
+            Self::AnchorCycle => "anchorCycle",
+            Self::Released => "released",
             Self::WrongSlot => "wrongSlot",
         }
     }

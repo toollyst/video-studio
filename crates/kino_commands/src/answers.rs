@@ -19,7 +19,11 @@ pub(crate) const REFUSED: Shape = named!["Refused":
     /// Why it was not done or not answered. Nothing has changed then.
     refused: Group(group![
         /// For programs.
-        code: Word(&["unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours", "wrongSlot"]),
+        code: Word(&[
+            "unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours", "cycle", "pinned",
+            "timeOrder", "noFirstTime", "badNumber", "notTheSun", "badShot", "locked", "numberTaken",
+            "anchorCycle", "released", "wrongSlot",
+        ]),
         /// For people.
         say: Text,
         /// What to do instead.
@@ -35,6 +39,8 @@ pub(crate) const DONE: Shape = Either(&[
         undo: Yes,
         /// Whether there is something to redo now.
         redo: Yes,
+        /// How many there are now, see `project.problems`.
+        problems: Whole,
         /// Only after `film.setFormat`.
         frames: RECOUNT => maybe,
     ],
@@ -90,6 +96,32 @@ pub(crate) const OUTLINE: Shape = named!["Outline":
     placements: List(&PLACEMENT),
     /// What was kept but cannot be used yet.
     notices: List(&Group(group![file: Text, line: Whole, say: Text])),
+    /// How many places there are where something is wrong. `project.problems` says which.
+    problems: Whole,
+];
+
+pub(crate) const PROBLEMS: Shape = named!["Problems":
+    problems: List(&Group(group![
+        /// `V-01` to `V-14`, or `read` for what cannot be read.
+        rule: Text,
+        /// The id of the record, that with `/motion`, or `project`. `null` when it cannot be read.
+        of: OrNull(&Text),
+        /// The way to the field in it.
+        path: List(&Either(&[Text, Whole])),
+        /// Why.
+        say: Text,
+        /// What to do about it.
+        fix: Text,
+        /// The others it is about. For a cycle these are on the way around, in turn.
+        with: List(&Text),
+        file: Text,
+        /// Where that was when the project was opened, or `null` when it came later.
+        line: OrNull(&Whole),
+        /// Whether something is not calculated because of this.
+        stops: Yes,
+        /// What stands there, when it cannot be read.
+        text: Text => maybe,
+    ])),
 ];
 
 const ENTITY: Shape = named!["EntityRow":

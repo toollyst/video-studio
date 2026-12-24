@@ -1,6 +1,7 @@
 //! `kino`: Kopfkino without a window.
 
 mod args;
+mod check;
 mod help;
 mod new_file;
 mod picture;
@@ -13,8 +14,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Files, Folder, Found, Kind, Project, Remark, Store, Trouble, Wrong, film_table, look, run_text,
-    set_of, where_is,
+    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, look, run_text, set_of,
+    where_is,
 };
 
 use crate::new_file::NewFile;
@@ -47,6 +48,10 @@ kino <command>
 
   info <project folder> [--json]
         how much there is in the project and how long its films are.
+
+  check <project folder>
+        what is wrong in the project: the file, the line, which rule it breaks, why, and what to
+        do about it. It ends with 1 when there is anything. The project stays as it is.
 
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
           [--camera <which>] [--report] -o <file.png>
@@ -85,6 +90,8 @@ enum Stop {
     /// It was called the wrong way, a file cannot be read or written, or this computer has no
     /// graphics card for it.
     Unable(String),
+    /// Something is wrong, and that was the answer.
+    Said,
 }
 
 impl Stop {
@@ -151,6 +158,7 @@ fn main() -> ExitCode {
             )),
         },
         Some("info") => info(&args[1..]),
+        Some("check") => check::check(&args[1..]),
         Some("help") => match &args[1..] {
             [] => {
                 print!("{}", help::all());
@@ -168,6 +176,7 @@ fn main() -> ExitCode {
     };
     let (why, number) = match done {
         Ok(()) => return ExitCode::SUCCESS,
+        Err(Stop::Said) => return ExitCode::from(1),
         Err(Stop::Wrong(why)) => (why, 1),
         Err(Stop::Unable(why)) => (why, 2),
     };
@@ -188,7 +197,7 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
     };
     // First without saving, so that a command that is refused leaves the folder as it was.
     let mut trial = found(project)?;
-    say(&trial.remarks);
+    say(&trial);
     let (files, history) = (&trial.files, &mut trial.history);
     run_text(&mut trial.project, history, files, &text, |_, _, _| Ok(())).map_err(wrong)?;
 
@@ -256,7 +265,7 @@ fn found(project: &Path) -> Result<Found, Stop> {
 
 fn files(project: &Path) -> Result<Files, Stop> {
     let found = found(project)?;
-    say(&found.remarks);
+    say(&found);
     Ok(found.files)
 }
 
@@ -364,12 +373,12 @@ fn open(folder: &Path) -> Result<(Files, Project), Stop> {
             Stop::wrong(what, remark.to_string(), fix)
         }
     })?;
-    say(&found.remarks);
+    say(&found);
     Ok((found.files, found.project))
 }
 
-fn say(remarks: &[Remark]) {
-    for remark in remarks {
+fn say(found: &Found) {
+    for remark in found.project.unread().iter().chain(&found.remarks) {
         eprintln!("{remark}");
     }
 }

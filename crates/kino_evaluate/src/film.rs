@@ -3,7 +3,7 @@
 //! A shot counts its pictures from its own beginning. So whatever happens to the shots before
 //! it, its pictures stay the same.
 
-use kino_document::{Body, FilmId, Project, SceneId, Shot, ShotId};
+use kino_document::{Body, FilmId, Place, Project, SceneId, Shot, ShotId};
 use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
@@ -158,7 +158,7 @@ pub fn evaluate_shot(
     let still = [k.saturating_sub(1), k.saturating_add(1)]
         .map(at)
         .contains(&t);
-    let (nothing, scene, mut at) = match shows(project, shot, t) {
+    let (nothing, scene, mut at) = match shows(project, *film, shot, t) {
         Ok((scene, at)) => (None, scene, at),
         Err(why) => (Some(why), None, only(grey())),
     };
@@ -184,9 +184,13 @@ pub fn scene_of(project: &Project, shot: &Shot) -> Option<SceneId> {
 /// What a shot shows at the moment `t` of its scene, or why it cannot be shown.
 fn shows(
     project: &Project,
+    film: FilmId,
     shot: &Shot,
     t: Time,
 ) -> Result<(Option<SceneId>, SceneMoment), String> {
+    if let Some(broken) = project.stops(Place::Shot(film, shot.id)) {
+        return Err(broken.say.clone());
+    }
     match shot.kind.as_str() {
         "live" => {}
         "blank" => return Ok((None, only(shown(shot.content.color.as_ref())?))),

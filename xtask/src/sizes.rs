@@ -44,8 +44,11 @@ use crate::{run::Outcome, wasm};
 // A scene in the colors of the film that is chosen, and asking a card again that refused, took 1.
 // Exporting a film in its own size, taking what was typed when a field is left, and working where
 // nothing can be kept cost the page 3.
-const ENGINE_KB: usize = 614;
-const EVERYTHING_KB: usize = 770;
+// Finding whatever breaks one of fourteen rules, in a whole project and after every command, saying
+// why and what to do about it, and keeping what cannot be read took 60 of the engine. The list of
+// that is 1 of the page.
+const ENGINE_KB: usize = 674;
+const EVERYTHING_KB: usize = 830;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

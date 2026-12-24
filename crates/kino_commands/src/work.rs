@@ -1,11 +1,11 @@
 use std::fmt::Display;
 
 use kino_document::{
-    Change, Entity, EntityId, Field, Film, FilmId, Order, Place, Placement, PlacementId, Project,
-    Scene, SceneId, Shot, ShotId, Step,
+    Breaks, Broken, Change, Entity, EntityId, Field, Film, FilmId, Order, Place, Placement,
+    PlacementId, Project, Rule, Scene, SceneId, Shot, ShotId, Step, Was,
 };
 
-use crate::envelope::Refusal;
+use crate::envelope::{Code, Refusal};
 
 pub type Done<T = ()> = Result<T, Refusal>;
 
@@ -17,7 +17,10 @@ pub struct Work<'a> {
     back: Vec<Change>,
     /// The same work once more, from the first change to the last.
     forth: Vec<Change>,
-    touched: Vec<Place>,
+    /// The records it changed, each as it was before.
+    changed: Vec<Was>,
+    /// What was broken before.
+    broken: Breaks,
 }
 
 /// What became of the work of one command.
@@ -31,28 +34,43 @@ pub struct Worked {
 
 impl<'a> Work<'a> {
     pub fn new(project: &'a mut Project, seen: Option<ShotId>) -> Self {
-        let (back, forth, touched) = (Vec::new(), Vec::new(), Vec::new());
+        let (back, forth, changed) = (Vec::new(), Vec::new(), Vec::new());
+        let broken = project.broken.clone();
         Self {
             project,
             seen,
             back,
             forth,
-            touched,
+            changed,
+            broken,
         }
     }
 
-    /// Work that failed is taken back right here.
-    pub fn end(self, done: Done) -> Done<Worked> {
+    /// Work that failed, or that broke a rule, is taken back right here.
+    pub fn end(mut self, done: Done) -> Done<Worked> {
+        if let Err(refusal) = done.and_then(|()| self.check()) {
+            self.take_back();
+            return Err(refusal);
+        }
+        Ok(self.worked())
+    }
+
+    /// The same for what only leads to where the project was before, which is always fine.
+    pub fn end_anyway(self, done: Done) -> Done<Worked> {
         if let Err(refusal) = done {
             self.take_back();
             return Err(refusal);
         }
-        let (back, forth, touched) = (self.back, self.forth, self.touched);
-        Ok(Worked {
-            back,
-            forth,
-            touched,
-        })
+        self.project.check_changed(&self.changed);
+        Ok(self.worked())
+    }
+
+    fn worked(self) -> Worked {
+        Worked {
+            back: self.back,
+            forth: self.forth,
+            touched: self.changed.into_iter().map(|(at, _)| at).collect(),
+        }
     }
 
     pub fn take_back(self) {
@@ -61,10 +79,22 @@ impl<'a> Work<'a> {
             let fits = self.project.apply(change);
             debug_assert!(fits.is_ok(), "{fits:?}");
         }
+        self.project.broken = self.broken;
     }
 
-    pub fn touched(&self) -> &[Place] {
-        &self.touched
+    /// Looks at everything that the work can have broken. What was broken before does not
+    /// matter, so that a damaged project can be repaired one step after another.
+    pub fn check(&mut self) -> Done {
+        if self.changed.is_empty() {
+            return Ok(());
+        }
+        let never = self.project.check_changed(&self.changed).into_iter().next();
+        let new = never.or_else(|| new(&self.broken, &self.project.broken).cloned());
+        new.map_or(Ok(()), |one| Err(refused(one)))
+    }
+
+    pub fn touched(&self) -> Vec<Place> {
+        self.changed.iter().map(|(at, _)| *at).collect()
     }
 
     pub fn change(&mut self, change: Change) -> Done {
@@ -74,8 +104,8 @@ impl<'a> Work<'a> {
         if self.project.record(&at) != before {
             self.back.push(back);
             self.forth.push(change);
-            if !self.touched.contains(&at) {
-                self.touched.push(at);
+            if self.changed.iter().all(|(is, _)| *is != at) {
+                self.changed.push((at, before));
             }
         }
         Ok(())
@@ -135,6 +165,50 @@ impl<'a> Work<'a> {
             Ok(())
         }
     }
+}
+
+/// The first that is broken now and was not before. The number of a point or an edit moves when
+/// one before it goes, so it only counts how often a record breaks a rule. A knot that got
+/// smaller is the old one, whatever is said about it.
+fn new<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
+    let old = |one: &Broken| {
+        let first = one.knot.iter().take(1).flat_map(|at| before.knots(*at));
+        let mut same = first.filter(|old| old.rule == one.rule);
+        same.any(|old| one.knot.iter().all(|at| old.knot.binary_search(at).is_ok()))
+    };
+    // Both are in turn, so that going along them once is enough, however many there are.
+    let key = |one: &Broken| (one.at, one.rule);
+    let mut was = before.iter().filter(|one| !one.goes_around()).peekable();
+    let one = now.iter().find(|one| {
+        if one.goes_around() {
+            return !old(one);
+        }
+        while was.next_if(|was| key(was) < key(one)).is_some() {}
+        was.next_if(|was| key(was) == key(one)).is_none()
+    })?;
+    let mut same = now.iter().filter(|other| key(other) == key(one));
+    same.find(|one| !before.contains(one)).or(Some(one))
+}
+
+fn refused(one: Broken) -> Refusal {
+    let code = match one.rule {
+        // Nothing that a command made can be so.
+        Rule::Read | Rule::Asset => Code::BadValue,
+        Rule::There => Code::UnknownId,
+        Rule::Cycle => Code::Cycle,
+        Rule::Pinned => Code::Pinned,
+        Rule::Times => Code::TimeOrder,
+        Rule::First => Code::NoFirstTime,
+        Rule::Numbers => Code::BadNumber,
+        Rule::Sun => Code::NotTheSun,
+        Rule::Shot => Code::BadShot,
+        Rule::LockedCut => Code::Locked,
+        Rule::NumbersOnce => Code::NumberTaken,
+        Rule::Anchor => Code::AnchorCycle,
+        Rule::Released => Code::Released,
+        Rule::Slots => Code::WrongSlot,
+    };
+    Refusal::new(code, one.say).fix(one.fix)
 }
 
 pub fn there<T>(found: Option<T>, what: &str, id: impl Display) -> Done<T> {

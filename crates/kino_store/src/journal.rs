@@ -94,6 +94,12 @@ pub fn hash(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes)[..16])
 }
 
+/// All of it, as the name of an asset has it.
+#[must_use]
+pub fn sum(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
 fn hex(bytes: &[u8]) -> String {
     let digit = |four: u8| char::from(b"0123456789abcdef"[usize::from(four)]);
     let digits = bytes.iter().flat_map(|byte| [byte >> 4, byte & 15]);

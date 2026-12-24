@@ -391,7 +391,7 @@ fn seen<'a>(work: &'a Work) -> Option<&'a (FilmId, Shot)> {
 }
 
 /// The moment `t` of a scene. Half a frame before and after it is the same when a shot is on
-/// screen.
+/// screen, but never less than two points have to be apart.
 fn when_in_scene(work: &Work, t: Time) -> Done<When> {
     let Some((film, shot)) = seen(work) else {
         let (same, start) = (around([t; 2], BRIEF), Time::default());
@@ -406,7 +406,7 @@ fn when_in_scene(work: &Work, t: Time) -> Done<When> {
     let rate = rate.ok_or_else(|| Refusal::bad("a film cannot have 0 frames per second"))?;
     Ok(When {
         t,
-        same: around([t; 2], rate.share(0.5).flicks()),
+        same: around([t; 2], rate.share(0.5).flicks().max(BRIEF)),
         start: scene_time(shot, Time::default()),
     })
 }

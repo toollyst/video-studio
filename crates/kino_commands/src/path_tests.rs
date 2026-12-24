@@ -87,6 +87,7 @@ impl Moving {
         let motion = self.world.project.motions.values_mut().next().unwrap();
         let position = motion.takes[0].layers[0].position.as_mut().unwrap();
         position.path.as_mut().unwrap().points = points.to_vec();
+        self.world.project.check();
     }
 
     fn points(&self) -> Vec<Point> {

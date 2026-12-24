@@ -193,7 +193,7 @@ test("a value changes one thing, and a wrong one changes nothing", async ({ page
   await expect(field(page, "color")).toHaveValue("#bcbcbc");
 
   const before = await download(page, info);
-  const alert = page.locator("[data-panel=values]").getByRole("alert");
+  const alert = page.getByRole("alert");
   const wrong = {
     [x]: ["", "far", "1e999", "Infinity", "NaN", "1,5"],
     [y]: ["", "far", "1e999", "--1"],

@@ -166,6 +166,7 @@ impl World {
         let around = Around {
             history: &History::default(),
             remarks: &[],
+            lines: &crate::problems::Lines::default(),
             card: &|| (String::new(), 1),
             play: &Play::default(),
             views: &|| Is::Nothing.into(),

@@ -2,6 +2,10 @@
 //!
 //! Nothing here knows about graphics cards, windows, files on disk, clocks or chance.
 
+// The tests that all crates share call it by its name.
+#[cfg(test)]
+extern crate self as kino_document;
+
 mod asleep;
 mod change;
 mod change_json;
@@ -17,6 +21,7 @@ mod links;
 mod openpbr;
 mod order;
 mod records;
+mod rules;
 mod scene_records;
 #[cfg(test)]
 mod tests;
@@ -43,6 +48,7 @@ pub use json::{Is, Json, Problem};
 pub use openpbr::{OPENPBR, Property, Sort};
 pub use order::Order;
 pub use records::*;
+pub use rules::{Breaks, Broken, Held, Rule, Was, wrong_asset};
 pub use scene_records::{
     Act, ActStart, Anchor, Axes, Beat, Channel, Clip, Clock, Clouds, Contact, Continuity, Crowd,
     Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold, Home, LookAt, Override, PositionSpan,

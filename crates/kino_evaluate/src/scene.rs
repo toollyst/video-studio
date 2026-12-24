@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Along, Body, Entity, Motion, Placement, PlacementId, Project, SceneId, Turn, Value, View,
+    Along, Body, Entity, Motion, Place as At, Placement, PlacementId, Project, SceneId, Turn,
+    Value, View,
 };
 use kino_frame::{Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
@@ -137,6 +138,9 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
                 continue;
             }
         };
+        if let Some(why) = &stands.held {
+            all.left_out.push((*id, why.clone()));
+        }
         match stands.what {
             What::Shape(shape, surface, say) => {
                 if let Some(why) = no_picture(shape, &stands.place) {
@@ -291,6 +295,8 @@ struct Stands {
     /// How it is turned, to the last digit of what stands in the file when nothing turns it.
     q: [f64; 4],
     whereabouts: Whereabouts,
+    /// Why it stands still, when it would move.
+    held: Option<String>,
 }
 
 pub(crate) enum What {
@@ -308,10 +314,16 @@ fn stands(
     placement: &Placement,
     time: Time,
 ) -> Result<Stands, String> {
+    let stops = |at| project.stops(at).map(|broken| broken.say.clone());
+    if let Some(why) = stops(At::Placement(scene, placement.id)) {
+        return Err(why);
+    }
     let entity = project.entities.get(&placement.entity);
     let entity = entity.ok_or("its entity is not there")?;
-    if placement.parent.is_some() {
-        return Err("it goes along with something else, which is not calculated yet".into());
+    if let Some(parent) = &placement.parent {
+        let why = stops(At::Placement(scene, parent.placement));
+        let why = why.unwrap_or_else(|| "which is not calculated yet".into());
+        return Err(format!("it goes along with something else, {why}"));
     }
     let what = what(entity)?;
     let is_shape = matches!(what, What::Shape(..));
@@ -324,7 +336,9 @@ fn stands(
     let Turn(q) = *fixed(&placement.at.q, "direction")?;
     let still = Quat(q).to_axes().ok_or("its direction is none")?;
 
+    let held = stops(At::Motion(scene, placement.id));
     let motion = project.motions.get(&(scene, placement.id));
+    let motion = motion.filter(|_| held.is_none());
     let moves = motion.map_or(Ok(None), |motion| moves(motion, time))?;
     let (p, turn, speed) = match moves {
         Some(moves) => (
@@ -363,6 +377,7 @@ fn stands(
         place,
         q,
         whereabouts: Whereabouts { p, facing, speed },
+        held,
     })
 }
 

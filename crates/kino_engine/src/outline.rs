@@ -5,6 +5,8 @@ use kino_document::{
 
 use kino_evaluate::{finish_of, goes_somewhere, written};
 
+use crate::problems::count;
+
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
 /// ```json
@@ -23,7 +25,7 @@ use kino_evaluate::{finish_of, goes_somewhere, written};
 ///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
 ///                 "q":[0,0,0,1], "s":[1,1,1], "moves":false, "pinned":false}],
-///  "notices":[{"file":"", "line":1, "say":""}]}
+///  "notices":[{"file":"", "line":1, "say":""}], "problems":0}
 /// ```
 ///
 /// `scene`, `camera` and `label` are `null` when there is none. So are the position `p`, the
@@ -68,6 +70,7 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
         ("shots", in_order(shots.collect())),
         ("placements", in_order(placements.collect())),
         ("notices", Is::List(notices.collect()).into()),
+        ("problems", (count(project) as i64).write()),
     ])
 }
 

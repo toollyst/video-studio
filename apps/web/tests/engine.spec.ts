@@ -80,15 +80,23 @@ test("a project folder opens, and a damaged one says where", async ({ page }, in
 
   const damaged = info.outputPath("damaged");
   cpSync("tests/projects/two-shots", damaged, { recursive: true });
+  const first = join(damaged, "project.json");
+  const good = readFileSync(first, "utf8");
+  writeFileSync(first, good.slice(0, 20));
+  await choose.setInputFiles(damaged);
+  await expect(page.getByRole("alert")).toContainText(/^project\.json, line \d+: /);
+  await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
+  await twoShots();
+  writeFileSync(first, good);
   const names = readdirSync(damaged, { recursive: true }).map(String);
   const file = join(damaged, names.find((name) => name.endsWith("placements.jsonl")) ?? "");
   const lines = readFileSync(file, "utf8").split("\n");
   lines[2] = lines[2]?.slice(0, 40) ?? "";
   writeFileSync(file, lines.join("\n"));
   await choose.setInputFiles(damaged);
-  await expect(page.getByRole("alert")).toContainText(/^scenes\/.*\/placements\.jsonl, line 3: /);
-  await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
-  await twoShots();
+  // One line that cannot be read keeps nobody from opening all the others. That one moves, too.
+  await page.getByRole("heading", { name: "Problems (2)" }).waitFor();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   expect(errors).toEqual([]);
 

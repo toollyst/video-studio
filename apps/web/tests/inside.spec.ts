@@ -68,7 +68,7 @@ test("every field can be written, taken back and is there again", async ({ page 
 test("what lies in no other list is chosen from what does nothing yet", async ({ page }) => {
   await open(page, "every-field");
   await page.getByText("Inside the project").click();
-  await expect(sleeping(page).getByRole("listitem")).toHaveCount(130);
+  await expect(sleeping(page).getByRole("listitem")).toHaveCount(132);
   await sleeping(page)
     .getByRole("button", { name: /^bt_.*1 · beat$/ })
     .click();

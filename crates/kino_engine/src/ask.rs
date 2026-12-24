@@ -18,6 +18,7 @@ use crate::film;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, under};
+use crate::problems::{Lines, id_of, problems};
 
 /// What is not in a picture because it could not be calculated, and why.
 pub type LeftOut = Vec<(PlacementId, String)>;
@@ -27,6 +28,8 @@ pub struct Around<'a> {
     pub history: &'a History,
     /// What was found when the project was opened.
     pub remarks: &'a [Remark],
+    /// Where that was which was broken then.
+    pub lines: &'a Lines,
     /// The name of the graphics card and the longest side of a picture.
     pub card: &'a dyn Fn() -> (String, u32),
     pub play: &'a Play,
@@ -67,6 +70,10 @@ pub struct Around<'a> {
 ///
 /// {"name":"value.fields", "args":{"of":"pl_…/motion", "path":["takes",0]}}
 /// {"fields":[{"name":"stars", "is":null, "usual":true, "asleep":true}]}
+///
+/// {"name":"project.problems"}
+/// {"problems":[{"rule":"V-04", "of":"pl_…/motion", "path":["takes",0], "say":"…", "fix":"…",
+///               "with":[], "file":"scenes/…", "line":14, "stops":true}]}
 ///
 /// {"name":"project.sleeping"}
 /// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock", "film":null}]}
@@ -140,6 +147,10 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             });
             Ok(object([("fields", Is::List(all.collect()).into())]))
         }
+        "project.problems" => {
+            args.end()?;
+            Ok(problems(project, around.lines))
+        }
         "project.sleeping" => {
             args.end()?;
             Ok(sleeping(project))
@@ -178,8 +189,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, project.sleeping, value.fields, material.values, \
-                         material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
+                         project.outline, project.problems, project.sleeping, value.fields, \
+                         material.values, material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -188,10 +199,6 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
 
 fn sleeping(project: &Project) -> Json {
     let all = project.sleeping().into_iter().map(|(at, path)| {
-        let of = match at {
-            Place::Motion(_, id) | Place::WithinMotion(_, id) => format!("{id}/motion"),
-            _ => at.id(),
-        };
         let mut names = path.iter().rev().filter_map(|step| step.is.text());
         let name = names.next().unwrap_or(match &at {
             Place::Row(_, id) => id.name(),
@@ -208,7 +215,7 @@ fn sleeping(project: &Project) -> Json {
         };
         let (name, path) = (text(name), path.write());
         object([
-            ("of", text(of)),
+            ("of", text(id_of(at))),
             ("path", path),
             ("name", name),
             ("film", film),
@@ -393,6 +400,7 @@ mod tests {
         let around = Around {
             history,
             remarks: &[],
+            lines: &crate::problems::Lines::default(),
             card: &|| ("card".into(), 8192),
             play: &Play::default(),
             views: &|| Is::Nothing.into(),
@@ -428,6 +436,7 @@ mod tests {
             let motion =
                 |project: &Project| -> Motion { project.motions.values().next().unwrap().clone() };
             project.motions.values_mut().next().unwrap().active = active;
+            project.check();
             let before = motion(&project);
             let command = format!(
                 r#"{{"name":"motion.setPointAt","by":"pe_me","args":{{"placement":"{id}","t":705600000,"p":[3,4,5],"point":"pt_00000000000000000000000009"}}}}"#
@@ -450,7 +459,10 @@ mod tests {
             let question =
                 format!(r#"{{"name":"where","args":{{"placement":"{id}","t":705600000}}}}"#);
             let is = ask(&project, &History::default(), &question);
-            assert!(is.starts_with(r#"{"p":[3,4,5],"facing":["#), "{is}");
+            // Without its take it stands still.
+            let p = ["[3,4,5]", "[-10,0.7,0]"][usize::from(active == Some(gone))];
+            let begin = format!(r#"{{"p":{p},"facing":["#);
+            assert!(is.starts_with(&begin), "{is}");
         }
     }
 
@@ -496,7 +508,7 @@ mod tests {
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"moves":true,"pinned":false},"#,
-            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[]}"#,
+            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[],"problems":0}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

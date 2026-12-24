@@ -21,6 +21,8 @@ type InsideProps = {
 type Props = InsideProps & {
   engine: Engine | undefined;
   run: (command: Command) => Promise<boolean>;
+  /** What is wrong in the project. */
+  problems: ReactNode;
   children: ReactNode;
 };
 
@@ -29,7 +31,7 @@ export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] 
 
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene(props: Props) {
-  const { engine, outline, scene, quiet, all, choose, run, children } = props;
+  const { engine, outline, scene, quiet, all, choose, run, problems, children } = props;
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -39,6 +41,7 @@ export function Scene(props: Props) {
           {file}, line {line}: {say}
         </p>
       ))}
+      {problems}
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
       {now && (
         <Fields

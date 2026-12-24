@@ -748,3 +748,59 @@ fn how_long_saving_takes() {
     );
     assert!(times[4950] < std::time::Duration::from_millis(2));
 }
+
+#[test]
+fn what_is_damaged_is_kept_while_everything_else_is_changed() {
+    let mut files = two_shots();
+    let find = |part: &str| {
+        let path = files.keys().find(|path| path.contains(part));
+        path.unwrap().clone()
+    };
+    let [placed, shots, entity] = ["placements.jsonl", "shots.jsonl", "entities/"].map(find);
+    let text = String::from_utf8(files[&placed].clone()).unwrap();
+    let again = text.lines().nth(1).unwrap();
+    let again = again.replace("\"order\"", "\"label\":\"Twin\",\"order\"");
+    let bad = [
+        r#"{"id":"pl_00000000000000000000000001","entity":5}"#,
+        r#"{"id":"pl_00000000000000000000000002","#,
+        r#"{"id":"pl_00000000000000000000000003","order":"a0","at":{"p":[1e999,0,0]}}"#,
+        &again,
+    ];
+    files.insert(placed.clone(), format!("{text}{}\n", bad.join("\n")).into());
+    files.get_mut(&shots).unwrap().extend(b"what?\n");
+    files.insert(entity.clone(), b"{\"format\":\"entity/1\", half".to_vec());
+
+    let mut life = Life::new(Memory::new(files.clone()));
+    let wrong = |life: &Life<Memory>| {
+        let (broken, held) = (life.project.broken.iter(), life.project.held.iter());
+        let broken = broken.map(|one| one.say.clone());
+        let held = held.map(|one| format!("{} {}", one.file, one.say));
+        held.chain(broken).collect::<Vec<_>>()
+    };
+    let before = wrong(&life);
+    assert_eq!(life.project.held.len(), 6, "{before:?}");
+    let camera = *life.project.placements.keys().last().unwrap();
+    let args = format!(r#"{{"placement":"{camera}","p":[1,2,3]}}"#);
+    life.run("placement.move", &args).unwrap();
+    life.rest();
+    let after = records(life.files());
+    for (path, bytes) in &files {
+        let lines = |bytes: &[u8]| {
+            let all = bytes.split(|byte| *byte == b'\n').map(<[u8]>::to_vec);
+            all.collect::<BTreeSet<_>>()
+        };
+        let (was, is) = (lines(bytes), lines(&after[path]));
+        let gone = was.difference(&is).count();
+        assert_eq!(gone, usize::from(*path == placed), "{path}");
+    }
+    assert!(after.len() == files.len() && after[&entity] == files[&entity]);
+    // Out of the files, and also when only the journal knows of it.
+    life.again();
+    assert_eq!(wrong(&life), before);
+    let args = format!(r#"{{"placement":"{camera}","p":[4,5,6]}}"#);
+    life.run("placement.move", &args).unwrap();
+    life.again();
+    assert_eq!(wrong(&life), before);
+    let p = life.project.placements[&camera].1.at.p.fixed();
+    assert_eq!(p, Some(&[4.0, 5.0, 6.0]));
+}

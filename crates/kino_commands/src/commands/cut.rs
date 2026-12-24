@@ -133,8 +133,12 @@ fn join(work: &mut Work, Join { front, back }: Join) -> Done {
     {
         return Err(Refusal::bad("there is another shot between the two"));
     }
-    let time = one_map(&a, &b).map_err(|why| Refusal::new(Code::NotContinuous, why))?;
+    let map = one_map(&a, &b).map_err(|why| Refusal::new(Code::NotContinuous, why))?;
+    let (skip, time) = map;
     let at = Place::Shot(film, front);
+    if skip != a.skip {
+        work.set(at, &[Step::Field("skip")], &skip)?;
+    }
     work.set(at, &[Step::Field("time")], &time)?;
     let length = add(a.length, b.length);
     work.set(at, &[Step::Field("length")], &length)?;
@@ -142,18 +146,18 @@ fn join(work: &mut Work, Join { front, back }: Join) -> Done {
     retire(work, film, b.number)
 }
 
-/// The map for both, or why there is none.
-fn one_map(a: &Shot, b: &Shot) -> Result<Vec<Span>, String> {
+/// Where both begin in one map, and that map, or why there is none.
+fn one_map(a: &Shot, b: &Shot) -> Result<(Time, Vec<Span>), String> {
     let (front, back) = (&a.number, &b.number);
     if (&a.kind, a.scene, &a.content) != (&b.kind, b.scene, &b.content) {
         return Err(format!(
             "shot {back} shows something else than shot {front}"
         ));
     }
-    let end = add(a.skip, a.length);
+    let mut end = add(a.skip, a.length);
     if b.skip == end && spans(a) == spans(b) {
         // What the front one was told when it was cut is not needed any more.
-        return Ok(b.time.clone());
+        return Ok((a.skip, b.time.clone()));
     }
     let (ends, begins) = (scene_time(a, a.length), scene_time(b, Time::default()));
     if ends != begins {
@@ -176,8 +180,10 @@ fn one_map(a: &Shot, b: &Shot) -> Result<Vec<Span>, String> {
     let rate = joined.time[0].rate;
     joined.time.retain(|span| span.u < end);
     if joined.time.is_empty() {
+        // All of the front one is before its map begins, so the new map begins with it.
         let begins = scene_time(a, Time::default());
-        joined.time.push(steady(a.skip, begins, rate));
+        joined.time.push(steady(Time::default(), begins, rate));
+        (joined.skip, end) = (Time::default(), a.length);
     }
     let mut rest = spans(b);
     rest.retain(|span| span.u >= b.skip);
@@ -197,7 +203,7 @@ fn one_map(a: &Shot, b: &Shot) -> Result<Vec<Span>, String> {
     joined
         .time
         .extend(rest.into_iter().skip(usize::from(goes_on)));
-    Ok(joined.time)
+    Ok((joined.skip, joined.time))
 }
 
 fn seconds(flicks: u64) -> String {

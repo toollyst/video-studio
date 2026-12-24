@@ -139,7 +139,9 @@ fn what_is_refused_leaves_no_trace() {
         }
     }
     assert!(
-        refused.len() == 3 && refused.values().all(|n| *n > 1000),
+        ["badValue", "outOfRange", "unknownId"]
+            .iter()
+            .all(|code| refused[code] > 1000),
         "{refused:?}"
     );
 }
@@ -282,8 +284,8 @@ shot.setNote {"shot":"sh_01kdvdna0pe00800000000000p"} | badValue | "note" is mis
 shot.setEnabled {"shot":"sh_01kdvdna0pe00800000000000p","enabled":1} | badValue | "enabled" should be true or false
 shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":" "} | badValue | "number" should be a text in one line that is not empty
 shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":"a\nb"} | badValue | "number" should be a text in one line that is not empty
-shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":"001-0020"} | badValue | "001-0020" is the number of shot 2 already
-batch {"name":"a","commands":[{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"Hero"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"2"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0pe00800000000000p","number":"hero"}}]} | badValue | command 3: "hero" was the number of a shot before
+shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":"001-0020"} | numberTaken | "001-0020" is the number of shot 2 already
+batch {"name":"a","commands":[{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"Hero"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"2"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0pe00800000000000p","number":"hero"}}]} | numberTaken | command 3: "hero" was the number of a shot before
 scene.setNumber {"scene":"$set","number":""} | badValue | "number" should be a text in one line that is not empty
 scene.setNumber {"scene":"sc_00000000000000000000000000","number":"1"} | unknownId | there is no scene sc_00000000000000000000000000
 project.setShotNumbers {"style":"roman"} | badValue | shots cannot be numbered in "roman"

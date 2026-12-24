@@ -732,6 +732,16 @@ export const TABLE = [
     example: "{\"point\":\"pt_…\"}",
   },
   {
+    name: "problems.show", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "잘못된 곳 보기", en: "Show a problem" },
+    help: "Goes to what is wrong and shows what to do about it. Doing it again hides that.",
+    args: [
+      { name: "problem", is: "a whole number", needed: false, help: "Its number in the list, from 0 on. Without it the first one." },
+    ],
+    when: [],
+    example: "{\"problem\":0}",
+  },
+  {
     name: "project.download", kind: "app", permission: "export", cost: "quick", cancel: false,
     title: { ko: "프로젝트 내려받기", en: "Download the project" },
     help: "Gives the project away as one file.",
@@ -786,6 +796,14 @@ export const TABLE = [
     name: "project.outline", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "프로젝트에 있는 것", en: "What is in the project" },
     help: "Everything that is in the project, one list for every kind of record.",
+    args: [],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
+    name: "project.problems", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "작품에서 잘못된 곳", en: "What is wrong in the project" },
+    help: "Where something is wrong in the project, and what to do about it.",
     args: [],
     when: ["engine"],
     example: "{}",

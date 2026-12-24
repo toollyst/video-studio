@@ -8,10 +8,15 @@ import { NewProject } from "./NewProject.tsx";
 import { Saved } from "./Saved.tsx";
 
 /**
- * What went wrong. Some things only get better when the engine is started again. What was
- * `refused` is said beside the values, where they are there.
+ * What went wrong. Some things only get better when the engine is started again.
  */
-export type Trouble = { why: string; restart: boolean; refused?: boolean };
+export type Trouble = {
+  why: string;
+  restart: boolean;
+  /** A command was refused. That is said at the bottom of the page. */
+  refused?: boolean;
+  fix?: string | undefined;
+};
 
 type Props = {
   title: string;

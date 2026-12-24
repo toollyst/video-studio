@@ -75,6 +75,7 @@ import { Plan } from "./plan/Plan.tsx";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { saveAs } from "./save-as.ts";
 import { History } from "./scene/History.tsx";
+import { Problems } from "./scene/Problems.tsx";
 import { Scene } from "./scene/Scene.tsx";
 import { putIn, type SetFile, SetPicker } from "./scene/SetPicker.tsx";
 import { type Show, seen as see } from "./seen.ts";
@@ -154,6 +155,8 @@ export function Editor() {
   const [here, setHere] = useState<string[]>();
   /** Whose fields are all shown. */
   const [group, setGroup] = useState<Within>();
+  /** Which problem is open, by its number in the list. */
+  const [problem, setProblem] = useState<number>();
   const [paths, setPaths] = useState<Record<string, Path>>({});
   /** The points that were chosen of one of them. */
   const [points, setPoints] = useState<OnPath>();
@@ -399,11 +402,11 @@ export function Editor() {
     return () => document.removeEventListener("visibilitychange", play);
   }, [begins, ready, engine, filmId, rate, waiting, playing]);
 
-  const refuse = useCallback((error: unknown, refused = false) => {
+  const refuse = useCallback((error: unknown, refused = false, fix?: string) => {
     // When the engine stopped, the page says so already.
     if (!running.current) return;
     const why = error instanceof Error ? error.message : String(error);
-    setTrouble({ why, restart: false, refused });
+    setTrouble({ why, restart: false, refused, fix });
   }, []);
 
   /** What is not looked at does not play. */
@@ -508,6 +511,7 @@ export function Editor() {
       if (typeof opened === "string") return;
       names.current.push(opened.name);
       setRecount(undefined);
+      setProblem(undefined);
       // The first one, also when this is the same project once more.
       setFilmChosen("");
       lookAt(THE_FILM);
@@ -562,7 +566,7 @@ export function Editor() {
         if (!said) return said;
         if ("refused" in said) {
           const { say, fix } = said.refused;
-          refuse(fix ? `${say} (${fix})` : say, true);
+          refuse(say, true, fix);
           return said;
         }
         // This one only follows a refusal, or a key that has nothing to do with one.
@@ -796,6 +800,21 @@ export function Editor() {
     });
     setJoint(undefined);
   }, []);
+
+  /** Goes to the record in which something is wrong. */
+  async function showProblem(at: number) {
+    if (at === problem) return setProblem(undefined);
+    const is = (await running.current?.ask("project.problems", {}))?.problems[at];
+    if (!is) return refused("outOfRange", `there is no problem ${at}`);
+    setProblem(at);
+    const id = is.of?.split("/")[0];
+    const shot = byId(outline?.shots ?? [], id);
+    const placement = byId(outline?.placements ?? [], id);
+    if (shot) chooseFilm(shot.film);
+    if (placement) enterScene(placement.scene, "");
+    choose(chosenIn(outline, id ?? "").entity || shot || placement ? (id ?? "") : "");
+    setGroup(is.of && is.of !== "project" ? { of: is.of, path: [] } : undefined);
+  }
 
   /** The frame somebody sees who does something right now. */
   const atOnce = () => (playing ? heard.current : n);
@@ -1040,6 +1059,7 @@ export function Editor() {
       remember(now);
     },
     "jobs.show": () => setJobs(!jobs),
+    "problems.show": async ({ problem: at }) => showProblem(at ?? 0),
     "find.open": ({ text }) => {
       if (held.current) return;
       if (finding?.page === front.current && text == null) return setFinding(undefined);
@@ -1306,7 +1326,7 @@ export function Editor() {
         open={(files) => open(async (engine, lose) => engine.open(await readFolder(files), lose))}
         can={isSo.folder}
         disabled={!ready}
-        trouble={trouble?.refused && has("values") ? undefined : trouble}
+        trouble={trouble?.refused ? undefined : trouble}
         end={<Export ref={exporter} engine={engine} film={settings} disabled={!ready} />}
       >
         <SecondButtons open={second !== undefined} />
@@ -1325,6 +1345,7 @@ export function Editor() {
                 run={run}
                 all={all}
                 choose={choose}
+                problems={outline.problems > 0 && <Problems engine={engine} open={problem} />}
               >
                 {inView && ready && (
                   <SetPicker outline={outline} scene={inView} refuse={refuse} disabled={putting} />
@@ -1409,7 +1430,6 @@ export function Editor() {
                 where={where}
                 paths={paths}
                 on={on}
-                refused={trouble?.refused ? trouble.why : undefined}
                 drag={startDrag}
                 run={run}
               >
@@ -1448,6 +1468,17 @@ export function Editor() {
           {second.shows === "library" && library}
           {finding?.page === second.window.document && finder}
         </SecondWindow>
+      )}
+      {trouble?.refused && (
+        <p role="alert" key={trouble.why}>
+          {trouble.why}{" "}
+          {trouble.fix && (
+            <details>
+              <summary data-do="view.hide">How to fix</summary>
+              {trouble.fix}
+            </details>
+          )}
+        </p>
       )}
       <All
         ref={commands}

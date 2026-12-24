@@ -148,7 +148,7 @@ fn many() -> String {
             format!(
                 r#"{{"id":"{}","p":[{i},0,0],"t":{}}}"#,
                 ids("pt", i),
-                i * 1000
+                i * 1_000_000
             )
         };
         let points: Vec<String> = (0..10).map(point).collect();

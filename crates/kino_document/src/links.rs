@@ -1,8 +1,8 @@
 //! Which record points at which.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::change::Place;
+use crate::change::{Place, Step};
 use crate::files::{Files, Project, Remark, first, line_of};
 use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId};
 use crate::records::{Entity, Placement};
@@ -70,6 +70,7 @@ impl Project {
             all.push(Place::WithinMotion(*group, *id));
         }
         all.extend(self.codes.keys().map(|(of, id)| Place::Code(*of, *id)));
+        all.extend(self.films.keys().map(|id| Place::Film(*id)));
         all
     }
 
@@ -111,11 +112,11 @@ impl Project {
     pub fn loose(&self, from: &[Place]) -> Vec<(Place, Place)> {
         let mut loose = Vec::new();
         for from in from {
-            for to in self.points_at(*from) {
+            self.links(*from, &mut |_, _, to| {
                 if !self.has(to) {
                     loose.push((*from, to));
                 }
-            }
+            });
         }
         loose
     }
@@ -126,11 +127,14 @@ impl Project {
     pub fn missing(&self, files: &Files) -> Vec<Remark> {
         // The first record that points there, and how many do.
         let mut all: BTreeMap<String, (Place, Place, usize)> = BTreeMap::new();
+        let held = self.held.iter().filter(|one| one.whole);
+        let held: BTreeSet<&str> = kino_math::set(held.map(|one| one.file.as_str()));
         for (from, to) in self.loose(&self.pointing()) {
             let path = to.file();
             let said = matches!((from, to), (Place::Shot(..), Place::Shot(..)))
                 || matches!(from, Place::Code(..))
-                || self.others.contains_key(&path);
+                || self.others.contains_key(&path)
+                || held.contains(path.as_str());
             if said {
                 continue;
             }
@@ -159,82 +163,103 @@ impl Project {
         all.collect()
     }
 
-    fn points_at(&self, from: Place) -> Vec<Place> {
-        let mut to = Vec::new();
+    /// Everything that a record points at, and the way to where it says so. The way is empty for
+    /// that in which it stands.
+    pub(crate) fn links(&self, from: Place, to: &mut dyn FnMut(Need, &[Step], Place)) {
+        use Need::{May, Must};
+        if !self.has(from) {
+            return;
+        }
         match from {
             Place::Scene(id) => {
-                if let Some(scene) = self.scenes.get(&id) {
-                    to.push(Place::Location(scene.location));
-                    to.extend(scene.story_scene.map(story));
-                    let lights = [scene.sky.sun, scene.sky.moon].into_iter().flatten();
-                    to.extend(lights.map(|light| Place::Placement(id, light)));
+                let scene = &self.scenes[&id];
+                to(Must, &[LOCATION], Place::Location(scene.location));
+                if let Some(is) = scene.story_scene {
+                    to(May, &[STORY_SCENE], story(is));
+                }
+                for (name, light) in [("sun", scene.sky.sun), ("moon", scene.sky.moon)] {
+                    if let Some(light) = light {
+                        let path = [Step::Field("sky"), Step::Field(name)];
+                        to(May, &path, Place::Placement(id, light));
+                    }
                 }
             }
             Place::Placement(scene, id) => {
-                if let Some((_, placement)) = self.placements.get(&id).filter(|_| self.has(from)) {
-                    to.push(Place::Scene(scene));
-                    placed(placement, |parent| Place::Placement(scene, parent), &mut to);
-                }
+                to(Must, &[], Place::Scene(scene));
+                let parent = |parent| Place::Placement(scene, parent);
+                placed(&self.placements[&id].1, parent, to);
             }
             Place::Within(group, id) => {
-                if let Some((_, placement)) = self.within.get(&id).filter(|_| self.has(from)) {
-                    to.push(Place::Entity(group));
-                    placed(placement, |parent| Place::Within(group, parent), &mut to);
+                to(Must, &[], Place::Entity(group));
+                let parent = |parent| Place::Within(group, parent);
+                placed(&self.within[&id].1, parent, to);
+            }
+            Place::Motion(scene, id) => to(Must, &[PLACEMENT], Place::Placement(scene, id)),
+            Place::WithinMotion(group, id) => to(Must, &[PLACEMENT], Place::Within(group, id)),
+            Place::Code(entity, _) => to(May, &[], Place::Entity(entity)),
+            Place::Entity(id) => {
+                for (at, one) in self.entities[&id].wearing.iter().enumerate() {
+                    let path = [Step::Field("wearing"), Step::At(at), ENTITY];
+                    to(Must, &path, Place::Entity(one.entity));
                 }
             }
-            Place::WithinMotion(group, id) if self.has(from) => to.push(Place::Within(group, id)),
-            Place::Code(entity, _) if self.has(from) => to.push(Place::Entity(entity)),
-            Place::Entity(id) => {
-                let worn = self.entities.get(&id).map(|entity| &entity.wearing);
-                to.extend(
-                    worn.into_iter()
-                        .flatten()
-                        .map(|one| Place::Entity(one.entity)),
-                );
-            }
-            Place::Motion(scene, id) if self.has(from) => to.push(Place::Placement(scene, id)),
             Place::Shot(film, id) => {
-                let Some((_, shot)) = self.shots.get(&id).filter(|_| self.has(from)) else {
-                    return to;
-                };
-                to.push(Place::Film(film));
+                let shot = &self.shots[&id].1;
+                to(Must, &[], Place::Film(film));
                 if let Some(scene) = shot.scene {
-                    to.push(Place::Scene(scene));
+                    to(Must, &[Step::Field("scene")], Place::Scene(scene));
                 }
                 if let Some(id) = shot.camera {
                     let stands_in = self.placements.get(&id).map(|(scene, _)| *scene);
-                    let scene = shot.scene.or(stands_in).unwrap_or_default();
-                    to.push(Place::Placement(scene, id));
+                    let scene = stands_in.or(shot.scene).unwrap_or_default();
+                    to(Must, &[Step::Field("camera")], Place::Placement(scene, id));
+                }
+                if let Some(film) = shot.content.film {
+                    to(Must, &[CONTENT, FILM], Place::Film(film));
+                }
+                if let Some(entity) = shot.content.entity {
+                    to(Must, &[CONTENT, ENTITY], Place::Entity(entity));
                 }
                 if let Some(origin) = &shot.origin {
                     let film = self.shots.get(&origin.shot).map(|(film, _)| *film);
-                    to.push(Place::Shot(film.unwrap_or_default(), origin.shot));
+                    let shot = Place::Shot(film.unwrap_or_default(), origin.shot);
+                    to(May, &[Step::Field("origin"), Step::Field("shot")], shot);
+                }
+            }
+            Place::Film(id) => {
+                if let Some(is) = &self.films[&id].based_on {
+                    to(Must, &[Step::Field("basedOn"), FILM], Place::Film(is.film));
                 }
             }
             Place::Row(home, id) => {
-                let Some((_, row)) = self.rows.get(&id).filter(|_| self.has(from)) else {
-                    return to;
-                };
-                to.extend(home.place());
-                match row {
-                    Row::Event(event) => {
-                        let Home::Scene(scene) = home else { return to };
-                        to.push(Place::Placement(scene, event.of));
+                if let Some(home) = home.place() {
+                    to(Must, &[], home);
+                }
+                match (&self.rows[&id].1, home) {
+                    (Row::Event(event), Home::Scene(scene)) => {
+                        to(May, &[Step::Field("of")], Place::Placement(scene, event.of));
                     }
-                    Row::Continuity(is) => {
-                        let ends = [Some(&is.from), is.until.as_ref()].into_iter().flatten();
-                        to.push(Place::Entity(is.entity));
-                        to.extend(ends.map(|end| story(end.story_scene)));
+                    (Row::Continuity(is), _) => {
+                        to(Must, &[ENTITY], Place::Entity(is.entity));
+                        let ends = [("from", Some(&is.from)), ("until", is.until.as_ref())];
+                        for (name, end) in ends {
+                            if let Some(end) = end {
+                                to(
+                                    Must,
+                                    &[Step::Field(name), STORY_SCENE],
+                                    story(end.story_scene),
+                                );
+                            }
+                        }
                     }
                     _ => {}
                 }
             }
-            _ => {}
+            Place::Project | Place::Location(_) => {}
         }
-        to
     }
 
-    fn has(&self, at: Place) -> bool {
+    pub(crate) fn has(&self, at: Place) -> bool {
         match at {
             Place::Project => true,
             Place::Entity(id) => self.entities.contains_key(&id),
@@ -254,11 +279,35 @@ impl Project {
     }
 }
 
-/// What a placement needs besides that in which it stands.
-fn placed(placement: &Placement, parent: impl Fn(PlacementId) -> Place, to: &mut Vec<Place>) {
-    to.push(Place::Entity(placement.entity));
-    to.extend(placement.was.map(Place::Entity));
-    to.extend(placement.parent.as_ref().map(|is| parent(is.placement)));
+/// Whether something is broken without that at which it points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Need {
+    Must,
+    /// It only loses its meaning, and waits for it to come back.
+    May,
+}
+
+const ENTITY: Step = Step::Field("entity");
+const FILM: Step = Step::Field("film");
+const CONTENT: Step = Step::Field("content");
+const LOCATION: Step = Step::Field("location");
+const PLACEMENT: Step = Step::Field("placement");
+const STORY_SCENE: Step = Step::Field("storyScene");
+
+/// What a placement points at besides that in which it stands.
+fn placed(
+    placement: &Placement,
+    parent: impl Fn(PlacementId) -> Place,
+    to: &mut dyn FnMut(Need, &[Step], Place),
+) {
+    to(Need::Must, &[ENTITY], Place::Entity(placement.entity));
+    if let Some(was) = placement.was {
+        to(Need::May, &[Step::Field("was")], Place::Entity(was));
+    }
+    if let Some(is) = &placement.parent {
+        let path = [Step::Field("parent"), PLACEMENT];
+        to(Need::Must, &path, parent(is.placement));
+    }
 }
 
 fn story(id: StorySceneId) -> Place {

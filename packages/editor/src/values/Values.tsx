@@ -29,14 +29,12 @@ type ValuesProps = Does & {
   paths: Partial<Record<string, Path>>;
   /** What is chosen of one of them. */
   on: ReturnType<typeof chosenOn>;
-  /** Why the last command was not done. */
-  refused: string | undefined;
   children: ReactNode;
 };
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, where, paths, on, refused, children } = props;
+  const { engine, outline, run, drag, chosen, where, paths, on, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const undo = <Do name="history.undoThis">Undo only this</Do>;
@@ -92,7 +90,6 @@ export function Values(props: ValuesProps) {
       )}
       {entity && <Source key={entity.id} engine={engine} entity={entity.id} run={run} />}
       {!entity && !shot && <p>Nothing is chosen</p>}
-      {refused && <p role="alert">{refused}</p>}
     </Panel>
   );
 }

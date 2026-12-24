@@ -98,8 +98,14 @@ fn edits_that_stand_the_wrong_way_round_are_kept_and_said() {
     assert_eq!(said, [""; 0]);
     let files = edits(&["shape", "hair", "new", "shape", "skin"]);
     let (project, said) = open(&files);
-    let wanted = "line 5: \"shape\" has to come before \"hair\" in the list of edits";
-    assert_eq!(said, [format!("{JSON}, {wanted}")]);
+    assert_eq!(said, [""; 0]);
+    let [broken] = &project.broken[..] else {
+        panic!("{:?}", project.broken)
+    };
+    assert!(
+        broken.rule == crate::Rule::Slots && broken.say.contains("\"hair\""),
+        "{broken:?}"
+    );
     assert_eq!(project.entities.values().next().unwrap().edits.len(), 5);
 }
 
@@ -180,9 +186,10 @@ fn what_stands_in_a_group_stays_there() {
     let mut twice = first;
     let scene = "scenes/sc_00000000000000000000000001/placements.jsonl";
     twice.insert(scene.into(), lines.into());
-    let said = Project::open(&twice).unwrap_err().to_string();
-    let wanted = "line 2: pl_00000000000000000000000001 is already used";
-    assert_eq!(said, format!("{scene}, {wanted}"));
+    let held = open(&twice).0.held;
+    assert!(held.len() == 5 && held.iter().all(|one| one.twin && one.file == scene));
+    let wanted = (2, "pl_00000000000000000000000001 is already used");
+    assert_eq!((held[0].line, held[0].say.as_str()), wanted);
 }
 
 #[test]

@@ -1,0 +1,90 @@
+V-01 | pl_01kdvdna0ae00800000000000a | entity "en_00000000000000000000000009"
+V-01 | pl_01kdvdna0de00800000000000d | parent.placement "pl_00000000000000000000000009"
+V-01 | sh_01kdvdna0pe00800000000000p | camera "pl_00000000000000000000000009"
+V-01 | sh_01kdvdna0pe00800000000000p | scene "sc_00000000000000000000000009"
+V-01 | fi_01kdvdna01e008000000000001 | basedOn.film "fi_00000000000000000000000009"
+V-01 | cp_00000000000000000000000001 | layer "lr_00000000000000000000000009" & cp_00000000000000000000000001 anchor.lost -
+V-01 | au_00000000000000000000000001 | track "tr_00000000000000000000000009" & au_00000000000000000000000001 anchor.lost -
+V-01 | pl_01kdvdna0ae00800000000000a/motion | active "tk_00000000000000000000000009"
+V-01 | en_01kdvdna20e008000000000020 | parts.name.parent "no"
+V-01 | en_01kdvdna20e008000000000020 | materials.main.layers.1.code "cd_00000000000000000000000009"
+V-01 | sc_01kdvdna02e008000000000002 | location "lo_00000000000000000000000009"
+V-01 | fi_01kdvdna01e008000000000001 | audio.tracks.0.bus "bu_00000000000000000000000009"
+V-01 | en_01kdvdna20e008000000000020 | wearing.0.entity "en_00000000000000000000000009"
+V-01 | sh_01kdvdna0qe00800000000000q | content.film "fi_00000000000000000000000009"
+V-01 | sh_01kdvdna0qe00800000000000q | content.entity "en_00000000000000000000000009"
+V-01 | sh_01kdvdna0qe00800000000000q | layers.1.inside "sl_00000000000000000000000009"
+V-01 | sh_01kdvdna0qe00800000000000q | layers.1.mask.layer "sl_00000000000000000000000009"
+V-01 | sh_01kdvdna0qe00800000000000q | source "so_00000000000000000000000009"
+V-01 | cn_00000000000000000000000001 | entity "en_00000000000000000000000009"
+V-01 | cn_00000000000000000000000001 | from.storyScene "ss_00000000000000000000000009"
+V-01 | cn_00000000000000000000000001 | until.storyScene "ss_00000000000000000000000009"
+V-01 | fi_01kdvdna01e008000000000001 | audio.buses.0.to "bu_00000000000000000000000009"
+V-01 | en_01kdvdna20e008000000000020 | materials.main.layers.1.in "ml_00000000000000000000000009"
+V-01 | en_01kdvdna20e008000000000020 | materials.main.layers.1.mask.1.in "ms_00000000000000000000000009"
+V-01 | li_00000000000000000000000001 | says.ko.use "vt_00000000000000000000000009"
+V-02 | pl_01kdvdna0be00800000000000b | parent {"placement":"pl_01kdvdna0be00800000000000b"} | parent.placement
+V-02 | pl_01kdvdna0be00800000000000b | parent {"placement":"pl_01kdvdna0de00800000000000d"} | parent.placement
+V-02 | pl_01kdvdna0be00800000000000b | parent {"placement":"pl_01kdvdna0ae00800000000000a","part":"door"} & pl_01kdvdna0ae00800000000000a parent {"placement":"pl_01kdvdna0be00800000000000b"} | pl_01kdvdna0ae00800000000000a parent.placement
+V-02 | fi_01kdvdna02e008000000000002 | basedOn {"film":"fi_01kdvdna01e008000000000001"} | fi_01kdvdna01e008000000000001 basedOn.film
+V-02 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.on true & pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.mask [] | takes.0.layers.0.position.follow.target.placement
+V-02 | en_01kdvdna20e008000000000020 | parts.name.parent "size" | parts.name.parent
+V-02 | en_01kdvdna20e008000000000020 | materials.main.layers.0.in "ml_00000000000000000000000002" | materials.main.layers.0.in
+V-02 | fi_01kdvdna01e008000000000001 | audio.buses.1.to "bu_00000000000000000000000001" | audio.buses.0.to
+V-02 | sh_01kdvdna0qe00800000000000q | layers.0.inside "sl_00000000000000000000000002"
+V-02 | pl_00000000000000000000000301 | entity "en_01kdvdna22e008000000000022"
+V-02 | sh_01kdvdna0se00800000000000s | content.film "fi_01kdvdna01e008000000000001" & fi_01kdvdna01e008000000000001 basedOn - & sh_01kdvdna0qe00800000000000q layers.1.what.film - & cp_00000000000000000000000001 what.film - | sh_01kdvdna0qe00800000000000q content.film
+V-02 | sh_01kdvdna0se00800000000000s | layers [{"id":"sl_00000000000000000000000003","order":"a1","what":{"film":"fi_01kdvdna02e008000000000002"}}] | layers.0.what.film
+V-02 | cp_00000000000000000000000001 | what.film "fi_01kdvdna01e008000000000001" | what.film
+V-02 | en_01kdvdna20e008000000000020 | materials.main.layers.1.mask.0.in "ms_00000000000000000000000002" | materials.main.layers.1.mask.0.in
+V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.1.t 705599
+V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.1.t -5
+V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.2.t 1411200000
+V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.path.points [{"id":"pt_00000000000000000000000008","p":[0,0,0],"t":5},{"id":"pt_00000000000000000000000007","p":[0,0,0]},{"id":"pt_00000000000000000000000009","p":[0,0,0],"t":4}] | takes.0.layers.0.position.spans.0.path.points.2.t
+V-04 | pl_00000000000000000000000301/motion | takes [{"id":"tk_00000000000000000000000008","range":[0,9],"layers":[{"id":"ly_00000000000000000000000008","position":{"path":{"points":[{"id":"pt_00000000000000000000000008","p":[0,0,0],"t":5},{"id":"pt_00000000000000000000000009","p":[0,0,0],"t":5}]}}}]}] & pl_00000000000000000000000301/motion active - | takes.0.layers.0.position.path.points.1.t
+V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.0.t -
+V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points [{"id":"pt_00000000000000000000000008","p":[0,0,0]}] | takes.0.layers.0.position.path.points.0.t
+V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.path.points.0.t -
+V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.path.points [{"id":"pt_00000000000000000000000008","p":[0,0,0]},{"id":"pt_00000000000000000000000009","p":[0,0,0],"t":4}] | takes.0.layers.0.position.spans.0.path.points.0.t
+V-05 | pl_00000000000000000000000301/motion | takes [{"id":"tk_00000000000000000000000008","range":[0,9],"layers":[{"id":"ly_00000000000000000000000008","position":{"path":{"points":[{"id":"pt_00000000000000000000000008","p":[0,0,0]}]}}}]}] & pl_00000000000000000000000301/motion active - | takes.0.layers.0.position.path.points.0.t
+V-06 | pl_01kdvdna0be00800000000000b | at.q [0,0,0,2]
+V-06 | pl_01kdvdna0be00800000000000b | at.q [0,0,0,0]
+V-06 | pl_01kdvdna0be00800000000000b | at.s [1,0,1]
+V-06 | pl_00000000000000000000000301 | at.q [0,0,1,0.00142]
+V-06 | sh_01kdvdna0qe00800000000000q | framing.0.q [0,1,0,1]
+V-06 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.facing.keys.0.v [0,0,0,3]
+V-06 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.channels [{"field":"at.s","keys":[{"t":0,"v":[1,1,0]}]}] | takes.0.layers.0.channels.0.keys.0.v
+V-06 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.channels [{"field":"light","keys":[{"t":0,"v":[1,1e999]}]}] | takes.0.layers.0.channels.0.keys.0.v
+V-07 | sc_01kdvdna02e008000000000002 | sky.sun "pl_01kdvdna0be00800000000000b"
+V-07 | sc_01kdvdna02e008000000000002 | sky.sun "pl_01kdvdna0ce00800000000000c"
+V-07 | sc_01kdvdna02e008000000000002 | sky.sun "pl_01kdvdna09e008000000000009"
+V-07 | sc_01kdvdna13e008000000000013 | sky.sun "pl_01kdvdna13e008000000000013"
+V-07 | pl_01kdvdna13e008000000000013 | entity "en_01kdvdna05e008000000000005" | sc_01kdvdna02e008000000000002 sky.sun
+V-08 | sh_01kdvdna0pe00800000000000p | length 0
+V-08 | sh_01kdvdna0pe00800000000000p | length -5
+V-08 | sh_01kdvdna0qe00800000000000q | time.0.u 5
+V-08 | sh_01kdvdna0qe00800000000000q | time.0.t -
+V-08 | sh_01kdvdna0qe00800000000000q | time.1.u 0
+V-08 | sh_01kdvdna0pe00800000000000p | camera "pl_01kdvdna0be00800000000000b"
+V-08 | sh_01kdvdna0pe00800000000000p | scene "sc_01kdvdna13e008000000000013" | camera
+V-08 | sh_01kdvdna0qe00800000000000q | time []
+V-11 | sh_01kdvdna0pe00800000000000p | number "001-0030"
+V-11 | sh_01kdvdna0pe00800000000000p | number "001-0020"
+V-11 | sh_01kdvdna0pe00800000000000p | number "A1" & sh_01kdvdna0qe00800000000000q number "a1"
+V-11 | fi_01kdvdna01e008000000000001 | retiredNumbers ["001-0010"] | sh_01kdvdna0pe00800000000000p number
+V-11 | ss_00000000000000000000000002 | number "2a" | ss_00000000000000000000000001 number
+V-12 | cp_00000000000000000000000001 | anchor.of "cp_00000000000000000000000001"
+V-12 | cp_00000000000000000000000001 | anchor.of "mk_00000000000000000000000001" & mk_00000000000000000000000001 anchor.of "cp_00000000000000000000000001"
+V-12 | cp_00000000000000000000000001 | anchor.of "nt_00000000000000000000000001" & nt_00000000000000000000000001 anchor.of "cp_00000000000000000000000001" & au_00000000000000000000000001 anchor.of "cp_00000000000000000000000001" | nt_00000000000000000000000001 anchor.of
+V-12 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.acts.0.start.after "ac_00000000000000000000000002" | takes.0.layers.0.acts.0.start.after
+V-12 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.acts.1.start.after "ac_00000000000000000000000002"
+V-13 | pl_01kdvdna0ae00800000000000a | release 3
+V-13 | sh_01kdvdna0qe00800000000000q | pins.1.release 9
+V-13 | en_01kdvdna20e008000000000020 | wearing.0.release 5
+V-13 | lo_01kdvdna03e008000000000003 | releases.0.number 0 & sh_01kdvdna0qe00800000000000q pins.1.release 0
+V-13 | en_01kdvdna20e008000000000020 | releases [{"number":1,"hash":"a"},{"number":1,"hash":"b"}] | releases.1.number
+V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "hair" & en_01kdvdna20e008000000000020 edits.1.slot "shape" | edits.1
+V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "skin" & en_01kdvdna20e008000000000020 edits.1.slot "expression" | edits.1
+V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "moment" & en_01kdvdna20e008000000000020 edits.1.slot "flesh" | edits.1
+V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "flesh" & en_01kdvdna20e008000000000020 edits.1.slot "correct" | edits.1
+V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "correct" & en_01kdvdna20e008000000000020 edits.1.slot "shape" | edits.1

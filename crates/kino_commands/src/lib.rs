@@ -21,6 +21,10 @@ mod path_tests;
 mod questions;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod ring_tests;
+#[cfg(test)]
+mod rule_tests;
 mod script;
 #[cfg(test)]
 mod set_tests;

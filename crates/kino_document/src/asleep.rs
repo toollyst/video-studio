@@ -339,7 +339,6 @@ impl Project {
     fn by_file(&self) -> Vec<Place> {
         let mut places = self.pointing();
         places.extend(self.locations.keys().map(|id| Place::Location(*id)));
-        places.extend(self.films.keys().map(|id| Place::Film(*id)));
         let mut places: Vec<_> = places.into_iter().map(|at| (at.file(), at)).collect();
         kino_math::sort_by(&mut places, |a, b| a.cmp(b));
         places.into_iter().map(|(_, at)| at).collect()

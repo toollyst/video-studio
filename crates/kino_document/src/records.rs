@@ -396,7 +396,8 @@ impl Plain for Speed {
     }
 }
 
-/// A direction in space, as a quaternion x, y, z, w. Its length does not matter, but it has one.
+/// A direction in space, as a quaternion x, y, z, w. One without a length is read too, so that a
+/// check can say what is wrong with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turn(pub [f64; 4]);
 
@@ -407,11 +408,9 @@ impl Default for Turn {
 }
 
 impl Plain for Turn {
-    const WANTED: &str = "a list of 4 numbers with a length that is neither zero nor endless";
+    const WANTED: &str = "a list of 4 numbers";
     fn of(is: &Is) -> Option<Self> {
-        let turn = <[f64; 4]>::of(is)?;
-        let length: f64 = turn.iter().map(|v| v * v).sum();
-        (length > 0.0 && length.is_finite()).then_some(Self(turn))
+        <[f64; 4]>::of(is).map(Self)
     }
     fn to(&self) -> Is {
         self.0.to()

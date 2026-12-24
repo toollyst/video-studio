@@ -1,7 +1,7 @@
-use kino_document::{Change, Edit, Json, Place, Step, too_long};
+use kino_document::{Change, Json, Place, Step, too_long};
 
 use crate::about::define;
-use crate::envelope::{Code, Refusal};
+use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
 define! {
@@ -33,36 +33,23 @@ fn set(work: &mut Work, SetValue { of, path, to }: SetValue) -> Done {
         let why = format!("line {line} of the code goes past 256 KB, more than there can be");
         return Err(Refusal::range(why));
     }
-    let before = work.project.loose(&[at]);
-    let entity = match at {
-        Place::Entity(id) => work.project.entities.get(&id).cloned(),
+    let codes = |work: &Work| match at {
+        Place::Entity(id) => work.project.entities.get(&id).map(|entity| {
+            let codes = entity.code.iter().map(|code| (id, code.id));
+            codes.collect::<Vec<_>>()
+        }),
         _ => None,
     };
+    let before = codes(work).unwrap_or_default();
     work.change(change)?;
-    if let Some(before) = entity {
-        let now = work.entity(before.id)?;
-        let slots = |edits: &[Edit]| edits.iter().map(|edit| edit.slot.clone()).collect();
-        let [old, new]: [Vec<String>; 2] = [slots(&before.edits), slots(&now.edits)];
-        if let Some([edit, later]) = now.wrong_order().filter(|_| old != new) {
-            let name = |edit: &Edit| format!("\"{}\" {}", edit.slot, edit.id);
-            let why = format!("{} has to come before {}", name(edit), name(later));
-            return Err(Refusal::new(Code::WrongSlot, why));
-        }
-        // A text without its program could not be found any more.
-        let gone = before.code.iter().map(|code| code.id);
-        let gone = gone.filter(|id| now.code.iter().all(|code| code.id != *id));
-        let gone: Vec<_> = gone.map(|id| (before.id, id)).collect();
-        for (entity, id) in gone {
-            if work.project.codes.contains_key(&(entity, id)) {
-                work.delete(Place::Code(entity, id))?;
-            }
+    // A text without its program could not be found any more.
+    let now = codes(work).unwrap_or_default();
+    for (entity, id) in before.into_iter().filter(|code| !now.contains(code)) {
+        if work.project.codes.contains_key(&(entity, id)) {
+            work.delete(Place::Code(entity, id))?;
         }
     }
-    let mut now = work.project.loose(&[at]).into_iter();
-    match now.find(|link| !before.contains(link)) {
-        Some((_, to)) => Err(Refusal::unknown(format!("there is no {}", to.id()))),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 /// What a record calls itself stands in other places too, and a number that a shot had is never

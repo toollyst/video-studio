@@ -27,7 +27,8 @@ fn emptied(files: &Files, path: &str) -> Files {
 /// What is said about a file when the project is opened.
 fn said(files: &Files, path: &str) -> String {
     let found = look(&Memory::new(files.clone())).unwrap();
-    let about = found.remarks.iter().filter(|one| one.file == path);
+    let all = [found.project.unread(), found.remarks].concat();
+    let about = all.iter().filter(|one| one.file == path);
     about.map(|one| one.say.clone() + "\n").collect()
 }
 
@@ -217,7 +218,8 @@ fn thousands_that_are_gone_are_a_few_lines() {
     let found = look(&Memory::new(files)).unwrap();
     let took = start.elapsed();
     let ends = |with: &str, more: &str| {
-        let all = found.remarks.iter().map(|one| &one.say);
+        let unread = found.project.unread();
+        let all = unread.iter().chain(&found.remarks).map(|one| &one.say);
         let all: Vec<_> = all.filter(|say| say.starts_with(with)).collect();
         assert!(all.len() == 10 && all[9].ends_with(more), "{all:?}");
     };

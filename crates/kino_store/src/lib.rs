@@ -17,6 +17,7 @@ mod tests;
 
 pub use disk::{Disk, Listing};
 pub use folder::Folder;
+pub use journal::sum;
 pub use memory::{Memory, Write};
 pub use recover::{Found, Kind, Trouble, look};
 pub use store::Store;

@@ -19,5 +19,6 @@
         "base_color": {"space":"srgb","v":[1,0,0]}
       }
     }
-  }
+  },
+  "releases": [{"number":2,"hash":"ab05"}]
 }

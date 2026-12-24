@@ -3,12 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::change::Place;
+use crate::change::{Place, wrong};
 use crate::entity_records::too_long;
 use crate::field::{Field, Notes, Unknown, made, object};
-use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, is_id};
 use crate::json::{self, Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
+use crate::rules::{Breaks, Held};
 use crate::scene_records::{Home, Kind, Row, RowId};
 
 /// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
@@ -39,8 +40,13 @@ pub struct Project {
     pub within: BTreeMap<PlacementId, (EntityId, Placement)>,
     pub within_motions: BTreeMap<(EntityId, PlacementId), Motion>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
-    /// The files this version does not know, and those that cannot be read.
+    /// The files this version does not know, and the programs that cannot be read.
     pub(crate) others: Files,
+    /// Where a rule is broken, by record. Only [`Project::check`] and
+    /// [`Project::check_changed`] write it, and nothing of it is in a file.
+    pub broken: Breaks,
+    /// What could not be read, by file.
+    pub held: Vec<Held>,
 }
 
 /// What this version does not know in a file with a record on every line.
@@ -99,12 +105,23 @@ pub(crate) fn first<K: Ord, T>(
 }
 
 impl Project {
-    /// Reads the files of a project, and says what in them cannot be used yet. What this version
-    /// does not know is kept.
+    /// Reads the files of a project, looks at everything in it, and says what cannot be used
+    /// yet. What this version does not know is kept, and what is damaged is in
+    /// [`Project::held`].
     ///
     /// # Errors
-    /// When a file is damaged, or a newer version of its format wrote it.
+    /// When `project.json` cannot be read, or a newer version of its format wrote any file.
     pub fn open(files: &Files) -> Result<(Self, Vec<Remark>), Remark> {
+        let (mut project, remarks) = Self::open_as_is(files)?;
+        project.check();
+        Ok((project, remarks))
+    }
+
+    /// The same without looking whether what was read makes sense.
+    ///
+    /// # Errors
+    /// See [`Project::open`].
+    pub fn open_as_is(files: &Files) -> Result<(Self, Vec<Remark>), Remark> {
         let remark = |path: &str, problem: &Problem| {
             let (file, line, say) = (path.into(), problem.line, problem.to_string());
             Remark { file, line, say }
@@ -117,15 +134,67 @@ impl Project {
         let mut remarks = Vec::new();
         for (path, bytes) in files {
             let mut notes = Notes::new();
-            let read = project.read(path, bytes, &mut notes);
-            read.map_err(|problem| remark(path, &problem))?;
+            match project.read(path, bytes, &mut notes) {
+                Ok(()) => {}
+                Err(Wrong::Format(problem)) => return Err(remark(path, &problem)),
+                Err(Wrong::Damaged(problem)) if path == "project.json" => {
+                    return Err(remark(path, &problem));
+                }
+                Err(Wrong::Damaged(problem)) => {
+                    let name = path.rsplit('/').next().unwrap_or_default();
+                    let id = name.strip_suffix(".json").filter(|id| is_id(id));
+                    let id = id.map(String::from);
+                    project.hold(path, true, id, bytes, &problem);
+                    notes.clear();
+                }
+            }
             kino_math::sort_by(&mut notes, |a, b| a.line.cmp(&b.line));
             remarks.extend(notes.iter().map(|note| remark(path, note)));
         }
         remarks.extend(project.codes_apart(files));
+        // The first one that can be read has the id, wherever it stands.
+        let twins: Vec<bool> = project
+            .held
+            .iter()
+            .map(|held| project.has_twin(held))
+            .collect();
+        for (held, twin) in project.held.iter_mut().zip(twins) {
+            held.twin = twin;
+        }
         let remarks = first(remarks.into_iter().map(|one| (one.say.clone(), one)));
         let remarks = remarks.map(|(one, more)| one.and(more));
         Ok((project, remarks.collect()))
+    }
+
+    /// What cannot be read, the first ones of every kind.
+    #[must_use]
+    pub fn unread(&self) -> Vec<Remark> {
+        let all = first(self.held.iter().map(|one| (&one.say, one)));
+        let all = all.map(|(one, more)| {
+            let (file, line, say) = (one.file.clone(), one.line, one.say.clone());
+            Remark { file, line, say }.and(more)
+        });
+        all.collect()
+    }
+
+    fn has_twin(&self, held: &Held) -> bool {
+        let id = held.id.as_ref().filter(|_| !held.whole);
+        id.is_some_and(|id| {
+            let kept = self.lines.get(&held.file);
+            self.place(id).is_some() || kept.is_some_and(|kept| kept.records.contains_key(id))
+        })
+    }
+
+    fn hold(&mut self, path: &str, whole: bool, id: Option<String>, bytes: &[u8], why: &Problem) {
+        self.held.push(Held {
+            file: path.into(),
+            line: why.line,
+            whole,
+            twin: false,
+            id,
+            bytes: bytes.into(),
+            say: why.to_string(),
+        });
     }
 
     /// The programs without a text, and the texts without a program.
@@ -174,20 +243,22 @@ impl Project {
     }
 
     // What this reads and what `knows` says have to be the same places.
-    fn read(&mut self, path: &str, bytes: &[u8], notes: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, path: &str, bytes: &[u8], notes: &mut Notes) -> Result<(), Wrong> {
         if bytes.is_empty() && Self::knows(path) {
             // An empty text is one. In all others there is at least the format.
             if path.ends_with(".wgsl") {
                 notes.push(Problem::new(1, "this code is empty"));
-            } else if path == "project.json" {
-                let why = "this file is empty, so the folder cannot be opened as a project";
-                return Err(Problem::new(1, why));
             } else {
-                let why = "this file is empty, so what was in it is missing here: put an older \
-                           copy in its place and open the project again";
-                notes.push(Problem::new(1, why));
-                self.others.insert(path.into(), Vec::new());
-                return Ok(());
+                let why = match path {
+                    "project.json" => {
+                        "this file is empty, so the folder cannot be opened as a project"
+                    }
+                    _ => {
+                        "this file is empty, so what was in it is missing here: put an older copy \
+                          in its place and open the project again"
+                    }
+                };
+                return Err(Problem::new(1, why).into());
             }
         }
         let parts: Vec<&str> = path.split('/').collect();
@@ -196,13 +267,6 @@ impl Project {
             ["entities", name] if let Some((id, key)) = file_id(name, EntityId::parse) => {
                 let mut entity: Entity = made(one(bytes, "entity", id)?, notes)?;
                 entity.read_body(notes)?;
-                if let Some([edit, later]) = entity.wrong_order() {
-                    let why = format!(
-                        "\"{}\" has to come before \"{}\" in the list of edits",
-                        edit.slot, later.slot
-                    );
-                    notes.push(Problem::new(line_of(bytes, &edit.id), why));
-                }
                 self.entities.insert(key, entity);
             }
             ["entities", id, name]
@@ -225,12 +289,12 @@ impl Project {
                 }
             }
             ["entities", id, "placements.jsonl"] if let Some(group) = EntityId::parse(id) => {
-                for (line, placement) in self.read_placements(path, bytes, notes)? {
-                    let id = placement.id;
-                    let old = self.within.insert(id, (group, placement)).map(|_| ());
-                    let stands = self.placements.get(&id).map(|_| ());
-                    only_once(old.or(stands), &id, line)?;
-                }
+                self.read_lines(path, bytes, "pl_", notes, |project, json, notes| {
+                    let placement: Placement = made(json, notes)?;
+                    project.is_new(Place::Within(group, placement.id))?;
+                    project.within.insert(placement.id, (group, placement));
+                    Ok(())
+                })?;
             }
             ["entities", group, "motion", name]
                 if let Some(group) = EntityId::parse(group)
@@ -268,20 +332,20 @@ impl Project {
                     .insert((scene, key), made(one(bytes, "motion", id)?, notes)?);
             }
             ["scenes", id, "placements.jsonl"] if let Some(scene) = SceneId::parse(id) => {
-                for (line, placement) in self.read_placements(path, bytes, notes)? {
-                    let id = placement.id;
-                    let old = self.placements.insert(id, (scene, placement)).map(|_| ());
-                    let stands = self.within.get(&id).map(|_| ());
-                    only_once(old.or(stands), &id, line)?;
-                }
+                self.read_lines(path, bytes, "pl_", notes, |project, json, notes| {
+                    let placement: Placement = made(json, notes)?;
+                    project.is_new(Place::Placement(scene, placement.id))?;
+                    project.placements.insert(placement.id, (scene, placement));
+                    Ok(())
+                })?;
             }
             ["films", id, "shots.jsonl"] if let Some(film) = FilmId::parse(id) => {
-                for json in self.read_lines(path, bytes, "sh_")? {
-                    let line = json.line;
+                self.read_lines(path, bytes, "sh_", notes, |project, json, notes| {
                     let shot: Shot = made(json, notes)?;
-                    let id = shot.id;
-                    only_once(self.shots.insert(id, (film, shot)), &id, line)?;
-                }
+                    project.is_new(Place::Shot(film, shot.id))?;
+                    project.shots.insert(shot.id, (film, shot));
+                    Ok(())
+                })?;
             }
             _ => match Kind::at(path) {
                 Some((home, kind, Some(id))) => {
@@ -289,7 +353,18 @@ impl Project {
                     self.rows.insert(id, (home, row));
                 }
                 Some((home, kind, None)) => {
-                    self.read_rows(path, bytes, kind.letters, home, notes)?;
+                    let letters = kind.letters;
+                    self.read_lines(path, bytes, letters, notes, |project, json, notes| {
+                        let id = id_of(&json).ok_or_else(|| wrong("is missing").named("id"))?;
+                        let id = RowId::parse(id).ok_or_else(|| {
+                            let why = format!("should be an id that begins with \"{letters}\"");
+                            wrong(why).named("id")
+                        })?;
+                        let row = id.read(json, notes)?;
+                        project.is_new(Place::Row(home, id))?;
+                        project.rows.insert(id, (home, row));
+                        Ok(())
+                    })?;
                 }
                 None => _ = self.others.insert(path.into(), bytes.into()),
             },
@@ -297,67 +372,63 @@ impl Project {
         Ok(())
     }
 
-    /// Each with its line.
-    fn read_placements(
-        &mut self,
-        path: &str,
-        bytes: &[u8],
-        notes: &mut Notes,
-    ) -> Result<Vec<(u32, Placement)>, Problem> {
-        let all = self.read_lines(path, bytes, "pl_")?.into_iter();
-        all.map(|json| Ok((json.line, made(json, notes)?)))
-            .collect()
-    }
-
-    fn read_rows(
-        &mut self,
-        path: &str,
-        bytes: &[u8],
-        letters: &str,
-        home: Home,
-        notes: &mut Notes,
-    ) -> Result<(), Problem> {
-        for json in self.read_lines(path, bytes, letters)? {
-            let line = json.line;
-            let id = id_of(&json).ok_or_else(|| Problem::new(line, "is missing").named("id"))?;
-            let id = RowId::parse(id).ok_or_else(|| {
-                let why = format!("should be an id that begins with \"{letters}\"");
-                Problem::new(line, why).named("id")
-            })?;
-            let row = id.read(json, notes)?;
-            only_once(self.rows.insert(id, (home, row)), &id, line)?;
+    /// Whether nothing with this id was read before. It is found by its id alone.
+    fn is_new(&self, at: Place) -> Result<(), Problem> {
+        match self.place(&at.id()) {
+            Some(_) => Err(wrong(format!("{} is already used", at.id()))),
+            None => Ok(()),
         }
-        Ok(())
     }
 
-    /// Reads a file with a record on every line. Gives back those whose id begins with `known`
-    /// and keeps the others.
-    fn read_lines(&mut self, path: &str, bytes: &[u8], known: &str) -> Result<Vec<Json>, Problem> {
-        let lines = text(bytes)?.split('\n').map(str::trim_ascii).zip(1..);
-        let mut lines = lines.filter(|(line, _)| !line.is_empty());
+    /// Reads a file with a record on every line. Gives those whose id begins with `known` to
+    /// `add`, keeps the others, and holds those that cannot be read.
+    fn read_lines(
+        &mut self,
+        path: &str,
+        bytes: &[u8],
+        known: &str,
+        notes: &mut Notes,
+        add: impl Fn(&mut Self, Json, &mut Notes) -> Result<(), Problem>,
+    ) -> Result<(), Wrong> {
+        let mut lines = text(bytes)?.split('\n').zip(1..);
+        let mut lines = lines
+            .by_ref()
+            .filter(|(line, _)| !line.trim_ascii().is_empty());
         let (line, number) = lines.next().unwrap_or(("", 1));
-        let mut first = object(json::read(line, number)?)?;
+        let mut first = object(json::read(line.trim_ascii(), number)?)?;
         check_format(&mut first, format_of(path), number)?;
         let mut kept = KeptLines {
             first: kino_math::map(first),
             ..Default::default()
         };
-        let mut mine = Vec::new();
-        for (line, number) in lines {
-            let json = json::read(line, number)?;
-            match id_of(&json) {
-                Some(id) if !id.starts_with(known) => {
-                    let id = id.to_string();
-                    let old = kept.records.insert(id.clone(), line.into());
-                    only_once(old, &id, number)?;
+        for (whole, number) in lines {
+            let line = whole.trim_ascii();
+            let noted = notes.len();
+            let mut id = None;
+            let mut read = || {
+                let json = json::read(line, number)?;
+                id = id_of(&json).map(String::from);
+                match &id {
+                    Some(id) if !id.starts_with(known) => {
+                        if kept.records.contains_key(id) {
+                            return Err(wrong(format!("{id} is already used")));
+                        }
+                        kept.records.insert(id.clone(), line.into());
+                        Ok(())
+                    }
+                    _ => add(self, json, notes),
                 }
-                _ => mine.push(json),
+            };
+            if let Err(mut why) = read() {
+                notes.truncate(noted);
+                why.line = number;
+                self.hold(path, false, id, whole.as_bytes(), &why);
             }
         }
         if kept != KeptLines::default() {
             self.lines.insert(path.into(), kept);
         }
-        Ok(mine)
+        Ok(())
     }
 
     /// How many lines of a scene are about something else than what stands in it.
@@ -465,6 +536,10 @@ impl Project {
         for (id, (home, row)) in rows {
             add(Place::Row(*home, *id).file(), id, &|| row.field().write());
         }
+        let held = self.held.iter().filter(|one| wanted(&one.file));
+        for one in held.clone().filter(|one| !one.whole) {
+            files.entry(one.file.clone()).or_default();
+        }
         for (path, lines) in files {
             let first = std::iter::once(format_field(format_of(&path)))
                 .chain(lines.first)
@@ -477,7 +552,25 @@ impl Project {
             }
             to.insert(path, text.into_bytes());
         }
+        for one in held {
+            let file = to.entry(one.file.clone()).or_default();
+            file.extend(&one.bytes);
+            file.extend((!one.whole).then_some(b'\n'));
+        }
         to
+    }
+}
+
+/// Why a file cannot be read.
+enum Wrong {
+    /// It is of another kind, or newer. Nobody here may write into such a project.
+    Format(Problem),
+    Damaged(Problem),
+}
+
+impl From<Problem> for Wrong {
+    fn from(problem: Problem) -> Self {
+        Self::Damaged(problem)
     }
 }
 
@@ -512,11 +605,6 @@ fn id_of(json: &Json) -> Option<&str> {
     fields.iter().find(|(name, _)| name == "id")?.1.is.text()
 }
 
-fn only_once<T>(old: Option<T>, id: &dyn fmt::Display, line: u32) -> Result<(), Problem> {
-    let why = || Problem::new(line, format!("{id} is already used"));
-    old.map_or(Ok(()), |_| Err(why()))
-}
-
 fn utf8(bytes: &[u8]) -> Result<&str, Problem> {
     str::from_utf8(bytes).map_err(|e| {
         let before = bytes.iter().take(e.valid_up_to());
@@ -531,7 +619,7 @@ fn text(bytes: &[u8]) -> Result<&str, Problem> {
 }
 
 /// Reads a file that holds one record. `name` is the id its path says.
-fn one(bytes: &[u8], format: &str, name: &str) -> Result<Json, Problem> {
+fn one(bytes: &[u8], format: &str, name: &str) -> Result<Json, Wrong> {
     let json = json::read(text(bytes)?, 1)?;
     let line = json.line;
     let mut fields = object(json)?;
@@ -545,7 +633,7 @@ fn one(bytes: &[u8], format: &str, name: &str) -> Result<Json, Problem> {
         && id.is.text().is_some_and(|id| id != name)
     {
         let why = "the id in the file and the name of the file are different";
-        return Err(Problem::new(id.line, why));
+        return Err(Problem::new(id.line, why).into());
     }
     let is = Is::Object(fields);
     Ok(Json { line, is })
@@ -557,9 +645,9 @@ fn format_field(format: &str) -> (String, Json) {
 }
 
 /// Takes the format out of `fields`, when it is one this version can read.
-fn check_format(fields: &mut Vec<(String, Json)>, wanted: &str, line: u32) -> Result<(), Problem> {
+fn check_format(fields: &mut Vec<(String, Json)>, wanted: &str, line: u32) -> Result<(), Wrong> {
     let Some(at) = fields.iter().position(|(name, _)| name == "format") else {
-        return Err(Problem::new(line, "is missing").named("format"));
+        return Err(Problem::new(line, "is missing").named("format").into());
     };
     let (_, Json { line, is }) = fields.remove(at);
     let found = is.text().unwrap_or_default();
@@ -573,5 +661,5 @@ fn check_format(fields: &mut Vec<(String, Json)>, wanted: &str, line: u32) -> Re
         }
         _ => format!("this should be \"{wanted}/{VERSION}\", not \"{found}\""),
     };
-    Err(Problem::new(line, why))
+    Err(Wrong::Format(Problem::new(line, why)))
 }

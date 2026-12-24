@@ -8,7 +8,7 @@ use kino_math::{FrameRate, Time};
 use crate::about::define;
 use crate::commands::set::{find_ids, put_ids};
 use crate::commands::shot_number::{new_number, small};
-use crate::envelope::Refusal;
+use crate::envelope::{Code, Refusal};
 use crate::shape::OrNull;
 use crate::work::{Done, Work, between, there};
 
@@ -240,8 +240,12 @@ pub(super) fn scene_number(work: &Work, shot: &Shot) -> String {
     }
 }
 
-/// Nobody gets this number again.
+/// Nobody gets this number again. When another shot has it too, that one keeps it.
 pub(super) fn retire(work: &mut Work, film: FilmId, number: String) -> Done {
+    let mut others = work.project.shots.values().filter(|(of, _)| *of == film);
+    if others.any(|(_, shot)| small(&shot.number) == small(&number)) {
+        return Ok(());
+    }
     let mut all = work.film(film)?.retired_numbers.clone();
     all.insert(number);
     work.set(Place::Film(film), &[Step::Field("retiredNumbers")], &all)
@@ -330,7 +334,8 @@ fn set_number(work: &mut Work, SetNumber { shot: id, number }: SetNumber) -> Don
     let number = spoken(&number)?;
     let (film, shot) = work.shot(id)?;
     let (film, old) = (*film, shot.number.clone());
-    if small(&old) != small(&number) {
+    let other = small(&old) != small(&number);
+    if other {
         let same = |other: &String| small(other) == small(&number);
         let row = row(work, film);
         let taken = row
@@ -338,15 +343,19 @@ fn set_number(work: &mut Work, SetNumber { shot: id, number }: SetNumber) -> Don
             .position(|(_, id)| same(&work.project.shots[id].1.number));
         if let Some(at) = taken {
             let why = format!("\"{number}\" is the number of shot {} already", at + 1);
-            return Err(Refusal::bad(why));
+            return Err(Refusal::new(Code::NumberTaken, why).fix("take another one"));
         }
         if work.film(film)?.retired_numbers.iter().any(same) {
             let why = format!("\"{number}\" was the number of a shot before");
-            return Err(Refusal::bad(why).fix("take another one, so that nobody mixes them up"));
+            return Err(Refusal::new(Code::NumberTaken, why)
+                .fix("take another one, so that nobody mixes them up"));
         }
+    }
+    work.set(Place::Shot(film, id), &[Step::Field("number")], &number)?;
+    if other {
         retire(work, film, old)?;
     }
-    work.set(Place::Shot(film, id), &[Step::Field("number")], &number)
+    Ok(())
 }
 
 /// A number that can be read out and written into the name of a file.

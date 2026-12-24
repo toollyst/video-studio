@@ -10,7 +10,7 @@ use crate::*;
 
 impl World {
     /// Scene 1 with so many boxes in it, in the order of their ids.
-    fn with_boxes(count: usize) -> (Self, Vec<PlacementId>) {
+    pub fn with_boxes(count: usize) -> (Self, Vec<PlacementId>) {
         let mut world = Self::new();
         let scene = *world.project.scenes.keys().next().unwrap();
         let entity = *world.project.entities.keys().nth(1).unwrap();
@@ -323,13 +323,17 @@ fn nothing_is_left_pointing_at_what_went_away() {
         placement: gone,
         ..Parent::default()
     });
-    let before = world.project.to_files();
+    world.project.check();
+    let (before, step) = (world.project.to_files(), world.at());
     world.did("placement.move", &moves(ids[0], &mut dice));
     world.did("shot.setCamera", &set(&format!("\"{old}\"")));
     world.did("placement.move", &moves(ids[1], &mut dice));
     world.undo_this(ids[0]).unwrap();
-    world.undo_this(shot).unwrap();
+    // But nobody makes it so once more, unless all goes back to where it was.
+    let refusal = world.undo_this(shot).unwrap_err();
+    assert_eq!(refusal.code, Code::UnknownId);
     world.undo_this(ids[1]).unwrap();
+    world.did("history.goTo", &format!(r#"{{"step":{step}}}"#));
     assert!(world.project.to_files() == before);
 }
 
