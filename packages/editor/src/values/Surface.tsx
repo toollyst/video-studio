@@ -30,7 +30,12 @@ export function Surface({ engine, entity, run, drag }: Props) {
   if (!said || !("all" in said)) return null;
   const { all } = said;
   const as = (name: string, value: unknown) => ({ entity, values: { [name]: value } });
-  const set = (name: string, value: unknown) => run({ name: DOES, args: as(name, value) });
+  const set = async (name: string, value: unknown) => {
+    const done = await run({ name: DOES, args: as(name, value) });
+    // It is over when the values above are the new ones. The engine answers in order.
+    if (done) await engine?.ask("material.values", { entity }).catch(() => {});
+    return done;
+  };
   const value = (one: SurfaceValue, label: string) => (
     <>
       <Value

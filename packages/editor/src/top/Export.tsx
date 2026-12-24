@@ -1,8 +1,8 @@
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useReducer, useState } from "react";
 import { type App, refused } from "../all/app.ts";
-import { sizeFor } from "../bridge/codec.ts";
+import { askEncoder, type Choice, sizesFor, videoSizes } from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Lists } from "../bridge/messages.ts";
+import type { Export as File, Lists } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
 
@@ -16,30 +16,67 @@ type Props = {
   disabled: boolean;
 };
 
-/** How many points the shorter side can have. */
-const SHORT = [720, 1080];
+type Short = Choice["short"];
+
+const both = (short: Short) => ({ video: short, pictures: short });
+
+/** The one with this name, or the first one that can be done. */
+const pick = (all: Choice[], short: Short) =>
+  all.find((one) => one.short === short && !one.why) ?? all.find(({ why }) => !why);
+
+const points = (one: Choice | undefined) => one?.size.join(" × ");
+
+/** Why a file cannot have this size, and which one it can have. */
+function cannot(as: File["as"], all: Choice[], one: Choice) {
+  const what = as === "video" ? "a video" : "the pictures";
+  const instead = `${points(pick(all, "near"))} can be made`;
+  return refused("badValue", `${what} cannot be ${points(one)}: ${one.why}`, instead);
+}
 
 /** Makes a file of the whole film. How far that is stands in the list of jobs. */
 export function Export({ ref, engine, film, disabled }: Props) {
   const [open, setOpen] = useState(false);
-  const [short, setShort] = useState(720);
-  const side = useWatch(engine, "engine.card")?.side ?? Number.POSITIVE_INFINITY;
+  const [short, setShort] = useState(both("film"));
+  const [before, setBefore] = useState(film?.id);
+  if (film?.id !== before) {
+    setBefore(film?.id);
+    setShort(both("film"));
+  }
+  const side = useWatch(engine, "engine.card")?.side;
+  const [, heard] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => {
+    if (open && film && side) askEncoder(film.size, film.fps, side).then(heard);
+  }, [open, film, side]);
 
-  const all = SHORT.map((short) => {
-    const size = sizeFor(film?.size ?? [16, 9], short, side);
-    const is = size.join(" × ");
-    return { short, size, is, says: Math.min(...size) < short ? `${is}, the largest here` : "" };
-  });
-  // Both are the same when neither fits onto the card.
-  const sizes = all.filter(({ is }, at) => is !== all[at - 1]?.is);
-  const chosen = all.find((one) => one.short === short);
-  const value = sizes.find(({ is }) => is === chosen?.is)?.short;
+  const most = side ?? Number.POSITIVE_INFINITY;
+  const video = film ? videoSizes(film.size, film.fps, most) : [];
+  const pictures = film ? sizesFor(film.size, most) : [];
+  // A card makes pictures that no encoder takes.
+  const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
-  async function make(as: "video" | "pictures") {
-    const no = "there is no film to export yet";
-    if (disabled || !engine || !film || !chosen) return refused("badValue", no);
-    const [width, height] = chosen.size;
+  async function make(as: File["as"], asked?: Short | null) {
+    const none = refused("badValue", "there is no film to export yet");
+    if (disabled || !engine || !film) return none;
+    const most = side ?? (await engine.ask("engine.card")).side;
+    // The page can still be drawn as it was before the last command.
+    const now = engine.watch("project.outline").value?.films.find(({ id }) => id === film.id);
+    if (!now) return none;
+    if (as === "video") await askEncoder(now.size, now.fps, most);
+    const { size, fps } = now;
+    const all = as === "video" ? videoSizes(size, fps, most) : sizesFor(size, most);
+    const one = asked
+      ? all.find(({ short }) => short === asked)
+      : pick(all, differ ? short[as] : short.video);
+    if (!one) return none;
+    if (one.why) return cannot(as, all, one);
+    const [width, height] = one.size;
     return engine.export({ film: film.id, width, height, as });
+  }
+  function choose(short: Short) {
+    const [own] = pictures;
+    // Where only the video cannot be like this, that takes what is nearest.
+    if (short === "film" && own?.why) return cannot("pictures", pictures, own);
+    setShort(both(short));
   }
   /** The first one in the row. */
   function stop() {
@@ -49,9 +86,9 @@ export function Export({ ref, engine, film, disabled }: Props) {
   }
   const does: Exporter = {
     "export.open": () => setOpen(!open),
-    "export.size": ({ short }) => setShort(Number(short)),
-    "export.video": () => make("video"),
-    "export.pictures": () => make("pictures"),
+    "export.size": ({ short }) => choose(short),
+    "export.video": ({ short }) => make("video", short),
+    "export.pictures": ({ short }) => make("pictures", short),
     "export.stop": stop,
   };
   useImperativeHandle(ref, () => does);
@@ -63,25 +100,56 @@ export function Export({ ref, engine, film, disabled }: Props) {
       </Do>
       {open && (
         <fieldset aria-label="Export">
-          <label>
-            Size{" "}
-            <select
-              data-do="export.size"
-              value={value}
-              onChange={({ target }) => setShort(Number(target.value))}
-            >
-              {sizes.map(({ short, is, says }) => (
-                <option key={short} value={short}>
-                  {says || `${short}p (${is})`}
-                </option>
-              ))}
-            </select>
-          </label>{" "}
+          <Sizes
+            label="Size"
+            all={video}
+            short={short.video}
+            choose={(to) => setShort({ ...short, video: to })}
+          />{" "}
           <Do name="export.video">Make the video</Do>
+          {differ && (
+            <Sizes
+              label="Size of the pictures"
+              all={pictures}
+              short={short.pictures}
+              choose={(to) => setShort({ ...short, pictures: to })}
+            />
+          )}
           <Do name="export.pictures">Make the pictures</Do>
           {!film && " There is no film to export yet"}
         </fieldset>
       )}
     </span>
+  );
+}
+
+type SizesProps = {
+  label: string;
+  all: Choice[];
+  short: Short;
+  choose: (short: Short) => void;
+};
+
+/** Every size once. One that cannot be done says why. */
+function Sizes({ label, all, short, choose }: SizesProps) {
+  const like = (it: Choice | undefined) => all.find((one) => points(one) === points(it));
+  return (
+    <label>
+      {label}{" "}
+      <select
+        data-do="export.size"
+        value={like(pick(all, short))?.short}
+        onChange={({ target }) => choose(target.value as Short)}
+      >
+        {all
+          .filter((one) => like(one) === one)
+          .map((one) => (
+            <option key={one.short} value={one.short} disabled={one.why !== ""}>
+              {one.note ? `${points(one)}, ${one.note}` : `${one.short}p (${points(one)})`}
+              {one.why && `: ${one.why}`}
+            </option>
+          ))}
+      </select>
+    </label>
   );
 }

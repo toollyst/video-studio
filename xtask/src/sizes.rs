@@ -41,8 +41,11 @@ use crate::{run::Outcome, wasm};
 // are good, and the questions about every value. Showing that costs the page 1.
 // Naming files that are empty or missing, and making empty ones again from the journal, took 2.
 // Paths that stay between the heights of their points, also when they are tilted, took 1.
-const ENGINE_KB: usize = 613;
-const EVERYTHING_KB: usize = 766;
+// A scene in the colors of the film that is chosen, and asking a card again that refused, took 1.
+// Exporting a film in its own size, taking what was typed when a field is left, and working where
+// nothing can be kept cost the page 3.
+const ENGINE_KB: usize = 614;
+const EVERYTHING_KB: usize = 770;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

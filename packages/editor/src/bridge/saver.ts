@@ -23,6 +23,8 @@ const HEARD = 50;
 
 /** The folder in the browser that all of this is in, when there can be one. */
 let root: FileSystemDirectoryHandle | undefined;
+/** Why there is none. */
+let denied = "";
 let place: Place | undefined;
 /** What still has to be done there. */
 let writes: Write[] = [];
@@ -115,7 +117,8 @@ function use(next: Place | undefined, release = () => {}, more = false): void {
   [place, writes, safe, settle] = [next, [], true, undefined];
   [refused, little, mine, left] = [false, false, false, ""];
   const state = more ? "saving" : "saved";
-  say({ state: next ? state : "none", at: next?.at ?? 0, exported: true });
+  const why = next ? "" : denied;
+  say({ state: next ? state : "none", why, at: next?.at ?? 0, exported: true });
   measure();
 }
 
@@ -143,12 +146,16 @@ function claim(): void {
 async function hear(): Promise<void> {
   const disk = place;
   if (!root || !(disk instanceof BrowserDisk)) return;
-  const { project } = await readLast(root);
-  if (!mine || place !== disk || project === disk.id) return;
+  const said = await readLast(root).catch(() => undefined);
+  if (!said || !mine || place !== disk || said.project === disk.id) return;
   [mine, left] = [false, "this"];
   say({});
 }
-new BroadcastChannel(LAST).onmessage = hear;
+try {
+  new BroadcastChannel(LAST).onmessage = hear;
+} catch {
+  // Then no other page is heard. This one still saves.
+}
 
 /**
  * Two pages that write to the same project would break it. Gives how to let go of it, and
@@ -168,9 +175,13 @@ const isOpen = (id: string): Promise<boolean> =>
 async function browser(): Promise<FileSystemDirectoryHandle | undefined> {
   try {
     const all = await navigator.storage.getDirectory();
-    return await all.getDirectoryHandle("kino", { create: true });
-  } catch {
-    // A private window, or a page that does not come from a safe address.
+    const root = await all.getDirectoryHandle("kino", { create: true });
+    // Without locks two pages could write to the same project and break it.
+    await navigator.locks.request("kino-try", () => {});
+    return root;
+  } catch (error) {
+    // A private window, what somebody set, or a page that does not come from a safe address.
+    denied = whatOf(error);
     return undefined;
   }
 }
@@ -274,7 +285,13 @@ async function used(): Promise<Used> {
   return { project: place?.size ?? 0, browser: usage };
 }
 
-const estimate = (): Promise<StorageEstimate> => navigator.storage?.estimate() ?? {};
+async function estimate(): Promise<StorageEstimate> {
+  try {
+    return await navigator.storage.estimate();
+  } catch {
+    return {};
+  }
+}
 
 /** Says so when little room is left. Not every browser tells the truth about that. */
 async function measure(): Promise<void> {
@@ -295,7 +312,11 @@ let connecting: Promise<void> = Promise.resolve();
 /** Another engine takes the place of the one before, when all that one said was heard. */
 async function connect(next: { port: MessagePort; lock: string }): Promise<void> {
   if (engine) {
-    await navigator.locks?.request(engine.lock, () => {});
+    try {
+      await navigator.locks.request(engine.lock, () => {});
+    } catch {
+      // Where there are no locks the other one held none.
+    }
     await new Promise((later) => setTimeout(later, HEARD));
     engine.port.close();
     await telling;
@@ -309,7 +330,7 @@ async function connect(next: { port: MessagePort; lock: string }): Promise<void>
         next.port.postMessage(await answer(data).catch((error) => ({ why: whatOf(error) })));
       } else {
         saving.heard++;
-        await follow(data);
+        await follow(data).catch((error) => say({ state: "failed", why: whatOf(error) }));
       }
     });
   };

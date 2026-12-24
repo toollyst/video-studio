@@ -41,6 +41,10 @@ test("every field can be written, taken back and is there again", async ({ page 
   await enter(page, "weight", "0,5");
   await expect(field(page, "weight")).toHaveAttribute("data-unsent");
   await expect(page.getByRole("group", { name: "All fields" })).toContainText("JSON");
+  await field(page, "weight").fill("{");
+  await field(page, "weight").press("Tab");
+  await expect(page.getByRole("group", { name: "All fields" })).toContainText("property name");
+  await expect(field(page, "weight")).toHaveValue("{");
   await enter(page, "weight", '"much"');
   await expect(page.getByRole("alert")).toContainText('"weight" should be');
 

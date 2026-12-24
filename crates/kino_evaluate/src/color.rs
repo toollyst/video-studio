@@ -40,6 +40,15 @@ pub fn first_film(project: &Project) -> Option<FilmId> {
     films.min_by_key(|(_, film)| &film.order).map(|(id, _)| *id)
 }
 
+/// How the light of a scene becomes a picture for whoever has this film chosen: as in that film,
+/// or as in the first one when it is none or gone.
+#[must_use]
+pub fn chosen_finish(project: &Project, film: Option<FilmId>) -> Finish {
+    let film = film.filter(|film| project.films.contains_key(film));
+    let film = film.or_else(|| first_film(project));
+    finish_of(film.and_then(|film| project.films.get(&film)))
+}
+
 /// How the light of a film becomes a picture. Without one it is as in a new film.
 #[must_use]
 pub fn finish_of(film: Option<&Film>) -> Finish {
@@ -80,3 +89,33 @@ pub const RANGES: [(&str, f64, f64); 4] = [
     ("temperature", 1000.0, 15000.0),
     ("tint", -150.0, 150.0),
 ];
+
+#[cfg(test)]
+mod tests {
+    use kino_document::Order;
+
+    use super::*;
+
+    #[test]
+    fn a_scene_looks_as_in_the_film_that_is_chosen_or_the_first_one() {
+        let [first, second, gone] = ["1", "2", "3"].map(|n| {
+            let id = format!("fi_01kdvdna01e00800000000000{n}");
+            FilmId::parse(&id).unwrap()
+        });
+        let mut project = Project::default();
+        assert_eq!(chosen_finish(&project, None), finish_of(None));
+        for (id, order, bright) in [(second, "a1", 2.0), (first, "a0", 1.0)] {
+            let mut film = Film::default();
+            (film.order, film.grade.bright) = (Order::parse(order).unwrap(), bright);
+            project.films.insert(id, film);
+        }
+        for (film, bright) in [
+            (None, 1.0),
+            (Some(gone), 1.0),
+            (Some(first), 1.0),
+            (Some(second), 2.0),
+        ] {
+            assert_eq!(chosen_finish(&project, film).bright, bright);
+        }
+    }
+}

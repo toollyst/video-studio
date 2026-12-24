@@ -1,11 +1,11 @@
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { entered } from "../keys.ts";
 import { byId, placementName } from "../names.ts";
 import { nameOf } from "../scene/History.tsx";
 import { useWatch, useWatchEach } from "../use.ts";
+import { useTyped } from "../values/Fields.tsx";
 
 /** A record, and the way to a group inside it. */
 export type Within = { of: string; path: (string | number)[] };
@@ -376,36 +376,25 @@ export function AllFields({ engine, within, run }: FieldsProps) {
 
 type Set = (to?: unknown) => Promise<boolean>;
 
-/** Enter sends what was typed. It stays there as long as it is no value or is refused. */
+/** What was typed stays there as long as it is no value or is refused. */
 function OneField({ name, is, usual, set }: Field & { set: Set }) {
-  const text = usual ? "" : JSON.stringify(is);
-  const [typed, setTyped] = useState<string>();
-  const [why, setWhy] = useState("");
-  const press = async ({ nativeEvent }: KeyboardEvent) => {
-    if (!entered(nativeEvent) || typed === undefined || typed === text) return;
+  /** What is no value, and why. */
+  const [wrong, setWrong] = useState({ text: "", why: "" });
+  const send = async (text: string) => {
     let to: unknown;
     try {
-      to = typed.trim() ? JSON.parse(typed) : undefined;
+      to = text.trim() ? JSON.parse(text) : undefined;
     } catch (error) {
-      return setWhy((error as Error).message);
+      setWrong({ text, why: (error as Error).message });
+      return false;
     }
-    if (await set(to)) setTyped(undefined);
+    return set(to);
   };
+  const typed = useTyped(usual ? "" : JSON.stringify(is), send, true);
   return (
     <label>
-      {name}{" "}
-      <input
-        aria-label={name}
-        value={typed ?? text}
-        data-do="value.set"
-        data-unsent={(typed !== undefined && typed !== text) || undefined}
-        onChange={({ target }) => {
-          setTyped(target.value);
-          setWhy("");
-        }}
-        onKeyDown={press}
-      />{" "}
-      {why}
+      {name} <input aria-label={name} data-do="value.set" {...typed} />{" "}
+      {typed.value === wrong.text && wrong.why}
     </label>
   );
 }

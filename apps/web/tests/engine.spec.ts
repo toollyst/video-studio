@@ -147,7 +147,7 @@ test("names and places can be changed, taken back and done again", async ({ page
   await expect(x).toHaveValue("-7.25");
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  // Three numbers are one place: each stays while the next is typed, and Enter sends them all.
+  // Three numbers are one place, and each of them is a step of its own when it is left.
   const [y, z] = [page.getByLabel("y", { exact: true }), page.getByLabel("z", { exact: true })];
   const place = async (...is: [string, string, string]) => {
     await expect(x).toHaveValue(is[0]);
@@ -163,9 +163,11 @@ test("names and places can be changed, taken back and done again", async ({ page
   await page.keyboard.press("Enter");
   await expect(redo).toBeDisabled();
   await place("5", "6", "7");
-  // What was typed and not sent does not hide what is there.
+  // What was typed right before is the step that is taken back first.
   await y.fill("9");
   await undo.click();
+  await place("5", "6", "7");
+  for (let step = 0; step < 3; step++) await undo.click();
   await place("-7.25", "0.7", "0");
 
   // Another project has nothing to take back. What was done here stays in the browser.

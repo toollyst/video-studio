@@ -6,6 +6,7 @@ import { Do } from "../Do.tsx";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { useSteady } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 import { Made, measures } from "./Made.tsx";
 import { Points } from "./Points.tsx";
@@ -108,6 +109,7 @@ type PositionProps = Outline["placements"][number] & Does;
 /** Where an entity stands in one scene. */
 function Position({ id, scene, p, moves, outline, run, drag }: PositionProps) {
   const sceneNumber = outline.scenes.find((one) => one.id === scene)?.number;
+  const now = useSteady(() => p);
   if (!p) return <p>In {sceneNumber}: not a fixed value</p>;
   return (
     <p>
@@ -121,10 +123,13 @@ function Position({ id, scene, p, moves, outline, run, drag }: PositionProps) {
         }
         slide={(at) => {
           const held = drag("placement.move");
-          const update = (by: number) => {
-            held.update({ placement: id, p: p.with(at, (p[at] ?? 0) + by) });
+          // Something that was typed can still be on its way when the hand comes.
+          let from: Point | undefined;
+          const args = (by: number) => {
+            from ??= now() ?? p;
+            return { placement: id, p: from.with(at, (from[at] ?? 0) + by) };
           };
-          return { ...held, update };
+          return { ...held, update: (by) => held.update(() => args(by)) };
         }}
       />
       {moves && "moves the whole path"}

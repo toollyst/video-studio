@@ -1,7 +1,6 @@
-import { useState } from "react";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { Fields } from "./Fields.tsx";
+import { Fields, useTyped } from "./Fields.tsx";
 
 type Props = {
   shot: Outline["shots"][number];
@@ -10,9 +9,8 @@ type Props = {
 
 /** What there is to know and to change about a shot. */
 export function ShotValues({ shot, run }: Props) {
-  /** The note while it is typed. It is sent when the field is left. */
-  const [note, setNote] = useState<string>();
   const is = { shot: shot.id };
+  const note = useTyped(shot.note, (note) => run({ name: "shot.setNote", args: { ...is, note } }));
   return (
     <>
       <p>
@@ -33,20 +31,7 @@ export function ShotValues({ shot, run }: Props) {
       </p>
       <p>
         <label>
-          Note{" "}
-          <textarea
-            aria-label="Note"
-            data-do="shot.setNote"
-            data-unsent={note !== undefined || undefined}
-            value={note ?? shot.note}
-            onChange={({ target }) => setNote(target.value)}
-            onBlur={async () => {
-              if (note !== undefined && note !== shot.note) {
-                await run({ name: "shot.setNote", args: { ...is, note } });
-              }
-              setNote(undefined);
-            }}
-          />
+          Note <textarea aria-label="Note" data-do="shot.setNote" {...note} />
         </label>
       </p>
       <p>

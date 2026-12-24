@@ -269,16 +269,22 @@ export type Args = {
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
   /** Begins to make the film into a zip with a PNG for every frame. */
-  "export.pictures": Record<string, never>;
-  /** Chooses how big the pictures of the file are. */
+  "export.pictures": {
+    /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
+    short?: "film" | "720" | "1080" | null | undefined;
+  };
+  /** Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can. */
   "export.size": {
-    /** How many points the shorter side has. */
-    short: "720" | "1080";
+    /** As big as the film, or how many points the shorter side has. */
+    short: "film" | "720" | "1080";
   };
   /** Ends the first export in the row of jobs. Nothing is left of it. */
   "export.stop": Record<string, never>;
   /** Begins to make the film into a video. */
-  "export.video": Record<string, never>;
+  "export.video": {
+    /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
+    short?: "film" | "720" | "1080" | null | undefined;
+  };
   /** Chooses the film that the timeline and everything else is about, and looks at it. */
   "film.choose": {
     /** The film. */

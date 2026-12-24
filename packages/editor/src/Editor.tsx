@@ -89,6 +89,7 @@ import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useWatch, useWatchEach } from "./use.ts";
 import { CutTo } from "./values/CutTo.tsx";
+import { UNSENT } from "./values/Fields.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
@@ -331,10 +332,10 @@ export function Editor() {
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
+  const at = flicks(time.seconds);
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
     const placements = placementsOf(outline, all).map(({ id }) => id);
-    const at = flicks(time.seconds);
     const draw = async () => {
       if (filmId) {
         const { n, t } = head();
@@ -343,7 +344,8 @@ export function Editor() {
         return engine.lookFilm({ film: filmId, n, placements });
       }
       if (sceneId) {
-        return engine.look({ scene: sceneId, camera: cameraId, eye, flicks: at, placements });
+        const view = { scene: sceneId, camera: cameraId, eye, flicks: at, placements };
+        return engine.look({ ...view, film: filmNow || undefined });
       }
       await engine.showSample(at);
       return NOTHING;
@@ -352,7 +354,7 @@ export function Editor() {
       if (running.current === engine) setTrouble({ why: error.message, restart: true });
     };
     draw().then((seen) => seen && setLook(seen), fail);
-  }, [ready, engine, outline, waiting, all, filmId, still, sceneId, cameraId, eye, time.seconds]);
+  }, [ready, engine, outline, waiting, all, filmId, still, sceneId, cameraId, filmNow, eye, at]);
 
   useEffect(() => {
     const ids = placementsOf(outline, all).flatMap(({ id, moves }) => (moves ? [id] : []));
@@ -887,11 +889,13 @@ export function Editor() {
     // A hidden page gets no pictures, and all of them would count as missed.
     if (document.hidden) stop();
   });
+  const isTyping = () =>
+    [document, second?.window.document].some((page) => page?.querySelector(UNSENT));
   const leave = useEffectEvent((event: BeforeUnloadEvent) => {
     const { state: is, left } = store.saving.value ?? {};
     const saves = is === "saving" || is === "failed";
     const gone = is === "none" || left === "this";
-    if (saves || (gone && engine?.history.value.undo)) event.preventDefault();
+    if (saves || isTyping() || (gone && engine?.history.value.undo)) event.preventDefault();
   });
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => leave(event);
@@ -958,6 +962,11 @@ export function Editor() {
   // When something went wrong, the top of the page says what.
   const opened = async (how: Promise<Outline | undefined>) =>
     (await how) ? undefined : refused("badValue", "no project was opened");
+  /** What was typed right before is on its way, and the engine answers in order. */
+  const typedFirst = async (does: () => unknown) => {
+    if (isTyping()) await running.current?.ask("engine.card");
+    return does();
+  };
   /** What the page does itself. The buttons call the same functions. */
   const app = {
     "project.new": ({ kind, color }) => opened(startNew(kind, color ?? undefined)),
@@ -1062,8 +1071,8 @@ export function Editor() {
     "view.tool": () => setTool(!tool),
     "export.open": (args) => exporter.current?.["export.open"](args),
     "export.size": (args) => exporter.current?.["export.size"](args),
-    "export.video": (args) => exporter.current?.["export.video"](args),
-    "export.pictures": (args) => exporter.current?.["export.pictures"](args),
+    "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
+    "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.stop": (args) => exporter.current?.["export.stop"](args),
     "job.pause": (args) => running.current?.job("job.pause", args),
     "job.resume": (args) => running.current?.job("job.resume", args),

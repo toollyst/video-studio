@@ -84,6 +84,9 @@ export function takesText(target: EventTarget | null): boolean {
  * Whether this is the Enter that ends what was typed. While a syllable or a sign is being put
  * together it belongs to the keyboard, and Safari only says so by the number 229.
  */
-export function entered(event: Pick<KeyboardEvent, "key" | "isComposing" | "keyCode">): boolean {
-  return event.key === "Enter" && !event.isComposing && event.keyCode !== 229;
+export function entered(
+  event: Pick<KeyboardEvent, "key" | "isComposing" | "keyCode">,
+  key = "Enter",
+): boolean {
+  return event.key === key && !event.isComposing && event.keyCode !== 229;
 }

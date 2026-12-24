@@ -241,7 +241,13 @@ test("what is typed belongs to its field alone", async ({ page }) => {
   await expect(name).not.toHaveValue("Bxl");
   await expect(entities).toHaveText(["One (prop)", "Two (prop)"]);
   await expect(field(page, "height")).toHaveValue("2");
-  expect(await asked(page)).toHaveLength(3);
+  // Leaving the width of the first one sent it, to that one.
+  const all = await asked(page);
+  expect(all).toHaveLength(4);
+  expect(all[2].args).toMatchObject({
+    entity: all[0].args.id,
+    body: { params: { size: [5, 1, 1] } },
+  });
 });
 
 test("in a new project the camera is always there, and a plane is seen on the floor", async ({

@@ -26,6 +26,55 @@ export function sizeFor(size: [number, number], short: number, most: number): [n
   return [width ?? 2, height ?? 2];
 }
 
+type Size = [width: number, height: number];
+
+/** One size that a film can be exported in. `why` is why that cannot be done here. */
+export type Choice = {
+  /** Its name. `near` stands in for `film` where that cannot be done. */
+  short: "film" | "near" | "720" | "1080";
+  size: Size;
+  note: string;
+  why: string;
+};
+
+export const tooLarge = (side: number) => `the graphics card makes up to ${side} points on a side`;
+
+/** The nearest even number. Both are as near, so it is the one that can be halved twice. */
+const even = (n: number) => (n % 2 === 0 ? n : Math.max(2, n % 4 === 1 ? n - 1 : n + 1));
+
+/**
+ * The sizes for a film on a card that makes pictures with up to `side` points on a side: its own
+ * one first, and where that cannot be done the one that comes nearest. For a video, `works` says
+ * what the encoder can make. When that is nothing, whoever makes the video says why.
+ */
+export function sizesFor(film: Size, side: number, works?: (size: Size) => boolean): Choice[] {
+  const whyNot = (size: Size) => {
+    if (Math.max(...size) > side) return tooLarge(side);
+    if (!works) return "";
+    if (size.some((points) => points % 2 === 1)) return "both sides of a video have to be even";
+    return works(size) ? "" : "this browser cannot make a video of this size";
+  };
+  const why = whyNot(film);
+  const all: Choice[] = [{ short: "film", size: film, note: "as the film", why }];
+  if (why) {
+    const nearest: Size = [even(film[0]), even(film[1])];
+    const own = Math.min(...film);
+    const less = [own, 2160, 1440, 1080, 720].filter((short) => short <= own);
+    const size = [nearest, ...less.map((short) => sizeFor(film, short, side))].find(
+      (size) => !whyNot(size),
+    );
+    if (!size) return sizesFor(film, side, () => true);
+    const note = size === nearest ? "the nearest even size" : "the largest here";
+    all.push({ short: "near", size, note, why: "" });
+  }
+  for (const short of ["720", "1080"] as const) {
+    const size = sizeFor(film, Number(short), side);
+    const note = Math.min(...size) < Number(short) ? "the largest here" : "";
+    all.push({ short, size, note, why: "" });
+  }
+  return all;
+}
+
 /** The most that a level allows. Every codec counts in its own way. */
 type Level = [name: string, picture: number, second: number, ...more: number[]];
 
@@ -159,6 +208,48 @@ export function tryCodec({ name, config }: Codec, rate: Rate, heard: () => void)
     heard();
   });
   return trial;
+}
+
+/** How long a codec can take to say something, in milliseconds. */
+const PATIENCE = 10_000;
+
+/** Whether any codec makes a video of this size. */
+async function canMake(size: Size, rate: Rate): Promise<boolean> {
+  for (const codec of codecsFor(size, rate)) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const trial = tryCodec(codec, rate, resolve);
+    const timer = setTimeout(resolve, PATIENCE);
+    await promise;
+    clearTimeout(timer);
+    trial.close();
+    if (trial.works) return true;
+  }
+  return false;
+}
+
+/** What the encoder can do, or who waits to know it. It is asked once for every size and rate. */
+const known = new Map<string, boolean | Promise<unknown>>();
+
+/** The sizes for a video. What nobody knows yet can be done. */
+export function videoSizes(film: Size, rate: Rate, side: number): Choice[] {
+  return sizesFor(film, side, (size) => known.get(`${size} ${rate}`) !== false);
+}
+
+/** Comes back when all is known that these sizes depend on. */
+export async function askEncoder(film: Size, rate: Rate, side: number): Promise<void> {
+  const missing: Size[] = [];
+  sizesFor(film, side, (size) => {
+    const is = known.get(`${size} ${rate}`);
+    if (typeof is !== "boolean") missing.push(size);
+    return is !== false;
+  });
+  const [size] = missing;
+  if (!size) return;
+  const name = `${size} ${rate}`;
+  const asked = known.get(name) ?? canMake(size, rate).then((works) => known.set(name, works));
+  known.set(name, asked);
+  await asked;
+  return askEncoder(film, rate, side);
 }
 
 export function bytesOf(all: AllowSharedBufferSource): Uint8Array {

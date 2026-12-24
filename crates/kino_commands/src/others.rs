@@ -427,21 +427,28 @@ define! {
     App "export.open" -> NOTHING, See, Quick, ["내보내기 열기", "Show or hide the export"],
     OpenExport {}
 
-    /// Chooses how big the pictures of the file are.
+    /// Chooses how big a video and the pictures are. What cannot be as big as the film becomes as
+    /// big as it can.
     App "export.size" -> NOTHING, See, Quick, ["내보낼 크기", "Choose the size to export"],
     ExportSize {
-        /// How many points the shorter side has.
-        short: String where ["720", "1080"],
+        /// As big as the film, or how many points the shorter side has.
+        short: String where ["film", "720", "1080"],
     }
 
     /// Begins to make the film into a video.
     App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"] when ["engine", "film"],
-    ExportVideo {}
+    ExportVideo {
+        /// As big as the film, or how many points the shorter side has. Without it, as chosen.
+        short: Option<String> where ["film", "720", "1080"],
+    }
 
     /// Begins to make the film into a zip with a PNG for every frame.
     App "export.pictures" -> NOTHING, Export, Stoppable,
         ["그림으로 내보내기", "Export the pictures"] when ["engine", "film"],
-    ExportPictures {}
+    ExportPictures {
+        /// As big as the film, or how many points the shorter side has. Without it, as chosen.
+        short: Option<String> where ["film", "720", "1080"],
+    }
 
     /// Ends the first export in the row of jobs. Nothing is left of it.
     App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"] when ["exporting"],

@@ -99,7 +99,7 @@ test("where nothing can be saved, a project moves into a folder and is only lost
 }) => {
   const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
   const saved = page.locator("[data-saved]");
-  const notSaved = "Not saved: open an empty folder to keep your work";
+  const notSaved = /^Not saved: this browser does not let this page keep anything \(.+\)\.$/;
   const first = page.locator(ENTITIES).first();
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const asked: string[] = [];
@@ -207,8 +207,9 @@ test("a browser that cannot write to a folder does not promise to", async ({ pag
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await expect(page.locator("[data-saved]")).toHaveText(
-    "Not saved: this browser cannot keep your work",
+    "Not saved: this browser does not let this page keep anything (no).",
   );
+  await expect(page.locator("[data-notice=none]")).not.toContainText("folder");
   await expect(page.getByRole("button", { name: "Open a folder" })).toHaveCount(0);
   await page.locator('[data-do="all.show"]').click();
   await page.getByLabel("Command", { exact: true }).selectOption("project.keepInBrowser");

@@ -125,16 +125,18 @@ export class Engine {
     const { port, lock } = store.connect();
     const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
     store.ongone = alone;
+    let said: string;
     try {
       const started = engine.#ask({ do: "start", saver: port, lock, patience }, [port]);
       if (store.isGone) alone();
-      await started;
+      said = await started;
     } catch (error) {
       engine.close();
       throw error;
     }
     // A worker can be gone without a word. Then this gets what it held.
-    navigator.locks?.request(lock, () => engine.#lose("the engine stopped"));
+    const lose = () => engine.#lose("the engine stopped");
+    if (said === "held") navigator.locks.request(lock, lose).catch(() => {});
     return engine;
   }
 

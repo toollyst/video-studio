@@ -86,6 +86,8 @@ export async function start(
   await choose.setInputFiles(project);
   await expect(page.locator("[data-shot]").first()).toBeVisible();
   await page.locator('[data-do="export.open"]').click();
+  // What `kino` has drawn is this big.
+  if (!size) await page.locator('[data-do="export.size"]').selectOption("720");
   await page.locator('[data-do="jobs.show"]').click();
 }
 

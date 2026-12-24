@@ -247,19 +247,21 @@ export const TABLE = [
     name: "export.pictures", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "그림으로 내보내기", en: "Export the pictures" },
     help: "Begins to make the film into a zip with a PNG for every frame.",
-    args: [],
+    args: [
+      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false, help: "As big as the film, or how many points the shorter side has. Without it, as chosen." },
+    ],
     when: ["engine", "film"],
     example: "{}",
   },
   {
     name: "export.size", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보낼 크기", en: "Choose the size to export" },
-    help: "Chooses how big the pictures of the file are.",
+    help: "Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can.",
     args: [
-      { name: "short", is: "\"720\" or \"1080\"", needed: true, help: "How many points the shorter side has." },
+      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: true, help: "As big as the film, or how many points the shorter side has." },
     ],
     when: [],
-    example: "{\"short\":\"720\"}",
+    example: "{\"short\":\"film\"}",
   },
   {
     name: "export.stop", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -273,7 +275,9 @@ export const TABLE = [
     name: "export.video", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "비디오로 내보내기", en: "Export a video" },
     help: "Begins to make the film into a video.",
-    args: [],
+    args: [
+      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false, help: "As big as the film, or how many points the shorter side has. Without it, as chosen." },
+    ],
     when: ["engine", "film"],
     example: "{}",
   },

@@ -14,7 +14,10 @@ test("only the newest of what comes too fast is sent, and a refused commit is cl
     await new Promise((later) => setTimeout(later));
   };
   const held = drag(run, "placement.move");
-  for (let x = 1; x <= 10; x++) held.update({ x });
+  let x = 0;
+  // What is there when it begins counts, and not what was there when the hand came.
+  for (let by = 1; by <= 10; by++) held.update(() => ({ x: x + by }));
+  x = 100;
   await answer(true);
   for (let x = 11; x <= 20; x++) held.update({ x });
   const ended = held.commit();
@@ -24,7 +27,7 @@ test("only the newest of what comes too fast is sent, and a refused commit is cl
   await ended;
   expect(asked).toEqual([
     { name: "drag.begin", args: { name: "placement.move" } },
-    { name: "drag.update", args: { args: { x: 10 } } },
+    { name: "drag.update", args: { args: { x: 110 } } },
     { name: "drag.update", args: { args: { x: 20 } } },
     { name: "drag.commit" },
     { name: "drag.cancel" },

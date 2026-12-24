@@ -1,4 +1,5 @@
 import init, { Engine, Files, newProject, Pace, Video } from "../../wasm/kino.js";
+import { tooLarge } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
 import { type Film, PicturesWork, type Source, VideoWork, ZIP } from "./export.ts";
@@ -84,11 +85,11 @@ async function begin(patience: number): Promise<Engine> {
 
 async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "start") {
-    await listen(ask.saver, ask.lock);
+    const held = await listen(ask.saver, ask.lock);
     await init();
     engine = await begin(ask.patience);
     engine.cardLost().then((lost) => self.postMessage({ lost } satisfies Lost));
-    return { value: "" };
+    return { value: held ? "held" : "" };
   }
   if (!engine) throw new Error("the engine has not started");
   if (ask.do === "addView") {
@@ -196,16 +197,20 @@ function filesOf(all: ProjectFile[]): Files {
   return files;
 }
 
-/** Gets to know the one who saves. The lock is let go of when this worker is gone, however. */
-async function listen(port: MessagePort, lock: string): Promise<void> {
+/**
+ * Gets to know the one who saves, and says whether it holds the lock. That is let go of when this
+ * worker is gone, however. A browser that keeps nothing for this page refuses locks as well.
+ */
+function listen(port: MessagePort, lock: string): Promise<boolean> {
   saver = port;
   port.onmessage = ({ data }: MessageEvent<Told>) => waiting.shift()?.(data);
-  await new Promise<void>((held) => {
-    if (!navigator.locks) return held();
-    navigator.locks.request(lock, () => {
-      held();
+  return new Promise((held) => {
+    const hold = () => {
+      held(true);
       return new Promise(() => {});
-    });
+    };
+    const ask = async () => navigator.locks.request(lock, hold);
+    ask().catch(() => held(false));
   });
 }
 
@@ -279,8 +284,10 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
 }
 
 /** The picture and the numbers of the same moment. */
-function look(engine: Engine, { scene, camera, eye, flicks, placements }: SceneView): string {
+function look(engine: Engine, view: SceneView): string {
+  const { scene, film, camera, eye, flicks, placements } = view;
   const from = eye && JSON.stringify(eye);
+  engine.chooseFilm(film);
   const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
@@ -353,7 +360,8 @@ function addJob(
 ): Refused | undefined {
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
-    const say = `the graphics card makes up to ${side} points on a side, not ${width} × ${height}`;
+    const what = as === "video" ? "a video" : "the pictures";
+    const say = `${what} cannot be ${width} × ${height}: ${tooLarge(side)}`;
     return no(say, "take a smaller size");
   }
   const kept = engine.export(film);

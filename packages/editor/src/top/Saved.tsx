@@ -20,9 +20,7 @@ export function Saved({ store, can, used }: Props) {
   if (!saving) return null;
   const { state, why, folder, at, full, exported, left } = saving;
   const words = {
-    none: can
-      ? "Not saved: open an empty folder to keep your work"
-      : "Not saved: this browser cannot keep your work",
+    none: `Not saved: this browser does not let this page keep anything (${why}).`,
     saving: "Saving…",
     saved: "Saved",
     failed: `Could not save: ${why}`,
@@ -47,6 +45,13 @@ export function Saved({ store, can, used }: Props) {
       </Do>
       {folder && state === "failed" && (
         <Do name="project.keepInBrowser">Keep it in this browser</Do>
+      )}
+      {state === "none" && (
+        <span data-notice="none">
+          Use Download the project now and then: what was done after the last download can be lost.{" "}
+          {button}
+          {can && " Or open an empty folder to save in."}
+        </span>
       )}
       {used && <span data-used={`${used.project} ${used.browser}`}>{about.join(" · ")}</span>}
       {left === "this" && (

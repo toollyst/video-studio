@@ -76,7 +76,7 @@ export class Store {
 
   /** What was kept from another visit can go when nobody promised otherwise. */
   async wasKept(): Promise<void> {
-    this.#loose.value = !(await navigator.storage?.persisted?.());
+    this.#loose.value = !(await navigator.storage?.persisted?.().catch(() => false));
   }
 
   #show(): void {
@@ -92,6 +92,8 @@ export class Store {
 
   async #persist(): Promise<void> {
     const { storage } = navigator;
-    this.#loose.value = !((await storage.persisted()) || (await storage.persist()));
+    const kept = async () => (await storage.persisted()) || (await storage.persist());
+    // Whoever does not even answer promised nothing.
+    this.#loose.value = !(await kept().catch(() => false));
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { codecsFor, sizeFor } from "../src/bridge/codec.ts";
+import { codecsFor, sizeFor, sizesFor } from "../src/bridge/codec.ts";
 import { type Film, type Mp4, PicturesWork, type Source, VideoWork } from "../src/bridge/export.ts";
 import { Jobs } from "../src/bridge/jobs.ts";
 import type { Job } from "../src/bridge/messages.ts";
@@ -378,6 +378,29 @@ test("sizes are even, and levels are the lowest that are enough", () => {
     "av01.0.13M.08",
   ]);
   expect(codecsFor([1920, 1080], [24, 1])[0]?.config.bitrate).toBe(9_953_280);
+});
+
+test("a film has its own size, and what comes nearest where that cannot be done", () => {
+  const [card, odd, encoder] = [/8192 points/, /even/, /cannot make a video/];
+  const upTo = (most: number) => (size: [number, number]) => Math.min(...size) <= most;
+  for (const [film, works, why, near] of [
+    [[1920, 804], upTo(9000), /^$/, undefined],
+    [[1921, 1081], undefined, /^$/, undefined],
+    [[1921, 1081], upTo(9000), odd, "1920,1080"],
+    [[1923, 1], upTo(9000), odd, "1924,2"],
+    [[1921, 1081], upTo(1079), odd, "1280,720"],
+    [[9000, 100], undefined, card, "8192,92"],
+    [[9000, 100], upTo(9000), card, "8192,92"],
+    [[3840, 2160], upTo(1440), encoder, "2560,1440"],
+    [[3840, 2160], upTo(1000), encoder, "1280,720"],
+    // Then whoever makes it says why.
+    [[3840, 2160], upTo(0), /^$/, undefined],
+  ] as [[number, number], ((size: [number, number]) => boolean) | undefined, RegExp, string?][]) {
+    const [own, ...others] = sizesFor(film, 8192, works);
+    expect([own?.short, own?.size]).toEqual(["film", film]);
+    expect(own?.why).toMatch(why);
+    expect(others.find(({ short }) => short === "near")?.size.join()).toBe(near);
+  }
 });
 
 test("a codec that makes broken films is not used, whatever the browser says", async () => {

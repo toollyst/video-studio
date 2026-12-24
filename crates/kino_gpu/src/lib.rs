@@ -9,6 +9,7 @@ mod picture;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use later::Later;
 pub use picture::{Coming, Picture};
@@ -32,20 +33,25 @@ impl Gpu {
     /// When there is no card this system can use.
     pub async fn open() -> Result<Self, GpuError> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| GpuError::NoCard(e.to_string()))?;
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                label: Some("kopfkino"),
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| GpuError::NoCard(e.to_string()))?;
+        // Every time from the beginning, because what a card said before it refused counts no more.
+        let open = async || {
+            let adapter = instance
+                .request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::HighPerformance,
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| Refused::Never(e.to_string()))?;
+            let opened = adapter
+                .request_device(&wgpu::DeviceDescriptor {
+                    label: Some("kopfkino"),
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| Refused::Now(e.to_string()))?;
+            Ok((adapter, opened))
+        };
+        let (adapter, (device, queue)) = patiently(open, WAITS).await.map_err(GpuError::NoCard)?;
         let lost = Later::new();
         let theirs = lost.clone();
         device.set_device_lost_callback(move |_, why| theirs.tell(why));
@@ -99,6 +105,38 @@ impl Gpu {
     #[must_use]
     pub fn largest_side(&self) -> u32 {
         self.device.limits().max_texture_dimension_2d
+    }
+}
+
+/// Why no card was opened.
+enum Refused {
+    /// There is none.
+    Never(String),
+    /// There is one, and it can be another time.
+    Now(String),
+}
+
+/// How long to wait before a card is asked again. When many programs open one at once it refuses
+/// some of them for a moment. Nobody can wait in a browser.
+const WAITS: [Duration; 2] = if cfg!(target_family = "wasm") {
+    [Duration::ZERO; 2]
+} else {
+    [Duration::from_millis(100), Duration::from_millis(400)]
+};
+
+/// Opens a card. When it refuses, this waits and tries again, as often as there are `waits`.
+async fn patiently<T>(
+    open: impl AsyncFn() -> Result<T, Refused>,
+    waits: [Duration; 2],
+) -> Result<T, String> {
+    let mut waits = waits.into_iter();
+    loop {
+        match (open().await, waits.next()) {
+            (Ok(opened), _) => return Ok(opened),
+            (Err(Refused::Now(_)), Some(wait)) if wait.is_zero() => {}
+            (Err(Refused::Now(_)), Some(wait)) => std::thread::sleep(wait),
+            (Err(Refused::Now(why) | Refused::Never(why)), _) => return Err(why),
+        }
     }
 }
 
@@ -210,6 +248,26 @@ mod tests {
             Ok(gpu) => Some(gpu),
             Err(_) if std::env::var_os("KINO_GPU").is_none() => None,
             Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn a_card_that_refuses_is_asked_again_but_not_for_ever() {
+        let never = || Refused::Never("no card".into());
+        let now = || Refused::Now("not now".into());
+        for (refuses, how, asked, is) in [
+            (1, &now as &dyn Fn() -> Refused, 2, Ok(())),
+            (2, &now, 3, Ok(())),
+            (3, &now, 3, Err("not now".into())),
+            (1, &never, 1, Err("no card".into())),
+        ] {
+            let times = AtomicU32::new(0);
+            let open = async || match times.fetch_add(1, Ordering::Relaxed) {
+                n if n < refuses => Err(how()),
+                _ => Ok(()),
+            };
+            let opened = pollster::block_on(patiently(open, [Duration::ZERO; 2]));
+            assert_eq!((opened, times.into_inner()), (is, asked));
         }
     }
 

@@ -144,6 +144,17 @@ impl Engine {
         self.engine.files()
     }
 
+    /// See `kino_engine::Engine::choose_film`.
+    ///
+    /// # Errors
+    /// When a text is not an id.
+    #[wasm_bindgen(js_name = chooseFilm)]
+    pub fn choose_film(&mut self, film: Option<String>) -> Result<(), JsError> {
+        let read = |film: String| FilmId::parse(&film).ok_or_else(|| wrong(&film));
+        self.engine.choose_film(film.map(read).transpose()?);
+        Ok(())
+    }
+
     /// Shows a scene at `flicks` as `camera` sees it, or from `view` when there is one, which is
     /// JSON: see `kino_engine::view`. Gives what that is, see `kino_engine::Engine::show_scene`.
     ///

@@ -8,7 +8,7 @@ use kino_document::{
 use kino_frame::{Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
-use crate::color::{finish_of, first_film, grey, shown};
+use crate::color::{chosen_finish, grey, shown};
 use crate::facing::{self, Axes, apply};
 use crate::path::Path;
 use crate::surface::surface_of;
@@ -122,8 +122,7 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
         ..SceneMoment::default()
     };
     // Whoever looks at a shot takes the one of its film instead.
-    let film = first_film(project).and_then(|id| project.films.get(&id));
-    all.moment.finish = finish_of(film);
+    all.moment.finish = chosen_finish(project, None);
     let mut found = false;
     let placements = project
         .placements

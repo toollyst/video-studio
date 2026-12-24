@@ -76,6 +76,10 @@ main [data-panel="top"] {
 main [data-panel="top"] [role="alert"] {
   flex-basis: 100%;
 }
+main .export select {
+  /* Why a size cannot be done is long, and only has to be read in the list. */
+  max-width: 200px;
+}
 main .jobs {
   position: relative;
 }

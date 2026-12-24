@@ -3,8 +3,8 @@ use std::sync::Arc;
 use kino_commands::{Args, History, Refusal};
 use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, Shape, Through, evaluate_entity, evaluate_film,
-    evaluate_scene, evaluate_shot, scene_of,
+    FilmFrames, FilmMoment, SceneMoment, Shape, Through, chosen_finish, evaluate_entity,
+    evaluate_film, evaluate_scene, evaluate_shot, scene_of,
 };
 use kino_finish::{Finishing, LIGHT};
 use kino_frame::{Behind, MeshKey, Moment};
@@ -46,6 +46,8 @@ pub struct Engine {
     store: Option<Store<Memory>>,
     gpu: Gpu,
     views: Views<OnScreen>,
+    /// Whose colors a scene has on screen.
+    film: Option<FilmId>,
     /// The frame of a film that was shown last, while nothing on screen has changed since.
     still: Option<Moment>,
     meshes: Meshes,
@@ -131,6 +133,7 @@ impl Engine {
             store: None,
             gpu: Gpu::open().await?,
             views: Views::default(),
+            film: None,
             still: None,
             meshes: Meshes::default(),
             away: None,
@@ -296,6 +299,12 @@ impl Engine {
             .await
     }
 
+    /// From here on a scene has the colors of this film on screen. Without one, or when it is
+    /// gone, it has those of the first film.
+    pub fn choose_film(&mut self, film: Option<FilmId>) {
+        self.film = film;
+    }
+
     /// Shows a scene of the open project at `time`, filmed through a placement or a view, and
     /// says what that is, as JSON: see `film.rs`.
     pub fn show_scene(
@@ -305,6 +314,10 @@ impl Engine {
         time: Time,
     ) -> String {
         let mut all = self.moment(scene, through.into(), time);
+        let (film, project) = (self.film, Arc::make_mut(&mut self.project));
+        all.moment.finish = self
+            .drag
+            .look(project, |project, _| chosen_finish(project, film));
         self.show_moment(&mut all.moment, Some((scene, time)));
         seen(&all, self.views.aspect())
     }

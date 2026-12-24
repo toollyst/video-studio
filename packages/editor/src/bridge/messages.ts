@@ -63,6 +63,8 @@ export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, hei
  */
 export type SceneView = {
   scene: string;
+  /** Whose colors it has. Without one it is the first film. */
+  film?: string | undefined;
   camera: string | undefined;
   eye?: Eye | undefined;
   flicks: number;
@@ -176,7 +178,10 @@ export type News =
 
 /** What the editor asks of the engine. */
 export type Ask =
-  /** `saver` leads to the one who saves. The engine holds `lock` for as long as it is there. */
+  /**
+   * `saver` leads to the one who saves. The engine holds `lock` for as long as it is there, and
+   * says `held` when it does.
+   */
   | { do: "start"; saver: MessagePort; lock: string; patience: number }
   | { do: "addView"; view: View; canvas: OffscreenCanvas }
   | { do: "dropView"; id: string }

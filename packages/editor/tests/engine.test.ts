@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
 import type { PlayState, Views } from "../src/bridge/messages.ts";
+import type { Store } from "../src/bridge/store.ts";
 import { startOf } from "../src/bridge/time.ts";
 import { line } from "./line.ts";
 
@@ -222,4 +223,31 @@ test("a frame starts where the engine says it does", () => {
   expect(starts([24, 1])).toEqual([0, 29_400_000, 382_229_400_000, 29_400_000_000_000]);
   expect(starts([30_000, 1001])).toEqual([0, 23_543_520, 306_089_303_520, 23_543_520_000_000]);
   expect(starts([11, 1])).toEqual([0, 64_145_455, 833_955_054_546, 64_145_454_545_455]);
+});
+
+test("an engine starts where locks are refused, and says why when it cannot", async () => {
+  let said: object = { ok: true };
+  class Fake {
+    onmessage = (_: object) => {};
+    postMessage = () => queueMicrotask(() => this.onmessage({ data: said }));
+    terminate() {}
+  }
+  const request = vi.fn(() => Promise.reject(new Error("denied")));
+  vi.stubGlobal("Worker", Fake);
+  vi.stubGlobal("navigator", { locks: { request } });
+  const store = { connect: () => ({ port: {}, lock: "one" }) } as unknown as Store;
+  const lost = vi.fn();
+  for (const [value, asked] of [
+    ["", 0],
+    ["held", 1],
+  ]) {
+    said = { ok: true, value };
+    (await Engine.start(store)).onlost = lost;
+    await new Promise((done) => setTimeout(done));
+    expect(request).toHaveBeenCalledTimes(Number(asked));
+  }
+  expect(lost).not.toHaveBeenCalled();
+  said = { ok: false, why: "there is no card" };
+  await expect(Engine.start(store)).rejects.toThrow("there is no card");
+  vi.unstubAllGlobals();
 });

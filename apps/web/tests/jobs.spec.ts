@@ -372,7 +372,8 @@ test("a film that is very wide becomes as large as it can", async ({ page }, inf
   await start(page, info, 0, SECOND, "", "[4000,100]");
   const { make, alert, says } = on(page);
   const sizes = page.locator('[data-do="export.size"] option');
-  await expect(sizes).toHaveText(["8192 × 204, the largest here"]);
+  await expect(sizes).toHaveText(["4000 × 100, as the film", "8192 × 204, the largest here"]);
+  await page.locator('[data-do="export.size"]').selectOption("720");
   await make.click();
   const instead = alert.getByText("Download the pictures");
   await expect(says.or(instead)).toHaveText(/frames,|pictures/, { timeout: 60_000 });

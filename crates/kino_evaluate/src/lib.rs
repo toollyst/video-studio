@@ -21,7 +21,7 @@ mod time_map;
 mod way;
 
 pub use alone::{above, evaluate_entity};
-pub use color::{RANGES, finish_of, first_film};
+pub use color::{RANGES, chosen_finish, finish_of, first_film};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };

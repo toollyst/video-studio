@@ -27,6 +27,7 @@ export default defineConfig({
     {
       name: "webgpu",
       testMatch: [
+        "blocked",
         "browser-store",
         "color",
         "cut",
@@ -34,10 +35,13 @@ export default defineConfig({
         "entity",
         "example",
         "export",
+        "export-size",
+        "film-color",
         "films",
         "find",
         "inside",
         "jobs",
+        "leave",
         "make",
         "move",
         "names",
