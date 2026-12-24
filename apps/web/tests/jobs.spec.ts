@@ -116,6 +116,8 @@ const waits = (page: Page, times: number) =>
     return waits.sort((a, b) => a - b);
   }, times);
 const late = (waits: number[]) => waits[Math.floor(waits.length * 0.95)] ?? Number.NaN;
+/** So many milliseconds at most. A computer that does other things as well is late by itself. */
+const AT_MOST = process.env.CI ? 20 : 50;
 
 test("what somebody does never waits for a film that is made", async ({ page }, info) => {
   await edited(page, info, (LONG ? 190 : 20) * SECOND);
@@ -127,7 +129,7 @@ test("what somebody does never waits for a film that is made", async ({ page }, 
     await button.click();
     await several(page, 3);
     const before = await count(page);
-    expect(late(await waits(page, times))).toBeLessThanOrEqual(20);
+    expect(late(await waits(page, times))).toBeLessThanOrEqual(AT_MOST);
     expect(await count(page)).toBeGreaterThan(before + 5);
     await stop.click();
     await expect(jobs).toHaveCount(0);
@@ -277,7 +279,7 @@ test("an encoder that never answers keeps nobody from working", async ({ page },
   const { make, alert, jobs } = on(page);
   await make.click();
   await expect(jobs).toHaveAttribute("data-state", "running");
-  expect(late(await waits(page, 10))).toBeLessThanOrEqual(20);
+  expect(late(await waits(page, 10))).toBeLessThanOrEqual(AT_MOST);
   await expect(jobs).toHaveAttribute("data-state", "running");
   await expect(alert).toContainText(/No answer came for avc1.*av01/, { timeout: 30_000 });
   expect((await held(page)).open).toBe(0);

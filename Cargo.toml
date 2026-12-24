@@ -77,9 +77,40 @@ opt-level = 3
 debug = false
 opt-level = 3
 [profile.dev.package.kino_document]
-opt-level = 1
+opt-level = 2
 [profile.dev.package.kino_store]
+opt-level = 2
+[profile.dev.package.kino_commands]
 opt-level = 1
+[profile.dev.package.kino_engine]
+opt-level = 1
+[profile.dev.package.kino_math]
+opt-level = 1
+# Small, and called for every number and every letter of a project.
+[profile.dev.package.serde_json]
+debug = false
+opt-level = 3
+[profile.dev.package.serde_core]
+debug = false
+opt-level = 3
+[profile.dev.package.itoa]
+debug = false
+opt-level = 3
+[profile.dev.package.zmij]
+debug = false
+opt-level = 3
+[profile.dev.package.memchr]
+debug = false
+opt-level = 3
+[profile.dev.package.digest]
+debug = false
+opt-level = 3
+[profile.dev.package.block-buffer]
+debug = false
+opt-level = 3
+[profile.dev.package.generic-array]
+debug = false
+opt-level = 3
 # Tens of thousands of films are cut and looked at frame by frame.
 [profile.dev.package.kino_evaluate]
 opt-level = 1
