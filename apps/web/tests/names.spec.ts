@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { TABLE } from "../../../packages/api/src/table.ts";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
+import { again } from "./again.ts";
 
 const NAMES = TABLE.map(({ name }) => name) as string[];
 /** The text of the box that is chosen in the tests below. */
@@ -71,9 +72,7 @@ test("everything that can be pressed or dragged has a name that the table knows"
   await look();
   // The first time it starts again by itself.
   const chromium = await browser.newBrowserCDPSession();
-  await chromium.send("Browser.crashGpuProcess");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "reopening");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  await again(page, () => chromium.send("Browser.crashGpuProcess"));
   await chromium.send("Browser.crashGpuProcess");
   await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
   await expect(page.locator('[data-do="all.do"]')).toBeDisabled();

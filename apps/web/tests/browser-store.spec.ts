@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
+import { again } from "./again.ts";
 
 /** How often the page is killed while it saves. Once in a while CI does it more often. */
 const KILLS = Number(process.env.KINO_KILLS ?? 20);
@@ -255,9 +256,7 @@ test("without any room it says so, and nothing is broken", async ({ page: first 
   expect(files.some((file) => file.includes(name))).toBe(true);
 
   // The engine stops, and what is only in memory is still there.
-  await worker(page, "worker").evaluate(() => self.close());
-  await expect(main(page)).toHaveAttribute("data-state", "reopening");
-  await expect(main(page)).toHaveAttribute("data-state", "ready");
+  await again(page, () => worker(page, "worker").evaluate(() => self.close()));
   expect(await n()).toBe(last + 1);
 
   await only();
@@ -601,9 +600,7 @@ test("where nothing can be saved, another engine does it all again", async ({ pa
   await read(page);
   await rename(page, "First");
   await rename(page, "Second");
-  await worker(page, "worker").evaluate(() => self.close());
-  await expect(main(page)).toHaveAttribute("data-state", "reopening");
-  await expect(main(page)).toHaveAttribute("data-state", "ready");
+  await again(page, () => worker(page, "worker").evaluate(() => self.close()));
   await expect(entity(page)).toHaveText("Second (prop)");
   await undo(page).click();
   await expect(entity(page)).toHaveText("First (prop)");

@@ -2,6 +2,7 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
+import { again } from "./again.ts";
 
 const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 
@@ -374,15 +375,12 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   const before = await page.locator("[data-panel=view] canvas").screenshot();
 
   const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
-  const crash = async (state: string) => {
-    await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
-    await expect(main).toHaveAttribute("data-state", state);
-  };
+  const crash = async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
   // Once it does that by itself.
-  await crash("reopening");
-  await expect(main).toHaveAttribute("data-state", "ready");
+  await again(page, crash);
   await shows(page, before);
-  await crash("failed");
+  await crash();
+  await expect(main).toHaveAttribute("data-state", "failed");
   await expect(page.getByRole("alert")).toContainText("the graphics card stopped");
   // The first try fails, and nothing is lost by that.
   await page.route(/worker-.*\.js$/, (route) => route.abort());
@@ -418,9 +416,7 @@ test("an engine that breaks down starts again too", async ({ page }) => {
   await name.press("Enter");
   await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
   await x.fill("-7");
-  await x.press("Enter");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "reopening");
-  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  await again(page, () => x.press("Enter"));
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(name).toHaveValue("Crate");
   await expect(x).toHaveValue("-10");

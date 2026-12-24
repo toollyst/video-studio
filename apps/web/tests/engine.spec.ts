@@ -1,6 +1,7 @@
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { again } from "./again.ts";
 
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -43,9 +44,7 @@ test("when the graphics card stops, it goes on by itself, but not for ever", asy
   const main = page.locator("main");
   await expect(main).toHaveAttribute("data-state", "ready");
   const chromium = await browser.newBrowserCDPSession();
-  await chromium.send("Browser.crashGpuProcess");
-  await expect(main).toHaveAttribute("data-state", "reopening");
-  await expect(main).toHaveAttribute("data-state", "ready", { timeout: 10_000 });
+  await again(page, () => chromium.send("Browser.crashGpuProcess"));
   await chromium.send("Browser.crashGpuProcess");
   await expect(main).toHaveAttribute("data-state", "failed");
   await expect(page.getByRole("status")).toContainText("the graphics card stopped");

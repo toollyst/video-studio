@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
+import { again } from "./again.ts";
 
 const PROJECT = "tests/projects/two-shots";
 const FILM = "fi_01kdvdna01e008000000000001";
@@ -378,9 +379,7 @@ test("a lost graphics card comes back with every picture", async ({ page, browse
   const state = (is: string) =>
     expect(page.locator("main")).toHaveAttribute("data-state", is, { timeout: 10_000 });
   await same();
-  await crash(browser);
-  await state("reopening");
-  await state("ready");
+  await again(page, () => crash(browser));
   await same();
   await crash(browser);
   await state("failed");
