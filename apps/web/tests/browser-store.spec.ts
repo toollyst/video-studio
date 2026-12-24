@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
 import { again } from "./again.ts";
@@ -40,6 +40,38 @@ async function inSaver(page: Page, code: string) {
     const response = await route.fetch();
     await route.fulfill({ response, body: `${code}\n${await response.text()}` });
   });
+}
+
+/**
+ * Folders that only the browser has. What is in the one called "bad" cannot be written while
+ * `self.bad` is set, and otherwise takes `self.slow` milliseconds. "shut" cannot even be read.
+ */
+async function folders(page: Page) {
+  const bad = `const right=FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable=async function(how){
+      const root=await navigator.storage.getDirectory();
+      const bad=await root.getDirectoryHandle("bad",{create:true});
+      if(await bad.resolve(this)){
+        await new Promise((done)=>setTimeout(done,self.slow??0));
+        if(self.bad)throw new Error("it is locked")}
+      return right.call(this,how)};
+    const folders=FileSystemDirectoryHandle.prototype;const {entries}=folders;
+    folders.entries=function(){
+      if(this.name==="shut")throw new DOMException("nobody may read it","NotAllowedError");
+      return entries.call(this)};`;
+  await inSaver(page, bad);
+  await page.context().addInitScript(() => {
+    const choose = async () => {
+      const root = await navigator.storage.getDirectory();
+      return root.getDirectoryHandle(Reflect.get(window, "folder"), { create: true });
+    };
+    Object.assign(window, { showDirectoryPicker: choose });
+  });
+}
+
+async function choose(page: Page, folder: string) {
+  await page.evaluate((folder) => Object.assign(window, { folder }), folder);
+  await page.getByRole("button", { name: "Open a folder" }).click();
 }
 
 async function ready(page: Page) {
@@ -311,33 +343,14 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
   let page = first;
   const asked: string[] = [];
   let answer = false;
-  /** What is in the folder called "bad" cannot be written, and "shut" not even read. */
-  const bad = `const right=FileSystemFileHandle.prototype.createWritable;
-    FileSystemFileHandle.prototype.createWritable=async function(how){
-      const root=await navigator.storage.getDirectory();
-      const bad=self.bad&&await root.getDirectoryHandle("bad",{create:true});
-      if(bad&&await bad.resolve(this))throw new Error("it is locked");
-      return right.call(this,how)};
-    const folders=FileSystemDirectoryHandle.prototype;const {entries}=folders;
-    folders.entries=function(){
-      if(this.name==="shut")throw new DOMException("nobody may read it","NotAllowedError");
-      return entries.call(this)};`;
-  await inSaver(page, bad);
+  await folders(page);
   page.context().on("dialog", (dialog) => {
     asked.push(dialog.message());
     return answer ? dialog.accept() : dialog.dismiss();
   });
-  await page.context().addInitScript(() => {
-    const choose = async () => {
-      const root = await navigator.storage.getDirectory();
-      return root.getDirectoryHandle(Reflect.get(window, "folder"), { create: true });
-    };
-    Object.assign(window, { showDirectoryPicker: choose });
-  });
   const open = async (folder: string) => {
     asked.length = 0;
-    await page.evaluate((folder) => Object.assign(window, { folder }), folder);
-    await page.getByRole("button", { name: "Open a folder" }).click();
+    await choose(page, folder);
   };
   const title = (page: Page) => page.getByRole("status");
   /** Two projects can look the same, so this says that the other one is open. */
@@ -423,6 +436,63 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
   await expect(entity(page)).toHaveText("Box (prop)");
   await expect(saved(page)).toHaveText("Saved");
   expect(asked).toHaveLength(1);
+});
+
+for (const [to, way] of [
+  ["another", "into another folder"],
+  ["", "into the browser"],
+  ["", "into the browser while something is still written"],
+] as const) {
+  test(`all of a project leaves a folder that takes nothing: ${way}`, async ({ page }, info) => {
+    const make = (how: object) =>
+      worker(page, "saver").evaluate((how) => Object.assign(self, how), how);
+    await folders(page);
+    await begin(page);
+    await choose(page, "bad");
+    await expect(page.locator("[data-in=bad]")).toHaveText("Saved");
+    await make({ bad: true });
+    await rename(page, "Second");
+    await expect(saved(page)).toHaveText("Could not save: it is locked");
+    const keep = page.getByRole("button", { name: "Keep it in this browser" });
+    if (to) await choose(page, to);
+    else if (way === "into the browser") await keep.click();
+    else {
+      // The button is only there while it fails.
+      await page.locator('[data-do="all.show"]').click();
+      await page.getByLabel("Command", { exact: true }).selectOption("project.keepInBrowser");
+      await make({ bad: false, slow: 1000 });
+      await rename(page, "Third");
+      await expect(saved(page)).toHaveText("Saving…");
+      await page.getByRole("button", { name: "Do", exact: true }).click();
+    }
+    await expect(page.locator(`[data-in="${to}"]`)).toHaveText("Saved", { timeout: 20_000 });
+    await expect(keep).toHaveCount(0);
+    const files = await download(page, info.outputPath("before"));
+    const name = await entity(page).innerText();
+    expect(name).toMatch(/Second|Third/);
+
+    const later = await comeBack(page);
+    if (to) await choose(later, to);
+    await expect(entity(later)).toHaveText(name);
+    expect(await download(later, info.outputPath("after"))).toEqual(files);
+    await undo(later).click();
+    await expect(entity(later)).not.toHaveText(name);
+  });
+}
+
+test("a file that is empty is named, also the next time", async ({ page }, info) => {
+  const folder = info.outputPath("two-shots");
+  cpSync(TWO_SHOTS, folder, { recursive: true });
+  const film = [...filesIn(folder).keys()].find((path) => path.endsWith("film.json")) ?? "";
+  writeFileSync(join(folder, film), "");
+  const says = (page: Page) => page.getByText(`${film}, line 1: this file is empty`);
+  await ready(page);
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(says(page)).toBeInViewport();
+  await expect(saved(page)).toHaveText("Saved");
+  const later = await comeBack(page);
+  await expect(says(later)).toBeInViewport();
+  expect((await download(later, info.outputPath("got"))).get(film)).toBe("");
 });
 
 test("a project is open in one tab at a time", async ({ page }) => {

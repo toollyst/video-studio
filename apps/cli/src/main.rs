@@ -13,8 +13,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, look, run_text, set_of,
-    where_is,
+    Files, Folder, Found, Kind, Project, Remark, Store, Trouble, Wrong, film_table, look, run_text,
+    set_of, where_is,
 };
 
 use crate::new_file::NewFile;
@@ -188,6 +188,7 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
     };
     // First without saving, so that a command that is refused leaves the folder as it was.
     let mut trial = found(project)?;
+    say(&trial.remarks);
     let (files, history) = (&trial.files, &mut trial.history);
     run_text(&mut trial.project, history, files, &text, |_, _, _| Ok(())).map_err(wrong)?;
 
@@ -254,7 +255,9 @@ fn found(project: &Path) -> Result<Found, Stop> {
 }
 
 fn files(project: &Path) -> Result<Files, Stop> {
-    Ok(found(project)?.files)
+    let found = found(project)?;
+    say(&found.remarks);
+    Ok(found.files)
 }
 
 fn stop(project: &Path, trouble: Trouble) -> Stop {
@@ -339,10 +342,13 @@ fn open(folder: &Path) -> Result<(Files, Project), Stop> {
         Err(Trouble::Disk("there is no such folder".into()))
     };
     let opened = found.and_then(|found| {
-        let (project, remarks) = Project::open(&found.files)?;
-        Ok((found.files, project, remarks))
+        if found.kind != Kind::Project {
+            // Says what is not there.
+            Project::open(&found.files)?;
+        }
+        Ok(found)
     });
-    let (files, project, remarks) = opened.map_err(|trouble| match trouble {
+    let found = opened.map_err(|trouble| match trouble {
         Trouble::Disk(why) => {
             let what = format!("the project {} cannot be read", folder.display());
             let fix = "look whether the folder is there and may be read";
@@ -358,8 +364,12 @@ fn open(folder: &Path) -> Result<(Files, Project), Stop> {
             Stop::wrong(what, remark.to_string(), fix)
         }
     })?;
+    say(&found.remarks);
+    Ok((found.files, found.project))
+}
+
+fn say(remarks: &[Remark]) {
     for remark in remarks {
         eprintln!("{remark}");
     }
-    Ok((files, project))
 }

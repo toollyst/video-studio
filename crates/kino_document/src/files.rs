@@ -39,7 +39,7 @@ pub struct Project {
     pub within: BTreeMap<PlacementId, (EntityId, Placement)>,
     pub within_motions: BTreeMap<(EntityId, PlacementId), Motion>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
-    /// The files this version does not know.
+    /// The files this version does not know, and those that cannot be read.
     pub(crate) others: Files,
 }
 
@@ -69,6 +69,35 @@ impl fmt::Display for Remark {
 
 impl std::error::Error for Remark {}
 
+impl Remark {
+    pub(crate) fn and(mut self, more: usize) -> Self {
+        if more > 0 {
+            self.say += &format!(". There are {more} more like this");
+        }
+        self
+    }
+}
+
+/// The first ones of every kind. The last of them comes with how many more there are, because
+/// nobody reads thousands.
+pub(crate) fn first<K: Ord, T>(
+    all: impl Iterator<Item = (K, T)>,
+) -> impl Iterator<Item = (T, usize)> {
+    let mut first: Vec<(T, usize)> = Vec::new();
+    let mut kinds: BTreeMap<K, (usize, usize)> = BTreeMap::new();
+    for (kind, one) in all {
+        let (count, last) = kinds.entry(kind).or_default();
+        *count += 1;
+        if *count > 10 {
+            first[*last].1 += 1;
+        } else {
+            *last = first.len();
+            first.push((one, 0));
+        }
+    }
+    first.into_iter()
+}
+
 impl Project {
     /// Reads the files of a project, and says what in them cannot be used yet. What this version
     /// does not know is kept.
@@ -94,7 +123,9 @@ impl Project {
             remarks.extend(notes.iter().map(|note| remark(path, note)));
         }
         remarks.extend(project.codes_apart(files));
-        Ok((project, remarks))
+        let remarks = first(remarks.into_iter().map(|one| (one.say.clone(), one)));
+        let remarks = remarks.map(|(one, more)| one.and(more));
+        Ok((project, remarks.collect()))
     }
 
     /// The programs without a text, and the texts without a program.
@@ -144,6 +175,21 @@ impl Project {
 
     // What this reads and what `knows` says have to be the same places.
     fn read(&mut self, path: &str, bytes: &[u8], notes: &mut Notes) -> Result<(), Problem> {
+        if bytes.is_empty() && Self::knows(path) {
+            // An empty text is one. In all others there is at least the format.
+            if path.ends_with(".wgsl") {
+                notes.push(Problem::new(1, "this code is empty"));
+            } else if path == "project.json" {
+                let why = "this file is empty, so the folder cannot be opened as a project";
+                return Err(Problem::new(1, why));
+            } else {
+                let why = "this file is empty, so what was in it is missing here: put an older \
+                           copy in its place and open the project again";
+                notes.push(Problem::new(1, why));
+                self.others.insert(path.into(), Vec::new());
+                return Ok(());
+            }
+        }
         let parts: Vec<&str> = path.split('/').collect();
         match parts[..] {
             ["project.json"] => self.settings = made(one(bytes, "project", "")?, notes)?,
@@ -453,7 +499,7 @@ fn code_id(name: &str) -> Option<CodeId> {
 }
 
 /// The first line on which this id is.
-fn line_of(bytes: &[u8], id: &dyn fmt::Display) -> u32 {
+pub(crate) fn line_of(bytes: &[u8], id: &dyn fmt::Display) -> u32 {
     let text = String::from_utf8_lossy(bytes);
     let before = text.split_once(&id.to_string());
     1 + before.map_or(0, |(before, _)| before.matches('\n').count() as u32)

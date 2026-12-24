@@ -216,6 +216,15 @@ export class Engine {
     return said;
   }
 
+  /** Saves the open project in the browser from now on, with all that was done to it. */
+  async keepInBrowser(): Promise<Outline | Refused> {
+    const said: Outline | Refused = JSON.parse(await this.#ask({ do: "keepInBrowser" }));
+    if ("refused" in said) return said;
+    this.past.opened([]);
+    await this.#saved(said);
+    return said;
+  }
+
   /** What was done to it before can still be taken back. */
   async #saved(outline: Outline): Promise<void> {
     // At once, because a command that is answered before the list changes this one already.

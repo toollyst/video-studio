@@ -1,7 +1,9 @@
 //! Which record points at which.
 
+use std::collections::BTreeMap;
+
 use crate::change::Place;
-use crate::files::Project;
+use crate::files::{Files, Project, Remark, first, line_of};
 use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId};
 use crate::records::{Entity, Placement};
 use crate::scene_records::{Home, Row, RowId};
@@ -116,6 +118,45 @@ impl Project {
             }
         }
         loose
+    }
+
+    /// What records point at and is not there, once for everything that is missing. The records
+    /// stay as they are. A shot that was made from another one does not need it any more.
+    #[must_use]
+    pub fn missing(&self, files: &Files) -> Vec<Remark> {
+        // The first record that points there, and how many do.
+        let mut all: BTreeMap<String, (Place, Place, usize)> = BTreeMap::new();
+        for (from, to) in self.loose(&self.pointing()) {
+            let path = to.file();
+            let said = matches!((from, to), (Place::Shot(..), Place::Shot(..)))
+                || matches!(from, Place::Code(..))
+                || self.others.contains_key(&path);
+            if said {
+                continue;
+            }
+            let what = match to {
+                Place::Placement(scene, id) if scene == SceneId::default() => {
+                    format!("{id}, which is missing")
+                }
+                _ if files.contains_key(&path) => format!("{}, which is not in {path}", to.id()),
+                _ => format!("{path}, which is missing"),
+            };
+            all.entry(what).or_insert((from, to, 0)).2 += 1;
+        }
+        let kind = |to: &Place| to.id().split('_').next().map(String::from);
+        let all = first(all.into_iter().map(|one| (kind(&one.1.1), one)));
+        let all = all.map(|((what, (from, to, count)), more)| {
+            let file = from.file();
+            let line = files.get(&file).map_or(1, |bytes| line_of(bytes, &to.id()));
+            let others = match count {
+                1 => String::new(),
+                2 => " (and 1 more does)".into(),
+                _ => format!(" (and {} more do)", count - 1),
+            };
+            let say = format!("it points at {what}{others}");
+            Remark { file, line, say }.and(more)
+        });
+        all.collect()
     }
 
     fn points_at(&self, from: Place) -> Vec<Place> {

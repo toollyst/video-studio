@@ -104,6 +104,7 @@ export type AppName =
   | "play.toggle"
   | "point.choose"
   | "project.download"
+  | "project.keepInBrowser"
   | "project.new"
   | "project.open"
   | "project.openExample"
@@ -558,6 +559,8 @@ export type Args = {
   };
   /** Gives the project away as one file. */
   "project.download": Record<string, never>;
+  /** Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is. */
+  "project.keepInBrowser": Record<string, never>;
   /** Begins a new project with a camera and a shot, or one that is a single color. */
   "project.new": {
     /** With a scene in three dimensions, or flat. */
@@ -949,6 +952,7 @@ export type Answers = {
   "play.toggle": PlayState | Refused;
   "point.choose": Record<string, never> | Refused;
   "project.download": Record<string, never> | Refused;
+  "project.keepInBrowser": Record<string, never> | Refused;
   "project.new": Record<string, never> | Refused;
   "project.open": Record<string, never> | Refused;
   "project.openExample": Record<string, never> | Refused;

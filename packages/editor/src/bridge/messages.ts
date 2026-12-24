@@ -185,6 +185,7 @@ export type Ask =
   | { do: "files" }
   | { do: "open"; files: ProjectFile[]; lose: boolean }
   | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
+  | { do: "keepInBrowser" }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
   | { do: "play"; command: string }

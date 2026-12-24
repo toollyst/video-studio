@@ -21,7 +21,7 @@ pub struct Found {
     pub kind: Kind,
     /// The project, empty when there is none yet.
     pub project: Project,
-    /// What in it cannot be used yet.
+    /// What in it cannot be used yet, and which empty files the journal still knew.
     pub remarks: Vec<Remark>,
     /// What was done to it and can still be taken back.
     pub history: History,
@@ -113,14 +113,23 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
     let bytes = disk.read(JOURNAL)?.unwrap_or_default();
     let mut journal = Journal::read(&bytes)?;
 
-    // A browser makes an empty file first and puts everything into it later.
-    let not_yet = |path: &str, bytes: &[u8]| bytes.is_empty() && journal.table.may_be_missing(path);
-    let empty: BTreeSet<String> = kino_math::set(
-        files
-            .iter()
-            .filter(|(path, bytes)| not_yet(path, bytes))
-            .map(|(path, _)| path.clone()),
-    );
+    let by_file = journal.by_file();
+
+    // A browser makes an empty file first and puts everything into it later. The journal knew
+    // about it before that. When it does not, something else made it empty.
+    let nothing = Some(hash(b""));
+    let not_yet = |path: &str| match journal.table.all.get(path) {
+        Some(known) => {
+            let is = |what: &Option<String>| known.iter().any(|(hash, _)| hash == what);
+            is(&None) && !is(&nothing)
+        }
+        None => by_file.contains_key(path),
+    };
+    let (empty, lost): (BTreeSet<String>, BTreeSet<String>) = files
+        .iter()
+        .filter(|(_, bytes)| bytes.is_empty())
+        .map(|(path, _)| path.clone())
+        .partition(|path| not_yet(path));
     files.retain(|path, _| !empty.contains(path));
 
     if !files.contains_key("project.json") {
@@ -173,9 +182,21 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         behind.on_disk.insert(path.clone(), Some(hash(b"")));
         behind.stale.insert(path.clone());
     }
+    let mut restored = Vec::new();
+    for path in lost {
+        // An empty text of a program is one.
+        if !Project::knows(&path) || path.ends_with(".wgsl") {
+            continue;
+        }
+        let changes = by_file.get(&path).map_or(&[][..], Vec::as_slice);
+        if let Some(bytes) = journal.again(&path, changes) {
+            behind.stale.insert(path.clone());
+            files.insert(path.clone(), bytes);
+            restored.push(path);
+        }
+    }
 
     let (mut outside, mut missed) = (Vec::new(), BTreeSet::new());
-    let by_file = journal.by_file();
     let paths = files.keys().chain(journal.table.all.keys());
     for path in kino_math::set(paths.chain(by_file.keys()).cloned()) {
         let bytes = files.get(&path);
@@ -216,7 +237,12 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         }
     }
 
-    let (project, remarks) = Project::open(&files)?;
+    let (project, mut remarks) = Project::open(&files)?;
+    remarks.extend(project.missing(&files));
+    for file in restored.into_iter().filter(|path| files.contains_key(path)) {
+        let say = "was empty, and was brought back from the history".into();
+        remarks.push(Remark { file, line: 1, say });
+    }
     if !outside.is_empty() {
         // Nobody knows whether the way back still fits.
         journal.order.clear();
@@ -310,8 +336,9 @@ struct Journal {
     steps: BTreeMap<u64, Step>,
     /// The steps in the list, by number.
     order: Vec<u64>,
-    /// Those up to this number are done.
+    /// Those up to this number are done, and those that were when the journal began.
     at: u64,
+    began: u64,
     /// What happened under which number: the steps that were gone through, and whether forth.
     went: Vec<(u64, Vec<(u64, bool)>)>,
     /// How many bytes are whole lines.
@@ -352,7 +379,7 @@ impl Journal {
                 self.table.begin = n;
                 self.table.add(files, n);
                 self.table.settle();
-                (self.n, self.last, self.at) = (n, last, at);
+                (self.n, self.last, self.at, self.began) = (n, last, at, at);
             }
             Line::Old(step) => {
                 self.order.push(step.step);
@@ -415,6 +442,20 @@ impl Journal {
             }
         }
         files
+    }
+
+    /// What a file held at some time, made again from nothing. Only when the journal has all that
+    /// was ever done to it, and the result is what it says was there.
+    fn again(&self, path: &str, changes: &[(u64, &Change)]) -> Option<Vec<u8>> {
+        let old = self.steps.range(..=self.began);
+        let old = old.flat_map(|(_, step)| &step.forth);
+        let old: Vec<&Change> = old.filter(|change| change.at().file() == path).collect();
+        self.table.all.get(path)?.iter().rev().find_map(|(is, n)| {
+            let is = is.as_ref()?;
+            let since = changes.iter().filter(|(of, _)| of <= n);
+            let all = old.iter().copied().chain(since.map(|(_, change)| *change));
+            redo(path, None, all)?.filter(|bytes| hash(bytes) == *is)
+        })
     }
 
     /// The steps that stay, and how many of them are done.

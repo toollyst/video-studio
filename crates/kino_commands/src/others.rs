@@ -226,6 +226,12 @@ define! {
         ["폴더 열고 저장", "Open a folder to save in"] when ["engine", "folder"],
     OpenFolder {}
 
+    /// Saves the project in this browser from then on, with all that was done to it. The folder
+    /// it was in stays as it is.
+    App "project.keepInBrowser" -> NOTHING, Edit, Quick,
+        ["브라우저에 두기", "Keep it in this browser"] when ["engine"],
+    KeepInBrowser {}
+
     /// Gives the project away as one file.
     App "project.download" -> NOTHING, Export, Quick, ["프로젝트 내려받기", "Download the project"] when ["engine"],
     Download {}

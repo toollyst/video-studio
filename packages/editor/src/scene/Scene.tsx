@@ -33,6 +33,12 @@ export function Scene(props: Props) {
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
+      {/* First, because what is missing here is nowhere else to be seen. */}
+      {outline.notices.map(({ file, line, say }) => (
+        <p key={`${file} ${line} ${say}`} style={{ overflowWrap: "anywhere" }}>
+          {file}, line {line}: {say}
+        </p>
+      ))}
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
       {now && (
         <Fields
@@ -69,11 +75,6 @@ export function Scene(props: Props) {
           </li>
         ))}
       </ul>
-      {outline.notices.map(({ file, line, say }) => (
-        <p key={`${file} ${line} ${say}`}>
-          {file}, line {line}: {say}
-        </p>
-      ))}
       {children}
     </Panel>
   );

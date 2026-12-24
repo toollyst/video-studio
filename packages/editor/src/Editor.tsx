@@ -967,6 +967,13 @@ export function Editor() {
       picker()
         ? opened(openToSave())
         : refused("badValue", "this browser cannot write to a folder"),
+    "project.keepInBrowser": async () => {
+      stop();
+      const said = await running.current?.keepInBrowser();
+      if (!said || !("refused" in said)) return;
+      refuse(said.refused.say, true);
+      return said;
+    },
     "project.download": download,
     "engine.restart": restart,
     "room.enter": ({ room }) => {

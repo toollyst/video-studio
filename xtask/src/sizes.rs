@@ -39,8 +39,9 @@ use crate::{run::Outcome, wasm};
 // What surfaces are like, and the light on them, took 35 of the engine: the shaders and the table
 // they look into 8, and the rest is putting shaders together, hearing from the card whether they
 // are good, and the questions about every value. Showing that costs the page 1.
-const ENGINE_KB: usize = 610;
-const EVERYTHING_KB: usize = 763;
+// Naming files that are empty or missing, and making empty ones again from the journal, took 2.
+const ENGINE_KB: usize = 612;
+const EVERYTHING_KB: usize = 765;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

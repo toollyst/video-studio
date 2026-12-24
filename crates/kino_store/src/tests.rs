@@ -12,6 +12,8 @@ use crate::journal::{JOURNAL, NEW, line};
 use crate::*;
 
 // The tests here need only a part of it.
+#[path = "lost_tests.rs"]
+mod lost_tests;
 #[allow(dead_code)]
 #[path = "../../kino_commands/src/random.rs"]
 mod random;
@@ -618,7 +620,9 @@ fn a_folder_is_what_is_in_it() {
     ];
     assert_eq!(is(&[]), Ok(Kind::New));
     assert_eq!(is(&left), Ok(Kind::New));
-    assert_eq!(is(&[("project.json", "")]), Ok(Kind::New));
+    // Nobody knows what was in it, so nothing begins there.
+    let why = is(&[("project.json", "")]).unwrap_err();
+    assert!(why.contains("this file is empty"), "{why}");
     assert_eq!(is(&[("notes.txt", "x")]), Ok(Kind::NewBesideOthers));
     assert_eq!(is(&[("assets/a.json", "x")]), Ok(Kind::NewBesideOthers));
     // What cannot be read is no journal.
@@ -676,6 +680,11 @@ fn the_text_of_a_program_is_a_file_like_any_other() {
     life.run("history.undo", "{}").unwrap();
     life.rest();
     assert!(life.files()[&file] == "// 새 글\r\n".as_bytes());
+    // Somebody else emptied it. That can be meant, so the text does not come back by itself.
+    let mut files = life.files();
+    files.insert(file.clone(), Vec::new());
+    let found = look(&Memory::new(files)).unwrap();
+    assert!(found.files[&file].is_empty() && found.outside == [file]);
 }
 
 #[test]

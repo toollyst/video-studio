@@ -142,7 +142,8 @@ impl Engine {
     /// # Errors
     /// When the files are not a project this version can read.
     pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
-        let (project, remarks) = Project::open(files)?;
+        let (project, mut remarks) = Project::open(files)?;
+        remarks.extend(project.missing(files));
         (self.project, self.remarks) = (Arc::new(project), remarks);
         self.history = History::default();
         self.drag = Drag::default();

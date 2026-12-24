@@ -736,6 +736,14 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "project.keepInBrowser", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "브라우저에 두기", en: "Keep it in this browser" },
+    help: "Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is.",
+    args: [],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
     name: "project.new", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "새 프로젝트", en: "New project" },
     help: "Begins a new project with a camera and a shot, or one that is a single color.",

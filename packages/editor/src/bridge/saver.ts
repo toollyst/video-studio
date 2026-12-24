@@ -244,6 +244,8 @@ async function answer(tell: Tell): Promise<Told | undefined> {
 
 async function follow(tell: Tell): Promise<void> {
   if (tell.do === "use") {
+    // What is still being written goes to where it was, and nothing after it does.
+    await busy;
     const more = tell.writes.length > 0;
     if (tell.place === "new" && root) await beginNew(root, more);
     else if (tell.place === "folder" && looked) {

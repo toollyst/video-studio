@@ -285,6 +285,18 @@ impl Project {
 
     fn put(&mut self, at: &Place, json: Json) -> Result<(), Problem> {
         written(&json)?;
+        let file = (!self.others.is_empty()).then(|| at.file());
+        if let Some(file) = file.filter(|file| self.others.contains_key(file)) {
+            return Err(wrong(match at {
+                Place::Code(..) => "the text of this code cannot be read, so it would be lost: \
+                                    save it as UTF-8 and open the project again"
+                    .into(),
+                _ => format!(
+                    "{file} is empty, and writing to it could hide what is lost: put an older \
+                     copy in its place, or delete it, and open the project again"
+                ),
+            }));
+        }
         let notes = &mut Notes::new();
         let same = |same| {
             let why = || wrong("another id is in the record than on its place");
@@ -334,11 +346,6 @@ impl Project {
                 self.rows.insert(id, (home, row));
             }
             Place::Code(entity, id) => {
-                if self.others.contains_key(&at.file()) {
-                    let why = "the text of this code cannot be read, so it would be lost: save it \
-                               as UTF-8 and open the project again";
-                    return Err(wrong(why));
-                }
                 let CodeText { text, .. } = made(json, notes)?;
                 self.codes
                     .insert((entity, id), text.ok_or_else(does_not_fit)?);

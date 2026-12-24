@@ -114,9 +114,10 @@ fn the_text_of_a_program_stays_as_it_is() {
     let too_long =
         format!("{CODE}, line {over}: the code goes on past 256 KB here, more than can be used");
     let unread = format!("{CODE}, line 2: this is not readable text");
+    let empty = format!("{CODE}, line 1: this code is empty");
     for (bytes, wanted) in [
         ("\u{feff}// 녹\r\nfn a() {}\r\n\n// no end".as_bytes(), None),
-        (b"", None),
+        (b"", Some(empty)),
         (just.as_bytes(), None),
         (more.as_bytes(), Some(too_long)),
         (b"fn a() {\n\xff\xfe}", Some(unread)),

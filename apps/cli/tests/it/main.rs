@@ -188,6 +188,48 @@ fn it_says_what_is_wrong_and_ends_with_the_right_number() {
 }
 
 #[test]
+fn an_empty_file_is_named_and_nothing_is_written_to_it() {
+    let folder = fresh("empty");
+    let project = folder.join("project");
+    let whole = files(&root().join("tests/projects/two-shots"));
+    for (path, bytes) in &whole {
+        let to = project.join(path);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(to, bytes).unwrap();
+    }
+    let rename = folder.join("rename.txt");
+    fs::write(&rename, "project.rename {\"name\":\"Later\"}\n").unwrap();
+    let set = folder.join("set.json");
+    // Without its film, there are no frames to count.
+    for (end, frames) in [
+        ("film.json", 1),
+        ("shots.jsonl", 0),
+        ("placements.jsonl", 0),
+    ] {
+        let path = whole.keys().find(|path| path.ends_with(end)).unwrap();
+        fs::write(project.join(path), "").unwrap();
+        let named = path.to_str().unwrap().replace('\\', "/") + ", line 1: this file is empty";
+        let says = |wanted: i32, args: &[&str]| {
+            let mut args: Vec<_> = args.iter().map(Path::new).collect();
+            args.insert(1, &project);
+            let (number, said) = kino(&args);
+            let mut lines = said.lines().map(|line| line.replace('\\', "/"));
+            let named = lines.any(|line| line.starts_with(&named));
+            assert!(number == wanted && named, "{args:?}: {number}, {said}");
+        };
+        says(0, &["info"]);
+        says(frames, &["frames"]);
+        says(0, &["set", "Scene 1", "-o", set.to_str().unwrap()]);
+        if end != "placements.jsonl" {
+            says(0, &["ask", "where", "Box", "0s"]);
+        }
+        says(0, &["run", rename.to_str().unwrap()]);
+        assert!(files(&project)[path].is_empty());
+        fs::write(project.join(path), &whole[path]).unwrap();
+    }
+}
+
+#[test]
 fn it_says_where_something_is() {
     let folder = fresh("where");
     let project = root().join("tests/projects/two-shots");

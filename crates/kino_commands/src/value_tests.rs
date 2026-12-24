@@ -271,6 +271,91 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
     }
 }
 
+/// Every way to a field that is written in it.
+fn ways(json: &Json, path: &mut Vec<String>, all: &mut Vec<String>) {
+    let mut inside = |step: String, json: &Json, field: bool| {
+        path.push(step);
+        all.extend(field.then(|| path.join(",")));
+        ways(json, path, all);
+        path.pop();
+    };
+    match &json.is {
+        Is::Object(fields) => {
+            let fields = fields.iter();
+            fields.for_each(|(name, json)| inside(format!("{name:?}"), json, true));
+        }
+        Is::List(ones) => {
+            let ones = ones.iter().zip(0..);
+            ones.for_each(|(json, at)| inside(format!("{at}"), json, false));
+        }
+        _ => {}
+    }
+}
+
+/// Also where a group is kept as it came, and the order in it is that of whoever wrote it.
+#[test]
+fn a_field_that_was_taken_out_comes_back_where_it_was() {
+    let mut files = every_field();
+    for bytes in files.values_mut() {
+        let mut text = String::from_utf8(bytes.clone()).unwrap();
+        for group in [
+            "solve",
+            "ground",
+            "light",
+            "fx",
+            "states",
+            "materials",
+            "sky",
+        ] {
+            for between in ["", " "] {
+                let begin = format!("\"{group}\":{between}{{");
+                let more = format!(r#"{begin}"zq":{{"zy":1,"b":2,"zx":3}},"zr":{{}},"#);
+                text = text.replace(&begin, &more);
+            }
+        }
+        *bytes = text.into_bytes();
+    }
+    let mut world = world(&files);
+    let first = world.project.to_files();
+    let mut places = world.project.pointing();
+    places.push(Place::Project);
+    places.extend(
+        world
+            .project
+            .locations
+            .keys()
+            .map(|id| Place::Location(*id)),
+    );
+    places.extend(world.project.films.keys().map(|id| Place::Film(*id)));
+    let mut count = 0;
+    for at in places {
+        let of = match at {
+            Place::Motion(_, id) | Place::WithinMotion(_, id) => format!("{id}/motion"),
+            _ => at.id(),
+        };
+        let mut all = Vec::new();
+        ways(
+            &world.project.record(&at).unwrap(),
+            &mut Vec::new(),
+            &mut all,
+        );
+        for path in all {
+            let args = format!(r#"{{"of":"{of}","path":[{path}],"to":null}}"#);
+            let steps = world.steps().0;
+            if world.run("value.set", &args).is_err() || world.steps().0 == steps {
+                continue;
+            }
+            world.run("history.undo", "{}").unwrap();
+            let file = at.file();
+            let now = world.project.files_at(&[file.clone()].into());
+            assert!(now[&file].as_ref() == first.get(&file), "{args}");
+            count += 1;
+        }
+    }
+    assert!(count > 1000, "{count}");
+    assert!(world.project.to_files() == first);
+}
+
 /// The arguments, the code, and what is said.
 const REFUSED: &str = r#"
 {"of":"pl_00000000000000000000000000","path":["pinned"],"to":true} | unknownId | there is no pl_0

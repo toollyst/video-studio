@@ -2,7 +2,7 @@
 //! everything that was done to others since. Nothing in the history moves or goes away. It
 //! becomes a new step, which can be taken back like any other.
 
-use kino_document::{Change, Place, Project};
+use kino_document::{Change, Place, Placement, Project, Step};
 
 use crate::args::Args;
 use crate::envelope::{Code, Envelope, Refusal};
@@ -37,7 +37,12 @@ impl History {
         let later = || self.done().rev().take_while(|entry| entry.step > this.step);
         let meets = |entry: &&Entry| {
             let mut all = entry.other_way.iter();
-            all.any(|change| this.other_way.iter().any(|own| own.meets(change)))
+            all.any(|change| {
+                let mut own = this.other_way.iter();
+                own.any(|own| {
+                    own.meets(change) || hides(project, own, change) || hides(project, change, own)
+                })
+            })
         };
         if let Some(entry) = later().filter(|entry| !paired(entry)).find(meets) {
             return Err(came_later(entry, "changed the same thing"));
@@ -81,6 +86,34 @@ impl History {
         new.takes = Some(this.step);
         let done = work.end(done)?;
         Ok(self.push(new, done))
+    }
+}
+
+/// Whether the first is about how something moves and the second about where it stands. Where it
+/// stands is only seen as long as nothing moves it.
+fn hides(project: &Project, moves: &Change, stands: &Change) -> bool {
+    let (Change::Set { at, path, to }, Place::Motion(..) | Place::WithinMotion(..)) =
+        (stands, moves.at())
+    else {
+        return false;
+    };
+    let name = Some(&Step::Field("name"));
+    let named = matches!(moves, Change::Set { path, .. } if path.last() == name);
+    if named || !moves.at().same(at) {
+        return false;
+    }
+    let one = match at {
+        Place::Placement(_, id) => project.placements.get(id).map(|(_, one)| one),
+        Place::Within(_, id) => project.within.get(id).map(|(_, one)| one),
+        _ => return false,
+    };
+    match path[..] {
+        // A turn that was the first thing said about where it is takes all of that out again.
+        [Step::Field("at")] if to.is_none() => {
+            one.is_some_and(|one| one.at.p != Placement::default().at.p)
+        }
+        [Step::Field("at")] | [Step::Field("at"), Step::Field("p"), ..] => true,
+        _ => false,
     }
 }
 

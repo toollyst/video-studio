@@ -124,6 +124,20 @@ async function handle(ask: Ask): Promise<Handled> {
     tellSaver({ do: "use", place, writes: writesOf(engine) });
     return { value: engine.ask(OUTLINE) };
   }
+  if (ask.do === "keepInBrowser") {
+    if (!browser) {
+      const refused = no("this browser cannot keep projects", "open a folder to save in");
+      return { value: JSON.stringify(refused) };
+    }
+    if (place !== "browser") {
+      clearTimeout(rest);
+      leaves();
+      // Nothing more goes to where it was: that may never work again.
+      keep(engine);
+      tellSaver({ do: "write", writes: [], run: true });
+    }
+    return { value: engine.ask(OUTLINE) };
+  }
   if (ask.do === "run") {
     const answer = engine.run(ask.command);
     const { name }: { name: string } = JSON.parse(ask.command);

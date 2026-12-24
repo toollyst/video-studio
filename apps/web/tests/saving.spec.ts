@@ -210,4 +210,8 @@ test("a browser that cannot write to a folder does not promise to", async ({ pag
     "Not saved: this browser cannot keep your work",
   );
   await expect(page.getByRole("button", { name: "Open a folder" })).toHaveCount(0);
+  await page.locator('[data-do="all.show"]').click();
+  await page.getByLabel("Command", { exact: true }).selectOption("project.keepInBrowser");
+  await page.getByRole("button", { name: "Do", exact: true }).click();
+  await expect(page.getByLabel("Answer")).toContainText("this browser cannot keep projects");
 });

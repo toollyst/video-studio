@@ -446,6 +446,10 @@ fn a_damaged_file_is_named_with_its_line_and_never_crashes() {
                 assert_eq!(&e.file, path, "{seed}: {e}");
                 assert!((1..=lines).contains(&e.line), "{seed}: {e}");
             }
+            // One that is empty is said and kept, and all others are there.
+            Ok((_, said)) if files[path].is_empty() && Project::knows(path) => {
+                assert!(said.iter().any(|one| one.file == *path), "{seed}: {path}");
+            }
             Ok(_) => assert!(
                 cut > 0 || at > end || path.ends_with(".jsonl"),
                 "{seed}: {path}"

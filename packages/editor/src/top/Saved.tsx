@@ -45,6 +45,9 @@ export function Saved({ store, can, used }: Props) {
       >
         {words[state]}
       </Do>
+      {folder && state === "failed" && (
+        <Do name="project.keepInBrowser">Keep it in this browser</Do>
+      )}
       {used && <span data-used={`${used.project} ${used.browser}`}>{about.join(" · ")}</span>}
       {left === "this" && (
         <span data-notice="left">

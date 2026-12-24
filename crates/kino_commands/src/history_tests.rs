@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use kino_document::{Files, Is, Json, Parent, Place, PlacementId, Project, SceneId};
+use kino_math::FLICKS_PER_SECOND;
 
 use crate::random::{Dice, some_command};
 use crate::tests::World;
@@ -160,6 +161,115 @@ fn what_was_changed_again_is_not_lost() {
     world.did("batch", &both(&mut dice));
     world.did("placement.rotate", &turn);
     world.undo_this(ids[0]).unwrap();
+}
+
+/// What makes a point of the path of this one, at a second that nobody used.
+fn point(id: PlacementId, second: usize, dice: &mut Dice) -> String {
+    let t = second as i64 * FLICKS_PER_SECOND;
+    // Used when it does not move yet.
+    let new = [("take", "tk"), ("layer", "ly"), ("start", "pt")];
+    let new = new.map(|(name, kind)| format!(r#""{name}":{}"#, dice.id(kind)));
+    let (new, p) = (new.join(","), dice.point());
+    format!(
+        r#"{{"placement":"{id}","t":{t},"p":{p},{new},"point":{}}}"#,
+        dice.id("pt")
+    )
+}
+
+fn batch(commands: &[(&str, String)]) -> String {
+    let all = commands.iter();
+    let all = all.map(|(name, args)| format!(r#"{{"name":"{name}","args":{args}}}"#));
+    let all = all.collect::<Vec<_>>().join(",");
+    format!(r#"{{"name":"Both","commands":[{all}]}}"#)
+}
+
+#[test]
+fn where_it_stands_and_how_it_moves_are_one_thing() {
+    let (mut world, ids) = World::with_boxes(2);
+    let (a, b, mut dice) = (ids[0], ids[1], Dice(6));
+    let clear = format!(r#"{{"placement":"{a}"}}"#);
+    let move_b = ("placement.move", moves(b, &mut dice));
+    world.did("placement.move", &moves(a, &mut dice));
+    world.did("motion.setPointAt", &point(a, 1, &mut dice));
+    let both = batch(&[("motion.clear", clear.clone()), move_b.clone()]);
+    world.did("batch", &both);
+    // The way it moved would hide where it was put since.
+    world.did("placement.move", &moves(a, &mut dice));
+    world.is_stopped(b, "placement.move");
+    world.undo_this(a).unwrap();
+    world.undo_this(b).unwrap();
+    assert_eq!(world.project.motions.len(), 2);
+
+    // The other way round.
+    world.did("motion.clear", &clear);
+    let move_a = ("placement.move", moves(a, &mut dice));
+    world.did("batch", &batch(&[move_a, move_b]));
+    world.did("motion.setPointAt", &point(a, 1, &mut dice));
+    world.is_stopped(b, "motion.setPointAt");
+    world.did("history.undo", "{}");
+    // Nothing of this is about where it is.
+    let turn = format!(r#"{{"placement":"{a}","q":[0,1,0,1]}}"#);
+    world.did("placement.rotate", &turn);
+    let label = format!(r#"{{"of":"{a}","path":["label"],"to":"left"}}"#);
+    world.did("value.set", &label);
+    world.undo_this(b).unwrap();
+}
+
+#[test]
+fn no_later_place_or_motion_is_hidden() {
+    let (mut done, mut stopped) = (0, 0);
+    for seed in 0..160 {
+        let mut dice = Dice(seed);
+        let (mut world, ids) = World::with_boxes(2 + seed as usize % 3);
+        // For every step, what it put somewhere (false) and what it made move (true).
+        let mut about: BTreeMap<u64, Vec<(PlacementId, bool)>> = BTreeMap::new();
+        for second in 0..90 {
+            let id = dice.pick(&ids).unwrap();
+            if dice.below(3) == 0 {
+                let steps: Vec<_> = world
+                    .history
+                    .done()
+                    .map(|one| (one.step, one.takes))
+                    .collect();
+                if world.undo_this(id).is_err() {
+                    stopped += 1;
+                    continue;
+                }
+                done += 1;
+                let this = world.history.done().last().unwrap().takes.unwrap();
+                let what = |step| about.get(&step).map_or(&[][..], Vec::as_slice);
+                let taken: Vec<u64> = steps.iter().filter_map(|(_, takes)| *takes).collect();
+                for (step, takes) in steps {
+                    if step <= this || takes.is_some() || taken.contains(&step) {
+                        continue;
+                    }
+                    let other = |(id, moves): &_| what(this).contains(&(*id, !moves));
+                    assert!(!what(step).iter().any(other), "{seed}: {this} hides {step}");
+                }
+                continue;
+            }
+            let one = |id: PlacementId, dice: &mut Dice| match dice.below(4) {
+                0 => ("motion.clear", format!(r#"{{"placement":"{id}"}}"#)),
+                1 => ("motion.setPointAt", point(id, second, dice)),
+                _ => ("placement.move", moves(id, dice)),
+            };
+            let mut both = vec![one(id, &mut dice)];
+            let next = dice
+                .pick(&ids)
+                .filter(|next| *next != id && dice.below(2) == 0);
+            both.extend(next.map(|id| one(id, &mut dice)));
+            // Taking away a motion that is not there is refused, and so are both.
+            if let Ok(touched) = world.run("batch", &batch(&both)) {
+                let is = touched.iter().map(|at| match at {
+                    Place::Placement(_, id) => (*id, false),
+                    Place::Motion(_, id) => (*id, true),
+                    _ => panic!("{at:?}"),
+                });
+                about.insert(world.at(), is.collect());
+            }
+        }
+    }
+    assert!(done > 2000 && stopped > 100, "{done} {stopped}");
 }
 
 #[test]
