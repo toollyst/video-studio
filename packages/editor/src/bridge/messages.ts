@@ -210,8 +210,8 @@ export type Answer =
  */
 export type InTheWay = "unsaved" | "stays";
 
-/** The project that was open last. `why` says why it is another one. */
-export type LastOne = { outline: Outline; why: string; browser: boolean };
+/** The project that was open last. `why` says why it is another one, `fresh` that none was. */
+export type LastOne = { outline: Outline; why: string; browser: boolean; fresh: boolean };
 
 /**
  * What the engine says without being asked: the graphics card is gone, or the engine broke down

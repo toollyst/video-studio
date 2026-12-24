@@ -1,0 +1,9 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna05e008000000000005",
+  "name": "Low sun",
+  "order": "a1",
+  "kind": "light",
+  "category": "light",
+  "body": {"shape":"sun","params":{"power":60000}}
+}

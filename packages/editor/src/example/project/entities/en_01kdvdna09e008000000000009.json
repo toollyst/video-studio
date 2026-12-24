@@ -1,0 +1,16 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna09e008000000000009",
+  "name": "Yellow ball",
+  "order": "a5",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"ball"},
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.98,0.75,0.1]}
+      }
+    }
+  }
+}

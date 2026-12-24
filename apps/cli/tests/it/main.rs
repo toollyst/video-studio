@@ -104,6 +104,10 @@ fn a_text_makes_a_project_and_the_same_one_every_time() {
     let commands_by_hand = root().join("tests/commands/by-hand.txt");
     assert_eq!(run(&by_hand, &commands_by_hand), (0, String::new()));
     assert!(files(&by_hand) == files(&root().join("tests/projects/by-hand")));
+    // So is the film that the page shows first.
+    let (example, text) = (folder.join("example"), "tests/commands/example.txt");
+    assert_eq!(run(&example, &root().join(text)), (0, String::new()));
+    assert!(files(&example) == files(&root().join("packages/editor/src/example/project")));
 
     // Once more on the same project. What is not ours stays, and only what is new is written.
     let one = folder.join("one");

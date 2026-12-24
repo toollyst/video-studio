@@ -35,6 +35,7 @@ import { Do, type Doing, DoingContext } from "./Do.tsx";
 import { type Facts, fill, type Given, type Here, meant, why } from "./does.ts";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
+import { setShown, wasShown } from "./example/shown.ts";
 import { stepsOf, WAYS, type Way } from "./find/asks.ts";
 import { Find, type Finding } from "./find/Find.tsx";
 import { idOf } from "./find/find.ts";
@@ -115,6 +116,16 @@ const QUESTIONS: Record<InTheWay, string> = {
   stays: `This project ${STAYS} Go on?`,
 };
 
+/** The film that comes with the program. It is only loaded when somebody is to see it. */
+async function example() {
+  try {
+    return (await import("./example/example.ts")).EXAMPLE;
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    throw new Error(`The example could not be loaded: ${why}`);
+  }
+}
+
 const QUALITIES: Record<Quality, number> = { full: 1, half: 0.5, quarter: 0.25 };
 
 /** An engine that stops again so soon is not started again by itself, in milliseconds. */
@@ -155,6 +166,8 @@ export function Editor() {
   const [quality, setQuality] = useState<Quality>("full");
   const [second, setSecond] = useState<Second>();
   const [playing, setPlaying] = useState(false);
+  /** Whether the film that was just opened has to play as soon as it is on screen. */
+  const [begins, setBegins] = useState(false);
   /** How many frames were left out since it began to play. */
   const [missed, setMissed] = useState(0);
   /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
@@ -238,6 +251,7 @@ export function Editor() {
       running.current = undefined;
       held.current = undefined;
       setPlaying(false);
+      setBegins(false);
       const reopens = broke && performance.now() - again.current > SOON;
       setTrouble(reopens ? undefined : { why, restart: true });
       setState(reopens ? "reopening" : "failed");
@@ -251,8 +265,12 @@ export function Editor() {
       running.current = started;
       // The graphics card comes back by itself too, for example after a computer was asleep.
       started.onlost = (why) => fail(why, true);
-      const why = await started.openLast(past.current);
+      let why = await started.openLast(past.current);
       past.current = started.past;
+      if (turn === 0 && started.fresh && !wasShown()) {
+        why = await showExample(started).catch(({ message }: Error) => message);
+        if (gone) return;
+      }
       // It counts from here, however long it took.
       if (state === "reopening") again.current = performance.now();
       setEngine(started);
@@ -267,6 +285,16 @@ export function Editor() {
       running.current?.close();
       running.current = undefined;
     };
+  }
+
+  /** Whoever is here for the first time sees a film at once. Gives why not. */
+  async function showExample(started: Engine): Promise<string> {
+    const files = await example();
+    // Nothing was done to the empty project yet, so nothing is in the way.
+    if (typeof (await started.open(files)) === "string") return "";
+    if (started.keeps) setShown();
+    setBegins(true);
+    return "";
   }
 
   const begin = useEffectEvent(start);
@@ -340,6 +368,20 @@ export function Editor() {
   useEffect(() => {
     if (engine) engine.onplay = (now) => hear(now);
   }, [engine]);
+
+  // After the two above: the picture has to be at the beginning, and somebody has to hear it play.
+  useEffect(() => {
+    if (!begins || !ready || !engine || !filmId || !rate || waiting || playing) return;
+    const play = () => {
+      if (document.hidden) return;
+      setBegins(false);
+      // When this fails the engine is gone, and says so itself.
+      engine.play("play.toggle", { film: filmId }).catch(() => {});
+    };
+    play();
+    document.addEventListener("visibilitychange", play);
+    return () => document.removeEventListener("visibilitychange", play);
+  }, [begins, ready, engine, filmId, rate, waiting, playing]);
 
   const refuse = useCallback((error: unknown, refused = false) => {
     // When the engine stopped, the page says so already.
@@ -454,6 +496,7 @@ export function Editor() {
       setFilmChosen("");
       lookAt(THE_FILM);
       setTime(BEGINNING);
+      setBegins(false);
       return opened;
     } catch (error) {
       refuse(error);
@@ -464,6 +507,12 @@ export function Editor() {
     const name = untitled(names.current);
     const make = async (engine: Engine) => engine.create(kind, name, color);
     return open(async (engine, lose) => engine.open(await make(engine), lose));
+  }
+
+  async function openExample() {
+    const opened = await open(async (engine, lose) => engine.open(await example(), lose));
+    if (opened) setBegins(true);
+    return opened;
   }
 
   async function download() {
@@ -844,6 +893,7 @@ export function Editor() {
   /** What the page does itself. The buttons call the same functions. */
   const app = {
     "project.new": ({ kind, color }) => opened(startNew(kind, color ?? undefined)),
+    "project.openExample": () => opened(openExample()),
     "project.open": () => files.current?.click(),
     "project.openFolder": () =>
       picker()

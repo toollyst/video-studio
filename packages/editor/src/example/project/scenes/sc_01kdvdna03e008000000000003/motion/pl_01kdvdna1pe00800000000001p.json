@@ -1,0 +1,25 @@
+{
+  "format": "motion/1",
+  "placement": "pl_01kdvdna1pe00800000000001p",
+  "active": "tk_01kdvdna1qe00800000000001q",
+  "takes": [
+    {
+      "id": "tk_01kdvdna1qe00800000000001q",
+      "range": [0,7056000000],
+      "layers": [
+        {
+          "id": "ly_01kdvdna1re00800000000001r",
+          "position": {
+            "path": {
+              "points": [
+                {"id":"pt_01kdvdna1te00800000000001t","p":[5,0.5,1],"t":0},
+                {"id":"pt_01kdvdna1se00800000000001s","p":[-0.5,0.5,1.5],"t":7056000000}
+              ]
+            }
+          },
+          "facing": {"along":{}}
+        }
+      ]
+    }
+  ]
+}

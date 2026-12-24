@@ -1,0 +1,8 @@
+{
+  "format": "film/1",
+  "id": "fi_01kdvdna01e008000000000001",
+  "name": "Film",
+  "order": "a0",
+  "output": {"transform":"agx","version":1},
+  "grade": {"bright":0.8,"contrast":1.2,"temperature":7000}
+}

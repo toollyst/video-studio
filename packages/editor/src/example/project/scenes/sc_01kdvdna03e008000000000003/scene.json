@@ -1,0 +1,12 @@
+{
+  "format": "scene/1",
+  "id": "sc_01kdvdna03e008000000000003",
+  "name": "Night",
+  "number": "002",
+  "order": "a1",
+  "location": "lo_01kdvdna00e08881040g208104",
+  "sky": {
+    "kind": "color",
+    "color": {"space":"srgb","v":[0.03,0.04,0.12]}
+  }
+}

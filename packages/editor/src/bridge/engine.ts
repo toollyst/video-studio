@@ -68,10 +68,11 @@ export class Engine {
   readonly past = new Past();
   /** What could not be done again, when this one was given the past of another. */
   missed = "";
+  /** Whether there was nothing to go on with, so that a new project began. */
+  fresh = false;
 
   #line: Line;
   #store: Store | undefined;
-  /** Whether the browser can keep projects. */
   #keeps = false;
   #gone = "";
   #waiting: Waiting[] = [];
@@ -146,10 +147,12 @@ export class Engine {
     const last: LastOne | null = JSON.parse(await this.#ask({ do: "openLast" }));
     if (last) {
       this.#keeps = last.browser;
+      this.fresh = last.fresh;
       await this.#saved(last.outline);
       if (!this.#store?.saving.value?.exported) await this.#store?.wasKept();
       return last.why;
     }
+    this.fresh = !past?.isOpen;
     if (!past?.isOpen) await this.open(EMPTY);
     else await this.goThrough(past);
     return this.missed;
@@ -444,6 +447,11 @@ export class Engine {
       await this.#ask(views ? { ...ask, views } : ask).then(resolve, reject);
     }
     this.#showing = false;
+  }
+
+  /** Whether the browser can keep projects. */
+  get keeps(): boolean {
+    return this.#keeps;
   }
 
   close(): void {

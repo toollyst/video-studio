@@ -33,9 +33,9 @@ use crate::{run::Outcome, wasm};
 // counting the texts that miss a language, took 44 of the engine, and choosing a film and showing
 // all of that 2 of the page. The same for all that an entity can say, about thirty records with
 // parts, edits, materials, drawings and programs, took 46 of the engine, and showing that 2 of
-// the page.
+// the page. The first film is 3 of the page.
 const ENGINE_KB: usize = 577;
-const EVERYTHING_KB: usize = 723;
+const EVERYTHING_KB: usize = 726;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

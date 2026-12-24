@@ -13,6 +13,7 @@ const test = base.extend({
   context: async ({ launchOptions, channel, baseURL }, use, info) => {
     const how = { ...launchOptions, ...(channel && { channel }), ...(baseURL && { baseURL }) };
     const context = await chromium.launchPersistentContext(info.outputPath("browser"), how);
+    await context.addInitScript(() => localStorage.setItem("kopfkino.example", "seen"));
     await use(context);
     await context.close();
   },

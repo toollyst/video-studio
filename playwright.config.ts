@@ -5,6 +5,8 @@ const launch = chromium ? { executablePath: chromium } : {};
 // Another port lets two checkouts be tested at the same time.
 const port = process.env.KINO_PORT ?? "4173";
 const address = `http://localhost:${port}`;
+// Whoever was here before begins with an empty project, and not with the example.
+const seen = { origin: address, localStorage: [{ name: "kopfkino.example", value: "seen" }] };
 
 export default defineConfig({
   testDir: "apps/web/tests",
@@ -13,7 +15,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: address, channel: "chromium" },
+  use: { baseURL: address, channel: "chromium", storageState: { cookies: [], origins: [seen] } },
   webServer: {
     command: `pnpm exec vite preview apps/web --port ${port} --strictPort`,
     url: address,
@@ -30,6 +32,7 @@ export default defineConfig({
         "cut",
         "engine",
         "entity",
+        "example",
         "export",
         "films",
         "find",

@@ -98,6 +98,7 @@ export type AppName =
   | "project.download"
   | "project.new"
   | "project.open"
+  | "project.openExample"
   | "project.openFolder"
   | "project.saved"
   | "room.enter"
@@ -490,6 +491,8 @@ export type Args = {
   };
   /** Lets somebody choose a project, and opens it. Nothing is saved in it. */
   "project.open": Record<string, never>;
+  /** Opens the film that comes with this program, as new as the first time. */
+  "project.openExample": Record<string, never>;
   /** Lets somebody choose a folder. From then on everything is saved there. */
   "project.openFolder": Record<string, never>;
   /** Everything that is in the project, one list for every kind of record. */
@@ -858,6 +861,7 @@ export type Answers = {
   "project.download": Record<string, never> | Refused;
   "project.new": Record<string, never> | Refused;
   "project.open": Record<string, never> | Refused;
+  "project.openExample": Record<string, never> | Refused;
   "project.openFolder": Record<string, never> | Refused;
   "project.outline": Outline;
   "project.rename": Done | Refused;

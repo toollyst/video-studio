@@ -188,6 +188,10 @@ define! {
         color: Option<[f64; 3]>,
     }
 
+    /// Opens the film that comes with this program, as new as the first time.
+    App "project.openExample" -> NOTHING, Edit, Quick, ["예제 열기", "Open the example"] when ["engine"],
+    OpenExample {}
+
     /// Lets somebody choose a project, and opens it. Nothing is saved in it.
     App "project.open" -> NOTHING, Person, Long, ["프로젝트 열기", "Open a project"] when ["engine"],
     OpenProject {}

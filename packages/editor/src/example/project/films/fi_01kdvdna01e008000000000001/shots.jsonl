@@ -1,0 +1,6 @@
+{"format":"shots/1"}
+{"id":"sh_01kdvdna21e008000000000021","order":"a0","number":"001-0010","kind":"live","scene":"sc_01kdvdna02e008000000000002","camera":"pl_01kdvdna0ze00800000000000z","length":4233600000,"time":[{"u":0,"t":705600000}]}
+{"id":"sh_01kdvdna22e008000000000022","order":"a1","number":"001-0020","kind":"live","scene":"sc_01kdvdna02e008000000000002","camera":"pl_01kdvdna14e008000000000014","length":3528000000,"time":[{"u":0,"t":4939200000}]}
+{"id":"sh_01kdvdna23e008000000000023","order":"a2","number":"002-0010","kind":"live","scene":"sc_01kdvdna03e008000000000003","camera":"pl_01kdvdna1ve00800000000001v","length":4233600000}
+{"id":"sh_01kdvdna24e008000000000024","order":"a3","number":"002-0020","kind":"live","scene":"sc_01kdvdna03e008000000000003","camera":"pl_01kdvdna20e008000000000020","length":2822400000,"time":[{"u":0,"t":4233600000}]}
+{"id":"sh_01kdvdna25e008000000000025","order":"a4","number":"001-0030","kind":"live","scene":"sc_01kdvdna02e008000000000002","camera":"pl_01kdvdna1de00800000000001d","length":2116800000,"time":[{"u":0,"t":8467200000}]}

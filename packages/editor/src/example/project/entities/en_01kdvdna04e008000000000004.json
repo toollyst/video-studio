@@ -1,0 +1,12 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna04e008000000000004",
+  "name": "Ground",
+  "order": "a0",
+  "kind": "shape",
+  "category": "background",
+  "body": {
+    "shape": "plane",
+    "params": {"size":[200,200]}
+  }
+}

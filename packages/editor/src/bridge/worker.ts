@@ -260,7 +260,8 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
     engine.open(filesOf(EMPTY));
     keep(engine);
   }
-  return { outline: JSON.parse(engine.ask(OUTLINE)), why, browser };
+  const fresh = kept.files.length === 0 && !kept.why;
+  return { outline: JSON.parse(engine.ask(OUTLINE)), why, browser, fresh };
 }
 
 /** The picture and the numbers of the same moment. */

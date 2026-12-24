@@ -661,6 +661,14 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "project.openExample", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "예제 열기", en: "Open the example" },
+    help: "Opens the film that comes with this program, as new as the first time.",
+    args: [],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
     name: "project.openFolder", kind: "app", permission: "person", cost: "long", cancel: false,
     title: { ko: "폴더 열고 저장", en: "Open a folder to save in" },
     help: "Lets somebody choose a folder. From then on everything is saved there.",

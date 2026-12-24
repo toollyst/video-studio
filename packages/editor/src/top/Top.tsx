@@ -42,6 +42,7 @@ export function Top(props: Props) {
       <strong role="status">{title}</strong>
       <Do name="find.open">Find</Do>
       <NewProject />
+      <Do name="project.openExample">Open the example</Do>
       {can && <Do name="project.openFolder">Open a folder</Do>}
       <label>
         Open a project folder{" "}
