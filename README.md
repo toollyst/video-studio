@@ -2,6 +2,8 @@
 
 **Film what's in your head.**
 
+**▶ [Try it in your browser](https://toollyst.github.io/video-studio/)**: the newest version, nothing to install. It draws with the graphics card, so use a recent Chrome or Edge.
+
 [한국어](README.ko.md)
 
 *Kopfkino* is German for the movie that plays in your mind (*Kopf*, head + *Kino*, cinema).
