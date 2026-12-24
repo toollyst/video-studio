@@ -34,8 +34,8 @@ use crate::{run::Outcome, wasm};
 // all of that 2 of the page. The same for all that an entity can say, about thirty records with
 // parts, edits, materials, drawings and programs, took 46 of the engine, and showing that 2 of
 // the page. The first film is 3 of the page.
-const ENGINE_KB: usize = 577;
-const EVERYTHING_KB: usize = 726;
+const ENGINE_KB: usize = 560;
+const EVERYTHING_KB: usize = 709;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

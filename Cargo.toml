@@ -134,6 +134,13 @@ panic = "abort"
 # wasm-bindgen reads the rest and takes it out itself.
 strip = "debuginfo"
 
+# These read, write and change a project. That is not faster when they are larger: opening one
+# with 3,000 entities and 8,400 placements takes as long, and the engine is 26 KB smaller.
+[profile.wasm.package]
+kino_commands.opt-level = "z"
+kino_document.opt-level = "z"
+kino_store.opt-level = "z"
+
 # The same for working on it: larger and slower, but ready in seconds.
 [profile.wasm-quick]
 inherits = "dev"

@@ -177,9 +177,10 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.browser.outputs.version }}
       - name: A second opinion on the films that the page makes
+        # Installing the browser has just asked which packages there are.
         run: |
           for time in 1 2 3; do
-            sudo timeout -k 5 120 sh -c "apt-get update -qq && apt-get install -yqq --no-install-recommends ffmpeg" && exit
+            sudo timeout -k 5 120 apt-get install -yqq --no-install-recommends ffmpeg && exit
           done
           exit 1
       - run: pnpm run browser
