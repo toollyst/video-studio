@@ -27,6 +27,7 @@ import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
 import { zip } from "./bridge/zip.ts";
 import { Cameras } from "./cameras/Cameras.tsx";
+import { Grade } from "./color/Grade.tsx";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import { type Pressed, shortcut } from "./keys.ts";
@@ -203,7 +204,6 @@ export function Editor() {
       // The graphics card comes back by itself too, for example after a computer was asleep.
       started.onlost = (why) => fail(why, true);
       const why = await started.openLast(past.current);
-      if (!started.watch("project.outline").value?.scenes.length) await started.showSample(0);
       past.current = started.past;
       // It counts from here, however long it took.
       if (state === "reopening") again.current = performance.now();
@@ -503,18 +503,21 @@ export function Editor() {
 
   /** It is part of the turn of a hand, or has its own. */
   function startDrag(name: string, seenShot?: string, turn?: Turn): Drag {
+    // A hand can take hold of the next thing before a key lets go of the last one.
+    held.current?.commit();
     const { before, done } = turn ?? newTurn();
     const inTurn = async (command: Command) => {
       await before;
       return run(command);
     };
-    const started = drag(inTurn, name, seenShot);
-    held.current = started;
+    const { update, commit, cancel } = drag(inTurn, name, seenShot);
     const end = (how: () => Promise<void>) => () => {
       if (held.current === started) held.current = undefined;
       return how().finally(done);
     };
-    return { ...started, commit: end(started.commit), cancel: end(started.cancel) };
+    const started = { update, commit: end(commit), cancel: end(cancel) };
+    held.current = started;
+    return started;
   }
 
   /** What frame `n` shows, or a scene when no film is looked at. */
@@ -673,7 +676,6 @@ export function Editor() {
     if (held.current) {
       if (event.key !== "Escape") return;
       held.current.cancel();
-      held.current = undefined;
       return;
     }
     if (event.key === "Escape") {
@@ -847,7 +849,10 @@ export function Editor() {
     failed: trouble?.why,
     reopening: "Opening again…",
   };
-  const [left, right] = [has("library") || has("scene"), has("values") || has("empty")];
+  const [left, right] = [
+    has("library") || has("scene"),
+    has("values") || has("empty") || has("grade"),
+  ];
   const chooses = { chosen, choose };
   const entity = chosenIn(outline, chosen).entity?.id;
   const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
@@ -955,6 +960,7 @@ export function Editor() {
             {has("library") && library}
             {outline && has("scene") && (
               <Scene
+                engine={engine}
                 outline={outline}
                 scene={shot && film ? (shot.scene ?? "") : sceneId}
                 quiet={quiet}
@@ -1035,6 +1041,7 @@ export function Editor() {
               <CutTo outline={outline} shot={shot} cutTo={cutTo} />
             )}
             {has("plan") && <Plan />}
+            {outline && has("grade") && <Grade film={settings} run={run} drag={startDrag} />}
             {has("empty") && (
               <Panel is="empty" label="Empty">
                 Not here yet
@@ -1042,6 +1049,7 @@ export function Editor() {
             )}
             {outline && has("values") && (
               <Values
+                engine={engine}
                 outline={outline}
                 {...chooses}
                 where={where}

@@ -1,14 +1,16 @@
+import type { Engine } from "../bridge/engine.ts";
 import type { Body, Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 
 type Props = {
+  engine: Engine | undefined;
   entity: Outline["entities"][number];
   run: (command: Command) => Promise<boolean>;
 };
 
 /** What a shape without a color looks like: it sends half of the light back. */
-const GREY: Color = [188 / 255, 188 / 255, 188 / 255];
+const GREY: Color = { space: "srgb", v: [188 / 255, 188 / 255, 188 / 255] };
 
 /** The measures of a shape: what they are called, what they are, and how to say new ones. */
 function measures(body: Body | null) {
@@ -22,7 +24,7 @@ function measures(body: Body | null) {
 }
 
 /** What an entity is made of, everywhere it stands. */
-export function Made({ entity: { id, body, color }, run }: Props) {
+export function Made({ engine, entity: { id, body, color }, run }: Props) {
   const all = measures(body);
   if (!all) return null;
   const { labels, values, params } = all;
@@ -42,12 +44,14 @@ export function Made({ entity: { id, body, color }, run }: Props) {
         `${labels.join(", ")}: not a fixed value `
       )}
       <ColorField
+        engine={engine}
         label="color"
         does="entity.setMaterial"
         color={color ?? GREY}
-        enter={(v) => {
-          const values = { base_color: { space: "srgb", v } };
-          run({ name: "entity.setMaterial", args: { entity: id, values } });
+        surface
+        enter={(color) => {
+          const values = { base_color: color };
+          return run({ name: "entity.setMaterial", args: { entity: id, values } });
         }}
       />
     </p>

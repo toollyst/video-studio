@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import type { Color, Used } from "../bridge/messages.ts";
+import type { Point, Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
 import { Jobs } from "../jobs/Jobs.tsx";
 import { Panel } from "../Panel.tsx";
@@ -21,7 +21,7 @@ type Props = {
   /** How much room everything takes, while that is shown. */
   used: Used | undefined;
   showUsed: () => void;
-  make: (kind: "3d" | "flat", color?: Color) => void;
+  make: (kind: "3d" | "flat", color?: Point) => void;
   open: (files: File[]) => void;
   /** Opens a folder to save in it. Not every browser can write to one. */
   openToSave: (() => void) | undefined;

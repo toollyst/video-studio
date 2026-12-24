@@ -52,9 +52,13 @@ test("small pictures wait for the big one, for a hand and for nobody else", asyn
   await answer(small("3"));
   await answer(small("4"));
 
-  // The same goes for a film that plays, until it stops by itself.
+  // The same goes for a film that plays, from when that is asked for until it stops by itself.
   const now = { film: "fi_1", at: 0, playing: true, missed: 0 };
   const toggled = engine.play("play.toggle", { film: "fi_1" });
+  const waits = asks.length;
+  engine.shotPicture("e").subscribe(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(asks).toHaveLength(waits);
   await answer({ ok: true, value: JSON.stringify(now) });
   await toggled;
   const before = asks.length;

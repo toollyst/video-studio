@@ -10,9 +10,9 @@ use kino_evaluate::{SceneMoment, above, camera_at, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Meshes, ScenePass, TestCard};
+use kino_render::{Meshes, TestCard};
 
-use super::{Engine, fitting, line_at};
+use super::{Drawing, Engine, fitting, line_at};
 use crate::outline::{object, or_nothing, text};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -233,8 +233,9 @@ impl<S> Views<S> {
 /// A place on screen and what is needed to draw on it.
 pub struct OnScreen {
     screen: Screen,
-    card: TestCard,
-    scene: ScenePass,
+    /// Made when it is shown first. A film that begins to play would wait for it too.
+    card: Option<TestCard>,
+    drawing: Drawing,
 }
 
 impl OnScreen {
@@ -242,30 +243,21 @@ impl OnScreen {
         self.screen.size()
     }
 
-    /// The parts that are the same for all pictures of one format are taken from another one.
-    fn new(gpu: &Gpu, screen: Screen, others: &[One<Self>]) -> Self {
-        let mut others = others.iter().map(|one| &one.on);
-        let format = screen.format();
-        let (card, scene) = match others.find(|on| on.screen.format() == format) {
-            Some(on) => (on.card.clone(), on.scene.another(gpu)),
-            None => (TestCard::new(gpu, format), ScenePass::new(gpu, format)),
-        };
-        Self {
-            screen,
-            card,
-            scene,
-        }
-    }
-
     fn draw(&mut self, gpu: &Gpu, moment: &Moment, meshes: &Meshes) -> Result<bool, GpuError> {
-        let (screen, scene) = (&mut self.screen, &mut self.scene);
+        let (screen, drawing) = (&mut self.screen, &mut self.drawing);
         screen.show(gpu, |to| {
-            scene.draw(gpu, to, moment, meshes);
+            drawing.draw(gpu, to, moment, meshes);
         })
     }
 }
 
 impl Views<OnScreen> {
+    /// What draws other pictures. The parts that are the same for all are taken from a view.
+    pub(super) fn another(&self, gpu: &Gpu) -> Drawing {
+        let one = self.all.first();
+        one.map_or_else(|| Drawing::new(gpu), |one| one.on.drawing.another(gpu))
+    }
+
     /// The width of the moment as it is filmed divided by its height, on screen.
     pub fn aspect(&self) -> f64 {
         let mut all = self.all.iter();
@@ -338,8 +330,13 @@ impl Engine {
         let size = view.points(self.gpu.largest_side());
         let screen = self.gpu.screen(target, size);
         let screen = screen.map_err(|error| Refusal::bad(error.to_string()))?;
-        let on = OnScreen::new(&self.gpu, screen, &self.views.all);
+        let on = OnScreen {
+            screen,
+            card: None,
+            drawing: self.views.another(&self.gpu),
+        };
         self.views.add(view, on);
+        self.still = None;
         Ok(())
     }
 
@@ -350,6 +347,7 @@ impl Engine {
     /// When something in it is wrong, or there is no such view. All of them stay as they are.
     pub fn set_views(&mut self, changes: &str) -> Result<(), Refusal> {
         let changed = self.views.changed(changes)?;
+        self.still = None;
         for (one, view) in self.views.all.iter_mut().zip(changed) {
             let size = view.points(self.gpu.largest_side());
             if size != one.on.size() {
@@ -377,14 +375,17 @@ impl Engine {
 
     /// Shows the test card at `time` in every view.
     pub fn show(&mut self, time: Time) {
+        self.still = None;
         self.views.show(|One { on, .. }| {
-            let (screen, card) = (&mut on.screen, &on.card);
+            let OnScreen { screen, card, .. } = on;
+            let card = card.get_or_insert_with(|| TestCard::new(&self.gpu, screen.format()));
             screen.show(&self.gpu, |to| card.draw(&self.gpu, to, line_at(time)))
         });
     }
 
     /// Shows `moment` as it is in every view.
     pub fn show_frame(&mut self, moment: &Moment) {
+        self.still = None;
         self.views
             .show(|one| one.on.draw(&self.gpu, moment, &self.meshes));
     }
@@ -392,6 +393,7 @@ impl Engine {
     /// Shows a moment of the project, in every view what that one shows of it. `scene` is which
     /// one, and when.
     pub(super) fn show_moment(&mut self, at: &mut Moment, scene: Option<(SceneId, Time)>) {
+        self.still = None;
         self.views.evaluated += 1;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
         let mut all: Vec<_> = self.drag.look(project, |project, _| {
@@ -405,6 +407,7 @@ impl Engine {
         for (shows, _) in &mut all {
             if let Shows::Alone(alone) = shows {
                 self.ready(alone, true);
+                alone.moment.finish = at.finish;
             }
         }
         let (usual, mut all) = (at.camera, all.into_iter());

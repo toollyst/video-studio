@@ -6,7 +6,7 @@ use kino_engine::{
     Engine, Files, Picture, PlacementId, Project, Quat, SceneId, Through, Time, View, run_file,
 };
 use kino_evaluate::evaluate_scene;
-use kino_math::{cos, pow, sin};
+use kino_math::{color::Space, cos, sin};
 
 use crate::pictures::engine;
 use crate::projects::two_shots;
@@ -70,6 +70,8 @@ set = scene.create {"name":"Scene 1"}
 box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box","params":{"size":[2,1,2]}}}
 entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}}
 placement.drop {"scene":"$set","entity":"$box","p":[0,0.5,0]}
+film = film.create {"name":"Film"}
+film.setGrade {"film":"$film","transform":"plain"}
 sun = entity.create {"name":"Sun","kind":"light","body":{"shape":"sun","params":{"power":60000}}}
 "#;
 
@@ -98,14 +100,11 @@ fn the_sun_and_the_color_are_what_the_numbers_say() {
     for (turned, faces) in [(-half, 0.5_f64.sqrt()), (half, 0.0)] {
         let (is, left_out) = top(&sun(turned));
         assert_eq!(left_out, []);
-        let around = [0.8, 0.9, 1.0].map(|x| 15_000.0 * x);
-        for ((is, color), around) in is.into_iter().zip([0.8_f64, 0.2, 0.1]).zip(around) {
-            let back = pow((color + 0.055) / 1.055, 2.4);
-            let light = back * (60_000.0 * faces + around) / PI / (1.2 * 32768.0);
-            let shown = match light <= 0.003_130_8 {
-                true => 12.92 * light,
-                false => 1.055 * pow(light, 1.0 / 2.4) - 0.055,
-            };
+        let around = Space::Linear.to_acescg([0.8, 0.9, 1.0]);
+        let back = Space::Srgb.to_acescg([0.8, 0.2, 0.1]);
+        let light = [0, 1, 2]
+            .map(|i| back[i] * (60_000.0 * faces + 15_000.0 * around[i]) / PI / (1.2 * 32768.0));
+        for (is, shown) in is.into_iter().zip(Space::Srgb.from_acescg(light)) {
             assert!((f64::from(is) - 255.0 * shown).abs() <= 1.0, "{is} {shown}");
         }
     }

@@ -9,6 +9,7 @@ export type CommandName =
   | "entity.setMaterial"
   | "film.create"
   | "film.setFormat"
+  | "film.setGrade"
   | "motion.clear"
   | "motion.setPointAt"
   | "motion.setPointName"
@@ -49,6 +50,7 @@ export type DragName =
   | "drag.update";
 
 export type QuestionName =
+  | "color.convert"
   | "engine.card"
   | "engine.views"
   | "film.frames"
@@ -154,6 +156,15 @@ export type Args = {
       sensor?: [number, number] | undefined;
     };
   };
+  /** The same color in another space, and what it looks like on a page. */
+  "color.convert": {
+    /** The color as it is written. */
+    color: unknown;
+    /** The other space. */
+    to: "srgb" | "p3" | "acescg" | "linear";
+    /** Whether something is made of it. Then it is never brighter than white. */
+    surface?: boolean | null | undefined;
+  };
   /** Begins to drag. Until it ends, the project only looks changed. */
   "drag.begin": {
     /** The command it will be in the end. */
@@ -247,6 +258,23 @@ export type Args = {
     fps?: [number, number] | null | undefined;
     /** What the first frame is called: hours, minutes, seconds, frames. */
     startTimecode?: string | null | undefined;
+  };
+  /** Changes how the light of a film becomes colors, and what is done to it before that. Only what is given changes. */
+  "film.setGrade": {
+    /** The film. */
+    film: string;
+    /** The way from light to the colors of a screen. */
+    transform?: "aces2" | "agx" | "plain" | null | undefined;
+    /** In stops: 1 is twice the light. From -20 to 20. */
+    bright?: number | null | undefined;
+    /** How far bright and dark are from each other, from 0 to 10. 1 is as it is. */
+    contrast?: number | null | undefined;
+    /** In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is. */
+    temperature?: number | null | undefined;
+    /** Above 0 more magenta, below 0 more green, from -150 to 150. */
+    tint?: number | null | undefined;
+    /** Whether colors that are too strong for the screen are pulled in. */
+    compress?: boolean | null | undefined;
   };
   /** Takes back or does again until this step is the last one that is done. */
   "history.goTo": {
@@ -663,6 +691,11 @@ export type Answers = {
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
   "camera.createFromView": Done | Refused;
+  "color.convert": {
+    color: Color;
+    /** Red, green and blue as sRGB has them, from 0 to 1. */
+    srgb: Point;
+  } | Refused;
   "drag.begin": Done | Refused;
   "drag.cancel": Done | Refused;
   "drag.commit": Done | Refused;
@@ -686,6 +719,7 @@ export type Answers = {
   "film.create": Done | Refused;
   "film.frames": FilmFrames | Refused;
   "film.setFormat": Done | Refused;
+  "film.setGrade": Done | Refused;
   "history.goTo": Done | Refused;
   "history.list": Steps;
   "history.more": Record<string, never> | Refused;
@@ -823,7 +857,13 @@ export type Changed = {
   row: Settings;
 };
 
-export type Color = [number, number, number];
+export type Color = {
+  space: "srgb" | "p3" | "acescg" | "linear";
+  /** Red, green and blue. */
+  v: Point;
+  /** How bright 1 is on a screen, which is 100 when it is missing. */
+  nits?: number;
+};
 
 export type Done = {
   /** The rows of the outline that are different now. */
@@ -874,6 +914,22 @@ export type FilmRow = {
   /** So many frames in so many seconds. */
   fps: [number, number];
   startTimecode: string;
+  /** How light becomes colors. */
+  output: {
+    transform: string;
+    version: number;
+  };
+  /** What is done to the light before that. */
+  grade: {
+    /** In stops. */
+    bright: number;
+    contrast: number;
+    /** In kelvin. */
+    temperature: number;
+    tint: number;
+    /** What is really done, also when the film does not say. */
+    compress: boolean;
+  };
 };
 
 export type LocationRow = {

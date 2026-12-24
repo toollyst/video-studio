@@ -15,6 +15,7 @@ kino_commands = { path = "crates/kino_commands" }
 kino_document = { path = "crates/kino_document" }
 kino_engine = { path = "crates/kino_engine" }
 kino_evaluate = { path = "crates/kino_evaluate" }
+kino_finish = { path = "crates/kino_finish" }
 kino_frame = { path = "crates/kino_frame" }
 kino_gpu = { path = "crates/kino_gpu" }
 kino_math = { path = "crates/kino_math" }
@@ -82,6 +83,11 @@ opt-level = 1
 # Tens of thousands of films are cut and looked at frame by frame.
 [profile.dev.package.kino_evaluate]
 opt-level = 1
+# Hundreds of thousands of colors are worked out twice, here and on the card.
+[profile.dev.package.kino_finish]
+opt-level = 2
+[profile.dev.package.libm]
+opt-level = 2
 
 [profile.debugging]
 inherits = "dev"

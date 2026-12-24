@@ -6,8 +6,9 @@ use kino_evaluate::{
     FilmFrames, FilmMoment, SceneMoment, Shape, Through, evaluate_entity, evaluate_film,
     evaluate_scene, evaluate_shot, scene_of,
 };
-use kino_frame::{MeshKey, Moment};
-use kino_gpu::{Gpu, GpuError, Picture};
+use kino_finish::{Finishing, LIGHT};
+use kino_frame::{Behind, MeshKey, Moment};
+use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_render::{Meshes, ScenePass, Skipped, TestCard};
@@ -45,9 +46,46 @@ pub struct Engine {
     store: Option<Store<Memory>>,
     gpu: Gpu,
     views: Views<OnScreen>,
+    /// The frame of a film that was shown last, while nothing on screen has changed since.
+    still: Option<Moment>,
     meshes: Meshes,
     /// Draws the pictures that never reach the screen.
-    away: Option<ScenePass>,
+    away: Option<Drawing>,
+}
+
+/// All that is done to get from a moment to a picture.
+struct Drawing {
+    scene: ScenePass,
+    finishing: Finishing,
+}
+
+impl Drawing {
+    fn new(gpu: &Gpu) -> Self {
+        Self {
+            scene: ScenePass::new(gpu, LIGHT),
+            finishing: Finishing::new(gpu),
+        }
+    }
+
+    /// One for other pictures. What takes long to get ready is there only once.
+    fn another(&self, gpu: &Gpu) -> Self {
+        Self {
+            scene: self.scene.another(gpu),
+            finishing: self.finishing.another(),
+        }
+    }
+
+    fn draw(
+        &mut self,
+        gpu: &Gpu,
+        view: &wgpu::TextureView,
+        moment: &Moment,
+        meshes: &Meshes,
+    ) -> Skipped {
+        self.finishing.draw(gpu, view, moment, |light| {
+            self.scene.draw(gpu, light, moment, meshes)
+        })
+    }
 }
 
 /// What a small picture is of.
@@ -90,6 +128,7 @@ impl Engine {
             store: None,
             gpu: Gpu::open().await?,
             views: Views::default(),
+            still: None,
             meshes: Meshes::default(),
             away: None,
         })
@@ -288,6 +327,7 @@ impl Engine {
     pub fn show_film(&mut self, film: FilmId, n: i64) -> String {
         let mut is = self.film_moment(film, n);
         self.show_film_moment(is.as_mut());
+        self.still = is.as_ref().map(|is| is.at.moment.clone());
         line(&shown(is.as_ref(), self.views.aspect()))
     }
 
@@ -331,7 +371,9 @@ impl Engine {
                 let mut is = evaluate_film(project, frames, n, 0.0)?;
                 let scene = scene_of(project, &project.shots.get(&is.shot)?.1);
                 if let (Some(_), Some(scene)) = (camera, scene) {
+                    let finish = is.at.moment.finish;
                     is.at = evaluate_scene(project, scene, camera, is.t);
+                    is.at.moment.finish = finish;
                     (is.scene, is.nothing) = (Some(scene), None);
                 }
                 Some(is)
@@ -413,7 +455,9 @@ impl Engine {
         if is_scene {
             daylight(&mut all.moment);
             // The light stays, so that what is put in front of a color is not black.
-            all.moment.background = all.sky.unwrap_or(all.moment.background);
+            if let Some(sky) = all.sky {
+                all.moment.background = Behind::Screen(sky);
+            }
         }
     }
 
@@ -433,12 +477,13 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> Result<(Picture, Skipped), GpuError> {
-        let scene = self
-            .away
-            .get_or_insert_with(|| ScenePass::new(&self.gpu, Picture::FORMAT));
+        // Most of what the screen is drawn with is good for this too. To get it ready once more
+        // would hold up a film that begins to play.
+        let away = || self.views.another(&self.gpu);
+        let drawing = self.away.get_or_insert_with(away);
         let mut skipped = Skipped::default();
         let picture = self.gpu.picture(width, height, |view| {
-            skipped = scene.draw(&self.gpu, view, moment, &self.meshes);
+            skipped = drawing.draw(&self.gpu, view, moment, &self.meshes);
         });
         Ok((picture.await?, skipped))
     }

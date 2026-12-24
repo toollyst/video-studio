@@ -131,6 +131,12 @@ impl Play {
         self.missed
     }
 
+    /// Whether it plays and has shown nothing yet.
+    #[must_use]
+    pub fn begins(&self) -> bool {
+        self.going.as_ref().is_some_and(|it| it.shown.is_none())
+    }
+
     /// Whether it plays.
     #[must_use]
     pub fn playing(&self) -> bool {

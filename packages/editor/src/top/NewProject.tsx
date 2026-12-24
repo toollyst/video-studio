@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { Color } from "../bridge/messages.ts";
+import type { Point } from "../bridge/messages.ts";
 import { fromHex } from "../colors.ts";
 
 type Props = {
-  make: (kind: "3d" | "flat", color?: Color) => void;
+  make: (kind: "3d" | "flat", color?: Point) => void;
   disabled: boolean;
 };
 

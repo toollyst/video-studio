@@ -1,0 +1,16 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna05e008000000000005",
+  "name": "Two",
+  "order": "a2",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"ball"},
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"p3","v":[0,1,0.1]}
+      }
+    }
+  }
+}

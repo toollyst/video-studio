@@ -1,0 +1,21 @@
+# Three balls in strong light, each with a color in another space. Two of them are colors that
+# no screen has.
+seed 1767225600000
+project.rename {"name":"Colors"}
+set = scene.create {"name":"Scene 1"}
+floor = entity.create {"name":"Floor","kind":"shape","body":{"shape":"plane","params":{"size":[40,40]}}}
+one = entity.create {"name":"One","kind":"shape","body":{"shape":"ball"}}
+two = entity.create {"name":"Two","kind":"shape","body":{"shape":"ball"}}
+three = entity.create {"name":"Three","kind":"shape","body":{"shape":"ball"}}
+sun = entity.create {"name":"Sun","kind":"light","body":{"shape":"sun","params":{"power":900000}}}
+entity.setMaterial {"entity":"$one","values":{"base_color":{"space":"srgb","v":[0.8,0.2,0.1]}}}
+entity.setMaterial {"entity":"$two","values":{"base_color":{"space":"p3","v":[0,1,0.1]}}}
+entity.setMaterial {"entity":"$three","values":{"base_color":{"space":"acescg","v":[0.02,0.05,1]}}}
+placement.drop {"scene":"$set","entity":"$floor"}
+placement.drop {"scene":"$set","entity":"$one","p":[-1.4,0.5,0]}
+placement.drop {"scene":"$set","entity":"$two","p":[0,0.5,0]}
+placement.drop {"scene":"$set","entity":"$three","p":[1.4,0.5,0]}
+placement.drop {"scene":"$set","entity":"$sun","q":[-0.36,0.316,0.13,0.868]}
+camera = camera.createFromView {"scene":"$set","name":"Camera","view":{"p":[0,1.2,5],"q":[-0.08,0,0,0.9968]}}
+film = film.create {"name":"Film"}
+shot.add {"film":"$film","scene":"$set","camera":"$camera","length":705600000}

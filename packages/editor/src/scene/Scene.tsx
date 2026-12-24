@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from "react";
+import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { byId, placementName } from "../names.ts";
@@ -17,15 +18,17 @@ type InsideProps = {
   choose: (id: string, more: boolean) => void;
 };
 type Props = InsideProps & {
+  engine: Engine | undefined;
   run: (command: Command) => Promise<boolean>;
   children: ReactNode;
 };
 
 /** What a day looks like behind everything. */
-const DAY: Color = [137 / 255, 170 / 255, 203 / 255];
+const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
 
 /** What is in the scene that is on screen, and which scenes there are. */
-export function Scene({ outline, scene, quiet, all, choose, run, children }: Props) {
+export function Scene(props: Props) {
+  const { engine, outline, scene, quiet, all, choose, run, children } = props;
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -47,12 +50,13 @@ export function Scene({ outline, scene, quiet, all, choose, run, children }: Pro
         <ColorField
           // Not the key of the list beside it, or that one would never be taken away.
           key={`sky ${now.id}`}
+          engine={engine}
           label="Color behind everything"
           does="scene.setSky"
           color={now.skyColor ?? DAY}
-          enter={(v) => {
-            const sky = { kind: "color", color: { space: "srgb", v } };
-            run({ name: "scene.setSky", args: { scene: now.id, sky } });
+          enter={(color) => {
+            const sky = { kind: "color", color };
+            return run({ name: "scene.setSky", args: { scene: now.id, sky } });
           }}
         />
       )}

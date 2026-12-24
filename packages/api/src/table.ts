@@ -81,6 +81,17 @@ export const TABLE = [
     example: "{\"id\":\"pl_…\",\"newEntity\":\"en_…\",\"scene\":\"sc_…\",\"name\":\"A\",\"view\":{\"p\":[1,1,1]}}",
   },
   {
+    name: "color.convert", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "색 공간 바꾸기", en: "A color in another space" },
+    help: "The same color in another space, and what it looks like on a page.",
+    args: [
+      { name: "color", is: "as in the example", needed: true, help: "The color as it is written." },
+      { name: "to", is: "\"srgb\" or \"p3\" or \"acescg\" or \"linear\"", needed: true, help: "The other space." },
+      { name: "surface", is: "true or false", needed: false, help: "Whether something is made of it. Then it is never brighter than white." },
+    ],
+    example: "{\"color\":{\"space\":\"srgb\",\"v\":[1,0,0]},\"to\":\"srgb\"}",
+  },
+  {
     name: "drag.begin", kind: "drag", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "끌기 시작", en: "Begin to drag" },
     help: "Begins to drag. Until it ends, the project only looks changed.",
@@ -245,6 +256,21 @@ export const TABLE = [
       { name: "startTimecode", is: "a text", needed: false, help: "What the first frame is called: hours, minutes, seconds, frames." },
     ],
     example: "{\"film\":\"fi_…\",\"size\":[1920,1080],\"fps\":[24,1],\"startTimecode\":\"01:00:00:00\"}",
+  },
+  {
+    name: "film.setGrade", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "영화의 색 바꾸기", en: "Change the colors of a film" },
+    help: "Changes how the light of a film becomes colors, and what is done to it before that. Only what is given changes.",
+    args: [
+      { name: "film", is: "fi_…", needed: true, help: "The film." },
+      { name: "transform", is: "\"aces2\" or \"agx\" or \"plain\"", needed: false, help: "The way from light to the colors of a screen." },
+      { name: "bright", is: "a number", needed: false, help: "In stops: 1 is twice the light. From -20 to 20." },
+      { name: "contrast", is: "a number", needed: false, help: "How far bright and dark are from each other, from 0 to 10. 1 is as it is." },
+      { name: "temperature", is: "a number", needed: false, help: "In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is." },
+      { name: "tint", is: "a number", needed: false, help: "Above 0 more magenta, below 0 more green, from -150 to 150." },
+      { name: "compress", is: "true or false", needed: false, help: "Whether colors that are too strong for the screen are pulled in." },
+    ],
+    example: "{\"film\":\"fi_…\",\"bright\":1,\"contrast\":1.2,\"temperature\":5000,\"tint\":10}",
   },
   {
     name: "history.goTo", kind: "history", permission: "edit", cost: "quick", cancel: false,

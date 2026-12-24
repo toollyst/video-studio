@@ -14,19 +14,20 @@ use crate::{run::Outcome, wasm};
 // changing any record by commands and taking that back 47, going through what was done, taking
 // back one thing alone and dragging 24, working out where everything is at a moment 12, the
 // frames of a film 10, new projects, sets and a sun 21, keeping a project in a folder and
-// finding it again after a crash 43, playing a film 3, changing the row of shots, numbering them
+// finding it again after a crash 43, playing a film 5, changing the row of shots, numbering them
 // and drawing them small 20, colors, sizes, seeing a scene from anywhere and giving its files
 // away 7, cutting shots in two and joining them 5, keeping a film as it is while the project
 // changes and writing it as MP4 24, being somewhere at a moment of a film, the paths of things
-// and what is seen at a point of the picture 12. The panels of the editor, watching what the engine answers
-// and starting it again took 5 of the rest, playing 2, the strip of shots 3, making things,
-// looking around and packing the files 4, the keys and buttons that cut 2, feeding the encoder
-// of the browser 4, keeping a project in the browser 3, and moving things in the picture 3. One way to sort for everything took
+// and what is seen at a point of the picture 12, and making colors of light 27. The panels of the
+// editor, watching what the engine answers and starting it again took 5 of the rest, playing 2, the
+// strip of shots 3, making things, looking around and packing the files 4, the keys and buttons that
+// cut 2, feeding the encoder of the browser 4, keeping a project in the browser 3, moving things in
+// the picture 3, and the room for color 2. One way to sort for everything took
 // 33 away again, and saying once what every command needs 7 more of the engine. That list costs
 // the page 7. Showing any number of pictures at once, also in a second window, took 7 of the
 // engine and 3 of the page.
-const ENGINE_KB: usize = 389;
-const EVERYTHING_KB: usize = 516;
+const ENGINE_KB: usize = 418;
+const EVERYTHING_KB: usize = 547;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

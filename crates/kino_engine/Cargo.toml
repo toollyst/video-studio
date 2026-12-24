@@ -15,6 +15,7 @@ workspace = true
 kino_commands.workspace = true
 kino_document.workspace = true
 kino_evaluate.workspace = true
+kino_finish.workspace = true
 kino_frame.workspace = true
 kino_gpu.workspace = true
 kino_math.workspace = true

@@ -625,6 +625,7 @@ dependencies = [
  "kino_commands",
  "kino_document",
  "kino_evaluate",
+ "kino_finish",
  "kino_frame",
  "kino_gpu",
  "kino_math",
@@ -644,6 +645,16 @@ dependencies = [
  "kino_document",
  "kino_frame",
  "kino_math",
+]
+
+[[package]]
+name = "kino_finish"
+version = "0.0.0"
+dependencies = [
+ "kino_frame",
+ "kino_gpu",
+ "kino_math",
+ "pollster",
 ]
 
 [[package]]

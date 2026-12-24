@@ -4,10 +4,10 @@
 //! it, its pictures stay the same.
 
 use kino_document::{Body, FilmId, Project, SceneId, Shot, ShotId};
-use kino_frame::Moment;
+use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
-use crate::color::{color, grey};
+use crate::color::{color, finish_of, grey};
 use crate::scene::{SceneMoment, evaluate_scene};
 use crate::time_map::scene_time;
 
@@ -152,16 +152,17 @@ pub fn evaluate_shot(
     k: i64,
     shutter: f64,
 ) -> Option<FilmMoment> {
-    let (_, shot) = project.shots.get(&id)?;
+    let (film, shot) = project.shots.get(&id)?;
     let at = |k| scene_time(shot, time_in_shot(rate, k, shutter));
     let t = at(k);
     let still = [k.saturating_sub(1), k.saturating_add(1)]
         .map(at)
         .contains(&t);
-    let (nothing, scene, at) = match shows(project, shot, t) {
+    let (nothing, scene, mut at) = match shows(project, shot, t) {
         Ok((scene, at)) => (None, scene, at),
         Err(why) => (Some(why), None, only(grey())),
     };
+    at.moment.finish = finish_of(project.films.get(film));
     Some(FilmMoment {
         shot: id,
         k,
@@ -210,9 +211,9 @@ fn shows(
 }
 
 /// One colour and nothing else.
-fn only(background: [f32; 3]) -> SceneMoment {
+fn only(color: [f32; 3]) -> SceneMoment {
     let moment = Moment {
-        background,
+        background: Behind::Screen(color),
         ..Moment::default()
     };
     SceneMoment {
@@ -442,7 +443,7 @@ mod tests {
         let half = pow((0.5 + 0.055) / 1.055, 2.4) as f32;
         let grey = [half; 3];
         type Case<'a> = (&'a dyn Fn(&mut Shot), &'a str, [f32; 3]);
-        let cases: [Case; 12] = [
+        let cases: [Case; 13] = [
             (&|shot| shot.camera = None, "this shot has no camera", grey),
             (&|shot| shot.scene = None, "this shot has no scene", grey),
             (
@@ -477,7 +478,12 @@ mod tests {
             ),
             (&blank("{}"), "", [0.0; 3]),
             (
-                &blank(r#"{"color":{"space":"acescg","v":[0.5,0,0]}}"#),
+                &blank(r#"{"color":{"space":"linear","v":[0.5,0,0],"nits":60}}"#),
+                "",
+                [0.3, 0.0, 0.0],
+            ),
+            (
+                &blank(r#"{"color":{"space":"lab","v":[0.5,0,0]}}"#),
                 unread,
                 grey,
             ),
@@ -491,11 +497,11 @@ mod tests {
         for (change, nothing, color) in cases {
             let is = look(change);
             assert_eq!(is.nothing.as_deref().unwrap_or(""), nothing);
-            assert_eq!(
-                (is.scene, is.at.moment.background),
-                (None, color),
-                "{nothing}"
-            );
+            let Behind::Screen(shown) = is.at.moment.background else {
+                panic!("{nothing}")
+            };
+            let near = shown.iter().zip(color).all(|(a, b)| (a - b).abs() < 1e-6);
+            assert!(near && is.scene.is_none(), "{nothing} {shown:?}");
             assert_eq!((is.t, is.at.moment.things.len()), (t, 0));
         }
     }

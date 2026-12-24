@@ -1,9 +1,11 @@
 //! New projects, skies and sets, drawn.
 
 use kino_engine::{
-    Engine, FLICKS_PER_SECOND, Files, Picture, Project, SceneId, Time, new_project, run_file,
-    set_of,
+    Engine, FLICKS_PER_SECOND, Files, Finish, Picture, Project, SceneId, Time, Transform,
+    new_project, run_file, set_of,
 };
+
+use kino_math::color::Space;
 
 use crate::pictures::{different_points, engine};
 use crate::projects::two_shots;
@@ -48,10 +50,22 @@ fn a_new_project_shows_its_floor_below_the_sky() {
         );
         [row[0][0], row[0][1], row[0][2]]
     };
-    assert_eq!(row(0), [137, 170, 203]);
+    // A day in the colors of a new film.
+    let day = Space::Srgb.to_acescg([137.0, 170.0, 203.0].map(|x| x / 255.0));
+    let aces2 = Finish {
+        transform: Transform::Aces2,
+        ..Finish::default()
+    };
+    let day = kino_finish::finish(day, &aces2);
+    for (is, wanted) in row(0).into_iter().zip(day) {
+        assert!(
+            (f64::from(is) - 255.0 * wanted).abs() <= 1.0,
+            "{is} {day:?}"
+        );
+    }
     let [r, g, b] = row(539);
     assert!(
-        b.abs_diff(r) <= 12 && g.abs_diff(r) <= 12 && r != 137,
+        b.abs_diff(r) <= 12 && g.abs_diff(r) <= 12 && r != row(0)[0],
         "the floor is grey: {r} {g} {b}"
     );
     assert!(
@@ -162,7 +176,9 @@ fn a_scene_looks_the_same_after_it_was_a_set() {
     let set = set_of(&two_shots(), "001").unwrap();
     assert_eq!(set_of(&two_shots(), "Scene 1").unwrap(), set);
     let text = format!(
-        "to = scene.create {{\"name\":\"Empty\"}}\nscene.applySet {{\"scene\":\"$to\",\"set\":{}}}",
+        "film = film.create {{\"name\":\"Film\"}}
+film.setGrade {{\"film\":\"$film\",\"transform\":\"plain\"}}
+to = scene.create {{\"name\":\"Empty\"}}\nscene.applySet {{\"scene\":\"$to\",\"set\":{}}}",
         set.text.replace('\n', " ")
     );
     let files = run_file(&Files::new(), &text).unwrap().files;

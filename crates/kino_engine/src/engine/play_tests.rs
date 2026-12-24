@@ -90,6 +90,34 @@ fn a_film_that_plays_shows_the_same_as_each_frame_alone() {
 }
 
 #[test]
+fn a_film_begins_with_what_is_on_the_screen_already() {
+    let Some(mut engine) = engine() else { return };
+    let mut begins = |shows: &[i64], change: bool| {
+        for n in shows {
+            engine.show_film(film(), *n);
+        }
+        if change {
+            let red = r#"{"kind":"color","color":{"space":"srgb","v":[1,0,0]}}"#;
+            let args = format!(r#"{{"scene":"{SCENE}","sky":{red}}}"#);
+            run(&mut engine, "scene.setSky", &args);
+        }
+        play(&mut engine, "play.toggle", "");
+        let stands = engine.stands();
+        // Only the first frame can be there already, and then the clock begins with it.
+        assert!(engine.next_moment(thousandths(0), 0).is_some());
+        engine.show_film(film(), 0);
+        assert!(!engine.stands());
+        play(&mut engine, "play.seek", r#","t":0"#);
+        play(&mut engine, "play.toggle", "");
+        stands
+    };
+    assert!(begins(&[5, 0], false));
+    assert!(!begins(&[0, 5], false));
+    assert!(!begins(&[], false));
+    assert!(!begins(&[0], true));
+}
+
+#[test]
 fn a_card_that_cannot_keep_up_gets_no_more_to_do() {
     let Some(mut engine) = engine() else { return };
     play(&mut engine, "play.toggle", "");

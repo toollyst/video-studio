@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Drag } from "../bridge/drag.ts";
+import type { Engine } from "../bridge/engine.ts";
 import type { Command, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
@@ -15,6 +16,7 @@ type Does = {
   drag: (name: string) => Drag;
 };
 type ValuesProps = Does & {
+  engine: Engine | undefined;
   chosen: string;
   choose: (id: string) => void;
   undoThis: () => void;
@@ -29,7 +31,8 @@ type ValuesProps = Does & {
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { outline, run, drag, chosen, choose, undoThis, where, paths, refused, children } = props;
+  const { engine, outline, run, drag, chosen, choose, undoThis, where, paths, refused, children } =
+    props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const undo = (
@@ -62,7 +65,7 @@ export function Values(props: ValuesProps) {
             />
             {entity.kind} · {entity.category}
           </p>
-          <Made key={entity.id} entity={entity} run={run} />
+          <Made key={entity.id} engine={engine} entity={entity} run={run} />
           {placements.map((placement) => (
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />

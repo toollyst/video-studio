@@ -8,7 +8,7 @@ use kino_document::{
 use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
-use crate::color::{color, grey, sends_back};
+use crate::color::{color, finish_of, first_film, grey, sends_back};
 use crate::facing::{self, Axes, apply};
 use crate::path::Path;
 use crate::way::{by_hand, is_whole, walk};
@@ -18,7 +18,7 @@ use crate::way::{by_hand, is_whole, walk};
 pub struct SceneMoment {
     /// What is to be drawn. Of the lights it has only the sun, when one stands in the scene.
     pub moment: Moment,
-    /// How much light the one color behind everything gives, when the scene has that instead of
+    /// The one color behind everything, as a screen shows it, when the scene has that instead of
     /// a sky.
     pub sky: Option<[f32; 3]>,
     /// Which placement the number of a thing stands for: all of the scene, by id.
@@ -118,6 +118,9 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
         sky: sky.map(|sky| color(sky).unwrap_or_else(|_| grey())),
         ..SceneMoment::default()
     };
+    // Whoever looks at a shot takes the one of its film instead.
+    let film = first_film(project).and_then(|id| project.films.get(&id));
+    all.moment.finish = finish_of(film);
     let mut found = false;
     let placements = project
         .placements

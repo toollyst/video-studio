@@ -4,7 +4,7 @@ import type { Command } from "./messages.ts";
 export type Drag = {
   /** All arguments of the command as they are now. */
   update: (args: object) => void;
-  /** Runs the command with the last arguments, as one step. */
+  /** Runs the command with the last arguments, as one step. Both are over when that is done. */
   commit: () => Promise<void>;
   /** As if nothing had been. */
   cancel: () => Promise<void>;
@@ -25,9 +25,8 @@ export function drag(
   let last: Promise<unknown> = run({ name: "drag.begin", args: { name }, seenShot });
 
   async function end(how: () => Promise<unknown>) {
-    if (over) return;
+    if (!over) last = last.then(how);
     over = true;
-    last = last.then(how);
     await last;
   }
   return {

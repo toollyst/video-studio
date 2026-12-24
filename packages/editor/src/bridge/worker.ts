@@ -48,6 +48,8 @@ let place: "browser" | "folder" | "nowhere" = "nowhere";
 let rest: ReturnType<typeof setTimeout> | undefined;
 /** What plays, as the engine said it last. */
 let playing: PlayState | undefined;
+/** Whether its first picture is still to come. */
+let begins = false;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
 let due = false;
 /** Whether the engine draws a picture for somebody else than the screen. Nobody can call it then. */
@@ -136,7 +138,10 @@ async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "play") {
     const value = engine.play(ask.command);
     const said: PlayState | Refused = JSON.parse(value);
-    if ("at" in said) playing = said;
+    if ("at" in said) {
+      playing = said;
+      begins = said.playing;
+    }
     wait();
     return { value };
   }
@@ -163,7 +168,7 @@ async function handle(ask: Ask): Promise<Handled> {
   if (ask.views) engine.setViews(JSON.stringify(ask.views));
   let value = "";
   if (ask.do === "look") value = look(engine, ask);
-  else if (ask.do === "lookFilm") value = lookFilm(engine, ask);
+  else if (ask.do === "lookFilm") value = lookFilm(engine, ask, ask.views !== undefined);
   else if (ask.do === "showSample") engine.showSample(ask.flicks);
   else engine.show(ask.flicks);
   return { value, views: JSON.parse(engine.ask(VIEWS)) };
@@ -263,10 +268,13 @@ function look(engine: Engine, { scene, camera, eye, flicks, placements }: SceneV
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
 
-function lookFilm(engine: Engine, { film, n, placements }: FilmView): string {
+function lookFilm(engine: Engine, { film, n, placements }: FilmView, resized: boolean): string {
   near = placements;
+  const plays = playing?.playing && playing.film === film;
+  // The first picture comes by itself, and would only come later after another one of the same.
+  if (plays && begins && !resized) return "null";
   // Whoever asks cannot know how far it has come.
-  const at = playing?.playing && playing.film === film ? playing.at : n;
+  const at = plays && playing ? playing.at : n;
   return JSON.stringify(placed(engine, JSON.parse(engine.showFilm(film, at))));
 }
 
@@ -293,6 +301,7 @@ function playOn(now: number): void {
   try {
     const text = engine.playOn(now);
     if (text) {
+      begins = false;
       const { look, ...said }: PlayState & { look: FilmLook | null } = JSON.parse(text);
       playing = said;
       const views: Views = JSON.parse(engine.ask(VIEWS));

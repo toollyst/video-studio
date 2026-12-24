@@ -1,10 +1,10 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
-use kino_commands::others::{FramesOf, PathOf, Pick, Under, WhereIs};
+use kino_commands::others::{Convert, FramesOf, PathOf, Pick, Under, WhereIs};
 use kino_commands::{Args, History, Refusal};
-use kino_document::{Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
+use kino_document::{Color, Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
 use kino_evaluate::{Through, evaluate_scene, way_of, whereabouts};
-use kino_math::Time;
+use kino_math::{Time, color::Space};
 use kino_session::Play;
 
 use crate::answer::{line, refused};
@@ -55,6 +55,9 @@ pub struct Around<'a> {
 ///
 /// {"name":"engine.card"}
 /// {"name":"…", "side":8192}
+///
+/// {"name":"color.convert", "args":{"color":{"space":"srgb","v":[1,0,0]}, "to":"p3"}}
+/// {"color":{"space":"p3","v":[0.917488,0.200287,0.138561]}, "srgb":[1,0,0]}
 /// ```
 ///
 /// Several placements are answered in the order they came, and one that cannot be is
@@ -64,7 +67,10 @@ pub struct Around<'a> {
 /// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. `under` is about the place on
 /// which something stands, and has `null` when it hangs in the air.
 ///
-/// `side` is how many points a picture can have on its longer side. The answer to
+/// `side` is how many points a picture can have on its longer side. A color that does not fit
+/// into the other space is cut off, and `srgb` is what the color looks like. With `linear` and
+/// `acescg` it can be brighter than 1, but not when `surface` is true, because no thing sends
+/// back more light than it gets. The answer to
 /// `project.outline` is in `outline.rs`, that to `play.state` in `engine/play.rs`, that to
 /// `engine.views` in `engine/views.rs`, and `kino_commands::History::ask` has those about what
 /// was done.
@@ -101,6 +107,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             args.end()?;
             Ok(play::state(around.play, None))
         }
+        "color.convert" => convert(Convert::read(args)?),
         "engine.card" => {
             args.end()?;
             let (name, side) = (around.card)();
@@ -112,7 +119,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, play.state, engine.card, engine.views";
+                         project.outline, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -127,6 +134,35 @@ pub fn read(text: &str) -> Result<(String, Args), Refusal> {
     let args = Args::new(args.unwrap_or_else(|| Is::Object(Vec::new()).into()))?;
     all.end()?;
     Ok((name, args))
+}
+
+fn convert(args: Convert) -> Result<Json, Refusal> {
+    let (mut json, to) = (args.color, args.to);
+    let surface = args.surface.unwrap_or(false);
+    let color = Color::of(&json).ok_or_else(|| Refusal::bad("\"color\" cannot be read"))?;
+    let space = Space::named(&to);
+    let space = space.ok_or_else(|| Refusal::bad(format!("there is no color space \"{to}\"")))?;
+    let light = color.space.to_acescg(color.v);
+    let is = |space: Space, bright: f64| {
+        let v = space.from_acescg(light.map(|x| x * bright));
+        let light = space.is_light() && !surface;
+        let most = if light { f64::MAX } else { 1.0 };
+        v.map(|x| (x.clamp(0.0, most) * 1e6).round() / 1e6).write()
+    };
+    // Written again only when it has to be, and with all that it says besides.
+    if let Is::Object(all) = &mut json.is
+        && space != color.space
+    {
+        for (name, value) in all {
+            match name.as_str() {
+                "space" => *value = text(&to),
+                "v" => *value = is(space, 1.0),
+                _ => {}
+            }
+        }
+    }
+    let srgb = is(Space::Srgb, color.nits.unwrap_or(100.0) / 100.0);
+    Ok(object([("color", json), ("srgb", srgb)]))
 }
 
 fn answer_where(project: &Project, args: WhereIs) -> Result<Json, Refusal> {
@@ -352,12 +388,38 @@ mod tests {
         for part in [
             r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","size":[40,40]},"color":null},"#,
             r#""category":"camera","body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
-            r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00"}]"#,
+            r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"moves":true,"pinned":false},"#,
             r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[]}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
+        }
+        for (args, expected) in [
+            (
+                r#""color":{"space":"srgb","v":[1,0,0]},"to":"p3""#,
+                r#""color":{"space":"p3","v":[0.917488,0.200287,0.138561]},"srgb":[1,0,0]"#,
+            ),
+            (
+                r#""color":{"v":[0.10,2,0],"space":"p3","nits":5},"to":"p3""#,
+                r#""color":{"v":[0.10,2,0],"space":"p3","nits":5},"srgb":"#,
+            ),
+            // Brighter than white stays that bright, but only in what is not made of anything.
+            (
+                r#""color":{"space":"linear","v":[4,0.5,0.1]},"to":"acescg""#,
+                r#""color":{"space":"acescg","v":[2.626889,0.740297,0.224229]},"srgb":[1,0.735357,0.34919]"#,
+            ),
+            (
+                r#""color":{"space":"p3","v":[1,0,0]},"to":"linear""#,
+                r#""color":{"space":"linear","v":[1.22494,0,0]},"srgb":[1,0,0]"#,
+            ),
+            (
+                r#""color":{"space":"p3","v":[1,0,0]},"to":"linear","surface":true"#,
+                r#""color":{"space":"linear","v":[1,0,0]},"srgb":[1,0,0]"#,
+            ),
+        ] {
+            let said = ask(&format!(r#"{{"name":"color.convert","args":{{{args}}}}}"#));
+            assert!(said.starts_with(&format!("{{{expected}")), "{said}");
         }
         let card = ask(r#"{"name":"engine.card"}"#);
         assert_eq!(card.trim_end(), r#"{"name":"card","side":8192}"#);

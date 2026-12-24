@@ -2,7 +2,8 @@
 
 use std::f64::consts::PI;
 
-use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
+use kino_frame::{Behind, Camera, Light, MeshKey, Moment, Place, Thing};
+use kino_math::color::Space;
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, sin, subtract, unit};
 use kino_mesh::{Mesh, ball, block, plane};
 
@@ -31,7 +32,7 @@ pub fn sample(time: Time) -> Moment {
         number,
         mesh,
         place: Place { at, turn },
-        color,
+        color: light(color),
         seen: true,
     };
     let round = 2.0 * PI * time.phase(ROUND);
@@ -73,9 +74,14 @@ pub fn daylight(moment: &mut Moment) {
     }
     moment.lights.push(Light::Around {
         lux: 15_000.0,
-        color: [0.8, 0.9, 1.0],
+        color: light([0.8, 0.9, 1.0]),
     });
-    moment.background = [0.25, 0.4, 0.6];
+    moment.background = Behind::Light(light([0.25, 0.4, 0.6]));
+}
+
+/// From the primaries of sRGB to those that everything is calculated in.
+fn light(color: [f64; 3]) -> [f32; 3] {
+    Space::Linear.to_acescg(color).map(|x| x as f32)
 }
 
 /// How a camera at `from` is turned when it looks at `to`. `None` straight up and down.

@@ -3,6 +3,7 @@
 seed 1767225600000
 project.rename {"name":"Two shots"}
 film = film.create {"name":"Film"}
+film.setGrade {"film":"$film","transform":"plain"}
 set = scene.create {"name":"Scene 1","locationName":"Stage"}
 
 floor = entity.create {"name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[40,40]}}}

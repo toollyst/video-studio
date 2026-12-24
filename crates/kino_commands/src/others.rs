@@ -7,8 +7,8 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CARD, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
-    REFUSED, STEPS, UNDER, VIEWS, WHERE,
+    CARD, CONVERTED, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES,
+    PLAY_STATE, PLAYS, REFUSED, STEPS, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -140,6 +140,18 @@ define! {
     /// The graphics card, and how big a picture it can make.
     Question "engine.card" -> CARD, See, Quick, ["그래픽카드", "The graphics card"],
     EngineCard {}
+
+    /// The same color in another space, and what it looks like on a page.
+    Question "color.convert" -> Either(&[CONVERTED, REFUSED]), See, Quick,
+        ["색 공간 바꾸기", "A color in another space"],
+    Convert {
+        /// The color as it is written.
+        color: Json => [r#"{"space":"srgb","v":[1,0,0]}"#],
+        /// The other space.
+        to: String where ["srgb", "p3", "acescg", "linear"],
+        /// Whether something is made of it. Then it is never brighter than white.
+        surface: Option<bool>,
+    }
 
     /// The pictures that are on screen now, and which moment each of them shows.
     Question "engine.views" -> VIEWS, See, Quick, ["화면의 그림들", "The pictures on screen"],

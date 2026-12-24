@@ -1,3 +1,5 @@
+use kino_math::color::Space;
+
 use crate::field::{Field, Plain, Record};
 use crate::json::read;
 use crate::*;
@@ -499,12 +501,12 @@ fn many_ids_come_from_one() {
 }
 
 #[test]
-fn a_color_is_read_in_the_one_space_there_is() {
-    let is = |text: &str| srgb(&read(text, 1).unwrap());
-    assert_eq!(
-        is(r#"{"v":[0.5,0,2],"space":"srgb"}"#),
-        Some([0.5, 0.0, 2.0])
-    );
+fn a_color_is_read_in_every_space_there_is() {
+    let is = |text: &str| Color::of(&read(text, 1).unwrap()).map(|is| (is.space, is.v, is.nits));
+    for (name, space) in Space::ALL {
+        let text = format!(r#"{{"v":[0.5,0,2],"space":"{name}","nits":5}}"#);
+        assert_eq!(is(&text), Some((space, [0.5, 0.0, 2.0], Some(5.0))));
+    }
     for wrong in [
         r#"{"v":[0,0,0]}"#,
         r#"{"space":"srgb"}"#,
@@ -513,7 +515,7 @@ fn a_color_is_read_in_the_one_space_there_is() {
     ] {
         assert_eq!(is(wrong), None, "{wrong}");
     }
-    assert_eq!(is(r#"{"space":"acescg","v":[0,0,0]}"#), None);
+    assert_eq!(is(r#"{"space":"lab","v":[0,0,0]}"#), None);
 }
 
 #[test]

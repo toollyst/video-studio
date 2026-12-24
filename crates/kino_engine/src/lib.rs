@@ -19,7 +19,7 @@ mod set;
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
 pub use engine::{Engine, Small, export::Export};
-pub use film::{camera_of_shot, film_table, first_film, frame_of, placement_name, view};
+pub use film::{camera_of_shot, film_table, frame_of, placement_name, view};
 pub use info::{info, seconds};
 pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
@@ -27,8 +27,8 @@ pub use kino_commands::{
 pub use kino_document::{
     EntityId, Field, Files, FilmId, PlacementId, Project, Remark, SceneId, ShotId, View,
 };
-pub use kino_evaluate::{FilmFrames, FilmMoment, Through};
-pub use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
+pub use kino_evaluate::{FilmFrames, FilmMoment, Through, first_film};
+pub use kino_frame::{Behind, Camera, Finish, Light, MeshKey, Moment, Place, Thing, Transform};
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};
 pub use kino_mesh::{Mesh, ball, block, plane};

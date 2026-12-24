@@ -121,8 +121,17 @@ impl Project {
                     .insert(key, made(one(bytes, "scene", id)?, notes)?);
             }
             ["films", id, "film.json"] if let Some(key) = FilmId::parse(id) => {
-                self.films
-                    .insert(key, made(one(bytes, "film", id)?, notes)?);
+                let json = one(bytes, "film", id)?;
+                let line = json.get("output").map_or(1, |output| output.line);
+                let film: Film = made(json, notes)?;
+                if !film.output.is_known() {
+                    let (name, version) = (&film.output.transform, film.output.version);
+                    let why = format!(
+                        "the color transform \"{name}\" {version} is not known here, colors are shown as they are"
+                    );
+                    notes.push(Problem::new(line, why));
+                }
+                self.films.insert(key, film);
             }
             ["scenes", scene, "motion", name]
                 if let Some(scene) = SceneId::parse(scene)

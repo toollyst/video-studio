@@ -3,7 +3,16 @@ import type { Outline } from "../src/bridge/messages.ts";
 import { apply } from "../src/bridge/outline.ts";
 
 const film = (id: string, order: string, name = ""): Outline["films"][number] => {
-  return { id, order, name, size: [1920, 1080], fps: [24, 1], startTimecode: "00:00:00:00" };
+  return {
+    id,
+    order,
+    name,
+    size: [1920, 1080],
+    fps: [24, 1],
+    startTimecode: "00:00:00:00",
+    output: { transform: "plain", version: 1 },
+    grade: { bright: 0, contrast: 1, temperature: 6500, tint: 0, compress: false },
+  };
 };
 const empty: Omit<Outline, "films"> = {
   name: "Old",

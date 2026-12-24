@@ -4,12 +4,14 @@
 //! to draw. Neither files nor graphics cards appear here.
 //!
 //! x points right, y up, and a camera looks along its own −z. Lengths are in metres. Colours
-//! are linear, with the primaries of sRGB.
+//! are how much light that is, in the primaries of ACEScg.
 
 mod camera;
 mod fingerprint;
+mod finish;
 
 pub use camera::Camera;
+pub use finish::{Finish, Transform};
 use kino_math::Mat3;
 
 /// Everything there is to see at one moment, and from where.
@@ -21,8 +23,26 @@ pub struct Moment {
     pub lights: Vec<Light>,
     /// Where it is seen from.
     pub camera: Camera,
-    /// The colour behind everything, as it ends up in the picture: 0 is black, 1 is white.
-    pub background: [f32; 3],
+    /// What is behind everything.
+    pub background: Behind,
+    /// How the light becomes a picture.
+    pub finish: Finish,
+}
+
+/// One colour behind everything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Behind {
+    /// Light like that of everything else, where 1 is white.
+    Light([f32; 3]),
+    /// The colour that the picture has there, whatever is done to the light: how much light a
+    /// screen makes, from 0 to 1, in the primaries of sRGB.
+    Screen([f32; 3]),
+}
+
+impl Default for Behind {
+    fn default() -> Self {
+        Self::Screen([0.0; 3])
+    }
 }
 
 /// Where something is, how it is turned and how large it is.
@@ -47,7 +67,7 @@ pub struct Thing {
     pub mesh: MeshKey,
     /// Where it is.
     pub place: Place,
-    /// How much of the red, green and blue light it sends back, from 0 to 1.
+    /// How much of the light it sends back, from 0 to 1.
     pub color: [f32; 3],
     /// Whether it is in the picture at all.
     pub seen: bool,

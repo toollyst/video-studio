@@ -1,8 +1,8 @@
 use std::f64::consts::PI;
 
-use kino_frame::{Camera, Light, MeshKey, Moment, Thing};
+use kino_frame::{Behind, Camera, Light, MeshKey, Moment, Thing};
 use kino_gpu::{Gpu, wgpu};
-use kino_math::{dot, pow, subtract, unit};
+use kino_math::{dot, subtract, unit};
 
 use crate::Meshes;
 
@@ -38,7 +38,9 @@ pub struct Skipped {
     pub camera: bool,
 }
 
-/// Draws moments onto pictures of one format.
+/// Draws the light of moments onto pictures of one format, which has to hold more than white.
+/// Where nothing is but a colour of the screen, the opacity is 0. Pictures
+/// of another size are better drawn with [`ScenePass::another`].
 pub struct ScenePass {
     pipeline: wgpu::RenderPipeline,
     input: wgpu::Buffer,
@@ -359,21 +361,13 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
     })
 }
 
-/// The colour behind everything, along the curve that screens expect. The shader has the same.
-fn behind(color: [f32; 3]) -> wgpu::Color {
-    let fine = color.iter().all(|x| x.is_finite());
-    let [r, g, b] = color.map(|x| {
-        let linear = if fine {
-            f64::from(x).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        if linear <= 0.003_130_8 {
-            12.92 * linear
-        } else {
-            1.055 * pow(linear, 1.0 / 2.4) - 0.055
-        }
-    });
+/// The light behind everything, and nothing where that is a colour of the screen.
+fn behind(background: Behind) -> wgpu::Color {
+    let (Behind::Light(color) | Behind::Screen(color)) = background;
+    if matches!(background, Behind::Screen(_)) || color.iter().any(|x| !x.is_finite()) {
+        return wgpu::Color::TRANSPARENT;
+    }
+    let [r, g, b] = color.map(f64::from);
     wgpu::Color { r, g, b, a: 1.0 }
 }
 

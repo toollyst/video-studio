@@ -4,8 +4,14 @@
 use crate::shape::{PAIR, POINT as THREE, Shape, TURN as FOUR, group, named};
 use Shape::{Either, Group, List, Named, Number, OrNull, Text, Whole, Word, Yes};
 
-/// Red, green and blue as sRGB has them, from 0 to 1.
-const COLOR: Shape = Named("Color", &THREE);
+/// As somebody wrote it.
+const COLOR: Shape = named!["Color":
+    space: Word(&["srgb", "p3", "acescg", "linear"]),
+    /// Red, green and blue.
+    v: POINT,
+    /// How bright 1 is on a screen, which is 100 when it is missing.
+    nits: Number => maybe,
+];
 const POINT: Shape = Named("Point", &THREE);
 const TURN: Shape = Named("Turn", &FOUR);
 
@@ -148,6 +154,19 @@ const FILM: Shape = named!["FilmRow":
     /// So many frames in so many seconds.
     fps: PAIR,
     startTimecode: Text,
+    /// How light becomes colors.
+    output: Group(group![transform: Text, version: Whole]),
+    /// What is done to the light before that.
+    grade: Group(group![
+        /// In stops.
+        bright: Number,
+        contrast: Number,
+        /// In kelvin.
+        temperature: Number,
+        tint: Number,
+        /// What is really done, also when the film does not say.
+        compress: Yes,
+    ]),
 ];
 
 const SHOT: Shape = named!["ShotRow":
@@ -303,6 +322,12 @@ pub(crate) const CARD: Shape = Group(group![
     name: Text,
     /// How many points a picture can have on its longer side.
     side: Whole,
+]);
+
+pub(crate) const CONVERTED: Shape = Group(group![
+    color: COLOR,
+    /// Red, green and blue as sRGB has them, from 0 to 1.
+    srgb: POINT,
 ]);
 
 pub(crate) const VIEWS: Shape = named!["Views":

@@ -444,3 +444,29 @@ fn there_is_never_half_a_picture() {
     let counts = (stopped, halves);
     assert!(stopped > 40 && halves > 0, "{counts:?}");
 }
+
+/// The browser is checked against the same pictures.
+#[test]
+fn every_transform_makes_the_colors_it_makes_there() {
+    let folder = fresh("colors");
+    let commands = root().join("tests/commands/colors.txt");
+    let expected = files(&root().join("tests/projects/colors"));
+    for name in ["aces2", "agx", "plain"] {
+        let project = folder.join(name);
+        assert_eq!(run(&project, &commands), (0, String::new()));
+        assert!(files(&project) == expected);
+        let text = format!(
+            "film.setGrade {{\"film\":\"fi_01kdvdna0fe00800000000000f\",\"transform\":\"{name}\"}}\n"
+        );
+        fs::write(folder.join("set.txt"), text).unwrap();
+        assert_eq!(run(&project, &folder.join("set.txt")), (0, String::new()));
+        if has_card(&folder) {
+            answer(
+                &folder,
+                &format!("picture {name} --frame 0 --size 960x540 -o a.PNG"),
+            );
+            let expected = root().join(format!("tests/images/colors/{name}.png"));
+            is_nearly(&folder.join("a.PNG"), &expected, (960, 540));
+        }
+    }
+}

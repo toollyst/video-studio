@@ -6,7 +6,7 @@ struct Input {
     // distance that is seen (z).
     lens: vec4f,
     toward_sun: vec4f,
-    // What a white surface that faces the light sends to the camera. 1 is white in the picture.
+    // What a white surface that faces the light sends to the camera. 1 is white.
     sun: vec4f,
     around: vec4f,
 }
@@ -47,11 +47,6 @@ fn point(in: Corner, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let normal = normalize(select(-in.normal, in.normal, front));
     let sunlight = input.sun.rgb * max(dot(normal, input.toward_sun.xyz), 0.0);
     let light = in.color * (sunlight + input.around.rgb);
-    return vec4f(to_srgb(clamp(light, vec3f(0.0), vec3f(1.0))), 1.0);
-}
-
-// Screens expect their values along this curve (IEC 61966-2-1).
-fn to_srgb(linear: vec3f) -> vec3f {
-    let curve = 1.055 * pow(linear, vec3f(1.0 / 2.4)) - 0.055;
-    return select(curve, 12.92 * linear, linear <= vec3f(0.0031308));
+    // As much as a picture of 16 bit floats can hold.
+    return vec4f(min(light, vec3f(65504.0)), 1.0);
 }

@@ -1,4 +1,4 @@
-use kino_math::Time;
+use kino_math::{Time, color::Space};
 
 use crate::field::{Field, Notes, made, record};
 use crate::json::{Is, Json, Problem};
@@ -99,11 +99,29 @@ impl<T: Field + Default> Field for Value<T> {
     }
 }
 
-/// A color such as `{"space":"srgb","v":[0.5,0,0]}`: what a screen gets, 0 is dark and 1 is full.
-/// `None` when it is another space or none at all.
-#[must_use]
-pub fn srgb(color: &Json) -> Option<[f64; 3]> {
-    let space = color.get("space")?.is.text()?;
-    let v = color.get("v").filter(|_| space == "srgb")?;
-    v.clone().to().ok()
+/// A color such as `{"space":"srgb","v":[0.5,0,0]}`. The spaces are those of [`Space::ALL`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Color {
+    /// What the numbers mean.
+    pub space: Space,
+    /// Red, green and blue.
+    pub v: [f64; 3],
+    /// How bright 1 is on a screen, which is 100 when nobody said.
+    pub nits: Option<f64>,
+}
+
+impl Color {
+    /// `None` when it is no color, or one of a space that is not known here.
+    #[must_use]
+    pub fn of(json: &Json) -> Option<Self> {
+        let nits = match json.get("nits") {
+            Some(nits) => Some(nits.clone().to().ok()?),
+            None => None,
+        };
+        Some(Self {
+            space: Space::named(json.get("space")?.is.text()?)?,
+            v: json.get("v")?.clone().to().ok()?,
+            nits,
+        })
+    }
 }

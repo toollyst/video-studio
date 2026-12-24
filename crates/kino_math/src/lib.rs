@@ -2,6 +2,7 @@
 //!
 //! Everything here gives the same bits on every system.
 
+pub mod color;
 mod rows;
 mod space;
 mod time;
@@ -44,6 +45,12 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 #[must_use]
 pub fn pow(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
+}
+
+/// How often 2 has to be multiplied by itself to become `x`, with the same bits on every system.
+#[must_use]
+pub fn log2(x: f64) -> f64 {
+    libm::log2(x)
 }
 
 /// Square root. The standard library's is exact to the last bit everywhere.

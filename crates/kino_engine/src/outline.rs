@@ -1,21 +1,24 @@
 use kino_document::{
-    At, Body, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order, Place,
-    Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value, srgb,
+    At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order,
+    Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value,
 };
 
-use kino_evaluate::{base_color, goes_somewhere, kind_of};
+use kino_evaluate::{base_color, finish_of, goes_somewhere, kind_of};
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
 /// ```json
 /// {"name":"", "shotNumbers":"tens",
 ///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":"",
-///               "body":{"shape":"box", "size":[1,1,1]}, "color":[0.8,0.2,0.1]}],
+///               "body":{"shape":"box", "size":[1,1,1]},
+///               "color":{"space":"srgb","v":[0.8,0.2,0.1]}}],
 ///  "locations":[{"id":"", "order":"", "name":""}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"color",
-///             "skyColor":[0,0,0.2]}],
+///             "skyColor":{"space":"p3","v":[0,0,0.2]}}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
-///            "startTimecode":"00:00:00:00"}],
+///            "startTimecode":"00:00:00:00", "output":{"transform":"aces2","version":1},
+///            "grade":{"bright":0, "contrast":1, "temperature":6500, "tint":0,
+///                     "compress":false}}],
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
 ///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
@@ -31,8 +34,9 @@ use kino_evaluate::{base_color, goes_somewhere, kind_of};
 /// `body` has all its measures, also the usual ones that stand in no file. The others are
 /// `{"shape":"ball","radius":0.5}`, `{"shape":"plane","size":[1,1]}`,
 /// `{"shape":"sun","power":100000}` and for a camera `{"lens":35,"sensor":[36,20.25]}`. What
-/// changes with time is `null`, and so is all of a body that is not known. The colors are those
-/// of sRGB, or `null` when there is none.
+/// changes with time is `null`, and so is all of a body that is not known. The colors are as
+/// somebody wrote them, or `null` when there is none that can be read. `compress` is what is
+/// really done, also when the film does not say.
 pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
     let entities = project.entities.iter();
     let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
@@ -134,8 +138,8 @@ fn body(body: &Body) -> Json {
 }
 
 fn color(color: Option<&Json>) -> Json {
-    let color = color.and_then(srgb);
-    color.map_or(Is::Nothing.into(), |color| color.write())
+    let color = color.filter(|color| Color::of(color).is_some());
+    color.map_or(Is::Nothing.into(), Field::write)
 }
 
 fn location(id: LocationId, location: &Location) -> Json {
@@ -159,6 +163,8 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
 }
 
 fn film(id: FilmId, film: &Film) -> Json {
+    let grade = &film.grade;
+    let compress = finish_of(Some(film)).compress;
     object([
         ("id", text(id)),
         ("order", text(film.order.as_str())),
@@ -166,6 +172,17 @@ fn film(id: FilmId, film: &Film) -> Json {
         ("size", film.size.write()),
         ("fps", film.fps.write()),
         ("startTimecode", text(&film.start_timecode)),
+        ("output", film.output.write()),
+        (
+            "grade",
+            object([
+                ("bright", grade.bright.write()),
+                ("contrast", grade.contrast.write()),
+                ("temperature", grade.temperature.write()),
+                ("tint", grade.tint.write()),
+                ("compress", compress.write()),
+            ]),
+        ),
     ])
 }
 

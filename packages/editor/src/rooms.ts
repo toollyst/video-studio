@@ -1,5 +1,5 @@
 export type Panel =
-  "library" | "scene" | "plan" | "small" | "values" | "timeline" | "cameras" | "empty";
+  "library" | "scene" | "plan" | "small" | "values" | "timeline" | "cameras" | "grade" | "empty";
 
 /** Every room and what is in it. The top and the picture are in all of them. */
 export const ROOMS = {
@@ -9,7 +9,7 @@ export const ROOMS = {
   shoot: { name: "Shoot", panels: ["scene", "cameras", "small", "values", "timeline"] },
   join: { name: "Join", panels: ["timeline"] },
   sound: { name: "Sound", panels: ["empty", "timeline"] },
-  color: { name: "Color", panels: ["empty"] },
+  color: { name: "Color", panels: ["grade"] },
 } as const satisfies Record<string, { name: string; panels: readonly Panel[] }>;
 
 export type Room = keyof typeof ROOMS;

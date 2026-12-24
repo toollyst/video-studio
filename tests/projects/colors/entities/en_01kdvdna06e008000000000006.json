@@ -1,0 +1,16 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna06e008000000000006",
+  "name": "Three",
+  "order": "a3",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"ball"},
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"acescg","v":[0.02,0.05,1]}
+      }
+    }
+  }
+}

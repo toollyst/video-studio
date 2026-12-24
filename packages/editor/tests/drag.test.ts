@@ -30,3 +30,18 @@ test("only the newest of what comes too fast is sent, and a refused commit is cl
     { name: "drag.cancel" },
   ]);
 });
+
+test("whoever lets go twice also hears when it is over", async () => {
+  const asked: string[] = [];
+  const run = async ({ name }: Command) => {
+    await new Promise((later) => setTimeout(later, 1));
+    asked.push(name);
+    return true;
+  };
+  const held = drag(run, "film.setGrade");
+  held.update({ x: 1 });
+  held.commit();
+  expect(asked).toEqual([]);
+  await held.commit();
+  expect(asked).toEqual(["drag.begin", "drag.update", "drag.commit"]);
+});

@@ -12,8 +12,9 @@ use crate::work::{Done, Work};
 /// {"kind":"flat", "name":"Untitled 4", "seed":"sd_…", "color":[0.1,0.1,0.12]}
 /// ```
 ///
-/// `3d` has a floor, a sun and a sky. `flat` is for pictures and texts: nothing but one color,
-/// black when none is given. The ids come from the seed, so the same text gives the same files.
+/// `3d` has a floor, a sun and a sky. `flat` is for pictures and texts, which keep their colors:
+/// nothing but one color, black when none is given. The ids come from the seed, so the same text
+/// gives the same files.
 ///
 /// # Errors
 /// When something in it is wrong.
@@ -57,6 +58,11 @@ fn commands_for(flat: bool, [r, g, b]: [f64; 3], seed: SeedId) -> String {
             r#"{{"name":"scene.create","args":{{"id":"{scene}","name":"Scene 1","newLocation":"{location}","locationName":"Location 1","sky":{sky}}}}}"#
         ),
     ];
+    if flat {
+        all.push(format!(
+            r#"{{"name":"film.setGrade","args":{{"film":"{film}","transform":"plain"}}}}"#
+        ));
+    }
     let mut put = |n: u64, entity: &str, at: &str| {
         let (en, pl) = (id(n, "en"), id(n + 1, "pl"));
         all.push(format!(

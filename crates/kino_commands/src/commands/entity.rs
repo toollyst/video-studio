@@ -173,7 +173,7 @@ fn set_material(work: &mut Work, args: SetMaterial) -> Done {
             let why = format!("\"{name}\" is not known in \"values\"");
             return Err(Refusal::bad(why).fix("what can be set is base_color"));
         }
-        check_color(Some(&value))?;
+        check_color(Some(&value), true)?;
         let base = inside(inside(&mut materials, &slot)?, "base")?;
         *inside(base, &name)? = value;
     }

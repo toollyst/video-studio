@@ -1,0 +1,16 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna04e008000000000004",
+  "name": "One",
+  "order": "a1",
+  "kind": "shape",
+  "category": "prop",
+  "body": {"shape":"ball"},
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.8,0.2,0.1]}
+      }
+    }
+  }
+}

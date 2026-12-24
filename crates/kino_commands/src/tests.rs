@@ -205,6 +205,12 @@ film.create {"id":"$film","name":"a"} | badValue | fi_01kdvdna01e008000000000001
 film.create {"id":"$box","name":"a"} | badValue | "id" should be an id that begins with "fi_"
 film.setFormat {"film":"$film","startTimecode":"1:00:00:00"} | badValue | "startTimecode" should not be "1:00:00:00"
 film.setFormat {"film":"$film","fps":[24,0]} | badValue | "fps" should be a list of 2, each a whole number from 1 to 4294967295
+film.setGrade {"film":"fi_00000000000000000000000000"} | unknownId | there is no film fi_00000000000000000000000000
+film.setGrade {"film":"$film","bright":1,"transform":"film"} | badValue | there is no color transform "film"
+film.setGrade {"film":"$film","transform":"agx","bright":20.1} | outOfRange | "bright" goes from -20 to 20
+film.setGrade {"film":"$film","contrast":-0.1} | outOfRange | "contrast" goes from 0 to 10
+film.setGrade {"film":"$film","temperature":999} | outOfRange | "temperature" goes from 1000 to 15000
+film.setGrade {"film":"$film","tint":151} | outOfRange | "tint" goes from -150 to 150
 film.setFormat {"film":"fi_00000000000000000000000000"} | unknownId | there is no film fi_00000000000000000000000000
 entity.create {"name":"a","kind":"smoke"} | badValue | nothing of the kind "smoke" can be made
 entity.create {"name":"a","kind":"shape"} | badValue | "body" is missing
@@ -221,7 +227,9 @@ entity.setBody {"entity":"$ball","body":{"params":{"radius":-1}}} | outOfRange |
 entity.setBody {"entity":"$b","body":{"lens":0}} | outOfRange | "lens" has to be more than 0
 entity.setMaterial {"entity":"$b","values":{}} | badValue | nothing on a "camera" of this sort has a color
 entity.setMaterial {"entity":"$box","values":{"roughness":1}} | badValue | "roughness" is not known in "values"
-entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"acescg","v":[0,0,0]}}} | badValue | "color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"lab","v":[0,0,0]}}} | badValue | "color" cannot be read
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"linear","v":[0,0,2]}}} | outOfRange | each number of a "color" goes from 0 to 1
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"p3","v":[0,0,1],"nits":9}}} | badValue | "nits" is how bright a color on the screen is, and more than 0
 entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0]}}} | badValue | "color" cannot be read
 entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0,0,1.1]}}} | outOfRange | each number of a "color" goes from 0 to 1
 camera.createFromView {"scene":"sc_00000000000000000000000000","name":"a","view":{"p":[0,0,0]}} | unknownId | there is no scene sc_00000000000000000000000000
@@ -231,6 +239,8 @@ camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"q":[0,0,0,
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"lens":0}} | outOfRange | "lens" has to be more than 0
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"sensor":[0,1]}} | outOfRange | "sensor" has to be more than 0
 scene.setSky {"scene":"$set"} | badValue | "sky" is missing
+scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,2]}}} | outOfRange | each number of a "color" goes from 0 to 1
+scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,1],"nits":0}}} | badValue | "nits" is how bright a color on the screen is, and more than 0
 scene.setSky {"scene":"$set","sky":{"kind":"dusk"}} | badValue | "sky" should say its "kind"
 scene.create {"name":"a","newLocation":"lo_00000000000000000000000000","location":"lo_01kdvdna03e008000000000003"} | badValue | a scene needs either "location" or "newLocation"
 scene.create {"name":"a","newLocation":null} | badValue | a scene needs either "location" or "newLocation"

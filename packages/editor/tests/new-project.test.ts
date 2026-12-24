@@ -90,7 +90,16 @@ function newProject(sky: "day" | "color"): Outline {
     locations: [],
     scenes: [{ id: SCENE, order: "a0", name: "", number: "001", sky, skyColor: null }],
     films: [
-      { id: "fi", order: "a0", name: "", size: [2, 2], fps: [24, 1], startTimecode: "00:00:00:00" },
+      {
+        id: "fi",
+        order: "a0",
+        name: "",
+        size: [2, 2],
+        fps: [24, 1],
+        startTimecode: "00:00:00:00",
+        output: { transform: "plain", version: 1 },
+        grade: { bright: 0, contrast: 1, temperature: 6500, tint: 0, compress: false },
+      },
     ],
     shots: [{ ...shot, id: "sh", film: "fi", camera: PLACED.cam ?? null }],
     placements: [placed("floor"), placed("sun"), placed("cam")],

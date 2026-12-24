@@ -25,4 +25,4 @@ pub use id::{
 pub use json::{Is, Json, Problem};
 pub use order::Order;
 pub use records::*;
-pub use value::{Formula, FromRule, Key, Keys, Value, srgb};
+pub use value::{Color, Formula, FromRule, Key, Keys, Value};

@@ -42,10 +42,24 @@ impl Engine {
             return None;
         }
         // All views leave out the same frames, or they would show different moments.
-        let Played(mut is) = self.next_moment(now, self.unfinished())?;
-        self.show_film_moment(is.as_mut());
+        let stands = self.stands();
+        let unfinished = if stands { 0 } else { self.unfinished() };
+        let Played(mut is) = self.next_moment(now, unfinished)?;
+        if !stands {
+            self.show_film_moment(is.as_mut());
+        }
         let look = shown(is.as_ref(), self.views.aspect());
         Some(line(&state(&self.play, Some(look))))
+    }
+
+    /// Whether the film is about to begin with what is on the screen already. To draw that once
+    /// more would only hold up the frames after it.
+    fn stands(&mut self) -> bool {
+        let still = self.still.take().filter(|_| self.play.begins());
+        still.zip(self.play.film()).is_some_and(|(still, film)| {
+            let is = self.film_moment(film, self.play.frame());
+            is.is_some_and(|is| is.at.moment == still)
+        })
     }
 
     /// What the film that plays shows at `now`, when it is something else than before.

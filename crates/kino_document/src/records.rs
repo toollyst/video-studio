@@ -84,6 +84,18 @@ record! {
         start_timecode as "startTimecode": String = "00:00:00:00".into(),
         last_shot_auto as "lastShotAuto": bool = false,
         retired_numbers as "retiredNumbers": BTreeSet<String> = BTreeSet::new(),
+        output: Output = Output::newest("plain"), grade: Grade = Grade::default(),
+    }
+    /// How light becomes colors: one of [`Output::KNOWN`]. A formula that changes gets a new
+    /// version, so that a film looks the same forever.
+    Output { transform: String, version: u32, }
+    /// What is done to the light before that. `bright` is in stops, `contrast` turns around
+    /// middle grey, `temperature` is in kelvin (more is warmer) and a `tint` above 0 is more
+    /// magenta. `compress` pulls in colors that are too strong. Without it, `agx` does and the
+    /// others do not.
+    Grade {
+        bright: f64 = 0.0, contrast: f64 = 1.0, temperature: f64 = 6500.0, tint: f64 = 0.0,
+        compress: Option<bool> = None,
     }
     /// A `live` shot shows its scene. What any other kind shows is in `content`. One that is
     /// `off` is not in the film, but keeps its place among the shots.
@@ -120,6 +132,29 @@ impl Motion {
         };
         let layer = layers.iter().rposition(|layer| layer.from == "hand");
         (Some(take), layer)
+    }
+}
+
+impl Output {
+    /// The names, each with its newest version.
+    pub const KNOWN: [(&str, u32); 3] = [("aces2", 1), ("agx", 1), ("plain", 1)];
+
+    /// The newest version of a transform with this name.
+    #[must_use]
+    pub fn newest(name: &str) -> Self {
+        let known = Self::KNOWN.into_iter().find(|(is, _)| *is == name);
+        Self {
+            transform: name.into(),
+            version: known.map_or(1, |(_, version)| version),
+            ..Self::default()
+        }
+    }
+
+    /// Whether pictures can be made with it.
+    #[must_use]
+    pub fn is_known(&self) -> bool {
+        let is = |(name, newest): (&str, u32)| self.transform == name && self.version <= newest;
+        Self::KNOWN.into_iter().any(is)
     }
 }
 

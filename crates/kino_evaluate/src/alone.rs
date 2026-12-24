@@ -4,7 +4,7 @@ use kino_document::{EntityId, PlacementId, Project, SceneId};
 use kino_frame::{Camera, Place, Thing};
 use kino_math::{Mat3, cross, sqrt, unit};
 
-use crate::color::grey;
+use crate::color::{finish_of, first_film, grey};
 use crate::scene::{SceneMoment, Shape, What, what};
 
 /// A long lens from far up, so that high things hardly lean outwards.
@@ -67,6 +67,8 @@ pub fn evaluate_entity(project: &Project, id: EntityId, aspect: f64) -> SceneMom
         sky: Some(grey()),
         ..SceneMoment::default()
     };
+    let film = first_film(project).and_then(|film| project.films.get(&film));
+    all.moment.finish = finish_of(film);
     if let Err(why) = put(project, id, aspect, &mut all) {
         all.left_out.push((PlacementId::default(), why));
     }

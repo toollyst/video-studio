@@ -13,8 +13,8 @@ crates/kino_media   finished pictures and films as files. `kino` also encodes wi
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
-  │  crates/kino_commands           │  crates/kino_gpu
-  │  crates/kino_evaluate           │
+  │  crates/kino_commands           │  crates/kino_finish   from light to the colors of a screen
+  │  crates/kino_evaluate           │  crates/kino_gpu
   │  crates/kino_session            │
   │  crates/kino_store              │
   ├── crates/kino_frame ────────────┤  what is where at one moment, the light, the camera
@@ -37,6 +37,12 @@ xtask/              every development command
 7. **Who saves is not who calculates.** In the browser the engine runs in one worker and saving in another, which the page starts and which outlives every engine. The engine says what to write in which order; the other one does just that and then says it is saved. When the engine stops, the next one gets from there what the last one did.
 8. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
 9. **One engine, any number of pictures.** Every picture on screen is a view of the one moment the engine works out: as it is filmed, from above, or one thing alone (`crates/kino_engine/src/engine/views.rs`). They share what is on the graphics card. A second window has no engine and no project of its own: the page draws its panels there and hands its canvas to the engine it has.
+
+## From light to colors
+
+Everything is calculated with how much light there is, in the primaries of ACEScg, and a scene is drawn into a picture of its own that can hold any brightness. `kino_finish` makes the colors of a screen of it: first what the film says about brightness, white, strong colors and contrast, then its color transform. A film says which version of a transform it uses, and a formula that changes gets a new version, so a film looks the same forever.
+
+What has to keep its colors, such as the one color behind everything, does not go through this. So the order is: light, finish, and then whatever keeps its colors, drawn onto the finished picture.
 
 ## Kept inside the browser
 

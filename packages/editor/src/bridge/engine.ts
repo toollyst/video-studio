@@ -292,8 +292,14 @@ export class Engine {
   async play(name: "play.stop"): Promise<PlayState | Refused>;
   async play(name: string, args?: object): Promise<PlayState | Refused> {
     const command = JSON.stringify({ name, args });
+    // No small picture begins now that the first one of the film would have to wait for.
+    if (name === "play.toggle") this.#playing = true;
     const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
     if ("at" in said) this.#played(said);
+    else if (name === "play.toggle") {
+      this.#playing = false;
+      this.#small.goOn();
+    }
     return said;
   }
 

@@ -3,10 +3,10 @@
 use std::f64::consts::PI;
 
 use kino_engine::{
-    Camera, Engine, FLICKS_PER_SECOND, Light, Mat3, Mesh, MeshKey, Moment, Picture, Place, Quat,
-    Skipped, Thing, Time, ball, block, plane, sample, sample_meshes,
+    Behind, Camera, Engine, FLICKS_PER_SECOND, Light, Mat3, Mesh, MeshKey, Moment, Picture, Place,
+    Quat, Skipped, Thing, Time, ball, block, plane, sample, sample_meshes,
 };
-use kino_math::{add, dot, pow, subtract, unit};
+use kino_math::{add, color::Space, dot, subtract, unit};
 
 use crate::pictures::{compare, different_points, engine};
 
@@ -163,7 +163,8 @@ fn bad_values_are_left_out_and_counted() {
         assert_eq!(skipped, expected, "{moment:?}");
         assert_eq!(picture.rgba.len(), 64 * 36 * 4);
         if round % 10 == 0 {
-            let background = if moment.background[1].is_nan() {
+            let background = if matches!(moment.background, Behind::Light(color) if color[1].is_nan())
+            {
                 [0; 3]
             } else {
                 [137, 170, 203]
@@ -234,7 +235,7 @@ fn bad_moment(dice: &mut Dice) -> (Moment, Skipped) {
         moment.lights.reverse();
     }
     if dice.below(4) == 0 {
-        moment.background[1] = f32::NAN;
+        moment.background = Behind::Light([0.1, f32::NAN, 0.1]);
     }
     (moment, skipped)
 }
@@ -305,22 +306,14 @@ fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
         }
         let expected = [0, 1, 2].map(|i| {
             let light = sun_lux * sun_color[i] * cos + around_lux * around_color[i];
-            to_srgb(albedo[i] / PI * light / (1.2 * 32768.0))
+            albedo[i] / PI * light / (1.2 * 32768.0)
         });
+        let expected = Space::Srgb.from_acescg(expected);
+        let expected = expected.map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
         assert_near(color(&picture, x, y), expected, &format!("at {x}, {y}"));
         checked += 1;
     }
     checked
-}
-
-fn to_srgb(linear: f64) -> u8 {
-    let linear = linear.clamp(0.0, 1.0);
-    let curve = if linear <= 0.003_130_8 {
-        12.92 * linear
-    } else {
-        1.055 * pow(linear, 1.0 / 2.4) - 0.055
-    };
-    (curve * 255.0).round() as u8
 }
 
 fn sample_at_3() -> Moment {

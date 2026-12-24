@@ -6,7 +6,9 @@ use kino_commands::Refusal;
 use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
-use kino_evaluate::{FilmFrames, FilmMoment, SceneMoment, scene_of, scene_time, time_in_shot};
+use kino_evaluate::{
+    FilmFrames, FilmMoment, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
+};
 use kino_math::Time;
 
 use crate::answer::line;
@@ -100,13 +102,6 @@ pub fn camera(is: &SceneMoment, aspect: f64) -> Json {
 /// When it is none.
 pub fn view(text: &str) -> Result<View, Refusal> {
     Ok(Json::read(text, 1)?.to()?)
-}
-
-/// The first film of a project.
-#[must_use]
-pub fn first_film(project: &Project) -> Option<FilmId> {
-    let films = project.films.iter();
-    films.min_by_key(|(_, film)| &film.order).map(|(id, _)| *id)
 }
 
 /// The frame of a film that is on screen at `time`. `None` before and after the film. What is

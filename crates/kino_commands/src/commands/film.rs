@@ -1,4 +1,5 @@
-use kino_document::{Film, FilmId, Place, Step};
+use kino_document::{Film, FilmId, Output, Place, Step};
+use kino_evaluate::RANGES;
 
 use crate::about::define;
 use crate::envelope::Refusal;
@@ -46,6 +47,27 @@ define! {
         /// What the first frame is called: hours, minutes, seconds, frames.
         start_timecode as "startTimecode": Option<String> => ["\"01:00:00:00\""],
     }
+
+    /// Changes how the light of a film becomes colors, and what is done to it before that. Only
+    /// what is given changes.
+    Command "film.setGrade" => set_grade, Edit, Quick,
+        ["영화의 색 바꾸기", "Change the colors of a film"],
+    SetGrade {
+        /// The film.
+        film: FilmId,
+        /// The way from light to the colors of a screen.
+        transform: Option<String> where ["aces2", "agx", "plain"],
+        /// In stops: 1 is twice the light. From -20 to 20.
+        bright: Option<f64> => ["1"],
+        /// How far bright and dark are from each other, from 0 to 10. 1 is as it is.
+        contrast: Option<f64> => ["1.2"],
+        /// In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is.
+        temperature: Option<f64> => ["5000"],
+        /// Above 0 more magenta, below 0 more green, from -150 to 150.
+        tint: Option<f64> => ["10"],
+        /// Whether colors that are too strong for the screen are pulled in.
+        compress: Option<bool>,
+    }
 }
 
 fn rename_project(work: &mut Work, RenameProject { name }: RenameProject) -> Done {
@@ -65,6 +87,7 @@ fn create(work: &mut Work, Create { id, name }: Create) -> Done {
         id,
         name,
         order: at_the_end(work.project.films.values().map(|film| &film.order))?,
+        output: Output::newest("aces2"),
         ..Film::default()
     };
     work.create(Place::Film(id), &film)
@@ -90,6 +113,36 @@ fn set_format(work: &mut Work, args: SetFormat) -> Done {
             return Err(Refusal::bad(why).fix("hours, minutes, seconds, frames: 01:00:00:00"));
         }
         work.set(Place::Film(id), &[Step::Field("startTimecode")], &start)?;
+    }
+    Ok(())
+}
+
+fn set_grade(work: &mut Work, args: SetGrade) -> Done {
+    let id = args.film;
+    work.film(id)?;
+    if let Some(name) = args.transform {
+        if !Output::KNOWN.iter().any(|(is, _)| *is == name) {
+            let why = format!("there is no color transform \"{name}\"");
+            return Err(Refusal::bad(why).fix("they are aces2, agx and plain"));
+        }
+        let output = Output::newest(&name);
+        work.set(Place::Film(id), &[Step::Field("output")], &output)?;
+    }
+    let numbers = [args.bright, args.contrast, args.temperature, args.tint];
+    for ((name, least, most), is) in RANGES.into_iter().zip(numbers) {
+        let Some(is) = is else {
+            continue;
+        };
+        if !(least..=most).contains(&is) {
+            let why = format!("\"{name}\" goes from {least} to {most}");
+            return Err(Refusal::range(why));
+        }
+        let at = [Step::Field("grade"), Step::Field(name)];
+        work.set(Place::Film(id), &at, &is)?;
+    }
+    if let Some(compress) = args.compress {
+        let at = [Step::Field("grade"), Step::Field("compress")];
+        work.set(Place::Film(id), &at, &compress)?;
     }
     Ok(())
 }

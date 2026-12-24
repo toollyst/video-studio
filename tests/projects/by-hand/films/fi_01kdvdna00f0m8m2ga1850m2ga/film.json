@@ -2,5 +2,6 @@
   "format": "film/1",
   "id": "fi_01kdvdna00f0m8m2ga1850m2ga",
   "name": "Film",
-  "order": "a0"
+  "order": "a0",
+  "output": {"transform":"aces2","version":1}
 }

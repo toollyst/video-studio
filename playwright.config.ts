@@ -26,6 +26,7 @@ export default defineConfig({
       name: "webgpu",
       testMatch: [
         "browser-store",
+        "color",
         "cut",
         "engine",
         "export",
