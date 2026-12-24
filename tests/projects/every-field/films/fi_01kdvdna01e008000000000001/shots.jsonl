@@ -1,0 +1,4 @@
+{"format":"shots/1"}
+{"id":"sh_01kdvdna0pe00800000000000p","order":"a0","number":"001-0010","kind":"live","scene":"sc_01kdvdna02e008000000000002","camera":"pl_01kdvdna0ce00800000000000c","length":1764000000}
+{"id":"sh_01kdvdna0qe00800000000000q","order":"a1","number":"001-0020","kind":"live","scene":"sc_01kdvdna02e008000000000002","camera":"pl_01kdvdna0de00800000000000d","length":1058400000,"time":[{"u":0,"len":529200000,"rate":[1,2],"to":[1,1],"t":1764000000},{"u":529200000}],"skip":7,"name":"Door","note":"hold"}
+{"id":"sh_01kdvdna0re00800000000000r","order":"a2","number":"001-0025","origin":{"shot":"sh_01kdvdna0qe00800000000000q","at":705600000},"kind":"blank","scene":"sc_01kdvdna02e008000000000002","length":705600000,"content":{"color":{"space":"srgb","v":[0,0,1]}},"off":true}

@@ -26,6 +26,8 @@ mod shot_tests;
 #[cfg(test)]
 mod tests;
 mod undo_this;
+#[cfg(test)]
+mod value_tests;
 mod work;
 
 pub use about::{About, Cost, Kind, Permission};

@@ -2,7 +2,7 @@
 //! test of the engine holds the real answers against it.
 
 use crate::shape::{PAIR, POINT as THREE, Shape, TURN as FOUR, group, named};
-use Shape::{Either, Group, List, Named, Number, OrNull, Text, Whole, Word, Yes};
+use Shape::{Any, Either, Group, List, Named, Number, OrNull, Text, Whole, Word, Yes};
 
 /// As somebody wrote it.
 const COLOR: Shape = named!["Color":
@@ -349,6 +349,33 @@ pub(crate) const VIEWS: Shape = named!["Views":
         drawn: Whole,
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),
+    ])),
+];
+
+pub(crate) const FIELDS: Shape = Either(&[
+    named!["Fields":
+        fields: List(&Group(group![
+            /// The name of the field, or the number of an entry of a list.
+            name: Text,
+            /// What is written, or `null` when it is the usual value.
+            is: OrNull(&Any),
+            /// Whether it is the usual value, which is not written.
+            usual: Yes,
+            /// Whether nothing happens because of it yet.
+            asleep: Yes,
+        ])),
+    ],
+    REFUSED,
+]);
+
+pub(crate) const SLEEPING: Shape = named!["Sleeping":
+    all: List(&Group(group![
+        /// The id of the record, or that with `/motion`.
+        of: Text,
+        /// The way to the field. It is empty when it is the whole record.
+        path: List(&Either(&[Text, Whole])),
+        /// The name of the field or of the record.
+        name: Text,
     ])),
 ];
 

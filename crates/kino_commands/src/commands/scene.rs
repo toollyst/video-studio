@@ -1,4 +1,4 @@
-use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Step};
+use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Sky, Step};
 
 use crate::about::define;
 use crate::args::check_color;
@@ -38,7 +38,7 @@ define! {
         number: String,
     }
 
-    /// Changes what is behind everything in a scene.
+    /// Changes what is behind everything in a scene. What shines there stays.
     Command "scene.setSky" => set_sky, Edit, Quick, ["하늘 바꾸기", "Change the sky"],
     SetSky {
         /// The scene.
@@ -85,7 +85,7 @@ fn create(work: &mut Work, args: Create) -> Done {
         location,
         sky: match args.sky {
             Some(sky) => known_sky(sky)?,
-            None => Scene::default().sky,
+            None => Sky::default(),
         },
         ..Scene::default()
     };
@@ -102,13 +102,14 @@ fn set_number(work: &mut Work, SetNumber { scene: id, number }: SetNumber) -> Do
 }
 
 fn set_sky(work: &mut Work, SetSky { scene: id, sky }: SetSky) -> Done {
-    work.scene(id)?;
-    let sky = known_sky(sky)?;
+    let Sky { kind, color, .. } = known_sky(sky)?;
+    let old = work.scene(id)?.sky.clone();
+    let sky = Sky { kind, color, ..old };
     work.set(Place::Scene(id), &[Step::Field("sky")], &sky)
 }
 
 /// A sky of which this version knows everything.
-fn known_sky(sky: Json) -> Done<Json> {
+fn known_sky(sky: Json) -> Done<Sky> {
     let Is::Object(all) = &sky.is else {
         return Err(Refusal::bad("\"sky\" should be a group in { }"));
     };
@@ -126,5 +127,5 @@ fn known_sky(sky: Json) -> Done<Json> {
     if has_color {
         check_color(sky.get("color"), false)?;
     }
-    Ok(sky)
+    Ok(sky.to()?)
 }

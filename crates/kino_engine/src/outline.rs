@@ -1,9 +1,9 @@
 use kino_document::{
     At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order,
-    Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Value,
+    Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Sky, Value,
 };
 
-use kino_evaluate::{base_color, finish_of, goes_somewhere, kind_of};
+use kino_evaluate::{base_color, finish_of, goes_somewhere};
 
 /// What the lists on the page show. The records stand in their order, and equal ones by id:
 ///
@@ -72,9 +72,10 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
 }
 
 /// In which list of the outline a record is, its id there, and its row as it is now. A motion
-/// is part of the row of what it moves.
-pub fn row(project: &Project, at: Place) -> (&'static str, String, Option<Json>) {
-    match at {
+/// is part of the row of what it moves. `None` when no list has such records.
+pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option<Json>)> {
+    Some(match at {
+        Place::Row(..) => return None,
         Place::Project => {
             let settings = object([
                 ("name", text(&project.settings.name)),
@@ -108,7 +109,7 @@ pub fn row(project: &Project, at: Place) -> (&'static str, String, Option<Json>)
             let row = row.map(|(scene, it)| placement(project, id, *scene, it));
             ("placements", id.to_string(), row)
         }
-    }
+    })
 }
 
 fn entity(id: EntityId, entity: &Entity) -> Json {
@@ -119,7 +120,7 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
         ("kind", text(&entity.kind)),
         ("category", text(&entity.category)),
         ("body", body(&entity.body)),
-        ("color", color(base_color(entity))),
+        ("color", as_written(base_color(entity))),
     ])
 }
 
@@ -137,7 +138,7 @@ fn body(body: &Body) -> Json {
     }
 }
 
-fn color(color: Option<&Json>) -> Json {
+fn as_written(color: Option<&Json>) -> Json {
     let color = color.filter(|color| Color::of(color).is_some());
     color.map_or(Is::Nothing.into(), Field::write)
 }
@@ -151,14 +152,17 @@ fn location(id: LocationId, location: &Location) -> Json {
 }
 
 fn scene(id: SceneId, scene: &Scene) -> Json {
-    let sky = kind_of(&scene.sky).filter(|kind| ["day", "color"].contains(kind));
+    let Sky { kind, color, .. } = &scene.sky;
+    let sky = kind
+        .as_ref()
+        .filter(|kind| ["day", "color"].contains(&kind.as_str()));
     object([
         ("id", text(id)),
         ("order", text(scene.order.as_str())),
         ("name", text(&scene.name)),
         ("number", text(&scene.number)),
         ("sky", or_nothing(sky)),
-        ("skyColor", color(scene.sky.get("color"))),
+        ("skyColor", as_written(color.as_ref())),
     ])
 }
 

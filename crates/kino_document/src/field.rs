@@ -24,9 +24,27 @@ pub trait Field {
     fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem>;
     /// As it stands in a file.
     fn write(&self) -> Json;
+    /// What is inside. A group that is not there is made for that, so this is for a copy.
+    fn inside(&mut self) -> Inside<'_> {
+        Inside::Plain
+    }
     /// Makes it any value it can have.
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random);
+}
+
+/// What a value is made of.
+pub enum Inside<'a> {
+    /// Fields that are known by name.
+    Record(&'a mut dyn Record),
+    /// The same, and they say how the value changes with time, which is not calculated yet.
+    Changing(&'a mut dyn Record),
+    /// A list, each with something inside.
+    List(Vec<&'a mut dyn Field>),
+    /// Names that anybody can choose. A change replaces all of it.
+    Free,
+    /// Nothing that could be changed alone.
+    Plain,
 }
 
 pub fn made<T: Field + Default>(json: Json, notes: &mut Notes) -> Result<T, Problem> {
@@ -67,7 +85,8 @@ impl<T: Plain> Field for T {
 /// The fields of a record in the order of the file: the name, whether it has to be there, and
 /// the value.
 pub type Fields<'a> = Vec<(&'static str, bool, &'a dyn Field)>;
-pub type FieldsMut<'a> = Vec<(&'static str, bool, &'a mut dyn Field)>;
+/// Before the value, also whether it is only kept: nothing happens because of it yet.
+pub type FieldsMut<'a> = Vec<(&'static str, bool, bool, &'a mut dyn Field)>;
 
 pub trait Record {
     fn fields(&self) -> (Fields<'_>, &Unknown);
@@ -85,7 +104,7 @@ pub fn read_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Result
     let line = json.line;
     let mut from: Unknown = kino_math::map(object(json)?);
     let (fields, unknown) = to.fields_mut();
-    for (name, needed, field) in fields {
+    for (name, needed, _, field) in fields {
         let noted = notes.len();
         match from.remove(name).filter(|json| json.is != Is::Nothing) {
             Some(json) => field.read(json, notes).map_err(|p| p.named(name))?,
@@ -124,10 +143,11 @@ pub fn write_record(record: &dyn Record, usual: &dyn Record) -> Json {
 ///
 /// `name: Type` has to be in the file. `name: Type = usual` is left out when it is `usual`;
 /// changing a usual value therefore changes what existing files mean, and needs a new format
-/// number. `as "name"` is for names that are written differently in the file.
+/// number. `as "name"` is for names that are written differently in the file. `=> asleep` at the
+/// end says that the field is only kept so far. Whoever makes it do something takes that away.
 macro_rules! record {
     ($($(#[$about:meta])* $record:ident $(<$t:ident>)? {
-        $($field:ident $(as $name:literal)?: $type:ty $(= $usual:expr)?,)*
+        $($field:ident $(as $name:literal)?: $type:ty $(= $usual:expr)? $(=> $asleep:ident)?,)*
     })*) => {
         /// Every name a field has in a file.
         pub const NAMES: &[&str] = &[$($(record!(@name $field $($name)?),)*)*];
@@ -153,7 +173,8 @@ macro_rules! record {
             }
             fn fields_mut(&mut self) -> ($crate::field::FieldsMut<'_>, &mut $crate::field::Unknown) {
                 let all: $crate::field::FieldsMut<'_> = vec![$((
-                    record!(@name $field $($name)?), record!(@needed $($usual)?), &mut self.$field,
+                    record!(@name $field $($name)?), record!(@needed $($usual)?),
+                    record!(@asleep $($asleep)?), &mut self.$field,
                 ),)*];
                 (all, &mut self.unknown)
             }
@@ -167,6 +188,9 @@ macro_rules! record {
             fn write(&self) -> $crate::json::Json {
                 $crate::field::write_record(self, &Self::default())
             }
+            fn inside(&mut self) -> $crate::field::Inside<'_> {
+                $crate::field::Inside::Record(self)
+            }
             #[cfg(test)]
             fn scramble(&mut self, random: &mut $crate::tests::Random) {
                 random.record(self);
@@ -177,6 +201,8 @@ macro_rules! record {
     (@name $field:ident $name:literal) => { $name };
     (@needed) => { true };
     (@needed $usual:expr) => { false };
+    (@asleep) => { false };
+    (@asleep asleep) => { true };
     (@usual) => { Default::default() };
     (@usual $usual:expr) => { $usual };
 }
@@ -191,6 +217,9 @@ impl Field for Json {
     fn write(&self) -> Json {
         self.clone()
     }
+    fn inside(&mut self) -> Inside<'_> {
+        Inside::Free
+    }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
         *self = random.json();
@@ -203,6 +232,9 @@ impl<T: Field + Default> Field for Option<T> {
     }
     fn write(&self) -> Json {
         self.as_ref().map_or(Is::Nothing.into(), Field::write)
+    }
+    fn inside(&mut self) -> Inside<'_> {
+        self.get_or_insert_with(T::default).inside()
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
@@ -224,13 +256,40 @@ impl<T: Field + Default> Field for Vec<T> {
     fn write(&self) -> Json {
         Is::List(self.iter().map(Field::write).collect()).into()
     }
+    fn inside(&mut self) -> Inside<'_> {
+        Inside::List(self.iter_mut().map(|one| one as _).collect())
+    }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {
         self.clear();
-        for _ in 0..random.below(4) {
+        for _ in 0..random.below(3) {
             let mut one = T::default();
             one.scramble(random);
             self.push(one);
+        }
+    }
+}
+
+/// Names that anybody can choose, each with the same type of value.
+impl<T: Field + Default> Field for BTreeMap<String, T> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+        let one = |(name, one)| Ok((name, made(one, notes)?));
+        let all: Result<Vec<_>, Problem> = object(json)?.into_iter().map(one).collect();
+        *self = kino_math::map(all?);
+        Ok(())
+    }
+    fn write(&self) -> Json {
+        let all = self.iter().map(|(name, one)| (name.clone(), one.write()));
+        Is::Object(all.collect()).into()
+    }
+    fn inside(&mut self) -> Inside<'_> {
+        Inside::Free
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut Random) {
+        self.clear();
+        for name in 0..=random.below(2) {
+            self.insert(format!("n{name}"), random.any());
         }
     }
 }

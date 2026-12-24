@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Along, Body, Entity, Json, Motion, Placement, PlacementId, Project, SceneId, Turn, Value, View,
+    Along, Body, Entity, Motion, Placement, PlacementId, Project, SceneId, Turn, Value, View,
 };
 use kino_frame::{Camera, Light, MeshKey, Moment, Place, Thing};
 use kino_math::{Mat3, Quat, Time, subtract, unit};
 
-use crate::color::{color, finish_of, first_film, grey, sends_back};
+use crate::color::{finish_of, first_film, grey, sends_back, shown};
 use crate::facing::{self, Axes, apply};
 use crate::path::Path;
 use crate::way::{by_hand, is_whole, walk};
@@ -113,9 +113,9 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
         Through::View(view) => (None, Some(view)),
     };
     let sky = project.scenes.get(&scene).map(|scene| &scene.sky);
-    let sky = sky.filter(|sky| kind_of(sky) == Some("color"));
+    let sky = sky.filter(|sky| sky.kind.as_deref() == Some("color"));
     let mut all = SceneMoment {
-        sky: sky.map(|sky| color(sky).unwrap_or_else(|_| grey())),
+        sky: sky.map(|sky| shown(sky.color.as_ref()).unwrap_or_else(|_| grey())),
         ..SceneMoment::default()
     };
     // Whoever looks at a shot takes the one of its film instead.
@@ -290,12 +290,6 @@ pub(crate) enum What {
     Camera(Camera),
     /// How bright, in lux.
     Sun(f64),
-}
-
-/// `day` or `color`, or what only a newer version knows. `None` when the scene does not say.
-#[must_use]
-pub fn kind_of(sky: &Json) -> Option<&str> {
-    sky.get("kind")?.is.text()
 }
 
 fn stands(

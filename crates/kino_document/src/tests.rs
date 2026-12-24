@@ -28,8 +28,8 @@ impl Random {
     }
     pub fn record(&mut self, record: &mut dyn Record) {
         let (fields, unknown) = record.fields_mut();
-        for (_, needed, field) in fields {
-            if needed || self.below(2) == 0 {
+        for (_, needed, _, field) in fields {
+            if needed || self.below(3) == 0 {
                 field.scramble(self);
             }
         }
@@ -43,6 +43,9 @@ impl Random {
         let id = wanted
             .split_once("begins with \"")
             .map(|(_, kind)| &kind[..3]);
+        let row = wanted
+            .strip_prefix("a list of ")
+            .map(|rest| rest.as_bytes()[0] - b'0');
         loop {
             let is = match (id, self.below(5)) {
                 (Some(kind), _) => {
@@ -51,13 +54,23 @@ impl Random {
                         EntityId::new(self.next(), number.to_be_bytes()[..10].try_into().unwrap());
                     Is::Text(kind.to_string() + &new.to_string()[3..])
                 }
+                (_, kind) if row.is_some_and(|row| row < 9 && kind > 0) => {
+                    let whole = kind == 1;
+                    let row = 0..row.unwrap_or_default();
+                    Is::List(row.map(|_| self.number(whole).into()).collect())
+                }
                 (_, 0) => Is::Bool(self.below(2) == 0),
                 (_, 1) => Is::Text(self.text()),
                 (_, 2) => Is::Text(["auto", "a0", "a1V", "Zz", "b00"][self.below(5)].into()),
                 (_, 3) => self.number(self.state.is_multiple_of(2)),
                 _ => {
                     let (count, whole) = (self.below(5), self.below(2) == 0);
-                    Is::List((0..count).map(|_| self.number(whole).into()).collect())
+                    let texts = wanted == "a list of texts";
+                    let mut one = |_| match texts {
+                        true => Is::Text(self.text()).into(),
+                        false => self.number(whole).into(),
+                    };
+                    Is::List((0..count).map(&mut one).collect())
                 }
             };
             if let Some(value) = T::of(&is) {
@@ -147,9 +160,9 @@ fn some_project(seed: u64, unknown: bool) -> Project {
         all.locations.insert(location.id, location);
     }
     let mut lined = Vec::new();
-    for _ in 0..random.below(3) {
+    for _ in 0..1 + random.below(4) / 3 {
         let (scene, film): (Scene, Film) = (random.any(), random.any());
-        for _ in 0..random.below(4) {
+        for _ in 0..random.below(3) {
             let (placement, shot): (Placement, Shot) = (random.any(), random.any());
             let motion = Motion {
                 placement: placement.id,
@@ -159,12 +172,18 @@ fn some_project(seed: u64, unknown: bool) -> Project {
             all.placements.insert(placement.id, (scene.id, placement));
             all.shots.insert(shot.id, (film.id, shot));
         }
+        for (in_scene, row) in Row::some(random) {
+            let scene = in_scene.then_some(scene.id);
+            all.rows.insert(row.id(), (scene, row));
+        }
         lined.push(format!("scenes/{}/placements.jsonl", scene.id));
         lined.push(format!("films/{}/shots.jsonl", film.id));
         all.scenes.insert(scene.id, scene);
         all.films.insert(film.id, film);
     }
     if unknown {
+        let rows = all.rows.iter();
+        lined.extend(rows.map(|(id, (scene, _))| Place::Row(*scene, *id).file()));
         for (i, path) in lined.into_iter().enumerate() {
             let mut kept = crate::files::KeptLines::default();
             kept.first.insert("new".into(), random.json());
@@ -198,6 +217,20 @@ fn saving_and_opening_changes_nothing() {
             scope.spawn(move || (part * 2_500..(part + 1) * 2_500).for_each(check));
         }
     });
+    // Every field is among them.
+    let mut missing: Vec<&str> = [crate::records::NAMES, crate::scene_records::NAMES].concat();
+    for seed in 0..10_000 {
+        if missing.is_empty() {
+            break;
+        }
+        let files = some_project(seed, true).to_files();
+        let text: String = files
+            .values()
+            .flat_map(|bytes| str::from_utf8(bytes))
+            .collect();
+        missing.retain(|name| !text.contains(&format!("\"{name}\":")));
+    }
+    assert!(missing.is_empty(), "{missing:?}");
 }
 
 type Edit<'a> = &'a mut dyn FnMut(&mut Vec<(String, Json)>);
@@ -239,6 +272,10 @@ fn what_a_newer_version_wrote_is_kept_everywhere() {
     for seed in 0..1_000 {
         let mut planted = 0;
         let mut files = change(&some_project(seed, false).to_files(), &mut |fields| {
+            // Here every name is one that somebody chose.
+            if fields.iter().any(|(name, _)| name == "n0") {
+                return;
+            }
             planted += 1;
             let new = r#"{"b":1.0,"a":[123456789012345678901234567890,null]}"#;
             fields.push(("~new".into(), read(new, 1).unwrap()));
@@ -256,6 +293,62 @@ fn what_a_newer_version_wrote_is_kept_everywhere() {
             .values()
             .map(|b| String::from_utf8_lossy(b).matches("~new").count());
         assert_eq!(found.sum::<usize>(), planted);
+    }
+}
+
+/// An act that does something new, a new sort of layer, and a point that goes along with
+/// something new.
+#[test]
+fn kinds_that_only_a_newer_version_knows_stay_as_they_are() {
+    let text = |json: &Json| {
+        let mut line = String::new();
+        json.write_line(&mut line);
+        line
+    };
+    for seed in 0..1_000 {
+        let mut project = some_project(seed, false);
+        let mut random = Random {
+            state: seed,
+            unknown: true,
+        };
+        let motion: Motion = random.any();
+        let mut more = |begin: &str| format!("{begin},\"new\":{}}}", text(&random.value(3)));
+        let new = [
+            more(&format!(
+                r#"{{"id":"ac_{seed:026}","verb":"fly{seed}","len":5"#
+            )),
+            more(r#"{"keys":[1.0]"#),
+            more(&format!(r#"{{"to":"tide {seed}","of":"ti_1""#)),
+        ];
+        let new = new.map(|one| read(&one, 1).unwrap());
+        let [act, smell, anchor] = new.each_ref().map(text);
+        let layer = format!(
+            r#"{{"id":"ly_{seed:026}","position":{{"path":{{"points":[{{"id":"pt_{seed:026}","p":[0,0,0],"anchor":{anchor}}}]}}}},"acts":[{act}],"smell":{smell}}}"#
+        );
+        let take = format!(r#"{{"id":"tk_{seed:026}","range":[0,1],"layers":[{layer}]}}"#);
+        let take: Take = read(&take, 1).unwrap().to().unwrap();
+        let at = Place::Motion(SceneId::default(), motion.placement);
+        let takes = vec![take];
+        project.motions.insert(
+            (SceneId::default(), motion.placement),
+            Motion { takes, ..motion },
+        );
+        let layer = r#"["takes",0,"layers",0"#;
+        for (name, to) in [("weight", "0.5"), ("name", "\"Fly\"")] {
+            let path = read(&format!("{layer},\"{name}\"]"), 1).unwrap();
+            let to = read(to, 1).unwrap();
+            let change = project.change_of(at, path.is.list().unwrap(), Some(to));
+            project.apply(change.unwrap()).unwrap();
+        }
+        let (project, _) = Project::open(&project.to_files()).unwrap();
+        let path = read(&format!("{layer}]"), 1).unwrap();
+        let layer = project.inside(at, path.is.list().unwrap()).unwrap();
+        let field = |name: &str| layer.iter().find(|one| one.name == name).unwrap();
+        let is = |name: &str| field(name).is.clone().unwrap();
+        assert!(text(&is("weight")) == "0.5\n" && text(&is("name")) == "\"Fly\"\n");
+        assert!(field("smell").asleep && text(&is("smell")) == smell);
+        assert_eq!(text(&is("acts")), format!("[{}]\n", act.trim_end()));
+        assert!(text(&is("position")).contains(anchor.trim_end()), "{seed}");
     }
 }
 
@@ -770,6 +863,10 @@ fn changes_that_are_easy_to_get_wrong() {
         to: Some(json(text)),
     };
     project.apply(set(odd)).unwrap();
+    let beat = json(r#"{"id":"bt_00000000000000000000000001","order":"a0","text":"It rains"}"#);
+    let card = RowId::parse("bt_00000000000000000000000001").unwrap();
+    let (at, is) = (Place::Row(Some(scene), card), beat.clone());
+    project.apply(Change::Create { at, is }).unwrap();
     let before = project.to_files();
     let back = project.apply(set(r#"{"shape":"ball"}"#)).unwrap();
     assert!(matches!(project.entities[&id].body, Body::Ball(_)));
@@ -788,6 +885,13 @@ fn changes_that_are_easy_to_get_wrong() {
             Change::Create {
                 at: Place::Placement(other, ids[0]),
                 is: same.clone(),
+            },
+            "is already used",
+        ),
+        (
+            Change::Create {
+                at: Place::Row(Some(other), card),
+                is: beat,
             },
             "is already used",
         ),

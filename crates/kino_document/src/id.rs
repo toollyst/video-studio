@@ -29,6 +29,16 @@ ids! {
     FilmId b"fi"
     ShotId b"sh"
     SeedId b"sd"
+    ClipId b"cl"
+    ActId b"ac"
+    ChangeId b"ch"
+    ContactId b"ct"
+    HitId b"ht"
+    EventId b"ev"
+    BeatId b"bt"
+    CrowdId b"cr"
+    StorySceneId b"ss"
+    ContinuityId b"cn"
 }
 
 const LOW: u128 = 0x3fff_ffff_ffff_ffff;

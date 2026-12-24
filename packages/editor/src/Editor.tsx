@@ -30,6 +30,7 @@ import { Cameras } from "./cameras/Cameras.tsx";
 import { Grade } from "./color/Grade.tsx";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
+import { AllFields, Inside, type Within } from "./inside/Inside.tsx";
 import { type Pressed, shortcut } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import { together } from "./move/command.ts";
@@ -115,6 +116,8 @@ export function Editor() {
   const [chosen = ""] = all;
   /** What the next press on the picture puts there: all of the above, or nothing. */
   const [here, setHere] = useState<string[]>();
+  /** Whose fields are all shown. */
+  const [group, setGroup] = useState<Within>();
   const [paths, setPaths] = useState<Record<string, Path>>({});
   /** What is between two shots, when that is chosen and nothing else. */
   const [joint, setJoint] = useState<Joint>();
@@ -978,6 +981,13 @@ export function Editor() {
                   last={steps}
                   more={app["history.more"]}
                 />
+                <Inside
+                  engine={engine}
+                  outline={outline}
+                  scene={inView}
+                  within={group}
+                  look={setGroup}
+                />
               </Scene>
             )}
             {outline && has("cameras") && (
@@ -1069,6 +1079,9 @@ export function Editor() {
                 >
                   Be here at {says}
                 </button>
+                {group && (
+                  <AllFields key={JSON.stringify(group)} engine={engine} within={group} run={run} />
+                )}
               </Values>
             )}
           </aside>

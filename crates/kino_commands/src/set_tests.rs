@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use kino_document::{
-    Body, Files, FilmId, Is, Json, Place, PlacementId, Project, SceneId, SeedId, Value,
+    Body, Field, Files, FilmId, Is, Json, Place, PlacementId, Project, SceneId, SeedId, Value,
 };
 
 use crate::random::{Dice, some_command};
@@ -265,6 +265,8 @@ fn the_camera_that_is_there_goes_to_where_the_set_has_its_own() {
     let scene = *world.project.scenes.keys().next().unwrap();
     let ids: Vec<PlacementId> = world.project.placements.keys().copied().collect();
     let camera = ids[3];
+    // What only the one that is there had is gone with its place.
+    world.project.placements.get_mut(&camera).unwrap().1.release = Some(1);
     // The same camera in a second scene.
     let there = Dice(3).id("pl");
     let entity = world.project.placements[&camera].1.entity;
@@ -295,9 +297,9 @@ fn the_camera_that_is_there_goes_to_where_the_set_has_its_own() {
     );
     let p = Value::Fixed([1.0, 2.0, 3.0]);
     assert_eq!(now.placements[&camera].1.at.p, p);
+    assert_eq!(now.placements[&camera].1.release, None);
     assert_eq!(now.shots.values().next().unwrap().1.camera, Some(camera));
-    let sky = now.scenes[&scene].sky.get("kind").unwrap();
-    assert_eq!(sky.is.text(), Some("color"));
+    assert_eq!(now.scenes[&scene].sky.kind.as_deref(), Some("color"));
     world.run("history.undo", "{}").unwrap();
     assert!(world.project.to_files() == before);
 
@@ -415,7 +417,7 @@ fn a_new_project_can_be_filmed_at_once() {
             (kinds.into(), project.placements.len())
         );
         let scene = project.scenes.values().next().unwrap();
-        assert_eq!(scene.sky, Json::read(&sky, 1).unwrap());
+        assert_eq!(scene.sky.write(), Json::read(&sky, 1).unwrap());
         let film = project.films.values().next().unwrap();
         assert_eq!((film.size, film.fps), ([1920, 1080], [24, 1]));
         let (_, shot) = project.shots.values().next().unwrap();

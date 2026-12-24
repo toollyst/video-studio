@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
     Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement, PlacementId, Project,
-    SceneId, SeedId, Step, is_id,
+    SceneId, SeedId, Sky, Step, is_id, own_ids,
 };
 
 use crate::about::define;
@@ -23,7 +23,8 @@ pub struct Set {
     pub placed: usize,
     /// How many entities these are.
     pub entities: usize,
-    /// How many lines of the scene are not in it, because this version does not know them.
+    /// How many lines of the scene, and lights of its sky, are not in it, because they are about
+    /// something else than what stands there.
     pub left_out: usize,
 }
 
@@ -56,7 +57,12 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
         ));
     }
 
-    let used: BTreeSet<EntityId> = kino_math::set(placed.iter().map(|placement| placement.entity));
+    let used: BTreeSet<EntityId> = kino_math::set(
+        placed
+            .iter()
+            .flat_map(|placement| [Some(placement.entity), placement.was])
+            .flatten(),
+    );
     let mut entities: Vec<&Entity> = used.iter().map(|id| &project.entities[id]).collect();
     kino_math::sort_by(&mut entities, |a, b| {
         (&a.order, a.id).cmp(&(&b.order, b.id))
@@ -69,8 +75,12 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
         ("format".into(), format!("set/{VERSION}").write()),
         ("name".into(), is.name.write()),
     ];
-    let has_sky = !matches!(&is.sky.is, Is::Object(all) if all.is_empty());
-    set.extend(has_sky.then(|| ("sky".into(), is.sky.clone())));
+    // A light that was deleted would keep the set out of every scene.
+    let mut sky = is.sky.clone();
+    let gone = |light: &mut PlacementId| placed.iter().all(|placement| placement.id != *light);
+    let gone = [&mut sky.sun, &mut sky.moon].map(|light| light.take_if(gone));
+    let has_sky = sky != Sky::default();
+    set.extend(has_sky.then(|| ("sky".into(), sky.write())));
     let camera = first_camera(project, &placed);
     set.extend(camera.map(|id| ("camera".into(), id.write())));
     set.push(("entities".into(), list(&entities)));
@@ -85,7 +95,7 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
         text,
         placed: placed.len(),
         entities: entities.len(),
-        left_out: project.unknown_in(scene),
+        left_out: project.more_in(scene) + gone.into_iter().flatten().count(),
     })
 }
 
@@ -126,6 +136,19 @@ define! {
         camera: Option<PlacementId>,
     }
 }
+
+/// What a camera gets from the one of the set. Its name and its place in the row stay.
+const TAKEN_OVER: [&str; 9] = [
+    "entity",
+    "at",
+    "parent",
+    "release",
+    "was",
+    "states",
+    "show",
+    "clock",
+    "overrides",
+];
 
 fn apply(work: &mut Work, args: ApplySet) -> Done {
     let ApplySet {
@@ -177,8 +200,11 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
         let was = ids.iter().find(|(_, new)| *new == id);
         was.map_or_else(|| id.to_string(), |(old, _)| old.clone())
     };
-    if let Some(id) = twice(&entities, &placements, &motions) {
-        return Err(Refusal::bad(format!("{} is in the set twice", old(&id))));
+    let mut all = [own_ids(&entities), own_ids(&placements), own_ids(&motions)].concat();
+    let mut seen = BTreeSet::new();
+    all.retain(|id| !seen.insert(id.clone()));
+    if let Some(id) = all.first() {
+        return Err(Refusal::bad(format!("{} is in the set twice", old(id))));
     }
     let first = first.map(|first| ids.get(&first).cloned().unwrap_or(first));
     if let Some(first) = first
@@ -209,11 +235,12 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
         let at = Place::Placement(scene, placement.id);
         made.push(at);
         if Some(placement.id) == camera {
-            work.set(at, &[Step::Field("entity")], &placement.entity)?;
-            work.set(at, &[Step::Field("at")], &placement.at)?;
-            match &placement.parent {
-                Some(parent) => work.set(at, &[Step::Field("parent")], parent)?,
-                None => work.clear(at, "parent")?,
+            let is = placement.write();
+            for name in TAKEN_OVER {
+                match is.get(name) {
+                    Some(is) => work.set(at, &[Step::Field(name)], is)?,
+                    None => work.clear(at, name)?,
+                }
             }
         } else {
             placement.order = next(&mut order)?;
@@ -241,8 +268,14 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
         work.camera(scene, camera)?;
     }
     if let Some(sky) = set.raw("sky") {
-        if !matches!(sky.is, Is::Object(_)) {
-            return Err(Refusal::bad("\"sky\" should be a group in { }"));
+        let sky: Sky = sky.to().map_err(|problem| problem.named("sky"))?;
+        for light in [sky.sun, sky.moon].into_iter().flatten() {
+            if !made.contains(&Place::Placement(scene, light)) {
+                let id = old(&light.to_string());
+                return Err(Refusal::unknown(format!(
+                    "the sky of the set needs {id}, which is not in it"
+                )));
+            }
         }
         work.set(Place::Scene(scene), &[Step::Field("sky")], &sky)?;
     }
@@ -293,21 +326,4 @@ fn put_ids(json: &mut Json, ids: &BTreeMap<String, String>) {
         Is::Object(all) => all.iter_mut().for_each(|(_, one)| put_ids(one, ids)),
         _ => {}
     }
-}
-
-/// The first id that two records have.
-fn twice(entities: &[Entity], placements: &[Placement], motions: &[Motion]) -> Option<String> {
-    let mut all: Vec<String> = entities.iter().map(|one| one.id.to_string()).collect();
-    all.extend(placements.iter().map(|one| one.id.to_string()));
-    for take in motions.iter().flat_map(|motion| &motion.takes) {
-        all.push(take.id.to_string());
-        for layer in &take.layers {
-            all.push(layer.id.to_string());
-            let path = layer.position.as_ref().and_then(|p| p.path.as_ref());
-            let points = path.into_iter().flat_map(|path| &path.points);
-            all.extend(points.map(|point| point.id.to_string()));
-        }
-    }
-    let mut seen = BTreeSet::new();
-    all.into_iter().find(|id| !seen.insert(id.clone()))
 }

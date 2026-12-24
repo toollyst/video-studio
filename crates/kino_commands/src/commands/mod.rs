@@ -12,6 +12,7 @@ mod scene;
 pub(crate) mod set;
 mod shot;
 mod shot_number;
+mod value;
 
 use kino_document::Json;
 
@@ -29,7 +30,7 @@ macro_rules! files {
         const ABOUT: &[&[About]] = &[$($file::ABOUT,)* others::ABOUT];
     };
 }
-files! { film entity camera scene set placement motion shot cut batch }
+files! { film entity camera scene set placement motion shot cut batch value }
 
 const _: () = all_different(ABOUT);
 

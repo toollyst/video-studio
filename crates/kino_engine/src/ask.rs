@@ -1,8 +1,10 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
-use kino_commands::others::{Convert, FramesOf, PathOf, Pick, Under, WhereIs};
+use kino_commands::others::{Convert, FieldsOf, FramesOf, PathOf, Pick, Under, WhereIs};
 use kino_commands::{Args, History, Refusal};
-use kino_document::{Color, Field, Files, Is, Json, Placement, PlacementId, Project, Remark};
+use kino_document::{
+    Color, Field, Files, Is, Json, Place, Placement, PlacementId, Project, Remark,
+};
 use kino_evaluate::{Through, evaluate_scene, way_of, whereabouts};
 use kino_math::{Time, color::Space};
 use kino_session::Play;
@@ -52,6 +54,12 @@ pub struct Around<'a> {
 /// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
 ///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
+///
+/// {"name":"value.fields", "args":{"of":"pl_…/motion", "path":["takes",0]}}
+/// {"fields":[{"name":"stars", "is":null, "usual":true, "asleep":true}]}
+///
+/// {"name":"project.sleeping"}
+/// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock"}]}
 ///
 /// {"name":"engine.card"}
 /// {"name":"…", "side":8192}
@@ -103,6 +111,25 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             args.end()?;
             Ok(outline(project, around.remarks))
         }
+        "value.fields" => {
+            let FieldsOf { of, path } = FieldsOf::read(args)?;
+            let place = project.place(&of);
+            let place = place.ok_or_else(|| Refusal::unknown(format!("there is no {of}")))?;
+            let all = project.inside(place, &path.unwrap_or_default())?;
+            let all = all.into_iter().map(|one| {
+                object([
+                    ("name", text(one.name)),
+                    ("is", one.is.write()),
+                    ("usual", one.is.is_none().write()),
+                    ("asleep", one.asleep.write()),
+                ])
+            });
+            Ok(object([("fields", Is::List(all.collect()).into())]))
+        }
+        "project.sleeping" => {
+            args.end()?;
+            Ok(sleeping(project))
+        }
         "play.state" => {
             args.end()?;
             Ok(play::state(around.play, None))
@@ -119,11 +146,28 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, play.state, engine.card, engine.views, color.convert";
+                         project.outline, project.sleeping, value.fields, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
     }
+}
+
+fn sleeping(project: &Project) -> Json {
+    let all = project.sleeping().into_iter().map(|(at, path)| {
+        let of = match at {
+            Place::Motion(_, id) => format!("{id}/motion"),
+            _ => at.id(),
+        };
+        let mut names = path.iter().rev().filter_map(|step| step.is.text());
+        let name = names.next().unwrap_or(match &at {
+            Place::Row(_, id) => id.about().0,
+            _ => "",
+        });
+        let name = text(name);
+        object([("of", text(of)), ("path", path.write()), ("name", name)])
+    });
+    object([("all", Is::List(all.collect()).into())])
 }
 
 /// The name in `{"name":"…", "args":{}}`, and what comes with it.

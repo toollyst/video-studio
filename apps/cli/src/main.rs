@@ -300,7 +300,7 @@ fn set(project: &Path, scene: &str, file: &Path) -> Result<(), Stop> {
     if set.left_out > 0 {
         let lines = if set.left_out == 1 { "line" } else { "lines" };
         eprintln!(
-            "left out {} {lines} this version does not know",
+            "left out {} {lines} about something else than what stands there",
             set.left_out
         );
     }

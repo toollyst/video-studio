@@ -65,6 +65,12 @@ impl PartialEq for Json {
     }
 }
 
+impl Default for Json {
+    fn default() -> Self {
+        Is::Nothing.into()
+    }
+}
+
 impl From<Is> for Json {
     fn from(is: Is) -> Self {
         Self { line: 0, is }

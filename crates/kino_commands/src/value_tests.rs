@@ -1,0 +1,380 @@
+//! `value.set` on a project in which every field of a scene is written.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use kino_document::{Change, Field, Files, Is, Json, Place, PlacementId, Project, SceneId, is_id};
+
+use crate::tests::World;
+use crate::*;
+
+const SCENE: &str = "sc_01kdvdna02e008000000000002";
+const BALL: &str = "pl_01kdvdna0be00800000000000b";
+const CAMERA: &str = "pl_01kdvdna0ce00800000000000c";
+const MOVING: &str = "pl_01kdvdna0ae00800000000000a";
+
+fn read_all(folder: &Path, begin: &str, files: &mut Files) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = format!("{begin}{}", path.file_name().unwrap().to_str().unwrap());
+        if path.is_dir() {
+            read_all(&path, &format!("{name}/"), files);
+        } else {
+            files.insert(name, std::fs::read(path).unwrap());
+        }
+    }
+}
+
+fn every_field() -> Files {
+    let mut files = Files::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects/every-field");
+    read_all(&root, "", &mut files);
+    files
+}
+
+fn world(files: &Files) -> World {
+    let (project, _) = Project::open(files).unwrap();
+    World {
+        project,
+        history: History::default(),
+    }
+}
+
+fn line(json: &Json) -> String {
+    let mut line = String::new();
+    json.write_line(&mut line);
+    line.trim_end().into()
+}
+
+/// Every id in the files, as often as it is there.
+fn ids_in(files: &Files) -> Vec<String> {
+    let texts = files.values().map(|bytes| str::from_utf8(bytes).unwrap());
+    let words = texts.flat_map(|text| text.split('"'));
+    words.filter(|word| is_id(word)).map(Into::into).collect()
+}
+
+/// The same sort of value, but another one. `ids` are those of the project.
+fn other(json: &Json, ids: &[String]) -> Json {
+    match json.is.clone() {
+        Is::Nothing => Is::Nothing,
+        Is::Bool(yes) => Is::Bool(!yes),
+        Is::Number(text) => Is::Number(match text.parse::<i64>() {
+            Ok(whole) => (whole + 1).to_string(),
+            Err(_) => (text.parse::<f64>().unwrap() + 1.0).to_string(),
+        }),
+        Is::Text(text) if is_id(&text) => {
+            let other = ids.iter().find(|id| id[..2] == text[..2] && **id != text);
+            Is::Text(other.cloned().unwrap_or(text))
+        }
+        Is::Text(text) => Is::Text(text + "x"),
+        Is::List(all) if all.iter().all(|one| matches!(one.is, Is::Number(_))) => {
+            Is::List(all.iter().map(|one| other(one, ids)).collect())
+        }
+        Is::List(mut all) => {
+            all.pop();
+            Is::List(all)
+        }
+        Is::Object(mut all) => {
+            let last = all.iter_mut().rfind(|(name, _)| name != "id");
+            if let Some((_, one)) = last {
+                *one = other(one, ids);
+            }
+            Is::Object(all)
+        }
+    }
+    .into()
+}
+
+/// Every field with what is written there, what is inside before what it is in.
+fn every(
+    project: &Project,
+    at: Place,
+    path: &mut Vec<Json>,
+    all: &mut Vec<(Vec<Json>, Option<Json>)>,
+) {
+    for one in project.inside(at, path).unwrap() {
+        let step = match one.name.parse::<usize>() {
+            Ok(_) => Is::Number(one.name),
+            Err(_) => Is::Text(one.name),
+        };
+        path.push(step.into());
+        if let Some(Is::List(_) | Is::Object(_)) = one.is.as_ref().map(|is| &is.is) {
+            every(project, at, path, all);
+        }
+        all.push((path.clone(), one.is));
+        path.pop();
+    }
+}
+
+/// The same for one field of all records and of all entries of a list. Only what an entity is
+/// made of is another thing each time.
+fn field_of(of: &str, path: &[Json]) -> String {
+    let steps = path.iter().map(|step| step.is.text().unwrap_or("*"));
+    let steps = steps.collect::<Vec<_>>().join(" ");
+    let record = if steps.starts_with("body") {
+        of
+    } else {
+        &of[..3]
+    };
+    let moves = of.split_once('/').map_or("", |(_, motion)| motion);
+    format!("{record}{moves} {steps}")
+}
+
+#[test]
+fn every_field_can_be_changed_and_taken_back() {
+    let mut world = world(&every_field());
+    let first = world.project.to_files();
+    let ids = ids_in(&first);
+    let mut records = vec!["project".to_string()];
+    records.extend(world.project.entities.keys().map(ToString::to_string));
+    records.extend(world.project.locations.keys().map(ToString::to_string));
+    records.extend(world.project.films.keys().map(ToString::to_string));
+    records.extend(world.project.pointing().iter().map(|at| match at {
+        Place::Motion(_, id) => format!("{id}/motion"),
+        _ => at.id(),
+    }));
+    let mut fields = Vec::new();
+    // Everything that a record can say, also what is not written.
+    let mut left = BTreeSet::new();
+    for of in records {
+        let mut all = Vec::new();
+        let at = world.project.place(&of).unwrap();
+        every(&world.project, at, &mut Vec::new(), &mut all);
+        for (path, is) in all {
+            left.insert(field_of(&of, &path));
+            fields.extend(is.map(|is| (of.clone(), path, is)));
+        }
+    }
+
+    // As they stand in a journal, the changes are the same.
+    let written = |entry: Option<&Entry>| {
+        for change in &entry.unwrap().other_way {
+            let again = Change::read(Json::read_wrapped(&line(&change.write())).unwrap());
+            assert_eq!(again.as_ref(), Some(change));
+        }
+    };
+    let (mut set, mut taken_out) = (0, 0);
+    for (of, path, is) in &fields {
+        let (first, last) = (path[0].is.text(), path[path.len() - 1].is.text());
+        let fixed = [
+            ("sh_", "number"),
+            ("fi_", "retiredNumbers"),
+            ("en_", "kind"),
+            ("pl_", "placement"),
+        ];
+        let fixed = path.len() == 1
+            && fixed.iter().any(|(kind, name)| {
+                let moves = of.ends_with("/motion") == (*name == "placement");
+                of.starts_with(kind) && moves && first == Some(name)
+            });
+        let text = path.iter().map(line).collect::<Vec<_>>().join(",");
+        let begin = format!(r#"{{"of":"{of}","path":[{text}]"#);
+        let to = line(&other(is, &ids));
+        let args = format!(r#"{begin},"to":{to}}}"#);
+        if fixed || last == Some("id") {
+            let refusal = world.run("value.set", &args).unwrap_err();
+            assert_eq!(refusal.code, Code::BadValue, "{args}");
+            left.remove(&field_of(of, path));
+            continue;
+        }
+        for (args, out) in [(args, false), (format!("{begin}}}"), true)] {
+            // An entry of a list cannot be taken out alone.
+            if out && last.is_none() {
+                continue;
+            }
+            let (before, steps) = (world.project.to_files(), world.steps().0);
+            if let Err(refusal) = world.run("value.set", &args) {
+                // The camera of a shot is only in the scene that it shows.
+                let camera = !out && last == Some("scene") && refusal.say.contains("no pl_");
+                assert!(
+                    camera || out && refusal.say.ends_with("is missing"),
+                    "{args} {refusal:?}"
+                );
+                assert!(world.project.to_files() == before);
+                continue;
+            }
+            if world.steps().0 == steps {
+                // What is inside was changed before, or there is nothing else to point at.
+                if to != line(is) {
+                    left.remove(&field_of(of, path));
+                }
+                let at = world.project.place(of).unwrap();
+                let (step, before) = path.split_last().unwrap();
+                let step = line(step);
+                let all = world.project.inside(at, before).unwrap();
+                let mut all = all.iter().filter(|one| one.name == step.trim_matches('"'));
+                let is = all.next().and_then(|one| one.is.as_ref()).map(line);
+                // An empty list is the usual value, so it is not written.
+                let to = to.replace(r#""points":[]"#, "");
+                assert_eq!(is, (!out).then_some(to), "{args}");
+                continue;
+            }
+            let after = world.project.to_files();
+            written(world.history.done().last());
+            world.run("history.undo", "{}").unwrap();
+            written(world.history.undone().next());
+            assert!(world.project.to_files() == before, "{args}");
+            world.run("history.redo", "{}").unwrap();
+            assert!(world.project.to_files() == after, "{args}");
+            if !out {
+                left.remove(&field_of(of, path));
+            }
+            *(if out { &mut taken_out } else { &mut set }) += 1;
+        }
+    }
+    assert!(left.is_empty(), "never changed: {left:?}");
+    assert!(set > 700 && taken_out > 400, "{set} {taken_out}");
+    let last = world.project.to_files();
+    for (name, wanted) in [("history.undo", &first), ("history.redo", &last)] {
+        for _ in 0..set + taken_out {
+            world.run(name, "{}").unwrap();
+        }
+        assert!(world.project.to_files() == *wanted, "{name}");
+    }
+}
+
+/// The arguments, the code, and what is said.
+const REFUSED: &str = r#"
+{"of":"pl_00000000000000000000000000","path":["pinned"],"to":true} | unknownId | there is no pl_0
+{"of":"nobody","path":["name"],"to":"a"} | unknownId | there is no nobody
+{"of":"PL","path":["entity"],"to":"en_00000000000000000000000000"} | unknownId | there is no en_0
+{"of":"PL","path":["was"],"to":"en_00000000000000000000000000"} | unknownId | there is no en_0
+{"of":"SC","path":["storyScene"],"to":"ss_00000000000000000000000000"} | unknownId | there is no ss_0
+{"of":"SC","path":["sky","sun"],"to":"pl_00000000000000000000000000"} | unknownId | there is no pl_0
+{"of":"ev_00000000000000000000000001","path":["of"],"to":"pl_00000000000000000000000000"} | unknownId | there is no pl_0
+{"of":"cn_00000000000000000000000001","path":["from","storyScene"],"to":"ss_00000000000000000000000000"} | unknownId | there is no ss_0
+{"of":"PL","path":["wings"],"to":1} | badValue | "wings" is not known here
+{"of":"PL","path":["clock","wings"],"to":1} | badValue | "wings" is not known here
+{"of":"PL","path":[],"to":{}} | badValue | this change does not fit
+{"of":"PL/motion","path":["takes",7,"stars"],"to":1} | badValue | nothing is at 7
+{"of":"PL/motion","path":["takes",0]} | badValue | this change does not fit
+{"of":"PL","path":["at","p",0],"to":1} | badValue | can only be set as a whole
+{"of":"PL","path":["at","p"],"to":[1,2]} | badValue | "p" should be a list of 3
+{"of":"PL/motion","path":["takes",0,"stars"],"to":"five"} | badValue | "stars" should be a whole number
+{"of":"PL","path":["id"],"to":"pl_00000000000000000000000000"} | badValue | "id" cannot change
+{"of":"PL/motion","path":["takes",0,"id"],"to":"tk_00000000000000000000000000"} | badValue | "id" cannot change
+{"of":"PL/motion","path":["placement"],"to":"pl_00000000000000000000000000"} | badValue | "placement" cannot change
+{"of":"en_01kdvdna05e008000000000005","path":["kind"],"to":"camera"} | badValue | "kind" cannot change
+{"of":"sh_01kdvdna0pe00800000000000p","path":["number"],"to":"9"} | badValue | "number" cannot change here
+{"of":"fi_01kdvdna01e008000000000001","path":["retiredNumbers"]} | badValue | "retiredNumbers" cannot change here
+"#;
+
+#[test]
+fn what_would_break_the_files_is_refused() {
+    let mut world = world(&every_field());
+    let before = world.project.to_files();
+    for row in REFUSED.trim().lines() {
+        let row = row.replace("PL", MOVING).replace("SC", SCENE);
+        let row: Vec<&str> = row.split(" | ").collect();
+        let refusal = world.run("value.set", row[0]).unwrap_err();
+        assert_eq!(refusal.code.as_str(), row[1], "{}", row[0]);
+        assert!(
+            refusal.say.starts_with(row[2]),
+            "{} {}",
+            row[0],
+            refusal.say
+        );
+        assert_eq!(refusal.fix.is_some(), row[2].ends_with("change here"));
+        assert!(world.project.to_files() == before);
+    }
+}
+
+#[test]
+fn another_sky_keeps_what_shines_there() {
+    let mut world = world(&every_field());
+    let scene = SceneId::parse(SCENE).unwrap();
+    let mut wanted = world.project.scenes[&scene].sky.clone();
+    assert!(wanted.sun.is_some() && wanted.clouds.is_some());
+    let args = format!(r#"{{"scene":"{SCENE}","sky":{{"kind":"day"}}}}"#);
+    world.run("scene.setSky", &args).unwrap();
+    (wanted.kind, wanted.color) = (Some("day".into()), None);
+    assert_eq!(world.project.scenes[&scene].sky, wanted);
+}
+
+#[test]
+fn a_set_with_every_field_points_only_at_itself() {
+    let mut files = every_field();
+    // What is in the script and what happens stay behind, so nothing in the set points there.
+    for (path, bytes) in files
+        .iter_mut()
+        .filter(|(path, _)| path.contains("/motion/") || path.ends_with("/placements.jsonl"))
+    {
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        let new = text.replace("ev_00000000000000000000000001", BALL);
+        let new = new.replace(r#""beat":"bt_00000000000000000000000001","#, "");
+        assert!(
+            new.contains(&format!(r#""to":"event","of":"{BALL}""#)),
+            "{path}"
+        );
+        // Everything that a camera can have.
+        let more = format!(
+            r#""parent":{{"placement":"{BALL}"}},"release":3,"was":"en_01kdvdna06e008000000000006","states":{{"wet":1}},"show":{{"mirror":false}},"clock":{{"shift":5}},"overrides":[{{"id":"ch_00000000000000000000000109","field":"at.p"}}]"#
+        );
+        let new = new.replace(r#""clock":{"shift":5}"#, &more);
+        *bytes = new.into_bytes();
+    }
+    let (project, _) = Project::open(&files).unwrap();
+    let its_own = PlacementId::parse(CAMERA).unwrap();
+    let its_own = project.placements[&its_own].1.clone();
+    let set = set_of(&project, SceneId::parse(SCENE).unwrap()).unwrap();
+    assert_eq!((set.placed, set.left_out), (5, 7));
+    let old = ids_in(&[(String::new(), set.text.clone().into_bytes())].into());
+
+    let begin = "a = scene.create {\"name\":\"A\"}\nb = entity.create {\"name\":\"C\",\"kind\":\"camera\"}\nplacement.drop {\"scene\":\"$a\",\"entity\":\"$b\"}\n";
+    let mut world = world(&run_file(&Files::new(), begin).unwrap().files);
+    let scene = *world.project.scenes.keys().next().unwrap();
+    let camera = *world.project.placements.keys().next().unwrap();
+    for (n, camera) in [(1, String::new()), (2, format!(r#","camera":"{camera}""#))] {
+        let args = format!(
+            r#"{{"scene":"{scene}","seed":"sd_0{n}kdvdna01e008000000000001","set":{}{camera}}}"#,
+            set.text
+        );
+        world.run("scene.applySet", &args).unwrap();
+    }
+    assert_eq!(world.project.placements.len(), 1 + 5 + 4);
+    // It has everything that the one of the set had, and all of it is the new one.
+    let now = &world.project.placements[&camera].1;
+    let (now, its_own) = (now.write(), its_own.write());
+    let kinds = |json: &Json| {
+        let line = line(json);
+        let words = line.split('"');
+        let words = words.map(|word| if is_id(word) { &word[..3] } else { word });
+        words.collect::<Vec<_>>().join("\"")
+    };
+    let fields = "entity parent at release was states show clock overrides";
+    for name in fields.split(' ') {
+        let (now, its_own) = (now.get(name).map(kinds), its_own.get(name).map(kinds));
+        assert!(
+            now.is_some() && now == its_own,
+            "{name}: {now:?} {its_own:?}"
+        );
+    }
+    assert!(world.project.loose(&world.project.pointing()).is_empty());
+    let mut still = ids_in(&world.project.to_files());
+    still.retain(|id| old.contains(id));
+    assert_eq!(still, [""; 0]);
+
+    // A sun that stays behind.
+    let alone = r#"{"format":"set/1","sky":{"sun":"SUN"},"entities":[],"placements":[]}"#;
+    let args = format!(
+        r#"{{"scene":"{scene}","seed":"sd_00000000000000000000000000","set":{}}}"#,
+        alone.replace("SUN", CAMERA)
+    );
+    let refusal = world.run("scene.applySet", &args).unwrap_err();
+    assert_eq!(refusal.code, Code::UnknownId, "{refusal:?}");
+
+    // One that was deleted is not in the set, so that it can still be put somewhere.
+    let mut from = self::world(&files);
+    let args = format!(r#"{{"placement":"{BALL}"}}"#);
+    from.run("placement.delete", &args).unwrap();
+    let set = set_of(&from.project, SceneId::parse(SCENE).unwrap()).unwrap();
+    assert_eq!((set.placed, set.left_out), (4, 7 + 1));
+    let args = format!(
+        r#"{{"scene":"{scene}","seed":"sd_00000000000000000000000000","set":{}}}"#,
+        set.text
+    );
+    world.run("scene.applySet", &args).unwrap();
+    let sky = &world.project.scenes[&scene].sky;
+    assert!(sky.sun.is_none() && sky.moon.is_some() && sky.clouds.is_some());
+    assert!(world.project.loose(&world.project.pointing()).is_empty());
+}

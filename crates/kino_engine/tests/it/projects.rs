@@ -6,7 +6,12 @@ use crate::pictures::engine;
 
 /// The files of `tests/projects/two-shots`.
 pub fn two_shots() -> Files {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects/two-shots");
+    files_of("two-shots")
+}
+
+pub fn files_of(project: &str) -> Files {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects");
+    let root = root.join(project);
     let mut files = Files::new();
     let mut folders = vec![root.clone()];
     while let Some(folder) = folders.pop() {

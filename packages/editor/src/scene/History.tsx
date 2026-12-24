@@ -52,7 +52,7 @@ export function History({ engine, outline, run, last, more }: Props) {
 }
 
 /** What people call the record with this id, as far as it is still there. */
-function nameOf(outline: Outline, id: string | undefined): string | undefined {
+export function nameOf(outline: Outline, id: string | undefined): string | undefined {
   if (id === "project") return outline.name;
   const named = [outline.entities, outline.scenes, outline.locations, outline.films].flat();
   return (

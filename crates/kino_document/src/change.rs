@@ -1,11 +1,12 @@
 //! Changes to a project, in pieces so small that each has an exact opposite. Only the one
 //! record they are about is written, changed and read again. Nothing copies the whole project.
 
-use crate::field::{Field, Notes, made};
+use crate::field::{Field, Inside, Notes, made};
 use crate::files::Project;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
+use crate::scene_records::RowId;
 
 /// Which record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,6 +20,8 @@ pub enum Place {
     Motion(SceneId, PlacementId),
     Film(FilmId),
     Shot(FilmId, ShotId),
+    /// In a scene, or about the story.
+    Row(Option<SceneId>, RowId),
 }
 
 /// One step on the way to a value inside a record.
@@ -129,6 +132,7 @@ impl Project {
                     // These are found by their id alone, wherever they stand.
                     Place::Placement(_, id) => self.placements.contains_key(&id),
                     Place::Shot(_, id) => self.shots.contains_key(&id),
+                    Place::Row(_, id) => self.rows.contains_key(&id),
                     _ => self.record(&at).is_some(),
                 };
                 if taken {
@@ -138,7 +142,7 @@ impl Project {
                 Ok(Change::Delete { at })
             }
             Change::Delete { at } => {
-                let is = self.there(&at)?;
+                let is = self.there(&at, &[])?;
                 match at {
                     Place::Project => return Err(wrong("a project cannot delete itself")),
                     Place::Entity(id) => _ = self.entities.remove(&id),
@@ -148,12 +152,14 @@ impl Project {
                     Place::Motion(scene, id) => _ = self.motions.remove(&(scene, id)),
                     Place::Film(id) => _ = self.films.remove(&id),
                     Place::Shot(_, id) => _ = self.shots.remove(&id),
+                    Place::Row(_, id) => _ = self.rows.remove(&id),
                 }
                 Ok(Change::Create { at, is })
             }
             Change::Set { at, path, to } => {
                 whole(&at, &path, true)?;
-                let mut json = self.there(&at)?;
+                let lists = path.iter().rposition(|step| matches!(step, Step::At(_)));
+                let mut json = self.there(&at, &path[..lists.map_or(0, |at| at + 1)])?;
                 let (mut path, to) = set(&mut json, &path, to)?;
                 // Many of these are kept for a long time.
                 path.shrink_to_fit();
@@ -217,18 +223,21 @@ impl Project {
                 let (belongs_to, shot) = self.shots.get(id)?;
                 (belongs_to == film).then(|| shot.write())?
             }
+            Place::Row(scene, id) => {
+                let (stands_in, row) = self.rows.get(id)?;
+                (stands_in == scene).then(|| row.write())?
+            }
         })
     }
 
-    fn there(&self, at: &Place) -> Result<Json, Problem> {
+    /// What is usual and stands on the way to a list is written out, so that it can be changed.
+    fn there(&self, at: &Place, path: &[Step]) -> Result<Json, Problem> {
         let none = || wrong(format!("there is no {}", at.what()));
         let mut json = self.record(at).ok_or_else(none)?;
-        // The only list that is usually not empty. It has to be seen to be changed.
-        if let (Place::Shot(_, id), Is::Object(all)) = (at, &mut json.is)
-            && all.iter().all(|(name, _)| name != "time")
-            && let Some((_, shot)) = self.shots.get(id)
+        if !path.is_empty()
+            && let Some(mut record) = self.copy(*at)
         {
-            all.push(("time".into(), shot.time.write()));
+            spell(&mut *record, &mut json, path);
         }
         Ok(json)
     }
@@ -278,6 +287,11 @@ impl Project {
                 same(shot.id == id)?;
                 self.shots.insert(id, (film, shot));
             }
+            Place::Row(scene, id) => {
+                let row = id.read(json, notes)?;
+                same(row.id() == id)?;
+                self.rows.insert(id, (scene, row));
+            }
         }
         Ok(())
     }
@@ -290,7 +304,7 @@ impl Project {
         change: impl FnOnce(&mut Vec<Json>) -> Result<T, Problem>,
     ) -> Result<T, Problem> {
         whole(at, path, false)?;
-        let mut json = self.there(at)?;
+        let mut json = self.there(at, path)?;
         let done = change(list(&mut json, path)?)?;
         self.put(at, json)?;
         Ok(done)
@@ -317,6 +331,7 @@ impl Place {
             Self::Motion(_, id) => format!("motion of {id}"),
             Self::Film(id) => id.to_string(),
             Self::Shot(_, id) => id.to_string(),
+            Self::Row(_, id) => id.to_string(),
         }
     }
 }
@@ -335,6 +350,35 @@ fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem> {
             Err(wrong("can only be set as a whole").named(name))
         }
         _ => Ok(()),
+    }
+}
+
+/// Puts every value that is there but usual into `json`, as far as `path` goes. An `Option` that
+/// is `None` is not there.
+fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
+    let Some((step, rest)) = path.split_first() else {
+        return;
+    };
+    match (step, field.inside(), &mut json.is) {
+        (Step::Field(name), Inside::Record(it) | Inside::Changing(it), Is::Object(all)) => {
+            let mut fields = it.fields_mut().0.into_iter();
+            let Some((.., field)) = fields.find(|(is, ..)| is == name) else {
+                return;
+            };
+            if all.iter().all(|(is, _)| is != name) {
+                let usual = field.write();
+                all.extend((usual.is != Is::Nothing).then(|| ((*name).into(), usual)));
+            }
+            if let Some((_, json)) = all.iter_mut().find(|(is, _)| is == name) {
+                spell(field, json, rest);
+            }
+        }
+        (Step::At(at), Inside::List(fields), Is::List(all)) => {
+            if let Some((field, json)) = fields.into_iter().zip(all).nth(*at) {
+                spell(field, json, rest);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -420,14 +464,14 @@ fn written(json: &Json) -> Result<(), Problem> {
     }
 }
 
-fn wrong(why: impl Into<String>) -> Problem {
+pub(crate) fn wrong(why: impl Into<String>) -> Problem {
     Problem::new(0, why)
 }
 
-fn nothing_at(index: usize) -> Problem {
+pub(crate) fn nothing_at(index: usize) -> Problem {
     wrong(format!("nothing is at {index}"))
 }
 
-fn does_not_fit() -> Problem {
+pub(crate) fn does_not_fit() -> Problem {
     wrong("this change does not fit what is there")
 }

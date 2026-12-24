@@ -4,15 +4,18 @@ use kino_document::{Color, Entity, Film, FilmId, Is, Json, Output, Project};
 use kino_frame::{Finish, Transform};
 use kino_math::color::Space;
 
-/// The `color` in `json`, as a screen shows it: that of a blank shot, or of a sky without a day.
-/// Black when there is none.
+/// The `color` in `json`, as a screen shows it: that of a blank shot. Black when there is none.
 pub fn color(json: &Json) -> Result<[f32; 3], String> {
-    let unread = || "this color cannot be read".to_string();
-    match json.get("color") {
-        Some(color) => Ok(on_screen(Color::of(color).ok_or_else(unread)?)),
-        None if matches!(json.is, Is::Object(_)) => Ok([0.0; 3]),
-        None => Err(unread()),
+    match json.is {
+        Is::Object(_) => shown(json.get("color")),
+        _ => Err(unread()),
     }
+}
+
+/// The same for the color itself, which is also that of a sky without a day.
+pub fn shown(color: Option<&Json>) -> Result<[f32; 3], String> {
+    let read = |color| Color::of(color).map(on_screen).ok_or_else(unread);
+    color.map_or(Ok([0.0; 3]), read)
 }
 
 /// How much light of the primaries of sRGB that is, as far as the screen can do it.
@@ -26,6 +29,10 @@ fn on_screen(color: Color) -> [f32; 3] {
     let bright = color.nits.unwrap_or(100.0) / 100.0;
     let shown = Space::Linear.from_acescg(light.map(|x| x * bright));
     shown.map(|x| x.clamp(0.0, 1.0) as f32)
+}
+
+fn unread() -> String {
+    "this color cannot be read".into()
 }
 
 /// What the material of a basic shape says about its color. `None` when it says nothing.

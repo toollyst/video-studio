@@ -370,7 +370,7 @@ fn what_a_hand_makes_keeps_everything_else() {
 
     let args = format!(r#"{{"scene":"{scene}","sky":{{"kind":"color","color":{red}}}}}"#);
     world.run("scene.setSky", &args).unwrap();
-    assert!(world.project.scenes[&scene].sky.get("color").is_some());
+    assert!(world.project.scenes[&scene].sky.color.is_some());
 
     assert_eq!(world.steps(), (4, 0));
     for _ in 0..4 {

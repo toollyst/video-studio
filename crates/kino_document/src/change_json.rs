@@ -11,6 +11,7 @@ use crate::change::{Change, Place, Step};
 use crate::field::Plain;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json};
+use crate::scene_records::{self, RowId};
 use crate::{records, value};
 
 impl Place {
@@ -21,6 +22,7 @@ impl Place {
             Self::Placement(scene, id) => format!("{scene}/{id}"),
             Self::Motion(scene, id) => format!("{scene}/{id}/motion"),
             Self::Shot(film, id) => format!("{film}/{id}"),
+            Self::Row(Some(scene), id) => format!("{scene}/{id}"),
             Self::Project => "project".into(),
             _ => self.id(),
         }
@@ -35,14 +37,23 @@ impl Place {
                 .map(Self::Entity)
                 .or_else(|| LocationId::parse(id).map(Self::Location))
                 .or_else(|| SceneId::parse(id).map(Self::Scene))
-                .or_else(|| FilmId::parse(id).map(Self::Film))?,
+                .or_else(|| FilmId::parse(id).map(Self::Film))
+                .or_else(|| Self::row(None, id))?,
             [in_, id] => match SceneId::parse(in_) {
-                Some(scene) => Self::Placement(scene, PlacementId::parse(id)?),
+                Some(scene) => PlacementId::parse(id)
+                    .map(|id| Self::Placement(scene, id))
+                    .or_else(|| Self::row(Some(scene), id))?,
                 None => Self::Shot(FilmId::parse(in_)?, ShotId::parse(id)?),
             },
             [scene, id, "motion"] => Self::Motion(SceneId::parse(scene)?, PlacementId::parse(id)?),
             _ => return None,
         })
+    }
+
+    /// Only when a record of this kind can stand there.
+    fn row(scene: Option<SceneId>, id: &str) -> Option<Self> {
+        let id = RowId::parse(id).filter(|id| id.about().2 == scene.is_some())?;
+        Some(Self::Row(scene, id))
     }
 
     /// The file the record stands in.
@@ -57,6 +68,8 @@ impl Place {
             Self::Motion(scene, id) => format!("scenes/{scene}/motion/{id}.json"),
             Self::Film(id) => format!("films/{id}/film.json"),
             Self::Shot(film, _) => format!("films/{film}/shots.jsonl"),
+            Self::Row(Some(scene), id) => format!("scenes/{scene}/{}.jsonl", id.about().1),
+            Self::Row(None, id) => format!("story/{}.jsonl", id.about().1),
         }
     }
 }
@@ -146,17 +159,20 @@ fn number(index: usize) -> Is {
     Is::Number(index.to_string())
 }
 
-fn index(json: &Json) -> Option<usize> {
+pub(crate) fn index(json: &Json) -> Option<usize> {
     usize::try_from(i64::of(&json.is)?).ok()
 }
 
+/// The name of a field as this version has it.
+fn known(name: &str) -> Option<&'static str> {
+    let all = [records::NAMES, value::NAMES, scene_records::NAMES];
+    let mut all = all.into_iter().flatten();
+    all.find(|is| **is == name).copied()
+}
+
 fn path(json: &Json) -> Option<Vec<Step>> {
-    let names = records::NAMES.iter().chain(value::NAMES);
     let step = |one: &Json| match &one.is {
-        Is::Text(text) => names
-            .clone()
-            .find(|name| *name == text)
-            .map(|name| Step::Field(name)),
+        Is::Text(text) => known(text).map(Step::Field),
         _ => index(one).map(Step::At),
     };
     json.is.list()?.iter().map(step).collect()

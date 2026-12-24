@@ -23,8 +23,7 @@ pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
 pub use scene::{
-    SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, kind_of,
-    whereabouts,
+    SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, whereabouts,
 };
 pub use time_map::{scene_time, spans, speed};
 pub use way::{goes_somewhere, place_in_path, rests, way_of};

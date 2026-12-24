@@ -364,7 +364,7 @@ fn a_scene_becomes_a_set() {
     fs::write(&placements, text).unwrap();
     let (number, said, file) = set(&project, scene, "e.json");
     assert_eq!((number, file), (0, first.2));
-    assert!(said.contains("left out 1 line this"), "{said}");
+    assert!(said.contains("left out 1 line about"), "{said}");
 
     // The set that comes with the page is made this way.
     let blocks = folder.join("blocks");

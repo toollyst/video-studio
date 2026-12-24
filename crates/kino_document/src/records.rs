@@ -1,16 +1,21 @@
 //! Every record of a project. A field more is a line more here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kino_math::Time;
 
-use crate::field::{Field, Notes, Plain, made, record};
+use crate::field::{Field, Inside, Notes, Plain, made, record};
 use crate::id::{
-    EntityId, FilmId, LayerId, LocationId, PlacementId, PointId, SceneId, ShotId, TakeId,
+    EntityId, FilmId, LayerId, LocationId, PlacementId, PointId, SceneId, ShotId, StorySceneId,
+    TakeId,
 };
 use crate::json::{Is, Json, Problem};
 use crate::order::Order;
-use crate::value::Value;
+use crate::scene_records::{
+    Act, Anchor, Axes, Channel, Clip, Clock, FacingSpan, Focus, Fog, Follow, LookAt, Override,
+    PositionSpan, Raw, Release, Rig, Show, Sky, Weather, Wind,
+};
+use crate::value::{Key, Keys, Value};
 
 record! {
     /// What `project.json` holds. `shotNumbers` says how new shots are called: `tens` or
@@ -40,17 +45,30 @@ record! {
     /// In lux. It shines along its own -z, the way a camera looks.
     SunBody { power: Value<f64> = Value::Fixed(100_000.0), }
 
-    Location { id: LocationId, name: String, order: Order, }
-    /// `sky` is what is behind everything: `{"kind":"day"}`, or one color,
-    /// `{"kind":"color","color":{"space":"srgb","v":[0.1,0.1,0.12]}}`. Anything else is a day.
+    /// `north` is in degrees, and `latlong` is where on earth it is.
+    Location {
+        id: LocationId, name: String, order: Order, sky: Sky = Sky::default() => asleep,
+        north: f64 = 0.0 => asleep, latlong: Option<[f64; 2]> = None => asleep,
+        releases: Vec<Release> = vec![] => asleep,
+    }
+    /// `exposure` is in EV100. `changes` are what is different from its location only here.
     Scene {
         id: SceneId, name: String, number: String, order: Order, location: LocationId,
-        length: SceneLength = SceneLength::Auto, sky: Json = empty(),
+        length: SceneLength = SceneLength::Auto, sky: Sky = Sky::default(),
+        fog: Option<Fog> = None => asleep, exposure: Option<Value<f64>> = None => asleep,
+        weather: Vec<Weather> = vec![] => asleep, wind: Option<Wind> = None => asleep,
+        story_scene as "storyScene": Option<StorySceneId> = None => asleep,
+        changes: Vec<Override> = vec![] => asleep,
     }
-    /// An entity put into a scene.
+    /// An entity put into a scene. Without a `release` it is always as the entity is now. `was`
+    /// is what stood there before, and `overrides` are what is different only here.
     Placement {
         id: PlacementId, entity: EntityId, order: Order, label: Option<String> = None,
         parent: Option<Parent> = None, at: At = At::default(), pinned: bool = false,
+        release: Option<i64> = None => asleep, was: Option<EntityId> = None => asleep,
+        states: BTreeMap<String, Value<Json>> = BTreeMap::new() => asleep,
+        show: Show = Show::default() => asleep, clock: Clock = Clock::default() => asleep,
+        overrides: Vec<Override> = vec![] => asleep,
     }
     /// Another placement that this one goes along with, or a part of it.
     Parent { placement: PlacementId, part: Option<String> = None, }
@@ -62,18 +80,42 @@ record! {
 
     /// How one placement moves. Of all takes only the active one counts.
     Motion { placement: PlacementId, active: Option<TakeId> = None, takes: Vec<Take> = vec![], }
+    /// `status` is `pick`, `keep` or `drop`.
     Take {
         id: TakeId, name: String = String::new(), range: [Time; 2], layers: Vec<Layer> = vec![],
+        performance: Option<String> = None => asleep, stars: i64 = 0 => asleep,
+        status: String = String::new() => asleep, locked: bool = false => asleep,
     }
+    /// `mask` are the parts it is about. `body` and `face` have a name for every part.
     Layer {
         id: LayerId, from: String = "hand".into(), mode: String = "over".into(),
         position: Option<Position> = None, facing: Option<Facing> = None,
+        name: String = String::new(), weight: Value<f64> = Value::Fixed(1.0) => asleep,
+        mask: Vec<String> = vec![] => asleep, on: bool = true => asleep,
+        solo: bool = false => asleep, locked: bool = false => asleep,
+        acts: Vec<Act> = vec![] => asleep, clips: Vec<Clip> = vec![] => asleep,
+        body: BTreeMap<String, Keys<Json>> = BTreeMap::new() => asleep,
+        face: BTreeMap<String, Keys<Json>> = BTreeMap::new() => asleep,
+        channels: Vec<Channel> = vec![] => asleep, rig: Option<Rig> = None => asleep,
+        focus: Vec<Focus> = vec![] => asleep,
     }
-    Position { path: Option<Path> = None, }
+    Position {
+        path: Option<Path> = None, axes: Option<Axes> = None => asleep,
+        raw: Option<Raw> = None => asleep, follow: Option<Follow> = None => asleep,
+        spans: Vec<PositionSpan> = vec![] => asleep,
+    }
     Path { points: Vec<Point> = vec![], }
-    /// Without a time the path only bends here.
-    Point { id: PointId, name: Option<String> = None, p: [f64; 3], t: Option<Time> = None, }
-    Facing { along: Option<Along> = None, }
+    /// Without a time the path only bends here. With an `anchor`, `t` is where that was found
+    /// last.
+    Point {
+        id: PointId, name: Option<String> = None, p: [f64; 3], t: Option<Time> = None,
+        anchor: Option<Anchor> = None => asleep,
+    }
+    Facing {
+        along: Option<Along> = None, at: Option<LookAt> = None => asleep,
+        keys: Vec<Key<Turn>> = vec![] => asleep, raw: Option<Raw> = None => asleep,
+        spans: Vec<FacingSpan> = vec![] => asleep,
+    }
     /// Looks where the path goes. `reach` is over how many meters that is measured.
     Along { reach: f64 = 2.5, backwards: bool = false, tilt: bool = true, }
 
@@ -115,7 +157,7 @@ record! {
     }
 }
 
-fn empty() -> Json {
+pub(crate) fn empty() -> Json {
     Is::Object(Vec::new()).into()
 }
 
@@ -190,6 +232,16 @@ impl Field for Body {
             Self::Camera(body) => body.write(),
             Self::Sun(body) => body.write(),
             Self::Other(json) => json.clone(),
+        }
+    }
+    fn inside(&mut self) -> Inside<'_> {
+        match self {
+            Self::Box(body) => body.inside(),
+            Self::Ball(body) => body.inside(),
+            Self::Plane(body) => body.inside(),
+            Self::Camera(body) => body.inside(),
+            Self::Sun(body) => body.inside(),
+            Self::Other(json) => json.inside(),
         }
     }
     #[cfg(test)]

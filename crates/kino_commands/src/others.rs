@@ -7,8 +7,8 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CARD, CONVERTED, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES,
-    PLAY_STATE, PLAYS, REFUSED, STEPS, UNDER, VIEWS, WHERE,
+    CARD, CONVERTED, FIELDS, FILM_FRAMES, HISTORY_SIZE, NOTHING, OUTLINE, PATHS, PICKED, PLACES,
+    PLAY_STATE, PLAYS, REFUSED, SLEEPING, STEPS, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -132,6 +132,21 @@ define! {
     Question "project.outline" -> OUTLINE, See, Quick,
         ["프로젝트에 있는 것", "What is in the project"],
     ProjectOutline {}
+
+    /// Every field of a record, or of a group or list in it, also those that are not written.
+    Question "value.fields" -> FIELDS, See, Quick, ["칸 모두", "All fields of something"],
+    FieldsOf {
+        /// The id of the record, `pl_…/motion` for how something moves, or `project`.
+        of: String => ["\"project\""],
+        /// Names and numbers that lead to the group. The first entry of a list is 0. Without it
+        /// the whole record.
+        path: Option<Vec<Json>> => ["[]"],
+    }
+
+    /// What is written in the project and does nothing yet.
+    Question "project.sleeping" -> SLEEPING, See, Quick,
+        ["적혀 있지만 아직 안 하는 것", "What does nothing yet"],
+    ProjectSleeping {}
 
     /// Which film plays, and the frame it is at.
     Question "play.state" -> PLAY_STATE, See, Quick, ["재생 상태", "What plays"],

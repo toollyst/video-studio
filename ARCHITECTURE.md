@@ -44,6 +44,18 @@ Everything is calculated with how much light there is, in the primaries of ACESc
 
 What has to keep its colors, such as the one color behind everything, does not go through this. So the order is: light, finish, and then whatever keeps its colors, drawn onto the finished picture.
 
+## Fields that come later
+
+A file that an older version wrote stays the same to the byte, and what a newer one wrote is never lost. For that, whoever adds a field to a record in `kino_document` keeps to this:
+
+1. It has a usual value and is not written while it has that. The number of the format stays.
+2. What sort of thing something is (`kind`, `verb`, `to`, `how`) is a text. One that nobody knows here is kept, not refused.
+3. What can be one of several things is one group with a field for each.
+4. Neither the type nor the usual value ever changes, and the name of a field that is gone is not used again.
+5. `id` is only what a record calls itself. To point at another one, say `of`, `placement` or `entity`.
+
+`=> asleep` in `record!` marks a field that is kept and does nothing yet. Whoever makes it work takes the mark away. `project.sleeping` lists all of them in a project.
+
 ## Kept inside the browser
 
 A project that nobody gave a folder is kept in the private files of the browser, below `kino/`:

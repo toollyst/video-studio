@@ -262,7 +262,8 @@ export class Engine {
     const moving = name === "drag.begin" || name === "drag.update";
     const letGo = name === "drag.commit" || name === "drag.cancel";
     if (moving || letGo) this.#dragging = moving;
-    if (letGo || (changed.length > 0 && !moving)) this.#askAgain();
+    // What no list has can be another one too, so also when `changed` is empty.
+    if (!moving) this.#askAgain();
     return said;
   }
 

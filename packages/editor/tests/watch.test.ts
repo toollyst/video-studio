@@ -41,23 +41,25 @@ test("the same question is asked once for all, and once more after many changes"
   expect(watched.value).toBe(before);
   expect([asked(), ...heard]).toEqual([3, 2, 2]);
 
-  // Nothing changed, then nobody hears it, then somebody does again.
+  // Nothing in a list changed, then nobody hears it, then somebody does again.
   engine.run(named("history.undo"));
   await answer(done([]));
-  expect(asked()).toBe(3);
+  expect(asked()).toBe(4);
+  await answer('{"frames":2}');
+  expect(watched.value).toBe(before);
   stops[0]?.();
   stops[0]?.();
   engine.run(named("film.rename"));
   await answer(renamed("x"));
-  expect(asked()).toBe(4);
+  expect(asked()).toBe(5);
   await answer('{"frames":3}');
   expect(heard).toEqual([2, 3]);
   stops[1]?.();
   engine.run(named("film.rename"));
   await answer(renamed("y"));
-  expect(asked()).toBe(4);
-  watched.subscribe(() => {});
   expect(asked()).toBe(5);
+  watched.subscribe(() => {});
+  expect(asked()).toBe(6);
 });
 
 test("whoever starts, stops and starts again at once asks once", async () => {

@@ -1,7 +1,8 @@
 use kino_math::{Time, color::Space};
 
-use crate::field::{Field, Notes, made, record};
+use crate::field::{Field, Inside, Notes, made, record};
 use crate::json::{Is, Json, Problem};
+use crate::scene_records::Anchor;
 
 /// A value that may change with time. Only the fixed one is calculated so far.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,8 +17,16 @@ pub enum Value<T> {
 record! {
     /// Values at moments, and what is between them follows.
     Keys<T> { keys: Vec<Key<T>>, }
-    /// The value `v` at the moment `t`.
-    Key<T> { t: Time, v: T, }
+    /// The value `v` at the moment `t`. `in` and `out` are handles, as far from the key as they
+    /// say. `kind` is what the key is for: `key`, `between` or `hold`. `shape` is how it goes on
+    /// from here to the next one: `auto`, `line`, `step` or `free`. With an `anchor`, `t` is
+    /// where that was found last.
+    Key<T> {
+        t: Time, v: T, r#in as "in": Option<Handle<T>> = None, out: Option<Handle<T>> = None,
+        kind: String = "key".into(), shape: String = "auto".into(), pose: Option<String> = None,
+        anchor: Option<Anchor> = None,
+    }
+    Handle<T> { t: Time, v: T, }
     /// An expression such as `sin(t*2)*0.3`. Its text is not checked yet.
     Formula { f: String, }
     /// The result of the rule with this id.
@@ -86,6 +95,15 @@ impl<T: Field + Default> Field for Value<T> {
             Self::Formula(formula) => formula.write(),
             Self::Rule(rule) => rule.write(),
         }
+    }
+
+    fn inside(&mut self) -> Inside<'_> {
+        Inside::Changing(match self {
+            Self::Fixed(value) => return value.inside(),
+            Self::Keys(keys) => keys,
+            Self::Formula(formula) => formula,
+            Self::Rule(rule) => rule,
+        })
     }
 
     #[cfg(test)]

@@ -35,7 +35,8 @@ export type CommandName =
   | "shot.setEnabled"
   | "shot.setNote"
   | "shot.setNumber"
-  | "shot.split";
+  | "shot.split"
+  | "value.set";
 
 export type HistoryName =
   | "history.goTo"
@@ -59,7 +60,9 @@ export type QuestionName =
   | "motion.path"
   | "play.state"
   | "project.outline"
+  | "project.sleeping"
   | "under"
+  | "value.fields"
   | "view.pick"
   | "where";
 
@@ -434,6 +437,8 @@ export type Args = {
     /** `tens` is 012-0030, `letters` is 12A. */
     style: "tens" | "letters";
   };
+  /** What is written in the project and does nothing yet. */
+  "project.sleeping": Record<string, never>;
   /** Shows the panels for one sort of work. */
   "room.enter": {
     /** The room. */
@@ -472,7 +477,7 @@ export type Args = {
     /** One line. Digits alone get zeros in front: 12 is 012. */
     number: string;
   };
-  /** Changes what is behind everything in a scene. */
+  /** Changes what is behind everything in a scene. What shines there stays. */
   "scene.setSky": {
     /** The scene. */
     scene: string;
@@ -585,6 +590,22 @@ export type Args = {
     placement: string;
     /** The moment of the scene. */
     t: number;
+  };
+  /** Every field of a record, or of a group or list in it, also those that are not written. */
+  "value.fields": {
+    /** The id of the record, `pl_…/motion` for how something moves, or `project`. */
+    of: string;
+    /** Names and numbers that lead to the group. The first entry of a list is 0. Without it the whole record. */
+    path?: unknown[] | null | undefined;
+  };
+  /** Puts a value into any field of any record. */
+  "value.set": {
+    /** The id of the record, `pl_…/motion` for how something moves, or `project`. */
+    of: string;
+    /** Names and numbers that lead to the field. The first entry of a list is 0. */
+    path: unknown[];
+    /** As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole. */
+    to?: unknown;
   };
   /** Goes back to what was seen before somebody looked around. */
   "view.back": Record<string, never>;
@@ -759,6 +780,7 @@ export type Answers = {
   "project.rename": Done | Refused;
   "project.saved": Record<string, never> | Refused;
   "project.setShotNumbers": Done | Refused;
+  "project.sleeping": Sleeping;
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
@@ -779,6 +801,8 @@ export type Answers = {
   "under": {
     at: Point | null;
   } | Refused;
+  "value.fields": Fields | Refused;
+  "value.set": Done | Refused;
   "view.back": Record<string, never> | Refused;
   "view.camera": Record<string, never> | Refused;
   "view.choose": Record<string, never> | Refused;
@@ -887,6 +911,19 @@ export type EntityRow = {
   body: Body | null;
   /** `null` when nobody gave it one. */
   color: Color | null;
+};
+
+export type Fields = {
+  fields: {
+    /** The name of the field, or the number of an entry of a list. */
+    name: string;
+    /** What is written, or `null` when it is the usual value. */
+    is: unknown | null;
+    /** Whether it is the usual value, which is not written. */
+    usual: boolean;
+    /** Whether nothing happens because of it yet. */
+    asleep: boolean;
+  }[];
 };
 
 export type FilmFrames = {
@@ -1082,6 +1119,17 @@ export type Sight = {
   up: Point;
   /** Against the direction in which it looks. */
   back: Point;
+};
+
+export type Sleeping = {
+  all: {
+    /** The id of the record, or that with `/motion`. */
+    of: string;
+    /** The way to the field. It is empty when it is the whole record. */
+    path: (string | number)[];
+    /** The name of the field or of the record. */
+    name: string;
+  }[];
 };
 
 export type Steps = {

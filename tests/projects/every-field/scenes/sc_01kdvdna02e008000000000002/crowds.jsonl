@@ -1,0 +1,2 @@
+{"format":"crowds/1"}
+{"id":"cr_00000000000000000000000001","name":"Guests","seed":7,"cast":[{"entity":"en_01kdvdna05e008000000000005","share":2}],"area":{"size":[9,9]},"acts":[{"verb":"wait"}],"fixes":[{"id":"ch_00000000000000000000000107","person":12,"on":false,"how":"put","field":"at.p","value":[1,0,1]}]}

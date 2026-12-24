@@ -547,6 +547,13 @@ export const TABLE = [
     example: "{\"style\":\"tens\"}",
   },
   {
+    name: "project.sleeping", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "적혀 있지만 아직 안 하는 것", en: "What does nothing yet" },
+    help: "What is written in the project and does nothing yet.",
+    args: [],
+    example: "{}",
+  },
+  {
     name: "room.enter", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "방 바꾸기", en: "Enter a room" },
     help: "Shows the panels for one sort of work.",
@@ -594,7 +601,7 @@ export const TABLE = [
   {
     name: "scene.setSky", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "하늘 바꾸기", en: "Change the sky" },
-    help: "Changes what is behind everything in a scene.",
+    help: "Changes what is behind everything in a scene. What shines there stays.",
     args: [
       { name: "scene", is: "sc_…", needed: true, help: "The scene." },
       { name: "sky", is: "as in the example", needed: true, help: "A day, or one color." },
@@ -738,6 +745,27 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
     ],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
+  },
+  {
+    name: "value.fields", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "칸 모두", en: "All fields of something" },
+    help: "Every field of a record, or of a group or list in it, also those that are not written.",
+    args: [
+      { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, or `project`." },
+      { name: "path", is: "a list, each as in the example", needed: false, help: "Names and numbers that lead to the group. The first entry of a list is 0. Without it the whole record." },
+    ],
+    example: "{\"of\":\"project\",\"path\":[]}",
+  },
+  {
+    name: "value.set", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "칸 하나 바꾸기", en: "Change any field" },
+    help: "Puts a value into any field of any record.",
+    args: [
+      { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, or `project`." },
+      { name: "path", is: "a list, each as in the example", needed: true, help: "Names and numbers that lead to the field. The first entry of a list is 0." },
+      { name: "to", is: "as in the example", needed: false, help: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole." },
+    ],
+    example: "{\"of\":\"project\",\"path\":[\"name\"],\"to\":\"A\"}",
   },
   {
     name: "view.back", kind: "app", permission: "see", cost: "quick", cancel: false,

@@ -1,0 +1,268 @@
+//! Every value of a record by its name, and what is written in a project and does nothing yet.
+//! Both come from `record!` alone.
+
+use crate::change::{Change, Place, Step, does_not_fit, nothing_at, wrong};
+use crate::change_json::index;
+use crate::field::{Field, Inside};
+use crate::files::Project;
+use crate::json::{Is, Json, Problem};
+
+/// One field of a group or one entry of a list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inner {
+    /// Its name, or its number.
+    pub name: String,
+    /// What is written. `None` when it is the usual value.
+    pub is: Option<Json>,
+    /// Whether nothing happens because of it yet.
+    pub asleep: bool,
+}
+
+/// How far a path goes through what is known by name.
+struct Way<'a> {
+    steps: Vec<Step>,
+    /// What is written there.
+    json: Json,
+    inside: Inside<'a>,
+    asleep: bool,
+}
+
+/// Ends early in front of names that anybody can choose.
+fn follow<'a>(record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Problem> {
+    let (mut steps, mut asleep) = (Vec::new(), false);
+    let mut json = record.write();
+    let mut inside = record.inside();
+    for name in path {
+        let (step, field) = match (inside, &name.is) {
+            (Inside::Record(record), Is::Text(name)) => {
+                let (step, sleeps, field) = named(record.fields_mut().0, name)?;
+                asleep |= sleeps;
+                (step, field)
+            }
+            (Inside::Changing(record), Is::Text(name)) => {
+                let (step, _, field) = named(record.fields_mut().0, name)?;
+                asleep = true;
+                (step, field)
+            }
+            (Inside::List(all), Is::Number(_)) => {
+                let at = index(name).ok_or_else(does_not_fit)?;
+                let one = all.into_iter().nth(at).ok_or_else(|| nothing_at(at))?;
+                (Step::At(at), one)
+            }
+            (Inside::Free, _) => {
+                inside = Inside::Free;
+                break;
+            }
+            (Inside::Plain, _) => return Err(wrong("can only be set as a whole")),
+            _ => return Err(does_not_fit()),
+        };
+        steps.push(step);
+        json = field.write();
+        inside = field.inside();
+    }
+    Ok(Way {
+        steps,
+        json,
+        inside,
+        asleep,
+    })
+}
+
+type Found<'a> = (Step, bool, &'a mut dyn Field);
+
+fn named<'a>(fields: crate::field::FieldsMut<'a>, name: &str) -> Result<Found<'a>, Problem> {
+    let mut fields = fields.into_iter();
+    let found = fields.find(|(is, ..)| *is == name);
+    let (is, _, asleep, field) = found.ok_or_else(|| wrong("is not known here").named(name))?;
+    Ok((Step::Field(is), asleep, field))
+}
+
+/// What a group or a list has there.
+fn part<'a>(json: &'a mut Json, step: &Json) -> Option<&'a mut Json> {
+    match (&mut json.is, &step.is) {
+        (Is::Object(all), Is::Text(name)) => {
+            let found = all.iter_mut().find(|(is, _)| is == name);
+            found.map(|(_, one)| one)
+        }
+        (Is::List(all), _) => all.get_mut(index(step)?),
+        _ => None,
+    }
+}
+
+/// Puts a value into what is kept as it came, or takes it out.
+fn put(json: &mut Json, path: &[Json], to: Option<Json>) -> Result<(), Problem> {
+    let Some((step, rest)) = path.split_first() else {
+        *json = to.ok_or_else(does_not_fit)?;
+        return Ok(());
+    };
+    if json.is == Is::Nothing {
+        json.is = Is::Object(Vec::new());
+    }
+    if let (Is::Object(all), Is::Text(name)) = (&mut json.is, &step.is) {
+        if rest.is_empty() && to.is_none() {
+            all.retain(|(is, _)| is != name);
+            return Ok(());
+        }
+        if all.iter().all(|(is, _)| is != name) {
+            all.push((name.clone(), Json::default()));
+        }
+    }
+    put(part(json, step).ok_or_else(does_not_fit)?, rest, to)
+}
+
+/// The whole paths of what is written and asleep.
+fn sleeping(field: &mut dyn Field, json: &Json, path: &mut Vec<Json>, all: &mut Vec<Vec<Json>>) {
+    match field.inside() {
+        Inside::Changing(_) => all.push(path.clone()),
+        Inside::Record(record) => {
+            for (name, _, asleep, field) in record.fields_mut().0 {
+                let Some(json) = json.get(name) else { continue };
+                path.push(Is::Text(name.into()).into());
+                match asleep {
+                    true => all.push(path.clone()),
+                    false => sleeping(field, json, path, all),
+                }
+                path.pop();
+            }
+        }
+        Inside::List(fields) => {
+            let written = json.is.list().unwrap_or_default();
+            for (at, (field, json)) in fields.into_iter().zip(written).enumerate() {
+                path.push(Is::Number(at.to_string()).into());
+                sleeping(field, json, path, all);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Everything that a record or what is inside it calls its own id. What this version does not
+/// know may only point at something, so it is left out.
+pub fn own_ids<T: Field + Clone>(of: &T) -> Vec<String> {
+    fn find(field: &mut dyn Field, all: &mut Vec<String>) {
+        match field.inside() {
+            Inside::Record(record) => {
+                for (name, _, _, field) in record.fields_mut().0 {
+                    if name == "id" {
+                        all.extend(field.write().is.text().map(String::from));
+                    } else {
+                        find(field, all);
+                    }
+                }
+            }
+            Inside::List(fields) => fields.into_iter().for_each(|one| find(one, all)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    find(&mut of.clone(), &mut all);
+    all
+}
+
+impl Project {
+    pub(crate) fn copy(&self, at: Place) -> Option<Box<dyn Field>> {
+        Some(match at {
+            Place::Project => Box::new(self.settings.clone()),
+            Place::Entity(id) => Box::new(self.entities.get(&id)?.clone()),
+            Place::Location(id) => Box::new(self.locations.get(&id)?.clone()),
+            Place::Scene(id) => Box::new(self.scenes.get(&id)?.clone()),
+            Place::Placement(_, id) => Box::new(self.placements.get(&id)?.1.clone()),
+            Place::Motion(scene, id) => Box::new(self.motions.get(&(scene, id))?.clone()),
+            Place::Film(id) => Box::new(self.films.get(&id)?.clone()),
+            Place::Shot(_, id) => Box::new(self.shots.get(&id)?.1.clone()),
+            Place::Row(_, id) => self.rows.get(&id)?.1.copy(),
+        })
+    }
+
+    /// Everything that can be at the end of `path`, also what is not written: the fields of a
+    /// group or the entries of a list. A path is made of names and numbers.
+    ///
+    /// # Errors
+    /// When there is no such record, or it has no such path.
+    pub fn inside(&self, at: Place, path: &[Json]) -> Result<Vec<Inner>, Problem> {
+        let mut record = self.copy(at).ok_or_else(does_not_fit)?;
+        let way = follow(&mut *record, path)?;
+        let asleep = way.asleep || matches!(at, Place::Row(..));
+        if let Inside::Record(record) | Inside::Changing(record) = way.inside {
+            let (fields, unknown) = record.fields_mut();
+            let known = fields.into_iter().map(|(name, _, sleeps, field)| Inner {
+                name: name.into(),
+                is: way.json.get(name).cloned(),
+                asleep: asleep || sleeps || matches!(field.inside(), Inside::Changing(_)),
+            });
+            let unknown = unknown.iter().map(|(name, json)| Inner {
+                name: name.clone(),
+                is: Some(json.clone()),
+                asleep: true,
+            });
+            return Ok(known.chain(unknown).collect());
+        }
+        if matches!(way.inside, Inside::Plain) {
+            return Ok(Vec::new());
+        }
+        let mut json = way.json;
+        let mut free = path[way.steps.len()..].iter();
+        let found = free.try_fold(&mut json, |json, step| part(json, step));
+        let all = match found.map(|json| std::mem::take(json).is) {
+            Some(Is::Object(all)) => all,
+            Some(Is::List(all)) => (0..).map(|n: usize| n.to_string()).zip(all).collect(),
+            _ => Vec::new(),
+        };
+        let all = all.into_iter().map(|(name, is)| Inner {
+            name,
+            is: Some(is),
+            asleep,
+        });
+        Ok(all.collect())
+    }
+
+    /// The change that puts `to` at the end of `path`, or takes out what is there.
+    ///
+    /// # Errors
+    /// When there is no such record, or it has no such path.
+    pub fn change_of(&self, at: Place, path: &[Json], to: Option<Json>) -> Result<Change, Problem> {
+        let mut record = self.copy(at).ok_or_else(does_not_fit)?;
+        let mut steps = follow(&mut *record, path)?.steps;
+        // How the rest of a body was written cannot be brought back piece by piece.
+        if let (Place::Entity(_), Some(Step::Field("body"))) = (at, steps.first()) {
+            steps.truncate(1);
+        }
+        let (known, free) = path.split_at(steps.len());
+        let to = if free.is_empty() {
+            to
+        } else {
+            let mut whole = follow(&mut *record, known)?.json;
+            put(&mut whole, free, to)?;
+            Some(whole)
+        };
+        let path = steps;
+        Ok(Change::Set { at, path, to })
+    }
+
+    /// Everything that is written and does nothing yet, in the order of the files: the record,
+    /// and the path to it, which is empty when that is the whole record.
+    #[must_use]
+    pub fn sleeping(&self) -> Vec<(Place, Vec<Json>)> {
+        let mut places = self.pointing();
+        places.extend(self.entities.keys().map(|id| Place::Entity(*id)));
+        places.extend(self.locations.keys().map(|id| Place::Location(*id)));
+        places.extend(self.films.keys().map(|id| Place::Film(*id)));
+        let mut places: Vec<_> = places.into_iter().map(|at| (at.file(), at)).collect();
+        kino_math::sort_by(&mut places, |a, b| a.cmp(b));
+        let mut found = Vec::new();
+        for (_, at) in places {
+            let mut all = Vec::new();
+            match (at, self.copy(at)) {
+                (Place::Row(..), _) => all.push(Vec::new()),
+                (_, Some(mut record)) => {
+                    let json = record.write();
+                    sleeping(&mut *record, &json, &mut Vec::new(), &mut all);
+                }
+                _ => {}
+            }
+            found.extend(all.into_iter().map(|path| (at, path)));
+        }
+        found
+    }
+}

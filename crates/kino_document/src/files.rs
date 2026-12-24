@@ -3,10 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::change::Place;
 use crate::field::{Field, Notes, Unknown, made, object};
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{self, Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
+use crate::scene_records::{Row, RowId};
 
 /// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
 pub type Files = BTreeMap<String, Vec<u8>>;
@@ -28,6 +30,8 @@ pub struct Project {
     pub films: BTreeMap<FilmId, Film>,
     /// Each with the film it belongs to.
     pub shots: BTreeMap<ShotId, (FilmId, Shot)>,
+    /// Each with its scene, or none when it is about the story.
+    pub rows: BTreeMap<RowId, (Option<SceneId>, Row)>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
     /// The files this version does not know.
     pub(crate) others: Files,
@@ -98,6 +102,10 @@ impl Project {
                 SceneId::parse(id).is_some() && file_id(name, PlacementId::parse).is_some()
             }
             ["films", id, "film.json" | "shots.jsonl"] => FilmId::parse(id).is_some(),
+            ["scenes", id, file] => {
+                SceneId::parse(id).is_some() && RowId::letters_in(file, true).is_some()
+            }
+            ["story", file] => RowId::letters_in(file, false).is_some(),
             _ => false,
         }
     }
@@ -141,7 +149,7 @@ impl Project {
                     .insert((scene, key), made(one(bytes, "motion", id)?, notes)?);
             }
             ["scenes", id, "placements.jsonl"] if let Some(scene) = SceneId::parse(id) => {
-                for json in self.read_lines(path, bytes, "placements", "pl_")? {
+                for json in self.read_lines(path, bytes, "pl_")? {
                     let line = json.line;
                     let placement: Placement = made(json, notes)?;
                     let id = placement.id;
@@ -150,32 +158,56 @@ impl Project {
                 }
             }
             ["films", id, "shots.jsonl"] if let Some(film) = FilmId::parse(id) => {
-                for json in self.read_lines(path, bytes, "shots", "sh_")? {
+                for json in self.read_lines(path, bytes, "sh_")? {
                     let line = json.line;
                     let shot: Shot = made(json, notes)?;
                     let id = shot.id;
                     only_once(self.shots.insert(id, (film, shot)), &id, line)?;
                 }
             }
+            ["scenes", id, file]
+                if let Some(scene) = SceneId::parse(id)
+                    && let Some(letters) = RowId::letters_in(file, true) =>
+            {
+                self.read_rows(path, bytes, letters, Some(scene), notes)?;
+            }
+            ["story", file] if let Some(letters) = RowId::letters_in(file, false) => {
+                self.read_rows(path, bytes, letters, None, notes)?;
+            }
             _ => _ = self.others.insert(path.into(), bytes.into()),
+        }
+        Ok(())
+    }
+
+    fn read_rows(
+        &mut self,
+        path: &str,
+        bytes: &[u8],
+        letters: &str,
+        scene: Option<SceneId>,
+        notes: &mut Notes,
+    ) -> Result<(), Problem> {
+        for json in self.read_lines(path, bytes, letters)? {
+            let line = json.line;
+            let id = id_of(&json).ok_or_else(|| Problem::new(line, "is missing").named("id"))?;
+            let id = RowId::parse(id).ok_or_else(|| {
+                let why = format!("should be an id that begins with \"{letters}\"");
+                Problem::new(line, why).named("id")
+            })?;
+            let row = id.read(json, notes)?;
+            only_once(self.rows.insert(id, (scene, row)), &id, line)?;
         }
         Ok(())
     }
 
     /// Reads a file with a record on every line. Gives back those whose id begins with `known`
     /// and keeps the others.
-    fn read_lines(
-        &mut self,
-        path: &str,
-        bytes: &[u8],
-        format: &str,
-        known: &str,
-    ) -> Result<Vec<Json>, Problem> {
+    fn read_lines(&mut self, path: &str, bytes: &[u8], known: &str) -> Result<Vec<Json>, Problem> {
         let lines = text(bytes)?.split('\n').map(str::trim_ascii).zip(1..);
         let mut lines = lines.filter(|(line, _)| !line.is_empty());
         let (line, number) = lines.next().unwrap_or(("", 1));
         let mut first = object(json::read(line, number)?)?;
-        check_format(&mut first, format, number)?;
+        check_format(&mut first, format_of(path), number)?;
         let mut kept = KeptLines {
             first: kino_math::map(first),
             ..Default::default()
@@ -198,11 +230,16 @@ impl Project {
         Ok(mine)
     }
 
-    /// How many lines about what stands in a scene are of a kind this version does not know.
+    /// How many lines of a scene are about something else than what stands in it.
     #[must_use]
-    pub fn unknown_in(&self, scene: SceneId) -> usize {
-        let kept = self.lines.get(&format!("scenes/{scene}/placements.jsonl"));
-        kept.map_or(0, |kept| kept.records.len())
+    pub fn more_in(&self, scene: SceneId) -> usize {
+        let of_scene = format!("scenes/{scene}/");
+        let kept = self
+            .lines
+            .iter()
+            .filter(|(path, _)| path.starts_with(&of_scene));
+        let rows = self.rows.values().filter(|(is, _)| *is == Some(scene));
+        kept.map(|(_, kept)| kept.records.len()).sum::<usize>() + rows.count()
     }
 
     /// The files to write. The same project always gives the same bytes.
@@ -259,28 +296,27 @@ impl Project {
         let lines = self.lines.iter().filter(|(path, _)| wanted(path));
         let mut files: BTreeMap<_, _> =
             kino_math::map(lines.map(|(path, is)| (path.clone(), is.clone())));
-        let mut add = |path: String, id: &dyn fmt::Display, record: &dyn Field| {
+        let mut add = |path: String, id: &dyn fmt::Display, record: &dyn Fn() -> Json| {
             if !wanted(&path) {
                 return;
             }
             let mut line = String::new();
-            record.write().write_line(&mut line);
+            record().write_line(&mut line);
             let file: &mut KeptLines = files.entry(path).or_default();
             file.records.insert(id.to_string(), line);
         };
         for (id, (scene, placement)) in &self.placements {
-            add(format!("scenes/{scene}/placements.jsonl"), id, placement);
+            let path = format!("scenes/{scene}/placements.jsonl");
+            add(path, id, &|| placement.write());
         }
         for (id, (film, shot)) in &self.shots {
-            add(format!("films/{film}/shots.jsonl"), id, shot);
+            add(format!("films/{film}/shots.jsonl"), id, &|| shot.write());
+        }
+        for (id, (scene, row)) in &self.rows {
+            add(Place::Row(*scene, *id).file(), id, &|| row.write());
         }
         for (path, lines) in files {
-            let format = if path.starts_with("films/") {
-                "shots"
-            } else {
-                "placements"
-            };
-            let first = std::iter::once(format_field(format))
+            let first = std::iter::once(format_field(format_of(&path)))
                 .chain(lines.first)
                 .collect();
             let mut text = String::new();
@@ -293,6 +329,12 @@ impl Project {
         }
         to
     }
+}
+
+/// What a file with a record on every line is called, which is the name of its format too.
+fn format_of(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    name.strip_suffix(".jsonl").unwrap_or(name)
 }
 
 /// The id in the name of a file, as it stands there and as a key.

@@ -1,0 +1,23 @@
+{
+  "format": "entity/1",
+  "id": "en_01kdvdna05e008000000000005",
+  "name": "Box",
+  "order": "a1",
+  "kind": "shape",
+  "category": "prop",
+  "body": {
+    "shape": "box",
+    "params": {"size":[2,1.4,4.2]}
+  },
+  "forward": [1,0,0],
+  "pivot": [0,-0.5,0],
+  "scale": 1.5,
+  "cruise": 12.5,
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[1,0,0]}
+      }
+    }
+  }
+}

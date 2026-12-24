@@ -81,14 +81,17 @@ fn changed(project: &Project, places: &BTreeSet<Place>) -> Json {
         Place::Motion(scene, id) => places.contains(&Place::Placement(scene, id)),
         _ => false,
     };
-    let rows = places.iter().filter(|place| !twice(place)).map(|place| {
-        let (list, id, row) = row(project, *place);
-        object([
-            ("list", text(list)),
-            ("id", text(id)),
-            ("row", row.unwrap_or_else(|| Is::Nothing.into())),
-        ])
-    });
+    let rows = places
+        .iter()
+        .filter(|place| !twice(place))
+        .filter_map(|place| {
+            let (list, id, row) = row(project, *place)?;
+            Some(object([
+                ("list", text(list)),
+                ("id", text(id)),
+                ("row", row.unwrap_or_else(|| Is::Nothing.into())),
+            ]))
+        });
     Is::List(rows.collect()).into()
 }
 
