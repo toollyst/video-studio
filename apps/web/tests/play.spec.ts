@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./saver.ts";
 
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => {
@@ -27,13 +28,13 @@ test("the space bar plays the film and stops it where it is", async ({ page }) =
   await page.keyboard.press("Space");
   await expect(button).toHaveText("Stop");
   await expect(button).toHaveAttribute("aria-pressed", "true");
-  await page.waitForTimeout(1000);
-  expect(await frameOf(page)).toBeGreaterThan(20);
+  // However busy this computer is, it goes on.
+  await expect.poll(() => frameOf(page), { intervals: [50] }).toBeGreaterThan(20);
   await page.keyboard.press("Space");
   await expect(button).toHaveText("Play");
   const stopped = await frameOf(page);
   expect(stopped).toBeLessThan(95);
-  await page.waitForTimeout(500);
+  await settled(page);
   await expect(frame).toHaveValue(`${stopped}`);
 
   // Also on the button itself, which would be pressed a second time by that.
@@ -41,7 +42,7 @@ test("the space bar plays the film and stops it where it is", async ({ page }) =
   await expect(button).toHaveText("Stop");
   await page.keyboard.press("Space");
   await expect(button).toHaveText("Play");
-  await page.waitForTimeout(200);
+  await settled(page);
   await expect(button).toHaveText("Play");
 });
 
@@ -50,7 +51,7 @@ test("a film goes from shot to shot and stops at its end", async ({ page }) => {
   const canvas = page.locator('[data-panel="view"] canvas');
   await frame.fill("95");
   await expect(line).toHaveText("Shot 001-0020 · Camera B");
-  await page.waitForTimeout(300);
+  await settled(page);
   const last = await canvas.screenshot();
   await frame.fill("50");
   await expect(line).toHaveText("Shot 001-0010 · Camera A");
@@ -163,7 +164,7 @@ test.describe("with a hand on what the engine says", () => {
     await show.selectOption("Film");
     await expect(button).toHaveText("Play");
     const at = await frameOf(page);
-    await page.waitForTimeout(300);
+    await settled(page);
     expect(await frameOf(page)).toBe(at);
 
     const say = (missed: number) =>

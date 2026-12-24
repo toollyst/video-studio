@@ -4,6 +4,8 @@ slow-timeout = { period = "20s", terminate-after = 3 }
 fail-fast = false
 # Flaky tests get fixed or removed. They never get retried into passing.
 retries = 0
+# How long each test took, for `cargo xtask times`.
+junit.path = "junit.xml"
 
 # These make whole films, on more than one core at a time.
 [[profile.default.overrides]]

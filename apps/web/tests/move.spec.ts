@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -114,7 +115,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await expect(points(page)).toHaveText([/0\.00 s/, /3\.00 s/]);
   await field(page, "Frame").fill("144");
   await expect(page.getByRole("button", { name: "Be here at 00:00:06:00" })).toBeEnabled();
-  await page.waitForTimeout(300);
+  await settled(page);
   const there = await find(page, "Box 1", [0.7, 0.6, 0.65, 0.75]);
   await pull(page, there, [300, 20]);
   await expect(hand(page)).toHaveText("Here at 00:00:06:00");
@@ -143,7 +144,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
     .filter({ hasText: "Box 1" })
     .click({ modifiers: ["Control"] });
   await expect(inScene(page).filter({ hasText: "Box 1" })).toHaveAttribute("aria-pressed", "false");
-  await page.waitForTimeout(300);
+  await settled(page);
   await asked(page);
   await pull(page, there, [50, 0]);
   await expect(page.getByText("Free view")).toBeVisible();
@@ -255,8 +256,11 @@ test("a press moves nothing any more once something else is chosen or nothing", 
 });
 
 test("several go together, and what is let go of can be undone at once", async ({ page }) => {
-  // Fifty times a picture that a processor draws.
+  // Fifty times a picture that a processor draws. It is a small one, because nobody looks at it.
+  // In a page that is narrower, "Changes not exported yet." needs one more line on top, and the
+  // picture goes down right when the hand comes for the second time.
   test.slow();
+  await page.setViewportSize({ width: 1280, height: 700 });
   await open(page);
   await field(page, "Frame").fill("30");
   const at = await find(page, "Ball", [0.5, 0.45, 0.55, 0.4]);
@@ -339,6 +343,6 @@ test("looking around while a film plays stops it, and back is where it stopped",
   await expect(button).toHaveText("Play");
   const stopped = Number(await frame.inputValue());
   expect(stopped).toBeGreaterThan(5);
-  await page.waitForTimeout(400);
+  await settled(page);
   await expect(frame).toHaveValue(`${stopped}`);
 });

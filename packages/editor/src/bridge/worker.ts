@@ -403,6 +403,7 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
     engine.open(filesOf(EMPTY));
     keep(engine);
   }
+  askSaver({ do: "opened" });
   const fresh = kept.files.length === 0 && !kept.why;
   return { outline: JSON.parse(engine.ask(OUTLINE)), why, browser, fresh };
 }

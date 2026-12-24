@@ -8,6 +8,7 @@ mod licenses;
 mod room;
 mod run;
 mod sizes;
+mod times;
 mod wasm;
 
 use std::process::ExitCode;
@@ -26,6 +27,7 @@ cargo xtask <command>
   browser         build the page and test it in a real browser
   wasm            build the engine for the browser
   sizes           what a visitor downloads, and whether it is within the budget
+  times <file>    how long each test took, from what the tests wrote about themselves
   layers          is every crate using only what it may
   licenses        may we use everything we use, and is any of it known to be unsafe
   guard [range]   is anything private about to be committed, or in these commits
@@ -49,6 +51,7 @@ fn main() -> ExitCode {
         ["browser"] => browser(),
         ["wasm"] => wasm::build_with_checks(Build::Finished),
         ["sizes"] => sizes::check(),
+        ["times", file] => times::tell(file),
         ["layers"] => layers::check(),
         ["licenses"] => licenses::check(),
         ["guard"] => guard::staged(),

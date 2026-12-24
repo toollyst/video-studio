@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Download, expect, type Page, type TestInfo, test } from "@playwright/test";
 
@@ -20,9 +21,12 @@ export function colors(file: string): Buffer {
   return stdout;
 }
 
-/** Every picture of a film. */
-export function pictures(film: string): Buffer[] {
-  const [all, size] = [colors(film), 1280 * 720 * 3];
+/** For films where it does not matter how they look. Without a graphics card it is much faster. */
+export const SMALL: [number, number] = [640, 360];
+
+/** Every picture of a film of this size. With a wrong one there are too few or too many. */
+export function pictures(film: string, [width, height]: [number, number] = [1280, 720]): Buffer[] {
+  const [all, size] = [colors(film), width * height * 3];
   return Array.from({ length: all.length / size }, (_, n) =>
     all.subarray(n * size, (n + 1) * size),
   );
@@ -61,7 +65,7 @@ export async function start(
   second: number,
   first?: number,
   before = "",
-  size = "",
+  size?: number[],
 ) {
   const project = info.outputPath("project");
   cpSync("tests/projects/two-shots", project, { recursive: true });
@@ -73,7 +77,7 @@ export async function start(
   change(SHOTS, '"length":1058400000', `"length":${second}`);
   if (first) change(SHOTS, '"length":1764000000', `"length":${first}`);
   if (size)
-    change("films/fi_01kdvdna01e008000000000001/film.json", '"order"', `"size":${size},"order"`);
+    change("films/fi_01kdvdna01e008000000000001/film.json", '"order"', `"size":[${size}],"order"`);
   // At its own height the horizon is in the middle of a row, where every card rounds differently.
   change(PLACEMENTS, "[0,2.2,14]", "[0,2.18,14]");
   await page.route("**/worker-*.js", async (route) => {
@@ -89,6 +93,20 @@ export async function start(
   // What `kino` has drawn is this big.
   if (!size) await page.locator('[data-do="export.size"]').selectOption("720");
   await page.locator('[data-do="jobs.show"]').click();
+}
+
+const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+/** Where a project keeps this picture. */
+export const pathOf = (bytes: Buffer) => `assets/${hash(bytes).slice(0, 2)}/${hash(bytes)}.png`;
+
+/** Puts a picture on something in a project that is not open. */
+export function wears(folder: string, entity: string, name: string, bytes: Buffer) {
+  const file = `${folder}/entities/${entity}.json`;
+  const maps = { base_color: { asset: hash(bytes), name } };
+  const is = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...is, materials: { main: { maps } } }));
+  mkdirSync(`${folder}/${pathOf(bytes).slice(0, 9)}`, { recursive: true });
+  writeFileSync(`${folder}/${pathOf(bytes)}`, bytes);
 }
 
 /** Small pictures come and go by themselves. The jobs here are the films. */
@@ -107,7 +125,8 @@ export function on(page: Page) {
 /** The file that comes out in the end. */
 export async function made(info: TestInfo, name: string, as: string) {
   const at = downloads.length;
-  await expect.poll(() => downloads.length, { timeout: 100_000 }).toBe(at + 1);
+  const how = { timeout: 100_000, intervals: [50] };
+  await expect.poll(() => downloads.length, how).toBe(at + 1);
   const file = downloads[at];
   expect(file?.suggestedFilename()).toBe(name);
   await file?.saveAs(info.outputPath(as));

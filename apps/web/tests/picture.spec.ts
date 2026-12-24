@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { listen, made, on, start } from "./film.ts";
+import { listen, made, on, pathOf, start, wears } from "./film.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -11,8 +11,6 @@ test.setTimeout(120_000);
 listen();
 
 const BRICKS = "tests/pictures/bricks-color.png";
-const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-const pathOf = (bytes: Buffer) => `assets/${hash(bytes).slice(0, 2)}/${hash(bytes)}.png`;
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const screen = (page: Page) => page.locator("[data-panel=view] canvas").screenshot();
 const box = (page: Page) => page.getByRole("button", { name: "Box (prop)", exact: true });
@@ -99,16 +97,6 @@ const sizeIn = (page: Page, path: string) =>
     for (const part of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(part);
     return (await (await folder.getFileHandle(parts.at(-1) ?? "")).getFile()).size;
   }, path);
-
-/** Puts a picture on something in a project that is not open. */
-function wears(folder: string, entity: string, name: string, bytes: Buffer) {
-  const file = `${folder}/entities/${entity}.json`;
-  const maps = { base_color: { asset: hash(bytes), name } };
-  const is = JSON.parse(readFileSync(file, "utf8"));
-  writeFileSync(file, JSON.stringify({ ...is, materials: { main: { maps } } }));
-  mkdirSync(`${folder}/${pathOf(bytes).slice(0, 9)}`, { recursive: true });
-  writeFileSync(`${folder}/${pathOf(bytes)}`, bytes);
-}
 
 /** Takes the file of a picture away from what the browser keeps, and all that was made of it. */
 async function lose(page: Page, file: string) {

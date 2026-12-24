@@ -28,6 +28,8 @@ type Table = Turned & {
   files: Record<string, number>;
 };
 type Last = Turned & { project: string | null };
+/** Whether a project is there, and not only files for one that is still on its way. */
+const isBegun = ({ files }: Table) => Object.keys(files).some((path) => !isAsset(path));
 
 /**
  * A folder inside the browser. Nothing there is given another name: a new part is written, and
@@ -289,18 +291,39 @@ export async function copiesOf(root: Folder, example: string): Promise<string[]>
   return ids.filter((_, n) => isOne(tables[n]?.all[0]));
 }
 
+/** What was begun for a project that is not there. Its page can still be working on it. */
+export async function leftovers(root: Folder): Promise<string[]> {
+  const ids = await idsIn(await root.getDirectoryHandle("projects").catch(missing));
+  const are = await forEach(ids, (id) => isLeftover(root, id));
+  return ids.filter((_, n) => are[n]);
+}
+
+export async function isLeftover(root: Folder, id: string): Promise<boolean> {
+  try {
+    const projects = await root.getDirectoryHandle("projects");
+    const { all, why } = await readTurned<Table>(await projects.getDirectoryHandle(id), "table");
+    return !why && !all.some(isBegun);
+  } catch {
+    // Nobody knows what is in it.
+    return false;
+  }
+}
+
 async function idsIn(projects: Folder | undefined): Promise<string[]> {
   const ids: string[] = [];
-  if (projects) for await (const id of projects.keys()) ids.push(id);
+  // What has another name is not from here, and nobody touches it.
+  if (projects) for await (const id of projects.keys()) if (isId(id)) ids.push(id);
   return ids;
 }
+
+const isId = (name: string) => /^br_\w+$/.test(name);
 
 /**
  * Looks at a project and changes nothing, since another page can have it open. With `whole` it
  * brings its files. Gives nothing when it is not there, or was never saved to the end.
  */
 export async function peek(root: Folder, id: string, whole = false): Promise<Seen | undefined> {
-  if (!/^br_\w+$/.test(id)) return undefined;
+  if (!isId(id)) return undefined;
   const projects = await root.getDirectoryHandle("projects").catch(missing);
   const folder = await projects?.getDirectoryHandle(id).catch(missing);
   let seen: Seen | undefined;
@@ -316,7 +339,8 @@ export async function peek(root: Folder, id: string, whole = false): Promise<See
 }
 
 async function peekInto(folder: Folder, id: string, whole: boolean): Promise<Seen | undefined> {
-  const { all, why: broken } = await readTurned<Table>(folder, "table");
+  const { all: tables, why: broken } = await readTurned<Table>(folder, "table");
+  const all = tables.filter(isBegun);
   if (all.length === 0 && !broken) return undefined;
   const parts = await folder.getDirectoryHandle("parts").catch(missing);
   const get = async (path: string, inside = parts, name = path) => {

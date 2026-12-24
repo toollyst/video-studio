@@ -71,7 +71,7 @@ const shows = (page: Page, canvas: Locator, picture: Buffer, wanted = true) =>
   expect(async () => {
     const { most } = await compare(page, await shot(canvas), picture);
     expect(most <= 1).toBe(wanted);
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 10_000, intervals: [50] });
 
 const view = (page: Page, id: string) => page.locator(`[data-view=${id}]`);
 const stamp = async (canvas: Locator) => Number(await canvas.getAttribute("data-stamp"));
@@ -195,11 +195,13 @@ test("what was given out as a file is only that when nothing happened since", as
 
 test("four views always show the same moment, which is worked out once", async ({ page }) => {
   const { add, ask } = await own(page);
-  await add("main");
+  // Five hundred pictures that a processor draws, and this is not about how they look.
+  const size = [160, 90];
+  await add("main", { size });
   const [one] = await ask([LOOK]);
-  await add("other", { from: OTHER });
-  await add("above", { what: "above" });
-  await add("box", { what: { entity: BOX } });
+  await add("other", { size, from: OTHER });
+  await add("above", { size, what: "above" });
+  await add("box", { size, what: { entity: BOX } });
   const all = await ask(Array.from({ length: 100 }, (_, n) => ({ ...LOOK, flicks: n * 2e7 })));
   // This one is only there when the card is done with all the others.
   await ask([{ do: "wantSmall", all: [{ of: { entity: BOX } }] }]);
@@ -208,10 +210,10 @@ test("four views always show the same moment, which is worked out once", async (
     { do: "play", command: `{"name":"play.toggle","args":{"film":"${FILM}"}}` },
   ]);
   expect(last?.ok).toBe(true);
-  await page.waitForTimeout(2000);
+  const pictures = () => page.evaluate(() => (window as never as Own).played);
+  await expect.poll(async () => (await pictures()).length).toBeGreaterThan(5);
   await ask([{ do: "play", command: '{"name":"play.stop"}' }]);
-  const played = await page.evaluate(() => (window as never as Own).played);
-  expect(played.length).toBeGreaterThan(5);
+  const played = await pictures();
 
   // What is on the card is there once, however many show it.
   expect(one?.views?.shapes.bytes).toBeGreaterThan(0);
@@ -363,8 +365,9 @@ test("a second window shows the same, and nothing stops when it is closed", asyn
   await expect(close).toHaveCount(0, { timeout: 1000 });
   const before = await views(page);
   expect(before.views.map(({ id }) => id)).toEqual(["main"]);
-  await page.waitForTimeout(1000);
-  expect((await views(page)).views[0]?.drawn).toBeGreaterThan(before.views[0]?.drawn ?? 0);
+  await expect
+    .poll(async () => (await views(page)).views[0]?.drawn)
+    .toBeGreaterThan(before.views[0]?.drawn ?? 0);
 });
 
 test("what is folded away is not drawn", async ({ page }) => {

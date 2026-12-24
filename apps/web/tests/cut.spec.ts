@@ -74,7 +74,8 @@ async function open(page: Page, info: TestInfo, frames: number[]) {
 
 test("a camera for each number, while the film plays on", async ({ page }, info) => {
   const { blocks, play, cameras } = on(page);
-  await open(page, info, [120]);
+  // On a busy computer all of this takes many seconds, and the film may not be over before.
+  await open(page, info, [480]);
   await page.keyboard.press("Space");
   await expect(play).toHaveText("Stop");
   for (const [at, key] of ["Digit2", "Digit3", "Digit1"].entries()) {
@@ -92,12 +93,12 @@ test("a camera for each number, while the film plays on", async ({ page }, info)
   await expect(play).toHaveText("Play");
   expect((await row(page)).map((text) => text[0])).toEqual(["A", "B", "C", "A"]);
   const seconds = (await row(page)).map((text) => Number.parseFloat(text.slice(2)));
-  expect(seconds.reduce((all, one) => all + one)).toBeCloseTo(5, 1);
+  expect(seconds.reduce((all, one) => all + one)).toBeCloseTo(20, 1);
   for (const left of [3, 2, 1]) {
     await page.keyboard.press("Control+z");
     await expect(blocks).toHaveCount(left);
   }
-  expect(await row(page)).toEqual(["A 5.00 s"]);
+  expect(await row(page)).toEqual(["A 20.00 s"]);
 });
 
 test("the keys and the list cut, or only change the camera", async ({ page }, info) => {
@@ -211,7 +212,7 @@ test("without a shot there is one button, and new ones come in their order", asy
 
 test("the small pictures wait until the film stands", async ({ page }, info) => {
   const { blocks, play } = on(page);
-  await open(page, info, [60, 60, 120]);
+  await open(page, info, [60, 60, 480]);
   const drawn = () =>
     page.evaluate(() => {
       const { asked } = window as never as { asked: string[] };

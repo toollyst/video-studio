@@ -277,7 +277,23 @@ test("a slow picture keeps no button waiting", async ({ page }, info) => {
   info.annotations.push({ type: "until the screen follows", description: `${painted} ms` });
 });
 
-test("thousands of things in a scene do not slow down a hand", async ({ page }, info) => {
+/**
+ * How many milliseconds the processor worked on the longest piece of what the page itself does.
+ * What else runs on this computer makes a clock on the wall go on, and not this one.
+ */
+function longestWork(trace: Buffer): number {
+  type Event = { ph: string; name: string; pid: number; tid: number; tdur?: number; args?: object };
+  const { traceEvents: all }: { traceEvents: Event[] } = JSON.parse(trace.toString());
+  const threads = all.filter(
+    ({ name, args }) =>
+      name === "thread_name" && (args as { name?: string }).name === "CrRendererMain",
+  );
+  const mine = new Set(threads.map(({ pid, tid }) => `${pid} ${tid}`));
+  const works = all.filter(({ ph, pid, tid }) => ph === "X" && mine.has(`${pid} ${tid}`));
+  return Math.max(0, ...works.map(({ tdur = 0 }) => tdur / 1000));
+}
+
+test("thousands of things in a scene do not slow down a hand", async ({ page, browser }, info) => {
   // Cameras, because no picture gets slower by them.
   const cameras = Array.from({ length: 20_000 }, (_, n) => {
     const id = `pl_01kdvdna0h${String(n).padStart(16, "0")}`;
@@ -285,38 +301,27 @@ test("thousands of things in a scene do not slow down a hand", async ({ page }, 
   });
   const add = (placements: string) => placements + cameras.join("");
   const many = changed(info, "eight-placed", "placements.jsonl", add);
-  await page.addInitScript(() => {
-    const tasks: number[] = [];
-    const observer = new PerformanceObserver((list) => {
-      tasks.push(...list.getEntries().map(({ duration }) => duration));
-    });
-    observer.observe({ type: "longtask" });
-    Object.assign(window, { tasks });
-  });
   await page.goto("/");
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
-  // Nothing is looked for by its label or role here. That alone makes such a long page slow.
-  await page.locator('[data-do="project.open"]').setInputFiles(many);
   const longest: number[] = [];
-  // The fastest of three, for the reason that is given below.
-  for (const again of [false, true, true]) {
+  for (const again of [false, true]) {
+    await browser.startTracing(page, { categories: ["-*", "toplevel", "devtools.timeline"] });
+    // Nothing is looked for by its label or role here. That alone makes such a long page slow.
     if (again) await page.reload();
+    else await page.locator('[data-do="project.open"]').setInputFiles(many);
     await expect(page.locator('[aria-label="In this scene"] li')).toHaveCount(20_008);
     await expect(page.locator('[aria-label="Frame"]')).toBeVisible();
     await expect(page.locator("[data-saved]")).toHaveText("Saved");
-    longest.push(
-      await page.evaluate(() => Math.max(0, ...(window as never as { tasks: number[] }).tasks)),
-    );
+    longest.push(longestWork(await browser.stopTracing()));
   }
-  const opening = Math.min(...longest);
   const busy = await page.evaluate(async () => {
     /**
      * How long the editor works on this, without what the browser does then. The fastest of
-     * nine, because everything else that runs on this computer only makes it slower.
+     * many, because everything else that runs on this computer only makes it slower.
      */
-    const after = async (does: (n: number) => void) => {
+    const after = async (does: (n: number) => void, many = 9) => {
       const times: number[] = [];
-      for (let n = 0; n < 9; n++) {
+      for (let n = 0; n < many; n++) {
         const begin = performance.now();
         does(n);
         // React changes the page right after the event.
@@ -331,14 +336,16 @@ test("thousands of things in a scene do not slow down a hand", async ({ page }, 
     const time = await after(() => {
       slider?.stepUp();
       slider?.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    }, 30);
     return { time, choosing: await after((n) => rows[n]?.click()) };
   });
   info.annotations.push({ type: "busy", description: JSON.stringify({ longest, ...busy }) });
-  await expect(page.locator('[aria-label="Frame"]')).toHaveValue("9");
+  await expect(page.locator('[aria-label="Frame"]')).toHaveValue("30");
   await expect(page.locator('[aria-label="In this scene"] [aria-pressed=true]')).toHaveCount(1);
   expect(busy.time).toBeLessThan(10);
-  expect(opening).toBeLessThan(1000);
+  // When something was changed there, and there is nothing to be seen, this says so.
+  expect(Math.min(...longest)).toBeGreaterThan(10);
+  expect(Math.max(...longest)).toBeLessThan(1000);
   expect(busy.choosing).toBeLessThan(300);
 });
 

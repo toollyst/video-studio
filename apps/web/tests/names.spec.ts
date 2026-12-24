@@ -187,14 +187,39 @@ test("every name does something or says why not", async ({ page }) => {
   // A film that is being exported would keep the card busy for all that comes after it.
   const order = all.flatMap((name) => (name === "export.video" ? [name, "export.stop"] : name));
   for (const name of order) {
-    await page.getByLabel("Command", { exact: true }).selectOption(name);
-    await page.getByRole("button", { name: "Do", exact: true }).click();
-    if (name === "all.show") continue;
+    // In the page itself: two hundred times by hand, most of it is waiting for the next picture.
+    const said = await page.evaluate(async (name) => {
+      const one = <T extends HTMLElement>(css: string) => document.querySelector<T>(css);
+      const answer = () => one("[aria-label=Answer]")?.textContent;
+      const until = async (is: () => boolean) => {
+        for (const end = performance.now() + 5000; !is(); ) {
+          if (performance.now() > end) return;
+          await new Promise((later) => setTimeout(later));
+        }
+      };
+      const choose = one<HTMLSelectElement>("[aria-label=Command]");
+      if (choose) choose.value = name;
+      choose?.dispatchEvent(new Event("change", { bubbles: true }));
+      // Not the answer of the one before it.
+      await until(() => answer() === "");
+      if (choose?.value !== name || answer() !== "") return "it cannot be chosen";
+      const button = one<HTMLButtonElement>("[data-do='all.do']");
+      // Another engine takes a moment.
+      await until(() => !button?.disabled);
+      button?.click();
+      await until(() => answer() !== "");
+      return answer() ?? null;
+    }, name);
+    if (name === "all.show") {
+      expect(said).toBeNull();
+      continue;
+    }
     // Nothing else can be pressed while one is asked.
     if (name === "find.open") await page.keyboard.press("Escape");
-    await expect(page.getByLabel("Answer"), name).not.toBeEmpty();
-    const said = await page.getByLabel("Answer").innerText();
-    expect(said, name).not.toMatch(/there is no (command|question)|is not a function/);
+    expect(said, name).toBeTruthy();
+    expect(said, name).not.toMatch(
+      /there is no (command|question)|is not a function|cannot be chosen/,
+    );
   }
   await expect(page.getByLabel("Answer")).toHaveCount(0);
 });

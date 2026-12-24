@@ -50,8 +50,7 @@ test("the example plays for whoever is here first, in a folder of a site too", a
   await plays(page);
   const canvas = page.locator("[data-panel=view] canvas");
   const before = await canvas.screenshot();
-  await page.waitForTimeout(1000);
-  expect((await canvas.screenshot()).equals(before)).toBe(false);
+  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
   await server.close();
 });
 

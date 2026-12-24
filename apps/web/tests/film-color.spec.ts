@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./saver.ts";
 
 /** The color in the middle of the upper end of the picture, where only the sky is. */
 async function sky(page: Page): Promise<number[]> {
@@ -26,13 +27,15 @@ test("a scene has the colors of the film that is chosen, also while they change"
     page.getByRole("combobox", { name: "Show", exact: true }).selectOption(name);
   const scene = async (film: string) => {
     await show(film);
+    await settled(page);
     await show("001 Scene 1");
     // What is there now has to be the scene, and not the film before it.
-    await page.waitForTimeout(400);
+    await settled(page);
   };
   const shows = async (color: number[]) => {
     const far = async () => (await sky(page)).map((x, at) => Math.abs(x - (color[at] ?? 0)));
-    await expect.poll(async () => Math.max(...(await far()))).toBeLessThanOrEqual(1);
+    const worst = async () => Math.max(...(await far()));
+    await expect.poll(worst, { intervals: [50] }).toBeLessThanOrEqual(1);
   };
   /** The color after it is so much brighter. */
   const brighter = async (than: number[]) => {
@@ -49,7 +52,7 @@ test("a scene has the colors of the film that is chosen, also while they change"
   await page.getByRole("button", { name: "New film" }).click();
   await page.getByRole("button", { name: "Make a shot" }).click();
   await page.locator('[data-room="color"]').click();
-  await page.waitForTimeout(400);
+  await settled(page);
   const second = await sky(page);
   const bright = await brighter(second);
 
@@ -60,7 +63,7 @@ test("a scene has the colors of the film that is chosen, also while they change"
   // Nothing else has to be pressed, and the film looks the same.
   const both = await brighter(first);
   await show("Film");
-  await page.waitForTimeout(400);
+  await settled(page);
   await shows(both);
   await scene("Film 2");
   await shows(bright);

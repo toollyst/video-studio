@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
-import { again } from "./again.ts";
+import { again, said } from "./again.ts";
 import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
 
 /** How often the page is killed while it saves. Once in a while CI does it more often. */
@@ -101,12 +101,29 @@ function filesIn(folder: string): Map<string, string> {
   return new Map(files.sort().map((it) => [it.slice(folder.length + 1), readFileSync(it, "hex")]));
 }
 
+/** Does this, and waits for what comes two seconds after the journal: the files are saved too. */
+async function filesFollow(page: Page, does: () => Promise<unknown>) {
+  const states = await said(saved(page), "data-saved");
+  await does();
+  const times = async () => (await states()).filter((state) => state === "saved").length;
+  await expect.poll(times, { timeout: 10_000 }).toBeGreaterThan(1);
+}
+
 /** Another page, as when somebody comes back later. */
 async function comeBack(page: Page): Promise<Page> {
   const next = await page.context().newPage();
   await page.close();
   await ready(next);
   return next;
+}
+
+/** Says what it was that never came, instead of waiting until the test is out of time. */
+async function within<T>(ms: number, what: string, coming: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, no) => {
+    timer = setTimeout(() => no(new Error(`${what} takes more than ${ms} ms`)), ms);
+  });
+  return Promise.race([coming, late]).finally(() => clearTimeout(timer));
 }
 
 /** Tells the test, whenever it says that all is saved, which number the name has then. */
@@ -186,7 +203,10 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
     const crashed = page.waitForEvent("crash");
     killPages();
     await crashed;
-    page = await comeBack(page);
+    // Nobody waits until the dead one is closed: the browser does not always say so.
+    page.close().catch(() => {});
+    page = await within(20_000, "a new page", page.context().newPage());
+    await within(20_000, "opening it", ready(page));
     if (promised >= began) late++;
     await expect(page.getByRole("alert")).toHaveCount(0);
     const n = await number();
@@ -204,7 +224,7 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
 });
 
 test("nothing is called saved before the disk says so", async ({ page }) => {
-  await flushSlowly(page, 300);
+  await flushSlowly(page, 100);
   await begin(page);
   // Every file of the project takes its time.
   const slowly = { timeout: 30_000 };
@@ -255,7 +275,7 @@ test("without any room it says so, and nothing is broken", async ({ page: first 
     throw new Error("there was always room");
   };
 
-  await only(4 << 20);
+  await only(1 << 20);
   let last = await fill(1);
   await expect(notice(page, "full")).toBeVisible({ timeout: 1000 });
   await expect(saved(page)).toHaveText("Could not save: there is no room left");
@@ -274,7 +294,7 @@ test("without any room it says so, and nothing is broken", async ({ page: first 
   page = await comeBack(page);
   expect(await n()).toBe(last + 2);
 
-  await only(4 << 20);
+  await only(1 << 20);
   last = await fill(last + 3);
   page = await comeBack(page);
   expect(await n()).toBe(last);
@@ -303,10 +323,11 @@ test("an engine that is gone comes back by itself", async ({ page }) => {
   await expect(saved(page)).toHaveText("Saved");
 
   // So soon after that it would only go on and on.
+  const states = await said(main(page), "data-state");
   await worker(page, "worker").evaluate(() => self.close());
   await expect(main(page)).toHaveAttribute("data-state", "failed");
-  await page.waitForTimeout(1000);
-  await expect(main(page)).toHaveAttribute("data-state", "failed");
+  await page.waitForTimeout(500);
+  expect(await states()).toEqual(["failed"]);
   await page.getByRole("button", { name: "Restart" }).click();
   await expect(main(page)).toHaveAttribute("data-state", "ready");
   await expect(entity(page)).toHaveText("First (prop)");
@@ -551,10 +572,7 @@ test("of two tabs, the one that saved last opens again, and the other says so", 
 
 test("it says when it was saved, where, and how big it is", async ({ page }) => {
   await begin(page);
-  await rename(page, "Other");
-  await expect(saved(page)).toHaveText("Saved");
-  // Until the files follow the journal, two seconds later.
-  await page.waitForTimeout(2500);
+  await filesFollow(page, () => rename(page, "Other"));
   await saved(page).click();
   const about = page.locator("[data-used]");
   await expect(about).toHaveText(/^Saved at \d\d:\d\d:\d\d · in this browser · this project .* KB/);
@@ -591,13 +609,13 @@ for (const keeps of [false, true]) {
       expect(notice(page, "exported")).toHaveCount(is && !keeps ? 1 : 0);
     await begin(page);
     await shows(page, false);
-    await rename(page, "First");
-    await expect(saved(page)).toHaveText("Saved");
-    await shows(page);
-    await download(page, info.outputPath("got"));
-    await shows(page, false);
-    // Also when the files have followed.
-    await page.waitForTimeout(3000);
+    await filesFollow(page, async () => {
+      await rename(page, "First");
+      await expect(saved(page)).toHaveText("Saved");
+      await shows(page);
+      await download(page, info.outputPath("got"));
+      await shows(page, false);
+    });
     await shows(page, false);
     let later = await comeBack(page);
     await expect(entity(later)).toHaveText("First (prop)");

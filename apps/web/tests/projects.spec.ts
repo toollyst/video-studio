@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { cpSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type { Project } from "../../../packages/api/src/types.ts";
+import { wears } from "./film.ts";
 import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
 
 const button = (page: Page, name: string) =>
@@ -87,6 +89,23 @@ const disk = (page: Page): Promise<Disk> =>
     await walk(await top.getDirectoryHandle("kino"), "");
     return all;
   });
+
+/** Puts these files there behind the back of the page, or takes away those without a text. */
+const write = (page: Page, all: [path: string, text: string | null][]) =>
+  page.evaluate(async (all) => {
+    for (const [path, text] of all) {
+      const [name = "", ...names] = path.split("/").reverse();
+      let folder = await navigator.storage.getDirectory();
+      for (const one of ["kino", ...names.reverse()]) {
+        folder = await folder.getDirectoryHandle(one, { create: true });
+      }
+      const file = await folder.getFileHandle(name, { create: true });
+      const writer = await file.createWritable();
+      await writer.write(text ?? "");
+      await writer.close();
+      if (text === null) await folder.removeEntry(name);
+    }
+  }, all);
 
 /** Both tables of a project, the newest first. */
 const tables = (disk: Disk, id: string): { n: number; files: Record<string, number> }[] =>
@@ -207,7 +226,7 @@ test("projects open again as they were left, and that changes nothing in them", 
 
 test("what is done right before another one is opened is not lost", async ({ page }) => {
   test.setTimeout(600_000);
-  await flushSlowly(page, 100);
+  await flushSlowly(page, 30);
   await start(page);
   await list(page);
   const last = new Map<string, string[]>();
@@ -262,35 +281,19 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
   };
   const inBoth = (path: string) => /^scenes/.test(path) && part(gone, path) === part(gone, path, 1);
   const both = Object.keys(filesOf(was, gone)).find(inBoth);
-  const format = (id: string, to: string) => {
+  const format = (id: string, to: string): [string, string] => {
     const path = part(id, "project.json");
     return [path, (was[path] ?? "").replace(/project\/\d+/, to)];
   };
-  await page.evaluate(
-    async (all) => {
-      for (const [path, text] of all) {
-        const [name = "", ...names] = path.split("/").reverse();
-        let folder = await navigator.storage.getDirectory();
-        for (const one of ["kino", ...names.reverse()]) {
-          folder = await folder.getDirectoryHandle(one, { create: true });
-        }
-        const file = await folder.getFileHandle(name, { create: true });
-        const writer = await file.createWritable();
-        await writer.write(text ?? "");
-        await writer.close();
-        if (text === null) await folder.removeEntry(name);
-      }
-    },
-    [
-      [`projects/${torn}/table.a`, "half"],
-      [`projects/${torn}/table.b`, "half"],
-      [part(gone, both ?? ""), null],
-      [part(empty, "project.json"), ""],
-      format(strange, "film/1"),
-      format(newer, "project/999"),
-      ["projects/br_never/table.a", "half"],
-    ] as [string, string | null][],
-  );
+  await write(page, [
+    [`projects/${torn}/table.a`, "half"],
+    [`projects/${torn}/table.b`, "half"],
+    [part(gone, both ?? ""), null],
+    [part(empty, "project.json"), ""],
+    format(strange, "film/1"),
+    format(newer, "project/999"),
+    ["projects/br_never/table.a", "half"],
+  ]);
 
   const says = async (id: string, why: string) => {
     await expect(row(page, id)).toContainText(`Cannot be opened: ${why}`);
@@ -540,4 +543,88 @@ test("an earlier project is found by its name, in either language", async ({ pag
     await expect(title(page)).toHaveText(name);
     await expect(saved(page)).toHaveText("Saved");
   }
+});
+
+test("a page that is closed while it brings a project leaves nothing in the list", async ({
+  page,
+}, info) => {
+  await inSaver(
+    page,
+    `const files=FileSystemFileHandle.prototype;const {createSyncAccessHandle}=files;
+    files.createSyncAccessHandle=function(){
+      if(self.stuck&&this.name==="2")return new Promise(()=>{});return createSyncAccessHandle.call(this)};
+    self.order=[];const folders=FileSystemDirectoryHandle.prototype;const {keys}=folders;
+    folders.keys=function(){if(this.name==="projects")order.push("looks");return keys.call(this)};
+    const ports=MessagePort.prototype;const {postMessage}=ports;
+    ports.postMessage=function(told,...more){
+      if(told?.kept)order.push("reads");return postMessage.call(this,told,...more)};
+    // Somebody writes to this one after it was looked at, and right before it is locked.
+    const locks=LockManager.prototype;const {request}=locks;
+    locks.request=async function(name,...more){
+      for(const side of name==="kino:br_0late"?"ab":""){
+        let at=await navigator.storage.getDirectory();
+        for(const one of ["kino","projects","br_0late"])at=await at.getDirectoryHandle(one);
+        const file=await at.getFileHandle("table."+side,{create:true});
+        const writer=await file.createWritable();await writer.write("half");await writer.close()}
+      return request.call(this,name,...more)};`,
+  );
+  await start(page);
+  const folder = info.outputPath("project");
+  cpSync("tests/projects/two-shots", folder, { recursive: true });
+  const bricks = readFileSync("tests/pictures/bricks-color.png");
+  for (const [entity, more] of [
+    ["en_01kdvdna05e008000000000005", "one"],
+    ["en_01kdvdna06e008000000000006", "two"],
+  ] as const) {
+    wears(folder, entity, `${more}.png`, Buffer.concat([bricks, Buffer.from(more)]));
+  }
+  // The second picture never gets in.
+  await worker(page, "saver").evaluate(() => Object.assign(self, { stuck: true }));
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  let left = "";
+  const there = async (page: Page, id: string) =>
+    Object.keys(await disk(page)).filter((path) => path.startsWith(`projects/${id}/`));
+  await expect(async () => {
+    const table = Object.keys(await disk(page)).find((path) => path.endsWith("table.a"));
+    left = table?.split("/")[1] ?? "";
+    expect(left).toMatch(/^br_/);
+    // The first picture, and the place for the second.
+    expect(await there(page, left)).toHaveLength(3);
+  }).toPass({ timeout: 10_000 });
+  const begun = await there(page, left);
+
+  // Another tab does not say anything about it, and leaves it alone.
+  const other = await page.context().newPage();
+  await start(other);
+  await make(other, "Untitled 1");
+  await list(other);
+  await expect(rows(other, "Open now")).toHaveCount(1);
+  await expect(rows(other, "Cannot be opened")).toHaveCount(0);
+  await expect(rows(other, "No name")).toHaveCount(0);
+  await expect(saved(other)).toHaveText("Saved");
+  const orderOf = () => worker(other, "saver").evaluate(() => Reflect.get(self, "order"));
+  expect((await orderOf()).slice(0, 2)).toEqual(["reads", "looks"]);
+  expect(await there(other, left)).toEqual(begun);
+
+  // It is gone as soon as nobody works on it and somebody opens a page. What somebody else has put
+  // there stays, and so does a project that is damaged: it can still be downloaded.
+  await page.close();
+  const others = ["mine/table.a", "br_0torn/table.a", "br_0torn/table.b", "br_0late/parts/1"];
+  await write(
+    other,
+    others.map((path) => [`projects/${path}`, "half"]),
+  );
+  await other.reload();
+  await expect(other.locator("main")).toHaveAttribute("data-state", "ready");
+  await expect(async () => {
+    // To read them fails while they are taken away.
+    expect(await there(other, left)).toEqual([]);
+  }).toPass({ timeout: 10_000 });
+  // The project of the last visit did not wait for that.
+  expect(await orderOf()).toEqual(["reads", "looks"]);
+  await list(other);
+  await expect(rows(other)).toHaveCount(3);
+  await expect(rows(other, "Cannot be opened: it is damaged")).toHaveCount(2);
+  const now = Object.keys(await disk(other)).map((path) => path.replace("projects/", ""));
+  expect(now).toEqual(expect.arrayContaining([...others, "br_0late/table.a"]));
 });

@@ -41,6 +41,8 @@ jobs:
         with:
           tool: nextest@0.9.154
       - run: cargo nextest run --workspace --locked
+      - run: cargo xtask times target/nextest/default/junit.xml
+        if: ${{ !cancelled() }}
       - name: Keep the pictures that are different
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

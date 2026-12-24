@@ -7,6 +7,16 @@ export function worker(page: Page, is: "worker" | "saver") {
   return found;
 }
 
+/** Comes back when all that was on its way to the engine is done, and what comes of it is shown. */
+export async function settled(page: Page) {
+  for (let times = 0; times < 2; times++) {
+    await worker(page, "worker").evaluate(() => new Promise((go) => setTimeout(go)));
+    await page.evaluate(
+      () => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))),
+    );
+  }
+}
+
 /** Runs this in every worker that saves, before anything else in there. */
 export async function inSaver(page: Page, code: string) {
   await page.context().route(/\/saver-.*\.js$/, async (route) => {

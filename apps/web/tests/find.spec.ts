@@ -1,12 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { TABLE } from "../../../packages/api/src/table.ts";
 
-// The picture has room for exactly 960 × 540 then.
-test.use({ viewport: { width: 1601, height: 1200 } });
-
 let errors: string[] = [];
-test.beforeEach(async ({ page }) => {
-  errors = [];
+/** Opens the page, and hears all that goes wrong there. */
+async function begin(page: Page) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   page.on("dialog", (dialog) => dialog.accept());
@@ -21,6 +18,17 @@ test.beforeEach(async ({ page }) => {
     Object.assign(window, { asked });
   });
   await page.goto("/");
+}
+const test = base.extend({
+  page: async ({ page }, use) => {
+    await begin(page);
+    await use(page);
+  },
+});
+// The picture has room for exactly 960 × 540 then.
+test.use({ viewport: { width: 1601, height: 1200 } });
+test.beforeEach(() => {
+  errors = [];
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
@@ -36,6 +44,9 @@ async function open(page: Page) {
 /** Begins a new project, so that nothing on the page is about the last one any more. */
 async function leave(page: Page) {
   await page.locator("[data-room=place]").click();
+  // The list of all commands would still be there for whoever is next on the same page.
+  const all = page.locator('button[data-do="all.show"][aria-expanded=true]');
+  if ((await all.count()) > 0) await all.click();
   const last = await title(page).innerText();
   await press(page, "New: 3D");
   await expect(title(page)).not.toHaveText(last);
@@ -112,7 +123,8 @@ const sameColor = async (page: Page) => {
 };
 const onPicture = async (page: Page) => {
   await expect(page.locator('[data-do="motion.setPointAt"][aria-pressed=true]')).toBeVisible();
-  await canvas(page).click({ position: { x: 480, y: 300 } });
+  const { width = 0, height = 0 } = (await canvas(page).boundingBox()) ?? {};
+  await canvas(page).click({ position: { x: width / 2, y: (height * 5) / 9 } });
 };
 const box = presses("Box (prop)");
 const shot = clicks("[data-shot]");
@@ -189,43 +201,57 @@ test("every command has its two ways here", () => {
   expect([...Object.keys(COMMANDS), "project.setCalc"].sort()).toEqual(all.sort());
 });
 
-for (const [name, [first, hand, find = []]] of Object.entries(COMMANDS)) {
-  test(`${name} is the same when it is found as when it is pressed`, async ({ page }) => {
-    const byHand = async () => {
-      if (typeof hand === "function") return hand(page);
-      await page.locator('button[data-do="all.show"]').click();
-      await field(page, "Command").selectOption(name);
-      const example = JSON.parse(await field(page, "Arguments").inputValue());
-      await field(page, "Arguments").fill(JSON.stringify({ ...example, ...hand }));
-      await press(page, "Do");
-    };
-    const inFinder = async () => {
-      const own = { "film.setFormat": "프레임률", "entity.create": "Make a box" }[name];
-      const title = own ?? TABLE.find((one) => one.name === name)?.title.en ?? "";
-      await through(page, title, ...(Array.isArray(find) ? find : []));
-      if (typeof find === "function") await find(page);
-      await isGone(page);
-    };
-    const said: string[][] = [];
-    for (const way of [byHand, inFinder]) {
-      await open(page);
-      await first?.(page);
-      await asked(page);
-      await way();
-      const sent: string[] = [];
-      await expect(async () => {
-        sent.push(...(await asked(page)));
-        expect(sent).toHaveLength(1);
-      }).toPass({ timeout: 5000 });
-      said.push(sent);
-      // It is done before the project goes, or it would be done to the next one.
-      await expect(page.locator('[data-do="history.undo"]').first()).toBeEnabled();
-      await leave(page);
-    }
-    expect(said[0]?.[0]).toContain(`"${name}"`);
-    expect(said[1]).toEqual(said[0]);
+/**
+ * All of these on one page, one after another. After one that fails the next one gets a new page.
+ * The picture is small, because nothing here is about it and it is drawn again all the time.
+ */
+test.describe(() => {
+  let page: Page;
+  test.use({ viewport: { width: 1280, height: 700 } });
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
+    await begin(page);
   });
-}
+  test.afterAll(() => page.close());
+
+  for (const [name, [first, hand, find = []]] of Object.entries(COMMANDS)) {
+    test(`${name} is the same when it is found as when it is pressed`, async () => {
+      const byHand = async () => {
+        if (typeof hand === "function") return hand(page);
+        await page.locator('button[data-do="all.show"]').click();
+        await field(page, "Command").selectOption(name);
+        const example = JSON.parse(await field(page, "Arguments").inputValue());
+        await field(page, "Arguments").fill(JSON.stringify({ ...example, ...hand }));
+        await press(page, "Do");
+      };
+      const inFinder = async () => {
+        const own = { "film.setFormat": "프레임률", "entity.create": "Make a box" }[name];
+        const title = own ?? TABLE.find((one) => one.name === name)?.title.en ?? "";
+        await through(page, title, ...(Array.isArray(find) ? find : []));
+        if (typeof find === "function") await find(page);
+        await isGone(page);
+      };
+      const said: string[][] = [];
+      for (const way of [byHand, inFinder]) {
+        await open(page);
+        await first?.(page);
+        await asked(page);
+        await way();
+        const sent: string[] = [];
+        await expect(async () => {
+          sent.push(...(await asked(page)));
+          expect(sent).toHaveLength(1);
+        }).toPass({ timeout: 5000 });
+        said.push(sent);
+        // It is done before the project goes, or it would be done to the next one.
+        await expect(page.locator('[data-do="history.undo"]').first()).toBeEnabled();
+        await leave(page);
+      }
+      expect(said[0]?.[0]).toContain(`"${name}"`);
+      expect(said[1]).toEqual(said[0]);
+    });
+  }
+});
 
 test("everything that can be done is found, and what cannot be done says why", async ({ page }) => {
   await open(page);

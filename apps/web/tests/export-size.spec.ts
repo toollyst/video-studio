@@ -33,7 +33,7 @@ test("a film is exported in its own size, also right after that was typed", asyn
   page,
 }, info) => {
   test.skip(!canLook, "there is no ffmpeg");
-  await start(page, info, 0, 3 * FRAME, "", "[1920,804]");
+  await start(page, info, 0, 3 * FRAME, "", [1920, 804]);
   await expect(options(page)).toHaveText([
     "1920 × 804, as the film",
     "720p (1720 × 720)",
@@ -59,7 +59,7 @@ test("where the size of a film cannot be done it says why, and does what is near
   page,
 }, info) => {
   test.skip(!canLook, "there is no ffmpeg");
-  await start(page, info, 0, 2 * FRAME, "", "[9000,100]");
+  await start(page, info, 0, 2 * FRAME, "", [9000, 100]);
   const wide = "9000 × 100, as the film: the graphics card makes up to 8192 points on a side";
   await expect(options(page)).toHaveText([wide, "8192 × 92, the largest here"]);
   await expect(options(page).first()).toBeDisabled();
@@ -113,7 +113,7 @@ test("a video is as large as the encoder can make it", async ({ page }, info) =>
       config.height > 1440 ? { supported: false, config } : ask(config);
   }`;
   await page.addInitScript(small);
-  await start(page, info, 0, 2 * FRAME, small, "[3840,2160]");
+  await start(page, info, 0, 2 * FRAME, small, [3840, 2160]);
   await expect(options(page).first()).toBeDisabled();
   await expect(options(page).first()).toContainText(
     "this browser cannot make a video of this size",

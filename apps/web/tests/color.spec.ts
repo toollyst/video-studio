@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -23,6 +24,8 @@ async function open(page: Page, project: string) {
   await expect(page.getByRole("status")).toHaveText("Colors");
 }
 
+/** A small picture is drawn sooner, where it only matters whether it changes or nobody looks. */
+const small = (page: Page) => page.setViewportSize({ width: 1280, height: 700 });
 const canvas = (page: Page) => page.locator("[data-panel=view] canvas");
 const room = (page: Page, name: string) => page.locator(`[data-room="${name}"]`).click();
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
@@ -33,7 +36,7 @@ async function matches(page: Page, transform: string) {
     const picture = await canvas(page).screenshot();
     const how = { threshold: 0.004, maxDiffPixels: 100 };
     expect(picture).toMatchSnapshot(["colors", `${transform}.png`], how);
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 10_000, intervals: [50] });
 }
 
 /** The largest difference between two pictures in any color of any point. */
@@ -61,13 +64,13 @@ async function shows(page: Page, picture: Buffer, wanted = true) {
   await expect(async () => {
     is = await canvas(page).screenshot();
     expect(((await difference(page, [is, picture])) ?? 999) <= 1).toBe(wanted);
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 10_000, intervals: [50] });
   return is;
 }
 
 test("every transform makes the picture it makes outside of the browser", async ({ page }) => {
-  const small = page.locator("[data-shot] canvas:not([data-drawn='0'])");
-  const strip = () => small.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const shots = page.locator("[data-shot] canvas:not([data-drawn='0'])");
+  const strip = () => shots.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   const strips = new Set<string>();
   for (const [id, name] of [
     ["agx", "AgX"],
@@ -87,6 +90,7 @@ test("every transform makes the picture it makes outside of the browser", async 
 test("a hand sees what it does to the light, and takes it back in one step", async ({
   page,
 }, info) => {
+  await small(page);
   await room(page, "color");
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   // The picture has another size in this room, and is only drawn again after a moment.
@@ -136,6 +140,7 @@ test("a hand sees what it does to the light, and takes it back in one step", asy
 });
 
 test("fast keys and fast clicks on a slider all count", async ({ page }) => {
+  await small(page);
   await room(page, "color");
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const alert = page.getByRole("alert");
@@ -187,10 +192,10 @@ test("what was taken back stays so, and two sliders can be held at once", async 
   await page.keyboard.up("Escape");
   await page.mouse.move(x + 45, y);
   await page.mouse.move(x + 60, y);
-  await page.waitForTimeout(200);
+  await settled(page);
   await expect(field(page, "Brightness")).toHaveValue("0");
   await page.mouse.up();
-  await page.waitForTimeout(200);
+  await settled(page);
   await expect(field(page, "Brightness")).toHaveValue("0");
   await expect(field(page, "Brightness slider")).toHaveValue("0");
   await expect(undo).toBeDisabled();

@@ -14,7 +14,14 @@ export default defineConfig({
   updateSnapshots: "none",
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
+  reporter: process.env.CI
+    ? [
+        ["github"],
+        ["list"],
+        ["html", { open: "never" }],
+        ["json", { outputFile: "test-results/times.json" }],
+      ]
+    : "list",
   use: { baseURL: address, channel: "chromium", storageState: { cookies: [], origins: [seen] } },
   webServer: {
     command: `pnpm exec vite preview apps/web --port ${port} --strictPort`,

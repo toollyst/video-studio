@@ -23,6 +23,8 @@ const DRAWN = readdirSync("tests/images/export")
   .filter((name) => /^\d+\.png$/.test(name))
   .map((name) => Number.parseInt(name, 10));
 
+const FRAME = 29_400_000;
+
 /** What `ffprobe` says about the video in a file. */
 function probe(film: string, what: string, more: string[] = []) {
   const args = ["-v", "error", "-select_streams", "v", ...more, "-show_entries", what];
@@ -55,7 +57,8 @@ test("a film becomes a video with the pictures that kino draws", async ({ page }
 test("a video is the film as it was at the press, and the next one is new", async ({
   page,
 }, info) => {
-  await start(page, info, FIVE_SECONDS);
+  // Only the first shot. It is still long enough to be at work when the next picture is there.
+  await start(page, info, 0);
   await page.getByRole("button", { name: "Ball (prop)" }).click();
   const color = page.getByLabel("color", { exact: true });
   await color.fill("#0000ff");
@@ -83,26 +86,30 @@ test("a video is the film as it was at the press, and the next one is new", asyn
 
   const before = pictures(old);
   expect(near(before[0], drawn(0))).toBeGreaterThan(35);
-  expect(near(before[119], drawn(119))).toBeGreaterThan(35);
+  expect(before).toHaveLength(60);
+  expect(near(before[54], drawn(54))).toBeGreaterThan(35);
   const after = pictures(film);
   expect(near(after[0], drawn("red"))).toBeGreaterThan(35);
   expect(near(after[0], drawn(0))).toBeLessThan(35);
 });
 
 test("a browser without an encoder says so and gives the pictures", async ({ page }, info) => {
-  await start(page, info, FIVE_SECONDS, undefined, "delete self.VideoEncoder");
+  // Four frames of the second shot. All 120 are in the video above.
+  await start(page, info, 4 * FRAME, undefined, "delete self.VideoEncoder");
   await on(page).make.click();
   await expect(on(page).alert).toContainText("this browser cannot make a video: it has no encoder");
   await on(page).alert.getByText("Download the pictures").click();
   const zip = await made(info, "Two shots-pictures.zip", "film.zip");
-  await expect(on(page).says).toHaveText("120 frames, 5.000 s, PNG");
+  await expect(on(page).says).toHaveText("64 frames, 2.667 s, PNG");
   execFileSync("unzip", ["-tq", zip]);
   const folder = info.outputPath("pictures");
   execFileSync("unzip", ["-q", zip, "-d", folder]);
   const name = (n: number) => `film-${`${n}`.padStart(6, "0")}.png`;
-  expect(readdirSync(folder).sort()).toEqual(Array.from({ length: 120 }, (_, n) => name(n)));
+  expect(readdirSync(folder).sort()).toEqual(Array.from({ length: 64 }, (_, n) => name(n)));
   test.skip(!canLook, "there is no ffmpeg");
-  for (const n of DRAWN) {
+  const those = DRAWN.filter((n) => n < 64);
+  expect(those).toHaveLength(10);
+  for (const n of those) {
     const [is, expected] = [colors(join(folder, name(n))), drawn(n)];
     let far = 0;
     for (let i = 0; i < expected.length; i += 3)

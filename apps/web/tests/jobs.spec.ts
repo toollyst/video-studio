@@ -10,8 +10,10 @@ import {
   near,
   on,
   pictures,
+  SMALL,
   start,
 } from "./film.ts";
+import { settled } from "./saver.ts";
 
 const LONG = !!process.env.KINO_LONG;
 test.setTimeout(LONG ? 1_800_000 : 180_000);
@@ -73,7 +75,7 @@ const several = (page: Page, least: number) =>
     .toBeGreaterThanOrEqual(least);
 
 /** A film with an edit that can be taken back, and all that is sent to the engine with its time. */
-async function edited(page: Page, info: TestInfo, second: number, before = COUNT) {
+async function edited(page: Page, info: TestInfo, second: number, before = COUNT, size?: number[]) {
   await page.addInitScript(() => {
     const sent: [string, number][] = [];
     const Real = Worker;
@@ -89,7 +91,7 @@ async function edited(page: Page, info: TestInfo, second: number, before = COUNT
       }
     };
   });
-  await start(page, info, second, undefined, before);
+  await start(page, info, second, undefined, before, size);
   await page.getByRole("button", { name: "Ball (prop)" }).click();
   await page.getByLabel("color", { exact: true }).fill("#ff0000");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
@@ -163,7 +165,7 @@ test("a job is paused, resumed and cancelled by its name as well", async ({ page
 });
 
 test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
-  await start(page, info, FIVE_SECONDS, undefined, COUNT);
+  await start(page, info, FIVE_SECONDS, undefined, COUNT, SMALL);
   const { make, pictures: zip, stop, jobs, says } = on(page);
   const files = () =>
     page.evaluate(async () => {
@@ -188,7 +190,8 @@ test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
     await end.click();
     await expect(jobs).toHaveCount(0);
     const { encoded } = await held(page);
-    await page.waitForTimeout(3000);
+    // Time for some more frames, if there were any.
+    await page.waitForTimeout(500);
     expect((await held(page)).encoded).toBeLessThanOrEqual(encoded + 1);
   }
   const times = LONG ? 200 : 40;
@@ -200,24 +203,23 @@ test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
     await expect(jobs).toHaveCount(0);
     if (n === times / 2) half = (await held(page)).memory;
   }
-  await page.waitForTimeout(300);
-  expect(await held(page)).toMatchObject({ open: 0, frames: 0, memory: half });
+  await expect.poll(() => held(page)).toMatchObject({ open: 0, frames: 0, memory: half });
   expect(await files()).toEqual(before);
   await make.click();
   const film = await made(info, "Two shots.mp4", "film.mp4");
   await expect(says).toHaveText("120 frames, 5.000 s, H.264");
   expect(downloads).toHaveLength(1);
-  if (canLook) expect(pictures(film)).toHaveLength(120);
+  if (canLook) expect(pictures(film, SMALL)).toHaveLength(120);
 });
 
 test("three films stand in a row, each as it was at the press", async ({ page }, info) => {
-  await edited(page, info, SECOND);
+  await edited(page, info, SECOND, COUNT, SMALL);
   const { make, jobs } = on(page);
   const color = page.getByLabel("color", { exact: true });
   for (const is of ["#ff0000", "#00ff00", "#0000ff"]) {
     await color.fill(is);
     await expect(color).toHaveValue(is);
-    await page.waitForTimeout(200);
+    // What is done and a film that is begun reach the engine in this order.
     await make.click();
   }
   await expect(jobs).toHaveCount(3);
@@ -255,8 +257,10 @@ test("three films stand in a row, each as it was at the press", async ({ page },
   test.skip(!canLook, "there is no ffmpeg");
   // Nothing else is another color, so the red one has the most red in it, and so on.
   const sums = files.map((file) => {
+    const all = pictures(file, SMALL);
+    expect(all).toHaveLength(84);
     const sum = [0, 0, 0];
-    for (const [i, x] of (pictures(file)[0] ?? []).entries()) sum[i % 3] = (sum[i % 3] ?? 0) + x;
+    for (const [i, x] of (all[0] ?? []).entries()) sum[i % 3] = (sum[i % 3] ?? 0) + x;
     return sum;
   });
   const most = [0, 1, 2].map((c) => {
@@ -267,7 +271,7 @@ test("three films stand in a row, each as it was at the press", async ({ page },
 });
 
 test("a film that plays goes first", async ({ page }, info) => {
-  await start(page, info, FIVE_SECONDS, undefined, COUNT);
+  await start(page, info, FIVE_SECONDS, undefined, COUNT, SMALL);
   const { make, says, jobs } = on(page);
   await make.click();
   await several(page, 10);
@@ -276,8 +280,8 @@ test("a film that plays goes first", async ({ page }, info) => {
   await expect(says).toContainText("waiting: the film is playing");
   const frame = page.getByLabel("Frame", { exact: true });
   const [from, before] = [Number(await frame.inputValue()), await held(page)];
-  await page.waitForTimeout(2000);
-  expect(Number(await frame.inputValue())).toBeGreaterThan(from + 10);
+  const at = async () => Number(await frame.inputValue());
+  await expect.poll(at, { intervals: [50] }).toBeGreaterThan(from + 24);
   expect((await held(page)).encoded).toBe(before.encoded);
   await play.click();
   const busy = await worker(page).evaluate(() => {
@@ -332,7 +336,7 @@ test("what failed is done again with the film as it is now", async ({ page }, in
   for (const name of ["Retry", "Download the pictures"]) {
     await alert.getByRole("button", { name }).click();
     await expect(alert.last()).toContainText("there is no film");
-    await page.waitForTimeout(200);
+    await settled(page);
     await expect(jobs).toHaveCount(1);
   }
   await page.getByLabel("Open a project folder").setInputFiles(info.outputPath("project"));
@@ -354,7 +358,7 @@ test("what failed is done again with the film as it is now", async ({ page }, in
 });
 
 test("a job outlives the engine that did it", async ({ page, browser }, info) => {
-  await start(page, info, FIVE_SECONDS);
+  await start(page, info, FIVE_SECONDS, undefined, "", SMALL);
   const { make, alert, jobs, says } = on(page);
   await make.click();
   await several(page, 5);
@@ -369,7 +373,7 @@ test("a job outlives the engine that did it", async ({ page, browser }, info) =>
 });
 
 test("a film that is very wide becomes as large as it can", async ({ page }, info) => {
-  await start(page, info, 0, SECOND, "", "[4000,100]");
+  await start(page, info, 0, SECOND, "", [4000, 100]);
   const { make, alert, says } = on(page);
   const sizes = page.locator('[data-do="export.size"] option');
   await expect(sizes).toHaveText(["4000 × 100, as the film", "8192 × 204, the largest here"]);

@@ -1,6 +1,16 @@
 // The worker that saves. It is apart from the engine, so that what was done is still there when
 // the engine is not. What to do in which order is up to `kino_store` in the engine.
-import { BrowserDisk, copiesOf, LAST, list, peek, readLast, writeLast } from "./browser.ts";
+import {
+  BrowserDisk,
+  copiesOf,
+  isLeftover,
+  LAST,
+  leftovers,
+  list,
+  peek,
+  readLast,
+  writeLast,
+} from "./browser.ts";
 import { assetsIn, FolderDisk, isAsset, NO_FILE, type Place, type Write, whatOf } from "./disk.ts";
 import { newId } from "./id.ts";
 import type {
@@ -32,7 +42,9 @@ let root: FileSystemDirectoryHandle | undefined;
 let denied = "";
 let place: Place | undefined;
 /** The files that are no records, when there is no place for them. */
-const memory = new Map<string, Blob>();
+let memory = new Map<string, Blob>();
+/** The same for a project that is about to be opened. */
+let carried = new Map<string, Blob>();
 /** What still has to be done there. */
 let writes: Write[] = [];
 let busy: Promise<void> | undefined;
@@ -162,9 +174,10 @@ async function bring(those: Packed[] | "ours"): Promise<void> {
   brought = undefined;
   await before?.disk.remove();
   before?.release?.();
+  carried = new Map();
   if (all.length === 0) return;
   if (!root) {
-    for (const { path, bytes } of all) memory.set(path, bytes as Blob);
+    for (const { path, bytes } of all) carried.set(path, bytes as Blob);
     return;
   }
   brought = await make(root);
@@ -248,6 +261,8 @@ async function last(): Promise<Kept | undefined> {
     return { ...kept, files: onto(await place.read(), writes), folder: place.folder };
   }
   if (!root) {
+    // Another engine opens the same project again, and cannot bring its files.
+    carried = new Map(memory);
     use(undefined);
     return undefined;
   }
@@ -276,6 +291,16 @@ async function last(): Promise<Kept | undefined> {
 }
 
 const ELSEWHERE = "it is open in another tab";
+
+/** A page that is closed while it brings a project leaves what it has brought by then. */
+async function tidy(root: FileSystemDirectoryHandle): Promise<void> {
+  for (const id of await leftovers(root)) {
+    await navigator.locks.request(`kino:${id}`, { ifAvailable: true }, async (lock) => {
+      // Whoever still works on it holds the lock, and could have been done just before this.
+      if (lock && (await isLeftover(root, id))) await new BrowserDisk(root, id).remove();
+    });
+  }
+}
 
 /** Nobody wants the project that was read last any more. */
 function drop(): void {
@@ -319,8 +344,7 @@ async function untouched(example: string): Promise<Earlier> {
 /** What is in the browser, the newest first. */
 async function projects(): Promise<Project[]> {
   if (!root) throw new Error(`this browser cannot keep projects${denied && `: ${denied}`}`);
-  // One that is still made for another project is none yet.
-  const all = (await list(root)).filter(({ id }) => id !== brought?.disk.id);
+  const all = await list(root);
   const { held = [] } = await navigator.locks.query();
   const taken = new Set(held.map(({ name }) => name));
   const [open, own] = [place instanceof BrowserDisk ? place : undefined, ready?.disk.id];
@@ -365,11 +389,25 @@ function onto(files: ProjectFile[], writes: Write[]): ProjectFile[] {
 }
 
 /** For these somebody waits. */
-const ANSWERED: Tell["do"][] = ["last", "look", "bring", "finish", "file", "put", "earlier"];
+const ANSWERED: Tell["do"][] = [
+  "last",
+  "opened",
+  "look",
+  "bring",
+  "finish",
+  "file",
+  "put",
+  "earlier",
+];
 
 /** What somebody waits for. */
 async function answer(tell: Tell): Promise<Told | undefined> {
   if (tell.do === "last") return { kept: await last() };
+  if (tell.do === "opened") {
+    // Nobody waits for that, and whoever opened the page did not have to.
+    if (root) tidy(root).catch(() => {});
+    return undefined;
+  }
   if (tell.do === "finish") return { failed: await finish() };
   if (tell.do === "file") {
     return { file: await (place ? place.file(tell.path) : memory.get(tell.path)) };
@@ -423,6 +461,8 @@ async function follow(tell: Tell): Promise<void> {
   if (tell.do === "use") {
     // What is still being written goes to where it was, and nothing after it does.
     await busy;
+    // What only the project before this one needed is gone with it.
+    [memory, carried] = [carried, new Map()];
     const more = tell.writes.length > 0;
     if (tell.place !== "earlier") drop();
     if (ready) {

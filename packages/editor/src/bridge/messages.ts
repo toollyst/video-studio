@@ -300,6 +300,8 @@ export type SaverSays =
 export type Tell =
   /** For the project that is open there or was open last. Then it is the open one. */
   | { do: "last" }
+  /** That one is open now, or what is there instead of it. */
+  | { do: "opened" }
   /**
    * For what is in a folder, which can be used after that. With `take` the open project goes there
    * when no other is there, so all its files are brought there first.

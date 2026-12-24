@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect } from "@playwright/test";
 import { again } from "./again.ts";
+import { pathOf, wears } from "./film.ts";
+
+const BRICKS = "tests/pictures/bricks-color.png";
 
 /** A browser in which somebody forbade all pages to keep anything. */
 const test = base.extend({
@@ -43,10 +46,9 @@ test("where a page may keep nothing, a film can still be made and taken home", a
   await expect(floor).toHaveText("Mine (background)");
   await page.screenshot({ path: info.outputPath("blocked.png") });
 
-  const bricks = "tests/pictures/bricks-color.png";
   const choosing = page.waitForEvent("filechooser");
   await page.getByLabel("Picture for base_color").first().click();
-  await (await choosing).setFiles(bricks);
+  await (await choosing).setFiles(BRICKS);
   const picture = page.getByText("bricks-color.png 256 × 256");
   await expect(picture).toBeVisible();
 
@@ -80,6 +82,74 @@ test("where a page may keep nothing, a film can still be made and taken home", a
   const file = info.outputPath("mine.zip");
   await (await coming).saveAs(file);
   expect(execFileSync("unzip", ["-p", file, "entities/*"]).toString()).toContain('"Mine"');
-  expect(execFileSync("unzip", ["-p", file, "assets/*"])).toEqual(readFileSync(bricks));
+  expect(execFileSync("unzip", ["-p", file, "assets/*"])).toEqual(readFileSync(BRICKS));
   expect(errors).toEqual([]);
+});
+
+test("where a page may keep nothing, only the pictures of the open project are kept", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    const Real = Worker;
+    window.Worker = class extends Real {
+      constructor(url: string | URL, how?: WorkerOptions) {
+        super(url, how);
+        if (`${url}`.includes("/saver-")) Object.assign(window, { saver: this });
+      }
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  const title = page.locator("strong[role=status]");
+  /** What the worker that saves holds: the paths and how large they are. */
+  const held = () =>
+    page.evaluate(async () => {
+      const { saver } = window as never as { saver: Worker };
+      const said = new Promise<{ path: string; bytes: Blob }[]>((said) => {
+        const hear = ({ data }: MessageEvent) => {
+          if (!data.assets) return;
+          saver.removeEventListener("message", hear);
+          said(data.assets.all);
+        };
+        saver.addEventListener("message", hear);
+      });
+      saver.postMessage({ do: "assets" });
+      return (await said).map(({ path, bytes }) => [path, bytes.size]);
+    });
+  const open = (folder: string) => page.getByLabel("Open a project folder").setInputFiles(folder);
+  // Five projects, and in each of them another picture.
+  let last: [string, number][] = [];
+  for (const name of ["one", "two", "three", "four", "five"]) {
+    const folder = info.outputPath(name);
+    const bytes = Buffer.concat([readFileSync(BRICKS), Buffer.from(name)]);
+    cpSync("tests/projects/two-shots", folder, { recursive: true });
+    const file = join(folder, "project.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace("Two shots", name));
+    wears(folder, "en_01kdvdna05e008000000000005", "bricks.png", bytes);
+    await open(folder);
+    await expect(title).toHaveText(name);
+    last = [[pathOf(bytes), bytes.length]];
+    await expect.poll(held).toEqual(last);
+  }
+
+  // One that cannot be opened changes nothing, although its pictures came first.
+  const broken = info.outputPath("one");
+  writeFileSync(join(broken, "project.json"), "");
+  await open(broken);
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await held()).toEqual(last);
+  await expect(title).toHaveText("five");
+
+  // Neither does another engine, nor the one after that.
+  for (const button of [false, true]) {
+    const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));
+    const stops = () => engine?.evaluate(() => self.postMessage({ broken: "a test" }));
+    if (button) {
+      await stops();
+      await page.getByRole("button", { name: "Restart" }).click();
+      await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+    } else await again(page, async () => stops());
+    await expect(title).toHaveText("five");
+    expect(await held()).toEqual(last);
+  }
 });

@@ -165,17 +165,16 @@ test("a name that is still being put together makes nothing", async ({ page }) =
   expect(await asked(page)).toHaveLength(1);
 });
 
-test("a value changes one thing, and a wrong one changes nothing", async ({ page }, info) => {
+test("a value changes one thing", async ({ page }) => {
   await start(page);
   await make(page, "Box");
   await put(page, "Box 1");
-  const [x, y, size, width] = ["x", "turn y", "size", "width"];
-  await expect(field(page, x)).toHaveValue("0");
+  await expect(field(page, "x")).toHaveValue("0");
   let picture = await shot(page);
   for (const [name, text] of [
-    [y, "30"],
-    [size, "2"],
-    [width, "3"],
+    ["turn y", "30"],
+    ["size", "2"],
+    ["width", "3"],
   ] as const) {
     const steps = await history(page).count();
     await enter(page, name, text);
@@ -191,29 +190,56 @@ test("a value changes one thing, and a wrong one changes nothing", async ({ page
   await press(page, "Undo");
   picture = await shows(page, picture, false);
   await expect(field(page, "color")).toHaveValue("#bcbcbc");
+});
 
-  const before = await download(page, info);
-  const alert = page.getByRole("alert");
-  const wrong = {
-    [x]: ["", "far", "1e999", "Infinity", "NaN", "1,5"],
-    [y]: ["", "far", "1e999", "--1"],
-    [size]: ["0", "", "far", "1e999", "1,5"],
-    [width]: ["0", "-1", "", "far", "1e999"],
-  };
-  for (const [name, texts] of Object.entries(wrong)) {
-    const was = await field(page, name).inputValue();
-    for (const text of texts) {
-      await enter(page, name, text);
-      await expect(alert).toBeVisible();
-      await expect(field(page, name)).toHaveValue(was);
-      expect((await download(page, info)).equals(before)).toBe(true);
-      await expect(history(page)).toHaveCount(steps + 1);
-      // What is done after it takes the reason away, so that the next one has to say it again.
+// Nobody looks at the picture here, and a small one is drawn sooner after every step.
+test.describe(() => {
+  test.use({ viewport: { width: 1280, height: 700 } });
+
+  for (const [what, wrong] of Object.entries({
+    place: {
+      x: ["", "far", "1e999", "Infinity", "NaN", "1,5"],
+      "turn y": ["", "far", "1e999", "--1"],
+    },
+    size: {
+      size: ["0", "", "far", "1e999", "1,5"],
+      width: ["0", "-1", "", "far", "1e999"],
+    },
+  })) {
+    test(`a wrong ${what} changes nothing`, async ({ page }, info) => {
+      await start(page);
+      await make(page, "Box");
+      await put(page, "Box 1");
+      for (const [name, text] of [
+        ["turn y", "30"],
+        ["size", "2"],
+        ["width", "3"],
+      ] as const) {
+        await enter(page, name, text);
+        await expect(field(page, name)).toHaveValue(text);
+      }
+      // One that is taken back stays as well.
+      await expect(history(page)).toHaveCount(6);
       await press(page, "Undo");
-      await press(page, "Redo");
-      await expect(history(page).nth(steps - 1)).toHaveAttribute("aria-current", "step");
-      await expect(alert).toHaveCount(0);
-    }
+      await expect(field(page, "width")).toHaveValue("1");
+      const before = await download(page, info);
+      const alert = page.getByRole("alert");
+      for (const [name, texts] of Object.entries(wrong)) {
+        const was = await field(page, name).inputValue();
+        for (const text of texts) {
+          await enter(page, name, text);
+          await expect(alert).toBeVisible();
+          await expect(field(page, name)).toHaveValue(was);
+          expect((await download(page, info)).equals(before)).toBe(true);
+          await expect(history(page)).toHaveCount(6);
+          // What is done after it takes the reason away, so that the next one has to say it again.
+          await press(page, "Undo");
+          await press(page, "Redo");
+          await expect(history(page).nth(4)).toHaveAttribute("aria-current", "step");
+          await expect(alert).toHaveCount(0);
+        }
+      }
+    });
   }
 });
 
@@ -253,6 +279,8 @@ test("what is typed belongs to its field alone", async ({ page }) => {
 test("in a new project the camera is always there, and a plane is seen on the floor", async ({
   page,
 }, info) => {
+  // A processor draws a picture for every step of the hand, and small ones sooner.
+  await page.setViewportSize({ width: 1280, height: 700 });
   await start(page);
   await press(page, "New: 3D");
   await expect(page.getByRole("status")).toHaveText("Untitled 1");
@@ -269,7 +297,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   await make(page, "Plane");
   await put(page, "Plane 1");
   await field(page, "color").fill("#ff0000");
-  /** How much of the picture is red. */
+  /** How much of the picture is red, in points of one that is 960 × 540. */
   const red = async () => {
     const png = (await shot(page)).toString("base64");
     return page.evaluate(async (png) => {
@@ -281,7 +309,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
       let count = 0;
       for (let i = 0; i < data.length; i += 4)
         if ((data[i] ?? 0) > 100 + (data[i + 1] ?? 0)) count++;
-      return count;
+      return (count * 960 * 540) / image.width / image.height;
     }, png);
   };
   const box = await canvas(page).boundingBox();
@@ -308,7 +336,9 @@ test("in a new project the camera is always there, and a plane is seen on the fl
     await page.mouse.move(x + right, y + down, { steps: 3 });
     await page.mouse.up();
     await page.mouse.wheel(0, wheel);
-    await expect.poll(async () => Math.abs((await red()) / wanted - 1)).toBeLessThan(0.05);
+    await expect
+      .poll(async () => Math.abs((await red()) / wanted - 1), { intervals: [50] })
+      .toBeLessThan(0.05);
   }
   await page.screenshot({ path: info.outputPath("plane.png") });
   // Neither the way back nor another project leaves anything of the old list.

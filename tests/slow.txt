@@ -1,0 +1,51 @@
+browser-store.spec.ts › a page that is killed loses nothing that was called saved
+browser-store.spec.ts › of two tabs, the one that saved last opens again, and the other says so
+browser-store.spec.ts › without any room it says so, and nothing is broken
+color.spec.ts › a hand sees what it does to the light, and takes it back in one step
+color.spec.ts › fast keys and fast clicks on a slider all count
+export-size.spec.ts › a film is exported in its own size, also right after that was typed
+export.spec.ts › a browser without an encoder says so and gives the pictures
+export.spec.ts › a film becomes a video with the pictures that kino draws
+export.spec.ts › a video is the film as it was at the press, and the next one is new
+jobs.spec.ts › nothing is left of jobs that are cancelled
+jobs.spec.ts › three films stand in a row, each as it was at the press
+jobs.spec.ts › what failed is done again with the film as it is now
+jobs.spec.ts › what somebody does never waits for a film that is made
+move.spec.ts › a box moves because it is put somewhere else in another second
+move.spec.ts › several go together, and what is let go of can be undone at once
+move.spec.ts › what stands on a floor goes to the end of it, and up in the air only in the sky
+names.spec.ts › everything that can be pressed or dragged has a name that the table knows
+paths.spec.ts › a path gets its shape by hand and keeps its times
+picture.spec.ts › a film on its way keeps its pictures when another project is opened
+picture.spec.ts › a film that is made right away has its pictures from the first frame on
+picture.spec.ts › a picture is put on a box, changed, kept and taken out again
+picture.spec.ts › a project whose picture is gone is opened without it, and it can come back
+picture.spec.ts › wood and bricks look like they do outside of the browser
+projects.spec.ts › one that is open in another tab is left alone
+projects.spec.ts › projects open again as they were left, and that changes nothing in them
+projects.spec.ts › the example is there once, until somebody changes it
+projects.spec.ts › what is done right before another one is opened is not lost
+shell.spec.ts › thousands of things in a scene do not slow down a hand
+strip.spec.ts › however many shots are off, each can be chosen and turned on
+strip.spec.ts › ten shots are mixed, and every number stays
+views.spec.ts › a lost graphics card comes back with every picture
+views.spec.ts › a view can get any size at any time
+kino_cli::it pictures::a_film_is_what_the_browser_exports
+kino_cli::it pictures::one_frame_is_the_same_file_every_time_and_alone_or_in_a_row
+kino_cli::it pictures::pictures_are_kept_with_the_project_and_seen_on_its_things
+kino_cli::it pictures::there_is_never_half_a_picture
+kino_cli::it video::a_long_film_needs_no_more_memory_than_a_short_one
+kino_cli::it video::a_part_of_a_film_begins_and_ends_where_it_was_told_to
+kino_cli::it video::it_says_how_far_it_is_when_somebody_wants_to_know
+kino_commands cut_tests::a_cut_changes_no_picture_and_taking_it_away_leaves_no_trace
+kino_commands rule_tests::whatever_is_done_nothing_is_broken
+kino_commands set_tests::another_frame_rate_and_back_changes_no_byte_and_no_moment
+kino_commands tests::what_is_refused_leaves_no_trace
+kino_commands value_tests::every_field_can_be_changed_and_taken_back
+kino_document rules::tests::only_what_changed_has_to_be_looked_at
+kino_document tests::a_damaged_file_is_named_with_its_line_and_never_crashes
+kino_document tests::every_change_can_be_taken_back
+kino_document tests::saving_and_opening_changes_nothing
+kino_engine here_tests::what_stood_when_the_shot_began_stood_there_and_no_shot_before_looks_different
+kino_engine::it frames::bad_values_are_left_out_and_counted
+kino_shade tests::nothing_makes_light_of_the_sun

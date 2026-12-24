@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { said } from "./again.ts";
 
 /** What the entities are called. Beside each name is a button that puts it into the scene. */
 const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
@@ -41,6 +42,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await openFolder(page);
   await expect(page.getByRole("status")).toHaveText("Untitled");
   await expect(page.locator(ENTITIES)).toHaveCount(0);
+  const states = await said(saved, "data-saved");
   await worker(page, "worker").evaluate(() => {
     const args = {
       id: "en_01kdvdna05e008000000000005",
@@ -51,7 +53,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
     const command = JSON.stringify({ name: "entity.create", by: "pe_me", args });
     self.dispatchEvent(new MessageEvent("message", { data: { do: "run", command } }));
   });
-  await expect(saved).toHaveText("Saving…");
+  await expect.poll(async () => (await states()).slice(0, 2)).toEqual(["saving", "saved"]);
   await expect(saved).toHaveText("Saved");
 
   await openFolder(page);
@@ -65,7 +67,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await saver.evaluate(() => {
     const files = FileSystemFileHandle.prototype;
     const right = files.createWritable;
-    const how = { right, wait: 1500, full: false };
+    const how = { right, wait: 500, full: false };
     Object.assign(self, { how });
     files.createWritable = async function (options) {
       await new Promise((done) => setTimeout(done, how.wait));
@@ -73,8 +75,9 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
       return right.call(this, options);
     };
   });
+  const slowly = await said(saved, "data-saved");
   await rename("Slow");
-  await expect(saved).toHaveText("Saving…");
+  await expect.poll(async () => (await slowly()).slice(0, 2)).toEqual(["saving", "saved"]);
   await expect(saved).toHaveText("Saved");
   const make = (how: object) =>
     saver.evaluate((how) => Object.assign(Reflect.get(self, "how"), how), how);

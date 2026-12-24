@@ -11,17 +11,23 @@ beforeEach(() => {
   vi.stubGlobal("MessageChannel", Channel);
 });
 afterEach(() => {
+  // Where a test fails, its jobs would go on without an end.
+  for (const jobs of rows.splice(0)) jobs.busy = true;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-const row = () =>
-  new Jobs({
+const rows: Jobs[] = [];
+function row(): Jobs {
+  const jobs = new Jobs({
     tell: (jobs) => told.push(structuredClone(jobs)),
     made: () => {},
     broke: () => false,
     pace: () => ({ took: (ms) => took.push(ms), left: () => undefined, free: () => {} }),
   });
+  rows.push(jobs);
+  return jobs;
+}
 const about = (id: string) => ({ id, kind: "calc", title: id, total: 0 }) as const;
 const tick = () => new Promise((done) => setImmediate(done));
 const states = () => told.at(-1)?.map(({ state }) => state);

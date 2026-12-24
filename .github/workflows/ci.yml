@@ -134,6 +134,8 @@ jobs:
       - run: cargo nextest run --workspace --locked
         env:
           KINO_FFMPEG: ${{ runner.os == 'Linux' && 'required' || '' }}
+      - run: cargo xtask times target/nextest/default/junit.xml
+        if: ${{ !cancelled() }}
       - name: Keep the pictures that are different
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -233,6 +235,8 @@ jobs:
           KINO_FFMPEG: required
           # Shows what the browser itself says, for example when it loses the graphics card.
           DEBUG: pw:browser
+      - run: cargo xtask times test-results/times.json
+        if: ${{ !cancelled() }}
       - name: Keep what the browser showed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

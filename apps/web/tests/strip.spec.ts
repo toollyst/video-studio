@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./saver.ts";
 
 const errors: string[] = [];
 test.beforeEach(async ({ page }) => {
@@ -138,7 +139,7 @@ test("only the picture of the shot that changed is drawn again", async ({ page }
   await drawn("1", "3");
   await drag(page, 1, 0);
   await expect.poll(() => numbers(page)).toEqual(["001-0020", "001-0010"]);
-  await page.waitForTimeout(300);
+  await settled(page);
   await drawn("3", "1");
 });
 
