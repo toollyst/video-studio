@@ -10,7 +10,7 @@ use kino_math::color::Space;
 use kino_media::PngWriter;
 
 use crate::colors::{CHART, at, difference, lab, near};
-use crate::pictures::{compare, different_points, engine};
+use crate::pictures::{compare_filtered, different_points, engine};
 
 /// Every file here, by its name.
 pub fn small_pictures() -> Files {
@@ -541,5 +541,5 @@ fn wood_and_bricks_look_right() {
     let picture = engine.picture_of_film(&frames.unwrap(), 0, None, 960, 540);
     let picture = pollster::block_on(picture).unwrap().unwrap().0;
     assert_eq!(engine.bad_pictures(), Default::default());
-    compare("pictures", &picture, 100);
+    compare_filtered("pictures", &picture, 100, &engine.card_name());
 }
