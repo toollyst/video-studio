@@ -1,7 +1,10 @@
-use kino_document::{At, Body, CameraBody, EntityId, PlacementId, SceneId, Turn, Value, View};
+use kino_document::{
+    At, Body, CameraBody, EntityId, PlacementId, SceneId, Turn, Value, View, range,
+};
 
 use super::{entity, placement};
 use crate::about::define;
+use crate::args::within;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, tidy};
 
@@ -40,7 +43,7 @@ fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
         lens: Value::Fixed(view.lens),
         ..CameraBody::default()
     });
-    entity::has_size(&body)?;
+    within(range::body(&body))?;
     let at = At {
         p: Value::Fixed(tidy(view.p)),
         q: Value::Fixed(Turn(placement::direction(view.q)?.0)),

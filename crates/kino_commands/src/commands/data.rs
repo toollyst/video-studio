@@ -1,6 +1,7 @@
-use kino_document::{Change, Data, DataId, Piece, Place, Swap};
+use kino_document::{Change, Data, DataId, Piece, Place, Swap, range};
 
 use crate::about::define;
+use crate::args::within;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, there};
 
@@ -57,10 +58,8 @@ fn create(work: &mut Work, args: Create) -> Done {
         parts: args.parts,
         ..Data::default()
     };
-    if data.word > 255 {
-        return Err(Refusal::bad("\"word\" goes from 1 to 255"));
-    }
-    data.parts.iter().try_for_each(|piece| fits(piece, &data))?;
+    within(range::word(data.word))?;
+    within(range::item(&data.parts, data.item))?;
     work.create(Place::Data(args.id), &data)
 }
 
@@ -74,7 +73,7 @@ fn swap(work: &mut Work, SwapPieces { data: id, swaps }: SwapPieces) -> Done {
         if let Some(name) = swap.unknown.keys().next() {
             return Err(Refusal::bad(format!("\"{name}\" is not known here")));
         }
-        swap.to.iter().try_for_each(|piece| fits(piece, data))?;
+        within(range::item(swap.to.as_slice(), data.item))?;
     }
     let at = Place::Data(id);
     work.change(Change::Parts { at, swaps })
@@ -83,13 +82,4 @@ fn swap(work: &mut Work, SwapPieces { data: id, swaps }: SwapPieces) -> Done {
 fn delete(work: &mut Work, DeleteData { data: id }: DeleteData) -> Done {
     there(work.project.data.get(&id), "data", id)?;
     work.delete(Place::Data(id))
-}
-
-fn fits(piece: &Piece, data: &Data) -> Done {
-    if piece.full.is_multiple_of(data.item) {
-        return Ok(());
-    }
-    let (full, item) = (piece.full, data.item);
-    let why = format!("a piece of {full} bytes would tear apart something, each has {item}");
-    Err(Refusal::bad(why))
 }

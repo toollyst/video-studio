@@ -25,7 +25,7 @@ mod time_map;
 mod way;
 
 pub use alone::{above, evaluate_entity};
-pub use color::{RANGES, chosen_finish, finish_of, first_film};
+pub use color::{chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of};
 pub use facing::Looks;
 pub use film::{

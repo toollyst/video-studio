@@ -127,12 +127,12 @@ fn what_is_wrong_is_found_where_it_is_and_nothing_else() {
         );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    for rule in 1..15 {
+    for rule in 1..16 {
         let rule = format!("V-{rule:02}");
         let count = TABLE.lines().filter(|line| line.starts_with(&rule)).count();
-        // These need a before and an after, or an asset.
+        // These need a before and an after, or an asset, and the last one has its own table.
         assert!(
-            count >= 5 || ["V-03", "V-09", "V-10"].contains(&rule.as_str()),
+            count >= 5 || ["V-03", "V-09", "V-10", "V-15"].contains(&rule.as_str()),
             "{rule}"
         );
     }
@@ -269,7 +269,7 @@ fn only_what_changed_has_to_be_looked_at() {
             (project, undo) = (fine.clone(), Vec::new());
         }
     }
-    assert!(broke > 250 && rules.len() == 11, "{broke} {rules:?}");
+    assert!(broke > 250 && rules.len() == 12, "{broke} {rules:?}");
     assert!(only_parts > 20, "{only_parts}");
 }
 

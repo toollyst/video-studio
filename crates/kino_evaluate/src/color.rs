@@ -1,5 +1,6 @@
 //! From a color as it is written down to how much light that is.
 
+use kino_document::range::RANGES;
 use kino_document::{Color, Film, FilmId, Json, Output, Project};
 use kino_frame::{Finish, Transform};
 use kino_math::color::Space;
@@ -78,15 +79,6 @@ pub fn finish_of(film: Option<&Film>) -> Finish {
         compress: compress && transform != Transform::Plain,
     }
 }
-
-/// How far each number of a grade can go: where the formulas hold, and where nothing gets larger
-/// than a picture can hold.
-pub const RANGES: [(&str, f64, f64); 4] = [
-    ("bright", -20.0, 20.0),
-    ("contrast", 0.0, 10.0),
-    ("temperature", 1000.0, 15000.0),
-    ("tint", -150.0, 150.0),
-];
 
 #[cfg(test)]
 mod tests {

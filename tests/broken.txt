@@ -89,3 +89,6 @@ V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "skin" & en_01kdvdna20e00800
 V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "moment" & en_01kdvdna20e008000000000020 edits.1.slot "flesh" | edits.1
 V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "flesh" & en_01kdvdna20e008000000000020 edits.1.slot "correct" | edits.1
 V-14 | en_01kdvdna20e008000000000020 | edits.0.slot "correct" & en_01kdvdna20e008000000000020 edits.1.slot "shape" | edits.1
+V-15 | en_01kdvdna12e008000000000012 | body {"shape":"sun","params":{"power":-1}} | body.params.power
+V-15 | sc_01kdvdna02e008000000000002 | sky.color {"space":"srgb","v":[1,0,0],"nits":0} | sky.color.nits
+V-15 | da_00000000000000000000000d01 | item 5 | parts.0.full

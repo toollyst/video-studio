@@ -362,3 +362,53 @@ fn another_way_of_calculating_is_a_step_like_any_other() {
     assert_eq!((is(&life), life.history.done().len()), (1, 1));
     assert_eq!(life.project.settings.name, "Before");
 }
+
+/// Any field could once have any number, and that stands in a journal. What was done after it is
+/// not lost.
+#[test]
+fn a_number_that_nothing_can_have_in_a_journal_stops_nothing() {
+    let sun = "en_01kdvdna01e008000000000001";
+    let mut life = Life::new(Memory::default());
+    let body = r#""body":{"shape":"sun","params":{"power":5}}"#;
+    let new = format!(r#"{{"id":"{sun}","name":"Sun","kind":"light",{body}}}"#);
+    let power = format!(
+        r#"{{"of":"{sun}","path":["body"],"to":{{"shape":"sun","params":{{"power":4}}}}}}"#
+    );
+    for (name, args) in [
+        ("entity.create", &*new),
+        ("value.set", &power),
+        ("project.rename", RENAME),
+    ] {
+        life.run(name, args).unwrap();
+    }
+    let mut files = life.files();
+    let journal = String::from_utf8(files[JOURNAL].clone()).unwrap();
+    let lines = journal.lines().map(|text| {
+        let (_, text) = text.split_once(' ').unwrap();
+        let text = text.replace(r#"{"power":4}"#, r#"{"power":-1}"#);
+        line(&Json::read(&text, 1).unwrap())
+    });
+    let written = lines.collect::<Vec<_>>().concat();
+    assert_ne!(written, journal.into_bytes());
+    files.insert(JOURNAL.into(), written);
+
+    let mut life = Life::new(Memory::new(files));
+    let broken = |life: &Life<_>| {
+        let all = life.project.broken.iter();
+        all.map(|one| one.name).collect::<Vec<_>>()
+    };
+    assert_eq!(life.project.settings.name, "Later");
+    assert_eq!((broken(&life), life.history.last()), (vec!["power"], 3));
+    for (name, args, wrong) in [
+        ("value.set", &*power, false),
+        ("history.undo", "{}", true),
+        ("history.undo", "{}", true),
+        ("history.undo", "{}", false),
+        ("history.redo", "{}", true),
+    ] {
+        life.run(name, args).unwrap();
+        assert_eq!(broken(&life).is_empty(), !wrong, "{name}");
+    }
+    life.again();
+    assert_eq!(broken(&life), ["power"]);
+}

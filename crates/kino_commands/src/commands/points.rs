@@ -2,12 +2,13 @@
 
 use std::ops::Range;
 
-use kino_document::{Calc, Place, PlacementId, Point, PointId, Step};
+use kino_document::{Calc, Place, PlacementId, Point, PointId, Step, range};
 use kino_evaluate::{corner_of, curves_of, handles_of, passes_at, rests};
 use kino_math::{Time, add, split, subtract};
 
-use super::motion::{BRIEF, New, Spot, in_reach};
+use super::motion::{BRIEF, New, Spot};
 use crate::about::define;
+use crate::args::within;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, there, tidy};
 
@@ -110,7 +111,7 @@ impl Line {
 
     /// Writes them, or only that one, which is less to do as long as a hand moves it.
     pub fn done(self, work: &mut Work, one: Option<usize>) -> Done {
-        self.points.iter().try_for_each(in_reach)?;
+        self.points.iter().map(range::far).try_for_each(within)?;
         let mut path = self.spot.points().to_vec();
         let Some(one) = one else {
             return work.set(self.at, &path, &self.points);

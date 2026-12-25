@@ -1,13 +1,13 @@
 use kino_document::{
     Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
-    Project, SceneId, Step, TakeId,
+    Project, SceneId, Step, TakeId, range,
 };
 use kino_evaluate::{Looks, by_hand, whereabouts};
 use kino_math::Time;
 
 use super::motion::{New, Spot, add_layer};
 use crate::about::define;
-use crate::args::missing;
+use crate::args::{missing, within};
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
@@ -80,9 +80,7 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
             along.reach = args.reach.unwrap_or(along.reach);
             along.backwards = args.backwards.unwrap_or(along.backwards);
             along.tilt = args.tilt.unwrap_or(along.tilt);
-            if !(along.reach >= 0.0 && along.reach.is_finite()) {
-                return Err(Refusal::range("\"reach\" is a length of 0 or more"));
-            }
+            within(range::reach(along.reach))?;
             facing.along = Some(along);
         }
         "at" => {

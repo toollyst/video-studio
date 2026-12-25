@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 
 use kino_document::{
@@ -189,14 +189,40 @@ fn new<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
     let key = |one: &Broken| (one.at, one.rule);
     let mut was = before.iter().filter(|one| !one.goes_around()).peekable();
     let one = now.iter().find(|one| {
+        if one.rule == Rule::Range {
+            return false;
+        }
         if one.goes_around() {
             return !old(one);
         }
         while was.next_if(|was| key(was) < key(one)).is_some() {}
         was.next_if(|was| key(was) == key(one)).is_none()
-    })?;
+    });
+    let Some(one) = one else {
+        return new_number(before, now);
+    };
     let mut same = now.iter().filter(|other| key(other) == key(one));
     same.find(|one| !before.contains(one)).or(Some(one))
+}
+
+/// The same for numbers that nothing can have. There it counts which ones they are, so that one
+/// that was wrong can neither become another one nor hide it.
+fn new_number<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
+    fn numbers(one: &Broken) -> impl Iterator<Item = (Place, &str, &str)> {
+        one.bad.iter().map(|bad| (one.at, one.name, &**bad))
+    }
+    let mut was = BTreeMap::new();
+    for one in before.iter().flat_map(numbers) {
+        *was.entry(one).or_insert(0_usize) += 1;
+    }
+    let mut is_old = |one| match was.get_mut(&one) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            true
+        }
+        _ => false,
+    };
+    now.iter().find(|one| !numbers(one).all(&mut is_old))
 }
 
 fn refused(one: Broken) -> Refusal {
@@ -216,6 +242,7 @@ fn refused(one: Broken) -> Refusal {
         Rule::Anchor => Code::AnchorCycle,
         Rule::Released => Code::Released,
         Rule::Slots => Code::WrongSlot,
+        Rule::Range => Code::OutOfRange,
     };
     Refusal::new(code, one.say).fix(one.fix)
 }

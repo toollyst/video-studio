@@ -7,7 +7,7 @@ use kino_document::{
     Broken, Data, Field, Files, Hash, Held, Is, Json, Piece, Place, Project, Rule, Step, lines_of,
     wrong_asset,
 };
-use kino_store::{open_piece, sum};
+use kino_store::{Why, open_piece, sum};
 
 use crate::engine::pictures::on;
 use crate::outline::{object, text};
@@ -140,19 +140,39 @@ pub fn check(
                 continue;
             };
             let (path, name) = (Place::Data(data.id).file(), &data.name);
-            let say = format!("piece {at} of \"{name}\" cannot be read: {why}");
-            let fix = "put the file back from a copy of the project";
+            let (say, fix) = match why.why {
+                // Then the rules have said it already.
+                Why::Length(_) if !piece.full.is_multiple_of(data.item) => continue,
+                Why::Length(is) => {
+                    let full = piece.full;
+                    let to = is.map_or(String::new(), |is| format!(" to {is}"));
+                    (
+                        format!(
+                            "piece {at} of \"{name}\" is whole, but not {full} bytes come out of it"
+                        ),
+                        format!("correct its \"full\"{to}"),
+                    )
+                }
+                _ => (
+                    format!("piece {at} of \"{name}\" cannot be read: {why}"),
+                    "put the file back from a copy of the project".to_string(),
+                ),
+            };
             let text = files.get(&path).map_or(&[][..], Vec::as_slice);
             let lines = lines.entry(data.id).or_insert_with(|| hashes_of(text));
             let line = lines.get(&piece.hash).copied().unwrap_or(1);
-            all.push(one(&path, line, Rule::Asset, &say, fix));
+            all.push(one(&path, line, Rule::Asset, &say, &fix));
         }
     };
     let mut wrong = Vec::new();
     let mut there = BTreeSet::new();
     for (path, bytes) in assets {
-        look(pieces.remove(&path).unwrap_or_default(), Some(&bytes));
-        wrong.extend(wrong_asset(&path, &sum(&bytes)).map(|is| (path.clone(), is)));
+        // Whose piece it is has said what is wrong with it.
+        if let Some(whose) = pieces.remove(&path) {
+            look(whose, Some(&bytes));
+        } else {
+            wrong.extend(wrong_asset(&path, &sum(&bytes)).map(|is| (path.clone(), is)));
+        }
         there.insert(path);
     }
     pieces.into_values().for_each(|missing| look(missing, None));
@@ -391,9 +411,10 @@ mod tests {
         // As above, the fastest counts.
         let mut best = [std::time::Duration::MAX; 2];
         let fast = (0..8).any(|_| {
-            best = [best[0].min(took(1_000)), best[1].min(took(4_000))];
+            best = [best[0].min(took(4_000)), best[1].min(took(16_000))];
             println!("{best:?}");
-            best[1] < best[0] * 9
+            let half = std::time::Duration::from_millis(500);
+            best[1] < best[0] * 8 && (cfg!(debug_assertions) || best[1] < half)
         });
         assert!(fast, "{best:?}");
     }

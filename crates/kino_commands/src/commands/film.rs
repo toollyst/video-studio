@@ -1,7 +1,8 @@
+use kino_document::range::{self, RANGES};
 use kino_document::{Film, FilmId, Output, Place, Step};
-use kino_evaluate::RANGES;
 
 use crate::about::define;
+use crate::args::within;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end};
 
@@ -107,11 +108,7 @@ fn set_format(work: &mut Work, args: SetFormat) -> Done {
         work.set(Place::Film(id), &[Step::Field("fps")], &fps)?;
     }
     if let Some(start) = args.start_timecode {
-        let form = start.replace(|c: char| c.is_ascii_digit(), "0");
-        if form != "00:00:00:00" && form != "00:00:00;00" {
-            let why = format!("\"startTimecode\" should not be \"{start}\"");
-            return Err(Refusal::bad(why).fix("hours, minutes, seconds, frames: 01:00:00:00"));
-        }
+        within(range::timecode(&start))?;
         work.set(Place::Film(id), &[Step::Field("startTimecode")], &start)?;
     }
     Ok(())
@@ -129,14 +126,11 @@ fn set_grade(work: &mut Work, args: SetGrade) -> Done {
         work.set(Place::Film(id), &[Step::Field("output")], &output)?;
     }
     let numbers = [args.bright, args.contrast, args.temperature, args.tint];
-    for ((name, least, most), is) in RANGES.into_iter().zip(numbers) {
+    for (at, ((name, ..), is)) in RANGES.into_iter().zip(numbers).enumerate() {
         let Some(is) = is else {
             continue;
         };
-        if !(least..=most).contains(&is) {
-            let why = format!("\"{name}\" goes from {least} to {most}");
-            return Err(Refusal::range(why));
-        }
+        within(range::grade(at, is))?;
         let at = [Step::Field("grade"), Step::Field(name)];
         work.set(Place::Film(id), &at, &is)?;
     }

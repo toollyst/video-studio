@@ -62,3 +62,40 @@ test("what is wrong is listed, found and corrected", async ({ page }, info) => {
   await expect(heading).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("a number that nothing can have is listed, corrected and not taken again", async ({
+  page,
+}, info) => {
+  const project = info.outputPath("dark");
+  cpSync("tests/projects/colors", project, { recursive: true });
+  const sun = join(project, "entities/en_01kdvdna07e008000000000007.json");
+  const text = readFileSync(sun, "utf8");
+  expect(text).toContain('"power":900000');
+  writeFileSync(sun, text.replace('"power":900000', '"power":-1'));
+
+  await page.goto("/");
+  await open(page, project);
+  const heading = page.getByRole("heading", { name: /^Problems/ });
+  const problems = page.getByRole("list", { name: "Problems" });
+  await expect(heading).toHaveText("Problems (1)");
+  await problems.getByRole("button", { name: '"power" cannot be below 0, in "Sun"' }).click();
+  await expect(problems).toContainText("write 0 or more");
+  const body = page.getByRole("group", { name: "All fields" }).getByLabel("body", { exact: true });
+  const power = (to: number) => `{"shape":"sun","params":{"power":${to}}}`;
+  await expect(body).toHaveValue(power(-1));
+  await page.screenshot({ path: info.outputPath("number.png") });
+
+  await body.fill(power(5));
+  await body.press("Enter");
+  await expect(heading).toHaveCount(0);
+  await body.fill(power(-1));
+  await body.press("Enter");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText('"power" cannot be below 0, in "Sun"');
+  await alert.getByText("How to fix").click();
+  await expect(alert).toContainText("write 0 or more");
+  await page.screenshot({ path: info.outputPath("number-refused.png") });
+  await expect(heading).toHaveCount(0);
+  await body.press("Escape");
+  await expect(body).toHaveValue(power(5));
+});

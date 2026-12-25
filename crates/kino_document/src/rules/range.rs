@@ -1,0 +1,404 @@
+//! V-15: no fixed value is one that nothing can have. Commands ask here too, so that whatever one
+//! of them does not take cannot be written in another way either. Values that change with time are
+//! not looked at, and neither is what only a newer version can know.
+
+use kino_math::color::Space;
+
+use super::{Broken, Rule, field, motion, times, way};
+use crate::change::{Place, Step};
+use crate::data::Piece;
+use crate::entity_records::Map;
+use crate::field::Field;
+use crate::files::Project;
+use crate::json::Json;
+use crate::openpbr::{Property, Sort};
+use crate::records::{Body, Point};
+use crate::value::{Color, Value};
+
+/// A value that nothing can have.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Limit {
+    /// One of [`LIMITS`].
+    pub name: &'static str,
+    /// The way to it, from what was looked at.
+    pub path: Vec<Step>,
+    /// Why, for people.
+    pub say: String,
+    /// What can be there.
+    pub fix: String,
+    /// The numbers that are wrong. Whoever corrects one of two sees by this that the other one is
+    /// not new.
+    pub bad: Vec<String>,
+}
+
+/// What all of them are called.
+pub const LIMITS: [&str; 31] = [
+    "power",
+    "size.box",
+    "size.plane",
+    "radius",
+    "sensor",
+    "lens",
+    "sky.color",
+    "sky.nits",
+    "sky.least",
+    "sky.most",
+    "value.color",
+    "value.nits",
+    "value.least",
+    "value.most",
+    "value.number",
+    "value.switch",
+    "value.factor",
+    "value.direction",
+    "value.range",
+    "picture",
+    "grade.bright",
+    "grade.contrast",
+    "grade.temperature",
+    "grade.tint",
+    "timecode",
+    "reach",
+    "far",
+    "stay.least",
+    "stay.most",
+    "word",
+    "item",
+];
+
+/// How far each number of a grade can go: where the formulas hold, and where nothing gets larger
+/// than a picture can hold.
+pub const RANGES: [(&str, f64, f64); 4] = [
+    ("bright", -20.0, 20.0),
+    ("contrast", 0.0, 10.0),
+    ("temperature", 1000.0, 15000.0),
+    ("tint", -150.0, 150.0),
+];
+const GRADES: [&str; 4] = [
+    "grade.bright",
+    "grade.contrast",
+    "grade.temperature",
+    "grade.tint",
+];
+
+/// Nothing when nothing is `bad`. `path` is empty when it is all of what was looked at.
+fn limit(
+    name: &'static str,
+    path: &'static str,
+    at: usize,
+    bad: Vec<String>,
+    say: &str,
+    fix: &str,
+) -> Vec<Limit> {
+    if bad.is_empty() {
+        return Vec::new();
+    }
+    let (say, fix) = (say.to_string(), fix.to_string());
+    let path = match path {
+        "" => Vec::new(),
+        _ => way(&[], path, &[at]),
+    };
+    vec![Limit {
+        name,
+        path,
+        say,
+        fix,
+        bad,
+    }]
+}
+
+/// As it stands in a file.
+fn written(is: &dyn Field) -> String {
+    let mut line = String::new();
+    is.write().write_line(&mut line);
+    line
+}
+
+/// Those of them that are wrong.
+fn those(all: &[f64], wrong: &dyn Fn(f64) -> bool) -> Vec<String> {
+    let all = all.iter().filter(|x| wrong(**x));
+    all.map(|x| written(x)).collect()
+}
+
+/// What an entity is made of.
+#[must_use]
+pub fn body(body: &Body) -> Vec<Limit> {
+    let one = std::slice::from_ref;
+    let above_0 = |name, path, field, all: Option<&[f64]>| {
+        let bad = those(all.unwrap_or_default(), &|x| x <= 0.0);
+        let say = format!("\"{field}\" has to be more than 0");
+        limit(name, path, 0, bad, &say, "write only numbers above 0")
+    };
+    match body {
+        Body::Box(is) => {
+            let size = is.params.size.fixed().map(|all| &all[..]);
+            above_0("size.box", "params.size", "size", size)
+        }
+        Body::Plane(is) => {
+            let size = is.params.size.fixed().map(|all| &all[..]);
+            above_0("size.plane", "params.size", "size", size)
+        }
+        Body::Ball(is) => {
+            let radius = is.params.radius.fixed().map(one);
+            above_0("radius", "params.radius", "radius", radius)
+        }
+        Body::Camera(is) => {
+            let mut all = above_0("sensor", "sensor", "sensor", Some(&is.sensor));
+            all.extend(above_0("lens", "lens", "lens", is.lens.fixed().map(one)));
+            all
+        }
+        Body::Sun(is) => {
+            let power = is.params.power.fixed().map(one).unwrap_or_default();
+            let bad = those(power, &|x| x < 0.0);
+            let say = "\"power\" cannot be below 0";
+            limit("power", "params.power", 0, bad, say, "write 0 or more")
+        }
+        Body::Drawing(_) | Body::Other(_) => Vec::new(),
+    }
+}
+
+/// The color of a sky.
+#[must_use]
+pub fn sky(json: Option<&Json>) -> Vec<Limit> {
+    let names = ["sky.color", "sky.nits", "sky.least", "sky.most"];
+    color(names, "color", json, false)
+}
+
+/// That of a `surface` only says how much of the light it sends back. `called` is what the
+/// color is called where it is written.
+fn color(
+    [unread, nits, least, most]: [&'static str; 4],
+    called: &str,
+    json: Option<&Json>,
+    surface: bool,
+) -> Vec<Limit> {
+    let Some(color) = json.and_then(Color::of) else {
+        let bad = vec![json.map(|json| written(json)).unwrap_or_default()];
+        let say = format!("\"{called}\" cannot be read");
+        let fix =
+            r#"{"space":"srgb","v":[0,0.5,1]}, and the spaces are srgb, p3, acescg and linear"#;
+        return limit(unread, "", 0, bad, &say, fix);
+    };
+    let bad = those(color.nits.as_slice(), &|x| surface || x <= 0.0);
+    let why = "is how bright a color on the screen is, and more than 0";
+    let say = format!("\"nits\" in \"{called}\" {why}");
+    let fix = match surface {
+        true => "take \"nits\" away",
+        false => "write \"nits\" above 0, or take it away",
+    };
+    let mut all = limit(nits, "nits", 0, bad, &say, fix);
+
+    let light = color.space.is_light() && !surface;
+    let say = format!("each number of \"{called}\" goes from 0 to 1");
+    let mut beyond = |name, wrong: &dyn Fn(f64) -> bool, fix| {
+        let first = color.v.iter().position(|x| wrong(*x)).unwrap_or_default();
+        all.extend(limit(name, "v.#", first, those(&color.v, wrong), &say, fix));
+    };
+    beyond(least, &|x| x < 0.0, "write 0 or more");
+    beyond(most, &|x| x > 1.0 && !light, "write 1 or less");
+    all
+}
+
+/// A fixed value of a surface.
+#[must_use]
+pub fn value(known: &Property, json: &Json) -> Vec<Limit> {
+    let (name, most) = (known.name, known.most);
+    let (sort, what, count) = match known.sort {
+        Sort::Color => {
+            let names = ["value.color", "value.nits", "value.least", "value.most"];
+            return color(names, name, Some(json), most.is_some());
+        }
+        Sort::Number => ("value.number", "a number", 1),
+        Sort::Switch => ("value.switch", "1 or 0", 1),
+        Sort::Factor => ("value.factor", "a list of 3 numbers", 3),
+        Sort::Direction => ("value.direction", "a list of 3 numbers", 3),
+    };
+    let Some(all) = known.read(json) else {
+        let say = format!("\"{name}\" should be {what}");
+        let fix = format!("write {what}");
+        return limit(sort, "", 0, vec![written(json)], &say, &fix);
+    };
+    let bad = those(&all[..count], &|x| known.within(x) != x);
+    let to = most.map_or("up".into(), |most| format!("to {most}"));
+    let range = format!("from {} {to}", known.least);
+    let (say, fix) = (
+        format!("\"{name}\" goes {range}"),
+        ["write a number ", &range],
+    );
+    limit("value.range", "", 0, bad, &say, &fix.concat())
+}
+
+/// A picture on a surface.
+#[must_use]
+pub fn picture(map: &Map) -> Vec<Limit> {
+    let size = map.size.fixed().map_or(&[][..], |all| &all[..]);
+    let bad = those(size, &|x| !Map::is_size(x));
+    let say = "\"size\" cannot be 0";
+    let fix = "write a size that is not 0, where 1 is all of the shape";
+    limit("picture", "size", 0, bad, say, fix)
+}
+
+/// One of the numbers in [`RANGES`].
+#[must_use]
+pub fn grade(at: usize, is: f64) -> Vec<Limit> {
+    let (name, least, most) = RANGES[at];
+    let bad = those(&[is], &|x| !(least..=most).contains(&x));
+    let range = format!("from {least} to {most}");
+    let (say, fix) = (
+        format!("\"{name}\" goes {range}"),
+        ["write a number ", &range],
+    );
+    limit(GRADES[at], name, 0, bad, &say, &fix.concat())
+}
+
+/// What the first picture of a film is called.
+#[must_use]
+pub fn timecode(start: &str) -> Vec<Limit> {
+    let form = start.replace(|c: char| c.is_ascii_digit(), "0");
+    let fine = form == "00:00:00:00" || form == "00:00:00;00";
+    let bad = (!fine).then(|| start.to_string());
+    let say = format!("\"startTimecode\" should not be \"{start}\"");
+    let fix = "hours, minutes, seconds, frames: 01:00:00:00";
+    limit("timecode", "", 0, Vec::from_iter(bad), &say, fix)
+}
+
+/// Over how much of its path something turns.
+#[must_use]
+pub fn reach(reach: f64) -> Vec<Limit> {
+    let bad = those(&[reach], &|x| !(x >= 0.0 && x.is_finite()));
+    let say = "\"reach\" is a length of 0 or more";
+    limit("reach", "", 0, bad, say, "write 0 or more")
+}
+
+/// Whether numbers go as far as a point and its handles.
+#[must_use]
+pub fn far(point: &Point) -> Vec<Limit> {
+    let (mut first, mut bad) = ("", Vec::new());
+    for (name, handle) in [("p", None), ("in", point.r#in), ("out", point.out)] {
+        let end = kino_math::add(point.p, handle.unwrap_or_default());
+        if end.iter().any(|x| !x.is_finite()) {
+            first = if first.is_empty() { name } else { first };
+            bad.push(written(&point.p) + &written(&handle.unwrap_or_default()));
+        }
+    }
+    let say = "a point of its path would be endlessly far away";
+    limit("far", first, 0, bad, say, "bring the point nearer")
+}
+
+/// How long something is at a point.
+#[must_use]
+pub fn stay(point: &Point) -> Vec<Limit> {
+    let (t, stay) = (point.t.unwrap_or_default().flicks(), point.stay.flicks());
+    if stay < 0 {
+        let (bad, say) = (vec![stay.to_string()], "nothing stays less than no time");
+        return limit("stay.least", "stay", 0, bad, say, "write 0 or more");
+    }
+    if t.checked_add(stay).is_some() {
+        return Vec::new();
+    }
+    let (bad, say) = (vec![format!("{t}/{stay}")], "it would stay endlessly long");
+    limit("stay.most", "stay", 0, bad, say, "write a shorter time")
+}
+
+/// After how many bytes of data something of the same kind comes.
+#[must_use]
+pub fn word(word: u32) -> Vec<Limit> {
+    let bad = Vec::from_iter((word > 255).then(|| word.to_string()));
+    let say = "\"word\" goes from 1 to 255";
+    limit("word", "word", 0, bad, say, "write a number from 1 to 255")
+}
+
+/// Whether an `item` of data is torn apart by one of these pieces. There can be very many, so
+/// this only tells about the first.
+#[must_use]
+pub fn item(parts: &[Piece], item: u32) -> Vec<Limit> {
+    let (mut first, mut bad) = (0, Vec::new());
+    for (at, one) in parts.iter().enumerate() {
+        if !one.full.is_multiple_of(item) {
+            first = if bad.is_empty() { at } else { first };
+            bad.push(format!("{item}/{}", one.full));
+        }
+    }
+    let full = parts.get(first).map_or(0, |one| one.full);
+    let say = format!("a piece of {full} bytes would tear apart something, each has {item}");
+    let fix = "correct \"full\", or give \"item\" a number that divides all of them";
+    limit("item", "parts.#.full", first, bad, &say, fix)
+}
+
+/// Whether a color is of a space that is not known here, so that nobody can say more about it.
+fn is_newer(json: &Json) -> bool {
+    let space = json.get("space").and_then(|space| space.is.text());
+    space.is_some_and(|space| Space::named(space).is_none())
+}
+
+pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
+    let say: &mut dyn FnMut(&[Step], Vec<Limit>) = &mut |to, all| {
+        for one in all {
+            let path = [to, &one.path].concat();
+            let say = format!("{}, in {}", one.say, project.call(at));
+            let broken = Broken::new(Rule::Range, at, path, say, one.fix);
+            let (name, bad) = (one.name, one.bad);
+            out.push(Broken {
+                name,
+                bad,
+                ..broken
+            });
+        }
+    };
+    match at {
+        Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
+            say(&[field("body")], body(&entity.body));
+            for (slot, material) in entity.materials.iter() {
+                let to = [field("materials"), Step::Name(slot.as_str().into())];
+                for (name, is) in &material.base {
+                    let known = Property::named(name);
+                    if let (Some(known), Value::Fixed(json)) = (known, is)
+                        && !(known.sort == Sort::Color && is_newer(json))
+                    {
+                        let to = [&to[..], &[field("base"), field(known.name)]].concat();
+                        say(&to, value(known, json));
+                    }
+                }
+                for (name, map) in &material.maps {
+                    let name = Step::Name(name.as_str().into());
+                    say(&[&to[..], &[field("maps"), name]].concat(), picture(map));
+                }
+            }
+        }
+        Place::Scene(id) if let Some(scene) = project.scenes.get(&id) => {
+            let json = scene.sky.color.as_ref().filter(|json| !is_newer(json));
+            if json.is_some() {
+                say(&[field("sky"), field("color")], sky(json));
+            }
+        }
+        Place::Film(id) if let Some(film) = project.films.get(&id) => {
+            let is = &film.grade;
+            let all = [is.bright, is.contrast, is.temperature, is.tint];
+            for (at, is) in all.into_iter().enumerate() {
+                say(&[field("grade")], grade(at, is));
+            }
+            say(&[field("startTimecode")], timecode(&film.start_timecode));
+        }
+        Place::Data(id) if let Some(data) = project.data.get(&id) => {
+            say(&[], word(data.word));
+            say(&[], item(&data.parts, data.item));
+        }
+        _ if let Some(motion) = motion(project, at) => {
+            for (_, to, layer) in super::layers(motion) {
+                let along = layer.facing.as_ref().and_then(|is| is.along.as_ref());
+                if let Some(along) = along {
+                    say(&way(&to, "facing.along.reach", &[]), reach(along.reach));
+                }
+            }
+            for (to, points, _) in times::paths(motion) {
+                for (i, point) in points.iter().enumerate() {
+                    let all = [far(point), stay(point)].concat();
+                    if !all.is_empty() {
+                        say(&[&to[..], &[Step::At(i)]].concat(), all);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}

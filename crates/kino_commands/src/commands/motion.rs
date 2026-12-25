@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kino_document::{
     Along, Change, Field, FilmId, Layer, LayerId, Motion, Place, PlacementId, Point, PointId,
-    SceneId, Shot, Step, Take, TakeId,
+    SceneId, Shot, Step, Take, TakeId, range,
 };
 use kino_evaluate::{
     FilmFrames, SAME, corner_of, curves_of, handles_of, place_in_path, rests, scene_time,
@@ -12,7 +12,7 @@ use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, length, split, subtract
 
 use super::placement::{POSITION, not_fixed};
 use crate::about::define;
-use crate::args::missing;
+use crate::args::{missing, within};
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, there, tidy};
 
@@ -28,14 +28,6 @@ pub fn has_path(work: &Work, scene: SceneId, id: PlacementId) -> bool {
     let motion = work.project.motions.get(&(scene, id));
     let mut layers = motion.iter().flat_map(|m| &m.takes).flat_map(|t| &t.layers);
     layers.any(|layer| layer.mode == "over" && !points(layer).is_empty())
-}
-
-/// Whether numbers go as far as this point and its handles.
-pub fn in_reach(point: &Point) -> Done {
-    let ends = [point.r#in, point.out].map(|handle| add(point.p, handle.unwrap_or_default()));
-    let mut all = point.p.iter().chain(ends.as_flattened());
-    let why = || Refusal::range("a point of its path would be endlessly far away");
-    all.all(|x| x.is_finite()).then_some(()).ok_or_else(why)
 }
 
 /// Changes where the points of all these paths are, and which way their handles go. What is up is
@@ -64,7 +56,7 @@ pub fn carry(
             let handle = |handle| tidy(turned(point.p, handle));
             (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
             point.p = tidy(to(point.p));
-            in_reach(point)?;
+            within(range::far(point))?;
         }
         let now = handles_of(points);
         for (point, both) in points.iter_mut().zip(was.into_iter().zip(now)) {
@@ -72,7 +64,7 @@ pub fn carry(
             if point.shape == "auto" && (differs(0) || differs(1)) {
                 point.shape = "free".into();
                 [point.r#in, point.out] = both.0.map(|handle| Some(tidy(handle)));
-                in_reach(point)?;
+                within(range::far(point))?;
             }
         }
     }

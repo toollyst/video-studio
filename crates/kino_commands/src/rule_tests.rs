@@ -14,7 +14,7 @@ use crate::*;
 mod broken;
 use broken::{TABLE, changed, changes, path_of, place, sets};
 
-const CODES: [(&str, Code); 13] = [
+const CODES: [(&str, Code); 14] = [
     ("V-01", Code::UnknownId),
     ("V-02", Code::Cycle),
     ("V-03", Code::Pinned),
@@ -28,6 +28,7 @@ const CODES: [(&str, Code); 13] = [
     ("V-12", Code::AnchorCycle),
     ("V-13", Code::Released),
     ("V-14", Code::WrongSlot),
+    ("V-15", Code::OutOfRange),
 ];
 const POT: &str = "pl_01kdvdna0be00800000000000b";
 const SHOT: &str = "sh_01kdvdna0pe00800000000000p";
@@ -83,7 +84,7 @@ fn what_would_break_a_rule_is_not_done() {
         assert!(world.project == before && world.steps() == (0, 0), "{line}");
         seen.insert(refusal.code.as_str());
     }
-    assert_eq!(seen.len(), 11);
+    assert_eq!(seen.len(), 12);
 }
 
 /// Everything that is pinned and how it moves, but whether it is and what it is called.

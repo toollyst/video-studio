@@ -1,10 +1,10 @@
 use kino_document::{
     Body, CameFrom, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Place, Property,
-    Sort, Step, Value,
+    Step, Value, range,
 };
 
 use crate::about::define;
-use crate::args::{check_color, missing};
+use crate::args::{missing, within};
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, between};
 
@@ -266,9 +266,7 @@ fn changed_map(old: Option<Map>, given: Json) -> Done<Map> {
         let why = "\"asset\" should be the SHA-256 of a picture, 64 digits from 0 to f";
         return Err(Refusal::bad(why).fix("picture.add answers with it"));
     }
-    if new.not_drawn("base_color") == Some("badValue") {
-        return Err(Refusal::range("\"size\" cannot be 0"));
-    }
+    within(range::picture(&new))?;
     Ok(new)
 }
 
@@ -313,27 +311,9 @@ fn change_material(
 fn check_value(name: &str, json: &Json) -> Done {
     let known = property(name, "values")?;
     let value: Value<Json> = json.clone().to().map_err(|problem| problem.named(name))?;
-    let Value::Fixed(json) = &value else {
-        return Ok(());
-    };
-    if known.sort == Sort::Color {
-        return check_color(name, Some(json), known.most.is_some());
-    }
-    let numbers = known.read(json).ok_or_else(|| {
-        let what = match known.sort {
-            Sort::Number => "a number",
-            Sort::Switch => "1 or 0",
-            Sort::Color => "a color",
-            Sort::Factor | Sort::Direction => "a list of 3 numbers",
-        };
-        Refusal::bad(format!("\"{name}\" should be {what}"))
-    })?;
-    if numbers.iter().any(|x| known.within(*x) != *x) {
-        let to = known.most.map_or("up".into(), |most| format!("to {most}"));
-        let why = format!("\"{name}\" goes from {} {to}", known.least);
-        return Err(Refusal::range(why));
-    }
-    Ok(())
+    value
+        .fixed()
+        .map_or(Ok(()), |json| within(range::value(known, json)))
 }
 
 /// The value with this name, which stands in the group `of`.
@@ -412,12 +392,7 @@ fn known(kind: &str, json: Json) -> Done<Body> {
         Body::Ball(body) => [&body.unknown, &body.params.unknown],
         Body::Plane(body) => [&body.unknown, &body.params.unknown],
         Body::Camera(body) => [&body.unknown, &body.unknown],
-        Body::Sun(body) => {
-            if body.params.power.fixed().is_some_and(|power| *power < 0.0) {
-                return Err(Refusal::range("\"power\" cannot be below 0"));
-            }
-            [&body.unknown, &body.params.unknown]
-        }
+        Body::Sun(body) => [&body.unknown, &body.params.unknown],
         Body::Drawing(_) | Body::Other(_) => {
             let why = "there is no such \"shape\" in the body";
             return Err(
@@ -429,22 +404,6 @@ fn known(kind: &str, json: Json) -> Done<Body> {
         let why = format!("\"{name}\" is not known in this body");
         return Err(Refusal::bad(why));
     }
-    has_size(&body)?;
+    within(range::body(&body))?;
     Ok(body)
-}
-
-/// What has no size cannot be seen. A file in which it stands can be opened all the same.
-pub fn has_size(body: &Body) -> Done {
-    let (name, all) = match body {
-        Body::Box(body) => ("size", body.params.size.fixed().map(|all| all.to_vec())),
-        Body::Plane(body) => ("size", body.params.size.fixed().map(|all| all.to_vec())),
-        Body::Ball(body) => ("radius", body.params.radius.fixed().map(|r| vec![*r])),
-        Body::Camera(body) if body.sensor.iter().any(|x| *x <= 0.0) => ("sensor", Some(vec![0.0])),
-        Body::Camera(body) => ("lens", body.lens.fixed().map(|lens| vec![*lens])),
-        Body::Sun(_) | Body::Drawing(_) | Body::Other(_) => return Ok(()),
-    };
-    if all.is_some_and(|all| all.iter().any(|x| *x <= 0.0)) {
-        return Err(Refusal::range(format!("\"{name}\" has to be more than 0")));
-    }
-    Ok(())
 }

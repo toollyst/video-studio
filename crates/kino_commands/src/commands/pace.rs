@@ -1,12 +1,13 @@
 //! When something is where on its path, and how fast it goes. The way itself stays as it is.
 
-use kino_document::{Pace, PlacementId, Point, PointId};
+use kino_document::{Pace, PlacementId, Point, PointId, range};
 use kino_evaluate::{FilmFrames, Leg, handles_of, legs_of, passes_at, scene_time, time_in_shot};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::motion::{BRIEF, When, widen};
 use super::points::{Line, soon};
 use crate::about::define;
+use crate::args::within;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
@@ -420,15 +421,9 @@ fn set_stay(work: &mut Work, args: SetStay) -> Done {
     let handles = handles_of(&line.points);
     let point = &mut line.points[index];
     let (t, was) = (point.t.unwrap_or_default(), point.stay.flicks().max(0));
-    let (stay, left) = (
-        args.stay.flicks(),
-        t.flicks().checked_add(args.stay.flicks()),
-    );
-    if stay < 0 {
-        return Err(Refusal::bad("nothing stays less than no time"));
-    }
     point.stay = args.stay;
-    let left = left.ok_or_else(|| Refusal::range("it would stay endlessly long"))?;
+    within(range::stay(point))?;
+    let (stay, left) = (args.stay.flicks(), t.flicks() + args.stay.flicks());
     if args.keep_rest != Some(true) {
         push(
             &mut line.points[index + 1..],

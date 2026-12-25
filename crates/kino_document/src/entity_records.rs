@@ -211,6 +211,12 @@ impl Map {
         name.len() == 64 && name.bytes().all(|x| matches!(x, b'0'..=b'9' | b'a'..=b'f'))
     }
 
+    /// Whether a picture can be so large, which it is divided by.
+    #[must_use]
+    pub fn is_size(x: f64) -> bool {
+        x.is_finite() && (1.0 / x).is_finite()
+    }
+
     /// Why it is not drawn as it is written, for the value with this name: `unknown`, `notYet`,
     /// `badValue`, or `changes`. Then only the place is the usual one.
     #[must_use]
@@ -233,7 +239,7 @@ impl Map {
         let turned = self.turn.fixed().is_none_or(fine);
         let moved = self.r#move.fixed().is_none_or(|all| all.iter().all(fine));
         let size = self.size.fixed();
-        let sized = size.is_none_or(|all| all.iter().all(|x| fine(&(1.0 / x)) && fine(x)));
+        let sized = size.is_none_or(|all| all.iter().all(|x| Self::is_size(*x)));
         if !words.all(|(is, (_, known))| known.contains(&is.as_str()))
             || !(turned && moved && sized)
         {

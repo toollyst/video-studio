@@ -188,6 +188,46 @@ fn it_says_what_is_wrong_and_ends_with_the_right_number() {
     assert!(files(&project) == before);
 }
 
+/// Any field can be changed, but not to what the commands for it do not take.
+#[test]
+fn what_nothing_can_be_changes_no_file() {
+    let folder = fresh("limits");
+    let project = folder.join("project");
+    for (path, bytes) in files(&root().join("tests/projects/every-field")) {
+        fs::create_dir_all(project.join(&path).parent().unwrap()).unwrap();
+        fs::write(project.join(path), bytes).unwrap();
+    }
+    let before = files(&project);
+    let commands = folder.join("commands.txt");
+    let picture = r#"{"roughness":{"asset":"ab","size":[0,1]}}"#;
+    for (of, path, to, why) in [
+        (
+            "en_01kdvdna12e008000000000012",
+            r#""body""#,
+            r#"{"shape":"sun","params":{"power":-1}}"#,
+            "\"power\" cannot be below 0",
+        ),
+        (
+            "sc_01kdvdna02e008000000000002",
+            r#""sky","color""#,
+            r#"{"space":"srgb","v":[1,0,0],"nits":0}"#,
+            "\"nits\" in \"color\" is how bright",
+        ),
+        (
+            "en_01kdvdna05e008000000000005",
+            r#""materials","main","maps""#,
+            picture,
+            "\"size\" cannot be 0",
+        ),
+    ] {
+        let text = format!(r#"value.set {{"of":"{of}","path":[{path}],"to":{to}}}"#);
+        fs::write(&commands, text).unwrap();
+        let (number, said) = run(&project, &commands);
+        assert!(number == 1 && said.contains(why), "{said}");
+        assert!(files(&project) == before && !project.join(".history").exists());
+    }
+}
+
 /// One line that breaks each rule: the file, what stands there, what stands there then, and the
 /// line that is named.
 const BROKEN: &str = r#"
@@ -202,6 +242,7 @@ V-11 | films/FILM/shots.jsonl | "number":"001-0020" | "number":"001-0010" | 2
 V-12 | films/FILM/layers.jsonl | "of":"sh_01kdvdna0pe00800000000000p" | "of":"cp_00000000000000000000000001" | 2
 V-13 | scenes/SCENE/placements.jsonl | "release":2 | "release":7 | 3
 V-14 | entities/en_01kdvdna20e008000000000020.json | "slot": "shape" | "slot": "moment" | 110
+V-15 | scenes/SCENE/scene.json | "v":[1,0,0]} | "v":[1,0,0],"nits":0} | 11
 "#;
 
 #[test]
@@ -318,10 +359,9 @@ fn pieces_that_are_gone_or_damaged_are_named() {
     assert_eq!(out.status.code(), Some(1), "{answer}");
     let data = "data/da_00000000000000000000000d01.json";
     for begin in [
-        format!("{first}, line 1: V-09 "),
         format!(
             "{data}, line 9: V-09 piece 1 of \"Points\" cannot be read: what is in {first} is not \
-             what it was\n  fix: "
+             what it was\n  fix: put the file back from a copy of the project\n"
         ),
         format!(
             "{data}, line 10: V-09 piece 2 of \"Points\" cannot be read: {second} is missing\n  \
@@ -330,9 +370,9 @@ fn pieces_that_are_gone_or_damaged_are_named() {
     ] {
         assert!(answer.contains(&begin), "{begin}\n{answer}");
     }
-    // The fourth is a picture that this project never had.
+    // The third is a picture that this project never had.
     assert!(
-        answer.ends_with("problems: 4\n") && files(&project) == before,
+        answer.ends_with("problems: 3\n") && files(&project) == before,
         "{answer}"
     );
 }

@@ -291,8 +291,10 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
     let codes = ruled.iter().filter_map(|one| one.split(' ').next());
     let codes = codes.collect::<BTreeSet<_>>().into_iter();
     let wanted = match entities {
-        true => "cycle notTheSun released unknownId",
-        false => "anchorCycle badNumber cycle locked notTheSun pinned released unknownId",
+        true => "cycle notTheSun outOfRange released unknownId",
+        false => {
+            "anchorCycle badNumber cycle locked notTheSun outOfRange pinned released unknownId"
+        }
     };
     assert_eq!(codes.collect::<Vec<_>>().join(" "), wanted, "{ruled:#?}");
     assert!(

@@ -1,7 +1,7 @@
-use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Sky, Step};
+use kino_document::{Is, Json, Location, LocationId, Place, Scene, SceneId, Sky, Step, range};
 
 use crate::about::define;
-use crate::args::check_color;
+use crate::args::within;
 use crate::commands::shot::spoken;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, at_the_end, there};
@@ -125,7 +125,7 @@ fn known_sky(sky: Json) -> Done<Sky> {
         return Err(Refusal::bad("something in this \"sky\" is not known"));
     }
     if has_color {
-        check_color("color", sky.get("color"), false)?;
+        within(range::sky(sky.get("color")))?;
     }
     Ok(sky.to()?)
 }

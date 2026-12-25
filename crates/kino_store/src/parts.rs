@@ -98,7 +98,12 @@ pub(crate) fn open(file: &[u8], full: u32) -> std::result::Result<Vec<u8>, Why> 
 /// When that is something else.
 pub fn open_piece(file: Option<&[u8]>, piece: &Piece) -> std::result::Result<Vec<u8>, NoPart> {
     let open = |file: &[u8]| match hash(file) == piece.hash {
-        true => open(file, piece.full),
+        // Nothing is wrong with the file then.
+        true => open(file, piece.full).map_err(|why| match (why, file) {
+            (Why::Changed, [0, bytes @ ..]) => Why::Length(Some(bytes.len())),
+            (Why::Changed, _) => Why::Length(None),
+            (why, _) => why,
+        }),
         false => Err(Why::Changed),
     };
     let bytes = file.ok_or(Why::Missing).and_then(open);
@@ -122,6 +127,9 @@ pub enum Why {
     Missing,
     /// Something else is in the file than there was.
     Changed,
+    /// The file is as it was, but not as many bytes come out of it as the record says. So many
+    /// do, where that is easy to know.
+    Length(Option<usize>),
     /// A newer version wrote it in another way.
     Newer,
     /// The disk did not do it.
@@ -134,6 +142,7 @@ impl fmt::Display for NoPart {
         match &self.why {
             Why::Missing => write!(f, "{path} is missing"),
             Why::Changed => write!(f, "what is in {path} is not what it was"),
+            Why::Length(_) => write!(f, "{path} is whole, but its \"full\" is wrong"),
             Why::Newer => write!(f, "a newer version wrote {path}"),
             Why::Disk(why) => f.write_str(why),
         }

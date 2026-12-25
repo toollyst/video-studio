@@ -9,6 +9,7 @@ mod locked_cut;
 mod numbers;
 mod numbers_once;
 mod pinned;
+pub mod range;
 mod released;
 mod shot;
 mod slots;
@@ -52,15 +53,16 @@ pub enum Rule {
     Anchor,
     Released,
     Slots,
+    Range,
 }
 
 impl Rule {
-    /// `V-01` to `V-14`, or `read`.
+    /// `V-01` to `V-15`, or `read`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        const ALL: [&str; 15] = [
+        const ALL: [&str; 16] = [
             "read", "V-01", "V-02", "V-03", "V-04", "V-05", "V-06", "V-07", "V-08", "V-09", "V-10",
-            "V-11", "V-12", "V-13", "V-14",
+            "V-11", "V-12", "V-13", "V-14", "V-15",
         ];
         ALL[self as usize]
     }
@@ -86,6 +88,10 @@ pub struct Broken {
     pub knot: Vec<Place>,
     /// Whether the record, or the whole knot, is not calculated because of this.
     pub stops: bool,
+    /// One of [`range::LIMITS`] for `V-15`, and nothing for all others.
+    pub name: &'static str,
+    /// The numbers that are wrong, also only for `V-15`.
+    pub bad: Vec<String>,
 }
 
 /// What cannot be read. It is written back as it came.
@@ -133,6 +139,8 @@ impl Broken {
             with,
             knot,
             stops,
+            name: "",
+            bad: Vec::new(),
         }
     }
 
@@ -244,6 +252,7 @@ fn alone(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
     shot::look(project, at, out);
     released::look(project, at, out);
     slots::look(project, at, out);
+    range::look(project, at, out);
 }
 
 impl Project {
@@ -255,6 +264,9 @@ impl Project {
         }
         for id in self.locations.keys() {
             alone(self, Place::Location(*id), true, &mut out);
+        }
+        for id in self.data.keys() {
+            alone(self, Place::Data(*id), true, &mut out);
         }
         numbers_once::look(self, None, &mut out);
         numbers_once::stories(self, &mut out);

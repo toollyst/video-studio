@@ -1,6 +1,7 @@
-use kino_document::{Color, Field, Is, Json};
+use kino_document::range::Limit;
+use kino_document::{Field, Is, Json};
 
-use crate::envelope::Refusal;
+use crate::envelope::{Code, Refusal};
 use crate::work::Done;
 
 /// The fields of a group, taken out one after another. What is left at the end is a mistake.
@@ -63,25 +64,19 @@ impl Args {
     }
 }
 
-/// Whether `json` is a color this version can read. That of a `surface` only says how much of the
-/// light it sends back. `name` is what the color is called where it is written.
-pub fn check_color(name: &str, json: Option<&Json>, surface: bool) -> Done {
-    let Some(color) = json.and_then(Color::of) else {
-        let why = format!("\"{name}\" cannot be read");
-        let fix =
-            r#"{"space":"srgb","v":[0,0.5,1]}, and the spaces are srgb, p3, acescg and linear"#;
-        return Err(Refusal::bad(why).fix(fix));
+/// Refuses the first of what goes beyond a limit.
+pub fn within(all: Vec<Limit>) -> Done {
+    let Some(first) = all.into_iter().next() else {
+        return Ok(());
     };
-    if color.nits.is_some_and(|nits| surface || nits <= 0.0) {
-        let why = "is how bright a color on the screen is, and more than 0";
-        return Err(Refusal::bad(format!("\"nits\" in \"{name}\" {why}")));
-    }
-    let light = color.space.is_light() && !surface;
-    if color.v.iter().any(|x| *x < 0.0 || (*x > 1.0 && !light)) {
-        let why = format!("each number of \"{name}\" goes from 0 to 1");
-        return Err(Refusal::range(why));
-    }
-    Ok(())
+    // What cannot be read, or has another form.
+    let code = match first.name {
+        "sky.color" | "sky.nits" | "value.color" | "value.nits" | "value.number"
+        | "value.switch" | "value.factor" | "value.direction" | "timecode" | "stay.least"
+        | "word" | "item" => Code::BadValue,
+        _ => Code::OutOfRange,
+    };
+    Err(Refusal::new(code, first.say).fix(first.fix))
 }
 
 pub fn missing(name: &str) -> Refusal {

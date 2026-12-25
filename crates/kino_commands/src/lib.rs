@@ -20,6 +20,8 @@ mod format_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod limit_tests;
 mod new_project;
 pub mod others;
 #[cfg(test)]

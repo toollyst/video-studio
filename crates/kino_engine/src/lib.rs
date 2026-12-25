@@ -13,6 +13,8 @@ mod info;
 mod legs;
 #[cfg(test)]
 mod legs_tests;
+#[cfg(test)]
+mod limit_tests;
 mod material;
 mod mesh;
 #[cfg(test)]
