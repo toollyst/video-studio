@@ -3,6 +3,7 @@ use std::fmt::Write;
 
 use kino_document::{
     Body, Field, Files, FilmId, Is, Json, Place, PlacementId, Project, SceneId, SeedId, Value,
+    version_of,
 };
 use kino_evaluate::by_hand;
 use kino_math::Time;
@@ -451,6 +452,19 @@ fn a_camera_with_another_lens_later_goes_into_a_set_and_keeps_its_keys() {
         world.run("history.undo", "{}").unwrap();
         assert!(world.project.to_files() == before);
     }
+}
+
+#[test]
+fn a_set_of_the_version_before_is_the_same_one() {
+    let is = version_of("set");
+    let [old, new] = [is - 1, is].map(|number| {
+        let mut world = World::new();
+        let scene = *world.project.scenes.keys().next().unwrap();
+        let set = SMALL.replace("set/1", &format!("set/{number}"));
+        put(&mut world, scene, &set, &with(SEED)).unwrap();
+        world.project.to_files()
+    });
+    assert!(old == new);
 }
 
 #[test]

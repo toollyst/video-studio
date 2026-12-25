@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use kino_document::{Project, SceneId, WAYS};
+use kino_document::{Project, SceneId, WAYS, version_of};
 use kino_evaluate::{camera_at, end_of, evaluate_scene, whereabouts};
 use kino_frame::Camera;
 use kino_math::Time;
@@ -152,4 +152,23 @@ fn what_a_newer_version_wrote_is_shown() {
     raised(&project).write_line(&mut said);
     let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/3","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
+}
+
+#[test]
+fn a_motion_of_the_version_before_is_the_same_one() {
+    for name in ["two-shots", "every-field"] {
+        let now = files(name);
+        let is = version_of("motion");
+        let [was, is] = [is - 1, is].map(|number| format!("\"motion/{number}\""));
+        let mut before = now.clone();
+        for file in before.values_mut() {
+            let text = String::from_utf8_lossy(file).replace(&is, &was);
+            *file = text.into_bytes();
+        }
+        assert!(before != now, "{name}");
+        let [(old, _), (new, _)] = [&before, &now].map(|files| Project::open(files).unwrap());
+        assert!(!old.formats.raised.is_empty(), "{name}");
+        assert_eq!(lines(name, &old), lines(name, &new));
+        assert!(old.to_files() == new.to_files(), "{name}");
+    }
 }
