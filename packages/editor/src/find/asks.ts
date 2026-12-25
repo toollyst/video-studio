@@ -175,6 +175,13 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const usual = s?.every((x) => x === s[0]) ? s[0] : undefined;
     return [{ arg: "s", label: "How many times as big", type: "number", usual, as }];
   },
+  "placement.setParent": (here) => {
+    const placement = meant(here).placement;
+    const all = targetsOf(here.outline, placement);
+    const usual = placement?.parent?.placement ?? "";
+    const as = (id: string) => id || null;
+    return [pick("parent", "To what", [["", "Nothing"], ...all], usual, as)];
+  },
   "motion.setFacing": (here, { kind }) => {
     const target = pick("target", "At what", targetsOf(here.outline, meant(here).placement));
     return [pick("kind", "Where it looks", LOOKS), ...(kind === "at" ? [target] : [])];

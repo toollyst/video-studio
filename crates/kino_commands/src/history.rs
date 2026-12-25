@@ -183,7 +183,7 @@ impl History {
         // Nothing is written down before all of them went the other way. When one cannot, those
         // before it come back.
         let mut others: Vec<Box<[Change]>> = Vec::new();
-        let broken = project.broken.clone();
+        let broken = project.broken().clone();
         for step in &steps {
             let mut work = Work::new(project, None);
             let done = work.go_the_other_way(&self.entries[*step].other_way);
@@ -197,7 +197,7 @@ impl History {
                     for other in others.iter().rev() {
                         work.go_the_other_way(other)?;
                     }
-                    project.broken = broken;
+                    project.set_broken(broken);
                     return Err(refusal);
                 }
             }

@@ -256,7 +256,7 @@ fn alone(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
 }
 
 impl Project {
-    /// Looks at everything, and keeps what is broken in [`Project::broken`].
+    /// Looks at everything, and keeps what is broken for [`Project::broken`].
     pub fn check(&mut self) {
         let mut out = Vec::new();
         for at in self.pointing() {
@@ -272,7 +272,7 @@ impl Project {
         numbers_once::stories(self, &mut out);
         cycle::look(self, None, &mut out);
         anchor::look(self, None, &mut out);
-        self.broken = Breaks::of(out);
+        self.set_broken(Breaks::of(out));
     }
 
     /// What the rules need to know later of a record that is about to change. The long ones are
@@ -298,7 +298,7 @@ impl Project {
         let near = near(self, changed);
         let mut fine = in_parts.clone();
         fine.retain(|at| self.broken.iter().all(|one| one.at != *at));
-        let mut all = std::mem::take(&mut self.broken).all;
+        let mut all = self.broken.all.clone();
         all.retain(|one| {
             one.rule == Rule::NumbersOnce || one.goes_around() || !near.contains(&one.at)
         });
@@ -308,7 +308,7 @@ impl Project {
         numbers_once::again(self, changed, &mut all);
         cycle::look(self, Some((changed, &near)), &mut all);
         anchor::look(self, Some((changed, &near)), &mut all);
-        self.broken = Breaks::of(all);
+        self.set_broken(Breaks::of(all));
 
         let mut never = Vec::new();
         pinned::look(self, changed, &mut never);

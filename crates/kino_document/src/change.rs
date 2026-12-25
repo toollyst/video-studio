@@ -201,10 +201,13 @@ impl Project {
     /// # Errors
     /// When it does not fit what is there. Then nothing has changed.
     pub fn apply(&mut self, change: Change) -> Result<Change, Problem> {
-        match self.quickly(&change) {
-            Some((back, _)) => Ok(back),
-            None => self.slowly(change),
-        }
+        let at = change.at();
+        let back = match self.quickly(&change) {
+            Some((back, _)) => back,
+            None => self.slowly(change)?,
+        };
+        self.marks.add(Some(at));
+        Ok(back)
     }
 
     /// The same, and says whether anything is different now.
@@ -212,12 +215,14 @@ impl Project {
     /// # Errors
     /// When it does not fit what is there. Then nothing has changed.
     pub fn change(&mut self, change: &Change) -> Result<(Change, bool), Problem> {
+        let at = change.at();
         if let Some(done) = self.quickly(change) {
+            self.marks.add(Some(at));
             return Ok(done);
         }
-        let at = change.at();
         let before = self.record(&at);
         let back = self.slowly(change.clone())?;
+        self.marks.add(Some(at));
         Ok((back, self.record(&at) != before))
     }
 

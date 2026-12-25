@@ -1,5 +1,7 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
+use std::cell::RefCell;
+
 use kino_commands::others::{
     Convert, Explain, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues,
     MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
@@ -10,8 +12,7 @@ use kino_document::{
     WAYS,
 };
 use kino_evaluate::{
-    Differs, Looks, Picture, SceneMoment, Through, Where, by_hand, differs, evaluate_scene, way_of,
-    whereabouts,
+    Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, by_hand, differs, way_of,
 };
 use kino_math::{Time, color::Space};
 use kino_session::Play;
@@ -47,14 +48,16 @@ pub struct Around<'a> {
     pub views: &'a dyn Fn(&Project) -> Json,
     /// How far a picture is, which is needed from then on.
     pub picture: &'a dyn Fn(&Picture) -> State,
+    pub kept: &'a RefCell<Kept>,
 }
 
 /// Answers a question. Lengths are in metres, `facing` has length 1, `speed` is in metres per
-/// second and `t` in flicks.
+/// second and `t` in flicks. `in` is what something goes along with: a place in that is at `p`
+/// and as many times each of its `axes` in the world.
 ///
 /// ```json
 /// {"name":"where", "args":{"placement":"pl_…", "t":1411200000}}
-/// {"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}
+/// {"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265, "in":null}
 /// {"refused":{"code":"unknownId", "say":"there is no placement pl_…"}}
 ///
 /// {"name":"where", "args":{"placements":["pl_…","pl_…"], "t":1411200000}}
@@ -140,7 +143,7 @@ pub fn ask(project: &Project, around: &Around, question: &str) -> String {
 fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Refusal> {
     let (name, args) = read(question)?;
     match name.as_str() {
-        "where" => answer_where(project, WhereIs::read(args)?),
+        "where" => answer_where(project, around.kept, WhereIs::read(args)?),
         "motion.path" => {
             let ids = PathOf::read(args)?.placements;
             Ok(object([(
@@ -160,12 +163,13 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
-        "view.pick" => answer_pick(project, Pick::read(args)?),
+        "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
         "under" => {
             let Under { placement: id, t } = Under::read(args)?;
             there(project, id)?;
             let scene = project.placements[&id].0;
-            let is = evaluate_scene(project, scene, Through::Camera(None), t);
+            let mut kept = around.kept.borrow_mut();
+            let is = kept.evaluate_scene(project, scene, Through::Camera(None), t);
             Ok(object([("at", under(&is, id).write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
@@ -384,10 +388,16 @@ fn convert(args: Convert) -> Result<Json, Refusal> {
     Ok(object([("color", json), ("srgb", srgb)]))
 }
 
-fn answer_where(project: &Project, args: WhereIs) -> Result<Json, Refusal> {
+fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Result<Json, Refusal> {
+    let within = |is: Frame| object([("p", is.p.write()), ("axes", is.axes().to_vec().write())]);
     let where_one = |id| {
-        let [p, facing, speed] = place(project, id, args.t)?;
-        Ok(object([("p", p), ("facing", facing), ("speed", speed)]))
+        let is = kept.borrow_mut().whereabouts(project, id, args.t)?;
+        Ok(object([
+            ("p", is.p.write()),
+            ("facing", is.facing.write()),
+            ("speed", is.speed.write()),
+            ("in", is.within.map_or(Is::Nothing.into(), within)),
+        ]))
     };
     match (args.placement, args.placements) {
         (Some(id), None) => there(project, id).and_then(|()| where_one(id).map_err(Refusal::bad)),
@@ -437,11 +447,6 @@ fn path(project: &Project, id: PlacementId) -> Result<Json, String> {
     ]))
 }
 
-fn place(project: &Project, id: PlacementId, time: Time) -> Result<[Json; 3], String> {
-    let is = whereabouts(project, id, time)?;
-    Ok([is.p.write(), is.facing.write(), is.speed.write()])
-}
-
 /// Where one placement of a project is at these moments, one line of JSON for each. `which` is
 /// its id, its label, or the name of its entity. Needs no graphics card.
 ///
@@ -451,8 +456,10 @@ fn place(project: &Project, id: PlacementId, time: Time) -> Result<[Json; 3], St
 pub fn where_is(files: &Files, which: &str, times: &[Time]) -> Result<String, String> {
     let project = Project::open(files).map_err(|remark| remark.to_string())?.0;
     let id = find(&project, which)?;
+    let mut kept = Kept::default();
     let lines = times.iter().map(|time| {
-        let [p, facing, speed] = place(&project, id, *time)?;
+        let is = kept.whereabouts(&project, id, *time)?;
+        let (p, facing, speed) = (is.p.write(), is.facing.write(), is.speed.write());
         let t = time.write();
         let fields = [("t", t), ("p", p), ("facing", facing), ("speed", speed)];
         Ok(line(&object(fields)))
@@ -523,6 +530,7 @@ mod tests {
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),
             picture: &|_| crate::engine::pictures::State::default(),
+            kept: &RefCell::default(),
         };
         super::ask(project, &around, question)
     }
@@ -626,8 +634,8 @@ mod tests {
             r#""category":"camera","body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
-            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"moves":true,"pinned":false},"#,
-            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"moves":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
+            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"pinned":false},"#,
+            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

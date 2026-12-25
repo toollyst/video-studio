@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import type { Point, Refused, Sight } from "../src/bridge/messages.ts";
+import type { Frame, Point, Refused, Sight, Where } from "../src/bridge/messages.ts";
 import { timecode } from "../src/bridge/time.ts";
 import { going, together } from "../src/move/command.ts";
+import { pathInWorld } from "../src/move/frame.ts";
 import { hold, type Touched } from "../src/move/hand.ts";
 import { meets, pieceOf, planeOf, type Spot, spotOf } from "../src/move/plane.ts";
 
@@ -75,7 +76,8 @@ test("nothing is met above the horizon, and a line ends in front of the camera",
 function touched(from: Sight, spot: Spot, foot: Point | null, seen = true): Touched {
   const hits = seen ? [{ placement: "pl_1", at: [0, 0, 0] as Point }] : [];
   const moment = { ask: {}, when: { t: 0 }, shot: undefined, says: "" };
-  return { moment, spot, sight: from, hits, placements: [], where: [], foot };
+  const along = () => undefined;
+  return { moment, spot, sight: from, hits, placements: [], where: [], along, foot };
 }
 const after = (p: Point, way: Point | undefined) => p.map((x, i) => x + (way?.[i] ?? 9e9)) as Point;
 /** Where a camera sees something that is there. */
@@ -117,13 +119,78 @@ test("what stands somewhere stays as high, up to the end of the floor and wherev
   }
 });
 
+/** Nothing goes along with anything. */
+const alone = () => undefined;
+
+test("what goes along with something that is dragged too goes only as far as the hand", () => {
+  const turned = {
+    p: [5, 0, 0] as Point,
+    axes: [
+      [0, 0, -2],
+      [0, 2, 0],
+      [2, 0, 0],
+    ] as Frame["axes"],
+  };
+  // The third is on the second, and that is on the first.
+  const parents: Record<string, string> = {
+    pl_1: "pl_0",
+    pl_2: "pl_1",
+    pl_5: "pl_6",
+    pl_6: "pl_5",
+  };
+  const is = (n: number, moves = false) => ({ id: `pl_${n}`, p: [n, 0, 0] as Point, moves });
+  const there = (within: Frame | null) => ({
+    p: [1, 2, 3] as Point,
+    facing: [0, 0, 1] as Point,
+    speed: 0,
+    in: within,
+  });
+  const flat = {
+    ...turned,
+    axes: [
+      [0, 0, 0],
+      [0, 2, 0],
+      [2, 0, 0],
+    ] as Frame["axes"],
+  };
+  const refused: Refused = { refused: { code: "badValue", say: "it is broken" } };
+  type Case = [
+    chosen: ReturnType<typeof is>[],
+    where: (Where | Refused)[],
+    goes: string[],
+    stays: string[],
+  ];
+  const cases: Case[] = [
+    [[is(0), is(1)], [there(null), there(turned)], ["pl_0"], []],
+    [[is(1, true), is(0, true)], [there(turned), there(null)], ["pl_0"], []],
+    // Not all of a chain has to be chosen.
+    [[is(2), is(0)], [there(turned), there(null)], ["pl_0"], []],
+    [[is(2), is(1), is(3)], [there(turned), there(turned), there(null)], ["pl_1", "pl_3"], []],
+    // What cannot go by itself is taken along, and what stays takes nothing.
+    [[is(0), is(1)], [there(null), there(flat)], ["pl_0"], []],
+    [[is(0), is(1)], [refused, there(turned)], ["pl_1"], ["it is broken"]],
+    // Only a broken file goes around, and that ends too.
+    [[is(5)], [there(null)], ["pl_5"], []],
+  ];
+  for (const how of ["drag", "whole", "here"] as const) {
+    for (const [all, where, wanted, why] of cases) {
+      const { goes, stays } = going(all, where, { t: 7 }, how, (id) => parents[id]);
+      const { commands } = together("Move", goes, [0, 0, 5]);
+      expect([
+        commands.map(({ args }) => (args as { placement: string }).placement),
+        stays,
+      ]).toEqual([wanted, why]);
+    }
+  }
+});
+
 test("what has no path never gets one by being dragged", () => {
   for (let round = 0; round < 1000; round++) {
     const all = [0, 1, 2, 3, 4].map((n) => ({ id: `pl_${n}`, p: place(), moves: n > 2 }));
-    const where = all.map(({ p }) => ({ p, facing: [0, 0, 1] as Point, speed: 0 }));
+    const where = all.map(({ p }) => ({ p, facing: [0, 0, 1] as Point, speed: 0, in: null }));
     const [T, by] = [Math.floor(between(0, 1e9)), place()];
     const of = (how: "drag" | "whole" | "here") => {
-      const { goes, stays } = going(all, where, { T }, how);
+      const { goes, stays } = going(all, where, { T }, how, alone);
       expect(stays).toEqual([]);
       const { commands } = together("Move", goes, by);
       expect(together("Move", goes, place()).commands.map(({ name }) => name)).toEqual(
@@ -146,13 +213,56 @@ test("what cannot go with the others stays, and says why", () => {
     { id: "pl_2", p: null, moves: true },
     { id: "pl_3", p: [0, 0, 0] as Point, moves: true },
   ];
-  const there = { p: [1, 2, 3] as Point, facing: [0, 0, 1] as Point, speed: 0 };
+  const there = { p: [1, 2, 3] as Point, facing: [0, 0, 1] as Point, speed: 0, in: null };
   const refused: Refused = { refused: { code: "badValue", say } };
   const where = [there, refused, there];
-  const { goes, stays } = going(all, where, { t: 7 }, "drag");
+  const { goes, stays } = going(all, where, { t: 7 }, "drag", alone);
   expect(stays).toEqual(["its position is not a fixed value", say]);
   expect(goes).toHaveLength(1);
   expect(goes[0]).toMatchObject({ name: "motion.setPointAt", args: { placement: "pl_3", t: 7 } });
+});
+
+test("what goes along with something turned, stretched and leaning goes where the hand goes", () => {
+  const plus = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  for (let round = 0; round < 1000; round++) {
+    const axes: [Point, Point, Point] = [place(), place(), place()];
+    const within = { p: place(), axes };
+    // The path the engine says is as seen from there, and what is on screen is in the world.
+    const inWorld = (p: Point) => {
+      const points = [{ point: "pt_1", ease: null, p, in: p, out: p }];
+      const path = pathInWorld(within, { points, line: [p] } as never);
+      expect(path.line).toEqual([path.points[0]?.p]);
+      return path.line[0] as Point;
+    };
+    const [inside, by] = [place(), place()];
+    const p = inWorld(inside);
+    const all = [
+      { id: "pl_1", p: inside, moves: false },
+      { id: "pl_2", p: inside, moves: true },
+    ];
+    const where = all.map(() => ({ p, facing: [0, 0, 1] as Point, speed: 0, in: within }));
+    const { goes } = going(all, where, { t: 7 }, "drag", alone);
+    const { commands } = together("Move", goes, by);
+    expect(commands.map(({ name }) => name)).toEqual(["placement.move", "motion.setPointAt"]);
+    for (const { args } of commands) {
+      expect(far(inWorld((args as { p: Point }).p), plus(p, by))).toBeLessThan(1e-6);
+    }
+  }
+  const axes: [Point, Point, Point] = [
+    [1, 0, 0],
+    [0, 0, 0],
+    [0, 0, 1],
+  ];
+  const flat = { p: [0, 0, 0] as Point, axes };
+  const one = { p: [1, 0, 2] as Point, facing: [0, 0, 1] as Point, speed: 0, in: flat };
+  const { goes, stays } = going(
+    [{ id: "pl_1", p: [1, 2, 2], moves: false }],
+    [one],
+    { t: 0 },
+    "drag",
+    alone,
+  );
+  expect([goes, stays]).toEqual([[], ["what it goes along with has no size now"]]);
 });
 
 test("a frame is written with its hours, minutes and seconds", () => {

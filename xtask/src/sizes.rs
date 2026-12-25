@@ -100,7 +100,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // them can, what they are between two moments, who says what one is, and three commands about that.
 // Seeing and changing them is 3 of the page.
 // Leaning on the way without taking the path along took 2.
-const EVERYTHING_KB: usize = 1265;
+// Things that go along with each other took 28: in what order everything is calculated, the ways
+// that are kept, and saying a place anew so that nothing jumps.
+const EVERYTHING_KB: usize = 1293;
 
 /// What reads pictures. It is in the part that comes later, and in no other.
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];

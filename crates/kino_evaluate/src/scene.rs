@@ -1,25 +1,22 @@
 //! What stands in a scene, put into the words of the half that draws.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use kino_document::{
-    Body, Entity, Field, Layer, LookAt, Material, Names, Place as At, Placement, PlacementId,
-    Project, SceneId, Turn, Value, View,
+    Body, Entity, Field, Material, Names, PlacementId, Project, SceneId, Value, View,
 };
 use kino_frame::{
     Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
 };
-use kino_math::{Mat3, Quat, Time, length, subtract, unit};
+use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown};
-use crate::facing::{self, Axes, Looks, apply};
+use crate::frame::Frame;
+use crate::kept::Kept;
 use crate::keys::value_at;
-use crate::layers::{hand, own_at};
-use crate::path::SAME;
+use crate::stand::{Standing, Stands};
 use crate::surface::{Picture, Pictured, surface_of};
-use crate::way::{Track, Tracks, is_whole, points_of};
 
 /// A scene at one moment.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -110,8 +107,10 @@ pub struct Whereabouts {
     pub p: [f64; 3],
     /// Which way its front looks, with length 1.
     pub facing: [f64; 3],
-    /// In metres per second.
+    /// In metres per second, along its own path.
     pub speed: f64,
+    /// What its own place is in, when it goes along with something.
+    pub within: Option<Frame>,
 }
 
 /// Everything in `scene` at `time`, as seen through the placement or view `through`.
@@ -125,10 +124,60 @@ pub fn evaluate_scene(
     through: impl Into<Through>,
     time: Time,
 ) -> SceneMoment {
-    seen_through(project, scene, through.into(), time)
+    Kept::default().evaluate_scene(project, scene, through, time)
 }
 
-fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time) -> SceneMoment {
+impl Kept {
+    /// See [`evaluate_scene`].
+    pub fn evaluate_scene(
+        &mut self,
+        project: &Project,
+        scene: SceneId,
+        through: impl Into<Through>,
+        time: Time,
+    ) -> SceneMoment {
+        let order = self.order(project, scene);
+        let standing = Standing::new(self, project, scene, &order, time);
+        seen_through(&standing, through.into())
+    }
+
+    /// See [`whereabouts`].
+    ///
+    /// # Errors
+    /// The same.
+    pub fn whereabouts(
+        &mut self,
+        project: &Project,
+        id: PlacementId,
+        time: Time,
+    ) -> Result<Whereabouts, String> {
+        self.stands(project, id, time).map(|is| is.whereabouts)
+    }
+
+    /// See [`camera_at`].
+    ///
+    /// # Errors
+    /// The same.
+    pub fn camera_at(
+        &mut self,
+        project: &Project,
+        scene: SceneId,
+        id: PlacementId,
+        time: Time,
+    ) -> Result<Camera, String> {
+        let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
+        there.ok_or("this camera is not in the scene")?;
+        let stands = self.stands(project, id, time)?;
+        match stands.what {
+            What::Camera(lens) => Ok(seen_by(lens, &stands).0),
+            _ => Err("it is not a camera".into()),
+        }
+    }
+}
+
+/// The last two steps, for everything that stands there.
+fn seen_through(standing: &Standing, through: Through) -> SceneMoment {
+    let (project, scene) = (standing.project, standing.scene);
     let (camera, view) = match through {
         Through::Camera(camera) => (camera, None),
         Through::View(view) => (None, Some(view)),
@@ -142,14 +191,9 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
     let mut found = false;
-    let tracks = Tracks::of(project);
-    let placements = project
-        .placements
-        .iter()
-        .filter(|(_, (at, _))| *at == scene);
-    for (number, (id, (_, placement))) in placements.enumerate() {
+    for (number, id) in standing.ids().enumerate() {
         all.numbers.push(*id);
-        let stands = match stands(&tracks, scene, placement, time) {
+        let stands = match standing.stands(number) {
             Ok(stands) => stands,
             Err(why) => {
                 all.left_out.push((*id, why));
@@ -253,13 +297,7 @@ pub fn camera_at(
     id: PlacementId,
     time: Time,
 ) -> Result<Camera, String> {
-    let placement = project.placements.get(&id).filter(|(at, _)| *at == scene);
-    let (_, placement) = placement.ok_or("this camera is not in the scene")?;
-    let stands = stands(&Tracks::of(project), scene, placement, time)?;
-    match stands.what {
-        What::Camera(lens) => Ok(seen_by(lens, &stands).0),
-        _ => Err("it is not a camera".into()),
-    }
+    Kept::default().camera_at(project, scene, id, time)
 }
 
 /// The camera that sees what this view does. `None` when it has no direction or no lens.
@@ -305,38 +343,11 @@ fn no_picture(shape: Shape, place: &Place) -> Option<&'static str> {
 /// # Errors
 /// When there is none, or it cannot be calculated yet. The text says why.
 pub fn whereabouts(project: &Project, id: PlacementId, time: Time) -> Result<Whereabouts, String> {
-    let (scene, placement) = project.placements.get(&id).ok_or("it is not there")?;
-    Ok(stands(&Tracks::of(project), *scene, placement, time)?.whereabouts)
-}
-
-/// Where a placement is and how it is turned. `None` when nobody can say.
-pub(crate) fn stands_at(
-    tracks: &Tracks,
-    id: PlacementId,
-    time: Time,
-) -> Option<([f64; 3], [f64; 4])> {
-    let (scene, placement) = tracks.project.placements.get(&id)?;
-    let stands = stands(tracks, *scene, placement, time).ok()?;
-    Some((stands.whereabouts.p, stands.q))
+    Kept::default().whereabouts(project, id, time)
 }
 
 /// These kinds have no shape of their own, so a box would say something wrong.
 const NOTHING_TO_SEE: [&str; 5] = ["camera", "light", "sound", "group", "point"];
-
-/// One placement at one moment.
-struct Stands {
-    what: What,
-    place: Place,
-    /// How it is turned, to the last digit of what stands in the file when nothing turns it.
-    q: [f64; 4],
-    whereabouts: Whereabouts,
-    /// Whether the camera sees it.
-    seen: bool,
-    /// Whether keys say how large, long or bright it is.
-    sized: bool,
-    /// Why it stands still when it would move, or does not look where it would.
-    say: Vec<String>,
-}
 
 pub(crate) enum What {
     /// And what is not as it should be, with whether it only stands for something of which nobody
@@ -347,201 +358,8 @@ pub(crate) enum What {
     Sun(f64),
 }
 
-/// Where a placement is, whichever way it looks. So two can look at each other.
-struct Spot<'a> {
-    p: [f64; 3],
-    speed: f64,
-    /// The layer that was made by hand and counts, unless its motion is broken.
-    layer: Option<&'a Layer>,
-    /// Its path, once it has begun and leads anywhere, and how far it is on it.
-    on: Option<(Rc<Track<'a>>, f64)>,
-    /// Why it stands still, when it would move.
-    held: Option<String>,
-}
-
-fn spot<'a>(
-    tracks: &Tracks<'a>,
-    (layer, held): (Option<&'a Layer>, Option<String>),
-    placement: &Placement,
-    time: Time,
-) -> Result<Spot<'a>, String> {
-    let project = tracks.project;
-    let mut spot = Spot {
-        p: [0.0; 3],
-        speed: 0.0,
-        layer,
-        on: None,
-        held,
-    };
-    let path = layer.map(|layer| (layer, points_of(layer)));
-    if let Some((layer, points)) = path.filter(|(_, points)| !points.is_empty()) {
-        is_whole(layer)?;
-        let track = tracks.track(placement.id, points);
-        // A path without any moment does not move anything.
-        if let Some((_, path, (s, speed))) = track.walk(&project.settings.calc, time) {
-            (spot.p, spot.speed) = (path.place(s), speed);
-            let first = points.iter().find_map(|point| point.t);
-            // Before the path begins it is still turned as it stands.
-            let goes = first <= Some(time) && path.length() > 0.0;
-            spot.on = goes.then(|| (Rc::clone(&track), s));
-            return Ok(spot);
-        }
-    }
-    if let Some(Looks::At(_)) = spot.layer.map(Looks::of)
-        && let Some(why) = spot.layer.and_then(|layer| is_whole(layer).err())
-    {
-        (spot.layer, spot.held) = (None, Some(why));
-    }
-    spot.p = *fixed(&placement.at.p, "position")?;
-    Ok(spot)
-}
-
-/// Where to look for what `at` is about, and what is not as it says. Without a place it looks
-/// nowhere.
-fn aim(
-    tracks: &Tracks,
-    scene: SceneId,
-    own: PlacementId,
-    at: &LookAt,
-    time: Time,
-) -> (Option<[f64; 3]>, Option<String>) {
-    let target = &at.target;
-    let say = |why: &str| Some(format!("it is turned as it stands: {why}"));
-    let there = target
-        .placement
-        .and_then(|id| tracks.project.placements.get(&id));
-    let Some((_, other)) = there.filter(|(stands_in, _)| *stands_in == scene) else {
-        let gone = "what it looks at is gone";
-        return match (target.placement, target.p) {
-            (None, None) => (None, say("what it looks at cannot be found yet")),
-            (Some(_), None) => (None, say(gone)),
-            (None, p) => (p, None),
-            (_, p) => (p, Some(gone.into())),
-        };
-    };
-    if other.id == own {
-        return (None, say("it cannot look at itself"));
-    }
-    let stands = entity_of(tracks.project, scene, other);
-    let hand = || hand(tracks.project, scene, other.id);
-    match stands.and_then(|_| spot(tracks, hand(), other, time)) {
-        Ok(is) => {
-            let part = target.part.as_ref();
-            let part = part.map(|_| "it looks at the whole of it, and not at the part yet");
-            (Some(is.p), part.map(String::from))
-        }
-        Err(why) => (None, say(&format!("what it looks at has no place, {why}"))),
-    }
-}
-
-/// The entity of a placement that can be calculated at all.
-fn entity_of<'a>(
-    project: &'a Project,
-    scene: SceneId,
-    is: &Placement,
-) -> Result<&'a Entity, String> {
-    let stops = |at| project.stops(at).map(|broken| broken.say.clone());
-    if let Some(why) = stops(At::Placement(scene, is.id)) {
-        return Err(why);
-    }
-    let entity = project.entities.get(&is.entity);
-    let entity = entity.ok_or("its entity is not there")?;
-    if let Some(parent) = &is.parent {
-        let why = stops(At::Placement(scene, parent.placement));
-        let why = why.unwrap_or_else(|| "which is not calculated yet".into());
-        return Err(format!("it goes along with something else, {why}"));
-    }
-    Ok(entity)
-}
-
-fn stands(
-    tracks: &Tracks,
-    scene: SceneId,
-    placement: &Placement,
-    time: Time,
-) -> Result<Stands, String> {
-    let entity = entity_of(tracks.project, scene, placement)?;
-    let (hand, mut say) = (hand(tracks.project, scene, placement.id), Vec::new());
-    let is = (placement, entity);
-    let keyed = own_at(tracks.project, scene, is, hand.0, time, &mut say);
-    let (placement, body, materials, sized) = match keyed.as_deref() {
-        Some((own, sized)) => (&*own.placement, &*own.body, &*own.materials, *sized),
-        None => (placement, &entity.body, &entity.materials, false),
-    };
-    let sized = sized || placement.at.s.fixed().is_none() || !measured(&entity.body);
-    let mut what = what(entity, body, materials, time)?;
-    // Handles can lead below any lens and any light. What is written down like that stays.
-    match &mut what {
-        What::Camera(lens) if sized => *lens = lens.with_some_lens(),
-        What::Sun(lux) if sized => *lux = lux.max(0.0),
-        _ => {}
-    }
-    let is_shape = matches!(what, What::Shape(..));
-    // A camera always looks along its own -z, and light goes along it.
-    let front = if is_shape {
-        unit(entity.forward).unwrap_or([0.0, 0.0, 1.0])
-    } else {
-        [0.0, 0.0, -1.0]
-    };
-    let Turn(q) = *fixed(&placement.at.q, "direction")?;
-    let still = Quat(q).to_axes().ok_or("its direction is none")?;
-
-    let is = spot(tracks, hand, placement, time)?;
-    let (p, speed) = (is.p, is.speed);
-    say.extend(is.held);
-    let turn = match is.layer.map_or(Looks::Still, Looks::of) {
-        Looks::Still => None,
-        Looks::Along(along) => is.on.and_then(|(track, s)| {
-            let calc = &tracks.project.settings.calc;
-            let (_, path, _) = track.walk(calc, time)?;
-            facing::on_path(calc.way("facing"), path, s, along, front, Quat(q))
-        }),
-        Looks::At(at) => {
-            let (to, why) = aim(tracks, scene, placement.id, at, time);
-            say.extend(why);
-            let way = to.map(|to| subtract(to, p));
-            let way = way.filter(|way| length(*way) >= SAME).and_then(unit);
-            way.map(|way| facing::turn(front, way, &still))
-        }
-    };
-    let turn = turn.unwrap_or(still);
-
-    let turned = Some(turn).filter(|turn| *turn != still);
-    let q = turned
-        .and_then(Quat::from_axes)
-        .map_or(q, |turned| turned.0);
-
-    let size = now(&placement.at.s, "size", time)?.map(|x| x * entity.scale);
-    let size = if is_shape { size } else { [1.0; 3] };
-    let axes: Axes = [0, 1, 2].map(|i| turn[i].map(|x| x * size[i]));
-    let place = Place {
-        at: subtract(p, apply(&axes, entity.pivot)),
-        turn: Mat3(axes.map(|axis| axis.map(|x| x as f32))),
-    };
-    let facing = apply(&turn, front);
-    let numbers = p.iter().chain(&place.at).chain(&facing).chain([&speed]);
-    let sizes = place.turn.0.as_flattened();
-    if !(numbers.into_iter().all(|x| x.is_finite()) && sizes.iter().all(|x| x.is_finite())) {
-        return Err("a number in it is too large".into());
-    }
-    if let What::Camera(lens) = what
-        && (Camera { place, ..lens }).axes().is_none()
-    {
-        return Err("its lens or its sensor has no size".into());
-    }
-    Ok(Stands {
-        what,
-        place,
-        q,
-        whereabouts: Whereabouts { p, facing, speed },
-        seen: placement.show.picture,
-        sized,
-        say,
-    })
-}
-
 /// Whether the measures of a shape, a lens or a light are written down as they are.
-fn measured(body: &Body) -> bool {
+pub(crate) fn measured(body: &Body) -> bool {
     match body {
         Body::Box(body) => body.params.size.fixed().is_some(),
         Body::Ball(body) => body.params.radius.fixed().is_some(),
@@ -610,11 +428,15 @@ pub(crate) fn what(
     })
 }
 
-fn fixed<'a, T>(value: &'a Value<T>, name: &str) -> Result<&'a T, String> {
+pub(crate) fn fixed<'a, T>(value: &'a Value<T>, name: &str) -> Result<&'a T, String> {
     value.fixed().ok_or_else(|| not_yet(name))
 }
 
-fn now<T: Field + Default + Clone>(value: &Value<T>, name: &str, time: Time) -> Result<T, String> {
+pub(crate) fn now<T: Field + Default + Clone>(
+    value: &Value<T>,
+    name: &str,
+    time: Time,
+) -> Result<T, String> {
     value_at(value, time).ok_or_else(|| not_yet(name))
 }
 

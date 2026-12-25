@@ -50,6 +50,7 @@ import { Jobs } from "./jobs/Jobs.tsx";
 import { shortcut, takesText } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import { together } from "./move/command.ts";
+import { pathInWorld, wayInside } from "./move/frame.ts";
 import {
   hold,
   type Moment,
@@ -636,13 +637,23 @@ export function Editor() {
     if (folder) return open((engine, lose) => engine.openToSave(folder, lose));
   }
 
+  /** What stays where it is does so at the moment on screen, when nobody says another one. */
+  const atThisMoment = useSteady((command: Command): Command => {
+    const { name, args } = command;
+    if (name !== "placement.setParent" && name !== "placement.delete") return command;
+    const now = moment(atOnce());
+    const isSeen = byId(outline?.placements ?? [], args.placement)?.scene === inView;
+    if (!now || !isSeen || "t" in args || "T" in args) return command;
+    return { ...command, args: { ...args, ...now.when }, seenShot: now.shot } as Command;
+  });
+
   /** Everything that changes the project goes through here. */
   const tell = useCallback(
     async (command: Command): Promise<Done | Refused | undefined> => {
       try {
         // What was done by hand comes before what is pressed right after it.
         if (!command.name.startsWith("drag.")) await turns.current;
-        const said = await running.current?.run(command);
+        const said = await running.current?.run(atThisMoment(command));
         if (!said) return said;
         if ("refused" in said) {
           const { say, fix } = said.refused;
@@ -660,7 +671,7 @@ export function Editor() {
         refuse(error);
       }
     },
-    [refuse],
+    [refuse, atThisMoment],
   );
   /** Says whether it was done. */
   const run = useCallback(
@@ -790,9 +801,10 @@ export function Editor() {
       const { drag } = pull(touched, at, foot && [...foot]);
       standStill(touched);
       const started = startDrag(name, touched.moment.shot, turn);
+      const is = touched.where[touched.placements.findIndex(({ id }) => id === held.placement)];
       let last = false;
       const to = (spot: Spot) => {
-        const by = drag(spot);
+        const by = wayInside(is && "in" in is ? is.in : null, drag(spot));
         if (!by) return;
         last = by.some((x) => x !== 0);
         started.update(args(by));
@@ -1037,7 +1049,8 @@ export function Editor() {
   const picked = every.filter(({ scene }) => scene === inView);
   const seenPaths = picked.flatMap(({ id, moves }): [string, Path][] => {
     const path = moves && paths[id];
-    return path ? [[id, path]] : [];
+    const is = look.where[id];
+    return path ? [[id, pathInWorld(is && "in" in is ? is.in : null, path)]] : [];
   });
   /** What is chosen of a path in any scene, and of one that is seen the point with handles. */
   const on = every.some(({ id }) => id === points?.placement) ? chosenOn(points, paths) : undefined;

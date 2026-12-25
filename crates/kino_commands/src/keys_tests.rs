@@ -307,7 +307,7 @@ fn everything_about_keys_can_be_taken_back() {
         };
         let name = ["setValueKey", "deleteKeys", "setKeyShape"][which];
         done[which] += usize::from(world.key(name, of, field, t, &more).is_ok());
-        assert_eq!(world.project.broken.len(), 0, "{name} {field} {more}");
+        assert_eq!(world.project.broken().len(), 0, "{name} {field} {more}");
     }
     assert!(done.iter().all(|count| *count > 50), "{done:?}");
     let (last, steps) = (world.project.to_files(), world.steps().0);

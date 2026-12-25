@@ -742,7 +742,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: true, help: "What moves." },
       { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
       { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it is then, in meters." },
+      { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it is then, in meters. When it goes along with something else, as seen from there." },
       { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
       { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
       { name: "point", is: "a new pt_…", needed: false, help: "Needed when there is no point at this moment yet." },
@@ -860,9 +860,11 @@ export const TABLE = [
   {
     name: "placement.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "씬에서 빼기", en: "Take out of the scene" },
-    help: "Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last.",
+    help: "Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What goes away." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which nothing else moves by this. Without one the beginning." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
@@ -885,7 +887,7 @@ export const TABLE = [
   {
     name: "placement.move", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "옮기기", en: "Move" },
-    help: "Moves something that stands in a scene. Its path comes along as a whole.",
+    help: "Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What is moved." },
       { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it goes, in meters." },
@@ -915,6 +917,21 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"s\":[1,1,1]}",
+  },
+  {
+    name: "placement.setParent", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "붙이기", en: "Attach" },
+    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What goes along." },
+      { name: "parent", is: "pl_… or null", needed: false, help: "With what. `null`, or nothing at all, lets it go by itself." },
+      { name: "part", is: "a text", needed: false, help: "With which part of that. So far it goes along with the whole of it." },
+      { name: "inheritScale", is: "true or false", needed: false, help: "Whether the size of that stretches it too. Without this it is as before, or yes." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which it stays where it is. Without one the beginning." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\"}",
   },
   {
     name: "play.seek", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -1156,7 +1173,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false, help: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more." },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/4\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/5\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

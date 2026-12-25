@@ -1,5 +1,7 @@
 //! "In this second, here": what a hand does to a project, and what it leaves alone.
 
+use std::cell::RefCell;
+
 use kino_commands::{About, History, Shape, about, names, run_file};
 use kino_document::{Files, Is, Json, Motion, PlacementId, Point, PointId, Project, Span, Speed};
 use kino_evaluate::{
@@ -173,6 +175,7 @@ impl World {
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),
             picture: &|_| crate::engine::pictures::State::default(),
+            kept: &RefCell::default(),
         };
         let all = all.map(|(name, args)| format!(r#"{{"name":"{name}","args":{args}}}"#));
         self.drag.look(&mut self.project, |project, _| {

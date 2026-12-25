@@ -123,11 +123,11 @@
   "placement": "pl_00000000000000000000000002"
 }
 === scenes/sc_00000000000000000000000001/placements.jsonl
-{"format":"placements/1"}
-{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","label":null,"parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"pinned":false}
-{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001","part":null}}
+{"format":"placements/2"}
+{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","label":null,"parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1],"k":[0,0,0]},"pinned":false}
+{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001","part":null,"inheritScale":true}}
 --->
-{"format":"placements/1"}
+{"format":"placements/2"}
 {"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001"}}
 === scenes/sc_00000000000000000000000001/scene.json

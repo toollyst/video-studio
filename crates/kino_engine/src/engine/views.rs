@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use kino_commands::{Args, Refusal};
 use kino_document::{EntityId, Field, Is, Json, PlacementId, Project, SceneId, View as Eye};
-use kino_evaluate::{SceneMoment, above, camera_at, camera_of, evaluate_entity};
+use kino_evaluate::{Kept, SceneMoment, above, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
@@ -318,6 +318,7 @@ enum Shows {
 
 /// What a view shows, and why that is not what was wanted. `scene` is which one, and when.
 fn shows(
+    kept: &mut Kept,
     project: &Project,
     view: &View,
     aspect: f64,
@@ -330,12 +331,12 @@ fn shows(
             say = alone.left_out.first().map(|(_, why)| why.clone());
             Shows::Alone(Box::new(alone))
         }
-        (What::Above, Some((scene, _))) => Shows::Through(above(project, scene, aspect)),
+        (What::Above, Some((scene, _))) => Shows::Through(above(kept, project, scene, aspect)),
         _ => Shows::AsItIs,
     };
     let from = match (&view.from, scene) {
         (From::Usual, _) => return (shows, say),
-        (From::Camera(id), Some((scene, time))) => camera_at(project, scene, *id, time),
+        (From::Camera(id), Some((scene, time))) => kept.camera_at(project, scene, *id, time),
         (From::Camera(_), None) => Err("there is no scene now".into()),
         (From::Eye(eye), _) => camera_of(eye).ok_or("it has no direction, or no lens".into()),
     };
@@ -447,10 +448,11 @@ impl Engine {
         self.views.evaluated += 1;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
         let mut all: Vec<_> = self.drag.look(project, |project, _| {
+            let mut kept = self.kept.borrow_mut();
             let seen = views.all.iter().filter(|one| !one.view.hidden);
             let all = seen.map(|one| {
                 let [width, height] = one.on.size().map(f64::from);
-                shows(project, &one.view, width / height, scene)
+                shows(&mut kept, project, &one.view, width / height, scene)
             });
             all.collect()
         });

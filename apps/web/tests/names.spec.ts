@@ -133,7 +133,7 @@ test("anything can be done by its name", async ({ page }) => {
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByRole("button", { name: "Box (prop)" })).toBeVisible();
   const where = JSON.parse(await call(page, "where"));
-  expect(Object.keys(where)).toEqual(["p", "facing", "speed"]);
+  expect(Object.keys(where)).toEqual(["p", "facing", "speed", "in"]);
   expect(await call(page, "where", (example) => ({ ...example, placement: BOX }))).toContain('"p"');
 
   const files = await page.getByRole("list", { name: "Entities" }).innerText();

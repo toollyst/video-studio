@@ -10,6 +10,8 @@ mod film;
 #[cfg(test)]
 mod here_tests;
 mod info;
+#[cfg(test)]
+mod kept_tests;
 mod keys;
 mod legs;
 #[cfg(test)]

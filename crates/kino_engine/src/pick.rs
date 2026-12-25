@@ -1,11 +1,11 @@
 //! What is seen at a point of a picture.
 
+use std::cell::RefCell;
+
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
 use kino_document::{Field, Is, Json, PlacementId, PointId, Project};
-use kino_evaluate::{
-    PIECES, SceneMoment, Shape, Through, corner_of, evaluate_film, evaluate_scene, way_of,
-};
+use kino_evaluate::{Frame, Kept, PIECES, SceneMoment, Shape, Through, apply, corner_of, way_of};
 use kino_frame::Thing;
 use kino_math::{Mat3, add, cross, dot, on_curve, subtract, unit};
 use kino_session::{Grip, Hand, take};
@@ -15,7 +15,8 @@ use crate::film::{camera, frames_of};
 use crate::outline::{object, text};
 
 /// The answer to `view.pick`, see `ask.rs`.
-pub fn answer_pick(project: &Project, args: Pick) -> Result<Json, Refusal> {
+pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Result<Json, Refusal> {
+    let kept = &mut *kept.borrow_mut();
     let (point, aspect) = (args.point, args.aspect);
     if aspect <= 0.0 {
         return Err(Refusal::bad("\"aspect\" is not more than 0"));
@@ -26,12 +27,13 @@ pub fn answer_pick(project: &Project, args: Pick) -> Result<Json, Refusal> {
         (args.film, args.n, args.scene, args.t, &through)
     {
         let (_, frames) = frames_of(project, film)?;
-        let is = evaluate_film(project, &frames, n, 0.0);
+        let is = kept.evaluate_film(project, &frames, n, 0.0);
         let is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
         (is.at, is.t, is.scene)
     } else if let (None, None, Some(scene), Some(t)) = (args.film, args.n, args.scene, args.t) {
         let through = through.unwrap_or(Through::Camera(None));
-        (evaluate_scene(project, scene, through, t), t, Some(scene))
+        let is = kept.evaluate_scene(project, scene, through, t);
+        (is, t, Some(scene))
     } else {
         let why = "a picture is \"film\" and \"n\", or \"scene\" and \"t\"";
         return Err(Refusal::bad(why));
@@ -44,7 +46,13 @@ pub fn answer_pick(project: &Project, args: Pick) -> Result<Json, Refusal> {
         aspect,
         reach: args.reach.unwrap_or(REACH),
     };
-    let path = on_path(project, &at, &paths, args.open, &hand);
+    // The points are as seen from what they are in.
+    let paths = paths.into_iter().filter_map(|id| {
+        let parent = project.placements[&id].1.parent.as_ref();
+        let within = parent.map(|it| kept.frame_at(project, it.placement, t));
+        Some((id, within.transpose().ok()?))
+    });
+    let path = on_path(project, &at, &paths.collect::<Vec<_>>(), args.open, &hand);
     let hits = hits(&at, point, aspect).into_iter();
     let hits = hits.map(|(id, at)| object([("placement", text(id)), ("at", at.write())]));
     Ok(object([
@@ -63,7 +71,7 @@ const REACH: f64 = 0.012;
 fn on_path(
     project: &Project,
     is: &SceneMoment,
-    paths: &[PlacementId],
+    paths: &[(PlacementId, Option<Frame>)],
     open: Option<PointId>,
     hand: &Hand,
 ) -> Option<Json> {
@@ -73,8 +81,21 @@ fn on_path(
         let ahead = -dot(subtract(at, camera.place.at), back);
         Some((camera.point(at, hand.aspect)?, ahead))
     };
-    let ways = paths.iter().map(|id| way_of(project, *id));
-    let ways: Vec<_> = ways.map(Result::unwrap_or_default).collect();
+    let ways = paths.iter().map(|(id, within)| {
+        let mut way = way_of(project, *id).unwrap_or_default();
+        if let Some(within) = within {
+            let axes = within.axes();
+            way.points
+                .iter_mut()
+                .for_each(|is| is.p = within.place(is.p));
+            let handles = way.handles.as_flattened_mut().iter_mut();
+            handles.for_each(|handle| *handle = apply(&axes, *handle));
+            let places = way.curves.as_flattened_mut().iter_mut();
+            places.for_each(|p| *p = within.place(*p));
+        }
+        way
+    });
+    let ways: Vec<_> = ways.collect();
     let (mut grips, mut are) = (Vec::new(), Vec::new());
     let mut put = |rank, places: [[f64; 3]; 2], what| {
         if let [Some(from), Some(to)] = places.map(seen) {
@@ -99,7 +120,7 @@ fn on_path(
     }
     let (found, part) = take(&grips, hand)?;
     let ((path, index, name), at) = are[found];
-    let (way, placement) = (&ways[path], text(paths[path]));
+    let (way, placement) = (&ways[path], text(paths[path].0));
     if name == "line" {
         let u = ((index % PIECES) as f64 + part) / PIECES as f64;
         let (after, u) = (index / PIECES, u.clamp(0.001, 0.999));
@@ -216,6 +237,7 @@ fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64)
 #[cfg(test)]
 mod tests {
     use kino_document::{Files, Turn, Value, View};
+    use kino_evaluate::evaluate_scene;
     use kino_math::{Quat, Time, cross, length};
 
     use super::*;
@@ -348,7 +370,11 @@ mod tests {
                 open,
                 reach: None,
             };
-            let path = answer_pick(&project, args).unwrap().get("path").cloned();
+            let kept = RefCell::default();
+            let path = answer_pick(&project, &kept, args)
+                .unwrap()
+                .get("path")
+                .cloned();
             path.filter(|path| path.is != Is::Nothing)
         };
         let word = |json: &Json, name| json.get(name).unwrap().is.text().map(str::to_string);

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use kino_commands::{Args, History, Refusal};
 use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, Through, chosen_finish, evaluate_entity, evaluate_film,
-    evaluate_scene, evaluate_shot, scene_of, shapes_in,
+    FilmFrames, FilmMoment, Kept, SceneMoment, Through, chosen_finish, evaluate_entity, scene_of,
+    shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
 use kino_frame::{Behind, MeshKey, Moment};
@@ -64,6 +64,8 @@ pub struct Engine {
     still: Option<Moment>,
     meshes: Meshes,
     album: RefCell<Album>,
+    /// What does not have to be calculated again for every picture and every answer.
+    kept: RefCell<Kept>,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
 }
@@ -153,6 +155,7 @@ impl Engine {
             still: None,
             meshes: Meshes::default(),
             album: RefCell::default(),
+            kept: RefCell::default(),
             away: None,
         })
     }
@@ -296,6 +299,7 @@ impl Engine {
                     .answer(OnScreen::is, self.meshes.size(), pictures)
             },
             picture: &|file| self.album.borrow_mut().look(&self.gpu, file).clone(),
+            kept: &self.kept,
         };
         self.drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
@@ -410,7 +414,9 @@ impl Engine {
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
                 let frames = FilmFrames::of(project, film).ok()?;
-                evaluate_film(project, &frames, n, 0.0)
+                self.kept
+                    .borrow_mut()
+                    .evaluate_film(project, &frames, n, 0.0)
             })?;
         // What is only a colour has no lights either, and has to stay that colour.
         self.ready(&mut is.at, is.scene.is_some());
@@ -431,11 +437,12 @@ impl Engine {
         let is = self
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
-                let mut is = evaluate_film(project, frames, n, 0.0)?;
+                let mut kept = self.kept.borrow_mut();
+                let mut is = kept.evaluate_film(project, frames, n, 0.0)?;
                 let scene = scene_of(project, &project.shots.get(&is.shot)?.1);
                 if let (Some(_), Some(scene)) = (camera, scene) {
                     let finish = is.at.moment.finish;
-                    is.at = evaluate_scene(project, scene, camera, is.t);
+                    is.at = kept.evaluate_scene(project, scene, camera, is.t);
                     is.at.moment.finish = finish;
                     (is.scene, is.nothing) = (Some(scene), None);
                 }
@@ -490,7 +497,8 @@ impl Engine {
                 let film = project.films.get(film)?;
                 let rate = FrameRate::new(film.fps[0], film.fps[1])?;
                 let middle = rate.frame_at(of.length) / 2;
-                let is = evaluate_shot(project, shot, rate, middle, 0.0)?;
+                let mut kept = self.kept.borrow_mut();
+                let is = kept.evaluate_shot(project, shot, rate, middle, 0.0)?;
                 Some((film.size, is.at, is.scene.is_some()))
             }
             Small::Entity(id) => {
@@ -517,7 +525,8 @@ impl Engine {
         let mut all = self
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
-                evaluate_scene(project, scene, through.clone(), time)
+                let mut kept = self.kept.borrow_mut();
+                kept.evaluate_scene(project, scene, through.clone(), time)
             });
         self.ready(&mut all, true);
         all

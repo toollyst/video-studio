@@ -5,7 +5,9 @@ use kino_frame::{Camera, PaintKey, Place, Thing};
 use kino_math::{Mat3, Time, cross, sqrt, unit};
 
 use crate::color::{chosen_finish, grey};
+use crate::kept::Kept;
 use crate::scene::{SceneMoment, Shape, What, what};
+use crate::stand::Standing;
 
 /// A long lens from far up, so that high things hardly lean outwards.
 const ABOVE_MM: f64 = 200.0;
@@ -15,15 +17,27 @@ const SENSOR_MM: [f64; 2] = [36.0, 20.25];
 const DOWN: Mat3 = Mat3([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]]);
 
 /// The camera that looks down on everything that has a fixed place in `scene`, and on the points
-/// of its paths. It does not depend on the time, so it stands still while a film plays.
+/// of its paths. What goes along with something is where that has it at the beginning. It does
+/// not depend on the time, so it stands still while a film plays.
 #[must_use]
-pub fn above(project: &Project, scene: SceneId, aspect: f64) -> Camera {
+pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, aspect: f64) -> Camera {
     let mut places: Vec<[f64; 3]> = Vec::new();
+    let all = project.placements.values();
+    let along = all.filter(|(at, is)| *at == scene && is.parent.is_some());
+    // All at once, because everything in a long chain needs all that is before it.
+    let order = (along.count() > 0).then(|| kept.order(project, scene));
+    let beginning = |order| Standing::new(kept, project, scene, order, Time::default());
+    let standing = order.as_deref().map(beginning);
     for (id, (at, placement)) in &project.placements {
-        if *at != scene || placement.parent.is_some() {
+        if *at != scene {
             continue;
         }
-        places.extend(placement.at.p.fixed());
+        let within = standing.as_ref().map(|all| all.along(placement));
+        let Ok(within) = within.unwrap_or(Ok(None)) else {
+            continue;
+        };
+        let seen = |p: [f64; 3]| within.map_or(p, |frame| frame.place(p));
+        places.extend(placement.at.p.fixed().copied().map(seen));
         let motion = project.motions.get(&(scene, *id));
         let layer = motion.and_then(|motion| match motion.hand_layer() {
             (Some(take), Some(layer)) => motion.takes[take].layers.get(layer),
@@ -33,7 +47,7 @@ pub fn above(project: &Project, scene: SceneId, aspect: f64) -> Camera {
         places.extend(
             path.iter()
                 .flat_map(|path| &path.points)
-                .map(|point| point.p),
+                .map(|point| seen(point.p)),
         );
     }
     let ends = |axis: usize| {
@@ -167,11 +181,21 @@ mod tests {
         let ends = [[-8.0, 0.0, 3.0], [12.0, 2.0, -5.0]];
         place(&mut project, first, ends[0]);
         place(&mut project, second, ends[1]);
-        // One that goes along with another has no place of its own.
+        // What goes along with nothing that is there has no place, and what goes along with
+        // another one is where that has it.
         let along: &mut Placement = &mut project.placements.get_mut(&gone).unwrap().1;
         (along.at.p, along.parent) = (Value::Fixed([900.0; 3]), Some(Default::default()));
+        let nowhere = above(&mut Kept::default(), &project, scene, 1.0);
+        let along: &mut Placement = &mut project.placements.get_mut(&gone).unwrap().1;
+        along.parent.as_mut().unwrap().placement = first;
+        along.at.p = Value::Fixed([40.0, 0.0, 0.0]);
+        assert_ne!(nowhere, above(&mut Kept::default(), &project, scene, 1.0));
+        let camera = above(&mut Kept::default(), &project, scene, 1.0);
+        let [x, y] = camera.point([32.0, 0.0, 3.0], 1.0).unwrap();
+        assert!(x > 0.9 && x < 1.0 && y > 0.5 && y < 1.0, "{x} {y}");
+        project.placements.remove(&gone);
         for aspect in [16.0 / 9.0, 0.5] {
-            let camera = above(&project, scene, aspect);
+            let camera = above(&mut Kept::default(), &project, scene, aspect);
             let [left, right] = ends.map(|at| camera.point(at, aspect).unwrap());
             for part in [left, right].as_flattened() {
                 assert!((0.0..=1.0).contains(part), "{left:?} {right:?}");
@@ -183,7 +207,7 @@ mod tests {
         }
         // Nothing at all is ten metres around the origin.
         project.placements.clear();
-        let empty = above(&project, scene, 1.0);
+        let empty = above(&mut Kept::default(), &project, scene, 1.0);
         let [x, y] = empty.point([4.9, 0.0, 4.9], 1.0).unwrap();
         assert!(x > 0.98 && x < 1.0 && y > 0.98 && y < 1.0, "{x} {y}");
     }

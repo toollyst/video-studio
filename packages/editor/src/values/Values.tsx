@@ -4,7 +4,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Command, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { chosenOn } from "../move/path.ts";
-import { byId, chosenIn } from "../names.ts";
+import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { useSteady } from "../use.ts";
 import { Direction } from "./Facing.tsx";
@@ -96,6 +96,7 @@ export function Values(props: ValuesProps) {
           {placements.map((placement, at) => (
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />
+              <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, placement, run }} />
               {entity.kind !== "camera" && entity.kind !== "light" && (
                 <Size
@@ -150,13 +151,15 @@ function numbers(all: number[] | null): string {
 type PositionProps = Outline["placements"][number] & Does;
 
 /** Where an entity stands in one scene. */
-function Position({ id, scene, p, moves, outline, run, drag }: PositionProps) {
+function Position({ id, scene, p, moves, parent, outline, run, drag }: PositionProps) {
   const sceneNumber = outline.scenes.find((one) => one.id === scene)?.number;
+  const inside = parent && ` inside ${placementName(outline, parent.placement)}`;
   const now = useSteady(() => p);
   if (!p) return <p>In {sceneNumber}: not a fixed value</p>;
   return (
     <p>
-      In {sceneNumber}:{" "}
+      In {sceneNumber}
+      {inside}:{" "}
       <Fields
         labels={["x", "y", "z"]}
         values={p.map(String)}
@@ -176,6 +179,36 @@ function Position({ id, scene, p, moves, outline, run, drag }: PositionProps) {
         }}
       />
       {moves && "moves the whole path"}
+    </p>
+  );
+}
+
+type AttachedProps = Omit<Does, "drag"> & { placement: Outline["placements"][number] };
+
+/** With what it goes along. */
+function Attached({ placement: { id, parent, k }, outline, run }: AttachedProps) {
+  const leans = k.some((x) => x !== 0) && " its shape leans";
+  if (!parent) return leans && <p>{leans}</p>;
+  const { placement, inheritScale } = parent;
+  return (
+    <p>
+      Attached to {placementName(outline, placement)}{" "}
+      <label>
+        <input
+          type="checkbox"
+          data-do="placement.setParent"
+          checked={inheritScale}
+          onChange={({ target }) => {
+            const args = { placement: id, parent: placement, inheritScale: target.checked };
+            run({ name: "placement.setParent", args });
+          }}
+        />{" "}
+        Takes its size
+      </label>{" "}
+      <Do name="placement.setParent" given={{ placement: id, parent: null }}>
+        Detach
+      </Do>
+      {leans}
     </p>
   );
 }

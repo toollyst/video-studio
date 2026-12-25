@@ -12,14 +12,20 @@ mod facing;
 #[cfg(test)]
 mod facing_tests;
 mod film;
+mod frame;
+mod kept;
 mod keys;
 mod layers;
 mod legs;
+mod order;
+#[cfg(test)]
+mod parent_tests;
 mod path;
 #[cfg(test)]
 mod path_tests;
 mod progress;
 mod scene;
+mod stand;
 mod surface;
 #[cfg(test)]
 mod tests;
@@ -29,10 +35,12 @@ mod way;
 pub use alone::{above, evaluate_entity};
 pub use color::{chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of};
-pub use facing::{Looks, turned_aside};
+pub use facing::{Axes, Looks, apply, turned_aside};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
+pub use frame::{Frame, apart, leaning, swapped, times, undone};
+pub use kept::Kept;
 pub use keys::{handles_as_now, keys_at, numbers_of};
 pub use layers::{LAYERS, Said, TIME, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
@@ -41,9 +49,10 @@ pub use scene::{
     SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, shapes_in,
     whereabouts,
 };
+pub use stand::has_no_size;
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{
-    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, passes_at,
+    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, passes_at, place_at,
     place_in_path, rests, way_of,
 };

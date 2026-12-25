@@ -3,8 +3,8 @@
 use kino_document::{PlacementId, Project, SceneId, SceneLength};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
-use crate::scene::stands_at;
-use crate::way::{Tracks, by_hand};
+use crate::kept::Kept;
+use crate::way::by_hand;
 
 /// The moments that somebody gave to points of the paths in a scene.
 fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
@@ -59,7 +59,7 @@ const MOST: i64 = 100_000;
 pub fn differs(a: &Project, b: &Project) -> Differs {
     let mut all = Differs::default();
     // Every path is made once, however many moments there are.
-    let (a_tracks, b_tracks) = (Tracks::of(a), Tracks::of(b));
+    let mut kept = [Kept::default(), Kept::default()];
     let scenes = a.scenes.keys();
     for scene in scenes.filter(|scene| moments(a, **scene).next().is_some()) {
         let end = end_of(a, *scene).flicks().max(0);
@@ -74,7 +74,7 @@ pub fn differs(a: &Project, b: &Project) -> Differs {
             let moves = placement.parent.is_some() || a.motions.contains_key(&(*scene, *id));
             let times = &times[..if moves { times.len() } else { 1 }];
             all.of += 1;
-            all.moved += usize::from(all.compare(&a_tracks, &b_tracks, *id, *scene, times));
+            all.moved += usize::from(all.compare([a, b], &mut kept, *id, *scene, times));
         }
     }
     all
@@ -84,19 +84,21 @@ impl Differs {
     /// Whether this one is ever different.
     fn compare(
         &mut self,
-        a: &Tracks,
-        b: &Tracks,
+        [a, b]: [&Project; 2],
+        [a_kept, b_kept]: &mut [Kept; 2],
         placement: PlacementId,
         scene: SceneId,
         times: &[Time],
     ) -> bool {
         let mut moved = false;
         for time in times.iter().copied() {
-            let (Some(was), Some(is)) =
-                (stands_at(a, placement, time), stands_at(b, placement, time))
-            else {
+            let (Ok(was), Ok(is)) = (
+                a_kept.stands(a, placement, time),
+                b_kept.stands(b, placement, time),
+            ) else {
                 continue;
             };
+            let [was, is] = [was, is].map(|is| (is.whereabouts.p, is.q));
             let bits = |(p, q): ([f64; 3], [f64; 4])| (p.map(f64::to_bits), q.map(f64::to_bits));
             if bits(was) == bits(is) {
                 continue;

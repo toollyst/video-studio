@@ -1,0 +1,255 @@
+//! What is calculated before what.
+//!
+//! What can wait for something is not a placement but where it is, or how it is turned. So two
+//! can look at each other: how each is turned waits for where the other one is.
+
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap};
+
+use kino_document::{Place, Placement, PlacementId, Project, SceneId};
+
+use crate::facing::Looks;
+use crate::way::by_hand;
+
+/// What is done to get from a time to a picture. All up to the last two is done for one grain
+/// after another, and those for everything once that is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Which moment it is for this one. Nothing is done here yet.
+    OwnTime,
+    /// What never moves is not calculated again. Nothing yet.
+    Still,
+    /// Its own place and direction, or its path and the way that goes.
+    Stand,
+    /// Sticks that move it. Nothing yet.
+    Rig,
+    /// What it plays. Nothing yet.
+    Act,
+    /// What falls and bounces. Nothing yet.
+    Physics,
+    /// What it goes along with.
+    Along,
+    /// What it holds for a while. Nothing yet.
+    Contact,
+    /// What it looks at.
+    Look,
+    /// Nothing yet.
+    Shake,
+    /// What is different only in this shot. Nothing yet.
+    InShot,
+    /// Its shape and its surface.
+    Shape,
+    /// The camera and the lights.
+    Camera,
+}
+
+/// Their order. It is what `evalOrder` 1 of a project stands for, so it never changes.
+pub const STEPS: [Step; 13] = [
+    Step::OwnTime,
+    Step::Still,
+    Step::Stand,
+    Step::Rig,
+    Step::Act,
+    Step::Physics,
+    Step::Along,
+    Step::Contact,
+    Step::Look,
+    Step::Shake,
+    Step::InShot,
+    Step::Shape,
+    Step::Camera,
+];
+
+/// What a placement waits for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Needs {
+    along: Option<PlacementId>,
+    looks: Option<PlacementId>,
+}
+
+impl Needs {
+    /// A part counts as the whole of it, because that is how it is calculated.
+    pub fn of(project: &Project, scene: SceneId, is: &Placement) -> Self {
+        let motion = project.motions.get(&(scene, is.id));
+        let motion = motion.filter(|_| project.stops(Place::Motion(scene, is.id)).is_none());
+        let looks = motion.and_then(by_hand).map(|(layer, _)| Looks::of(layer));
+        Self {
+            along: is.parent.as_ref().map(|parent| parent.placement),
+            looks: match looks {
+                Some(Looks::At(at)) => at.target.placement.filter(|id| *id != is.id),
+                _ => None,
+            },
+        }
+    }
+
+    /// The same for one that may not stand in this scene.
+    pub fn in_scene(project: &Project, scene: SceneId, id: PlacementId) -> Option<Self> {
+        let (stands_in, is) = project.placements.get(&id)?;
+        (*stands_in == scene).then(|| Self::of(project, scene, is))
+    }
+}
+
+/// Where a placement is, or how it is turned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Grain {
+    /// The place of the placement in the row of all of them, by id.
+    pub number: usize,
+    pub turn: bool,
+}
+
+/// The order of some grains. It is the same however they came into the project.
+#[derive(Debug)]
+pub struct Order {
+    /// What every placement in it needs, by id.
+    pub needs: Vec<(PlacementId, Needs)>,
+    /// Each with whether it is on a way around, and so never known.
+    pub row: Vec<(Grain, bool)>,
+}
+
+impl Order {
+    /// All of a scene.
+    pub fn of(project: &Project, scene: SceneId) -> Self {
+        let all = project
+            .placements
+            .iter()
+            .filter(|(_, (at, _))| *at == scene);
+        let needs = all.map(|(id, (_, is))| (*id, Needs::of(project, scene, is)));
+        let needs: Vec<_> = needs.collect();
+        let grains =
+            (0..needs.len()).flat_map(|number| [false, true].map(|turn| Grain { number, turn }));
+        let row = row(&needs, &grains.collect::<Vec<_>>());
+        Self { needs, row }
+    }
+
+    /// Only what one placement needs, and that as the last.
+    pub fn up_to(project: &Project, scene: SceneId, id: PlacementId) -> Self {
+        let mut all: BTreeSet<(PlacementId, bool)> = BTreeSet::new();
+        let mut needs: Vec<(PlacementId, Needs)> = Vec::new();
+        let mut open = vec![(id, true)];
+        while let Some(grain) = open.pop() {
+            let Some(own) = Needs::in_scene(project, scene, grain.0) else {
+                continue;
+            };
+            if all.insert(grain) {
+                needs.push((grain.0, own));
+                open.extend(before(own, grain));
+            }
+        }
+        let needs: Vec<_> = kino_math::map(needs).into_iter().collect();
+        let grains = all.into_iter().filter_map(|(id, turn)| {
+            let number = number_of(&needs, id)?;
+            Some(Grain { number, turn })
+        });
+        let row = row(&needs, &grains.collect::<Vec<_>>());
+        Self { needs, row }
+    }
+
+    pub fn number(&self, id: PlacementId) -> Option<usize> {
+        number_of(&self.needs, id)
+    }
+
+    /// What this one needs, when it is in it.
+    pub fn need(&self, id: PlacementId) -> Option<Needs> {
+        Some(self.needs[self.number(id)?].1)
+    }
+}
+
+fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {
+    needs.binary_search_by_key(&id, |(id, _)| *id).ok()
+}
+
+/// What has to be known before this one.
+fn before(
+    Needs { along, looks }: Needs,
+    (id, turn): (PlacementId, bool),
+) -> impl Iterator<Item = (PlacementId, bool)> {
+    let all = if turn {
+        // What looks somewhere has to know from where.
+        [
+            Some((id, false)),
+            along.map(|id| (id, true)),
+            looks.map(|id| (id, false)),
+        ]
+    } else {
+        [
+            along.map(|id| (id, false)),
+            along.map(|id| (id, true)),
+            None,
+        ]
+    };
+    all.into_iter().flatten()
+}
+
+/// Always the first of those that wait for nothing any more (Kahn). It never calls itself,
+/// because a file from somebody else can have a very long chain.
+fn row(needs: &[(PlacementId, Needs)], grains: &[Grain]) -> Vec<(Grain, bool)> {
+    let first = |at: usize| {
+        let Grain { number, turn } = grains[at];
+        let (id, own) = needs[number];
+        // What is not there is not waited for.
+        before(own, (id, turn)).filter_map(|(id, turn)| {
+            let number = number_of(needs, id)?;
+            grains.binary_search(&Grain { number, turn }).ok()
+        })
+    };
+    let (mut waits, mut after) = (vec![0; grains.len()], vec![Vec::new(); grains.len()]);
+    for (at, waits) in waits.iter_mut().enumerate() {
+        for one in first(at) {
+            *waits += 1;
+            after[one].push(at);
+        }
+    }
+    let (mut row, mut done) = (Vec::new(), vec![false; grains.len()]);
+    let free = (0..grains.len()).filter(|at| waits[*at] == 0).map(Reverse);
+    let mut open: BinaryHeap<Reverse<usize>> = free.collect();
+    loop {
+        while let Some(Reverse(at)) = open.pop() {
+            row.push((grains[at], false));
+            done[at] = true;
+            let_go(&[at], &after, &mut waits, |next| open.push(Reverse(next)));
+        }
+        if row.len() == grains.len() {
+            return row;
+        }
+        // Whatever is left is on a way around or waits for one. From the other end on, those
+        // that only wait are found in the same way.
+        let mut last: Vec<usize> = (0..grains.len())
+            .map(|at| after[at].iter().filter(|next| !done[**next]).count())
+            .collect();
+        let mut only = done.clone();
+        let mut ends: Vec<usize> = (0..grains.len())
+            .filter(|at| !done[*at] && last[*at] == 0)
+            .collect();
+        while let Some(at) = ends.pop() {
+            only[at] = true;
+            for one in first(at).filter(|one| !done[*one]) {
+                last[one] -= 1;
+                if last[one] == 0 {
+                    ends.push(one);
+                }
+            }
+        }
+        let around: Vec<usize> = (0..grains.len()).filter(|at| !only[*at]).collect();
+        for at in &around {
+            row.push((grains[*at], true));
+            done[*at] = true;
+        }
+        let_go(&around, &after, &mut waits, |next| {
+            if !done[next] {
+                open.push(Reverse(next));
+            }
+        });
+    }
+}
+
+/// Nothing waits for these any more.
+fn let_go(these: &[usize], after: &[Vec<usize>], waits: &mut [usize], mut free: impl FnMut(usize)) {
+    for at in these {
+        for next in &after[*at] {
+            waits[*next] -= 1;
+            if waits[*next] == 0 {
+                free(*next);
+            }
+        }
+    }
+}

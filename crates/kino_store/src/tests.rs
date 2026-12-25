@@ -817,7 +817,7 @@ fn what_is_damaged_is_kept_while_everything_else_is_changed() {
 
     let mut life = Life::new(Memory::new(files.clone()));
     let wrong = |life: &Life<Memory>| {
-        let (broken, held) = (life.project.broken.iter(), life.project.held.iter());
+        let (broken, held) = (life.project.broken().iter(), life.project.held.iter());
         let broken = broken.map(|one| one.say.clone());
         let held = held.map(|one| format!("{} {}", one.file, one.say));
         held.chain(broken).collect::<Vec<_>>()

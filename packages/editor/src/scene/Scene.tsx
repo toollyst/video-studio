@@ -1,9 +1,9 @@
-import { memo, type ReactNode } from "react";
+import { type DragEvent, memo, type ReactNode, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
-import { byId, placementName } from "../names.ts";
+import { byId, inEachOther, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Fields } from "../values/Fields.tsx";
 
@@ -17,10 +17,10 @@ type InsideProps = {
   all: string[];
   /** `more` puts it to the others, or takes it away from them. */
   choose: (id: string, more: boolean) => void;
+  run: (command: Command) => Promise<boolean>;
 };
 type Props = InsideProps & {
   engine: Engine | undefined;
-  run: (command: Command) => Promise<boolean>;
   /** What is wrong in the project. */
   problems: ReactNode;
   children: ReactNode;
@@ -55,7 +55,7 @@ export function Scene(props: Props) {
         />
       )}
       {/* A new list for every scene: React is slow to put thousands of rows into an old one. */}
-      <Inside key={scene} outline={outline} scene={scene} quiet={quiet} all={all} choose={choose} />
+      <Inside key={scene} {...{ outline, scene, quiet, all, choose, run }} />
       {now && (
         <ColorField
           // Not the key of the list beside it, or that one would never be taken away.
@@ -84,13 +84,46 @@ export function Scene(props: Props) {
 }
 
 /** There can be thousands, so they are only gone through when something about them is new. */
-const Inside = memo(function Inside({ outline, scene, quiet, all, choose }: InsideProps) {
+const Inside = memo(function Inside({ outline, scene, quiet, all, choose, run }: InsideProps) {
+  /** What a hand drags to what it shall go along with, and over which it is. */
+  const [held, setHeld] = useState<string>();
+  const [over, setOver] = useState<string | null>();
+  const free = byId(outline.placements, held)?.parent === null;
+  const drop = (parent: string | null) => ({
+    onDragOver: (event: DragEvent) => {
+      if (!held || held === parent) return;
+      event.preventDefault();
+      setOver(parent);
+    },
+    onDragLeave: () => setOver(undefined),
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      if (held) run({ name: "placement.setParent", args: { placement: held, parent } });
+      setHeld(undefined);
+      setOver(undefined);
+    },
+    style: over === parent ? { outline: "1px solid" } : {},
+  });
+  const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
   return (
     <ul aria-label="In this scene">
-      {outline.placements
-        .filter((placement) => placement.scene === scene && placement.entity !== quiet)
-        .map(({ id, entity }) => (
-          <li key={id}>
+      {held && !free && (
+        <li data-do="placement.setParent" {...drop(null)}>
+          Drop here to detach
+        </li>
+      )}
+      {inEachOther(here).map(([{ id, entity }, depth]) => {
+        const { style, ...rest } = drop(id);
+        return (
+          <li
+            key={id}
+            data-do="placement.setParent"
+            draggable
+            onDragStart={() => setHeld(id)}
+            onDragEnd={() => setHeld(undefined)}
+            {...rest}
+            style={{ ...style, marginLeft: `${depth}em` }}
+          >
             <Do
               name="view.choose"
               aria-pressed={all.includes(id)}
@@ -100,7 +133,8 @@ const Inside = memo(function Inside({ outline, scene, quiet, all, choose }: Insi
               {byId(outline.entities, entity)?.kind === "camera" && " (camera)"}
             </Do>
           </li>
-        ))}
+        );
+      })}
     </ul>
   );
 });

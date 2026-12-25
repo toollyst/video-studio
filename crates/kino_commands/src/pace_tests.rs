@@ -126,7 +126,10 @@ fn change(seed: u64, paths: usize) -> (f64, usize) {
             };
             done += usize::from(is.is_ok());
             assert!(bits(&moving.points()) == before, "{what} {points:?}");
-            assert!(moving.world.project.broken.is_empty(), "{what} {points:?}");
+            assert!(
+                moving.world.project.broken().is_empty(),
+                "{what} {points:?}"
+            );
         }
         let last = moving.world.project.to_files();
         let many = moving.world.steps().0;
@@ -513,7 +516,7 @@ fn a_path_may_begin_before_the_scene() {
             let name = format!("motion.{}", what.replace("move", "setPointTime"));
             let args = format!(r#"{{"placement":"{}",{args}}}"#, moving.id).replace(",}", "}");
             moving.world.run(&name, &args).unwrap();
-            assert!(moving.world.project.broken.is_empty(), "{what} {first}");
+            assert!(moving.world.project.broken().is_empty(), "{what} {first}");
             let now = moving.points();
             let legs = legs_of(&moving.world.project.settings.calc, &now);
             let is = legs.points[1].at.or(now[1].t).unwrap().flicks();
@@ -540,7 +543,7 @@ fn a_path_may_last_nearly_for_ever() {
         let now = moving.points();
         let brief = first + MOMENT;
         assert_eq!([0, 1, 3].map(|at| t(&now[at])), [first, brief, i64::MAX]);
-        assert!(moving.world.project.broken.is_empty(), "{first}");
+        assert!(moving.world.project.broken().is_empty(), "{first}");
         let more = format!(r#"setStay "point":"{}","stay":9"#, points[0].id);
         assert_eq!(said(moving.does(&more)).0, Code::OutOfRange);
     }
@@ -590,7 +593,7 @@ fn it_can_be_somewhere_else_while_it_stays() {
             let world = &mut moving.world;
             world.history.run(&mut world.project, envelope).unwrap();
             let now = moving.points();
-            assert!(moving.world.project.broken.is_empty() && now.len() == points.len() + 1);
+            assert!(moving.world.project.broken().is_empty() && now.len() == points.len() + 1);
             assert!(apart(moving.p(at), [1.0, 2.0, 3.0]) < 1e-9);
             assert_eq!(moving.p(SECOND), [10.0, 0.0, 0.0]);
             let stay = if at > 3 * SECOND {

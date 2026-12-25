@@ -6,7 +6,7 @@ use kino_document::{
     Body, Channel, Color, EntityId, Field, Handle, Is, Key, Keyed, Layer, Motion, Own, Place, Take,
     Value,
 };
-use kino_evaluate::said;
+use kino_evaluate::{evaluate_scene, said};
 use kino_frame::Light;
 
 use super::play::tests::engine;

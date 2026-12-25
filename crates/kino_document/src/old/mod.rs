@@ -6,10 +6,12 @@
 
 mod entity_1;
 mod motion_1;
+mod placements_1;
 mod project_1;
 mod set_1;
 mod set_2;
 mod set_3;
+mod set_4;
 
 use crate::field::object;
 use crate::files::version_of;
@@ -30,13 +32,15 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 6] = [
+const ALL: [Raise; 8] = [
     project_1::RAISE,
     motion_1::RAISE,
     entity_1::RAISE,
     set_1::RAISE,
     set_2::RAISE,
     set_3::RAISE,
+    set_4::RAISE,
+    placements_1::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {

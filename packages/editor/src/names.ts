@@ -46,6 +46,28 @@ export function placementsOf(outline: Outline | undefined, ids: string[]): Place
   return [...new Set(ids.flatMap((id) => chosenIn(outline, id).placements))];
 }
 
+/** The same rows, each after what it goes along with, and in how many it is. */
+export function inEachOther(all: Placement[]): [placement: Placement, depth: number][] {
+  const there = new Set(all.map(({ id }) => id));
+  const on = Map.groupBy(all, ({ parent }) =>
+    parent && there.has(parent.placement) ? parent.placement : "",
+  );
+  const rows: [Placement, number][] = [];
+  const add = (from: Placement[]) => {
+    const open = from.map((one): [Placement, number] => [one, 0]).reverse();
+    for (let next = open.pop(); next; next = open.pop()) {
+      const [one, depth] = next;
+      if (!there.delete(one.id)) continue;
+      rows.push(next);
+      for (const each of on.get(one.id)?.toReversed() ?? []) open.push([each, depth + 1]);
+    }
+  };
+  add(on.get("") ?? []);
+  // Of a file in which some go along with each other they are seen too.
+  if (there.size > 0) add(all);
+  return rows;
+}
+
 /** What to call the next one of a kind: the first free number, counted from 1. */
 export function nextName(kind: string, names: string[]): string {
   const taken = new Set(names);

@@ -1,0 +1,360 @@
+//! What goes along with something else, what is calculated before what, and what is kept.
+
+use std::f64::consts::FRAC_1_SQRT_2;
+use std::time::Instant;
+
+use kino_document::{
+    Along, Body, Change, Entity, EntityId, Field, Files, Json, LookAt, Parent, Place, Placement,
+    PlacementId, Project, Rule, Scene, SceneId, Step as To, Turn, Value,
+};
+use kino_math::{Time, length, subtract};
+
+use crate::facing::Axes;
+use crate::order::{STEPS, Step};
+use crate::tests::{BALL, BOX, Dice, World, at};
+use crate::{Kept, above, evaluate_scene, whereabouts};
+
+const TURNED: Turn = Turn([0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2]);
+
+/// The box at one place, and the ball in it at another.
+fn two(p: [f64; 3], q: Turn, s: [f64; 3], inside: [f64; 3]) -> World {
+    let mut world = World::new();
+    world.0.motions.clear();
+    let on = Parent {
+        placement: world.id(BOX),
+        ..Parent::default()
+    };
+    let is = &mut world.placement(BOX).at;
+    (is.p, is.q, is.s) = (Value::Fixed(p), Value::Fixed(q), Value::Fixed(s));
+    let ball = world.placement(BALL);
+    (ball.parent, ball.at.p) = (Some(on), Value::Fixed(inside));
+    world
+}
+
+fn is_at(world: &World, number: usize, p: [f64; 3], axes: Axes) {
+    let is = Kept::default().frame_at(&world.0, world.id(number), Time::default());
+    let is = is.unwrap();
+    let both = is.p.into_iter().chain(is.axes().into_iter().flatten());
+    let wanted = p.into_iter().chain(axes.into_iter().flatten());
+    let far = both
+        .zip(wanted)
+        .fold(0.0, |most, (a, b)| f64::max(most, (a - b).abs()));
+    assert!(far < 1e-12, "{is:?}, not {p:?} {axes:?}");
+    assert_eq!(world.ask(number, 0.0).p, is.p);
+}
+
+#[test]
+fn six_that_were_multiplied_by_hand() {
+    let (still, one) = (Turn::default(), [1.0; 3]);
+    // Turned to the left by a right angle: what was ahead is to the right.
+    let world = two([1.0, 2.0, 3.0], TURNED, one, [1.0, 0.0, 0.0]);
+    let turned = [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
+    is_at(&world, BALL, [1.0, 2.0, 2.0], turned);
+
+    // Stretched, and turned in that.
+    let mut world = two([1.0, 2.0, 3.0], still, [2.0, 3.0, 4.0], one);
+    world.placement(BALL).at.q = Value::Fixed(TURNED);
+    let leant = [[0.0, 0.0, -4.0], [0.0, 3.0, 0.0], [2.0, 0.0, 0.0]];
+    is_at(&world, BALL, [3.0, 5.0, 7.0], leant);
+
+    // Its place is stretched, but not its shape.
+    let parent = world.placement(BALL).parent.as_mut().unwrap();
+    parent.inherit_scale = false;
+    is_at(&world, BALL, [3.0, 5.0, 7.0], turned);
+
+    // Leaning along x with y.
+    let mut world = two([1.0, 0.0, 0.0], still, [1.0, 2.0, 1.0], [0.0, 1.0, 0.0]);
+    world.placement(BOX).at.k = [0.5, 0.0, 0.0];
+    let leant = [[1.0, 0.0, 0.0], [1.0, 2.0, 0.0], [0.0, 0.0, 1.0]];
+    is_at(&world, BALL, [2.0, 2.0, 0.0], leant);
+
+    // One in one in one.
+    let mut world = two([1.0, 0.0, 0.0], still, [1.0, 1.0, 3.0], [0.0, 0.0, 1.0]);
+    let floor = world.id(0);
+    world.placement(BOX).parent = Some(Parent {
+        placement: floor,
+        ..Parent::default()
+    });
+    let is = &mut world.placement(0).at;
+    (is.q, is.s) = (Value::Fixed(TURNED), Value::Fixed([2.0, 1.0, 1.0]));
+    let axes = [[0.0, 0.0, -2.0], [0.0, 1.0, 0.0], [3.0, 0.0, 0.0]];
+    is_at(&world, BALL, [3.0, 0.0, -2.0], axes);
+
+    // On something that is turned and twice as large it looks at a place in the world.
+    let mut world = two([0.0; 3], TURNED, [2.0; 3], [0.0, 0.0, 1.0]);
+    world.moves(BALL, &[], None);
+    let id = (world.scene(), world.id(BALL));
+    let layer = &mut world.0.motions.get_mut(&id).unwrap().takes[0].layers[0];
+    let mut look = LookAt::default();
+    look.target.p = Some([2.0, 0.0, 5.0]);
+    layer.facing.as_mut().unwrap().at = Some(look);
+    let axes = [[2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]];
+    is_at(&world, BALL, [2.0, 0.0, 0.0], axes);
+}
+
+/// So many boxes, each in the one before, and in a shuffled row of ids when somebody wants that.
+fn chain(count: usize) -> (Project, SceneId, Vec<PlacementId>) {
+    let (mut project, scene) = (Project::default(), SceneId::default());
+    project.scenes.insert(scene, Scene::default());
+    let mut entity = Entity {
+        kind: "shape".into(),
+        body: Body::of("shape", Json::read(r#"{"shape":"box"}"#, 1).unwrap()).unwrap(),
+        ..Entity::default()
+    };
+    entity.id = EntityId::new(1, [0; 10]);
+    let ids: Vec<_> = (0..count as u64)
+        .map(|n| PlacementId::new(n.wrapping_mul(7919) % 10_007, [1; 10]))
+        .collect();
+    for (n, id) in ids.iter().enumerate() {
+        let mut is = Placement {
+            id: *id,
+            entity: entity.id,
+            parent: n.checked_sub(1).map(|n| Parent {
+                placement: ids[n],
+                ..Parent::default()
+            }),
+            ..Placement::default()
+        };
+        is.at.p = Value::Fixed([0.0, 0.5, 0.0]);
+        project.placements.insert(*id, (scene, is));
+    }
+    project.entities.insert(entity.id, entity);
+    (project, scene, ids)
+}
+
+/// As little room as in a browser.
+#[test]
+fn ten_thousand_in_each_other_need_no_room() {
+    let deep = || {
+        let (mut project, scene, ids) = chain(10_000);
+        let last = ids[9_999];
+        let is = whereabouts(&project, last, Time::default()).unwrap();
+        assert_eq!(is.p, [0.0, 5000.0, 0.0]);
+        let all = evaluate_scene(&project, scene, None, Time::default());
+        assert_eq!(all.moment.things.len(), 10_000);
+        // The camera that sees all of it from above goes through it once, and not once for each.
+        let mut kept = Kept::default();
+        let camera = above(&mut kept, &project, scene, 1.0);
+        assert_eq!(
+            (camera.place.at, kept.stood),
+            ([0.0, 5_055.555_555_555_556, 0.0], 20_000)
+        );
+        project.check();
+        assert!(project.broken().iter().all(|one| one.rule != Rule::Cycle));
+        // What is wrong with the first one is said once.
+        project.placements.get_mut(&ids[0]).unwrap().1.entity = EntityId::default();
+        let all = evaluate_scene(&project, scene, None, Time::default());
+        assert_eq!(all.left_out.len(), 10_000);
+        let why = "it goes along with something else, its entity is not there";
+        let why = all.left_out.iter().filter(|(_, say)| say == why);
+        assert_eq!(why.count(), 9_999);
+        // And all around at once, which only a file can say.
+        let first = &mut project.placements.get_mut(&ids[0]).unwrap().1;
+        first.parent = Some(Parent {
+            placement: last,
+            ..Parent::default()
+        });
+        let all = evaluate_scene(&project, scene, None, Time::default());
+        assert_eq!(all.left_out.len(), 10_000);
+    };
+    let small = std::thread::Builder::new().stack_size(1 << 20);
+    small.spawn(deep).unwrap().join().unwrap();
+}
+
+#[test]
+fn the_order_of_the_steps_is_written_down_twice() {
+    let names = STEPS.map(|step| match step {
+        Step::OwnTime => "own time",
+        Step::Still => "still",
+        Step::Stand => "stand",
+        Step::Rig => "rig",
+        Step::Act => "act",
+        Step::Physics => "physics",
+        Step::Along => "along",
+        Step::Contact => "contact",
+        Step::Look => "look",
+        Step::Shake => "shake",
+        Step::InShot => "in shot",
+        Step::Shape => "shape",
+        Step::Camera => "camera",
+    });
+    let wanted = "own time, still, stand, rig, act, physics, along, contact, look, shake, in shot, \
+                  shape, camera";
+    assert_eq!(names.join(", "), wanted);
+}
+
+/// The two shots, with the ball on the box that moves, a camera on the ball, and the other camera
+/// looking at that one.
+fn together() -> World {
+    let mut world = two([-3.0, 0.7, 1.0], TURNED, [1.0, 2.0, 0.5], [0.3, 1.0, 0.0]);
+    let points = [
+        ([0.0; 3], Some(0.0)),
+        ([4.0, 1.0, 2.0], Some(1.5)),
+        ([9.0; 3], Some(3.0)),
+    ];
+    world.moves(BOX, &points, Some(Along::default()));
+    let on = Parent {
+        placement: world.id(BALL),
+        ..Parent::default()
+    };
+    world.placement(3).parent = Some(on);
+    world.moves(4, &[], None);
+    let id = (world.scene(), world.id(4));
+    let seen = Some(world.id(3));
+    let layer = &mut world.0.motions.get_mut(&id).unwrap().takes[0].layers[0];
+    let mut look = LookAt::default();
+    look.target.placement = seen;
+    layer.facing.as_mut().unwrap().at = Some(look);
+    world
+}
+
+#[test]
+fn it_does_not_matter_in_which_order_the_records_came() {
+    let (mut dice, world) = (Dice(6), together());
+    let files = world.0.to_files();
+    let wanted = [0.0, 1.0, 2.5].map(|t| world.at(Some(4), at(t)));
+    let path = files.keys().find(|path| path.ends_with("placements.jsonl"));
+    let path = path.unwrap().clone();
+    let text = String::from_utf8(files[&path].clone()).unwrap();
+    let mut lines: Vec<&str> = text.lines().collect();
+    for _ in 0..1000 {
+        for i in (2..lines.len()).rev() {
+            lines.swap(i, 1 + dice.below(i as u64) as usize);
+        }
+        let mut files: Files = files.clone();
+        files.insert(path.clone(), (lines.join("\n") + "\n").into());
+        let world = World(Project::open(&files).unwrap().0);
+        for (t, wanted) in [0.0, 1.0, 2.5].into_iter().zip(&wanted) {
+            let is = world.at(Some(4), at(t));
+            assert!(is.left_out.is_empty(), "{:?}", is.left_out);
+            assert_eq!(format!("{is:?}"), format!("{wanted:?}"));
+        }
+    }
+}
+
+/// A scene in which so many go along paths of so many points, each ten metres from the last.
+fn paths(count: u64, points: usize) -> World {
+    let mut world = World::new();
+    let (scene, is) = world.0.placements.values().nth(BOX).unwrap().clone();
+    world.0.placements.clear();
+    world.0.motions.clear();
+    let mut dice = Dice(7);
+    for n in 0..count {
+        let id = PlacementId::new(n, [2; 10]);
+        world
+            .0
+            .placements
+            .insert(id, (scene, Placement { id, ..is.clone() }));
+        let mut p = [0.0; 3];
+        let all = (0..points).map(|n| {
+            let way = kino_math::unit(dice.place(1.0)).unwrap();
+            p = [0, 1, 2].map(|i| p[i] + way[i] * 10.0);
+            (p, Some(n as f64 * 0.5))
+        });
+        let all: Vec<_> = all.collect();
+        world.moves(n as usize, &all, Some(Along::default()));
+    }
+    world
+}
+
+#[test]
+fn only_what_was_changed_is_made_again() {
+    let mut world = paths(100, 8);
+    let (mut kept, scene) = (Kept::default(), world.scene());
+    let look = |kept: &mut Kept, project: &Project| {
+        kept.evaluate_scene(project, scene, None, at(1.3));
+        std::mem::take(&mut kept.made)
+    };
+    assert_eq!(look(&mut kept, &world.0), [100, 1]);
+    assert_eq!(look(&mut kept, &world.0), [0, 0]);
+    let field = To::Field;
+    let path = [
+        field("takes"),
+        To::At(0),
+        field("layers"),
+        To::At(0),
+        field("position"),
+        field("path"),
+        field("points"),
+        To::At(3),
+        field("p"),
+    ];
+    let there = |world: &World, n: usize| Change::Set {
+        at: Place::Motion(scene, world.id(n)),
+        path: path.to_vec(),
+        to: Some([1.0, 2.0, 3.0].write()),
+    };
+    let change = there(&world, 5);
+    let back = world.0.apply(change).unwrap();
+    assert_eq!(look(&mut kept, &world.0), [1, 0]);
+    // As a hand does that holds it: there and back again, and somewhere else.
+    world.0.apply(back).unwrap();
+    let change = there(&world, 5);
+    world.0.apply(change).unwrap();
+    assert_eq!(look(&mut kept, &world.0), [1, 0]);
+    // Moved without its path, which says nothing about what comes first.
+    let moved = Change::Set {
+        at: Place::Placement(scene, world.id(9)),
+        path: ["at", "p"].map(To::Field).into(),
+        to: Some([1.0, 2.0, 3.0].write()),
+    };
+    world.0.apply(moved).unwrap();
+    assert_eq!(look(&mut kept, &world.0), [0, 0]);
+    let along = Parent {
+        placement: world.id(8),
+        ..Parent::default()
+    };
+    let along = Change::Set {
+        at: Place::Placement(scene, world.id(9)),
+        path: vec![To::Field("parent")],
+        to: Some(along.write()),
+    };
+    world.0.apply(along).unwrap();
+    assert_eq!(look(&mut kept, &world.0), [0, 1]);
+}
+
+/// `nice -n -20 cargo nextest run -p kino_evaluate --release --run-ignored only --no-capture`
+#[test]
+#[ignore = "measures time"]
+#[allow(clippy::disallowed_methods)]
+fn a_long_path_takes_no_longer_than_a_short_one() {
+    let mut dice = Dice(8);
+    let mut middle = |count: u64, points: usize| {
+        let (world, mut kept) = (paths(count, points), Kept::default());
+        let scene = world.scene();
+        let end = points as f64 * 0.5;
+        let mut all: Vec<f64> = (0..1100)
+            .map(|_| {
+                let t = at(dice.part() * end);
+                let start = Instant::now();
+                kept.evaluate_scene(&world.0, scene, None, t);
+                start.elapsed().as_secs_f64() * 1e6
+            })
+            .skip(100)
+            .collect();
+        all.sort_by(f64::total_cmp);
+        all[500]
+    };
+    let [short, long] = [middle(1, 10), middle(1, 10_000)];
+    let many = middle(100, 800);
+    eprintln!("10 points {short:.1} µs, 10,000 points {long:.1} µs; 100 times 800 {many:.0} µs");
+    assert!(long - short < 5.0, "{short} {long}");
+    assert!(many < 1000.0, "{many}");
+}
+
+#[test]
+fn something_flat_still_has_a_place_for_what_is_in_it() {
+    let mut world = two([1.0, 0.0, 0.0], TURNED, [1.0, 0.0, 1.0], [0.0, 5.0, 2.0]);
+    // Pressed flat it still says where everything is.
+    let is = world.ask(BALL, 0.0);
+    assert!(length(subtract(is.p, [3.0, 0.0, 0.0])) < 1e-12, "{is:?}");
+    world.placement(BOX).at.s = Value::Fixed([1.0; 3]);
+    let ball = world.placement(BALL).parent.as_mut().unwrap();
+    ball.part = Some("lid".into());
+    let is = world.at(None, at(0.0));
+    let said: Vec<_> = is.left_out.iter().map(|(_, say)| say.as_str()).collect();
+    assert_eq!(
+        said,
+        ["it goes along with the whole of it, and not with the part yet"]
+    );
+}

@@ -394,7 +394,7 @@ fn a_number_that_nothing_can_have_in_a_journal_stops_nothing() {
 
     let mut life = Life::new(Memory::new(files));
     let broken = |life: &Life<_>| {
-        let all = life.project.broken.iter();
+        let all = life.project.broken().iter();
         all.map(|one| one.name).collect::<Vec<_>>()
     };
     assert_eq!(life.project.settings.name, "Later");

@@ -88,12 +88,18 @@ record! {
         show: Show = Show::default(), clock: Clock = Clock::default() => asleep,
         overrides: Vec<Override> = vec![] => asleep,
     }
-    /// Another placement that this one goes along with, or a part of it.
-    Parent { placement: PlacementId, part: Option<String> = None, }
-    /// Where it is while nothing moves it: position, direction, size.
+    /// Another placement that this one goes along with, or a part of it. Without `inheritScale`
+    /// the size of that one moves this one, but does not stretch it.
+    Parent {
+        placement: PlacementId, part: Option<String> = None,
+        inherit_scale as "inheritScale": bool = true,
+    }
+    /// Where it is while nothing moves it: position, direction, size. `k` is how far it leans
+    /// between the last two: along x with y, along x with z, and along y with z. With a parent
+    /// all of it, and the points of its path, are as seen from there.
     At {
         p: Value<[f64; 3]> = Value::Fixed([0.0; 3]), q: Value<Turn> = Value::default(),
-        s: Value<[f64; 3]> = Value::Fixed([1.0; 3]),
+        s: Value<[f64; 3]> = Value::Fixed([1.0; 3]), k: [f64; 3] = [0.0; 3],
     }
 
     /// How one placement moves. Of all takes only the active one counts.

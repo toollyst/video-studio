@@ -38,6 +38,7 @@ export type CommandName =
   | "placement.move"
   | "placement.rotate"
   | "placement.scale"
+  | "placement.setParent"
   | "project.rename"
   | "project.setCalc"
   | "project.setShotNumbers"
@@ -625,7 +626,7 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** Where it is then, in meters. */
+    /** Where it is then, in meters. When it goes along with something else, as seen from there. */
     p: [number, number, number];
     /** Needed when nothing moves it yet. */
     take?: string | null | undefined;
@@ -716,10 +717,14 @@ export type Args = {
   "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
   "picture.save": Record<string, never>;
-  /** Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. */
+  /** Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is. */
   "placement.delete": {
     /** What goes away. */
     placement: string;
+    /** The moment of the scene at which nothing else moves by this. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
   };
   /** Puts an entity into a scene. The same one can stand in it many times. */
   "placement.drop": {
@@ -736,7 +741,7 @@ export type Args = {
     /** How many times bigger it is. Below 0 is mirrored. */
     s?: [number, number, number] | null | undefined;
   };
-  /** Moves something that stands in a scene. Its path comes along as a whole. */
+  /** Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there. */
   "placement.move": {
     /** What is moved. */
     placement: string;
@@ -758,6 +763,21 @@ export type Args = {
     placement: string;
     /** How many times bigger it is than the entity. Below 0 is mirrored. */
     s: [number, number, number];
+  };
+  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. */
+  "placement.setParent": {
+    /** What goes along. */
+    placement: string;
+    /** With what. `null`, or nothing at all, lets it go by itself. */
+    parent?: string | null | undefined;
+    /** With which part of that. So far it goes along with the whole of it. */
+    part?: string | null | undefined;
+    /** Whether the size of that stretches it too. Without this it is as before, or yes. */
+    inheritScale?: boolean | null | undefined;
+    /** The moment of the scene at which it stays where it is. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
   };
   /** Goes to a moment of a film, also while it plays. */
   "play.seek": {
@@ -1243,6 +1263,7 @@ export type Answers = {
   "placement.move": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
+  "placement.setParent": Done | Refused;
   "play.seek": PlayState | Refused;
   "play.state": PlayState;
   "play.stop": PlayState | Refused;
@@ -1531,6 +1552,11 @@ export type FilmRow = {
   };
 };
 
+export type Frame = {
+  p: Point;
+  axes: [Point, Point, Point];
+};
+
 export type From = "moment" | "shot" | "time" | "scene" | "placement" | "variant" | "entity" | "usual";
 
 export type Held = {
@@ -1726,6 +1752,13 @@ export type PlacementRow = {
   q: Turn | null;
   /** How many times bigger it is. */
   s: Point | null;
+  /** How far it leans: along x with y, along x with z, and along y with z. */
+  k: Point;
+  /** What it goes along with, and whether the size of that stretches it too. All of the above is as seen from there. */
+  parent: {
+    placement: string;
+    inheritScale: boolean;
+  } | null;
   /** Whether a path takes it from moment to moment. */
   moves: boolean;
   pinned: boolean;
@@ -2029,4 +2062,6 @@ export type Where = {
   facing: Point;
   /** In meters per second. */
   speed: number;
+  /** What it goes along with. A place in that is at `p` and as many times each of its `axes` in the world. */
+  in: Frame | null;
 };

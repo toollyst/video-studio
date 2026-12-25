@@ -1,8 +1,7 @@
 //! The points of a motion, and which way they lead at which moment.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::OnceCell;
 use std::ops::Range;
-use std::rc::Rc;
 
 use kino_document::{Calc, Layer, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
@@ -93,61 +92,58 @@ pub(crate) fn stops(points: &[Point], timed: &[(usize, [Time; 2])], part: &Range
 }
 type Stops = (Path, Vec<Stop>);
 
-/// A path of which somebody asks for more than one moment. Each part is measured only once.
-pub struct Track<'a> {
-    points: &'a [Point],
+/// A path for whoever asks for more than one moment. It does not go through all points again for
+/// that, however many there are, and only measures a part when somebody asks about it.
+pub struct Track {
     timed: Vec<(usize, [Time; 2])>,
-    parts: Vec<(Range<usize>, OnceCell<Stops>)>,
+    parts: Vec<Part>,
+    /// The first moment of a point. Without one it does not lead anywhere.
+    pub first: Option<Time>,
 }
 
-impl<'a> Track<'a> {
-    pub fn of(points: &'a [Point]) -> Self {
+struct Part {
+    /// Which of the points it goes through.
+    points: Range<usize>,
+    /// From when on it counts. The first one always does.
+    from: Option<Time>,
+    made: OnceCell<Stops>,
+}
+
+impl Track {
+    pub fn of(points: &[Point]) -> Self {
         let timed = timed(points);
-        let parts = parts(points, &timed).into_iter();
+        let parts = parts(points, &timed).into_iter().map(|part| Part {
+            from: points
+                .get(part.start)
+                .and_then(|point| point.t.filter(|_| part.start > 0)),
+            made: OnceCell::new(),
+            points: part,
+        });
         Self {
-            points,
-            parts: parts.map(|part| (part, OnceCell::new())).collect(),
+            parts: parts.collect(),
             timed,
+            first: points.iter().find_map(|point| point.t),
         }
     }
 
     /// The part of the path that counts at `time`, and how far it is on it and how fast. `calc`
-    /// are the formulas of the project. `None` when no point has a moment.
-    pub fn walk(&self, calc: &Calc, time: Time) -> Option<(Range<usize>, &Path, (f64, f64))> {
-        self.timed.first()?;
-        let begun = |at: usize| self.points[at].t.is_some_and(|t| t <= time);
-        let mut parts = self.parts.iter().rev();
-        let (part, made) = parts.find(|(part, _)| part.start == 0 || begun(part.start))?;
-        let (path, all) = made.get_or_init(|| stops(self.points, &self.timed, part));
-        let far = progress(calc.way("progress"), all, time);
-        Some((part.clone(), path, far))
-    }
-}
-
-/// The paths in a project that somebody has asked for so far.
-pub struct Tracks<'a> {
-    pub project: &'a Project,
-    /// By their placements.
-    made: RefCell<Vec<(PlacementId, Rc<Track<'a>>)>>,
-}
-
-impl<'a> Tracks<'a> {
-    pub fn of(project: &'a Project) -> Self {
-        Self {
-            project,
-            made: RefCell::default(),
-        }
-    }
-
-    /// The one of this placement, which goes through these points.
-    pub fn track(&self, id: PlacementId, points: &'a [Point]) -> Rc<Track<'a>> {
-        let mut made = self.made.borrow_mut();
-        let at = made.binary_search_by_key(&id, |(id, _)| *id);
-        let at = at.unwrap_or_else(|at| {
-            made.insert(at, (id, Rc::new(Track::of(points))));
-            at
-        });
-        Rc::clone(&made[at].1)
+    /// are the formulas of the project, and `points` the same as before. `None` when no point has a
+    /// moment.
+    pub fn walk(
+        &self,
+        points: &[Point],
+        calc: &Calc,
+        time: Time,
+    ) -> Option<(Range<usize>, &Path, (f64, f64))> {
+        self.first?;
+        let begun = |part: &Part| part.from.is_none_or(|from| from <= time);
+        // Each begins later than the one before.
+        let after = self.parts.partition_point(begun);
+        let part = self.parts.get(after.checked_sub(1)?)?;
+        let made = || stops(points, &self.timed, &part.points);
+        let (path, stops) = part.made.get_or_init(made);
+        let far = progress(calc.way("progress"), stops, time);
+        Some((part.points.clone(), path, far))
     }
 }
 
@@ -207,7 +203,8 @@ pub fn place_in_path(calc: &Calc, points: &[Point], time: Time) -> (usize, f64) 
     };
     let before = points[..next].iter().rposition(|point| point.t.is_some());
     let track = Track::of(points);
-    let (Some(before), Some((part, path, (s, _)))) = (before, track.walk(calc, time)) else {
+    let (Some(before), Some((part, path, (s, _)))) = (before, track.walk(points, calc, time))
+    else {
         return (next, 1.0);
     };
     let ahead = |index: &usize| {
@@ -218,6 +215,15 @@ pub fn place_in_path(calc: &Calc, points: &[Point], time: Time) -> (usize, f64) 
     };
     let index = (before + 1..next).find(ahead).unwrap_or(next);
     (index, path.part(index - 1 - part.start, s))
+}
+
+/// Where on this path something is at `time`. `None` when no point has a moment.
+#[must_use]
+pub fn place_at(calc: &Calc, points: &[Point], time: Time) -> Option<[f64; 3]> {
+    let track = Track::of(points);
+    track
+        .walk(points, calc, time)
+        .map(|(_, path, (s, _))| path.place(s))
 }
 
 /// A path as somebody sees it.

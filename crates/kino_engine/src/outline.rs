@@ -27,7 +27,8 @@ use crate::problems::count;
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
 ///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
-///                 "q":[0,0,0,1], "s":[1,1,1], "moves":false, "pinned":false}],
+///                 "q":[0,0,0,1], "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
+///                 "pinned":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}], "problems":0,
 ///  "raised":[{"from":"project/1", "to":"project/2", "files":1}], "raisedHere":false,
 ///  "readOnly":null}
@@ -241,7 +242,13 @@ fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
 }
 
 fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Placement) -> Json {
-    let At { p, q, s, .. } = &placement.at;
+    let At { p, q, s, k, .. } = &placement.at;
+    let parent = placement.parent.as_ref().map(|it| {
+        object([
+            ("placement", text(it.placement)),
+            ("inheritScale", it.inherit_scale.write()),
+        ])
+    });
     let motion = project.motions.get(&(scene, id));
     let moves = motion.is_some_and(goes_somewhere);
     object([
@@ -253,6 +260,8 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("p", fixed(p)),
         ("q", fixed(q)),
         ("s", fixed(s)),
+        ("k", k.write()),
+        ("parent", parent.unwrap_or_else(|| Is::Nothing.into())),
         ("moves", Is::Bool(moves).into()),
         ("pinned", Is::Bool(placement.pinned).into()),
     ])

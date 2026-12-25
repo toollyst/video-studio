@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use kino_document::{
-    Along, Change, Field, FilmId, Layer, LayerId, Motion, Place, PlacementId, Point, PointId,
-    SceneId, Shot, Step, Take, TakeId, range,
+    Along, Change, Field, FilmId, Layer, LayerId, Motion, Pace, Path, Place, PlacementId, Point,
+    PointId, SceneId, Shot, Step, Take, TakeId, range,
 };
 use kino_evaluate::{
     FilmFrames, SAME, corner_of, curves_of, handles_of, place_in_path, rests, scene_time,
@@ -30,9 +30,75 @@ pub fn has_path(work: &Work, scene: SceneId, id: PlacementId) -> bool {
     layers.any(|layer| layer.mode == "over" && !points(layer).is_empty())
 }
 
+/// A speed that can still be written down.
+fn long(is: f64) -> Done<f64> {
+    let why = || Refusal::range("it would be endlessly fast there");
+    is.is_finite().then_some(is).ok_or_else(why)
+}
+
+/// How exact numbers are when a path is carried somewhere.
+pub struct Rounding {
+    pub round: fn([f64; 3]) -> [f64; 3],
+    /// Handles that end no further apart than this are the same.
+    pub same: f64,
+    /// How many times as long everything gets by that.
+    pub longer: f64,
+}
+
 /// Changes where the points of all these paths are, and which way their handles go. What is up is
 /// not calculated like the other directions. So a point whose handles would come out differently
-/// now gets its old ones as its own, and the path keeps its shape.
+/// now gets its old ones as its own, and the path keeps its shape. What is said in meters about
+/// going along it gets longer with it.
+pub fn carried(
+    takes: &mut [Take],
+    to: &dyn Fn([f64; 3]) -> [f64; 3],
+    Rounding {
+        round,
+        same,
+        longer,
+    }: &Rounding,
+) -> Done {
+    let layers = takes.iter_mut().flat_map(|take| &mut take.layers);
+    let turned = |p, handle| subtract(to(add(p, handle)), to(p));
+    for layer in layers.filter(|layer| layer.mode == "over") {
+        let facing = layer.facing.as_mut();
+        let along = facing.and_then(|facing| facing.along.as_mut());
+        if let Some(along) = along.filter(|_| *longer != 1.0) {
+            along.reach *= longer;
+            within(range::reach(along.reach))?;
+        }
+        let path = layer.position.as_mut().and_then(|is| is.path.as_mut());
+        let Some(Path { points, .. }) = path else {
+            continue;
+        };
+        let was = points.iter().zip(handles_of(points));
+        let was = was.map(|(point, both)| both.map(|handle| turned(point.p, handle)));
+        let was: Vec<_> = was.collect();
+        for point in &mut *points {
+            let handle = |handle| round(turned(point.p, handle));
+            (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
+            point.p = round(to(point.p));
+            for pace in [&mut point.arrive, &mut point.leave] {
+                if let Pace::Speed(speed) = pace {
+                    *speed = long(*speed * longer)?;
+                }
+            }
+            within(range::far(point))?;
+        }
+        let now = handles_of(points);
+        for (point, both) in points.iter_mut().zip(was.into_iter().zip(now)) {
+            let differs = |side: usize| length(subtract(both.0[side], both.1[side])) > *same;
+            if point.shape == "auto" && (differs(0) || differs(1)) {
+                point.shape = "free".into();
+                [point.r#in, point.out] = both.0.map(|handle| Some(round(handle)));
+                within(range::far(point))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The same for all paths of a placement, in whole micrometers.
 pub fn carry(
     work: &mut Work,
     scene: SceneId,
@@ -43,31 +109,12 @@ pub fn carry(
         return Ok(());
     };
     let mut takes = motion.takes.clone();
-    let layers = takes.iter_mut().flat_map(|take| &mut take.layers);
-    let paths = layers
-        .filter(|layer| layer.mode == "over")
-        .filter_map(|layer| layer.position.as_mut()?.path.as_mut());
-    let turned = |p, handle| subtract(to(add(p, handle)), to(p));
-    for points in paths.map(|path| &mut path.points) {
-        let was = points.iter().zip(handles_of(points));
-        let was = was.map(|(point, both)| both.map(|handle| turned(point.p, handle)));
-        let was: Vec<_> = was.collect();
-        for point in &mut *points {
-            let handle = |handle| tidy(turned(point.p, handle));
-            (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
-            point.p = tidy(to(point.p));
-            within(range::far(point))?;
-        }
-        let now = handles_of(points);
-        for (point, both) in points.iter_mut().zip(was.into_iter().zip(now)) {
-            let differs = |side: usize| length(subtract(both.0[side], both.1[side])) > 1e-5;
-            if point.shape == "auto" && (differs(0) || differs(1)) {
-                point.shape = "free".into();
-                [point.r#in, point.out] = both.0.map(|handle| Some(tidy(handle)));
-                within(range::far(point))?;
-            }
-        }
-    }
+    let rounding = Rounding {
+        round: tidy,
+        same: 1e-5,
+        longer: 1.0,
+    };
+    carried(&mut takes, to, &rounding)?;
     work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)
 }
 
@@ -83,7 +130,7 @@ define! {
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
-        /// Where it is then, in meters.
+        /// Where it is then, in meters. When it goes along with something else, as seen from there.
         p: [f64; 3],
         /// Needed when nothing moves it yet.
         take: Option<TakeId> = new,

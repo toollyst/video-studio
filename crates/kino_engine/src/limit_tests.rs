@@ -78,7 +78,7 @@ fn what_nothing_can_be_is_said_with_its_line_and_can_be_corrected() {
             all.into_iter().filter(rule).collect::<Vec<_>>()
         };
         let [one] = &said(&project)[..] else {
-            panic!("{name}: {:?}", project.broken)
+            panic!("{name}: {:?}", project.broken())
         };
         let is = |field: &str| one.get(field).unwrap();
         let word = |field: &str| is(field).is.text().unwrap().to_string();
@@ -111,7 +111,7 @@ fn what_nothing_can_be_is_said_with_its_line_and_can_be_corrected() {
         let (mut history, mut drag) = Default::default();
         let answer = answer(&mut project, &mut history, &mut drag, &command);
         assert!(answer.starts_with(r#"{"changed""#), "{name}: {answer}");
-        assert!(said(&project).is_empty() && project.broken.is_empty());
+        assert!(said(&project).is_empty() && project.broken().is_empty());
     }
     assert_eq!(seen, kino_document::range::LIMITS.into_iter().collect());
 }

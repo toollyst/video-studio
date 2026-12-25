@@ -1,0 +1,268 @@
+use kino_document::{
+    At, Field, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Turn, Value,
+};
+use kino_evaluate::{
+    Axes, Frame, Kept, apart, apply, by_hand, has_no_size, leaning, place_at, swapped, times,
+    undone,
+};
+use kino_math::{Quat, Time, add, length, subtract};
+
+use super::motion::{Rounding, When, carried};
+use super::placement::not_fixed;
+use crate::about::define;
+use crate::envelope::Refusal;
+use crate::shape::OrNull;
+use crate::work::{Done, Work};
+
+const PARENT: Step = Step::Field("parent");
+
+define! {
+    /// Lets something go along with something else in its scene, or by itself again. At the
+    /// moment this is done nothing looks different: its place, its direction and its size, and
+    /// its path, are said anew as seen from there. Only what looks where its path goes can be
+    /// turned otherwise then, when it goes along with something that leans.
+    Command "placement.setParent" => set_parent, Edit, Quick, ["붙이기", "Attach"],
+    SetParent {
+        /// What goes along.
+        placement: PlacementId,
+        /// With what. `null`, or nothing at all, lets it go by itself.
+        parent: Option<OrNull<PlacementId>>,
+        /// With which part of that. So far it goes along with the whole of it.
+        part: Option<String>,
+        /// Whether the size of that stretches it too. Without this it is as before, or yes.
+        inherit_scale as "inheritScale": Option<bool>,
+        /// The moment of the scene at which it stays where it is. Without one the beginning.
+        t: Option<Time>,
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+    }
+}
+
+fn set_parent(work: &mut Work, args: SetParent) -> Done {
+    let id = args.placement;
+    let (scene, is) = work.placement(id)?;
+    let (at, was) = (Place::Placement(*scene, id), is.parent.clone());
+    let Some(placement) = args.parent.and_then(|parent| parent.0) else {
+        if was.is_none() {
+            return Ok(());
+        }
+        is.at.p.fixed().and(is.at.q.fixed()).ok_or_else(not_fixed)?;
+        let t = moment(work, args.t, args.film_t)?;
+        let from = frame_of(work, was.as_ref(), t).ok().flatten();
+        return by_itself(work, id, from, t);
+    };
+    if work.placement(placement)?.0 != *scene {
+        let why = format!("{placement} stands in another scene");
+        return Err(Refusal::unknown(why));
+    }
+    let same = was.clone().filter(|was| was.placement == placement);
+    let as_before = same.as_ref().map(|was| was.inherit_scale);
+    let mut parent = same.unwrap_or_default();
+    parent.placement = placement;
+    parent.part = args.part.or(parent.part);
+    parent.inherit_scale = args.inherit_scale.unwrap_or(parent.inherit_scale);
+    if as_before == Some(parent.inherit_scale) {
+        return work.set(at, &[PARENT], &parent);
+    }
+    let t = moment(work, args.t, args.film_t)?;
+    let frames = [
+        frame_of(work, was.as_ref(), t)?,
+        frame_of(work, Some(&parent), t)?,
+    ];
+    let seen = seen_from(work, (*scene, is), frames, Some(&parent), t)?;
+    put(work, at, seen, Some(parent))
+}
+
+/// Which moment of the scene is meant. Without any it is the beginning.
+fn moment(work: &Work, t: Option<Time>, film: Option<Time>) -> Done<Time> {
+    if t.is_none() && film.is_none() {
+        return Ok(Time::default());
+    }
+    When::of(work, t, film).map(|when| when.t)
+}
+
+/// How a placement stands, and its takes when they say where it is.
+type Seen = (At, Option<Vec<Take>>);
+
+fn put(work: &mut Work, at: Place, (stands, takes): Seen, parent: Option<Parent>) -> Done {
+    if let (Some(takes), Place::Placement(scene, id)) = (takes, at) {
+        work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)?;
+    }
+    work.set(at, &[Step::Field("at")], &stands)?;
+    match parent {
+        Some(parent) => work.set(at, &[PARENT], &parent),
+        None => work.clear(at, "parent"),
+    }
+}
+
+/// How this one has to stand in the second frame, to be at `t` where it is in the first one.
+/// Without a frame it is seen from the world.
+fn seen_from(
+    work: &Work,
+    (scene, is): (SceneId, &Placement),
+    [from, to]: [Option<Frame>; 2],
+    parent: Option<&Parent>,
+    t: Time,
+) -> Done<Seen> {
+    let project = &work.project;
+    let mut at = is.at.clone();
+    let p = *at.p.fixed().ok_or_else(not_fixed)?;
+    let own = Quat(at.q.fixed().ok_or_else(not_fixed)?.0).to_axes();
+    let own = own.ok_or_else(|| Refusal::bad("its direction is none"))?;
+    let flat = || {
+        let why = "its new parent has no size in some direction at that moment";
+        Refusal::range(why).fix("attach it at another moment, or give that a size first")
+    };
+
+    // Where: through the first frame into the world, and from there into the second one.
+    let into = to
+        .map(|to| undone(&to.axes()).ok_or_else(flat))
+        .transpose()?;
+    let place = |p: [f64; 3]| {
+        let p = from.map_or(p, |from| from.place(p));
+        to.zip(into)
+            .map_or(p, |(to, into)| apply(&into, subtract(p, to.p)))
+    };
+    let near = |x: f64, to: f64| if (x - to).abs() < 1e-12 { to } else { x };
+    let longer = |frames: [Option<Frame>; 2]| {
+        let [was, is] = frames.map(|frame| frame.map_or(1.0, |frame| frame.metre()));
+        near(was / is, 1.0)
+    };
+    let motion = project.motions.get(&(scene, is.id));
+    let mut takes = motion.map(|motion| motion.takes.clone());
+    let mut shift = [0.0; 3];
+    if let (Some(motion), Some(takes)) = (motion, &mut takes) {
+        let stretch = to.map_or(1.0, |to| {
+            to.axes().map(length).into_iter().fold(0.0, f64::max)
+        });
+        let mut rounding = Rounding {
+            // In something large a whole micrometer would be a lot.
+            round: |p| p,
+            same: 1e-5 / stretch,
+            longer: longer([from, to]),
+        };
+        carried(takes, &place, &rounding)?;
+        let calc = &project.settings.calc;
+        let there = |motion| by_hand(motion).and_then(|(_, points)| place_at(calc, points, t));
+        let now = Motion {
+            takes: takes.clone(),
+            ..motion.clone()
+        };
+        // Stretched to one side only, a path is not halfway at the same time any more.
+        if let (Some(was), Some(is)) = (there(motion), there(&now)) {
+            shift = subtract(place(was), is);
+            rounding.longer = 1.0;
+            carried(takes, &|p| add(p, shift), &rounding)?;
+        }
+    }
+    at.p = Value::Fixed(add(place(p), shift));
+
+    // How: the same with its turn and its lean. Its size comes before both.
+    let inherits = |parent: Option<&Parent>| parent.is_some_and(|parent| parent.inherit_scale);
+    let turned = |own: &Axes| {
+        let own = from.map_or(*own, |from| times(&from.turn, own));
+        to.map_or(own, |to| times(&swapped(&to.turn), &own))
+    };
+    let mut shape = times(&own, &leaning(at.k));
+    if let Some(from) = from {
+        shape = times(&from.turn, &shape);
+        if let Some(stretch) = from.stretch.filter(|_| inherits(is.parent.as_ref())) {
+            shape = times(&stretch, &shape);
+        }
+    }
+    if let Some(to) = to {
+        if let Some(stretch) = to.stretch.filter(|_| inherits(parent)) {
+            shape = times(&undone(&stretch).ok_or_else(flat)?, &shape);
+        }
+        shape = times(&swapped(&to.turn), &shape);
+    }
+    let entity = project.entities.get(&is.entity);
+    let mut grow = [1.0; 3];
+    let turn = match apart(&shape) {
+        // What it sees or lights is the same only when its turn is, whatever that does to the
+        // size of what goes along with it.
+        _ if entity.is_some_and(has_no_size) => {
+            let from = from.filter(|_| inherits(is.parent.as_ref()));
+            grow = [longer([from, to.filter(|_| inherits(parent))]); 3];
+            turned(&own)
+        }
+        Some((turn, lean, size)) => {
+            at.k = lean.map(|x| near(x, 0.0));
+            grow = size.map(|x| near(x, 1.0));
+            turn
+        }
+        // What was pressed flat in the old one gets its own size back.
+        None => turned(&own),
+    };
+    let turn = Quat::from_axes(turn).ok_or_else(|| Refusal::bad("its direction is none"))?;
+    at.q = Value::Fixed(Turn(turn.0));
+    if grow != [1.0; 3] {
+        sized(&mut at.s, grow);
+        let layers = takes.iter_mut().flatten().flat_map(|take| &mut take.layers);
+        let rows = layers.flat_map(|layer| &mut layer.channels);
+        for row in rows.filter(|row| row.field == "at.s" && row.is_about(is.id)) {
+            for key in &mut row.keys {
+                let handles = [&mut key.r#in, &mut key.out].into_iter().flatten();
+                let all = [&mut key.v].into_iter().chain(handles.map(|is| &mut is.v));
+                // What cannot be read does nothing, and stays as it is.
+                for json in all {
+                    if let Ok(size) = json.clone().to::<[f64; 3]>() {
+                        *json = [0, 1, 2].map(|i| size[i] * grow[i]).write();
+                    }
+                }
+            }
+        }
+    }
+    Ok((at, takes))
+}
+
+/// So many times as large in each direction, at any moment.
+fn sized(size: &mut Value<[f64; 3]>, by: [f64; 3]) {
+    let grow = |s: &mut [f64; 3]| *s = [0, 1, 2].map(|i| s[i] * by[i]);
+    match size {
+        Value::Fixed(s) => grow(s),
+        Value::Keys(all) => {
+            for key in &mut all.keys {
+                grow(&mut key.v);
+                let handles = [&mut key.r#in, &mut key.out].into_iter().flatten();
+                handles.for_each(|handle| grow(&mut handle.v));
+            }
+        }
+        Value::Formula(_) | Value::Rule(_) => {}
+    }
+}
+
+fn frame_of(work: &Work, parent: Option<&Parent>, t: Time) -> Done<Option<Frame>> {
+    let Some(Parent { placement, .. }) = parent else {
+        return Ok(None);
+    };
+    let frame = Kept::default().frame_at(work.project, *placement, t);
+    let why = |why| Refusal::bad(format!("nobody knows where {placement} is then: {why}"));
+    frame.map(Some).map_err(why)
+}
+
+/// From now on it goes along with nothing, and stays where it is at that moment. When nobody can
+/// say where that is, it only goes by itself: something broken holds nothing.
+fn by_itself(work: &mut Work, id: PlacementId, from: Option<Frame>, t: Time) -> Done {
+    let (scene, is) = work.placement(id)?;
+    let (scene, at) = (*scene, Place::Placement(*scene, id));
+    let stays = from.and_then(|_| seen_from(work, (scene, is), [from, None], None, t).ok());
+    match stays {
+        Some(stays) => put(work, at, stays, None),
+        None => work.clear(at, "parent"),
+    }
+}
+
+/// Before this one goes away: whatever goes along with it goes by itself.
+pub fn let_go(work: &mut Work, id: PlacementId, t: Option<Time>, film: Option<Time>) -> Done {
+    let all = work.project.placements.iter();
+    let along = all.filter(|(_, (_, one))| one.parent.as_ref().is_some_and(|p| p.placement == id));
+    let along: Vec<_> = along.map(|(id, _)| *id).collect();
+    if along.is_empty() {
+        return Ok(());
+    }
+    let t = moment(work, t, film).unwrap_or_default();
+    let from = Kept::default().frame_at(work.project, id, t).ok();
+    let mut along = along.into_iter();
+    along.try_for_each(|id| by_itself(work, id, from, t))
+}

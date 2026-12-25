@@ -18,7 +18,10 @@ pub struct Lines(Vec<(Place, Rule, Vec<Step>, u32)>);
 
 impl Lines {
     pub fn of(project: &Project, files: &Files) -> Self {
-        let lines = project.broken.iter().zip(lines_of(&project.broken, files));
+        let lines = project
+            .broken()
+            .iter()
+            .zip(lines_of(project.broken(), files));
         let lines = lines.map(|(one, line)| (one.at, one.rule, one.path.clone(), line));
         Self(lines.collect())
     }
@@ -35,7 +38,7 @@ impl Lines {
 
 /// How many there are.
 pub fn count(project: &Project) -> usize {
-    project.broken.len() + project.held.len()
+    project.broken().len() + project.held.len()
 }
 
 /// How a record is called where a field in it is set.
@@ -78,7 +81,7 @@ pub fn problems(project: &Project, lines: &Lines, wrong: &[(String, Broken)]) ->
             ("text", text(String::from_utf8_lossy(&one.bytes))),
         ])
     });
-    let broken = project.broken.iter();
+    let broken = project.broken().iter();
     let broken = broken.map(|one| (one.at.file(), lines.line(one), one));
     // Whoever chooses one says which by its number, so what comes later goes behind the others.
     let wrong = wrong.iter().map(|(file, one)| (file.clone(), Some(1), one));
@@ -178,7 +181,7 @@ pub fn check(
     pieces.into_values().for_each(|missing| look(missing, None));
     let wrong = wrong.iter();
     all.extend(wrong.map(|(path, is)| one(path, 1, is.rule, &is.say, &is.fix)));
-    let mut broken = project.broken.to_vec();
+    let mut broken = project.broken().to_vec();
     let mut told = BTreeSet::new();
     for on in on(project) {
         let asset = &on.file.asset;
@@ -296,7 +299,7 @@ mod tests {
                 if let Some(why) = stops(Place::Shot(*film, *id)) {
                     assert_eq!(nothing, Some(why), "{line}");
                     stopped[2] += 1;
-                } else if project.shots[id] == fine.shots[id] && project.broken.len() < 2 {
+                } else if project.shots[id] == fine.shots[id] && project.broken().len() < 2 {
                     assert_eq!(nothing, shown(&fine).nothing, "{line}");
                 }
             }
@@ -333,7 +336,7 @@ mod tests {
             }
             let mut project = Project::open(&files).unwrap().0;
             assert_eq!(
-                (project.broken.len(), project.held.len()),
+                (project.broken().len(), project.held.len()),
                 (many + many / 2, 1)
             );
             let lines = Lines::of(&project, &files);

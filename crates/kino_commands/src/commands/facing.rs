@@ -1,6 +1,6 @@
 use kino_document::{
     Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
-    Project, SceneId, Step, TakeId, range,
+    Project, SceneId, Step, TakeId, Value, range,
 };
 use kino_evaluate::{Looks, by_hand, whereabouts};
 use kino_math::Time;
@@ -175,15 +175,38 @@ fn ways_to(motion: &Motion, id: PlacementId) -> Vec<[Step; 4]> {
     all
 }
 
+/// The moments at which keys say how large something in this scene is.
+fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
+    let motions = project.motions.iter();
+    let motions = motions.filter(move |((at, _), _)| *at == scene);
+    let layers = motions.filter_map(|(_, motion)| Some(by_hand(motion)?.0));
+    let rows = layers.flat_map(|layer| &layer.channels);
+    let rows = rows.filter(|row| row.field == "at.s");
+    let own = project
+        .placements
+        .values()
+        .filter(move |(at, _)| *at == scene);
+    let own = own.filter_map(|(_, is)| match &is.at.s {
+        Value::Keys(all) => Some(&all.keys),
+        _ => None,
+    });
+    let rows = rows.flat_map(|row| &row.keys).map(|key| key.t);
+    rows.chain(own.flatten().map(|key| key.t))
+}
+
 /// Before this one goes away: whoever looks at it goes on looking where it was last.
 pub fn look_there(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
     let project = &*work.project;
-    let motion = project.motions.get(&(scene, id)).and_then(by_hand);
-    let points = motion.into_iter().flat_map(|(_, points)| points);
-    let last = points.filter_map(kino_document::Point::leaves).max();
+    // Whatever it goes along with moves it too, and that can look at what moves as well. So this
+    // is when everything in the scene has come to its end.
+    let motions = project.motions.iter().filter(|((at, _), _)| *at == scene);
+    let points = motions.filter_map(|(_, motion)| Some(by_hand(motion)?.1));
+    let points = points.flatten().filter_map(kino_document::Point::leaves);
+    let last = points.chain(sizes(project, scene)).max();
     let last = whereabouts(project, id, last.unwrap_or_default()).map(|is| is.p);
-    let placed = project.placements.get(&id);
-    let placed = placed.and_then(|(_, one)| one.at.p.fixed().copied());
+    let placed = project.placements.get(&id).map(|(_, one)| one);
+    let placed = placed.filter(|one| one.parent.is_none());
+    let placed = placed.and_then(|one| one.at.p.fixed().copied());
     let Some(p) = last.ok().or(placed) else {
         return Ok(());
     };

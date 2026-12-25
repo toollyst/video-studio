@@ -76,6 +76,7 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 - | placement.delete | it only takes a record away
 - | placement.drop | V-06 looks at "q" and "s"
 - | placement.scale | V-06 looks at "s"
+- | placement.setParent | what comes out goes through the same limits as a path that is carried
 - | project.rename | a name can be anything
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles
@@ -97,7 +98,9 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
 @ commands/keys.rs | 2 | what grows can begin with a size of 0, and moments of handles
+@ commands/motion.rs | 1 | how fast it goes along a path in something much smaller
 @ commands/pace.rs | 3 | moments of all points of a path
+@ commands/parent.rs | 1 | what it goes along with has no size in some direction
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames
 @ commands/value.rs | 1 | a line of code, which is also looked at when a project is opened

@@ -130,7 +130,7 @@ fn what_looks_at_nothing_any_more_looks_where_that_was() {
         );
     }
     world.project.check();
-    assert_eq!(world.project.broken.iter().count(), 0);
+    assert_eq!(world.project.broken().iter().count(), 0);
     world.run("history.undo", "{}").unwrap();
     assert!(world.project.to_files() == before);
 

@@ -13,6 +13,7 @@
   "translate": ["placement.move"],
   "rotate 회전": ["placement.rotate"],
   "scale": ["placement.scale"],
+  "parent 부모 link constrain": ["placement.setParent"],
   "skybox": ["scene.setSky"],
   "playhead": ["play.seek"],
   "orbit": ["view.look"],

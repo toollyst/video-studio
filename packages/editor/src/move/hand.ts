@@ -23,6 +23,8 @@ export type Touched = {
   hits: { placement: string; at: Point }[];
   placements: Outline["placements"];
   where: (Where | Refused)[];
+  /** What a placement goes along with, by its id. */
+  along: (id: string) => string | undefined;
   /** On what the one stands that the hand takes. */
   foot: Point | null;
   /** What is there of the paths of the chosen things, and those paths. */
@@ -66,6 +68,9 @@ export async function touch(
   if ("refused" in picked || !picked.camera) return undefined;
   const { hits, t, camera: sight } = picked;
   const placements = chosen();
+  const all = engine.watch("project.outline").value?.placements ?? [];
+  const parents = new Map(all.map(({ id, parent }) => [id, parent?.placement]));
+  const along = (id: string) => parents.get(id);
   const ids = placements.map(({ id }) => id);
   const placement = ids.find((id) => !here && id === hits[0]?.placement) ?? ids[0];
   const moving = placements.flatMap(({ id, moves }) => (moves && !here && !whole ? [id] : []));
@@ -80,7 +85,7 @@ export async function touch(
   const foot = "at" in under ? under.at : null;
   const path = "path" in held ? held.path : null;
   const paths = pathsOf(moving, ways);
-  return { moment, spot, sight, hits, placements, where, foot, path, paths };
+  return { moment, spot, sight, hits, placements, where, along, foot, path, paths };
 }
 
 /** The paths of these placements, by their ids. One that cannot be calculated is left out. */
@@ -95,7 +100,7 @@ const tidy = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
 
 /** Takes what is chosen by a place of it. `by` is how far it goes with a hand that is there. */
 export function hold(touched: Touched, how: How, at: Point) {
-  const { moment, sight, hits, placements, where } = touched;
+  const { moment, sight, hits, placements, where, along } = touched;
   const { plane, way, drag } = pull(touched, at, touched.foot);
   // Nothing that is seen there is too far, and up in the sky it is as far away as it is now.
   const here = (to: Spot) =>
@@ -103,7 +108,7 @@ export function hold(touched: Touched, how: How, at: Point) {
       meets(sight, plane, to, hits.length > 0 ? Number.POSITIVE_INFINITY : undefined) ??
         meets(sight, { through: at, normal: sight.back }, to),
     );
-  return { ...going(placements, where, moment.when, how), by: how === "here" ? here : drag };
+  return { ...going(placements, where, moment.when, how, along), by: how === "here" ? here : drag };
 }
 
 /** How far something goes with a hand that holds it at a place. `foot` is what it stands on. */

@@ -309,7 +309,7 @@ fn those_that_look_at_each_other_are_the_same_in_any_order() {
         }
         assert_eq!(world.at(None, at(1.0)).left_out, []);
         world.0.check();
-        assert_eq!(world.0.broken.iter().count(), 0);
+        assert_eq!(world.0.broken().iter().count(), 0);
     }
 }
 

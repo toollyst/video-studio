@@ -29,6 +29,8 @@ pub mod others;
 #[cfg(test)]
 mod pace_tests;
 #[cfg(test)]
+mod parent_tests;
+#[cfg(test)]
 mod path_tests;
 mod questions;
 #[cfg(test)]

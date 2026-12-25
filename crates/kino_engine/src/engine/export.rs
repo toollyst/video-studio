@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use kino_document::{FilmId, Project};
-use kino_evaluate::{FilmFrames, FilmMoment, evaluate_film};
+use kino_evaluate::{FilmFrames, FilmMoment, Kept};
 use kino_gpu::{GpuError, Picture};
 
 use super::Engine;
@@ -20,6 +20,8 @@ pub struct Export {
     /// Its frames.
     pub frames: FilmFrames,
     not_shown: RefCell<BTreeSet<(String, String)>>,
+    /// Its own, because the project of the engine goes another way.
+    kept: RefCell<Kept>,
 }
 
 impl Export {
@@ -45,13 +47,15 @@ impl Engine {
             frames,
             project: Arc::clone(&self.project),
             not_shown: RefCell::default(),
+            kept: RefCell::default(),
         })
     }
 
     /// Asks for all pictures on the surfaces of its frame `n`, and gives whether they are there.
     /// One that cannot be used is not waited for, and is among [`Export::not_shown`] from then on.
     pub fn is_ready(&self, export: &Export, n: i64) -> bool {
-        let Some(is) = evaluate_film(&export.project, &export.frames, n, 0.0) else {
+        let mut kept = export.kept.borrow_mut();
+        let Some(is) = kept.evaluate_film(&export.project, &export.frames, n, 0.0) else {
             return true;
         };
         let is_ready = self.has_pictures(is.at.pictures.values());
@@ -73,7 +77,9 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        let is = evaluate_film(&export.project, &export.frames, n, 0.0);
+        let mut kept = export.kept.borrow_mut();
+        let is = kept.evaluate_film(&export.project, &export.frames, n, 0.0);
+        drop(kept);
         self.picture_of_moment(is, width, height)
     }
 }

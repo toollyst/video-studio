@@ -8,7 +8,8 @@ use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
 use crate::color::{finish_of, grey, shown};
-use crate::scene::{SceneMoment, evaluate_scene};
+use crate::kept::Kept;
+use crate::scene::SceneMoment;
 use crate::time_map::scene_time;
 
 /// How the frames of a film are spread over its shots.
@@ -138,8 +139,7 @@ pub fn evaluate_film(
     n: i64,
     shutter: f64,
 ) -> Option<FilmMoment> {
-    let (ShotFrames { shot, .. }, k) = frames.at(n)?;
-    evaluate_shot(project, *shot, frames.rate, k, shutter)
+    Kept::default().evaluate_film(project, frames, n, shutter)
 }
 
 /// Picture `k` of a shot, wherever in the film it stands, and also when it is off. `None`
@@ -152,26 +152,54 @@ pub fn evaluate_shot(
     k: i64,
     shutter: f64,
 ) -> Option<FilmMoment> {
-    let (film, shot) = project.shots.get(&id)?;
-    let at = |k| scene_time(shot, time_in_shot(rate, k, shutter));
-    let t = at(k);
-    let still = [k.saturating_sub(1), k.saturating_add(1)]
-        .map(at)
-        .contains(&t);
-    let (nothing, scene, mut at) = match shows(project, *film, shot, t) {
-        Ok((scene, at)) => (None, scene, at),
-        Err(why) => (Some(why), None, only(grey())),
-    };
-    at.moment.finish = finish_of(project.films.get(film));
-    Some(FilmMoment {
-        shot: id,
-        k,
-        t,
-        still,
-        nothing,
-        scene,
-        at,
-    })
+    Kept::default().evaluate_shot(project, id, rate, k, shutter)
+}
+
+impl Kept {
+    /// See [`evaluate_film`].
+    #[must_use]
+    pub fn evaluate_film(
+        &mut self,
+        project: &Project,
+        frames: &FilmFrames,
+        n: i64,
+        shutter: f64,
+    ) -> Option<FilmMoment> {
+        let (ShotFrames { shot, .. }, k) = frames.at(n)?;
+        self.evaluate_shot(project, *shot, frames.rate, k, shutter)
+    }
+
+    /// See [`evaluate_shot`].
+    #[must_use]
+    pub fn evaluate_shot(
+        &mut self,
+        project: &Project,
+        id: ShotId,
+        rate: FrameRate,
+        k: i64,
+        shutter: f64,
+    ) -> Option<FilmMoment> {
+        let (film, shot) = project.shots.get(&id)?;
+        let at = |k| scene_time(shot, time_in_shot(rate, k, shutter));
+        let t = at(k);
+        let still = [k.saturating_sub(1), k.saturating_add(1)]
+            .map(at)
+            .contains(&t);
+        let (nothing, scene, mut at) = match shows(self, project, *film, shot, t) {
+            Ok((scene, at)) => (None, scene, at),
+            Err(why) => (Some(why), None, only(grey())),
+        };
+        at.moment.finish = finish_of(project.films.get(film));
+        Some(FilmMoment {
+            shot: id,
+            k,
+            t,
+            still,
+            nothing,
+            scene,
+            at,
+        })
+    }
 }
 
 /// The scene of a shot that shows one, when it is there.
@@ -183,6 +211,7 @@ pub fn scene_of(project: &Project, shot: &Shot) -> Option<SceneId> {
 
 /// What a shot shows at the moment `t` of its scene, or why it cannot be shown.
 fn shows(
+    kept: &mut Kept,
     project: &Project,
     film: FilmId,
     shot: &Shot,
@@ -210,7 +239,7 @@ fn shows(
     if !entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
         return Err("the camera of this shot is not a camera".into());
     }
-    let at = evaluate_scene(project, scene, Some(camera), t);
+    let at = kept.evaluate_scene(project, scene, Some(camera), t);
     Ok((Some(scene), at))
 }
 
@@ -233,6 +262,7 @@ mod tests {
     use kino_math::{FLICKS_PER_SECOND, pow};
 
     use super::*;
+    use crate::evaluate_scene;
     use crate::tests::{Dice, TWO_SHOTS};
     use crate::time_map::tests::any_shot;
 

@@ -236,8 +236,8 @@ struct Ring(Vec<usize>, i64);
 /// What is found is all of these rings, and the one that is named is the first there is. When
 /// both are there at once, it is the shortest one from the first that is on any.
 fn is_found(project: &Project, rings: &[Ring], why: &str) {
-    let [one] = &project.broken[..] else {
-        panic!("{why}: {:?}", project.broken)
+    let [one] = &project.broken()[..] else {
+        panic!("{why}: {:?}", project.broken())
     };
     let (say, fix) = (&one.say, !one.fix.is_empty());
     assert!(
@@ -253,11 +253,12 @@ fn is_found(project: &Project, rings: &[Ring], why: &str) {
     named.rotate_left(from);
     let with: Vec<usize> = one.with.iter().map(number).collect();
     assert_eq!(with, named, "{why}: {say}");
-    // `"B1" hand follows "B4", which looks at "B1" hand`
+    // `"B1" hand → "B4" → "B1" hand wait for each other: "B1" hand follows "B4", which …`
     let names = say.split('"').skip(1).step_by(2);
     let names: Vec<usize> = names.map(|name| name[1..].parse().unwrap()).collect();
     named.push(*least);
-    assert_eq!(names, named, "{why}: {say}");
+    // Once from one to the next, and then what each of them does.
+    assert_eq!(names, [&named[..], &named[..]].concat(), "{why}: {say}");
     let mut all: Vec<usize> = rings.iter().flat_map(|ring| ring.0.clone()).collect();
     all.sort_unstable();
     all.dedup();
@@ -371,7 +372,7 @@ fn whatever_needs_itself_is_named_and_can_be_cut() {
             is_found(&world.project, &rings[..1], &why);
         }
         cut(&mut world, 0, &arrows[0]);
-        assert!(world.project.broken.is_empty(), "{why}");
+        assert!(world.project.broken().is_empty(), "{why}");
     }
     assert_eq!(twice, 10);
     assert!(
@@ -399,11 +400,15 @@ fn looking_at_each_other_and_taking_turns_is_fine() {
         // Only one flick more, and they need each other.
         let first = Needs::Follow([0, n + 1], false);
         let too_long = turns(first, Needs::Follow(then, false), false);
-        assert_eq!(opened(&files(2, &too_long)).project.broken.len(), 1, "{n}");
+        assert_eq!(
+            opened(&files(2, &too_long)).project.broken().len(),
+            1,
+            "{n}"
+        );
     }
     for (count, arrows) in all {
         let mut world = opened(&files(count, &arrows));
-        let broken = &world.project.broken;
+        let broken = &world.project.broken();
         assert!(broken.is_empty(), "{broken:?}");
         // Also when it is made with commands, one after another.
         for go_away in [true, false] {
@@ -415,6 +420,99 @@ fn looking_at_each_other_and_taking_turns_is_fine() {
                 world.run("value.set", &args).unwrap();
             }
         }
-        assert!(world.project.broken.is_empty());
+        assert!(world.project.broken().is_empty());
+    }
+}
+
+/// Whether where something is, or how it is turned, has to be known before itself. `along` and
+/// `looks` say with what each box goes along, and at which one it looks.
+fn is_around(along: &[Option<usize>], looks: &[Option<usize>]) -> bool {
+    let needs = |(n, turn): (usize, bool)| {
+        let mut all = vec![];
+        all.extend(along[n].map(|to| (to, true)));
+        all.extend(along[n].map(|to| (to, false)));
+        all.extend(looks[n].filter(|_| turn).map(|to| (to, false)));
+        all
+    };
+    let all = (0..along.len()).flat_map(|n| [(n, false), (n, true)]);
+    all.into_iter().any(|from| {
+        let (mut seen, mut open) = (Vec::new(), needs(from));
+        while let Some(one) = open.pop() {
+            if !seen.contains(&one) {
+                seen.push(one);
+                open.extend(needs(one));
+            }
+        }
+        seen.contains(&from)
+    })
+}
+
+#[test]
+fn a_ring_is_refused_with_the_names_on_the_way_around() {
+    let mut dice = Dice(4);
+    let (mut rings, mut fine, mut longest) = (0, 0, 0);
+    while rings < 100 || fine < 100 || longest < 8 {
+        let count = 1 + dice.below(8);
+        let mut world = opened(&files(count, &[]));
+        let (mut along, mut looks) = (vec![None; count], vec![None; count]);
+        // Rather far away from each other, or a long way around would never come up.
+        for step in 0..count * 2 {
+            let (one, attach) = (step % count, dice.below(3) > 0);
+            let to = if dice.below(3) == 0 {
+                dice.below(count)
+            } else {
+                (one + 1) % count
+            };
+            let (name, args) = if attach {
+                along[one] = Some(to);
+                let args = format!(
+                    r#"{{"placement":"{}","parent":"{}"}}"#,
+                    id("pl", one),
+                    id("pl", to)
+                );
+                ("placement.setParent", args)
+            } else if to == one {
+                continue;
+            } else {
+                looks[one] = Some(to);
+                let args = format!(
+                    r#"{{"placement":"{}","kind":"at","target":"{}","layer":{}}}"#,
+                    id("pl", one),
+                    id("pl", to),
+                    dice.id("ly"),
+                );
+                ("motion.setFacing", args)
+            };
+            let bytes = world.project.to_files();
+            let done = world.run(name, &args);
+            if !is_around(&along, &looks) {
+                done.unwrap_or_else(|why| panic!("{args}: {why:?}"));
+                fine += 1;
+                continue;
+            }
+            let why = done.expect_err(&args);
+            assert_eq!(why.code, crate::Code::Cycle, "{args}");
+            assert!(world.project.to_files() == bytes, "{args}");
+            let (names, _) = why.say.split_once(" wait for each other: ").unwrap();
+            let names = names.split(" \u{2192} ").map(|name| name.trim_matches('"'));
+            let names: Vec<usize> = names.map(|name| name[1..].parse().unwrap()).collect();
+            // From each to one that it needs, and back to the first, over the new one.
+            for (from, to) in names.iter().zip(&names[1..]) {
+                assert!(
+                    along[*from] == Some(*to) || looks[*from] == Some(*to),
+                    "{}",
+                    why.say
+                );
+            }
+            assert!(
+                names.len() > 1 && names[0] == names[names.len() - 1],
+                "{}",
+                why.say
+            );
+            assert!(names.contains(&one), "{}", why.say);
+            longest = longest.max(names.len() - 1);
+            rings += 1;
+            break;
+        }
     }
 }

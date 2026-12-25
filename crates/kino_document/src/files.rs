@@ -13,6 +13,7 @@ use crate::id::{
 };
 use crate::json::{self, Is, Json, Problem};
 use crate::keyable::calculated;
+use crate::marks::Marks;
 use crate::old;
 use crate::openpbr::Property;
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
@@ -61,8 +62,8 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 4,
-        "project" | "motion" | "entity" => 2,
+        "set" => 5,
+        "project" | "motion" | "entity" | "placements" => 2,
         _ => 1,
     }
 }
@@ -145,9 +146,9 @@ pub struct Project {
     pub(crate) lines: BTreeMap<String, KeptLines>,
     /// The files this version does not know, and the programs that cannot be read.
     pub(crate) others: Files,
-    /// Where a rule is broken, by record. Only [`Project::check`] and
-    /// [`Project::check_changed`] write it, and nothing of it is in a file.
-    pub broken: Breaks,
+    /// Where a rule is broken, by record. Nothing of it is in a file.
+    pub(crate) broken: Breaks,
+    pub(crate) marks: Marks,
     /// What could not be read, by file.
     pub held: Vec<Held>,
     pub(crate) ends: Ends,

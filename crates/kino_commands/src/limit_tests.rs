@@ -166,7 +166,10 @@ fn written(all: &[&str]) -> Files {
 
 /// The names of the limits that something is beyond.
 fn beyond(project: &Project) -> Vec<&'static str> {
-    let all = project.broken.iter().filter(|one| one.rule == Rule::Range);
+    let all = project
+        .broken()
+        .iter()
+        .filter(|one| one.rule == Rule::Range);
     all.map(|one| one.name).collect()
 }
 

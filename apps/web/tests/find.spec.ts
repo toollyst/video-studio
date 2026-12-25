@@ -148,6 +148,8 @@ const sized = both(box, async (page) => {
   await field(page, "Size over time").click();
   await expect(field(page, "Size: take this key away")).toBeVisible();
 });
+const row = (page: Page, name: string) =>
+  page.getByRole("list", { name: "In this scene" }).getByRole("listitem").filter({ hasText: name });
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -186,6 +188,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],
   "placement.rotate": [box, types("turn y", "30"), ["0 30 0"]],
   "placement.scale": [box, types("size", "2"), ["2"]],
+  "placement.setParent": [box, (page) => row(page, "Box").dragTo(row(page, "Ball")), ["Ball"]],
   "placement.delete": [box, {}],
   "motion.clear": [box, {}],
   "motion.setPointAt": [box, both(clicks('[data-do="motion.setPointAt"]'), onPicture), onPicture],

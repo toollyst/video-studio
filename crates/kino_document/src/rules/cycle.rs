@@ -330,10 +330,13 @@ impl Knot<'_> {
             Some((*from, *at, path, how, &arrow.to))
         });
         let (from, at, path, how, to) = said.next()?;
+        let mut names = format!("{} \u{2192} {}", name(from), name(to));
         let mut say = format!("{} {how} {}", name(from), name(to));
         for (_, _, _, how, to) in said {
+            names += &format!(" \u{2192} {}", name(to));
             say += &format!(", which {how} {}", name(to));
         }
+        let say = format!("{names} wait for each other: {say}");
         let mut with: Vec<Place> = self.around.iter().map(|(from, _)| from.at).collect();
         with.dedup();
         if with.len() > 1 && with.first() == with.last() {

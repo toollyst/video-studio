@@ -35,6 +35,7 @@ export type {
   Color,
   Done,
   FilmFrames,
+  Frame,
   Held,
   Legs,
   Less,

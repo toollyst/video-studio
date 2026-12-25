@@ -98,8 +98,8 @@ fn every_project_opens_and_everything_is_where_it_was() {
         let different: Vec<_> = different.map(|(path, _)| path.as_str()).collect();
         if name == "format-1" {
             let count = |part| different.iter().filter(|path| path.contains(part)).count();
-            let all = ["entities/", "/motion/", "project.json"].map(count);
-            assert_eq!((all, different.len()), ([5, 1, 1], 7));
+            let all = ["entities/", "/motion/", "placements.jsonl", "project.json"].map(count);
+            assert_eq!((all, different.len()), ([5, 1, 1, 1], 8));
             assert!(
                 WAYS.iter()
                     .all(|way| project.settings.calc.is(way.name) == 1)
@@ -139,14 +139,17 @@ fn what_a_newer_version_wrote_is_shown() {
     // It is all there, and what was older is as it would be written now.
     let mut now = files("format-99");
     for is in now.values_mut() {
-        let text = String::from_utf8_lossy(is).replace("\"motion/1\"", "\"motion/2\"");
-        *is = text.replace("\"entity/1\"", "\"entity/2\"").into_bytes();
+        let mut text = String::from_utf8_lossy(is).into_owned();
+        for kind in ["motion", "entity", "placements"] {
+            text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/2\""));
+        }
+        *is = text.into_bytes();
     }
     assert!(project.to_files() == now);
 
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/2","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }

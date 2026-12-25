@@ -155,6 +155,10 @@ fn every_answer_looks_as_described() {
                 format!(r#"{{{path},"point":"{point}","shape":"corner"}}"#),
             ),
             (
+                "motion.setPointName",
+                format!(r#"{{{path},"point":"{point}","name":"Corner"}}"#),
+            ),
+            (
                 "motion.movePoints",
                 format!(r#"{{{path},"points":["{point}"],"by":[1,0,0]}}"#),
             ),

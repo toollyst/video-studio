@@ -4,6 +4,7 @@ use kino_document::{
     At, Body, Field, Files, Json, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId,
     ShotId, TakeId, Value,
 };
+use kino_evaluate::whereabouts;
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
 use crate::random::{Dice, envelope, some_command};
@@ -385,7 +386,7 @@ fn a_picture_changes_one_field_at_a_time() {
         world.run("entity.setMaterial", &one).unwrap();
         assert_eq!(world.steps().0, states.len() - 1, "{field}");
         assert!(Project::open(states.last().unwrap()).unwrap().0 == world.project);
-        assert_eq!(world.project.broken[..], [], "{field}");
+        assert_eq!(world.project.broken()[..], [], "{field}");
     }
     let map = &world.project.entities[&entity].materials["main"].maps["geometry_normal"];
     let mut line = String::new();
@@ -615,10 +616,9 @@ fn every_command_does_what_it_says() {
         placement: ids[1],
         ..Parent::default()
     });
-    let ball = Placement {
-        parent: None,
-        ..ball.clone()
-    };
+    let ball = ball.clone();
+    let there = |project: &Project| whereabouts(project, ids[2], Time::default()).unwrap();
+    let stood = there(&world.project);
     let before = world.project.to_files();
     for id in [ids[1], ids[3]] {
         world
@@ -626,7 +626,18 @@ fn every_command_does_what_it_says() {
             .unwrap();
     }
     let left = &world.project;
+    let ball = Placement {
+        parent: None,
+        at: left.placements[&ids[2]].1.at.clone(),
+        ..ball
+    };
     assert!(left.motions.is_empty() && left.placements[&ids[2]].1 == ball);
+    let [was, is] = [stood, there(left)].map(|is| [is.p, is.facing]);
+    let mut both = was.as_flattened().iter().zip(is.as_flattened());
+    assert!(
+        both.all(|(was, is)| (was - is).abs() < 1e-12),
+        "{was:?} {is:?}"
+    );
     let cameras = left.shots.values().map(|(_, shot)| shot.camera);
     assert_eq!(cameras.collect::<Vec<_>>(), [None, Some(ids[4])]);
     for _ in 0..2 {

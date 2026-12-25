@@ -40,9 +40,17 @@ impl Keyed {
 }
 
 /// What does not change with keys though it could, and why.
-pub const NOT_KEYED: [(&str, &str); 7] = [
+pub const NOT_KEYED: [(&str, &str); 9] = [
     ("at.p", "its path says where it is"),
     ("at.q", "its path or what it looks at says how it is turned"),
+    (
+        "at.k",
+        "it only keeps how something looks that goes along with something else",
+    ),
+    (
+        "parent.inheritScale",
+        "it is a part of what it goes along with",
+    ),
     ("pinned", "it is nothing that a picture shows"),
     ("forward", "it says which side of the entity is its front"),
     ("pivot", "it says around what the entity turns"),

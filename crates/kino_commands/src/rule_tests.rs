@@ -170,11 +170,11 @@ fn whatever_is_done_nothing_is_broken() {
                         assert!((now, world.project.record(&motion)) == is, "{text}");
                     }
                 }
-                let broken = world.project.broken.clone();
+                let broken = world.project.broken().clone();
                 assert!(broken.is_empty(), "{text}: {broken:?}");
                 if n % 100 == 99 {
                     world.project.check();
-                    let broken = &world.project.broken;
+                    let broken = &world.project.broken();
                     assert!(broken.is_empty(), "{text}: {broken:?}");
                 }
             }
@@ -203,7 +203,7 @@ fn set(world: &mut World, text: &str) -> Result<usize, Code> {
     let (name, args) = command(text);
     let done = world.run(name, &args).map_err(|refusal| refusal.code)?;
     assert!(!done.is_empty(), "{text}");
-    Ok(world.project.broken.len())
+    Ok(world.project.broken().len())
 }
 
 /// What was broken before stops nobody, and can be repaired one after another.
@@ -223,7 +223,7 @@ fn a_damaged_project_can_be_repaired() {
     }
     for (name, left) in [("history.undo", 3), ("history.redo", 2)] {
         world.run(name, "{}").unwrap();
-        assert_eq!(world.project.broken.len(), left);
+        assert_eq!(world.project.broken().len(), left);
     }
 }
 
@@ -234,7 +234,7 @@ fn many_steps_lead_back_to_a_damaged_project_or_none_does() {
     let pot = format!("{POT} entity \"en_00000000000000000000000009\"");
     let mut world = damaged(&format!("{pot} & {SHOT} length 0"));
     let first = world.project.clone();
-    assert_eq!(first.broken.len(), 2);
+    assert_eq!(first.broken().len(), 2);
     for (text, left) in [
         (format!("{SHOT} length 1764000000"), 1),
         (format!("{POT} entity \"en_01kdvdna05e008000000000005\""), 0),
@@ -269,7 +269,7 @@ fn whatever_is_broken_can_be_repaired() {
             world.project.apply(change).unwrap();
         }
         world.project.check();
-        assert!(!world.project.broken.is_empty(), "{row}");
+        assert!(!world.project.broken().is_empty(), "{row}");
         let as_it_was = text.split(" & ").map(|one| {
             let mut words = one.trim().split(' ');
             let (of, path) = (words.next().unwrap(), words.next().unwrap());
@@ -292,7 +292,7 @@ fn whatever_is_broken_can_be_repaired() {
         let as_it_was = as_it_was.collect::<Vec<_>>().join(" & ");
         assert_eq!(set(&mut world, &as_it_was), Ok(0), "{row}");
         world.project.check();
-        assert!(world.project.broken.is_empty(), "{row}");
+        assert!(world.project.broken().is_empty(), "{row}");
     }
 }
 
@@ -321,7 +321,7 @@ fn a_release_with_a_wrong_number_can_be_repaired() {
         ] {
             let mut world = damaged(&format!("{of} {}", list(before)));
             let own = |one: &kino_document::Broken| one.fix.contains("a number of its own");
-            assert!(world.project.broken.iter().map(own).eq([true]));
+            assert!(world.project.broken().iter().map(own).eq([true]));
             // Nor can a wrong one take the number of another one.
             for wrong in ["0.hash \"d\"", "0.number 2", "1.number 1"] {
                 let text = format!("{of} releases.{wrong}");
@@ -360,7 +360,7 @@ fn a_number_that_two_shots_have_can_be_given_up_by_either() {
         for delete in [false, true] {
             let mut world = damaged(&twice);
             let fix = |one: &kino_document::Broken| one.fix.contains("shot.setNumber");
-            assert!(world.project.broken.iter().map(fix).eq([true, true]));
+            assert!(world.project.broken().iter().map(fix).eq([true, true]));
             let retired = |world: &World| {
                 let films = world.project.films.values();
                 let mut all = films.flat_map(|film| &film.retired_numbers);
@@ -369,7 +369,7 @@ fn a_number_that_two_shots_have_can_be_given_up_by_either() {
             if delete {
                 let args = format!(r#"{{"shot":"{first}"}}"#);
                 world.run("shot.delete", &args).unwrap();
-                assert!(world.project.broken.is_empty());
+                assert!(world.project.broken().is_empty());
             } else {
                 assert_eq!(set(&mut world, &format!("{first} number \"900\"")), Ok(0));
             }
@@ -379,7 +379,7 @@ fn a_number_that_two_shots_have_can_be_given_up_by_either() {
             let again = set(&mut world, &format!("{second} number \"A-7\""));
             assert_eq!(again, Err(Code::NumberTaken));
             world.project.check();
-            assert!(world.project.broken.is_empty());
+            assert!(world.project.broken().is_empty());
         }
     }
 }
@@ -435,10 +435,10 @@ value.set {"of":"FIRST","path":["camera"]}"#;
         if let Err(why) = world.run(name, args) {
             panic!("{line}: {why:?}");
         }
-        assert!(world.project.broken.is_empty(), "{line}");
+        assert!(world.project.broken().is_empty(), "{line}");
     }
     let again = Project::open(&world.project.to_files()).unwrap().0;
-    assert!(again.broken.is_empty());
+    assert!(again.broken().is_empty());
     assert!(run_file(&Files::new(), "a = film.create {\"name\":\"Empty\"}\n").is_ok());
 }
 
@@ -469,7 +469,7 @@ batch pl 5000 3 {"placement":"ID"}"#;
         "fi_01kdvdna01e008000000000001",
     );
     let id = |kind: &str, n: usize| format!("{kind}_{n:026}");
-    let mut placed = "{\"format\":\"placements/1\"}\n".to_string();
+    let mut placed = "{\"format\":\"placements/2\"}\n".to_string();
     for n in 0..10_000 {
         let parent = format!(r#","parent":{{"placement":"{}"}}"#, id("pl", n / 2));
         let parent = if n % 3 == 1 { &parent } else { "" };
@@ -506,7 +506,7 @@ batch pl 5000 3 {"placement":"ID"}"#;
     println!(
         "everything: {:?}, broken: {}",
         start.elapsed(),
-        world.project.broken.len()
+        world.project.broken().len()
     );
 
     let mut slow = Vec::new();

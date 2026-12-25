@@ -1,9 +1,10 @@
 use kino_document::{At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, Value};
 use kino_evaluate::turned_aside;
-use kino_math::{Quat, add, atan2, subtract};
+use kino_math::{Quat, Time, add, atan2, subtract};
 
 use super::facing::look_there;
 use super::motion::{carry, has_path};
+use super::parent::let_go;
 use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, between, tidy};
@@ -30,7 +31,8 @@ define! {
         s: Option<[f64; 3]>,
     }
 
-    /// Moves something that stands in a scene. Its path comes along as a whole.
+    /// Moves something that stands in a scene. Its path comes along as a whole. When it goes along
+    /// with something else, `p` is as seen from there.
     Command "placement.move" => go_to, Edit, Quick, ["옮기기", "Move"],
     Move {
         /// What is moved.
@@ -62,11 +64,15 @@ define! {
     }
 
     /// Takes something out of its scene, with its motion. The entity stays. What looked at it goes
-    /// on looking where it was last.
+    /// on looking where it was last. What went along with it goes by itself, from where that is.
     Command "placement.delete" => delete, Delete, Quick, ["씬에서 빼기", "Take out of the scene"],
     Remove {
         /// What goes away.
         placement: PlacementId,
+        /// The moment of the scene at which nothing else moves by this. Without one the beginning.
+        t: Option<Time>,
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
     }
 }
 
@@ -145,7 +151,8 @@ fn scale(work: &mut Work, Scale { placement: id, s }: Scale) -> Done {
     work.set(Place::Placement(scene, id), &SIZE, &s)
 }
 
-fn delete(work: &mut Work, Remove { placement: id }: Remove) -> Done {
+fn delete(work: &mut Work, args: Remove) -> Done {
+    let id = args.placement;
     let scene = work.placement(id)?.0;
     let project = &work.project;
     let shots = project.shots.iter();
@@ -153,18 +160,11 @@ fn delete(work: &mut Work, Remove { placement: id }: Remove) -> Done {
     let shots: Vec<Place> = shots
         .map(|(id, (film, _))| Place::Shot(*film, *id))
         .collect();
-    let all = project.placements.iter();
-    let along = all.filter(|(_, (_, one))| one.parent.as_ref().is_some_and(|p| p.placement == id));
-    let along: Vec<Place> = along
-        .map(|(id, (scene, _))| Place::Placement(*scene, *id))
-        .collect();
     look_there(work, scene, id)?;
     for shot in shots {
         work.clear(shot, "camera")?;
     }
-    for placement in along {
-        work.clear(placement, "parent")?;
-    }
+    let_go(work, id, args.t, args.film_t)?;
     if work.project.motions.contains_key(&(scene, id)) {
         work.delete(Place::Motion(scene, id))?;
     }

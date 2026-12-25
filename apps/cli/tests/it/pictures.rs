@@ -15,6 +15,12 @@ const CAMERA_B: &str = "pl_01kdvdna0de00800000000000d";
 const FILM: &str = "films/fi_01kdvdna01e008000000000001/film.json";
 pub const SHOTS: &str = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
 const PLACEMENTS: &str = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
+/// How the box stands, and the same with a direction that nobody calculates yet.
+const STANDS: &str = r#""at":{"p":[-10,0.7,0]}"#;
+const TURNS: &str = r#""at":{"p":[-10,0.7,0],"q":{"f":"t"}}"#;
+/// What is said about that when it is read.
+const READ: &str = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl, line 3: \"q\" is an \
+    expression, which is not calculated yet\n";
 const MOTION: &str =
     "scenes/sc_01kdvdna02e008000000000002/motion/pl_01kdvdna0ae00800000000000a.json";
 
@@ -399,18 +405,15 @@ fn what_is_not_in_a_picture_is_said_once() {
     if !has_card(&folder) {
         return;
     }
-    let order = "\"order\":\"a1\"";
-    let parent = format!("{order},\"parent\":{{\"placement\":\"pl_01kdvdna0be00800000000000b\"}}");
     let camera = format!("\"camera\":\"{CAMERA_B}\",");
-    let changes = [(PLACEMENTS, order, &*parent), (SHOTS, &*camera, "")];
+    let changes = [(PLACEMENTS, STANDS, TURNS), (SHOTS, &*camera, "")];
     changed(&folder.join("project"), &changes);
     let words = "pictures project --from 58 --to 61 --size 64x36 -o row";
-    let expected =
-        "not as it should be: Box: it goes along with something else, which is not calculated yet
-not as it should be: shot 001-0020: this shot has no camera
-";
+    let expected = "not as it should be: Box: its direction changes with time or is calculated, \
+        which is not done yet\nnot as it should be: shot 001-0020: this shot has no camera\n";
+    let expected = [READ, expected].concat();
     let (number, answer, beside) = said(&mut kino(&folder, words));
-    assert_eq!((number, &*beside), (0, expected));
+    assert_eq!((number, beside), (0, expected));
     assert_eq!(answer, "drawn: 4, already there: 0\n");
 }
 
@@ -423,24 +426,25 @@ fn what_looks_at_something_that_is_gone_is_still_in_the_picture() {
     }
     let to =
         r#""facing":{"at":{"target":{"placement":"pl_00000000000000000000000001","p":[0,0,0]}}}"#;
-    let order = "\"order\":\"a1\"";
-    let parent = format!("{order},\"parent\":{{\"placement\":\"pl_01kdvdna0be00800000000000b\"}}");
     let mut drawn = Vec::new();
-    for (name, change, why) in [
+    for (name, change, read, why) in [
         (
             "looks",
             (MOTION, r#""facing": {"along":{}}"#, to),
+            "",
             "what it looks at is gone\n",
         ),
         (
             "away",
-            (PLACEMENTS, order, &*parent),
-            "it goes along with something else",
+            (PLACEMENTS, STANDS, TURNS),
+            READ,
+            "its direction changes with time or is calculated",
         ),
     ] {
         changed(&folder.join(name), &[change]);
         let words = format!("picture {name} --frame 36 --size 96x54 -o {name}.png");
         let (number, _, beside) = said(&mut kino(&folder, &words));
+        let beside = beside.strip_prefix(read).unwrap();
         let expected = format!("not as it should be: Box: {why}");
         assert!(number == 0 && beside.starts_with(&expected), "{beside}");
         assert_eq!(beside.lines().count(), 1, "{beside}");

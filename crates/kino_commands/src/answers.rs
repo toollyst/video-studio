@@ -2,7 +2,7 @@
 //! test of the engine holds the real answers against it.
 
 use crate::shape::{PAIR, POINT as THREE, Shape, TURN as FOUR, group, named};
-use Shape::{Any, Either, Group, List, Named, Number, OrNull, Text, Whole, Word, Yes};
+use Shape::{Any, Either, Group, List, Named, Number, OrNull, Row, Text, Whole, Word, Yes};
 
 /// As somebody wrote it.
 const COLOR: Shape = named!["Color":
@@ -285,6 +285,11 @@ const PLACEMENT: Shape = named!["PlacementRow":
     q: OrNull(&TURN),
     /// How many times bigger it is.
     s: OrNull(&POINT),
+    /// How far it leans: along x with y, along x with z, and along y with z.
+    k: POINT,
+    /// What it goes along with, and whether the size of that stretches it too. All of the above
+    /// is as seen from there.
+    parent: OrNull(&Group(group![placement: Text, inheritScale: Yes])),
     /// Whether a path takes it from moment to moment.
     moves: Yes,
     pinned: Yes,
@@ -297,6 +302,9 @@ pub(crate) const WHERE: Shape = named!["Where":
     facing: POINT,
     /// In meters per second.
     speed: Number,
+    /// What it goes along with. A place in that is at `p` and as many times each of its `axes`
+    /// in the world.
+    in: OrNull(&Named("Frame", &Group(group![p: POINT, axes: Row(3, &POINT)]))),
 ];
 
 pub(crate) const FACING: Shape = named!["Facing":

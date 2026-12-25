@@ -38,7 +38,7 @@ pub struct Worked {
 impl<'a> Work<'a> {
     pub fn new(project: &'a mut Project, seen: Option<ShotId>) -> Self {
         let (back, forth, changed) = (Vec::new(), Vec::new(), Vec::new());
-        let broken = project.broken.clone();
+        let broken = project.broken().clone();
         Self {
             project,
             seen,
@@ -83,7 +83,7 @@ impl<'a> Work<'a> {
             let fits = self.project.apply(change);
             debug_assert!(fits.is_ok(), "{fits:?}");
         }
-        self.project.broken = self.broken;
+        self.project.set_broken(self.broken);
     }
 
     /// Looks at everything that the work can have broken. What was broken before does not
@@ -94,7 +94,7 @@ impl<'a> Work<'a> {
         }
         let never = self.project.check_changed(&self.changed, &self.in_parts);
         let never = never.into_iter().next();
-        let new = never.or_else(|| new(&self.broken, &self.project.broken).cloned());
+        let new = never.or_else(|| new(&self.broken, self.project.broken()).cloned());
         new.map_or(Ok(()), |one| Err(refused(one)))
     }
 
