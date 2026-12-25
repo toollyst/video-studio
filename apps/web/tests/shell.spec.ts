@@ -347,7 +347,8 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
   expect(busy.time).toBeLessThan(10);
   // When something was changed there, and there is nothing to be seen, this says so.
   expect(Math.min(...longest)).toBeGreaterThan(10);
-  expect(Math.max(...longest)).toBeLessThan(1000);
+  // It is about 700 on one processor and 1200 on another.
+  expect(Math.max(...longest)).toBeLessThan(2500);
   expect(busy.choosing).toBeLessThan(300);
 });
 

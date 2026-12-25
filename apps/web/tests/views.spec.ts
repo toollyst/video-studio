@@ -326,8 +326,9 @@ test("what was pressed right when the card was lost is not forgotten in silence"
     }, name);
   await again(page, () => lose("New: 3D"));
   await expect(missing).toBeVisible();
-  // Nothing was on its way, so there is nothing to say.
-  await press(page, "New: 3D");
+  // Nobody pressed anything since the page was opened, so there is nothing to say.
+  await page.reload();
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   await expect(missing).toHaveCount(0);
   await again(page, () => lose("nothing"));
   await expect(missing).toHaveCount(0);
