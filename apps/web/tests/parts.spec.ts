@@ -56,12 +56,33 @@ test.describe("what comes when it is needed", () => {
       .evaluateAll((all) => all.map((one) => (one as HTMLCanvasElement).toDataURL()));
   /** Whoever says that it did not come. */
   const complaints = (page: Page) => page.getByText(FAILED.trim());
-  const screen = (page: Page) => page.locator("[data-panel=view] canvas").screenshot();
+
+  /** How much of the picture has the color of bricks. Nothing else in this film has it. */
+  async function bricks(page: Page) {
+    const png = (await page.locator("[data-panel=view] canvas").screenshot()).toString("base64");
+    return page.evaluate(async (png) => {
+      const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
+      const image = await createImageBitmap(blob);
+      const { width, height } = image;
+      const context = new OffscreenCanvas(width, height).getContext("2d");
+      context?.drawImage(image, 0, 0);
+      const { data } = context?.getImageData(0, 0, width, height) ?? { data: [] };
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if ((data[i] ?? 0) > 40 + (data[i + 2] ?? 0)) count++;
+      return count / width / height;
+    }, png);
+  }
+
+  /** Goes to where a tenth of the picture is the box. */
+  async function toBox(page: Page) {
+    await field(page, "Frame").fill("27");
+    await field(page, "Frame").press("Enter");
+  }
 
   async function select(page: Page) {
     await page.getByRole("button", { name: "Box (prop)", exact: true }).click();
-    await field(page, "Frame").fill("48");
-    await field(page, "Frame").press("Enter");
+    await toBox(page);
   }
 
   /** Presses what asks for a file, and gives it one. */
@@ -108,13 +129,14 @@ test.describe("what comes when it is needed", () => {
     await rename(page, "Crate");
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await toBox(page);
     await page.waitForTimeout(500);
     expect(asked).toEqual([]);
 
-    const before = await screen(page);
+    expect(await bricks(page)).toBe(0);
     await add(page, "base_color", BRICKS);
     await expect(page.getByText("bricks-color.png 256 × 256")).toBeVisible();
-    await expect.poll(async () => (await screen(page)).equals(before)).toBe(false);
+    await expect.poll(() => bricks(page)).toBeGreaterThan(0.05);
     expect(asked).toHaveLength(1);
 
     await context.setOffline(true);
@@ -132,7 +154,6 @@ test.describe("what comes when it is needed", () => {
     await start(page, info, SECOND, SECOND);
     await select(page);
     const { held, go } = await hold(page);
-    const before = await screen(page);
     await expect(late(page)).toHaveCount(0);
     await add(page, "base_color", BRICKS);
     await expect(late(page)).toBeVisible();
@@ -140,10 +161,11 @@ test.describe("what comes when it is needed", () => {
     await expect(late(page)).toBeVisible();
     await page.screenshot({ path: info.outputPath("getting.png") });
     expect(held).toHaveLength(1);
+    expect(await bricks(page)).toBe(0);
     await go();
     await expect(late(page)).toHaveCount(0);
     await expect(page.getByText("bricks-color.png 256 × 256")).toBeVisible();
-    await expect.poll(async () => (await screen(page)).equals(before)).toBe(false);
+    await expect.poll(() => bricks(page)).toBeGreaterThan(0.05);
   });
 
   test("a film that waits for it can be cancelled and holds up no other", async ({
@@ -181,7 +203,7 @@ test.describe("what comes when it is needed", () => {
     await select(page);
     const drawn = page.locator('[data-shot] canvas:not([data-drawn="0"])');
     await expect(drawn).toHaveCount(2);
-    const unread = await screen(page);
+    expect(await bricks(page)).toBe(0);
     const squares = await strip(page);
     await rename(page, "Crate");
     await page.screenshot({ path: info.outputPath("failed.png") });
@@ -222,11 +244,11 @@ test.describe("what comes when it is needed", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(alert(page)).toHaveCount(0);
     await expect(page.getByText("bricks.png 256 × 256")).toBeVisible();
-    await expect.poll(async () => (await screen(page)).equals(unread)).toBe(false);
+    await expect.poll(() => bricks(page)).toBeGreaterThan(0.05);
     await expect(page.getByRole("button", { name: "Crate (prop)", exact: true })).toBeVisible();
     const both = async () => (await strip(page)).filter((one, at) => one !== squares[at]).length;
     await expect.poll(both).toBe(2);
-    const bricks = await strip(page);
+    const small = await strip(page);
     // Only the film still waits for somebody.
     await list.click();
     await expect(page.getByLabel("Answer")).toBeEmpty();
@@ -241,7 +263,7 @@ test.describe("what comes when it is needed", () => {
     // Whoever opens it now sees the same.
     await page.reload();
     await expect(drawn).toHaveCount(2);
-    await expect.poll(() => strip(page)).toEqual(bricks);
+    await expect.poll(() => strip(page)).toEqual(small);
   });
 
   test("it also comes for a picture that had no turn yet when it did not", async ({
