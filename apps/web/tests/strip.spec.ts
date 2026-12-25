@@ -146,6 +146,8 @@ test("only the picture of the shot that changed is drawn again", async ({ page }
 test("ten shots are mixed, and every number stays", async ({ page }, info) => {
   await page.setViewportSize({ width: 1601, height: 1000 });
   await page.getByRole("button", { name: "New: 3D" }).click();
+  // Until it is open, what is done goes into the project that is still there.
+  await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
   /** What is on screen becomes a shot, right after this one. */
   const addAfter = async (at: number) => {
     await blocks(page).nth(at).click();

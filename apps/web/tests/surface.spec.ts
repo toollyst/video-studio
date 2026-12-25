@@ -116,6 +116,8 @@ test("forty balls look like they do outside of the browser", async ({ page }) =>
       return { name, args: JSON.parse(line.slice(name.length)) };
     });
   await page.locator('button[data-do="project.new"]').first().click();
+  // Until it is open, what is done goes into the project that is still there.
+  await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
   await page.locator('button[data-do="all.show"]').click();
   await field(page, "Command").selectOption("batch");
   await field(page, "Arguments").fill(JSON.stringify({ name: "All", commands }));

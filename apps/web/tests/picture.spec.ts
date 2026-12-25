@@ -791,6 +791,8 @@ const apart = (page: Page, two: Buffer[], circle: number[]) =>
 test("wood and bricks look like they do outside of the browser", async ({ page }, info) => {
   await page.goto("/");
   await page.locator('button[data-do="project.new"]').first().click();
+  // Until it is open, what is done goes into the project that is still there.
+  await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
   await page.locator('button[data-do="all.show"]').click();
   const does = async (name: string, args: string) => {
     await field(page, "Command").selectOption(name);
