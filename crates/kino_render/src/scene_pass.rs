@@ -141,7 +141,7 @@ impl ScenePass {
             let input = [lens, toward_sun, sun, around].map(|[x, y, z]| [x, y, z, 0.0]);
             gpu.queue
                 .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
-            for thing in &moment.things {
+            for thing in moment.all() {
                 match prepare(thing, &moment.camera, &axes, meshes) {
                     Ok(values) => ready.push(values),
                     Err(count) => *count(&mut skipped) += 1,

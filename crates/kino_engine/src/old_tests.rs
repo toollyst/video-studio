@@ -19,11 +19,11 @@ const KNOWN: &str = "../../tests/projects/moments.txt";
 fn sum(project: &Project, scene: SceneId, time: Time) -> String {
     let mut sum = Sum::default();
     let seen = evaluate_scene(project, scene, None, time);
-    let things = seen.moment.things.iter();
+    let things = seen.moment.all();
     let things: BTreeMap<_, _> = things
         .map(|thing| (seen.numbers[thing.number as usize], thing.place))
         .collect();
-    for id in &seen.numbers {
+    for id in &*seen.numbers {
         sum.add(id.to_string().as_bytes());
         if let Ok(is) = whereabouts(project, *id, time) {
             sum.numbers(is.p.into_iter().chain(is.facing));
@@ -134,7 +134,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let begins = format!("a newer version wrote scenes/{scene}/scene.json (scene/99, this one");
     assert!(why.starts_with(&begins), "{why}");
     let seen = evaluate_scene(&project, scene, None, Time::default());
-    assert!(seen.moment.things.len() > 1);
+    assert!(seen.moment.all().count() > 1);
     assert!(project.to_files()[&format!("scenes/{scene}/scene.json")].ends_with(b"}\n"));
     // It is all there, and what was older is as it would be written now.
     let mut now = files("format-99");

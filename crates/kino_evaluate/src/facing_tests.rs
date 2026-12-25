@@ -398,12 +398,7 @@ fn what_cannot_be_looked_at_says_so() {
         let (id, is) = (world.id(BOX), world.ask(BOX, 1.0));
         // It is still in the picture, and turned as it stands when there is nowhere to look.
         let all = world.at(None, at(1.0));
-        assert!(
-            all.moment
-                .things
-                .iter()
-                .any(|thing| thing.number as usize == BOX)
-        );
+        assert!(all.moment.all().any(|thing| thing.number as usize == BOX));
         let said: Vec<_> = all
             .left_out
             .iter()

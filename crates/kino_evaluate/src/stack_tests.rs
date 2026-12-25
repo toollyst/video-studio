@@ -134,7 +134,7 @@ fn many_layers(dice: &mut Dice, world: &mut World) {
     }
 }
 
-fn layers(world: &mut World, number: usize, all: Vec<Layer>) {
+pub fn layers(world: &mut World, number: usize, all: Vec<Layer>) {
     let key = (world.scene(), world.id(number));
     if !world.0.motions.contains_key(&key) {
         world.moves(number, &[], None);
@@ -190,7 +190,7 @@ fn a_layer_that_is_off_leaves_nothing_behind() {
 }
 
 /// A layer as it is written, with a point at the beginning if it has a place.
-fn layer(mode: &str, weight: &str, place: Option<[f64; 3]>, rest: &str) -> Layer {
+pub fn layer(mode: &str, weight: &str, place: Option<[f64; 3]>, rest: &str) -> Layer {
     let place = place.map(|p| {
         let point = format!(r#"{{"id":"pt_{:026}","p":{p:?},"t":0}}"#, 1);
         format!(r#","position":{{"path":{{"points":[{point}]}}}}"#)
@@ -356,7 +356,7 @@ fn half_a_look_is_in_the_middle_between_both() {
         let is = world.ask(BALL, 1.0);
         let seen = evaluate_scene(&world.0, world.scene(), None, at(1.0));
         let its = |number: u32| seen.numbers[number as usize] == world.id(BALL);
-        let mut things = seen.moment.things.iter();
+        let mut things = seen.moment.all();
         let ball = things.find(|thing| its(thing.number)).unwrap();
         let turn = Quat::from_axes(ball.place.turn.columns()).unwrap();
         (is.facing, is.p, turn)

@@ -16,6 +16,7 @@ use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
 use crate::stack::{Laid, On, back, laid_at, looks, places, stack};
+use crate::still::{Part, Slot, Stills};
 
 /// What is found of a scene, one grain after another in their order.
 pub(crate) struct Standing<'a> {
@@ -23,10 +24,9 @@ pub(crate) struct Standing<'a> {
     pub scene: SceneId,
     time: Time,
     order: &'a Order,
-    /// By their numbers.
+    part: &'a Part,
+    /// Those that are calculated here, as they are in the part.
     all: Vec<Known<'a>>,
-    /// Of which one only so many levels of what it stands on are looked at.
-    only: Option<(PlacementId, usize)>,
 }
 
 struct Known<'a> {
@@ -37,6 +37,8 @@ struct Known<'a> {
     stack: Vec<Laid<'a>>,
     /// What it stands on, when it is a camera.
     rig: Option<Stand<'a>>,
+    /// How many levels of that are looked at.
+    levels: usize,
     /// The same as its keys make it now, when it has any, and whether its size comes from them.
     own: Option<Box<(Own<'a>, bool)>>,
     /// What of it does nothing.
@@ -56,12 +58,11 @@ struct Spot<'a> {
 }
 
 /// How it is turned.
-struct Turned {
-    turn: Axes,
-    /// The same, to the last digit of what stands in the file when nothing turns it.
-    q: [f64; 4],
+pub(crate) struct Turned {
     /// What everything stands in that goes along with it.
     frame: Frame,
+    /// How that is turned, to the last digit of what stands in the file when nothing turns it.
+    q: [f64; 4],
     /// Whether keys say how large it is, or what it takes its size from.
     sized: bool,
     /// Why it stands still when it would move, or does not look where it would.
@@ -83,6 +84,8 @@ pub(crate) struct Stands {
 
 const ALONG: &str = "it goes along with something else, ";
 const AROUND: &str = "it and something else wait for each other";
+/// Nobody hears this: what stands still never needs what moves.
+const NOT_HERE: &str = "it moves";
 
 impl Kept {
     /// One placement at `time`, without the rest of its scene.
@@ -121,10 +124,10 @@ impl Kept {
         let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
         let order = Order::up_to(project, *scene, id);
         let number = order.number(id).ok_or("it is not there")?;
-        look(
-            &Standing::new(self, project, *scene, &order, time, None),
-            number,
-        )
+        let part = Part::all(&order);
+        let found = |number: usize| Found::of(project, *scene, order.needs[number].0);
+        let standing = Standing::new(self, (project, *scene), (&order, &part), time, found);
+        look(&standing, number)
     }
 
     /// What a camera stands on at `time`, and what each level of that does. The levels are those
@@ -141,12 +144,20 @@ impl Kept {
         let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
         let order = Order::up_to(project, *scene, id);
         let number = order.number(id).ok_or("it is not there")?;
+        let part = Part::all(&order);
         let motion = project.motions.get(&(*scene, id));
         let shown = motion.and_then(|motion| rig_shown(motion, None));
         let mut now = None;
         for level in 0..Rig::LEVELS.len() {
-            let only = Some((id, level + 1));
-            let all = Standing::new(self, project, *scene, &order, time, only);
+            let found = |one: usize| {
+                let mut found = Found::of(project, *scene, order.needs[one].0);
+                if one == number {
+                    found.levels = level + 1;
+                }
+                found
+            };
+            let (of, order) = ((project, *scene), (&order, &part));
+            let all = Standing::new(self, of, order, time, found);
             let stands = all.stands(number)?;
             let What::Camera(camera) = stands.what else {
                 return Err("it is not a camera".into());
@@ -168,7 +179,7 @@ impl Kept {
             });
             let turned = all.all[number].turned.as_ref().map_err(Clone::clone)?;
             now.levels[level].p = stands.whereabouts.p;
-            now.levels[level].turn = rig::angles(turned.turn).map(f64::to_degrees);
+            now.levels[level].turn = rig::angles(turned.frame.turn).map(f64::to_degrees);
         }
         now.ok_or_else(String::new)
     }
@@ -196,80 +207,121 @@ pub fn rig_shown(motion: &Motion, into: Option<LayerId>) -> Option<&Layer> {
 }
 
 impl<'a> Standing<'a> {
-    pub fn new(
+    /// All of a scene. Only what moves is calculated.
+    pub fn with(
         kept: &mut Kept,
         project: &'a Project,
         scene: SceneId,
-        order: &'a Order,
+        stills: &'a Stills,
         time: Time,
-        only: Option<(PlacementId, usize)>,
     ) -> Self {
-        #[cfg(test)]
-        (kept.stood += order.row.len());
-        let known = order.needs.iter().map(|(id, _)| {
-            let (is, (motion, held)) = (whole(project, *id), motion_of(project, (scene, *id)));
-            let mut say = Vec::from_iter(held);
-            let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
-            let mut rig = Stand::of(&stack, levels_of(only, *id));
-            if let (Some(on), Ok((_, entity))) = (rig, &is) {
-                if entity.kind == "camera" {
-                    on.say(&mut say);
-                } else {
-                    say.push("only a camera stands on something".into());
-                    rig = None;
-                }
-                if stack.iter().filter(|laid| laid.layer.rig.is_some()).count() > 1 {
-                    say.push("only the uppermost layer says what it stands on".into());
-                }
-            }
-            let own = is.as_ref().ok();
-            let own = own.and_then(|is| own_at(project, scene, *is, &stack, time, &mut say));
-            Known {
-                is,
-                motion,
-                stack,
-                rig,
-                own,
-                say,
-                spot: Err(String::new()),
-                turned: Err(String::new()),
-            }
+        let (order, part) = (&*stills.order, &stills.part);
+        let found = |number: usize| Found::of(project, scene, order.needs[number].0);
+        Self::new(kept, (project, scene), (order, part), time, found)
+    }
+
+    /// `found` gives what is written about a number of the order.
+    pub fn new(
+        kept: &mut Kept,
+        (project, scene): (&'a Project, SceneId),
+        (order, part): (&'a Order, &'a Part),
+        time: Time,
+        mut found: impl FnMut(usize) -> Found<'a>,
+    ) -> Self {
+        let known = part.here.iter().map(|number| {
+            let found = found(*number);
+            known(project, scene, time, found)
         });
         let mut all = Self {
             project,
             scene,
             time,
             order,
+            part,
             all: known.collect(),
-            only,
         };
-        for (Grain { number, turn }, goes_around) in &order.row {
-            let why = || match &all.all[*number].is {
-                Ok(_) => AROUND.into(),
-                Err(why) => why.clone(),
-            };
-            if *turn {
-                let is = if *goes_around {
-                    Err(why())
-                } else {
-                    all.turn(*number)
-                };
-                all.all[*number].turned = is;
-            } else {
-                let is = if *goes_around {
-                    Err(why())
-                } else {
-                    all.place(kept, *number)
-                };
-                all.all[*number].spot = is;
-            }
+        for (grain, goes_around) in &part.row {
+            all.find(kept, *grain, *goes_around);
         }
         all
     }
 
-    /// Which placement every number is.
-    pub fn ids(&self) -> impl Iterator<Item = &PlacementId> {
-        self.order.needs.iter().map(|(id, _)| id)
+    fn find(&mut self, kept: &mut Kept, Grain { number, turn }: Grain, goes_around: bool) {
+        #[cfg(test)]
+        (kept.stood += 1);
+        let why = || match &self.all[number].is {
+            Ok(_) => AROUND.into(),
+            Err(why) => why.clone(),
+        };
+        if turn {
+            let is = if goes_around {
+                Err(why())
+            } else {
+                self.turn(number)
+            };
+            self.all[number].turned = is;
+        } else {
+            let is = if goes_around {
+                Err(why())
+            } else {
+                self.place(kept, number)
+            };
+            self.all[number].spot = is;
+        }
+    }
+
+    /// Which one of the order this is.
+    pub fn id(&self, number: usize) -> PlacementId {
+        self.order.needs[number].0
+    }
+
+    /// One more, which needs nothing of the others.
+    pub fn add(&mut self, found: Found<'a>) {
+        let known = known(self.project, self.scene, self.time, found);
+        self.all.push(known);
+    }
+
+    /// Calculates all that were added.
+    pub fn find_added(&mut self, kept: &mut Kept) {
+        for number in 0..self.all.len() {
+            for turn in [false, true] {
+                self.find(kept, Grain { number, turn }, false);
+            }
+        }
+    }
+
+    /// The number and the id of each that is calculated here.
+    pub fn ids(&self) -> impl Iterator<Item = (usize, PlacementId)> {
+        let here = self.part.here.iter();
+        here.map(|number| (*number, self.id(*number)))
+    }
+
+    /// Where each of those is and how it is turned, for whoever keeps that.
+    pub fn known(
+        &mut self,
+    ) -> impl Iterator<Item = (Result<[f64; 3], String>, Result<Turned, String>)> {
+        let all = self.all.drain(..);
+        all.map(|known| (known.spot.map(|spot| spot.p), known.turned))
+    }
+
+    /// Where another one is, or why nobody can say.
+    fn spot_of(&self, number: usize) -> Result<[f64; 3], &str> {
+        match &self.part.slots[number] {
+            Slot::Here(at) => self.all[*at].spot.as_ref().map(|spot| spot.p),
+            Slot::Still(is) => is.spot.as_ref().copied(),
+            Slot::Moves => return Err(NOT_HERE),
+        }
+        .map_err(String::as_str)
+    }
+
+    /// The same for how it is turned.
+    fn turned_of(&self, number: usize) -> Result<&Turned, &str> {
+        match &self.part.slots[number] {
+            Slot::Here(at) => self.all[*at].turned.as_ref(),
+            Slot::Still(is) => is.turned.as_ref(),
+            Slot::Moves => return Err(NOT_HERE),
+        }
+        .map_err(String::as_str)
     }
 
     fn is(&self, number: usize) -> Result<(&'a Placement, &'a Entity), String> {
@@ -287,7 +339,7 @@ impl<'a> Standing<'a> {
     fn is_in_sized(&self, is: &Placement) -> bool {
         let parent = is.parent.as_ref().filter(|parent| parent.inherit_scale);
         let number = parent.and_then(|parent| self.order.number(parent.placement));
-        let turned = number.and_then(|number| self.all[number].turned.as_ref().ok());
+        let turned = number.and_then(|number| self.turned_of(number).ok());
         turned.is_some_and(|turned| turned.sized)
     }
 
@@ -297,7 +349,7 @@ impl<'a> Standing<'a> {
             return Ok(None);
         };
         let number = self.order.number(parent.placement);
-        let why = match number.map(|number| &self.all[number].turned) {
+        let why = match number.map(|number| self.turned_of(number)) {
             Some(Ok(turned)) => return Ok(Some(&turned.frame)),
             // Of a long chain only the first one says it.
             Some(Err(why)) => why.strip_prefix(ALONG).unwrap_or(why),
@@ -390,7 +442,7 @@ impl<'a> Standing<'a> {
         };
         let mut at = |time| {
             let (lies, stack) = self.lies(kept, is, motion, time)?;
-            let rig = Stand::of(&stack, levels_of(self.only, is.id));
+            let rig = Stand::of(&stack, known.levels);
             let on = rig.map(|rig| place(rig, lies, time)).transpose()?.flatten();
             Ok::<_, String>(on.map_or(lies, |[_, p]| p))
         };
@@ -509,16 +561,11 @@ impl<'a> Standing<'a> {
             let shape = shaped(&turn, k, s, stretch.as_ref());
             stretch = Some(times(&shape, &swapped(&turn)));
         }
-        let (p, frame) = (spot.p, turn);
-        let frame = Frame {
-            p,
-            turn: frame,
-            stretch,
-        };
+        let p = spot.p;
+        let frame = Frame { p, turn, stretch };
         Ok(Turned {
-            turn,
-            q,
             frame,
+            q,
             sized,
             say,
         })
@@ -579,11 +626,11 @@ impl<'a> Standing<'a> {
                 (_, p) => (p, Some(gone.into())),
             };
         };
-        match &self.all[other].spot {
-            Ok(is) => {
+        match self.spot_of(other) {
+            Ok(p) => {
                 let part = target.part.as_ref();
                 let part = part.map(|_| "it looks at the whole of it, and not at the part yet");
-                (Some(is.p), part.map(String::from))
+                (Some(p), part.map(String::from))
             }
             Err(why) => (None, say(&format!("what it looks at has no place, {why}"))),
         }
@@ -598,7 +645,7 @@ impl<'a> Standing<'a> {
         let mut what = self.what(number, sized)?;
         let turned = known.turned.as_ref().map_err(Clone::clone)?;
         let spot = known.spot.as_ref().map_err(Clone::clone)?;
-        let (p, speed, Turned { turn, q, .. }) = (spot.p, spot.speed, turned);
+        let (p, speed, turn) = (spot.p, spot.speed, &turned.frame.turn);
 
         let sized = turned.sized || !measured(&entity.body);
         let mut say = turned.say.clone();
@@ -636,7 +683,7 @@ impl<'a> Standing<'a> {
         Ok(Stands {
             what,
             place,
-            q: *q,
+            q: turned.q,
             whereabouts: Whereabouts {
                 p,
                 facing,
@@ -706,15 +753,87 @@ fn rig_of<'a>(
     Stand::of(&stack, Rig::LEVELS.len()).filter(|_| entity.kind == "camera")
 }
 
-/// How many levels of what this one stands on are looked at.
-fn levels_of(only: Option<(PlacementId, usize)>, id: PlacementId) -> usize {
-    only.filter(|(is, _)| *is == id)
-        .map_or(Rig::LEVELS.len(), |(_, levels)| levels)
+/// What is written about a placement.
+pub(crate) struct Found<'a> {
+    pub is: Result<(&'a Placement, &'a Entity), String>,
+    pub motion: Option<&'a Motion>,
+    /// Why its motion does not count.
+    held: Option<String>,
+    /// How many levels of what it stands on are looked at.
+    levels: usize,
+}
+
+impl<'a> Found<'a> {
+    pub fn of(project: &'a Project, scene: SceneId, id: PlacementId) -> Self {
+        Self::with(project, scene, id, project.placements.get(&id))
+    }
+
+    /// The same for whoever goes through all of them and has it already.
+    pub fn with(
+        project: &'a Project,
+        scene: SceneId,
+        id: PlacementId,
+        is: Option<&'a (SceneId, Placement)>,
+    ) -> Self {
+        let (is, (motion, held)) = (whole(project, id, is), motion_of(project, (scene, id)));
+        let levels = Rig::LEVELS.len();
+        Self {
+            is,
+            motion,
+            held,
+            levels,
+        }
+    }
+}
+
+/// What of it can be known without the others.
+fn known<'a>(
+    project: &'a Project,
+    scene: SceneId,
+    time: Time,
+    Found {
+        is,
+        motion,
+        held,
+        levels,
+    }: Found<'a>,
+) -> Known<'a> {
+    let mut say = Vec::from_iter(held);
+    let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
+    let mut rig = Stand::of(&stack, levels);
+    if let (Some(on), Ok((_, entity))) = (rig, &is) {
+        if entity.kind == "camera" {
+            on.say(&mut say);
+        } else {
+            say.push("only a camera stands on something".into());
+            rig = None;
+        }
+        if stack.iter().filter(|laid| laid.layer.rig.is_some()).count() > 1 {
+            say.push("only the uppermost layer says what it stands on".into());
+        }
+    }
+    let own = is.as_ref().ok();
+    let own = own.and_then(|is| own_at(project, scene, *is, &stack, time, &mut say));
+    Known {
+        is,
+        motion,
+        stack,
+        rig,
+        levels,
+        own,
+        say,
+        spot: Err(String::new()),
+        turned: Err(String::new()),
+    }
 }
 
 /// A placement that can be calculated at all, and its entity.
-fn whole(project: &Project, id: PlacementId) -> Result<(&Placement, &Entity), String> {
-    let (scene, is) = project.placements.get(&id).ok_or("it is not there")?;
+fn whole<'a>(
+    project: &'a Project,
+    id: PlacementId,
+    is: Option<&'a (SceneId, Placement)>,
+) -> Result<(&'a Placement, &'a Entity), String> {
+    let (scene, is) = is.ok_or("it is not there")?;
     if let Some(broken) = project.stops(At::Placement(*scene, id)) {
         return Err(broken.say.clone());
     }

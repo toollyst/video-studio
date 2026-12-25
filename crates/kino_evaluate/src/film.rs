@@ -536,7 +536,7 @@ mod tests {
             };
             let near = shown.iter().zip(color).all(|(a, b)| (a - b).abs() < 1e-6);
             assert!(near && is.scene.is_none(), "{nothing} {shown:?}");
-            assert_eq!((is.t, is.at.moment.things.len()), (t, 0));
+            assert_eq!((is.t, is.at.moment.all().count()), (t, 0));
         }
     }
 }

@@ -18,7 +18,7 @@ use crate::stack::{looks, that_count};
 pub enum Step {
     /// Which moment it is for this one. Nothing is done here yet.
     OwnTime,
-    /// What never moves is not calculated again. Nothing yet.
+    /// What never moves is not calculated again, see [`crate::still`]. Nothing is left to do here.
     Still,
     /// Its own place and direction, or its path and the way that goes.
     Stand,
@@ -90,7 +90,12 @@ impl Needs {
         }
     }
 
-    /// The same for one that may not stand in this scene.
+    /// All of them, some more than once.
+    pub fn ids(&self) -> impl Iterator<Item = PlacementId> {
+        self.along.into_iter().chain(self.looks.iter().copied())
+    }
+
+    /// What one needs that may not stand in this scene.
     pub fn in_scene(project: &Project, scene: SceneId, id: PlacementId) -> Option<Self> {
         let (stands_in, is) = project.placements.get(&id)?;
         (*stands_in == scene).then(|| Self::of(project, scene, is))
@@ -184,11 +189,16 @@ fn before(
 fn row(needs: &[(PlacementId, Needs)], grains: &[Grain]) -> Vec<(Grain, bool)> {
     let first = |at: usize| {
         let Grain { number, turn } = grains[at];
-        let (id, own) = &needs[number];
+        let (own, its) = &needs[number];
         // What is not there is not waited for.
-        before(own, (*id, turn)).filter_map(|(id, turn)| {
-            let number = number_of(needs, id)?;
-            grains.binary_search(&Grain { number, turn }).ok()
+        before(its, (*own, turn)).filter_map(move |(id, turn)| {
+            let is_own = id == *own;
+            let number = is_own.then_some(number).or_else(|| number_of(needs, id))?;
+            let grain = Grain { number, turn };
+            // Here it is when all of them are asked for.
+            let at = number * 2 + usize::from(turn);
+            let at = Some(at).filter(|at| grains.get(*at) == Some(&grain));
+            at.or_else(|| grains.binary_search(&grain).ok())
         })
     };
     let (mut waits, mut after) = (vec![0; grains.len()], vec![Vec::new(); grains.len()]);

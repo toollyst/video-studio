@@ -56,7 +56,7 @@ fn numbers_that_are_far_too_large_can_still_be_drawn() {
             panic!("{is:?}")
         };
         assert!(lux.is_finite() && lux.abs() > 1e9 && (*lux > 0.0) == (full > 0.0));
-        let mut maps = is.things.iter().filter_map(|thing| thing.maps.as_ref());
+        let mut maps = is.all().filter_map(|thing| thing.maps.as_ref());
         let from = maps.next().unwrap().takes[0].from.as_flattened();
         assert!(from.iter().all(|x| x.is_finite()), "{from:?}");
     }
@@ -367,7 +367,7 @@ fn size_and_pivot_are_where_they_should_be() {
     at_.q = Value::Fixed(Turn(turn.unwrap().0));
     at_.s = Value::Fixed([2.0, 1.0, 1.0]);
     let all = world.at(None, at(0.0));
-    let thing = &all.moment.things[1];
+    let thing = all.moment.all().nth(1).unwrap();
     let axes = thing.place.turn.columns();
     // Its pivot, one metre along x of its own, is in the place it was put.
     let pivot = add(thing.place.at, axes[0]);
@@ -375,7 +375,7 @@ fn size_and_pivot_are_where_they_should_be() {
     for (axis, expected) in axes.into_iter().zip([6.0, 3.0, 3.0]) {
         assert!((length(axis) - expected).abs() < 1e-6);
     }
-    assert_eq!(all.shapes[&thing.mesh], Shape::Block([2.0, 1.4, 4.2]));
+    assert_eq!(all.shape(thing.mesh), Some(&Shape::Block([2.0, 1.4, 4.2])));
     assert!(near(world.ask(BOX, 0.0).p, [4.0, 5.0, 6.0]));
 }
 
@@ -388,8 +388,8 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
         change(&mut world);
         let all = world.at(Some(CAMERA), at(1.0));
         assert!(!bits(&all).contains("NaN"));
-        let things = &all.moment.things;
-        assert!(things.iter().all(|thing| thing.number as usize != number));
+        let mut things = all.moment.all();
+        assert!(things.all(|thing| thing.number as usize != number));
         let is = whereabouts(&world.0, world.id(number), at(1.0));
         assert_eq!(all.left_out, [(world.id(number), is.unwrap_err())]);
         (all.left_out[0].1.clone(), all.moment.camera)
@@ -449,7 +449,7 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
     world.entity(BOX).materials = Json::read(paint, 1).unwrap().to().unwrap();
     let all = world.at(None, at(1.0));
     assert_eq!(
-        all.moment.things[BOX].surface,
+        all.moment.all().nth(BOX).unwrap().surface,
         kino_frame::Surface::default()
     );
     assert!(all.left_out[0].1.contains("so it is grey"));
@@ -511,7 +511,7 @@ fn the_numbers_say_which_placement_a_thing_is() {
     let mut world = World::new();
     let numbers = |world: &World| {
         let all = world.at(None, at(2.0));
-        let things = all.moment.things.iter();
+        let things = all.moment.all();
         let ids = things.map(|thing| (thing.number, all.numbers[thing.number as usize]));
         (ids.collect::<Vec<_>>(), all.numbers.len())
     };
@@ -521,10 +521,13 @@ fn the_numbers_say_which_placement_a_thing_is() {
     assert_eq!(numbers(&world), (expected.to_vec(), 5));
     // Two of one entity are one shape, and with another measure it is another one.
     let all = world.at(None, at(2.0));
-    let keys = |all: &SceneMoment| [0, 1, 2].map(|i| all.moment.things[i].mesh);
+    let keys = |all: &SceneMoment| [0, 1, 2].map(|i| all.moment.all().nth(i).unwrap().mesh);
     world.placement(BALL).entity = world.placement(BOX).entity;
     let same = world.at(None, at(2.0));
-    assert_eq!((keys(&same)[2], same.shapes.len()), (keys(&all)[1], 2));
+    assert_eq!(
+        (keys(&same)[2], same.all_shapes().count()),
+        (keys(&all)[1], 2)
+    );
     let Body::Box(body) = &mut world.entity(BOX).body else {
         panic!()
     };

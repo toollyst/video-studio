@@ -540,7 +540,7 @@ fn a_material_is_seen_as_it_is_now_whatever_was_done() {
     let of = |project: &Project, _: &[_]| {
         let is = |project: &Project| {
             let is = evaluate_scene(project, scene, None, Time::default());
-            let things = is.moment.things.iter();
+            let things = is.moment.all();
             things.map(|thing| thing.surface).collect::<Vec<_>>()
         };
         let now = is(project);

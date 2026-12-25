@@ -1,31 +1,42 @@
 //! What follows from a project and not from the time, so that it is made only once.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use kino_document::{Place, PlacementId, Point, Project, SceneId};
+use kino_document::{Breaks, Place, PlacementId, Point, Project, SceneId};
 
 use crate::order::{Needs, Order};
+use crate::still::Stills;
 use crate::way::Track;
 
 /// The number of a layer, and its path.
 type Tracks = Vec<(usize, Rc<Track>)>;
 
-/// The measured paths and what is calculated before what, for whoever asks about one project
-/// again and again. An answer is the same with it and without, to the last bit. What was changed
-/// without [`Project::apply`] or [`Project::change`] needs a new one.
+/// The measured paths, what is calculated before what, and all that stands still, for whoever asks
+/// about one project again and again. An answer is the same with it and without, to the last bit.
+/// What was changed without [`Project::apply`] or [`Project::change`] needs a new one.
 #[derive(Default)]
 pub struct Kept {
     /// The number of the project that all of it is about.
     number: Option<u64>,
+    /// What was broken in it then.
+    broken: Breaks,
     tracks: BTreeMap<(SceneId, PlacementId), Tracks>,
     orders: BTreeMap<SceneId, Rc<Order>>,
+    /// Each with what changed since.
+    stills: BTreeMap<SceneId, (Rc<Stills>, BTreeSet<PlacementId>)>,
     /// How many paths and orders were made.
     #[cfg(test)]
     pub made: [usize; 2],
     /// How many places and directions were calculated.
     #[cfg(test)]
     pub stood: usize,
+    /// How many that stand still were calculated.
+    #[cfg(test)]
+    pub stills_made: usize,
+    /// Whether everything counts as moving.
+    #[cfg(test)]
+    pub all_move: bool,
 }
 
 impl Kept {
@@ -37,32 +48,70 @@ impl Kept {
         }
         let since = self.number.and_then(|number| project.since(number));
         self.number = Some(number);
-        let Some(since) = since else {
-            self.tracks.clear();
+        // What is broken does not look anywhere. That can also be so only for a while, when
+        // somebody holds something where it cannot be, so what counts is what came of it.
+        if self.broken != *project.broken() {
+            self.broken = project.broken().clone();
             self.orders.clear();
+            self.stills.clear();
+        }
+        let Some(since) = since else {
+            self.forget();
             return;
         };
+        let mut entities = BTreeSet::new();
         for what in since {
             match what {
-                Some(Place::Project) => {
-                    self.tracks.clear();
-                    self.orders.clear();
-                }
-                // What is broken does not look anywhere.
-                None => self.orders.clear(),
+                Some(Place::Project) => self.forget(),
                 Some(Place::Motion(scene, id)) => {
                     self.tracks.remove(&(scene, id));
-                    self.is_in_order(project, scene, id);
+                    self.has_changed(project, scene, id);
                 }
-                Some(Place::Placement(scene, id)) => self.is_in_order(project, scene, id),
-                Some(Place::Scene(scene)) => _ = self.orders.remove(&scene),
-                Some(_) => {}
+                Some(Place::Placement(scene, id)) => self.has_changed(project, scene, id),
+                Some(Place::Scene(scene)) => {
+                    self.orders.remove(&scene);
+                    self.stills.remove(&scene);
+                }
+                Some(
+                    Place::Entity(id)
+                    | Place::Code(id, _)
+                    | Place::Within(id, _)
+                    | Place::WithinMotion(id, _),
+                ) => _ = entities.insert(id),
+                // Nothing in a scene is made of these.
+                Some(
+                    Place::Location(_)
+                    | Place::Film(_)
+                    | Place::Shot(..)
+                    | Place::Row(..)
+                    | Place::Data(_),
+                )
+                | None => {}
             }
+        }
+        if entities.is_empty() {
+            return;
+        }
+        for (stills, changed) in self.stills.values_mut() {
+            let ids = stills.numbers.iter().copied();
+            changed.extend(ids.filter(|id| {
+                let is = project.placements.get(id);
+                is.is_some_and(|(_, is)| entities.contains(&is.entity))
+            }));
         }
     }
 
+    fn forget(&mut self) {
+        self.tracks.clear();
+        self.orders.clear();
+        self.stills.clear();
+    }
+
     /// Whoever moves something changes its record all the time, but not what it needs.
-    fn is_in_order(&mut self, project: &Project, scene: SceneId, id: PlacementId) {
+    fn has_changed(&mut self, project: &Project, scene: SceneId, id: PlacementId) {
+        if let Some((_, changed)) = self.stills.get_mut(&scene) {
+            changed.insert(id);
+        }
         if let Some(order) = self.orders.get(&scene)
             && order.need(id) != Needs::in_scene(project, scene, id).as_ref()
         {
@@ -70,7 +119,7 @@ impl Kept {
         }
     }
 
-    pub(crate) fn order(&mut self, project: &Project, scene: SceneId) -> Rc<Order> {
+    fn order(&mut self, project: &Project, scene: SceneId) -> Rc<Order> {
         self.catch_up(project);
         let order = self.orders.entry(scene).or_insert_with(|| {
             #[cfg(test)]
@@ -78,6 +127,22 @@ impl Kept {
             Rc::new(Order::of(project, scene))
         });
         Rc::clone(order)
+    }
+
+    /// Everything in a scene that stands still, and what is to be calculated of the others.
+    pub(crate) fn stills(&mut self, project: &Project, scene: SceneId) -> Rc<Stills> {
+        let order = self.order(project, scene);
+        let was = self.stills.remove(&scene);
+        let same = |(was, changed): &&(Rc<Stills>, BTreeSet<_>)| {
+            changed.is_empty() && Rc::ptr_eq(&was.order, &order)
+        };
+        let stills = match was.as_ref().filter(same) {
+            Some((was, _)) => Rc::clone(was),
+            None => Rc::new(Stills::new(self, project, scene, order, was.as_ref())),
+        };
+        let kept = (Rc::clone(&stills), BTreeSet::new());
+        self.stills.insert(scene, kept);
+        stills
     }
 
     /// The path of this placement in the layer `at`, which goes through these points.

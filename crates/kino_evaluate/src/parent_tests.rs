@@ -131,7 +131,7 @@ fn ten_thousand_in_each_other_need_no_room() {
         let is = whereabouts(&project, last, Time::default()).unwrap();
         assert_eq!(is.p, [0.0, 5000.0, 0.0]);
         let all = evaluate_scene(&project, scene, None, Time::default());
-        assert_eq!(all.moment.things.len(), 10_000);
+        assert_eq!(all.moment.still.len(), 10_000);
         // The camera that sees all of it from above goes through it once, and not once for each.
         let mut kept = Kept::default();
         let camera = above(&mut kept, &project, scene, 1.0);

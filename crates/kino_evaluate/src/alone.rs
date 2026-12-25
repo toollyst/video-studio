@@ -27,9 +27,9 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, aspect: f64) ->
     let all = project.placements.values();
     let along = all.filter(|(at, is)| *at == scene && is.parent.is_some());
     // All at once, because everything in a long chain needs all that is before it.
-    let order = (along.count() > 0).then(|| kept.order(project, scene));
-    let beginning = |order| Standing::new(kept, project, scene, order, Time::default(), None);
-    let standing = order.as_deref().map(beginning);
+    let stills = (along.count() > 0).then(|| kept.stills(project, scene));
+    let beginning = |stills| Standing::with(kept, project, scene, stills, Time::default());
+    let standing = stills.as_deref().map(beginning);
     for (id, (at, placement)) in &project.placements {
         if *at != scene {
             continue;

@@ -3,7 +3,8 @@
 use std::f64::consts::PI;
 
 use kino_engine::{
-    Engine, Files, Picture, PlacementId, Project, Quat, SceneId, Through, Time, View, run_file,
+    Engine, Files, Light, Picture, PlacementId, Project, Quat, SceneId, Skipped, Through, Time,
+    View, run_file,
 };
 use kino_evaluate::evaluate_scene;
 use kino_math::{color::Space, cos, sin};
@@ -33,6 +34,33 @@ type Drawn = (Picture, Vec<(PlacementId, String)>);
 fn draw(engine: &mut Engine, scene: SceneId, through: Through) -> Drawn {
     let drawn = engine.picture_of_scene(scene, through, Time::default(), 160, 90);
     pollster::block_on(drawn).unwrap()
+}
+
+/// How a moment is split into what stands still and what moves is not to be seen.
+#[test]
+fn what_stands_still_is_drawn_like_everything_else() {
+    let Some(mut engine) = engine() else { return };
+    let files = two_shots();
+    engine.open(&files).unwrap();
+    let (project, scene) = (Project::open(&files).unwrap().0, scene_of(&files));
+    let through = Through::Camera(project.placements.keys().nth(3).copied());
+    for t in [0, 1_411_200_000, 2_000_000_000].map(Time::from_flicks) {
+        // This gets the shapes onto the card.
+        let drawn = engine.picture_of_scene(scene, through.clone(), t, 160, 90);
+        let (_, left_out) = pollster::block_on(drawn).unwrap();
+        assert!(left_out.is_empty());
+        let mut split = evaluate_scene(&project, scene, through.clone(), t).moment;
+        split.lights.push(Light::Around {
+            lux: 100_000.0,
+            color: [1.0; 3],
+        });
+        assert_eq!((split.things.len(), split.still.len()), (1, 2));
+        let mut one = split.clone();
+        (one.things, one.still) = (split.all().cloned().collect(), Default::default());
+        let [split, one] = [split, one]
+            .map(|moment| pollster::block_on(engine.picture_of(&moment, 160, 90)).unwrap());
+        assert!(split == one && split.1 == Skipped::default());
+    }
 }
 
 #[test]
@@ -152,7 +180,7 @@ fn what_nobody_knows_is_a_grey_box_in_its_place() {
         Time::default(),
     );
     assert_eq!((is.left_out.len(), is.boxes.len()), (100, 100));
-    for (n, thing) in is.moment.things.iter().enumerate() {
+    for (n, thing) in is.moment.all().enumerate() {
         let id = is.numbers[thing.number as usize];
         let middle = is.boxes[&id];
         let number: usize = id.to_string()[3..].parse().unwrap();
@@ -221,7 +249,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
     let (_, left_out) = draw(&mut engine, scene, None.into());
     let is = evaluate_scene(&project, scene, None, Time::default());
     assert_eq!(is.left_out, left_out);
-    assert_eq!(is.moment.things.len() + left_out.len(), 1000);
+    assert_eq!(is.moment.all().count() + left_out.len(), 1000);
     for why in ["no size", "too large", "too far"] {
         let named = left_out.iter().filter(|(_, say)| say.contains(why));
         assert!(named.count() > 20, "{why}");

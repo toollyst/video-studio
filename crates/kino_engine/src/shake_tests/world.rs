@@ -541,7 +541,7 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
             .ok_or_else(|| format!("{what} {numbers:?}"))
     }
     let is = &at.moment;
-    for thing in &is.things {
+    for thing in is.all() {
         all("the place", &thing.place.at)?;
         all("the turn", thing.place.turn.0.as_flattened())?;
         all("the surface", &thing.surface.numbers())?;
@@ -588,7 +588,7 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         )?;
     }
     at.boxes.values().try_for_each(|at| all("a grey box", at))?;
-    at.shapes.values().try_for_each(|shape| match shape {
+    at.all_shapes().try_for_each(|(_, shape)| match shape {
         Shape::Block(size) => all("a block", size),
         Shape::Ball(radius) => all("a ball", &[*radius]),
         Shape::Plane(size) => all("a plane", size),

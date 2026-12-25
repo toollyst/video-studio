@@ -9,6 +9,7 @@ use kino_frame::{Maps, PictureKey, Repeat, Slot, Surface, Take};
 use kino_math::{Time, cos, sin};
 
 use crate::keys::surface_value;
+use crate::moves::material_moves;
 
 /// The part of a basic shape that has a material. There is no other.
 const MAIN: &str = "main";
@@ -71,23 +72,46 @@ pub struct Pictured {
 /// pictures on it. A value that cannot be drawn is the usual one, and one that is out of its
 /// range the nearest that is not: see [`not_drawn`].
 ///
-/// Every thing in every picture asks for this, so it stays with the materials until they change.
+/// Every thing that moves asks for this in every picture.
 pub fn surface_of(materials: &Names<Material>, time: Time) -> (Surface, bool, Option<Pictured>) {
-    let usual = || (Surface::default(), true, None);
     if materials.is_empty() {
         return usual();
     }
-    // Not even looked for, because ten thousand things are ten thousand walks through memory.
-    let always = materials.remember(|| match materials.get(MAIN) {
-        Some(main) if main.base.values().any(|is| matches!(is, Value::Keys(_))) => None,
-        Some(main) => Some(worked_out(main, time)),
-        None => Some(usual()),
-    });
+    let always = always(materials, |is| is.surface.clone());
     always.unwrap_or_else(|| {
-        materials
-            .get(MAIN)
-            .map_or_else(usual, |is| worked_out(is, time))
+        let main = materials.get(MAIN);
+        main.map_or_else(usual, |is| worked_out(is, time))
     })
+}
+
+fn usual() -> (Surface, bool, Option<Pictured>) {
+    (Surface::default(), true, None)
+}
+
+/// Whether something in the materials is another one at another moment.
+pub(crate) fn changes(materials: &Names<Material>) -> bool {
+    !materials.is_empty() && always(materials, |is| is.changes)
+}
+
+/// What follows from materials at any time.
+struct Always {
+    /// Unless there are keys for it.
+    surface: Option<(Surface, bool, Option<Pictured>)>,
+    changes: bool,
+}
+
+/// It stays with the materials until they change. They are not even looked for then, because ten
+/// thousand things are ten thousand walks through memory.
+fn always<T>(materials: &Names<Material>, take: impl Fn(&Always) -> T) -> T {
+    let work_out = || Always {
+        surface: match materials.get(MAIN) {
+            Some(main) if main.base.values().any(|is| matches!(is, Value::Keys(_))) => None,
+            Some(main) => Some(worked_out(main, Time::default())),
+            None => Some(usual()),
+        },
+        changes: materials.iter().any(|(_, is)| material_moves(is)),
+    };
+    materials.remember(work_out, take)
 }
 
 fn worked_out(material: &Material, time: Time) -> (Surface, bool, Option<Pictured>) {
@@ -478,10 +502,11 @@ mod tests {
                 let start = Instant::now();
                 let is = crate::evaluate_scene(project, *scene, None, kino_math::Time::default());
                 *least = least.min(start.elapsed().as_secs_f64() * 1000.0);
-                assert_eq!(is.moment.things.len(), 10_000);
+                assert_eq!(is.moment.still.len(), 10_000);
             }
         }
         println!("grey, one color, five values: {least:.2?} ms");
-        assert!(least[2] < 14.5 && least[2] < least[0] * 1.1);
+        assert!(least[2] < 14.5, "it takes too long");
+        assert!(least[2] < least[0] * 1.1, "paint takes too long");
     }
 }

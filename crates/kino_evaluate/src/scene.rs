@@ -1,6 +1,7 @@
 //! What stands in a scene, put into the words of the half that draws.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::sync::Arc;
 
 use kino_document::{
@@ -11,27 +12,32 @@ use kino_frame::{
 };
 use kino_math::{Quat, Time, subtract};
 
-use crate::color::{chosen_finish, grey, shown};
+use crate::color::{chosen_finish, grey, shown as shown_color};
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
 use crate::stand::{Standing, Stands};
+use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
 
-/// A scene at one moment.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// A scene at one moment. Two are the same, and are written the same, when they show the same,
+/// whatever of it stands still.
+#[derive(Clone, Default)]
 pub struct SceneMoment {
     /// What is to be drawn. Of the lights it has only the sun, when one stands in the scene.
     pub moment: Moment,
     /// The one color behind everything, as a screen shows it, when the scene has that instead of
     /// a sky.
     pub sky: Option<[f32; 3]>,
-    /// Which placement the number of a thing stands for: all of the scene, by id.
-    pub numbers: Vec<PlacementId>,
-    /// The shapes behind the keys of the things.
+    /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
+    /// other ones stand there it is the same `Arc`.
+    pub numbers: Arc<Vec<PlacementId>>,
+    /// The shapes behind the keys of the things that may be different at another moment.
     pub shapes: BTreeMap<MeshKey, Shape>,
     /// The pictures behind those.
     pub pictures: BTreeMap<PictureKey, Picture>,
+    /// The same for those that stand still, see [`Moment::still`].
+    pub still: Arc<StillNeeds>,
     /// From where it is seen. `None` when there is no such camera.
     pub camera: Option<View>,
     /// What is not in the moment as it should be, and why. A view that cannot be used has the
@@ -41,12 +47,168 @@ pub struct SceneMoment {
     pub boxes: BTreeMap<PlacementId, [f64; 3]>,
 }
 
+/// The shapes and the pictures behind the keys of some things.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[allow(missing_docs)]
+pub struct StillNeeds {
+    pub shapes: BTreeMap<MeshKey, Shape>,
+    pub pictures: BTreeMap<PictureKey, Picture>,
+}
+
 impl SceneMoment {
     /// Notes which files the pictures are.
     pub(crate) fn need(&mut self, Pictured { maps, files, .. }: Pictured) -> Arc<Maps> {
         let files = files.into_iter().map(|file| (file.key(), file));
         self.pictures.extend(files);
         maps
+    }
+
+    /// The shape behind the key of a thing.
+    #[must_use]
+    pub fn shape(&self, key: MeshKey) -> Option<&Shape> {
+        let here = self.shapes.get(&key);
+        here.or_else(|| self.still.shapes.get(&key))
+    }
+
+    /// The shapes behind the keys of all things, each once.
+    pub fn all_shapes(&self) -> impl Iterator<Item = (&MeshKey, &Shape)> {
+        let still = self.still.shapes.iter();
+        let more = still.filter(|(key, _)| !self.shapes.contains_key(key));
+        self.shapes.iter().chain(more)
+    }
+
+    /// The pictures behind those, each once.
+    pub fn all_pictures(&self) -> impl Iterator<Item = &Picture> {
+        let still = self.still.pictures.iter();
+        let more = still.filter(|(key, _)| !self.pictures.contains_key(key));
+        self.pictures.iter().chain(more).map(|(_, file)| file)
+    }
+}
+
+impl fmt::Debug for SceneMoment {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // Whoever adds a field has to say here what it looks like.
+        let Self {
+            moment,
+            sky,
+            numbers,
+            shapes: _,
+            pictures: _,
+            still: _,
+            camera,
+            left_out,
+            boxes,
+        } = self;
+        let pictures = self.all_pictures().map(|file| (file.key(), file));
+        f.debug_struct("SceneMoment")
+            .field("moment", moment)
+            .field("sky", sky)
+            .field("numbers", numbers)
+            .field("shapes", &kino_math::map(self.all_shapes()))
+            .field("pictures", &kino_math::map(pictures))
+            .field("camera", camera)
+            .field("left_out", left_out)
+            .field("boxes", boxes)
+            .finish()
+    }
+}
+
+impl PartialEq for SceneMoment {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            moment,
+            sky,
+            numbers,
+            shapes: _,
+            pictures: _,
+            still: _,
+            camera,
+            left_out,
+            boxes,
+        } = self;
+        let pictures = |of: &Self| kino_math::set(of.all_pictures().map(Picture::key));
+        *moment == other.moment
+            && *sky == other.sky
+            && *numbers == other.numbers
+            && kino_math::map(self.all_shapes()) == kino_math::map(other.all_shapes())
+            && pictures(self) == pictures(other)
+            && *camera == other.camera
+            && *left_out == other.left_out
+            && *boxes == other.boxes
+    }
+}
+
+/// What there is to see of one placement.
+#[derive(Clone)]
+pub(crate) struct Shown {
+    /// What is not as it should be.
+    say: Vec<String>,
+    is: Shows,
+}
+
+#[derive(Clone)]
+enum Shows {
+    Nothing,
+    /// With what is behind its keys, and whether it only stands for something else. The number
+    /// is not known yet.
+    Thing(Thing, Shape, Vec<Picture>, bool),
+    Camera(Camera, Option<View>),
+    Sun(Light),
+}
+
+/// What some placements give to a moment.
+#[derive(Default)]
+pub(crate) struct Seen {
+    pub things: Vec<Thing>,
+    pub needs: StillNeeds,
+    left_out: Vec<(PlacementId, String)>,
+    boxes: BTreeMap<PlacementId, [f64; 3]>,
+    /// Only the first of all counts.
+    suns: Vec<(PlacementId, Light)>,
+}
+
+impl Seen {
+    pub fn add(&mut self, number: usize, id: PlacementId, Shown { say, is }: Shown) {
+        self.left_out.extend(say.into_iter().map(|why| (id, why)));
+        match is {
+            Shows::Thing(thing, shape, files, stands_for) => {
+                if stands_for {
+                    self.boxes.insert(id, thing.place.at);
+                }
+                self.needs.shapes.insert(thing.mesh, shape);
+                let files = files.into_iter().map(|file| (file.key(), file));
+                self.needs.pictures.extend(files);
+                let number = number as u32;
+                self.things.push(Thing { number, ..thing });
+            }
+            Shows::Sun(sun) => self.suns.push((id, sun)),
+            Shows::Nothing | Shows::Camera(..) => {}
+        }
+    }
+
+    /// What there was of those that still stand as they did. `now` gives the numbers of those.
+    pub fn take_over(&mut self, was: &Stills, now: impl Fn(PlacementId) -> Option<usize>) {
+        for thing in was.things.iter() {
+            let Some(number) = now(was.numbers[thing.number as usize]) else {
+                continue;
+            };
+            let shape = was.needs.shapes.get(&thing.mesh);
+            let shape = shape.map(|shape| (thing.mesh, *shape));
+            self.needs.shapes.extend(shape);
+            let files = thing.maps.iter().flat_map(|maps| &maps.pictures);
+            let files = files.filter_map(|(key, _)| was.needs.pictures.get_key_value(key));
+            let files = files.map(|(key, file)| (*key, file.clone()));
+            self.needs.pictures.extend(files);
+            let (number, thing) = (number as u32, thing.clone());
+            self.things.push(Thing { number, ..thing });
+        }
+        let stays = |id: PlacementId| now(id).is_some();
+        let (said, boxes, suns) = (&was.seen.left_out, &was.seen.boxes, &was.seen.suns);
+        let said = said.iter().filter(|(id, _)| stays(*id));
+        self.left_out.extend(said.cloned());
+        let boxes = boxes.iter().filter(|(id, _)| stays(**id));
+        self.boxes.extend(boxes.map(|(id, at)| (*id, *at)));
+        self.suns.extend(suns.iter().filter(|(id, _)| stays(*id)));
     }
 }
 
@@ -136,9 +298,9 @@ impl Kept {
         through: impl Into<Through>,
         time: Time,
     ) -> SceneMoment {
-        let order = self.order(project, scene);
-        let standing = Standing::new(self, project, scene, &order, time, None);
-        seen_through(&standing, through.into())
+        let stills = self.stills(project, scene);
+        let standing = Standing::with(self, project, scene, &stills, time);
+        seen_through(&standing, &stills, through.into())
     }
 
     /// See [`whereabouts`].
@@ -175,8 +337,54 @@ impl Kept {
     }
 }
 
-/// The last two steps, for everything that stands there.
-fn seen_through(standing: &Standing, through: Through) -> SceneMoment {
+/// The last two steps, for one of those that a part calculates.
+pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
+    let stands = match standing.stands(at) {
+        Ok(stands) => stands,
+        Err(why) => {
+            let (say, is) = (vec![why], Shows::Nothing);
+            return Shown { say, is };
+        }
+    };
+    let mut say = stands.say.clone();
+    let is = match stands.what {
+        What::Shape(shape, surface, pictured, instead) => {
+            if let Some(why) = no_picture(shape, &stands.place) {
+                // What keys make so small for a while is as somebody wants it.
+                say.extend((stands.seen && !stands.sized).then(|| why.into()));
+                let is = Shows::Nothing;
+                return Shown { say, is };
+            }
+            let instead = instead.filter(|(_, stands_for)| stands.seen || !stands_for);
+            let stands_for = instead.as_ref().is_some_and(|(_, stands_for)| *stands_for);
+            say.extend(instead.map(|(why, _)| why));
+            let (maps, files) = pictured.map(|is| (is.maps, is.files)).unzip();
+            let thing = Thing {
+                number: 0,
+                mesh: shape.key(),
+                place: stands.place,
+                surface,
+                maps,
+                paint: PaintKey::default(),
+                seen: stands.seen,
+            };
+            Shows::Thing(thing, shape, files.unwrap_or_default(), stands_for)
+        }
+        What::Camera(lens) => {
+            let (camera, view) = seen_by(lens, &stands);
+            Shows::Camera(camera, view)
+        }
+        What::Sun(lux) => Shows::Sun(Light::Sun {
+            toward: stands.whereabouts.facing.map(|x| -x as f32),
+            lux: lux.clamp(-1e18, 1e18) as f32,
+            color: [1.0; 3],
+        }),
+    };
+    Shown { say, is }
+}
+
+/// Everything that moves, put together with what stands still.
+fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> SceneMoment {
     let (project, scene) = (standing.project, standing.scene);
     let (camera, view) = match through {
         Through::Camera(camera) => (camera, None),
@@ -185,67 +393,44 @@ fn seen_through(standing: &Standing, through: Through) -> SceneMoment {
     let sky = project.scenes.get(&scene).map(|scene| &scene.sky);
     let sky = sky.filter(|sky| sky.kind.as_deref() == Some("color"));
     let mut all = SceneMoment {
-        sky: sky.map(|sky| shown(sky.color.as_ref()).unwrap_or_else(|_| grey())),
+        sky: sky.map(|sky| shown_color(sky.color.as_ref()).unwrap_or_else(|_| grey())),
+        numbers: Arc::clone(&stills.numbers),
+        still: Arc::clone(&stills.needs),
         ..SceneMoment::default()
     };
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
-    let mut found = false;
-    for (number, id) in standing.ids().enumerate() {
-        all.numbers.push(*id);
-        let stands = match standing.stands(number) {
-            Ok(stands) => stands,
-            Err(why) => {
-                all.left_out.push((*id, why));
-                continue;
-            }
-        };
-        let say = stands.say.iter().map(|why| (*id, why.clone()));
-        all.left_out.extend(say);
-        match stands.what {
-            What::Shape(shape, surface, pictured, say) => {
-                if let Some(why) = no_picture(shape, &stands.place) {
-                    // What keys make so small for a while is as somebody wants it.
-                    if stands.seen && !stands.sized {
-                        all.left_out.push((*id, why.into()));
-                    }
-                    continue;
-                }
-                if let Some((why, instead)) = say.filter(|(_, instead)| stands.seen || !instead) {
-                    all.left_out.push((*id, why));
-                    if instead {
-                        all.boxes.insert(*id, stands.place.at);
-                    }
-                }
-                all.shapes.insert(shape.key(), shape);
-                let maps = pictured.map(|pictured| all.need(pictured));
-                all.moment.things.push(Thing {
-                    number: number as u32,
-                    mesh: shape.key(),
-                    place: stands.place,
-                    surface,
-                    maps,
-                    paint: PaintKey::default(),
-                    seen: stands.seen,
-                });
-            }
-            What::Camera(lens) if camera == Some(*id) => {
-                (all.moment.camera, all.camera) = seen_by(lens, &stands);
-                found = true;
-            }
-            What::Camera(_) => {}
-            What::Sun(_) if !all.moment.lights.is_empty() => {
-                all.left_out
-                    .push((*id, "only one sun is drawn so far".into()));
-            }
-            What::Sun(lux) => all.moment.lights.push(Light::Sun {
-                toward: stands.whereabouts.facing.map(|x| -x as f32),
-                lux: lux.clamp(-1e18, 1e18) as f32,
-                color: [1.0; 3],
-            }),
+    all.moment.still = Arc::clone(&stills.things);
+    // A camera never counts as standing still.
+    let mut seen_from = None;
+    let mut seen = Seen::default();
+    for (at, (number, id)) in standing.ids().enumerate() {
+        let shown = shown(standing, at);
+        if camera == Some(id) {
+            seen_from = Some(shown.is.clone());
         }
+        seen.add(number, id, shown);
     }
-    if let Some(id) = camera.filter(|_| !found)
+    all.moment.things = seen.things;
+    (all.shapes, all.pictures) = (seen.needs.shapes, seen.needs.pictures);
+    (all.left_out, all.boxes) = (seen.left_out, seen.boxes);
+
+    // By their ids, no matter which of them stand still.
+    all.left_out.extend(stills.seen.left_out.iter().cloned());
+    all.boxes
+        .extend(stills.seen.boxes.iter().map(|(id, at)| (*id, *at)));
+    let mut suns = seen.suns;
+    suns.extend(&stills.seen.suns);
+    kino_math::sort_by(&mut suns, |(a, _), (b, _)| a.cmp(b));
+    let mut suns = suns.into_iter();
+    all.moment.lights.extend(suns.next().map(|(_, sun)| sun));
+    let others = suns.map(|(id, _)| (id, "only one sun is drawn so far".into()));
+    all.left_out.extend(others);
+    kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
+
+    if let Some(Shows::Camera(camera, view)) = seen_from {
+        (all.moment.camera, all.camera) = (camera, view);
+    } else if let Some(id) = camera
         && !all.left_out.iter().any(|(left, _)| *left == id)
     {
         all.left_out
@@ -260,18 +445,37 @@ fn seen_through(standing: &Standing, through: Through) -> SceneMoment {
             }
         }
     }
-    let from = all.moment.camera.place.at;
-    let (numbers, left_out, boxes) = (&all.numbers, &mut all.left_out, &mut all.boxes);
-    all.moment.things.retain(|thing| {
-        let near = subtract(thing.place.at, from).iter().all(|x| fits(*x));
-        if !near {
-            let id = numbers[thing.number as usize];
-            boxes.remove(&id);
-            left_out.push((id, "it is too far away to be drawn".into()));
-        }
-        near
-    });
+    all.leave_out_what_is_far(stills.far);
     all
+}
+
+impl SceneMoment {
+    /// None of the things that stand still is further than `far` from the origin along any axis.
+    fn leave_out_what_is_far(&mut self, far: f64) {
+        let from = self.moment.camera.place.at;
+        let is_near = |thing: &Thing| subtract(thing.place.at, from).iter().all(|x| fits(*x));
+        let mut away: Vec<u32> = Vec::new();
+        self.moment.things.retain(|thing| {
+            let near = is_near(thing);
+            away.extend((!near).then_some(thing.number));
+            near
+        });
+        // Not even looked at, because it is hardly ever so far.
+        let most = from.iter().fold(far, |sum, x| sum + x.abs());
+        if !fits(most * 2.0) && !self.moment.still.iter().all(is_near) {
+            let still = self.moment.still.iter().cloned();
+            let (near, others): (Vec<_>, Vec<_>) = still.partition(is_near);
+            away.extend(others.iter().map(|thing| thing.number));
+            self.moment.still = Arc::new(near);
+        }
+        kino_math::sort_by(&mut away, Ord::cmp);
+        for number in away {
+            let id = self.numbers[number as usize];
+            self.boxes.remove(&id);
+            self.left_out
+                .push((id, "it is too far away to be drawn".into()));
+        }
+    }
 }
 
 /// A camera where it stands, and the same as a view.

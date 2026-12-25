@@ -17,6 +17,7 @@ mod kept;
 mod keys;
 mod layers;
 mod legs;
+mod moves;
 mod order;
 #[cfg(test)]
 mod parent_tests;
@@ -32,6 +33,9 @@ mod stack;
 #[cfg(test)]
 mod stack_tests;
 mod stand;
+mod still;
+#[cfg(test)]
+mod still_tests;
 mod surface;
 #[cfg(test)]
 mod tests;
@@ -53,8 +57,8 @@ pub use legs::{Leg, Legs, Passed, legs_of};
 pub use path::SAME;
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use scene::{
-    SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, shapes_in,
-    whereabouts,
+    SceneMoment, Shape, StillNeeds, Through, Whereabouts, camera_at, camera_of, evaluate_scene,
+    shapes_in, whereabouts,
 };
 pub use stack::{
     LayerNow, is_alone, laid_at, layers_now, place_for, that_count, that_lean, value_for,

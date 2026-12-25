@@ -556,7 +556,7 @@ impl Engine {
             return None;
         }
         // The moment is the same whether its pictures can be drawn or not.
-        let print = at.moment.fingerprint(size) ^ self.not_drawn(at.pictures.values());
+        let print = at.moment.fingerprint(size) ^ self.not_drawn(at.all_pictures());
         (known != Some(print)).then(|| (print, self.picture_of(&at.moment, size[0], size[1])))
     }
 
@@ -585,7 +585,7 @@ impl Engine {
 
     /// The same for one that is drawn together with the one before.
     fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
-        for (key, shape) in &all.shapes {
+        for (key, shape) in all.all_shapes() {
             self.meshes.need(&self.gpu, *key, || drawn(*shape));
         }
         if is_scene {
@@ -595,7 +595,7 @@ impl Engine {
                 all.moment.background = Behind::Screen(sky);
             }
         }
-        self.has_pictures(all.pictures.values())
+        self.has_pictures(all.all_pictures())
     }
 
     /// Gets a shape onto the card, for all moments that name its key. Does nothing and gives

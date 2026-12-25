@@ -6,6 +6,7 @@
 //! x points right, y up, and a camera looks along its own −z. Lengths are in metres. Colours
 //! are how much light that is, in the primaries of ACEScg.
 
+use std::fmt;
 use std::sync::Arc;
 
 mod camera;
@@ -20,11 +21,15 @@ use kino_math::Mat3;
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
 pub use surface::{PaintKey, Surface};
 
-/// Everything there is to see at one moment, and from where.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// Everything there is to see at one moment, and from where. How it is split into what stands
+/// still and what does not makes no difference: two are the same when they show the same.
+#[derive(Clone, Default)]
 pub struct Moment {
-    /// What can be seen.
+    /// What can be seen and may be different at another moment.
     pub things: Vec<Thing>,
+    /// What can be seen and is the same at any moment. As long as nothing of it was changed it
+    /// is the same `Arc`. Both are in the order of their numbers when both have some.
+    pub still: Arc<Vec<Thing>>,
     /// What lights it.
     pub lights: Vec<Light>,
     /// Where it is seen from.
@@ -33,6 +38,66 @@ pub struct Moment {
     pub background: Behind,
     /// How the light becomes a picture.
     pub finish: Finish,
+}
+
+impl Moment {
+    /// Everything that can be seen, in the order of the numbers.
+    pub fn all(&self) -> impl Iterator<Item = &Thing> + Clone {
+        let mut things = self.things.iter().peekable();
+        let mut still = self.still.iter().peekable();
+        std::iter::from_fn(move || match (things.peek(), still.peek()) {
+            (Some(one), Some(other)) if other.number < one.number => still.next(),
+            (Some(_), _) => things.next(),
+            _ => still.next(),
+        })
+    }
+}
+
+/// Written as if there was one list of things, because [`Moment::fingerprint`] is made of this.
+impl fmt::Debug for Moment {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        struct All<'a>(&'a Moment);
+        impl fmt::Debug for All<'_> {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.debug_list().entries(self.0.all()).finish()
+            }
+        }
+        // Whoever adds a field has to say here what it looks like.
+        let Self {
+            things: _,
+            still: _,
+            lights,
+            camera,
+            background,
+            finish,
+        } = self;
+        f.debug_struct("Moment")
+            .field("things", &All(self))
+            .field("lights", lights)
+            .field("camera", camera)
+            .field("background", background)
+            .field("finish", finish)
+            .finish()
+    }
+}
+
+impl PartialEq for Moment {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            things,
+            still,
+            lights,
+            camera,
+            background,
+            finish,
+        } = self;
+        let split = Arc::ptr_eq(still, &other.still) && *things == other.things;
+        (split || self.all().eq(other.all()))
+            && *lights == other.lights
+            && *camera == other.camera
+            && *background == other.background
+            && *finish == other.finish
+    }
 }
 
 /// One colour behind everything.

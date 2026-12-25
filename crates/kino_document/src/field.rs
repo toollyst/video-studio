@@ -593,12 +593,17 @@ pub struct Names<T> {
 }
 
 impl<T> Names<T> {
-    /// What `work_out` gives, which has to come from what is in here and from nothing else. As
-    /// long as that stays the same it is asked once. There is room for one answer, so whoever
-    /// wants another one asks every time.
-    pub fn remember<R: Any + Send + Sync + Clone>(&self, work_out: impl Fn() -> R) -> R {
+    /// What `take` makes of what `work_out` gives, which has to come from what is in here and from
+    /// nothing else. As long as that stays the same it is asked once. There is room for one
+    /// answer, so whoever wants another one asks every time.
+    pub fn remember<R: Any + Send + Sync, A>(
+        &self,
+        work_out: impl Fn() -> R,
+        take: impl Fn(&R) -> A,
+    ) -> A {
         let is = self.worked_out.get_or_init(|| Box::new(work_out()));
-        is.downcast_ref().cloned().unwrap_or_else(work_out)
+        let is = is.downcast_ref().map(&take);
+        is.unwrap_or_else(|| take(&work_out()))
     }
 
     /// To change it. What was worked out is old then.

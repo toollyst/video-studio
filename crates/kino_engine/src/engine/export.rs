@@ -80,12 +80,9 @@ impl Engine {
         let Some(is) = kept.evaluate_film(&export.project, &export.frames, n, 0.0) else {
             return true;
         };
-        let is_ready = self.has_pictures(is.at.pictures.values());
+        let is_ready = self.has_pictures(is.at.all_pictures());
         if is_ready {
-            let missing = self
-                .album
-                .borrow()
-                .missing(&export.project, &is.at.pictures);
+            let missing = self.album.borrow().missing(&export.project, &is.at);
             export.not_shown.borrow_mut().extend(missing);
         }
         is_ready

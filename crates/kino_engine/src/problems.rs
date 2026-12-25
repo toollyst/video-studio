@@ -242,7 +242,7 @@ mod tests {
         let mut left_out = Vec::new();
         for t in [0, 917_280_000, 1_905_120_000].map(at) {
             let is = evaluate_scene(project, scene, Through::Camera(None), t);
-            for thing in &is.moment.things {
+            for thing in is.moment.all() {
                 let place = format!("{:?}", thing.place);
                 assert!(!place.contains("NaN") && !place.contains("inf"), "{place}");
                 *all.entry(is.numbers[thing.number as usize]).or_default() += &place;

@@ -1422,13 +1422,13 @@ fn the_end_of_a_row_is_known_whatever_is_done() {
 #[test]
 fn what_was_worked_out_is_forgotten_as_soon_as_it_can_be_wrong() {
     let mut names: Names<Value<f64>> = Names::default();
-    let count = |names: &Names<_>| names.remember(|| names.len());
+    let count = |names: &Names<_>| names.remember(|| names.len(), usize::clone);
     assert_eq!(count(&names), 0);
     names.insert("a".into(), Value::Fixed(1.0));
     assert_eq!(count(&names), 1);
     // The second question is not worked out again, and another kind of answer always is.
-    assert_eq!(names.remember(|| 7_usize), 1);
-    assert_eq!(names.remember(|| 7_u8), 7);
+    assert_eq!(names.remember(|| 7_usize, usize::clone), 1);
+    assert_eq!(names.remember(|| 7_u8, u8::clone), 7);
     names.one("b");
     assert_eq!(count(&names), 2);
     names

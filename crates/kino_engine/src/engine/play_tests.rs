@@ -287,7 +287,7 @@ fn a_film_that_is_changed_plays_on() {
     play(&mut engine, "play.toggle", "");
     let ball_at = |engine: &mut Engine, now: i64| {
         let Played(moment) = engine.next_moment(thousandths(now), 0).unwrap();
-        moment.unwrap().at.moment.things[2].place.at
+        moment.unwrap().at.moment.all().nth(2).unwrap().place.at
     };
     assert_eq!(ball_at(&mut engine, 0), [3.0, 1.0, -4.0]);
     let there = format!(r#"{{"placement":"{BALL}","p":[5,1,2]}}"#);

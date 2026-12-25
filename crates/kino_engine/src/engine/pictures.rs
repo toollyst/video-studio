@@ -7,7 +7,7 @@ use std::sync::{Arc, Weak};
 
 use kino_assets::{Found, Levels, cached, paths_of, prepare};
 use kino_document::{Broken, EntityId, Field, Is, Json, Place, Project, Step, wrong_asset};
-use kino_evaluate::Picture as File;
+use kino_evaluate::{Picture as File, SceneMoment};
 use kino_frame::{PictureKey, PictureShape};
 use kino_gpu::Gpu;
 use kino_render::Pictures;
@@ -222,14 +222,11 @@ impl Album {
     }
 
     /// Those of `used` that cannot be drawn at all, by what their files are called in `project`.
-    pub fn missing(
-        &self,
-        project: &Project,
-        used: &BTreeMap<PictureKey, File>,
-    ) -> Vec<(String, String)> {
+    pub fn missing(&self, project: &Project, used: &SceneMoment) -> Vec<(String, String)> {
+        let used = kino_math::set(used.all_pictures().map(File::key));
         let one = |on: On| {
             let key = on.file.key();
-            let (_, state) = self.all.get(&key).filter(|_| used.contains_key(&key))?;
+            let (_, state) = self.all.get(&key).filter(|_| used.contains(&key))?;
             let why = state.end.as_ref()?.as_ref().err()?;
             Some((on.called().to_string(), why.clone()))
         };

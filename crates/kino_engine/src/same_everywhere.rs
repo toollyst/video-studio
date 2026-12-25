@@ -141,13 +141,13 @@ impl Sum {
             ..
         } = moment.camera;
         self.numbers([lens, width, height].into_iter().chain(focus_m));
-        for thing in &moment.things {
+        for thing in moment.all() {
             self.add(&thing.number.to_le_bytes());
             self.add(&thing.mesh.0.to_le_bytes());
             self.add(&[u8::from(thing.seen)]);
             self.numbers(thing.surface.base_color.map(f64::from));
         }
-        for Place { at, turn } in moment.things.iter().map(|thing| thing.place).chain([place]) {
+        for Place { at, turn } in moment.all().map(|thing| thing.place).chain([place]) {
             self.numbers(at);
             self.numbers(turn.columns().into_iter().flatten());
         }

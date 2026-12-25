@@ -369,7 +369,7 @@ fn leaning_it_leaves_its_path_where_it_is() {
             assert!((is.p[1] - 0.5).abs() < 1e-9, "{is:?}");
             let all = evaluate_scene(&moving.world.project, scene, None, t);
             let number = all.numbers.iter().position(|id| *id == moving.id).unwrap();
-            let mut things = all.moment.things.iter();
+            let mut things = all.moment.all();
             let drawn = things
                 .find(|thing| thing.number as usize == number)
                 .unwrap();

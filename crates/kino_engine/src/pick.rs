@@ -158,10 +158,10 @@ fn hits(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<(PlacementId, [f6
     let from = camera.place.at;
     // Along the ray it is a bit further to what lies at the side.
     let near = camera.near / -dot(ray, back);
-    let things = is.moment.things.iter().filter(|thing| thing.seen);
+    let things = is.moment.all().filter(|thing| thing.seen);
     let mut all: Vec<(f64, PlacementId)> = things
         .filter_map(|thing| {
-            let far = meets(thing, is.shapes.get(&thing.mesh)?, from, ray, near)?;
+            let far = meets(thing, is.shape(thing.mesh)?, from, ray, near)?;
             Some((far, is.numbers[thing.number as usize]))
         })
         .collect();
@@ -173,14 +173,14 @@ fn hits(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<(PlacementId, [f6
 /// What a thing stands on: the place right under its middle, when something is there. A floor
 /// stands on itself. `None` when it hangs in the air, as photos and texts do.
 pub fn under(is: &SceneMoment, id: PlacementId) -> Option<[f64; 3]> {
-    let shape = |thing: &Thing| is.shapes.get(&thing.mesh);
+    let shape = |thing: &Thing| is.shape(thing.mesh);
     // What is as flat as a photo is a floor when it lies, and nothing to stand on otherwise.
     let lies = |thing: &Thing| {
         let [_, normal, _] = thing.place.turn.columns();
         unit(normal).is_some_and(|normal| normal[1].abs() > 0.5)
     };
     let flat = |thing: &Thing| matches!(shape(thing), Some(Shape::Plane(_)));
-    let things = is.moment.things.iter().filter(|thing| thing.seen);
+    let things = is.moment.all().filter(|thing| thing.seen);
     let (own, others): (Vec<_>, Vec<_>) =
         things.partition(|thing| is.numbers[thing.number as usize] == id);
     let own = *own.first()?;
@@ -242,6 +242,8 @@ fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64)
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use kino_document::{Files, Turn, Value, View};
     use kino_evaluate::evaluate_scene;
     use kino_math::{Quat, Time, cross, length};
@@ -285,9 +287,18 @@ mod tests {
                 .unwrap();
             let size = [0; 3].map(|_| between(&mut dice, 0.1, 3.0));
             let p = [0, 1, 2].map(|i| from[i] + ray[i] * far);
-            let [(id, at)] = hits(&put(1, p, round % 3, turn.0, size), point, 1.5)[..] else {
+            let is = put(1, p, round % 3, turn.0, size);
+            let found = hits(&is, point, 1.5);
+            let [(id, at)] = found[..] else {
                 panic!("{round}")
             };
+            // It does not matter that all of them stand still.
+            let mut moving = is.clone();
+            moving.moment.things = is.moment.still.to_vec();
+            (moving.shapes, moving.moment.still) = (is.still.shapes.clone(), Arc::default());
+            moving.still = Arc::default();
+            assert!(moving.moment.things.len() == 3 && hits(&moving, point, 1.5) == found);
+            assert!(ids.iter().all(|id| under(&moving, *id) == under(&is, *id)));
             assert_eq!(id, ids[1]);
             assert!(length(cross(subtract(at, from), ray)) < 1e-6, "{at:?}");
         }

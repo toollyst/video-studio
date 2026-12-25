@@ -110,7 +110,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Drawing again only what shows something new, after all answers have come, took 1 of the page.
 // What is under a camera took 40: five levels with parts that follow each other, four commands, a
 // question, and 3 of them for the page.
-const EVERYTHING_KB: usize = 1298;
+// Calculating what stands still only once, and saying of every field whether it can move something,
+// took 16 of the engine.
+const EVERYTHING_KB: usize = 1314;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

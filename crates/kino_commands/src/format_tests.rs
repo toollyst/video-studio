@@ -11,7 +11,7 @@ use crate::*;
 fn moment(project: &Project) -> Vec<[u64; 3]> {
     let scene = *project.scenes.keys().next().unwrap();
     let seen = evaluate_scene(project, scene, None, Time::from_flicks(300_000_000));
-    let things = seen.moment.things.iter();
+    let things = seen.moment.all();
     things
         .map(|thing| thing.place.at.map(f64::to_bits))
         .collect()

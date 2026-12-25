@@ -286,7 +286,7 @@ fn what_is_only_on_or_off_changes_with_the_frame_of_its_key() {
                 let t = rate.start_of(n).flicks();
                 let is = seen(&project, id, t);
                 let number = is.numbers.iter().position(|one| *one == id).unwrap() as u32;
-                let mut things = is.moment.things.iter();
+                let mut things = is.moment.all();
                 let ball = things.find(|one| one.number == number).unwrap();
                 assert_eq!(ball.seen, t < key, "{n} {shape}");
             }

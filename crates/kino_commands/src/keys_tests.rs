@@ -50,7 +50,8 @@ impl World {
     fn scene_at(&self, of: PlacementId, t: i64) -> String {
         let scene = self.project.placements[&of].0;
         let is = evaluate_scene(&self.project, scene, None, Time::from_flicks(t));
-        format!("{:?} {:?} {:?}", is.moment, is.shapes, is.left_out)
+        let shapes: Vec<_> = is.all_shapes().collect();
+        format!("{:?} {shapes:?} {:?}", is.moment, is.left_out)
     }
 
     fn channels(&self, of: PlacementId) -> Vec<Channel> {
