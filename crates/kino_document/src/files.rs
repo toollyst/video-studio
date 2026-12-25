@@ -63,8 +63,9 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 5,
-        "project" | "motion" | "entity" | "placements" => 2,
+        "set" => 6,
+        "motion" => 3,
+        "project" | "entity" | "placements" => 2,
         _ => 1,
     }
 }
@@ -503,8 +504,13 @@ impl Project {
                 if let Some(scene) = SceneId::parse(scene)
                     && let Some((id, key)) = file_id(name, PlacementId::parse) =>
             {
-                self.motions
-                    .insert((scene, key), made(one(bytes, found, "motion", id)?, notes)?);
+                let noted = notes.len();
+                let motion: Motion = made(one(bytes, found, "motion", id)?, notes)?;
+                let layers = motion.takes.iter().flat_map(|take| &take.layers);
+                for _ in layers.filter(|layer| matches!(layer.weight, Value::Keys(_))) {
+                    calculated(notes, noted, "weight");
+                }
+                self.motions.insert((scene, key), motion);
             }
             ["scenes", id, "placements.jsonl"] if let Some(scene) = SceneId::parse(id) => {
                 self.read_lines(path, bytes, found, "pl_", notes, |project, json, notes| {

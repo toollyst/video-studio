@@ -93,7 +93,7 @@ fn seen(project: &Project, id: PlacementId, t: i64) -> SceneMoment {
 }
 
 fn value(project: &Project, id: PlacementId, field: &str, t: i64) -> (&'static str, Json) {
-    said(project, id, field, Time::from_flicks(t))
+    said(project, id, field, Time::from_flicks(t), None, true)
         .unwrap()
         .value()
 }
@@ -518,4 +518,120 @@ fn a_thousand_that_change_are_soon_there() {
     let moving = took(&project);
     println!("{plain:.3} ms without keys, {moving:.3} ms with them");
     assert!(moving < 8.0);
+}
+
+/// Whatever lies on what: what is said about a value without its keys is what it is without them,
+/// whether all of them go away or only the last one.
+#[test]
+fn a_value_is_what_was_said_once_its_keys_are_gone() {
+    let Some(mut engine) = engine() else { return };
+    let new = |n: usize| format!("ly_{n:026}");
+    let first = crate::engine::answer_tests::files("two-shots");
+    let (add, over) = (r#""mode":"add""#, r#""mode":"over""#);
+    let (none, half) = (r#""weight":0"#, r#""weight":0.5"#);
+    // The upper one, whether one covers below it, what the upper one gets when it has its key,
+    // what is seen then, what without the key, and what is written down when that goes.
+    for (upper, below, then, seen, off, written) in [
+        (add, false, "", 2.0, 1.0, None),
+        (add, false, half, 1.5, 1.0, None),
+        (over, false, "", 2.0, 2.0, Some(2.0)),
+        (over, false, half, 1.5, 1.5, Some(1.5)),
+        (over, false, none, 1.0, 1.0, None),
+        (over, false, r#""on":false"#, 1.0, 1.0, None),
+        (over, true, "", 2.0, 3.0, None),
+        (over, true, half, 2.5, 3.0, None),
+        (add, true, "", 6.0, 3.0, None),
+    ] {
+        for all in ["", r#","all":true"#] {
+            engine.open(&first).unwrap();
+            // It also changes where it stands, and goes on doing that when nothing covers it.
+            let written_there = json(&format!(
+                r#"{{"keys":[{{"t":0,"v":[1,1,1]}},{{"t":{SECOND},"v":[5,5,5]}}]}}"#
+            ));
+            let project = Arc::make_mut(&mut engine.project);
+            write(project, placement(BALL), "at.s", Some(written_there));
+            let mut run = |name: &str, args: &str| {
+                let said = engine.run(&format!(
+                    r#"{{"name":"{name}","by":"pe_me","args":{{{args}}}}}"#
+                ));
+                assert!(said.contains("changed"), "{said}");
+            };
+            let its = format!(r#""placement":"{BALL}""#);
+            let of = format!(r#""of":"{BALL}","field":"at.s","t":0"#);
+            let layers = [(over, 3, ""), (upper, 2, then)];
+            for (n, (mode, v, then)) in layers[usize::from(!below)..].iter().enumerate() {
+                let layer = new(n + 1);
+                run(
+                    "layer.add",
+                    &format!(r#"{its},"layer":"{layer}","take":"tk_{n:026}""#),
+                );
+                let set = |what: &str| format!(r#"{its},"layer":"{layer}",{what}"#);
+                run("layer.set", &set(mode));
+                // One that adds says how many times as large it gets.
+                let v = v * if below && *mode == add { 3 } else { 1 };
+                run(
+                    "motion.setValueKey",
+                    &format!(r#"{of},"v":[{v},{v},{v}],"into":"{layer}""#),
+                );
+                if !then.is_empty() {
+                    run("layer.set", &set(then));
+                }
+            }
+            let into = new(1 + usize::from(below));
+            let row = |engine: &mut Engine, into: &str| {
+                let asked = format!(
+                    r#"{{"name":"value.overTime","args":{{"of":"{BALL}","t":0,"into":"{into}"}}}}"#
+                );
+                let said = json(&engine.ask(&asked));
+                let mut all = said.get("all").unwrap().is.list().unwrap().iter();
+                all.find(|row| row.get("field") == Some(&text("at.s")))
+                    .unwrap()
+                    .clone()
+            };
+            let is = |row: &Json, name: &str| row.get(name).unwrap().clone();
+            let size = |x: f64| [x; 3].write();
+            let what = format!("{upper} {below} {then} {all}");
+            let before = row(&mut engine, &into);
+            assert_eq!(
+                (is(&before, "value"), is(&before, "off")),
+                (size(seen), size(off)),
+                "{what}"
+            );
+            // Nobody sees what is written as long as any layer that is on has keys, also when
+            // another one is asked.
+            let is_on = !then.contains("on");
+            let other = row(&mut engine, &new(9));
+            for row in [&before, &other] {
+                assert_eq!(is(row, "keyed"), is_on.write(), "{what}");
+            }
+            let stood = engine.project.placements[&placement(BALL)].1.clone();
+            let gone = format!(
+                r#"{{"name":"motion.deleteKeys","by":"pe_me","args":{{{of},"into":"{into}"{all}}}}}"#
+            );
+            assert!(engine.run(&gone).contains("changed"));
+            let after = row(&mut engine, &into);
+            assert_eq!(
+                (is(&after, "value"), is(&after, "off")),
+                (size(off), Is::Nothing.into()),
+                "{what}"
+            );
+            // Only what nothing else moves is written down when it goes, and only when it is seen.
+            let stands = &engine.project.placements[&placement(BALL)].1;
+            match written {
+                Some(written) => assert_eq!(stands.at.s.fixed(), Some(&[written; 3]), "{what}"),
+                None => assert_eq!(stands, &stood, "{what}"),
+            }
+            // One that is asked for and says nothing does not hide what is below.
+            assert_eq!(is(&after, "keyed"), below.write());
+            if below {
+                assert_eq!(is(&after, "keys"), Is::Nothing.into());
+                let off = format!(
+                    r#"{{"name":"layer.set","by":"pe_me","args":{{{its},"layer":"{}","on":false}}}}"#,
+                    new(1)
+                );
+                assert!(engine.run(&off).contains("changed"));
+                assert_eq!(is(&row(&mut engine, &into), "keyed"), false.write());
+            }
+        }
+    }
 }

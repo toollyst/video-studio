@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use kino_document::{FilmId, Project};
+use kino_document::{FilmId, Motion, Project};
 use kino_evaluate::{FilmFrames, FilmMoment, Kept};
 use kino_gpu::{GpuError, Picture};
 
@@ -24,6 +24,20 @@ pub struct Export {
     kept: RefCell<Kept>,
 }
 
+/// The same project, in which no layer is seen alone. That is only for whoever works on it.
+fn with_all_layers(project: &Arc<Project>) -> Arc<Project> {
+    let alone = |motion: &Motion| motion.layers().iter().any(|layer| layer.solo);
+    let mut own = Arc::clone(project);
+    if project.motions.values().any(alone) {
+        let motions = Arc::make_mut(&mut own).motions.values_mut();
+        let takes = motions.flat_map(|motion| &mut motion.takes);
+        for layer in takes.flat_map(|take| &mut take.layers) {
+            layer.solo = false;
+        }
+    }
+    own
+}
+
 impl Export {
     /// The pictures on the surfaces of its frames so far that could not be used: what the file
     /// was called, and why.
@@ -34,6 +48,13 @@ impl Export {
 }
 
 impl Engine {
+    /// For whoever only makes pictures of films with it: from now on no layer is seen alone. What
+    /// it says about the project is not what its files say any more.
+    pub fn see_all_layers(&mut self) {
+        self.project = with_all_layers(&self.project);
+        self.kept = RefCell::default();
+    }
+
     /// Holds on to a film as it is now, without what is being dragged. This copies nothing: the
     /// project is copied once when it is used for the next time, for as long as this is there.
     ///
@@ -42,10 +63,11 @@ impl Engine {
     pub fn export(&self, film: FilmId) -> Result<Export, String> {
         let (film, frames) = frames_of(&self.project, film).map_err(|refusal| refusal.say)?;
         self.album.borrow_mut().hold(&self.project);
+        let rate = film.fps;
         Ok(Export {
-            rate: film.fps,
+            rate,
             frames,
-            project: Arc::clone(&self.project),
+            project: with_all_layers(&self.project),
             not_shown: RefCell::default(),
             kept: RefCell::default(),
         })
@@ -178,6 +200,41 @@ mod tests {
         engine.open(&project).unwrap();
         let again = engine.export(film()).unwrap();
         assert!(!engine.is_ready(&again, 30));
+    }
+
+    /// To see a layer alone is only for whoever works on it.
+    #[test]
+    fn it_has_all_layers_whichever_is_seen_alone() {
+        let Some(mut engine) = engine() else {
+            return;
+        };
+        let its = r#""placement":"pl_01kdvdna0ae00800000000000a""#;
+        let new = "ly_00000000000000000000000001";
+        let run = |engine: &mut Engine, name: &str, args: &str| {
+            let said = format!(r#"{{"name":"{name}","by":"pe_me","args":{{{its},{args}}}}}"#);
+            let said = engine.run(&said);
+            assert!(said.contains("changed"), "{said}");
+        };
+        run(&mut engine, "layer.add", &format!(r#""layer":"{new}""#));
+        let point =
+            r#""point":"pt_00000000000000000000000001","start":"pt_00000000000000000000000002""#;
+        let args = format!(r#""t":705600000,"p":[-2,2,1],"into":"{new}",{point}"#);
+        run(&mut engine, "motion.setPointAt", &args);
+        let draw = |engine: &mut Engine| {
+            let export = engine.export(film()).unwrap();
+            let drawn = engine.picture_of_export(&export, 24, 64, 36);
+            let film = pollster::block_on(drawn).unwrap().unwrap().0;
+            let seen = engine.picture_of_film(&export.frames, 24, None, 64, 36);
+            (film, pollster::block_on(seen).unwrap().unwrap().0)
+        };
+        let (film_before, seen_before) = draw(&mut engine);
+        assert!(film_before == seen_before);
+        let args = r#""layer":"ly_01kdvdna0fe00800000000000f","solo":true"#;
+        run(&mut engine, "layer.set", args);
+        let files = engine.project.to_files();
+        let (film, seen) = draw(&mut engine);
+        assert!(film == film_before && seen != seen_before);
+        assert!(engine.project.to_files() == files);
     }
 
     #[test]

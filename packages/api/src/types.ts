@@ -15,6 +15,11 @@ export type CommandName =
   | "film.create"
   | "film.setFormat"
   | "film.setGrade"
+  | "layer.add"
+  | "layer.delete"
+  | "layer.fade"
+  | "layer.reorder"
+  | "layer.set"
   | "motion.clear"
   | "motion.clearPointTime"
   | "motion.deleteKeys"
@@ -83,6 +88,7 @@ export type QuestionName =
   | "material.notDrawn"
   | "material.values"
   | "motion.facing"
+  | "motion.layers"
   | "motion.legs"
   | "motion.path"
   | "play.state"
@@ -469,6 +475,77 @@ export type Args = {
   };
   /** Shows what the program is busy with, or hides it. */
   "jobs.show": Record<string, never>;
+  /** Lays an empty layer on what moves something. What is changed in it changes what is seen, and nothing below it. As long as it is empty, all stays as it is. */
+  "layer.add": {
+    /** What moves. */
+    placement: string;
+    /** The new layer. */
+    layer: string;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Whether it says how much more, or covers what is below it. Without it `add`. */
+    mode?: "add" | "over" | null | undefined;
+    /** What it is called. */
+    name?: string | null | undefined;
+    /** How many layers are below it. Without it all are. */
+    index?: number | null | undefined;
+  };
+  /** Takes a layer away. What is below it is seen again as it was. */
+  "layer.delete": {
+    /** What moves. */
+    placement: string;
+    /** The layer. */
+    layer: string;
+  };
+  /** Lets a layer go away gently, so that it does nothing from a moment on, or nothing until then. */
+  "layer.fade": {
+    /** What moves. */
+    placement: string;
+    /** The layer. */
+    layer: string;
+    /** The moment of the scene from which on, or up to which, it does nothing. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How long it takes until then, or from then on. */
+    len: number;
+    /** Whether it does nothing after the moment, or before it. Without it `after`. */
+    side?: "after" | "before" | null | undefined;
+  };
+  /** Puts a layer between two others, or below or on top of all. */
+  "layer.reorder": {
+    /** What moves. */
+    placement: string;
+    /** The layer. */
+    layer: string;
+    /** How many of the others are below it. */
+    index: number;
+  };
+  /** Says how a layer counts. Only what is said changes. */
+  "layer.set": {
+    /** What moves. */
+    placement: string;
+    /** The layer. */
+    layer: string;
+    /** What it is called. */
+    name?: string | null | undefined;
+    /** Whether it counts at all. */
+    on?: boolean | null | undefined;
+    /** Whether only this one is seen, and others that say so too. A film that is made has all. */
+    solo?: boolean | null | undefined;
+    /** Whether nobody can change it. Nothing else can be said together with that. */
+    locked?: boolean | null | undefined;
+    /** Which values it is about: `position`, `facing` and any that has keys. None is all. */
+    fields?: string[] | null | undefined;
+    /** Whether it says how much more, or covers what is below it. What is in it stays, and so means something else then. */
+    mode?: "add" | "over" | null | undefined;
+    /** How much of it counts: 1 is all, and 0 is nothing. */
+    weight?: number | null | undefined;
+    /** Only with `weight`: the moment of the scene at which it is this much. Without a moment it always is. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** Makes a panel bigger or smaller. */
   "layout.resize": {
     /** Which one. */
@@ -501,6 +578,8 @@ export type Args = {
     placement: string;
     /** The point: neither the first nor the last one with a moment. */
     point: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last. */
   "motion.deleteKeys": {
@@ -514,6 +593,8 @@ export type Args = {
     T?: number | null | undefined;
     /** Whether all go away, and not only this one. It stays as it is at this moment then. */
     all?: boolean | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Takes points out of a path. When the first or the last one goes, the one that is at that end now gets the moment at which it was passed. */
   "motion.deletePoints": {
@@ -521,16 +602,22 @@ export type Args = {
     placement: string;
     /** The points. */
     points: string[];
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Makes something equally fast on its whole path. It begins, ends and stays when it did. */
   "motion.evenSpeed": {
     /** What moves along the path. */
     placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** What decides which way something looks. */
   "motion.facing": {
     /** What looks there. */
     placement: string;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once. */
   "motion.insertPoint": {
@@ -544,11 +631,22 @@ export type Args = {
     by?: [number, number, number] | null | undefined;
     /** The new point. */
     point: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** What lies on what of all that moves something, the lowest layer first. */
+  "motion.layers": {
+    /** What moves. */
+    placement: string;
+    /** The moment of the scene. */
+    t: number;
   };
   /** How something moves along its path: when it comes to each point and how fast it is there, and from each point with a moment to the next, how far that is, how long it takes and how fast it is on average. */
   "motion.legs": {
     /** What moves. */
     placement: string;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Moves points of a path. Each keeps its moment and its handles. */
   "motion.movePoints": {
@@ -558,11 +656,15 @@ export type Args = {
     points: string[];
     /** How far they go, in meters. */
     by: [number, number, number];
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** The points where things have to be and when, and the way through them. */
   "motion.path": {
     /** What moves. */
     placements: string[];
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says how fast something comes to a point. */
   "motion.setArrive": {
@@ -572,6 +674,8 @@ export type Args = {
     point: string;
     /** As it fits, as fast as on the way there, gently until it stands, or so many meters per second. */
     to: "auto" | "even" | "slow" | number;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says which way something looks: as it was turned by hand, where its path goes, or at something else that stands in the scene. Only one of these counts at a time. */
   "motion.setFacing": {
@@ -593,6 +697,8 @@ export type Args = {
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says how a value goes on from a moment to the next one. */
   "motion.setKeyShape": {
@@ -610,6 +716,8 @@ export type Args = {
     in?: unknown;
     /** The same on the way out. */
     out?: unknown;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says how fast something leaves a point. */
   "motion.setLeave": {
@@ -619,6 +727,8 @@ export type Args = {
     point: string;
     /** As it fits, as fast as on the way from there, gently from where it stands, or so many meters per second. */
     to: "auto" | "even" | "slow" | number;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began. */
   "motion.setPointAt": {
@@ -628,8 +738,10 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** Where it is then, in meters. When it goes along with something else, as seen from there. */
+    /** Where it is then, in meters. When it goes along with something else, as seen from there. The layer gets what it needs for that. */
     p: [number, number, number];
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
     /** Needed when nothing moves it yet. */
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
@@ -647,6 +759,8 @@ export type Args = {
     point: string;
     /** What it is called from now on. An empty text takes the name away. */
     name: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says how a path goes through a point. Points at one place are one corner and get the same. */
   "motion.setPointShape": {
@@ -660,6 +774,8 @@ export type Args = {
     in?: [number, number, number] | null | undefined;
     /** The same on the way out. */
     out?: [number, number, number] | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says when something comes to a point of its path. What comes later moves along just as much. A point that only bent the path has a moment from now on. */
   "motion.setPointTime": {
@@ -673,6 +789,8 @@ export type Args = {
     T?: number | null | undefined;
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along. */
   "motion.setSpeed": {
@@ -684,6 +802,8 @@ export type Args = {
     speed: number;
     /** Whether all points but the next one keep their moments. */
     keepRest?: boolean | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says how long something stands still at a point. It comes there when it did, and what comes later moves along. */
   "motion.setStay": {
@@ -695,6 +815,8 @@ export type Args = {
     stay: number;
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. */
   "motion.setValueKey": {
@@ -706,12 +828,14 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** The value. Without it what it is then anyway. */
+    /** The value. Without it what it is then anyway. The layer gets what it needs for that. */
     v?: unknown;
     /** Needed when nothing moves it yet. */
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
@@ -1050,6 +1174,8 @@ export type Args = {
     of: string;
     /** The moment of the scene. */
     t: number;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Puts a value into any field of any record. */
   "value.set": {
@@ -1121,6 +1247,8 @@ export type Args = {
     open?: string | null | undefined;
     /** How far from the hand that can be, in heights of the picture. Without it 0.012. */
     reach?: number | null | undefined;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Chooses how many points the big picture is made of on this screen. Files stay as they are. */
   "view.quality": {
@@ -1235,6 +1363,11 @@ export type Answers = {
   "job.resume": Record<string, never> | Refused;
   "job.retry": Record<string, never> | Refused;
   "jobs.show": Record<string, never> | Refused;
+  "layer.add": Done | Refused;
+  "layer.delete": Done | Refused;
+  "layer.fade": Done | Refused;
+  "layer.reorder": Done | Refused;
+  "layer.set": Done | Refused;
   "layout.resize": Record<string, never> | Refused;
   "material.notDrawn": NotDrawn | Refused;
   "material.values": SurfaceValues | Refused;
@@ -1245,6 +1378,7 @@ export type Answers = {
   "motion.evenSpeed": Done | Refused;
   "motion.facing": Facing | Refused;
   "motion.insertPoint": Done | Refused;
+  "motion.layers": Layers | Refused;
   "motion.legs": Legs | Refused;
   "motion.movePoints": Done | Refused;
   "motion.path": {
@@ -1585,6 +1719,34 @@ export type Held = {
   at: Point;
 };
 
+export type LayerNow = {
+  id: string;
+  name: string;
+  /** `hand`, or who else made it. */
+  from: string;
+  /** `over` covers what is below, and `add` says how much more. */
+  mode: string;
+  /** How much of it counts at this moment. `null` when that cannot be calculated. */
+  weight: number | null;
+  /** Whether that changes with time. */
+  weightKeys: boolean;
+  on: boolean;
+  solo: boolean;
+  locked: boolean;
+  /** What it is about, or all when it is empty. */
+  fields: string[];
+  /** What it says something about: `position`, `facing` and the values with keys. */
+  has: string[];
+  /** Whether it is in the picture. */
+  counts: boolean;
+  /** Why it is not, or not all of it. */
+  why: string | null;
+};
+
+export type Layers = {
+  all: LayerNow[];
+};
+
 export type Legs = {
   /** In the order of the path. There are none when nothing moves it. */
   points: {
@@ -1786,7 +1948,7 @@ export type Point = [number, number, number];
 
 export type Problems = {
   problems: {
-    /** `V-01` to `V-15`, or `read` for what cannot be read. */
+    /** `V-01` to `V-16`, or `read` for what cannot be read. */
     rule: string;
     /** The id of the record, that with `/motion`, or `project`. `null` when it cannot be read. */
     of: string | null;
@@ -2000,6 +2162,8 @@ export type ValueOverTime = {
   keys: ValueKey[] | null;
   /** What it is when its keys go away now, or `null` when it has none. */
   off: unknown;
+  /** Whether any layer that is on has keys for it. */
+  keyed: boolean;
 };
 
 export type ValuePicture = {

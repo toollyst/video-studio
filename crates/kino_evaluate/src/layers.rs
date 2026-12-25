@@ -1,13 +1,14 @@
 //! Who says what a value is, and which of them counts.
 
 use kino_document::{
-    Channel, Entity, Is, Json, Keyed, Keys, Layer, Own, Place, Placement, PlacementId, Project,
-    Rule, SceneId,
+    Channel, Entity, Json, Keyed, LayerId, Motion, Own, Place, Placement, PlacementId, Project,
+    SceneId,
 };
 use kino_math::Time;
 
-use crate::keys::{keys_at, numbers_of};
-use crate::way::{by_hand, is_whole};
+use crate::keys::numbers_of;
+use crate::stack::{Laid, is_alone, plain, row, stack, that_count, value};
+use crate::way::layer_of;
 
 /// All that can say what a value is, the one that counts first: only this moment, only this shot,
 /// keys, only this scene, the placement, a version of the entity, and the entity itself.
@@ -31,31 +32,21 @@ pub fn wins<T>(all: [Option<T>; 7]) -> Option<(usize, T)> {
     all.find_map(|(layer, says)| Some((layer, says?)))
 }
 
-/// What was made by hand to move a placement, and why it does not count if it does not.
-pub(crate) fn hand(
+/// How a placement moves, and why that does not count if it does not.
+pub(crate) fn motion_of(
     project: &Project,
-    scene: SceneId,
-    id: PlacementId,
-) -> (Option<&Layer>, Option<String>) {
+    (scene, id): (SceneId, PlacementId),
+) -> (Option<&Motion>, Option<String>) {
     let held = project.stops(Place::Motion(scene, id));
     let held = held.map(|broken| broken.say.clone());
     let motion = project.motions.get(&(scene, id));
-    let layer = motion.filter(|_| held.is_none()).and_then(by_hand);
-    (layer.map(|(layer, _)| layer), held)
+    (motion.filter(|_| held.is_none()), held)
 }
 
-/// What the keys of this field say. Of two rows for one field the later counts.
-fn by_keys(
-    project: &Project,
-    at: (SceneId, PlacementId),
-    channels: &[Channel],
-    (field, keyed): (&str, Keyed),
-    time: Time,
-) -> Option<Json> {
-    let mut all = channels.iter().rev();
-    let found = all.find(|one| one.field == field && one.is_about(at.1) && !one.keys.is_empty());
-    let sorted = !project.breaks(Place::Motion(at.0, at.1), Rule::Times);
-    keys_at(&found?.keys, keyed, time, sorted)
+/// What a field is without its layers.
+pub(crate) fn written_at(own: &Own, field: &str, keyed: Keyed, time: Time) -> Option<Json> {
+    let is = own.written(field).map(|is| plain(is, keyed, time));
+    is.or_else(|| own.usual(field))
 }
 
 /// A placement as its keys make it at `time`, and whether its size comes from keys. Notes in `say`
@@ -64,31 +55,32 @@ pub(crate) fn own_at<'a>(
     project: &Project,
     scene: SceneId,
     (placement, entity): (&'a Placement, &'a Entity),
-    layer: Option<&Layer>,
+    stack: &[Laid],
     time: Time,
     say: &mut Vec<String>,
 ) -> Option<Box<(Own<'a>, bool)>> {
-    // Without any key a row says nothing.
-    let has_keys = |one: &&Channel| !one.keys.is_empty();
-    let layer = layer.filter(|layer| layer.channels.iter().any(|one| has_keys(&one)))?;
-    if is_whole(layer).is_err() {
-        say.push("its keys are added to another motion, which is not calculated yet".into());
+    let is_about = |one: &&Channel| !one.keys.is_empty() && one.is_about(placement.id);
+    let rows = stack.iter().flat_map(|laid| &laid.layer.channels);
+    let mut fields: Vec<&str> = Vec::new();
+    for one in rows.filter(is_about) {
+        let field = one.field.as_str();
+        // However many layers say something about it.
+        if !fields.contains(&field) {
+            fields.push(field);
+        }
+    }
+    if fields.is_empty() {
         return None;
     }
-    let (mut own, mut sized) = (Own::of(placement, entity), false);
-    for channel in layer
-        .channels
-        .iter()
-        .filter(has_keys)
-        .filter(|one| one.is_about(placement.id))
-    {
-        let field = channel.field.as_str();
+    let (as_written, mut sized) = (Own::of(placement, entity), false);
+    let mut own = as_written.clone();
+    for field in fields {
         let at = (scene, placement.id);
         let done = own.change(field, |keyed| {
-            let keys = by_keys(project, at, &layer.channels, (field, keyed), time);
+            let below = || written_at(&as_written, field, keyed, time);
             // Whatever else is written is in the copy already.
             let mut all = [const { None }; 7];
-            all[TIME] = keys;
+            all[TIME] = value(project, at, stack, (field, keyed), time, &below, None);
             wins(all).map(|(_, says)| says)
         });
         sized |= field == "at.s" || field.starts_with("body.");
@@ -109,8 +101,14 @@ pub struct Said {
     pub all: [Option<Json>; 7],
     /// What it is when none of them says anything.
     pub usual: Json,
-    /// The keys, when it has any.
+    /// The keys in the layer that was asked for, when it has any, and what the others make of the
+    /// value without them.
     pub channel: Option<Channel>,
+    without: Option<Json>,
+    /// Whether that layer alone moves it: see [`is_alone`].
+    pub alone: bool,
+    /// Whether any layer that is on has keys for it.
+    pub has_keys: bool,
 }
 
 impl Said {
@@ -128,7 +126,7 @@ impl Said {
     #[must_use]
     pub fn without_keys(&self) -> Self {
         let mut other = self.clone();
-        (other.all[TIME], other.channel) = (None, None);
+        (other.all[TIME], other.channel) = (other.without.take(), None);
         other
     }
 }
@@ -147,36 +145,44 @@ fn is_here(field: &str) -> bool {
     !field.starts_with("body.") && !field.starts_with("materials.")
 }
 
-/// Who says what a field of a placement is at `time`. `None` when keys cannot change it.
+/// Who says what a field of a placement is at `time`. The keys are those of the layer `into`, or
+/// else of the uppermost that was made by hand. `solo` is whether only those are seen that say so.
+/// `None` when keys cannot change it.
 #[must_use]
-pub fn said(project: &Project, id: PlacementId, field: &str, time: Time) -> Option<Said> {
+pub fn said(
+    project: &Project,
+    id: PlacementId,
+    field: &str,
+    time: Time,
+    into: Option<LayerId>,
+    solo: bool,
+) -> Option<Said> {
     let (scene, placement) = project.placements.get(&id)?;
     let own = Own::of(placement, project.entities.get(&placement.entity)?);
     let keyed = own.keyed(field)?;
-    let layer = hand(project, *scene, id)
-        .0
-        .filter(|layer| is_whole(layer).is_ok());
-    let channels = layer.map_or(&[][..], |layer| &layer.channels);
+    let of = (*scene, id);
+    let motion = motion_of(project, of).0;
+    let mut stack = motion.map_or(Vec::new(), |is| stack(is, time, solo, &mut Vec::new()));
+    let below = || written_at(&own, field, keyed, time);
+    let laid = |stack: &[Laid]| value(project, of, stack, (field, keyed), time, &below, None);
+    let layer = motion.and_then(|motion| layer_of(motion, into));
+    let channel = layer.and_then(|layer| row(layer, id, field)).cloned();
     let mut all = [const { None }; 7];
-    all[TIME] = by_keys(project, (*scene, id), channels, (field, keyed), time);
-    all[if is_here(field) { PLACEMENT } else { ENTITY }] = own.written(field).map(|is| {
-        let changes = ["keys", "f", "from"]
-            .iter()
-            .any(|name| is.get(name).is_some());
-        if !changes {
-            return is;
-        }
-        let keys = is.to::<Keys<Json>>().ok();
-        let is = keys.and_then(|is| keys_at(&is.keys, keyed, time, false));
-        is.unwrap_or_else(|| Is::Nothing.into())
-    });
-    let mut rows = channels.iter().rev();
-    let channel = rows.find(|one| one.field == field && one.is_about(id) && !one.keys.is_empty());
+    all[TIME] = laid(&stack);
+    all[if is_here(field) { PLACEMENT } else { ENTITY }] =
+        own.written(field).map(|is| plain(is, keyed, time));
+    stack.retain(|laid| layer.is_none_or(|layer| laid.layer.id != layer.id));
     Some(Said {
         keyed,
         all,
         usual: own.usual(field)?,
-        channel: channel.cloned(),
+        channel,
+        without: laid(&stack),
+        alone: motion
+            .zip(layer)
+            .is_none_or(|(motion, layer)| is_alone(motion, layer)),
+        has_keys: motion
+            .is_some_and(|motion| that_count(motion).any(|one| row(one, id, field).is_some())),
     })
 }
 

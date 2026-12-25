@@ -80,6 +80,12 @@ async function through(page: Page, ...texts: string[]) {
   await answer(page, ...texts);
 }
 
+const twoLayers = async (page: Page) => {
+  await box(page);
+  await press(page, "New layer");
+  await expect(page.locator("[data-layer]")).toHaveCount(2);
+};
+
 /** What the engine was asked to do since the last time, without who and when. */
 async function asked(page: Page): Promise<string[]> {
   const all = await page.evaluate(() =>
@@ -216,6 +222,11 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     ["Size", "0", "line"],
   ],
   "motion.deleteKeys": [sized, { t: 0 }, ["Size", "0"]],
+  "layer.add": [box, presses("New layer"), [""]],
+  "layer.set": [box, (page) => field(page, "Layer 1: On").click(), ["on", "No"]],
+  "layer.reorder": [twoLayers, { index: 0 }, ["0"]],
+  "layer.delete": [box, presses("Delete layer")],
+  "layer.fade": [box, { t: 0, len: 705600000 }, ["0", "1"]],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],
   "shot.delete": [shot, presses("Take out")],

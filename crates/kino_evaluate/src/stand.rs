@@ -1,22 +1,20 @@
 //! Where everything in a scene stands at a moment, and how it is turned.
 
-use std::rc::Rc;
-
 use kino_document::{
-    Body, Entity, Layer, LookAt, Own, Place as At, Placement, PlacementId, Point, Project, SceneId,
-    Turn,
+    Along, Body, Entity, LookAt, Motion, Own, Place as At, Placement, PlacementId, Project,
+    SceneId, Turn,
 };
 use kino_frame::{Camera, Place};
-use kino_math::{Mat3, Quat, Time, length, subtract, unit};
+use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
 
 use crate::facing::{self, Axes, Looks, apply};
 use crate::frame::{Frame, shaped, swapped, times};
 use crate::kept::Kept;
-use crate::layers::{hand, own_at};
+use crate::layers::{motion_of, own_at};
 use crate::order::{Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
-use crate::way::{Track, is_whole, points_of};
+use crate::stack::{Laid, On, looks, places, stack};
 
 /// What is found of a scene, one grain after another in their order.
 pub(crate) struct Standing<'a> {
@@ -31,11 +29,12 @@ pub(crate) struct Standing<'a> {
 struct Known<'a> {
     /// The placement and its entity, or why neither can be calculated.
     is: Result<(&'a Placement, &'a Entity), String>,
-    /// The layer that was made by hand and counts, and why it does not when it is broken.
-    hand: (Option<&'a Layer>, Option<String>),
+    /// How it moves, unless that is broken, and what of it counts now.
+    motion: Option<&'a Motion>,
+    stack: Vec<Laid<'a>>,
     /// The same as its keys make it now, when it has any, and whether its size comes from them.
     own: Option<Box<(Own<'a>, bool)>>,
-    /// Which of its keys do nothing.
+    /// What of it does nothing.
     say: Vec<String>,
     spot: Result<Spot<'a>, String>,
     turned: Result<Turned, String>,
@@ -45,12 +44,8 @@ struct Known<'a> {
 struct Spot<'a> {
     p: [f64; 3],
     speed: f64,
-    /// The layer that was made by hand and counts, unless its motion is broken.
-    layer: Option<&'a Layer>,
-    /// Its path, once it has begun and leads anywhere, and how far it is on it.
-    on: Option<(Rc<Track>, &'a [Point], f64)>,
-    /// Why it stands still, when it would move.
-    held: Option<String>,
+    /// How far it is on the path of each layer that has one.
+    on: Vec<Option<On<'a>>>,
 }
 
 /// How it is turned.
@@ -134,12 +129,15 @@ impl<'a> Standing<'a> {
         #[cfg(test)]
         (kept.stood += order.row.len());
         let known = order.needs.iter().map(|(id, _)| {
-            let (is, hand, mut say) = (whole(project, *id), hand(project, scene, *id), Vec::new());
+            let (is, (motion, held)) = (whole(project, *id), motion_of(project, (scene, *id)));
+            let mut say = Vec::from_iter(held);
+            let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
             let own = is.as_ref().ok();
-            let own = own.and_then(|is| own_at(project, scene, *is, hand.0, time, &mut say));
+            let own = own.and_then(|is| own_at(project, scene, *is, &stack, time, &mut say));
             Known {
                 is,
-                hand,
+                motion,
+                stack,
                 own,
                 say,
                 spot: Err(String::new()),
@@ -223,9 +221,7 @@ impl<'a> Standing<'a> {
         let mut spot = Spot {
             p: [0.0; 3],
             speed: 0.0,
-            layer: None,
-            on: None,
-            held: None,
+            on: Vec::new(),
         };
         for step in STEPS {
             match step {
@@ -239,36 +235,25 @@ impl<'a> Standing<'a> {
 
     /// Where it is in what it goes along with.
     fn own_spot(&self, kept: &mut Kept, number: usize, is: &Placement) -> Result<Spot<'a>, String> {
-        let (project, of) = (self.project, (self.scene, is.id));
-        let (hand, held) = self.all[number].hand.clone();
+        let (project, of, known) = (self.project, (self.scene, is.id), &self.all[number]);
+        let below = || fixed(&is.at.p, "position").copied();
+        let lies = places(kept, project, of, &known.stack, self.time, &below, None)?;
         let mut spot = Spot {
-            p: [0.0; 3],
-            speed: 0.0,
-            layer: hand,
-            on: None,
-            held,
+            p: lies.p.map_or_else(below, Ok)?,
+            speed: lies.speed.unwrap_or_default(),
+            on: lies.on,
         };
-        let path = hand.map(|layer| (layer, points_of(layer)));
-        if let Some((layer, points)) = path.filter(|(_, points)| !points.is_empty()) {
-            is_whole(layer)?;
-            let track = kept.track(project, of, points);
-            // A path without any moment does not move anything.
-            if let Some((_, path, (s, speed))) =
-                track.walk(points, &project.settings.calc, self.time)
-            {
-                (spot.p, spot.speed) = (path.place(s), speed);
-                // Before the path begins it is still turned as it stands.
-                let goes = track.first <= Some(self.time) && path.length() > 0.0;
-                spot.on = goes.then(|| (Rc::clone(&track), points, s));
-                return Ok(spot);
-            }
+        if let (Some(motion), Some(_), None) = (known.motion, lies.p, lies.speed) {
+            // Several say where it is: how far it comes within a millisecond.
+            let half = FLICKS_PER_SECOND / 2000;
+            let mut at = |by: i64| {
+                let time = Time::from_flicks(self.time.flicks().saturating_add(by));
+                let stack = stack(motion, time, true, &mut Vec::new());
+                let lies = places(kept, project, of, &stack, time, &below, None)?;
+                lies.p.map_or_else(below, Ok)
+            };
+            spot.speed = length(subtract(at(half)?, at(-half)?)) * 1000.0;
         }
-        if let Some(Looks::At(_)) = spot.layer.map(Looks::of)
-            && let Some(why) = spot.layer.and_then(|layer| is_whole(layer).err())
-        {
-            (spot.layer, spot.held) = (None, Some(why));
-        }
-        spot.p = *fixed(&is.at.p, "position")?;
         Ok(spot)
     }
 
@@ -278,38 +263,55 @@ impl<'a> Standing<'a> {
         let along = self.along(is)?;
         let Turn(q) = *fixed(&is.at.q, "direction")?;
         let own = Quat(q).to_axes().ok_or("its direction is none")?;
-        let spot = self.all[number].spot.as_ref().map_err(Clone::clone)?;
+        let known = &self.all[number];
+        let spot = known.spot.as_ref().map_err(Clone::clone)?;
         let front = front_of(entity);
-        let looks = spot.layer.map_or(Looks::Still, Looks::of);
-        let mut say = self.all[number].say.clone();
-        say.extend(spot.held.clone());
+        let mut say = known.say.clone();
         if is.parent.as_ref().is_some_and(|it| it.part.is_some()) {
             say.push("it goes along with the whole of it, and not with the part yet".into());
         }
 
-        // Without its path, and with it.
-        let (mut still, mut turn) = (own, own);
+        // From the first one on that looks at something, where that is counts too.
+        let all: Vec<_> = known.stack.iter().map(|laid| looks(laid.layer)).collect();
+        let first = all.iter().position(|looks| matches!(looks, Looks::At(_)));
+        let first = first.unwrap_or(all.len());
+        let mut turn = own;
         for step in STEPS {
-            match (step, looks) {
-                (Step::Stand, Looks::Along(along)) => {
-                    let calc = &self.project.settings.calc;
-                    let on = spot.on.as_ref().and_then(|(track, points, s)| {
-                        let (_, path, _) = track.walk(points, calc, self.time)?;
-                        facing::on_path(calc.way("facing"), path, *s, along, front, Quat(q))
-                    });
-                    turn = on.unwrap_or(still);
-                }
-                (Step::Along, _) => {
-                    if let Some(frame) = along {
-                        [still, turn] = [still, turn].map(|is| times(&frame.turn, &is));
+            match step {
+                Step::Stand => {
+                    for (n, looks) in all[..first].iter().enumerate() {
+                        let Looks::Along(way) = looks else { continue };
+                        // To the last digit of the file, as long as nothing has turned it.
+                        let still = (turn == own).then_some(Quat(q));
+                        let still = still.or_else(|| Quat::from_axes(turn));
+                        if let Some(is) = self.on_path(known, spot, n, way, front, still) {
+                            turn = known.stack[n].turn(turn, is);
+                        }
                     }
                 }
-                (Step::Look, Looks::At(at)) => {
-                    let (to, why) = self.aim(is.id, at);
-                    say.extend(why);
-                    let way = to.map(|to| subtract(to, spot.p));
-                    let way = way.filter(|way| length(*way) >= SAME).and_then(unit);
-                    turn = way.map_or(still, |way| facing::turn(front, way, &still));
+                Step::Along => turn = along.map_or(turn, |frame| times(&frame.turn, &turn)),
+                Step::Look => {
+                    for (n, looks) in all.iter().enumerate().skip(first) {
+                        let is = match looks {
+                            Looks::Still => None,
+                            Looks::Along(way) => {
+                                // It only knows its path in what it goes along with.
+                                let back = along.map(|frame| swapped(&frame.turn));
+                                let still = back.map_or(turn, |back| times(&back, &turn));
+                                let still = Quat::from_axes(still);
+                                let is = self.on_path(known, spot, n, way, front, still);
+                                is.map(|is| along.map_or(is, |frame| times(&frame.turn, &is)))
+                            }
+                            Looks::At(at) => {
+                                let (to, why) = self.aim(is.id, at);
+                                say.extend(why);
+                                let way = to.map(|to| subtract(to, spot.p));
+                                let way = way.filter(|way| length(*way) >= SAME).and_then(unit);
+                                way.map(|way| facing::turn(front, way, &turn))
+                            }
+                        };
+                        turn = is.map_or(turn, |is| known.stack[n].turn(turn, is));
+                    }
                 }
                 _ => {}
             }
@@ -346,6 +348,26 @@ impl<'a> Standing<'a> {
             sized,
             say,
         })
+    }
+
+    /// How it is turned along the path of its layer `n`, or of the next one below that covers and
+    /// has one. `still` is how it is turned without that.
+    fn on_path(
+        &self,
+        known: &Known,
+        spot: &Spot,
+        n: usize,
+        way: &Along,
+        front: [f64; 3],
+        still: Option<Quat>,
+    ) -> Option<Axes> {
+        let covers = |at: &usize| *at == n || known.stack[*at].layer.mode == "over";
+        let mut below = (0..=n).rev().filter(covers);
+        let on = below.find_map(|at| spot.on[at].as_ref())?;
+        let (track, points, s) = on.as_ref()?;
+        let calc = &self.project.settings.calc;
+        let (_, path, _) = track.walk(points, calc, self.time)?;
+        facing::on_path(calc.way("facing"), path, *s, way, front, still?)
     }
 
     /// Where to look for what `at` is about, and what is not as it says. Without a place it

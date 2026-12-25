@@ -107,7 +107,7 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
     await expect(page.locator("[data-chosen=true]")).toHaveCount(seen);
     await expect(page.locator("[data-handle]")).toHaveCount(seen * 2);
     await page.keyboard.press("Delete");
-    await expect(its.getByRole("listitem")).toHaveCount(2);
+    await expect(points.getByRole("listitem")).toHaveCount(2);
   }
 });
 

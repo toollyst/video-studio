@@ -59,6 +59,9 @@ export type Here = {
   paths: Partial<Record<string, Path>>;
   /** What is chosen of one of them. */
   on: OnPath | undefined;
+  /** What lies on what of all that moves the first of these, and which one is meant. */
+  layers: { id: string; name: string }[];
+  layer: string | undefined;
   jobs: Job[];
   /** What is kept in the browser. */
   projects: Project[];
@@ -72,7 +75,8 @@ export function meant({
   chosen,
   scene,
   film,
-}: Omit<Here, "shot" | "paths" | "on" | "jobs" | "projects" | "now">) {
+  layer,
+}: Pick<Here, "outline" | "chosen" | "scene" | "film"> & Partial<Pick<Here, "layer">>) {
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline?.shots ?? [], chosen);
   return {
@@ -81,6 +85,7 @@ export function meant({
     shot,
     scene: byId(outline?.scenes ?? [], scene),
     film,
+    layer: layer === undefined ? undefined : { id: layer },
   };
 }
 

@@ -1,0 +1,429 @@
+//! What lies on what when several layers move one thing.
+//!
+//! From below: each changes what is there by its weight. `over` goes from there to what it says,
+//! and `add` says how much more.
+
+use kino_document::{
+    Channel, Is, Json, Keyed, Keys, Layer, LayerId, Motion, Own, Place, PlacementId, Project, Rule,
+    SceneId,
+};
+use kino_math::{Quat, Time};
+
+use crate::facing::{Axes, Looks};
+use crate::kept::Kept;
+use crate::keys::{keys_at, lay, solved, value_at};
+use crate::layers::{motion_of, written_at};
+use crate::way::{Track, points_of};
+
+/// A layer that counts at a moment.
+pub(crate) struct Laid<'a> {
+    /// Its number in the take.
+    pub at: usize,
+    pub layer: &'a Layer,
+    /// How much of it counts, never 0.
+    pub w: f64,
+}
+
+/// Whether the layer adds to what is below it, and does not replace that.
+fn adds(layer: &Layer) -> bool {
+    layer.mode == "add"
+}
+
+/// Whether a layer is about this field: `position`, `facing` or one that has keys.
+pub(crate) fn tells(layer: &Layer, field: &str) -> bool {
+    layer.fields.is_empty() || layer.fields.iter().any(|one| one == field)
+}
+
+/// What a layer says about where it looks. One that adds has nothing to say about that.
+pub(crate) fn looks(layer: &Layer) -> Looks<'_> {
+    if adds(layer) || !tells(layer, "facing") {
+        return Looks::Still;
+    }
+    Looks::of(layer)
+}
+
+impl Laid<'_> {
+    /// Whether nothing is left of what is below it.
+    fn is_all(&self) -> bool {
+        self.w == 1.0 && !adds(self.layer)
+    }
+
+    fn lay(&self, below: f64, is: f64) -> f64 {
+        match adds(self.layer) {
+            true => below + self.w * is,
+            false => below + self.w * (is - below),
+        }
+    }
+
+    /// From how it is turned below so much of the way to how the layer turns it, around one axis.
+    pub fn turn(&self, below: Axes, is: Axes) -> Axes {
+        if self.is_all() {
+            return is;
+        }
+        let [Some(b), Some(x)] = [below, is].map(Quat::from_axes) else {
+            return below;
+        };
+        let turned = b * (b.back() * x).times(self.w);
+        turned.to_axes().unwrap_or(below)
+    }
+}
+
+/// How much of a layer counts at `time`. It does not depend on the other layers. `None` when
+/// that is nothing, because somebody wants it so.
+///
+/// # Errors
+/// Why it cannot be calculated.
+fn weight(layer: &Layer, time: Time) -> Result<Option<f64>, String> {
+    if !layer.on {
+        return Ok(None);
+    }
+    if !layer.mask.is_empty() {
+        return Err("it is about some parts only, which is not calculated yet".into());
+    }
+    if !["over", "add"].contains(&layer.mode.as_str()) {
+        let mode = &layer.mode;
+        return Err(format!(
+            "it lies on what is below as \"{mode}\", which is not known here"
+        ));
+    }
+    let w = value_at(&layer.weight, time).filter(|w| w.is_finite());
+    let w = w.ok_or("its weight cannot be calculated yet")?;
+    Ok(Some(w).filter(|w| *w != 0.0))
+}
+
+fn by_hand(motion: &Motion) -> impl Iterator<Item = (usize, &Layer)> + Clone {
+    let all = motion.layers().iter().enumerate();
+    all.filter(|(_, layer)| layer.from == "hand")
+}
+
+/// Whether nothing else that is made by hand moves what this layer moves, and it covers what is
+/// below. When what it says goes away, that is written below it, and otherwise left to the others.
+#[must_use]
+pub fn is_alone(motion: &Motion, layer: &Layer) -> bool {
+    let mut others = by_hand(motion).filter(|(_, one)| one.id != layer.id);
+    layer.mode == "over" && others.next().is_none()
+}
+
+/// The layers that are calculated at some moment, whatever they weigh.
+pub fn that_count(motion: &Motion) -> impl Iterator<Item = &Layer> + Clone {
+    let all = by_hand(motion).map(|(_, layer)| layer);
+    all.filter(|layer| layer.on && layer.mask.is_empty())
+}
+
+/// Those that count at `time`, from below. `solo` is whether only the ones are seen that say so,
+/// when there are any. What cannot be calculated is noted in `say`.
+pub(crate) fn stack<'a>(
+    motion: &'a Motion,
+    time: Time,
+    solo: bool,
+    say: &mut Vec<String>,
+) -> Vec<Laid<'a>> {
+    let solo = solo && by_hand(motion).any(|(_, layer)| layer.on && layer.solo);
+    let all = by_hand(motion).filter(|(_, layer)| !solo || layer.solo);
+    let all = all.filter_map(|(at, layer)| match weight(layer, time) {
+        Ok(w) => Some(Laid { at, layer, w: w? }),
+        Err(why) => {
+            say.push(format!("its layer \"{}\" does nothing: {why}", layer.name));
+            None
+        }
+    });
+    all.collect()
+}
+
+/// How far something is on the path of a layer: its measured path, its points, and how many
+/// metres. `None` when it has not begun or leads nowhere.
+pub(crate) type On<'a> = Option<(std::rc::Rc<Track>, &'a [kino_document::Point], f64)>;
+
+/// Where the layers have something, in what it goes along with.
+#[derive(Default)]
+pub(crate) struct Lies<'a> {
+    /// `None` when none of them says that.
+    pub p: Option<[f64; 3]>,
+    /// How fast it is, when one layer alone says where it is.
+    pub speed: Option<f64>,
+    /// Of every layer that says where it is, by its place among the layers.
+    pub on: Vec<Option<On<'a>>>,
+}
+
+/// Which layer says something else than its file: its number, and what.
+pub(crate) type Instead<T> = Option<(usize, T)>;
+
+/// Lays one path on the other. `below` is where it is without any.
+pub(crate) fn places<'a>(
+    kept: &mut Kept,
+    project: &Project,
+    of: (SceneId, PlacementId),
+    stack: &[Laid<'a>],
+    time: Time,
+    below: &dyn Fn() -> Result<[f64; 3], String>,
+    instead: Instead<[f64; 3]>,
+) -> Result<Lies<'a>, String> {
+    let mut all = Lies::default();
+    let mut many = 0;
+    for laid in stack {
+        let points = tells(laid.layer, "position").then(|| points_of(laid.layer));
+        let points = points.unwrap_or_default();
+        let other = instead.filter(|(at, _)| *at == laid.at).map(|(_, p)| p);
+        let mut on = None;
+        let mut says = other;
+        if !points.is_empty() && other.is_none() {
+            let track = kept.track(project, of, laid.at, points);
+            // A path without any moment does not move anything.
+            if let Some((_, path, (s, speed))) = track.walk(points, &project.settings.calc, time) {
+                says = Some(path.place(s));
+                let alone = !adds(laid.layer) && laid.layer.weight.fixed() == Some(&1.0);
+                all.speed = alone.then_some(speed);
+                // Before the path begins it is still turned as it stands.
+                let goes = track.first <= Some(time) && path.length() > 0.0;
+                on = Some(goes.then(|| (std::rc::Rc::clone(&track), points, s)));
+            }
+        }
+        all.on.push(on);
+        let Some(is) = says else { continue };
+        many += 1;
+        all.p = Some(if laid.is_all() {
+            is
+        } else {
+            let below = all.p.map_or_else(below, Ok)?;
+            [0, 1, 2].map(|i| laid.lay(below[i], is[i]))
+        });
+    }
+    all.speed = all.speed.filter(|_| many == 1);
+    Ok(all)
+}
+
+/// The keys of a layer for this field. Of two rows for one field the later counts, and one
+/// without keys says nothing.
+pub(crate) fn row<'a>(layer: &'a Layer, id: PlacementId, field: &str) -> Option<&'a Channel> {
+    let mut all = layer.channels.iter().rev();
+    let found = all.find(|one| one.field == field && one.is_about(id) && !one.keys.is_empty());
+    found.filter(|_| tells(layer, field))
+}
+
+/// What the layers make of a field. `below` is what it is without any. `None` when none of them
+/// says anything, or when what is below cannot be calculated.
+pub(crate) fn value(
+    project: &Project,
+    (scene, id): (SceneId, PlacementId),
+    stack: &[Laid],
+    (field, keyed): (&str, Keyed),
+    time: Time,
+    below: &dyn Fn() -> Option<Json>,
+    instead: Option<(usize, &Json)>,
+) -> Option<Json> {
+    let sorted = !project.breaks(Place::Motion(scene, id), Rule::Times);
+    let mut now = None;
+    for laid in stack {
+        let is = match instead.filter(|(at, _)| *at == laid.at) {
+            Some((_, is)) => Some(is.clone()),
+            None => {
+                row(laid.layer, id, field).and_then(|row| keys_at(&row.keys, keyed, time, sorted))
+            }
+        };
+        let Some(is) = is else { continue };
+        now = if laid.is_all() || keyed == Keyed::Switch && laid.w >= 0.5 {
+            Some(is)
+        } else if keyed == Keyed::Switch {
+            now
+        } else {
+            let below = now.or_else(below)?;
+            Some(lay(
+                keyed,
+                field == "at.s",
+                &below,
+                &is,
+                adds(laid.layer),
+                laid.w,
+            )?)
+        };
+    }
+    now
+}
+
+/// How much a layer moves what is seen, and what is seen when it says nothing: whatever that is,
+/// it is `none + much * x` for every number `x` of the layer.
+fn undo(v: f64, none: f64, all: f64) -> Option<f64> {
+    Some((v - none) / (all - none)).filter(|x| x.is_finite())
+}
+
+/// The layers that count whatever is only looked at, and the place of one of them among these.
+fn with<'a>(motion: &'a Motion, into: LayerId, time: Time) -> Option<(Vec<Laid<'a>>, usize)> {
+    let stack = stack(motion, time, false, &mut Vec::new());
+    let n = stack.iter().position(|laid| laid.layer.id == into)?;
+    Some((stack, n))
+}
+
+/// What a layer has to say so that something is at `p` in what it goes along with. `None` when
+/// that is up to others.
+#[must_use]
+pub fn place_for(
+    project: &Project,
+    id: PlacementId,
+    into: LayerId,
+    time: Time,
+    p: [f64; 3],
+) -> Option<[f64; 3]> {
+    let (scene, is) = project.placements.get(&id)?;
+    let of = (*scene, id);
+    let (stack, n) = with(project.motions.get(&of)?, into, time)?;
+    if !tells(stack[n].layer, "position") {
+        return None;
+    }
+    let below = || is.at.p.fixed().copied().ok_or_else(String::new);
+    let seen = |x: f64| {
+        let instead = Some((stack[n].at, [x; 3]));
+        let kept = &mut Kept::default();
+        places(kept, project, of, &stack, time, &below, instead)
+            .ok()?
+            .p
+    };
+    let (none, all) = (seen(0.0)?, seen(1.0)?);
+    if (none, all) == ([0.0; 3], [1.0; 3]) {
+        return Some(p);
+    }
+    let x = [0, 1, 2].map(|i| undo(p[i], none[i], all[i]));
+    Some([x[0]?, x[1]?, x[2]?])
+}
+
+/// The same for the value of a field: what the keys of a layer have to be at `time`.
+#[must_use]
+pub fn value_for(
+    project: &Project,
+    id: PlacementId,
+    into: LayerId,
+    field: &str,
+    time: Time,
+    v: &Json,
+) -> Option<Json> {
+    let (scene, placement) = project.placements.get(&id)?;
+    let own = Own::of(placement, project.entities.get(&placement.entity)?);
+    let keyed = own.keyed(field)?;
+    let of = (*scene, id);
+    let (stack, n) = with(project.motions.get(&of)?, into, time)?;
+    if !tells(stack[n].layer, field) {
+        return None;
+    }
+    let above = stack[n + 1..].iter();
+    let is_last = above
+        .filter(|laid| row(laid.layer, id, field).is_some())
+        .count()
+        == 0;
+    if keyed == Keyed::Switch || is_last && stack[n].is_all() {
+        return Some(v.clone());
+    }
+    let below = || written_at(&own, field, keyed, time);
+    let seen = |x: &Json| {
+        let instead = Some((stack[n].at, x));
+        value(project, of, &stack, (field, keyed), time, &below, instead)
+    };
+    solved(keyed, v, &seen, undo)
+}
+
+/// Where `motion` has something in what it goes along with, whatever is only looked at. `below` is
+/// where that stands without it. `None` when it does not say that.
+#[must_use]
+pub fn laid_at(
+    project: &Project,
+    id: PlacementId,
+    motion: &Motion,
+    below: Option<[f64; 3]>,
+    time: Time,
+) -> Option<[f64; 3]> {
+    let of = (project.placements.get(&id)?.0, id);
+    let stack = stack(motion, time, false, &mut Vec::new());
+    let below = || below.ok_or_else(String::new);
+    let kept = &mut Kept::default();
+    places(kept, project, of, &stack, time, &below, None)
+        .ok()?
+        .p
+}
+
+/// What there is to know of a layer at a moment.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub struct LayerNow<'a> {
+    pub layer: &'a Layer,
+    /// How much of it counts by itself, when that can be calculated.
+    pub weight: Option<f64>,
+    /// What it says something about: `position`, `facing` and the fields that have keys.
+    pub has: Vec<&'a str>,
+    /// Whether it is in the picture.
+    pub counts: bool,
+    /// Why it is not, or not all of it.
+    pub why: Option<String>,
+}
+
+/// All layers of the take of a placement that counts, from below.
+#[must_use]
+pub fn layers_now(project: &Project, id: PlacementId, time: Time) -> Vec<LayerNow<'_>> {
+    let Some((scene, _)) = project.placements.get(&id) else {
+        return Vec::new();
+    };
+    let held = motion_of(project, (*scene, id)).1;
+    let Some(motion) = project.motions.get(&(*scene, id)) else {
+        return Vec::new();
+    };
+    let solo = by_hand(motion).any(|(_, layer)| layer.on && layer.solo);
+    let all = motion.layers().iter();
+    all.map(|layer| now(layer, id, time, solo, held.as_deref()))
+        .collect()
+}
+
+fn now<'a>(
+    layer: &'a Layer,
+    id: PlacementId,
+    time: Time,
+    solo: bool,
+    held: Option<&str>,
+) -> LayerNow<'a> {
+    let mut has = Vec::new();
+    let mut why = None;
+    let mut part = |field: &'a str, not: Option<&str>| {
+        has.push(field);
+        let other = (!tells(layer, field)).then(|| format!("{field} is not one of its fields"));
+        let not = not.map(|not| format!("{field} does nothing: {not}"));
+        why = why.take().or(other).or(not);
+    };
+    let points = points_of(layer);
+    if !points.is_empty() {
+        let none = points.iter().all(|point| point.t.is_none());
+        part("position", none.then_some("no point has a moment"));
+    }
+    if Looks::of(layer) != Looks::Still {
+        let not = "only what covers can say where to look";
+        part("facing", adds(layer).then_some(not));
+    }
+    for one in layer.channels.iter().filter(|one| !one.keys.is_empty()) {
+        let not = "it is about a part of it, which is not calculated yet";
+        part(&one.field, (!one.is_about(id)).then_some(not));
+    }
+    let w = weight(layer, time);
+    let not = match &w {
+        _ if layer.from != "hand" => Some("it is not made by hand, which is not calculated yet"),
+        _ if held.is_some() => held,
+        Err(why) => Some(why.as_str()),
+        Ok(None) if !layer.on => Some("it is off"),
+        Ok(_) if solo && !layer.solo => Some("only others are seen"),
+        Ok(None) => Some("it has no weight now"),
+        Ok(Some(_)) => None,
+    };
+    let counts = not.is_none();
+    LayerNow {
+        layer,
+        weight: value_at(&layer.weight, time),
+        has,
+        counts,
+        why: not.map(String::from).or(why),
+    }
+}
+
+/// What a field says without any layer, with the keys that an older file can have there.
+pub(crate) fn plain(is: Json, keyed: Keyed, time: Time) -> Json {
+    let changes = ["keys", "f", "from"];
+    if changes.iter().all(|name| is.get(name).is_none()) {
+        return is;
+    }
+    let keys = is.to::<Keys<Json>>().ok();
+    let is = keys.and_then(|is| keys_at(&is.keys, keyed, time, false));
+    is.unwrap_or_else(|| Is::Nothing.into())
+}

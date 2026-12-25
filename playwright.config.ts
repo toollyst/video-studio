@@ -51,6 +51,7 @@ export default defineConfig({
         "inside",
         "jobs",
         "keys",
+        "layers",
         "leave",
         "make",
         "mesh",

@@ -41,7 +41,7 @@ impl World {
     }
 
     fn value(&self, of: PlacementId, field: &str, t: i64) -> String {
-        let said = said(&self.project, of, field, Time::from_flicks(t)).unwrap();
+        let said = said(&self.project, of, field, Time::from_flicks(t), None, true).unwrap();
         let mut out = String::new();
         said.value().1.write_line(&mut out);
         out.trim_end().into()

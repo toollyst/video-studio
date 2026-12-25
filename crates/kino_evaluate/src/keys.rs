@@ -76,6 +76,53 @@ fn written(keyed: Keyed, all: Numbers, nits: bool) -> Json {
     }
 }
 
+/// A value that lies on another one, so much of it. One that adds says how much more: how many
+/// times as large with `sizes`, and else what is added, of a color in light.
+pub(crate) fn lay(
+    keyed: Keyed,
+    sizes: bool,
+    below: &Json,
+    is: &Json,
+    adds: bool,
+    w: f64,
+) -> Option<Json> {
+    let (b, mut x) = (numbers(keyed, below)?, numbers(keyed, is)?);
+    if adds && keyed == Keyed::Color && is.get("nits").is_none() {
+        x[3] = 0.0;
+    }
+    let all = [0, 1, 2, 3].map(|i| match adds {
+        true if sizes => b[i] * (1.0 + w * (x[i] - 1.0)),
+        true => b[i] + w * x[i],
+        false => b[i] + w * (x[i] - b[i]),
+    });
+    let nits = below.get("nits").is_some() || is.get("nits").is_some();
+    Some(written(keyed, all, nits))
+}
+
+/// Which value makes `seen` say `v`, when every number of what is seen only depends on the same
+/// one of the value. `undo` finds a number from what is wanted and from what is seen with 0 and
+/// with 1.
+pub(crate) fn solved(
+    keyed: Keyed,
+    v: &Json,
+    seen: &dyn Fn(&Json) -> Option<Json>,
+    undo: fn(f64, f64, f64) -> Option<f64>,
+) -> Option<Json> {
+    let nits = v.get("nits").is_some();
+    let with = |x: f64| numbers(keyed, &seen(&written(keyed, [x; 4], true))?);
+    let (v, none, all) = (numbers(keyed, v)?, with(0.0)?, with(1.0)?);
+    let mut x = Numbers::default();
+    let count = match keyed {
+        Keyed::Numbers(count) => count,
+        Keyed::Color => 3 + usize::from(nits),
+        _ => 1,
+    };
+    for i in 0..count {
+        x[i] = undo(v[i], none[i], all[i])?;
+    }
+    Some(written(keyed, x, nits))
+}
+
 /// How a key goes on to the next one. Any other word counts as `auto`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Way {
@@ -206,6 +253,23 @@ impl Part {
         })
     }
 
+    /// The four handles of the two curves that are the same as this one together and meet after so
+    /// many flicks (de Casteljau). Each is as far from its key as in a file.
+    fn halves(&self, after: f64) -> [(f64, Numbers); 4] {
+        let [(t1, v1), (t2, v2)] = self.corners();
+        let u = found(t1, t2, self.long, after);
+        let handles = |[a, b, c, d]: Numbers| {
+            let mix = |x: f64, y: f64| x + (y - x) * u;
+            let [ab, bc, cd] = [mix(a, b), mix(b, c), mix(c, d)];
+            let [abc, bcd] = [mix(ab, bc), mix(bc, cd)];
+            let middle = mix(abc, bcd);
+            [ab - a, abc - middle, bcd - middle, cd - d]
+        };
+        let t = handles([0.0, t1, t2, self.long]);
+        let v = [0, 1, 2, 3].map(|i| handles([self.ends[0][i], v1[i], v2[i], self.ends[1][i]]));
+        [0, 1, 2, 3].map(|end| (t[end], v.map(|all| all[end])))
+    }
+
     /// On a Bezier curve through time and value.
     fn free(&self, after: f64) -> Numbers {
         let [(t1, v1), (t2, v2)] = self.corners();
@@ -313,6 +377,61 @@ pub fn handles_as_now(keys: &[Key<Json>], keyed: Keyed, at: usize) -> Option<[Ha
             ..Handle::default()
         }
     }))
+}
+
+/// Puts a key at `t`, unless there is one no more than `near` flicks away, and gives its number.
+/// The value stays what it is at every moment, also when all before or all after this key goes away
+/// then.
+pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize {
+    *keys = in_turn(keys).into_iter().cloned().collect();
+    let there = |key: &Key<Json>| key.t.flicks().abs_diff(t.flicks()) <= near;
+    let there = keys.iter().position(there);
+    let after = there.unwrap_or_else(|| keys.partition_point(|key| key.t < t));
+    // What goes by itself looks at the keys around it. So it gets handles that say the same.
+    let ends = after + usize::from(there.is_none());
+    for at in after.saturating_sub(2)..=ends {
+        let goes_on = |shape: &str| at + 1 < keys.len() && !["line", "step"].contains(&shape);
+        if !keys.get(at).is_some_and(|key| goes_on(&key.shape)) {
+            continue;
+        }
+        if let Some([out, into]) = handles_as_now(keys, keyed, at) {
+            keys[at].shape = "free".into();
+            (keys[at].out, keys[at + 1].r#in) = (Some(out), Some(into));
+        }
+    }
+    if there.is_some() {
+        return after;
+    }
+    let mut new = Key {
+        t,
+        v: keys_at(keys, keyed, t, true).unwrap_or_default(),
+        shape: "line".into(),
+        ..Key::default()
+    };
+    if after == keys.len() {
+        // Behind the last one it stays the same.
+        if let Some(last) = keys.last_mut() {
+            last.shape = "line".into();
+        }
+    } else if after > 0 {
+        let before = after - 1;
+        new.shape.clone_from(&keys[before].shape);
+        let part = Part::of(&keys.iter().collect::<Vec<_>>(), before, keyed);
+        if let Some(part) = part.filter(|part| part.way == Way::Free) {
+            let halves = part.halves(seconds(keys[before].t, t) * FLICKS_PER_SECOND as f64);
+            let [out, to, from, into] = halves.map(|(t, v)| {
+                Some(Handle {
+                    t: Time::from_flicks(t.round() as i64),
+                    v: written(keyed, v, part.nits),
+                    ..Handle::default()
+                })
+            });
+            (keys[before].out, new.r#in) = (out, to);
+            (new.out, keys[after].r#in) = (from, into);
+        }
+    }
+    keys.insert(after, new);
+    after
 }
 
 /// The value at `time`, when it is written down or made of keys.

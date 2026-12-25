@@ -186,6 +186,9 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const target = pick("target", "At what", targetsOf(here.outline, meant(here).placement));
     return [pick("kind", "Where it looks", LOOKS), ...(kind === "at" ? [target] : [])];
   },
+  "layer.add": ({ layers }) => called("Layer", layers),
+  "layer.set": which("layer.set"),
+  "layer.fade": () => [inSeconds("t", "From when on"), inSeconds("len", "How long it takes")],
   "motion.setPointName": (here, { point }) => {
     const usual = pointsOf(here).find(({ id }) => id === point)?.name;
     return [aPoint(here), { arg: "name", label: "Name", type: "text", usual }];

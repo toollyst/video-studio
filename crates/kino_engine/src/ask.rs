@@ -3,16 +3,17 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    Convert, Explain, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues,
-    MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
+    Convert, Explain, FacingOf, FieldsOf, FramesOf, LayersOf, LegsOf, MaterialNotDrawn,
+    MaterialValues, MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
-    Broken, Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
-    WAYS,
+    Broken, Color, Field, Files, Home, Is, Json, LayerId, Place, Placement, PlacementId, Project,
+    Remark, Value, WAYS,
 };
 use kino_evaluate::{
-    Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, by_hand, differs, way_of,
+    Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, differs, layer_of,
+    layers_now, way_of,
 };
 use kino_math::{Time, color::Space};
 use kino_session::Play;
@@ -145,21 +146,30 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
     match name.as_str() {
         "where" => answer_where(project, around.kept, WhereIs::read(args)?),
         "motion.path" => {
-            let ids = PathOf::read(args)?.placements;
-            Ok(object([(
-                "paths",
-                for_each(project, ids, |id| path(project, id)),
-            )]))
+            let PathOf { placements, into } = PathOf::read(args)?;
+            let all = for_each(project, placements, |id| path(project, id, into));
+            Ok(object([("paths", all)]))
         }
         "motion.legs" => {
-            let id = LegsOf::read(args)?.placement;
+            let LegsOf {
+                placement: id,
+                into,
+            } = LegsOf::read(args)?;
             there(project, id)?;
-            legs(project, id).map_err(Refusal::bad)
+            legs(project, id, into).map_err(Refusal::bad)
         }
         "motion.facing" => {
-            let id = FacingOf::read(args)?.placement;
+            let FacingOf {
+                placement: id,
+                into,
+            } = FacingOf::read(args)?;
             there(project, id)?;
-            Ok(facing(project, id))
+            Ok(facing(project, id, into))
+        }
+        "motion.layers" => {
+            let LayersOf { placement: id, t } = LayersOf::read(args)?;
+            there(project, id)?;
+            Ok(layers(project, id, t))
         }
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
@@ -254,7 +264,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, view.pick, under, film.frames, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.layers, view.pick, under, film.frames, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -264,10 +274,10 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
 }
 
 /// What decides which way this one looks.
-fn facing(project: &Project, id: PlacementId) -> Json {
+fn facing(project: &Project, id: PlacementId, into: Option<LayerId>) -> Json {
     let scene = project.placements[&id].0;
     let motion = project.motions.get(&(scene, id));
-    let layer = motion.and_then(by_hand).map(|(layer, _)| layer);
+    let layer = motion.and_then(|motion| layer_of(motion, into));
     let (mut along, mut at, mut gone) = (Is::Nothing.into(), Is::Nothing.into(), false);
     let kind = match layer.map_or(Looks::Still, Looks::of) {
         Looks::Still => "stand",
@@ -414,6 +424,36 @@ pub fn there(project: &Project, id: PlacementId) -> Result<(), Refusal> {
     there.ok_or_else(|| Refusal::unknown(format!("there is no placement {id}")))
 }
 
+/// What lies on what, the lowest first.
+fn layers(project: &Project, id: PlacementId, t: Time) -> Json {
+    let all = layers_now(project, id, t).into_iter().map(|now| {
+        let is = now.layer;
+        object([
+            ("id", text(is.id)),
+            ("name", text(&is.name)),
+            ("from", text(&is.from)),
+            ("mode", text(&is.mode)),
+            ("weight", now.weight.write()),
+            ("weightKeys", matches!(is.weight, Value::Keys(_)).write()),
+            ("on", is.on.write()),
+            ("solo", is.solo.write()),
+            ("locked", is.locked.write()),
+            ("fields", is.fields.write()),
+            (
+                "has",
+                now.has
+                    .iter()
+                    .map(|has| (*has).to_string())
+                    .collect::<Vec<_>>()
+                    .write(),
+            ),
+            ("counts", now.counts.write()),
+            ("why", or_nothing(now.why)),
+        ])
+    });
+    object([("all", Is::List(all.collect()).into())])
+}
+
 /// The answers for these placements in their order, or why there is none.
 fn for_each(
     project: &Project,
@@ -425,8 +465,8 @@ fn for_each(
     Is::List(all.collect()).into()
 }
 
-fn path(project: &Project, id: PlacementId) -> Result<Json, String> {
-    let way = way_of(project, id)?;
+fn path(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Json, String> {
+    let way = way_of(project, id, into)?;
     let points = way.points.iter().zip(&way.handles);
     let points = points.map(|(point, [into, out])| {
         object([
@@ -551,7 +591,9 @@ mod tests {
         let hand = moving.takes[0].layers[0].clone();
         let mut calculated = hand.clone();
         calculated.from = "rule".into();
-        moving.takes[0].layers = vec![hand.clone(), hand, calculated];
+        let mut upper = hand.clone();
+        upper.id = LayerId::new(1, [3; 10]);
+        moving.takes[0].layers = vec![hand, upper, calculated];
         let mut second = moving.takes[0].clone();
         second.id = TakeId::new(1, [1; 10]);
         moving.takes.push(second.clone());

@@ -7,7 +7,9 @@ use kino_math::{Mat3, Time, cross, sqrt, unit};
 use crate::color::{chosen_finish, grey};
 use crate::kept::Kept;
 use crate::scene::{SceneMoment, Shape, What, what};
+use crate::stack::that_count;
 use crate::stand::Standing;
+use crate::way::points_of;
 
 /// A long lens from far up, so that high things hardly lean outwards.
 const ABOVE_MM: f64 = 200.0;
@@ -38,17 +40,10 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, aspect: f64) ->
         };
         let seen = |p: [f64; 3]| within.map_or(p, |frame| frame.place(p));
         places.extend(placement.at.p.fixed().copied().map(seen));
-        let motion = project.motions.get(&(scene, *id));
-        let layer = motion.and_then(|motion| match motion.hand_layer() {
-            (Some(take), Some(layer)) => motion.takes[take].layers.get(layer),
-            _ => None,
-        });
-        let path = layer.and_then(|layer| layer.position.as_ref()?.path.as_ref());
-        places.extend(
-            path.iter()
-                .flat_map(|path| &path.points)
-                .map(|point| seen(point.p)),
-        );
+        let motion = project.motions.get(&(scene, *id)).into_iter();
+        // The points of one that adds are no places.
+        let layers = motion.flat_map(that_count).filter(|is| is.mode == "over");
+        places.extend(layers.flat_map(points_of).map(|point| seen(point.p)));
     }
     let ends = |axis: usize| {
         let along = places.iter().map(|p| p[axis]);

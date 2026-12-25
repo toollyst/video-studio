@@ -18,7 +18,7 @@ use crate::outline::{object, text};
 pub fn explain(project: &Project, args: Explain) -> Result<Json, Refusal> {
     let Explain { of: id, field, t } = args;
     there(project, id)?;
-    let said = said(project, id, &field, t).ok_or_else(|| {
+    let said = said(project, id, &field, t, None, true).ok_or_else(|| {
         let why = format!("\"{field}\" of {id} cannot change with time");
         Refusal::bad(format!("{why}. value.overTime lists all that can"))
     })?;
@@ -37,27 +37,31 @@ pub fn explain(project: &Project, args: Explain) -> Result<Json, Refusal> {
 }
 
 /// The answer to `value.overTime`: the same for every value of a placement that can change.
-/// `off` is what it is when its keys go away, which only one with keys has.
+/// `keys` are those of the layer that was asked for, and `off` is what it is when they go away,
+/// which only one with keys has. `keyed` is whether any layer that is on
+/// has some.
 ///
 /// ```json
 /// {"all":[{"field":"body.lens", "kind":"number", "unit":"mm", "value":35, "from":"entity",
-///          "keys":null, "off":null}]}
+///          "keys":null, "off":null, "keyed":false}]}
 /// ```
 pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
-    let OverTime { of: id, t } = args;
+    let OverTime { of: id, t, into } = args;
     there(project, id)?;
     let placement = &project.placements[&id].1;
     let entity = project.entities.get(&placement.entity);
     let fields = entity.map_or(Vec::new(), |entity| Own::of(placement, entity).keyable());
     let all = fields.into_iter().filter_map(|(field, _)| {
-        let said = said(project, id, &field, t)?;
+        let said = said(project, id, &field, t, into, true)?;
         let (from, value) = said.value();
-        let off = said.all[TIME]
-            .as_ref()
-            .map(|now| match stays(&field, said.keyed, now) {
-                true => now.clone(),
-                false => said.without_keys().value().1,
-            });
+        let off = said.channel.as_ref().map(|_| {
+            let without = said.without_keys().value();
+            match said.all[TIME].as_ref().filter(|_| without.0 != "time") {
+                // What lies on others leaves it to them, whatever it said last.
+                Some(now) if said.alone && stays(&field, said.keyed, now) => now.clone(),
+                _ => without.1,
+            }
+        });
         Some(object([
             ("kind", text(said.keyed.name())),
             ("unit", text(unit(&field))),
@@ -65,6 +69,7 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
             ("from", text(from)),
             ("keys", keys(&said)),
             ("off", off.unwrap_or_else(|| Is::Nothing.into())),
+            ("keyed", Is::Bool(said.has_keys).into()),
             ("field", text(field)),
         ]))
     });

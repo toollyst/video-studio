@@ -1,5 +1,5 @@
 {
-  "format": "motion/2",
+  "format": "motion/3",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -42,7 +42,7 @@
             "follow": {
               "target": {
                 "entity": "en_01kdvdna05e008000000000005",
-                "placement": "pl_01kdvdna0ae00800000000000a",
+                "placement": "pl_01kdvdna0be00800000000000b",
                 "inside": ["pl_01kdvdna0be00800000000000b"],
                 "part": "door",
                 "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
@@ -88,7 +88,7 @@
                 "follow": {
                   "target": {
                     "entity": "en_01kdvdna05e008000000000005",
-                    "placement": "pl_01kdvdna0ae00800000000000a",
+                    "placement": "pl_01kdvdna0be00800000000000b",
                     "inside": ["pl_01kdvdna0be00800000000000b"],
                     "part": "door",
                     "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
@@ -172,10 +172,8 @@
           },
           "name": "Walk",
           "weight": 0.5,
-          "mask": ["armL"],
-          "on": false,
+          "fields": ["position"],
           "solo": true,
-          "locked": true,
           "acts": [
             {
               "id": "ac_00000000000000000000000001",
@@ -273,7 +271,8 @@
             }
           ]
         },
-        {"id":"ly_00000000000000000000000106","from":"rule","mode":"add"}
+        {"id":"ly_00000000000000000000000106","from":"rule","mode":"add","locked":true},
+        {"id":"ly_00000000000000000000000109","from":"rule","mask":["armL"],"on":false}
       ],
       "performance": "second try",
       "stars": 4,

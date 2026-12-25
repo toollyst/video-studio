@@ -28,13 +28,22 @@ test("every field can be written, taken back and is there again", async ({ page 
   await enter(page, "weight", "0.5");
   await expect(field(page, "weight")).not.toHaveAttribute("data-unsent");
   await expect(field(page, "weight")).toHaveValue("0.5");
+  await expect(sleeping(page)).toBeEmpty();
+  // A layer that is about some parts is left out as a whole, and that is not nothing.
+  await enter(page, "mask", '["armL"]');
+  await expect(field(page, "mask")).not.toHaveAttribute("data-unsent");
+  await expect(field(page, "mask")).toHaveValue('["armL"]');
+  await expect(sleeping(page)).toBeEmpty();
+  const face = '{"smile":{"keys":[{"t":0,"v":1}]}}';
+  await enter(page, "face", face);
   const asleep = page.getByText("written, does nothing yet", { exact: true });
   await expect(asleep).toHaveCount(1);
-  await expect(sleeping(page)).toHaveText("Box · takes 0 layers 0 weight");
+  await expect(sleeping(page)).toHaveText("Box · takes 0 layers 0 face");
   await page.locator('[data-do="history.undo"]').first().click();
-  await expect(field(page, "weight")).toHaveValue("");
+  await expect(field(page, "face")).toHaveValue("");
   await expect(sleeping(page)).toBeEmpty();
   await page.locator('[data-do="history.redo"]').first().click();
+  await expect(field(page, "face")).toHaveValue(face);
   await expect(field(page, "weight")).toHaveValue("0.5");
 
   // What is no value is not sent, and what the engine does not take is said where that always is.
@@ -60,7 +69,7 @@ test("every field can be written, taken back and is there again", async ({ page 
   await page.reload();
   await page.getByText("Inside the project").click();
   await expect(sleeping(page).getByRole("listitem")).toHaveText([
-    "Box · takes 0 layers 0 weight",
+    "Box · takes 0 layers 0 face",
     "Ball · clock",
   ]);
 });
@@ -68,7 +77,7 @@ test("every field can be written, taken back and is there again", async ({ page 
 test("what lies in no other list is chosen from what does nothing yet", async ({ page }) => {
   await open(page, "every-field");
   await page.getByText("Inside the project").click();
-  await expect(sleeping(page).getByRole("listitem")).toHaveCount(140);
+  await expect(sleeping(page).getByRole("listitem")).toHaveCount(135);
   await sleeping(page)
     .getByRole("button", { name: /^bt_.*1 · beat$/ })
     .click();

@@ -4,6 +4,7 @@ import { newId } from "../bridge/id.ts";
 import type { Args, Command, Outline } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
+import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
@@ -14,6 +15,7 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline;
   placement: Outline["placements"][number];
+  layer: Chosen | undefined;
   run: (command: Command) => Promise<boolean>;
 };
 
@@ -35,9 +37,9 @@ export function targetsOf(
 }
 
 /** How it is turned by hand, and what else decides which way it looks. */
-export function Direction({ engine, outline, placement, run }: Props) {
+export function Direction({ engine, outline, placement, layer, run }: Props) {
   const { id, moves } = placement;
-  const said = useWatch(engine, "motion.facing", { placement: id });
+  const said = useWatch(engine, "motion.facing", into("motion.facing", { placement: id }, layer));
   const ways = useWatch(engine, "project.calc")?.ways;
   const is = said && "kind" in said ? said : undefined;
   /** "At something" was chosen, and not yet at what. */

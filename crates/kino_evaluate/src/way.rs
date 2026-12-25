@@ -3,7 +3,7 @@
 use std::cell::OnceCell;
 use std::ops::Range;
 
-use kino_document::{Calc, Layer, Motion, PlacementId, Point, Project};
+use kino_document::{Calc, Layer, LayerId, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
 use crate::path::{Corners, Path, SAME};
@@ -25,10 +25,12 @@ pub(crate) fn points_of(layer: &Layer) -> &[Point] {
     path.map_or(&[], |path| &path.points)
 }
 
-/// Whether there is a point with a moment. Without one nothing goes anywhere.
+/// Whether a layer that was made by hand has a point with a moment. Without one nothing goes
+/// anywhere.
 #[must_use]
 pub fn goes_somewhere(motion: &Motion) -> bool {
-    by_hand(motion).is_some_and(|(_, points)| points.iter().any(|point| point.t.is_some()))
+    let layers = motion.layers().iter().filter(|layer| layer.from == "hand");
+    layers.flat_map(points_of).any(|point| point.t.is_some())
 }
 
 /// Which points say when it is there: the moments it comes and goes. One where it would have to
@@ -252,17 +254,22 @@ impl Way {
     }
 }
 
-/// The path of a placement. It is empty when it has none.
+/// The path of a placement in one of its layers, or else in the uppermost that was made by hand.
+/// It is empty when there is none.
 ///
 /// # Errors
-/// When the path cannot be calculated yet.
-pub fn way_of(project: &Project, id: PlacementId) -> Result<Way, String> {
+/// When its points are no places, because the layer only adds.
+pub fn way_of(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Way, String> {
     let motion = project.placements.get(&id);
     let motion = motion.and_then(|(scene, _)| project.motions.get(&(*scene, id)));
-    let Some((layer, points)) = motion.and_then(by_hand).filter(|(_, all)| !all.is_empty()) else {
+    let layer = motion.and_then(|motion| layer_of(motion, into));
+    let layer = layer.map(|layer| (layer, points_of(layer)));
+    let Some((layer, points)) = layer.filter(|(_, all)| !all.is_empty()) else {
         return Ok(Way::default());
     };
-    is_whole(layer)?;
+    if layer.mode != "over" {
+        return Err("its points are added to where something is, so they are no places".into());
+    }
     let handles = handles_of(points);
     Ok(Way {
         points: points.to_vec(),
@@ -271,9 +278,11 @@ pub fn way_of(project: &Project, id: PlacementId) -> Result<Way, String> {
     })
 }
 
-pub fn is_whole(layer: &Layer) -> Result<(), String> {
-    let why = "its path is added to another motion, which is not calculated yet";
-    (layer.mode == "over")
-        .then_some(())
-        .ok_or_else(|| why.into())
+/// This layer of the take that counts, or the uppermost that was made by hand when it is not
+/// there.
+#[must_use]
+pub fn layer_of(motion: &Motion, into: Option<LayerId>) -> Option<&Layer> {
+    let mut all = motion.layers().iter();
+    let found = into.and_then(|id| all.find(|layer| layer.id == id));
+    found.or_else(|| by_hand(motion).map(|(layer, _)| layer))
 }

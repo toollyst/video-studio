@@ -135,7 +135,7 @@ pub enum Code {
     NotTheSun,
     /// A shot would have no length, no moment to begin at, or a camera from elsewhere.
     BadShot,
-    /// The cut of the film is locked.
+    /// The cut of the film is locked, or a layer of a motion.
     Locked,
     /// Nothing in the project can change here: a newer version wrote a part of it, or it is being
     /// edited elsewhere.

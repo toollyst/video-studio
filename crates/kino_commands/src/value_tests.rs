@@ -266,8 +266,10 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
                 let all = world.project.inside(at, before).unwrap();
                 let mut all = all.iter().filter(|one| one.name == step.trim_matches('"'));
                 let is = all.next().and_then(|one| one.is.as_ref()).map(line);
-                // An empty list is the usual value, so it is not written.
-                let to = to.replace(r#""points":[]"#, "");
+                // An empty list is the usual value, so it is not written. Nor is `false`.
+                let to = to
+                    .replace(r#""points":[]"#, "")
+                    .replace(r#","locked":false"#, "");
                 assert_eq!(is, (!out).then_some(to), "{args}");
                 continue;
             }

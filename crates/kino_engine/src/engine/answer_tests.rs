@@ -171,6 +171,17 @@ fn every_answer_looks_as_described() {
                 format!(r#"{{{path},"points":["{point}"]}}"#),
             ),
         ];
+        let layers = [
+            ("layer.add", ""),
+            ("layer.reorder", r#","index":0"#),
+            ("layer.fade", r#","t":705600000,"len":352800000"#),
+            ("layer.delete", ""),
+        ];
+        let layers = layers.map(|(name, more)| {
+            let id = format!("ly_{:026}", 100 + round);
+            (name, format!(r#"{{{path},"layer":"{id}"{more}}}"#))
+        });
+        let bent = bent.into_iter().chain(layers);
         let paced = [
             ("setPointTime", r#""point":"PT","t":1000000000"#),
             ("setSpeed", r#""from":"PT","speed":1e9"#),
@@ -188,10 +199,11 @@ fn every_answer_looks_as_described() {
         let paced = paced
             .iter()
             .map(|(name, args)| (name.as_str(), args.as_str()));
-        let bent = bent.iter().map(|(name, args)| (*name, args.as_str()));
-        for (name, args) in some.into_iter().chain(paced).chain(bent) {
+        let some = some.into_iter().chain(paced);
+        let some = some.map(|(name, args)| (name, args.to_string()));
+        for (name, args) in some.chain(bent) {
             let one = find(name);
-            *done.entry(one.name).or_default() += usize::from(call(&mut engine, one, args));
+            *done.entry(one.name).or_default() += usize::from(call(&mut engine, one, &args));
         }
         for one in &all {
             for _ in 0..20 {

@@ -20,14 +20,14 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
 
   const canvas = page.locator("[data-panel=view] canvas");
   const first = await canvas.screenshot();
-  await page.getByRole("slider").fill("5");
+  await page.getByRole("slider", { name: "Time" }).fill("5");
   await expect(async () => {
     expect((await canvas.screenshot()).equals(first)).toBe(false);
   }).toPass({ timeout: 10_000 });
 
   // The same picture that the desktop engine is checked against. The threshold lets every
   // colour be one step off. Cards cut edges differently, so a few points may be another colour.
-  await page.getByRole("slider").fill("3");
+  await page.getByRole("slider", { name: "Time" }).fill("3");
   await expect(async () => {
     const picture = await canvas.screenshot();
     expect(picture).toMatchSnapshot("sample.png", { threshold: 0.004, maxDiffPixels: 100 });
@@ -200,7 +200,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await scene.selectOption("001 Scene 1");
   await expect(camera.getByRole("option")).toHaveText(["1 Camera A", "2 Camera B"]);
 
-  const slider = page.getByRole("slider");
+  const slider = page.getByRole("slider", { name: "Time" });
   const seconds = page.getByLabel("Seconds");
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
   const other = async (than: Buffer) => {
@@ -412,7 +412,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
     expect(async () => {
       expect((await canvas.screenshot()).equals(is)).toBe(wanted);
     }).toPass({ timeout: 10_000 });
-  const slider = page.getByRole("slider");
+  const slider = page.getByRole("slider", { name: "Time" });
   const frame = page.getByLabel("Frame", { exact: true });
   const line = page.locator("[data-now-shot]");
   const blocks = page.locator("[data-shot]");

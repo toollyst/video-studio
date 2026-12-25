@@ -2,12 +2,12 @@ use kino_document::{
     Change, Channel, Field, Handle, Is, Json, Key, Keyed, Layer, LayerId, Own, Place, PlacementId,
     SceneId, Step, TakeId, Value, range,
 };
-use kino_evaluate::{handles_as_now, numbers_of, said, stays};
+use kino_evaluate::{TIME, handles_as_now, is_alone, keys_at, numbers_of, said, stays, value_for};
 use kino_math::Time;
 
 use super::entity::check_value;
 use super::facing::says_nothing_but;
-use super::motion::{New, Spot, When, add_layer, widen};
+use super::motion::{New, Spot, When, add_layer, no_use, widen};
 use crate::about::define;
 use crate::args::within;
 use crate::envelope::Refusal;
@@ -27,12 +27,14 @@ define! {
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
-        /// The value. Without it what it is then anyway.
+        /// The value. Without it what it is then anyway. The layer gets what it needs for that.
         v: Option<Json> => ["[2,2,2]"],
         /// Needed when nothing moves it yet.
         take: Option<TakeId> = new,
         /// Needed when nobody moved it by hand yet.
         layer: Option<LayerId> = new,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Takes the moment away at which a value was said, or all of them. Then the value does not
@@ -50,6 +52,8 @@ define! {
         film_t as "T": Option<Time>,
         /// Whether all go away, and not only this one. It stays as it is at this moment then.
         all: Option<bool>,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Says how a value goes on from a moment to the next one.
@@ -71,6 +75,8 @@ define! {
         r#in as "in": Option<Json> => ["{\"t\":-235200000,\"v\":[0,0,0]}"],
         /// The same on the way out.
         out: Option<Json> => ["{\"t\":235200000,\"v\":[0,0,0]}"],
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 }
 
@@ -81,6 +87,8 @@ struct Row {
     field: String,
     keyed: Keyed,
     spot: Option<Spot>,
+    /// Which one it is, and whether it alone says what moves.
+    layer: Option<(LayerId, bool)>,
     /// How many values change in the layer, and which of them this is.
     count: Option<usize>,
     index: Option<usize>,
@@ -88,7 +96,7 @@ struct Row {
 }
 
 impl Row {
-    fn of(work: &Work, id: PlacementId, field: String) -> Done<Self> {
+    fn of(work: &Work, id: PlacementId, field: String, into: Option<LayerId>) -> Done<Self> {
         let (scene, placement) = work.placement(id)?;
         let own = Own::of(placement, work.entity(placement.entity)?);
         let keyed = own.keyed(&field).ok_or_else(|| {
@@ -105,7 +113,7 @@ impl Row {
             return Err(Refusal::bad(why).fix("give it a fixed value first"));
         }
         let motion = work.project.motions.get(&(*scene, id));
-        let spot = motion.and_then(Spot::of);
+        let spot = Spot::into(motion, into)?;
         let layer = motion.zip(spot).and_then(|(motion, spot)| spot.is(motion));
         let all = layer.map_or(&[][..], |layer| &layer.channels);
         // Of two the last one counts, and one without keys never.
@@ -118,6 +126,9 @@ impl Row {
             field,
             keyed,
             spot,
+            layer: motion
+                .zip(layer)
+                .map(|(motion, layer)| (layer.id, is_alone(motion, layer))),
             count: layer.map(|layer| layer.channels.len()),
             index,
             keys: index.map_or(Vec::new(), |index| all[index].keys.clone()),
@@ -165,7 +176,16 @@ impl Row {
 
     /// What it is at this moment, whoever says so.
     fn now(&self, work: &Work, t: Time) -> Option<Json> {
-        said(work.project, self.id, &self.field, t).map(|said| said.value().1)
+        said(work.project, self.id, &self.field, t, None, false).map(|said| said.value().1)
+    }
+
+    /// What the layer has to say so that it is seen like this.
+    fn says(&self, work: &Work, t: Time, v: &Json) -> Done<Json> {
+        let Some((layer, _)) = self.layer else {
+            return Ok(v.clone());
+        };
+        let is = value_for(work.project, self.id, layer, &self.field, t, v);
+        is.ok_or_else(|| no_use(&format!("\"{}\"", self.field)))
     }
 
     /// Whether it can be this. It is as for the command that says it for all time, only that
@@ -242,23 +262,31 @@ impl Row {
 }
 
 fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
-    let row = Row::of(work, args.of, args.field)?;
+    let row = Row::of(work, args.of, args.field, args.into)?;
     let when = When::of(work, args.t, args.film_t)?;
     if let Some(v) = &args.v {
         row.check(work, v)?;
     }
     let there = row.key(&when);
     let v = match (args.v, there) {
-        (Some(v), _) => v,
+        (Some(v), Some(key)) => {
+            let v = row.says(work, row.keys[key].t, &v)?;
+            return work.set(row.at(), &row.to(key, "v"), &v);
+        }
         (None, Some(_)) => return Ok(()),
-        (None, None) => row.now(work, when.t).ok_or_else(|| {
-            let why = format!("nobody knows what \"{}\" is at this moment", row.field);
-            Refusal::bad(why)
-        })?,
+        (Some(v), None) => row.says(work, when.t, &v)?,
+        // The layer goes on saying what it says.
+        (None, None) if !row.keys.is_empty() => {
+            keys_at(&row.keys, row.keyed, when.t, false).unwrap_or_default()
+        }
+        (None, None) => {
+            let v = row.now(work, when.t).ok_or_else(|| {
+                let why = format!("nobody knows what \"{}\" is at this moment", row.field);
+                Refusal::bad(why)
+            })?;
+            row.says(work, when.t, &v)?
+        }
     };
-    if let Some(key) = there {
-        return work.set(row.at(), &row.to(key, "v"), &v);
-    }
     let after = row.keys.iter().take_while(|key| key.t <= when.t).count();
     let before = after.checked_sub(1).map(|at| row.keys[at].shape.as_str());
     let key = Key {
@@ -282,7 +310,7 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
                 channels: vec![channel],
                 ..Layer::default()
             };
-            return add_layer(work, row.at(), layer, [when.t; 2], new, ids);
+            return add_layer(work, row.at(), layer, None, [when.t; 2], new, ids);
         };
         (row.channels(), count, channel.write())
     };
@@ -293,30 +321,34 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
         index,
         is,
     })?;
-    row.spot.map_or(Ok(()), |spot| widen(work, at, spot.take))
+    row.spot.map_or(Ok(()), |spot| widen(work, at, spot))
 }
 
 fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
-    let row = Row::of(work, args.of, args.field)?;
+    let row = Row::of(work, args.of, args.field, args.into)?;
     let when = When::of(work, args.t, args.film_t)?;
     let at = row.at();
-    let last = if args.all == Some(true) && !row.keys.is_empty() {
-        row.now(work, when.t)
-    } else {
+    if args.all != Some(true) || row.keys.is_empty() {
         let index = row.needed(&when)?;
         if row.keys.len() > 1 {
             let path = row.way();
             return work.change(Change::Remove { at, path, index });
         }
-        Some(row.keys[index].v.clone())
-    };
+    }
+    // What is seen stays. That is not what the key says when the layer counts only in part, and
+    // there is nothing to write down when it does not count: then others say it already.
+    let last = said(work.project, row.id, &row.field, when.t, None, false);
+    let last = last.and_then(|said| said.all[TIME].clone());
     let (path, index) = (row.channels(), row.index.unwrap_or_default());
     work.change(Change::Remove { at, path, index })?;
     let motion = work.project.motions.get(&(row.scene, row.id));
     if motion.is_some_and(|motion| says_nothing_but(motion, &[])) {
         work.delete(at)?;
     }
-    let Some(last) = last.filter(|v| stays(&row.field, row.keyed, v)) else {
+    // What only lies on others leaves it to them.
+    let alone = row.layer.is_none_or(|(_, alone)| alone);
+    let last = last.filter(|v| alone && stays(&row.field, row.keyed, v));
+    let Some(last) = last else {
         return Ok(());
     };
     let name = |name: &str| Is::Text(name.into()).into();
@@ -327,7 +359,7 @@ fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
 }
 
 fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {
-    let row = Row::of(work, args.of, args.field)?;
+    let row = Row::of(work, args.of, args.field, args.into)?;
     let when = When::of(work, args.t, args.film_t)?;
     let key = row.needed(&when)?;
     if let Some(shape) = &args.shape {

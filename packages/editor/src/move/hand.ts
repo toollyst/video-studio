@@ -10,6 +10,7 @@ import type {
   Where,
 } from "../bridge/messages.ts";
 import { going, type How, type When } from "./command.ts";
+import { type Chosen, handGoesInto, layersIn } from "./layer.ts";
 import { meets, planeOf, type Spot, spotOf } from "./plane.ts";
 
 /** What is on screen: how to ask for it, what a command says about it, and people. */
@@ -62,12 +63,18 @@ export async function touch(
   here: boolean,
   open: () => string | undefined,
   whole: boolean,
+  layer?: Chosen,
 ): Promise<Touched | undefined> {
-  const ask = { ...moment.ask, point: spot, aspect };
+  const its = layer && { into: layer.id };
+  const ask = { ...moment.ask, ...its, point: spot, aspect };
   const picked = await engine.ask("view.pick", ask);
   if ("refused" in picked || !picked.camera) return undefined;
   const { hits, t, camera: sight } = picked;
-  const placements = chosen();
+  const goes = async (one: Outline["placements"][number]) => {
+    const said = await engine.ask("motion.layers", { placement: one.id, t: 0 });
+    return { ...one, moves: handGoesInto(layersIn(said), one.moves, layer) };
+  };
+  const placements = await Promise.all(chosen().map(goes));
   const all = engine.watch("project.outline").value?.placements ?? [];
   const parents = new Map(all.map(({ id, parent }) => [id, parent?.placement]));
   const along = (id: string) => parents.get(id);
@@ -78,7 +85,7 @@ export async function touch(
     engine.ask("where", { placements: ids, t }),
     placement ? engine.ask("under", { placement, t }) : { at: null },
     moving.length > 0 ? engine.ask("view.pick", { ...ask, paths: moving, open: open() }) : picked,
-    engine.ask("motion.path", { placements: moving }),
+    engine.ask("motion.path", { placements: moving, ...its }),
   ]);
   if (!("all" in places)) return undefined;
   const where = places.all;

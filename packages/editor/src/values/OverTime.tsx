@@ -7,6 +7,7 @@ import { Choice } from "../Choice.tsx";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import type { Moment } from "../move/hand.ts";
+import { type Chosen, into } from "../move/layer.ts";
 import { useWatch, useWatchEach } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 
@@ -29,13 +30,18 @@ export const BELOW = "changes with time, see below";
 const NOTHING: Row[] = [];
 
 /** All that can change of these placements. While it plays, what it was when that began. */
-export function useOverTime(engine: Engine | undefined, ids: string[], now: Now): Row[][] {
+export function useOverTime(
+  engine: Engine | undefined,
+  ids: string[],
+  now: Now,
+  layer?: Chosen,
+): Row[][] {
   const [t, setT] = useState(now.t);
   if (now.t !== undefined && now.t !== t) setT(now.t);
   const said = useWatchEach(
     engine,
     "value.overTime",
-    t === undefined ? [] : ids.map((of) => ({ of, t })),
+    t === undefined ? [] : ids.map((of) => into("value.overTime", { of, t }, layer)),
   );
   // What somebody types in stays there until the new numbers have come.
   const key = ids.join();
@@ -122,13 +128,13 @@ export function OverTime(props: Props) {
             type="checkbox"
             data-do="value.set"
             checked={isOn(seen.value)}
-            disabled={seen.keys !== null}
+            disabled={seen.keyed}
             onChange={({ target: { checked: to } }) => {
               const path = ["show", "picture"];
               run({ name: "value.set", args: { of: placement, path, to } });
             }}
           />
-          Visible {seen.keys && BELOW}
+          Visible {seen.keyed && BELOW}
         </label>
       )}
       <fieldset aria-label="Over time">

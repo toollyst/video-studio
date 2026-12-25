@@ -25,6 +25,9 @@ mod path;
 mod path_tests;
 mod progress;
 mod scene;
+mod stack;
+#[cfg(test)]
+mod stack_tests;
 mod stand;
 mod surface;
 #[cfg(test)]
@@ -41,7 +44,7 @@ pub use film::{
 };
 pub use frame::{Frame, apart, leaning, swapped, times, undone};
 pub use kept::Kept;
-pub use keys::{handles_as_now, keys_at, numbers_of};
+pub use keys::{cut, handles_as_now, keys_at, numbers_of};
 pub use layers::{LAYERS, Said, TIME, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use path::SAME;
@@ -49,10 +52,11 @@ pub use scene::{
     SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, shapes_in,
     whereabouts,
 };
+pub use stack::{LayerNow, is_alone, laid_at, layers_now, place_for, that_count, value_for};
 pub use stand::has_no_size;
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{
-    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, passes_at, place_at,
-    place_in_path, rests, way_of,
+    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, layer_of, passes_at,
+    place_at, place_in_path, rests, way_of,
 };

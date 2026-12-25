@@ -193,6 +193,12 @@ en_01kdvdna20e008000000000020 releases [{"number":1,"hash":"a"},{"number":0,"has
  | re_00000000000000000000000001 seed 8 | V-13
  | re_00000000000000000000000001 stars 1 | -
  | re_00000000000000000000000001 keep false | -
+ | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.1.name "Other" | V-16
+ | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.1.locked - & pl_01kdvdna0ae00800000000000a/motion takes.0.layers.1.on false | V-16
+ | pl_01kdvdna0ae00800000000000a/motion takes.0.layers [] | V-16
+ | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.1.locked - | -
+ | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.position.path.points.0.p [0,0,0] | -
+ | pl_01kdvdna0ae00800000000000a/motion takes.0.name "Fast" | -
 "#;
 
 #[test]
@@ -214,7 +220,10 @@ fn what_must_stay_is_compared_with_before() {
         assert_eq!(rules, wanted, "{line}: {:?}", said(&never));
         assert!(!back.is_empty());
         // Also without the record.
-        if rule == "V-03" && first.is_empty() || line.contains("order \"b00\" | V-10") {
+        if rule == "V-03" && first.is_empty()
+            || line.contains("order \"b00\" | V-10")
+            || line.contains("layers [] | V-16")
+        {
             let mut project = every_field();
             let at = was[0].0;
             let (was, _) = apply(&mut project, [Change::Delete { at }]);
@@ -369,11 +378,14 @@ fn what_only_looks_wrong_is_left_alone() {
         r#"sh_01kdvdna0re00800000000000r scene -"#,
         r#"pl_01kdvdna0be00800000000000b at.q [0,0,0.6,0.8000001]"#,
         r#"sh_01kdvdna0pe00800000000000p kind "later""#,
+        // What is off or about some parts does not wait for itself.
+        r#"pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.on false & pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.position.follow.target.placement "pl_01kdvdna0ae00800000000000a""#,
+        r#"pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.mask ["armL"] & pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.position.follow.target.placement "pl_01kdvdna0ae00800000000000a""#,
     ] {
         let mut project = every_field();
         let one = changes(&project, line);
         let (was, back) = apply(&mut project, one);
-        assert_eq!(back.len(), 1, "{line}");
+        assert_eq!(back.len(), line.split(" & ").count(), "{line}");
         // The box has a release that a sun does not have.
         let all: Vec<Broken> = project.check_changed(&was, &BTreeSet::new());
         let left = project

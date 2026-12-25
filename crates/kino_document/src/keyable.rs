@@ -259,10 +259,13 @@ pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dy
         .columns()
         .first()
         .is_some_and(|one| one.name == "keys");
-    matches!(at, Place::Placement(..) | Place::Entity(_))
-        && is_keys
-        && keyed.is_some()
-        && NOT_KEYED.iter().all(|(not, _)| *not != names.join("."))
+    let names = names.join(".");
+    let counts = match at {
+        Place::Placement(..) | Place::Entity(_) => NOT_KEYED.iter().all(|(not, _)| *not != names),
+        Place::Motion(..) => names == "takes.layers.weight",
+        _ => false,
+    };
+    counts && is_keys && keyed.is_some()
 }
 
 /// Takes back that the keys of a field with this name do not count.

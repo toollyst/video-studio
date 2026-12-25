@@ -31,6 +31,9 @@ fn own<T>(value: &Value<T>, project: &Project, at: Place, to: &'static str, out:
 
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
     for (_, to, layer) in motion(project, at).into_iter().flat_map(layers) {
+        if let Value::Keys(is) = &layer.weight {
+            keys(&is.keys, project, at, way(&to, "weight.keys", &[]), out);
+        }
         for (n, channel) in layer.channels.iter().enumerate() {
             let to = way(&to, "channels.#.keys", &[n]);
             keys(&channel.keys, project, at, to, out);

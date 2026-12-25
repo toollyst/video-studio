@@ -23,6 +23,8 @@ mod history_tests;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
+mod layer_tests;
+#[cfg(test)]
 mod limit_tests;
 mod new_project;
 pub mod others;

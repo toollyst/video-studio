@@ -4,14 +4,15 @@ use kino_document::{PlacementId, Project, SceneId, SceneLength};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
 use crate::kept::Kept;
-use crate::way::by_hand;
+use crate::stack::that_count;
+use crate::way::points_of;
 
 /// The moments that somebody gave to points of the paths in a scene.
 fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     let motions = project.motions.iter();
     let motions = motions.filter(move |((at, _), _)| *at == scene);
-    let points = motions.filter_map(|(_, motion)| Some(by_hand(motion)?.1));
-    points.flatten().filter_map(|point| point.t)
+    let layers = motions.flat_map(|(_, motion)| that_count(motion));
+    layers.flat_map(points_of).filter_map(|point| point.t)
 }
 
 /// When a scene ends. One without a length of its own ends with the last thing that moves.

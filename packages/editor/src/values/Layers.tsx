@@ -1,0 +1,205 @@
+import { useState } from "react";
+import type { Drag } from "../bridge/drag.ts";
+import type { Engine } from "../bridge/engine.ts";
+import { newId } from "../bridge/id.ts";
+import type { Command, Name } from "../bridge/messages.ts";
+import { flicks } from "../bridge/time.ts";
+import { Choice } from "../Choice.tsx";
+import { Do } from "../Do.tsx";
+import { type Chosen, goesInto, handGoesInto, type LayerRow, layersIn } from "../move/layer.ts";
+import { nextName } from "../names.ts";
+import { useWatch } from "../use.ts";
+import { Fields, numberIn } from "./Fields.tsx";
+import type { Now } from "./OverTime.tsx";
+import { Slider } from "./Slider.tsx";
+
+/** What they are called. Whichever has no name keeps its number when it lies somewhere else. */
+export function layerNames(all: LayerRow[]) {
+  let without = 0;
+  return all.map((row) => ({ ...row, name: row.name || `Layer ${++without}` }));
+}
+
+type Props = {
+  engine: Engine | undefined;
+  placement: string;
+  /** Whether it has a path. */
+  moves: boolean;
+  now: Now;
+  /** The one that was chosen, when that is one of these. */
+  layer: Chosen | undefined;
+  choose: (layer: Chosen) => void;
+  run: (command: Command) => Promise<boolean>;
+  drag: (name: string, seenShot?: string) => Drag;
+};
+const SWITCHES = [
+  ["on", "On"],
+  ["solo", "Only this"],
+  ["locked", "Locked"],
+] as const;
+const MODES: [string, string][] = [
+  ["add", "Adds"],
+  ["over", "Covers"],
+];
+const percent = (weight: number | null) => Math.round((weight ?? 0) * 1000) / 10;
+
+/** What lies on what of all that moves something, the uppermost first. */
+export function Layers({ engine, placement, moves, now, layer, choose, run, drag }: Props) {
+  // While it plays, all stays as it was when that began.
+  const [t, setT] = useState(now.t);
+  if (now.t !== undefined && now.t !== t) setT(now.t);
+  const said = useWatch(t === undefined ? undefined : engine, "motion.layers", { placement, t });
+  const [last, setLast] = useState(said);
+  if (said && said !== last) setLast(said);
+  const [held, setHeld] = useState<string>();
+  const [seconds, setSeconds] = useState("0.5");
+
+  const all = layersIn(last);
+  const names = new Map(layerNames(all).map(({ id, name }) => [id, name]));
+  const goes = goesInto(all, layer);
+  const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
+  const tell = (name: Name, args: object) => {
+    // Only what is about a moment has something to do with the shot.
+    const seen = "T" in args ? { seenShot } : {};
+    return run({ name, args: { placement, ...args }, ...seen } as Command);
+  };
+  const add = async () => {
+    const id = newId("ly");
+    const name = nextName("Layer", [...names.values()]);
+    if (await tell("layer.add", { layer: id, take: newId("tk"), name })) choose({ placement, id });
+  };
+  const fade = (side: "after" | "before") => () =>
+    tell("layer.fade", { layer: goes?.id, ...when, len: flicks(numberIn(seconds)), side });
+  const none = goes ? undefined : "There is no layer";
+  return (
+    <fieldset aria-label="Layers">
+      <legend>Layers</legend>
+      <p data-into={goes?.id ?? ""}>
+        Changes go into: {goes ? names.get(goes.id) : "where it stands"}
+        {goes && !goes.on && " (off)"}
+        {goes?.locked && " (locked)"}
+        {goes && !handGoesInto(all, moves, layer) && ". A hand on it moves where it stands"}
+      </p>
+      {goes && (
+        <p>
+          Numbers for x, y, z, turns and size are where it stands, below all layers, and take their
+          paths along
+        </p>
+      )}
+      <ol style={{ listStyle: "none", padding: 0 }}>
+        {all.toReversed().map((row) => {
+          const { id, name, mode, weight, weightKeys, counts, why } = row;
+          const called = names.get(id);
+          const set = (args: object) => tell("layer.set", { layer: id, ...args });
+          const much = (weight: number, over = weightKeys) => ({ weight, ...(over ? when : {}) });
+          return (
+            <li
+              key={id}
+              data-layer={id}
+              data-counts={counts}
+              data-do="layer.reorder"
+              onDragOver={(event) => held && held !== id && event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                const index = all.findIndex((one) => one.id === id);
+                if (held) tell("layer.reorder", { layer: held, index });
+                setHeld(undefined);
+              }}
+            >
+              {/* A slider inside of what can be dragged would drag that. */}
+              <strong
+                data-do="layer.reorder"
+                draggable
+                onDragStart={() => setHeld(id)}
+                onDragEnd={() => setHeld(undefined)}
+              >
+                <Do
+                  name="motion.layers"
+                  aria-pressed={id === goes?.id}
+                  onClick={() => choose({ placement, id })}
+                >
+                  {called}
+                </Do>
+              </strong>{" "}
+              <Fields
+                labels={[`${called}: what it is called`]}
+                values={[name]}
+                does="layer.set"
+                enter={([name = ""]) => set({ name })}
+              />
+              {SWITCHES.map(([arg, label]) => (
+                <label key={arg}>
+                  <input
+                    type="checkbox"
+                    data-do="layer.set"
+                    aria-label={`${called}: ${label}`}
+                    checked={row[arg]}
+                    onChange={({ target }) => set({ [arg]: target.checked })}
+                  />
+                  {label}{" "}
+                </label>
+              ))}
+              <Choice
+                label=""
+                does="layer.set"
+                value={mode}
+                options={MODES.some(([one]) => one === mode) ? MODES : [...MODES, [mode, mode]]}
+                choose={(mode) => set({ mode })}
+              />{" "}
+              <Slider
+                label={called ?? ""}
+                {...{ min: 0, max: 100, step: 1, is: percent(weight), does: "layer.set" }}
+                args={(is) => ({ placement, layer: id, ...much(is / 100) })}
+                drag={(name) => drag(name, seenShot)}
+              />
+              <Fields
+                labels={[`${called} %`]}
+                values={[String(percent(weight))]}
+                does="layer.set"
+                enter={([text = ""]) => set(much(numberIn(text) / 100))}
+              />
+              <label>
+                <input
+                  type="checkbox"
+                  data-do="layer.set"
+                  aria-label={`${called}: Over time`}
+                  checked={weightKeys}
+                  onChange={() => set(much(weight ?? 1, !weightKeys))}
+                />
+                Over time
+              </label>
+              {why && <p>{why}</p>}
+            </li>
+          );
+        })}
+      </ol>
+      <Do name="layer.add" onClick={add}>
+        New layer
+      </Do>{" "}
+      <Do
+        name="layer.delete"
+        aria-label="Delete layer"
+        off={none}
+        onClick={() => tell("layer.delete", { layer: goes?.id })}
+      >
+        Delete
+      </Do>{" "}
+      <Do name="layer.fade" off={none} onClick={fade("after")}>
+        No effect from here
+      </Do>{" "}
+      <Do name="layer.fade" off={none} onClick={fade("before")}>
+        No effect until here
+      </Do>{" "}
+      <label>
+        within{" "}
+        <input
+          size={4}
+          data-do="layer.fade"
+          aria-label="How long it fades"
+          value={seconds}
+          onChange={({ target }) => setSeconds(target.value)}
+        />{" "}
+        s
+      </label>
+    </fieldset>
+  );
+}

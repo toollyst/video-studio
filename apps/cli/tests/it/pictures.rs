@@ -99,6 +99,58 @@ fn size(png: &[u8]) -> [u32; 2] {
     [width, height]
 }
 
+/// To see a layer alone is only for whoever works on it.
+#[test]
+fn a_film_has_all_layers_whichever_is_seen_alone() {
+    let folder = fresh("alone");
+    if !has_card(&folder) {
+        return;
+    }
+    let below = r#""facing": {"along":{}}
+        }"#;
+    let above = |lower: &str, on: bool| {
+        let points = r#"{"id":"pt_00000000000000000000000001","p":[0,0,0],"t":0},{"id":"pt_00000000000000000000000002","p":[0,3,0],"t":1411200000}"#;
+        format!(
+            r#""facing": {{"along":{{}}}}{lower}
+        }},
+        {{"id":"ly_00000000000000000000000001","mode":"add","on":{on},"position":{{"path":{{"points":[{points}]}}}}}}"#
+        )
+    };
+    let all = [
+        ("all", above("", true)),
+        ("solo", above(r#","solo":true"#, true)),
+        ("without", above("", false)),
+    ];
+    let made = all.map(|(name, layers)| {
+        changed(&folder.join(name), &[(MOTION, below, &layers)]);
+        let size = "--size 64x36";
+        answer(
+            &folder,
+            &format!("picture {name} --frame 30 {size} -o {name}/a.png"),
+        );
+        answer(
+            &folder,
+            &format!("pictures {name} --from 30 --to 31 {size} -o {name}/all"),
+        );
+        answer(
+            &folder,
+            &format!("video {name} --from 30 --to 31 {size} -o {name}/a.mp4"),
+        );
+        [
+            "a.png",
+            "all/film-000030.png",
+            "all/film-000031.png",
+            "a.mp4",
+        ]
+        .map(|file| fs::read(folder.join(name).join(file)).unwrap())
+    });
+    let [all, solo, without] = &made;
+    for (n, one) in all.iter().enumerate() {
+        assert!(*one == solo[n], "{n}");
+        assert!(*one != without[n], "{n}");
+    }
+}
+
 #[test]
 fn it_says_how_much_there_is() {
     let folder = fresh("info");

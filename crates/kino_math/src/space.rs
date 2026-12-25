@@ -1,4 +1,4 @@
-use crate::{cos, sin, sqrt};
+use crate::{atan2, cos, sin, sqrt};
 
 /// `a` and `b` together.
 #[must_use]
@@ -82,6 +82,22 @@ impl Quat {
     pub fn back(self) -> Self {
         let [x, y, z, w] = self.0;
         Self([-x, -y, -z, w])
+    }
+
+    /// The same turn `much` times as far, the nearer way around. All of it is 1, and none is 0.
+    #[must_use]
+    pub fn times(self, much: f64) -> Self {
+        let Some(Self([x, y, z, w])) = self.unit() else {
+            return self;
+        };
+        let sign = if w < 0.0 { -1.0 } else { 1.0 };
+        let axis = [x, y, z].map(|x| x * sign);
+        let Some([x, y, z]) = unit(axis) else {
+            return Self([0.0, 0.0, 0.0, 1.0]);
+        };
+        let half = atan2(length(axis), w * sign) * much;
+        let s = sin(half);
+        Self([x * s, y * s, z * s, cos(half)])
     }
 
     /// The same turn with length 1. `None` when its length is zero.

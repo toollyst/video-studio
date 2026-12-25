@@ -1,7 +1,7 @@
 //! Commands that anybody might give, in any order. They come from what every command says it
 //! needs, so a new one is in the tests by itself. `kino_session` uses this file too.
 
-use kino_document::{EntityId, Is, Json, Kept, Own, Place, PlacementId, PointId, Project};
+use kino_document::{EntityId, Is, Json, Kept, LayerId, Own, Place, PlacementId, PointId, Project};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::{About, Shape, about, names};
@@ -157,6 +157,10 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
                 Some(point) => format!("\"{point}\""),
                 None => dice.id(kind),
             },
+            "ly" => match dice.pick(&layers(project)) {
+                Some(layer) => format!("\"{layer}\""),
+                None => dice.id(kind),
+            },
             _ => dice.id(kind),
         },
         Shape::Row(count, of) => list(of, *count, dice)?,
@@ -184,6 +188,12 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
             format!("[{}]", some.collect::<Vec<_>>().join(","))
         }
     })
+}
+
+fn layers(project: &Project) -> Vec<LayerId> {
+    let takes = project.motions.values().flat_map(|motion| &motion.takes);
+    let layers = takes.flat_map(|take| &take.layers);
+    layers.map(|layer| layer.id).collect()
 }
 
 /// Every point of every path.

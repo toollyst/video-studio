@@ -6,6 +6,7 @@ mod asset;
 mod cycle;
 mod first;
 mod locked_cut;
+mod locked_layer;
 mod numbers;
 mod numbers_once;
 mod pinned;
@@ -54,15 +55,16 @@ pub enum Rule {
     Released,
     Slots,
     Range,
+    LockedLayer,
 }
 
 impl Rule {
-    /// `V-01` to `V-15`, or `read`.
+    /// `V-01` to `V-16`, or `read`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        const ALL: [&str; 16] = [
+        const ALL: [&str; 17] = [
             "read", "V-01", "V-02", "V-03", "V-04", "V-05", "V-06", "V-07", "V-08", "V-09", "V-10",
-            "V-11", "V-12", "V-13", "V-14", "V-15",
+            "V-11", "V-12", "V-13", "V-14", "V-15", "V-16",
         ];
         ALL[self as usize]
     }
@@ -276,12 +278,15 @@ impl Project {
     }
 
     /// What the rules need to know later of a record that is about to change. The long ones are
-    /// not written for that: of data and how something moves only that it is there, and of an
-    /// entity or a location its releases.
+    /// not written for that: of data only that it is there, of how something moves the locked
+    /// layers too, and of an entity or a location its releases.
     #[must_use]
     pub fn was(&self, at: &Place) -> Option<Json> {
         let releases = match at {
-            Place::Motion(..) | Place::WithinMotion(..) | Place::Code(..) | Place::Data(_) => {
+            Place::Motion(..) | Place::WithinMotion(..) => {
+                return motion(self, *at).map(locked_layer::kept);
+            }
+            Place::Code(..) | Place::Data(_) => {
                 return self.has(*at).then(|| Is::Object(Vec::new()).into());
             }
             Place::Entity(id) => &self.entities.get(id)?.releases,
@@ -313,6 +318,7 @@ impl Project {
         let mut never = Vec::new();
         pinned::look(self, changed, &mut never);
         locked_cut::look(self, changed, &mut never);
+        locked_layer::look(self, changed, &mut never);
         numbers_once::given_back(self, changed, &mut never);
         released::changed(self, changed, &mut never);
         never

@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use kino_document::{Calc, Place, PlacementId, Point, PointId, Step, range};
+use kino_document::{Calc, LayerId, Place, PlacementId, Point, PointId, Step, range};
 use kino_evaluate::{corner_of, curves_of, handles_of, passes_at, rests};
 use kino_math::{Time, add, split, subtract};
 
@@ -23,6 +23,8 @@ define! {
         points: Vec<PointId>,
         /// How far they go, in meters.
         by: [f64; 3],
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Says how a path goes through a point. Points at one place are one corner and get the same.
@@ -40,6 +42,8 @@ define! {
         r#in as "in": Option<[f64; 3]>,
         /// The same on the way out.
         out: Option<[f64; 3]>,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Puts a point between two others that only bends the path. The path stays as it is, or the
@@ -57,6 +61,8 @@ define! {
         by: Option<[f64; 3]>,
         /// The new point.
         point: PointId = new,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Takes points out of a path. When the first or the last one goes, the one that is at that end
@@ -68,6 +74,8 @@ define! {
         placement: PlacementId,
         /// The points.
         points: Vec<PointId>,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 }
 
@@ -79,11 +87,11 @@ pub struct Line {
 }
 
 impl Line {
-    pub fn of(work: &Work, id: PlacementId) -> Done<Self> {
+    pub fn of(work: &Work, id: PlacementId, into: Option<LayerId>) -> Done<Self> {
         let scene = work.placement(id)?.0;
         let motion = work.project.motions.get(&(scene, id));
-        let found = motion.and_then(|motion| {
-            let spot = Spot::of(motion)?;
+        let spot = Spot::into(motion, into)?;
+        let found = motion.zip(spot).and_then(|(motion, spot)| {
             let points = spot.there(motion).to_vec();
             (!points.is_empty()).then_some((spot, points))
         });
@@ -122,7 +130,7 @@ impl Line {
 }
 
 fn move_points(work: &mut Work, args: MovePoints) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let all = kino_math::set(line.find_all(&args.points)?);
     for index in &all {
         let p = &mut line.points[*index].p;
@@ -132,7 +140,7 @@ fn move_points(work: &mut Work, args: MovePoints) -> Done {
 }
 
 fn set_shape(work: &mut Work, args: SetPointShape) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let index = line.find(args.point)?;
     let corner = corner_of(&line.points, index);
     match args.shape.as_str() {
@@ -160,7 +168,7 @@ fn set_shape(work: &mut Work, args: SetPointShape) -> Done {
 }
 
 fn insert_point(work: &mut Work, args: InsertPoint) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let after = line.find(args.after)?;
     let scene = work.placement(args.placement)?.0;
     let motion = work.project.motions.get(&(scene, args.placement));
@@ -200,7 +208,7 @@ fn insert_point(work: &mut Work, args: InsertPoint) -> Done {
 }
 
 fn delete_points(work: &mut Work, args: DeletePoints) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let gone = kino_math::set(line.find_all(&args.points)?);
     let calc = &work.project.settings.calc;
     let mut left = (0..line.points.len()).filter(|index| !gone.contains(index));

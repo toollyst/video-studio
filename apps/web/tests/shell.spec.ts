@@ -66,7 +66,7 @@ async function shows(page: Page, picture: Buffer, wanted = true) {
 test("a room only changes which panels are there", async ({ page }) => {
   await open(page);
   await chooseBox(page);
-  await page.getByRole("slider").fill("40");
+  await page.getByRole("slider", { name: "Time" }).fill("40");
   await page
     .locator("[data-panel=view] canvas")
     .evaluate((canvas) => canvas.setAttribute("data-first", ""));
@@ -115,10 +115,13 @@ test("everything in a project is in the lists", async ({ page }) => {
   await expect(list("In this scene").filter({ hasText: "(camera)" })).toHaveCount(info.cameras);
   await expect(list("Scenes")).toHaveCount(info.scenes);
   await expect(page.locator("[data-shot]")).toHaveCount(info.shots);
-  await expect(page.getByRole("slider")).toHaveAttribute("max", `${info.films[0].frames - 1}`);
+  await expect(page.getByRole("slider", { name: "Time" })).toHaveAttribute(
+    "max",
+    `${info.films[0].frames - 1}`,
+  );
 
   // Another project begins at its beginning.
-  await page.getByRole("slider").fill("40");
+  await page.getByRole("slider", { name: "Time" }).fill("40");
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
   await expect(page.getByRole("status")).toHaveText("Two shots");
   await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("0");
@@ -142,7 +145,7 @@ test("the time can be dragged faster than pictures come, and the last one stays"
   await expect(page.locator(BOX)).toContainText("now: -10.00");
   const begin = await canvas.screenshot();
   const before = await page.evaluate(() => (window as never as Counted).pictures);
-  await page.getByRole("slider").evaluate(async (slider: HTMLInputElement) => {
+  await page.getByRole("slider", { name: "Time" }).evaluate(async (slider: HTMLInputElement) => {
     // The page overwrites `value` on the element itself to notice what a program puts in.
     const put = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     for (let n = 1; n <= 200; n++) {
@@ -251,7 +254,7 @@ test("a slow picture keeps no button waiting", async ({ page }, info) => {
     const end=performance.now()+300;while(performance.now()<end);say(m,...a)}}`;
   const slowed = await inWorkers(page, slow);
   await open(page);
-  await page.getByRole("slider").fill("30");
+  await page.getByRole("slider", { name: "Time" }).fill("30");
   const times = await page.evaluate(async () => {
     const times: { changed: number; painted: number }[] = [];
     for (let n = 0; n < 20; n++) {
@@ -378,7 +381,7 @@ test("the edges can be dragged, and this device remembers where they are", async
 test("a stopped engine starts again with everything that was done", async ({ page, browser }) => {
   await open(page);
   await chooseBox(page);
-  await page.getByRole("slider").fill("40");
+  await page.getByRole("slider", { name: "Time" }).fill("40");
   const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
   await name.fill("Crate");
   await name.press("Enter");
@@ -441,7 +444,7 @@ test("the graphics card can go away again and again", async ({ page }) => {
     await name.press("Enter");
     await expect(page.getByRole("button", { name: `${is} (prop)` })).toBeVisible();
   }
-  await page.getByRole("slider").fill("40");
+  await page.getByRole("slider", { name: "Time" }).fill("40");
   await expect(page.locator(BOX)).toContainText("now: -1.97,");
   await page.evaluate(() => Object.assign(window, { same: true }));
   const before = await page.locator("[data-panel=view] canvas").screenshot();
@@ -511,7 +514,7 @@ test("an engine that breaks down twice so soon waits for somebody", async ({ pag
 test("the values are those of what is chosen", async ({ page }) => {
   await open(page);
   const [name, x] = [page.getByLabel("Name"), page.getByLabel("x", { exact: true })];
-  await page.getByRole("slider").fill("40");
+  await page.getByRole("slider", { name: "Time" }).fill("40");
   await chooseBox(page);
   await expect(name).toHaveValue("Box");
   await expect(page.locator(BOX)).toContainText("now: -1.97,");

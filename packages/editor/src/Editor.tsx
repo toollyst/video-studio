@@ -61,6 +61,7 @@ import {
   type Turn,
   touch,
 } from "./move/hand.ts";
+import { type Chosen, into, goesInto as intoOf, layersIn } from "./move/layer.ts";
 import { bending, choosing, chosenOn, heldOf, type OnPath } from "./move/path.ts";
 import type { Spot } from "./move/plane.ts";
 import {
@@ -96,6 +97,7 @@ import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useWatch, useWatchEach } from "./use.ts";
 import { CutTo } from "./values/CutTo.tsx";
 import { UNSENT } from "./values/Fields.tsx";
+import { layerNames } from "./values/Layers.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { Values } from "./values/Values.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
@@ -175,6 +177,8 @@ export function Editor() {
   const [paths, setPaths] = useState<Record<string, Path>>({});
   /** The points that were chosen of one of them. */
   const [points, setPoints] = useState<OnPath>();
+  /** The layer that was chosen, also when it is gone for now. */
+  const [wanted, setWanted] = useState<Chosen>();
   /** What is between two shots, when that is chosen and nothing else. */
   const [joint, setJoint] = useState<Joint>();
   /** Whether a press on the strip cuts there. */
@@ -258,6 +262,13 @@ export function Editor() {
   const turns = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
+  const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
+  const layered = theirs.find((id) => id === wanted?.placement) ?? theirs[0];
+  const its = { placement: layered, t: 0 };
+  const layers = layersIn(useWatch(layered ? engine : undefined, "motion.layers", its));
+  const layer = layers.some(({ id }) => id === wanted?.id) ? wanted : undefined;
+  const layerId = layer?.id;
+  const goesInto = intoOf(layers, layer)?.id;
   const films = outline?.films.map(({ id }) => ({ film: id })) ?? [];
   const frames = useWatchEach(engine, "film.frames", films);
   const hasFrames = (at: number) => {
@@ -415,8 +426,9 @@ export function Editor() {
       setPoints((on) => chosenOn(on, paths));
     };
     // When this fails the engine is gone, and says so itself.
-    engine.ask("motion.path", { placements: ids }).then(put, () => {});
-  }, [engine, outline, all]);
+    const its = layerId ? { into: layerId } : {};
+    engine.ask("motion.path", { placements: ids, ...its }).then(put, () => {});
+  }, [engine, outline, all, layerId]);
 
   const hear = useEffectEvent((now: PlayState & Partial<Played>) => {
     // As long as nothing plays, the time is what somebody made it.
@@ -640,7 +652,8 @@ export function Editor() {
   /** What stays where it is does so at the moment on screen, when nobody says another one. */
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
-    if (name !== "placement.setParent" && name !== "placement.delete") return command;
+    if (name !== "placement.setParent" && name !== "placement.delete")
+      return args ? ({ ...command, args: into(name, args, layer) } as Command) : command;
     const now = moment(atOnce());
     const isSeen = byId(outline?.placements ?? [], args.placement)?.scene === inView;
     if (!now || !isSeen || "t" in args || "T" in args) return command;
@@ -660,8 +673,10 @@ export function Editor() {
           refuse(say, true, fix);
           return said;
         }
-        // This one only follows a refusal, or a key that has nothing to do with one.
-        if (command.name !== "drag.cancel") setTrouble(undefined);
+        // These only follow a refusal, or a key or a hand that has nothing to do with one.
+        const { name } = command;
+        const isNothing = name === "drag.commit" && !said.changed.length;
+        if (name !== "drag.cancel" && !isNothing) setTrouble(undefined);
         if (command.name.startsWith("drag.")) setDragging(!/commit|cancel/.test(command.name));
         setRecount(said.frames);
         setLess(said.less);
@@ -742,7 +757,8 @@ export function Editor() {
     const { before, done } = turn ?? newTurn();
     const inTurn = async (command: Command) => {
       await before;
-      return run(command);
+      if (command.name !== "drag.update") return run(command);
+      return run({ ...command, args: { args: into(name, command.args.args as object, layer) } });
     };
     const { update, commit, cancel } = drag(inTurn, name, seenShot);
     const end = (how: () => Promise<void>) => () => {
@@ -777,7 +793,7 @@ export function Editor() {
       };
       const its = () => newest.current.bent;
       const isHere = here !== undefined;
-      return engine && now && touch(engine, now, chosen, spot, aspect, isHere, its, whole);
+      return engine && now && touch(engine, now, chosen, spot, aspect, isHere, its, whole, layer);
     });
     return { turn, touched };
   }
@@ -1309,6 +1325,8 @@ export function Editor() {
   }, [engine, store, list, follow]);
   const now: Here = {
     ...{ outline, chosen, scene: inView, shot, film: settings, paths, on },
+    layers: layerNames(layers),
+    layer: goesInto,
     // The page is not drawn again for these, so whoever asks gets the ones there are by then.
     get jobs() {
       return list.value;
@@ -1602,6 +1620,8 @@ export function Editor() {
                 where={where}
                 paths={paths}
                 on={on}
+                layer={layer}
+                chooseLayer={setWanted}
                 less={less}
                 gone={gone}
                 now={overTime}
@@ -1666,6 +1686,7 @@ export function Editor() {
           en: chosenIn(outline, chosen).entity?.id,
           pl: on?.placement ?? chosenIn(outline, chosen).placements[0]?.id,
           pt: on?.points[0],
+          ly: goesInto,
           sc: inView,
           fi: settings?.id,
           sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,

@@ -1,6 +1,6 @@
 //! When something is where on its path, and how fast it goes. The way itself stays as it is.
 
-use kino_document::{Pace, PlacementId, Point, PointId, range};
+use kino_document::{LayerId, Pace, PlacementId, Point, PointId, range};
 use kino_evaluate::{FilmFrames, Leg, handles_of, legs_of, passes_at, scene_time, time_in_shot};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -27,6 +27,8 @@ define! {
         film_t as "T": Option<Time>,
         /// Whether all other points keep their moments.
         keep_rest as "keepRest": Option<bool>,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Takes the moment of a point away. It only bends the path from now on, and nothing else
@@ -38,6 +40,8 @@ define! {
         placement: PlacementId,
         /// The point: neither the first nor the last one with a moment.
         point: PointId,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Says how fast something goes from a point to the next one with a moment. So it comes there
@@ -53,6 +57,8 @@ define! {
         speed: f64 => ["13.9"],
         /// Whether all points but the next one keep their moments.
         keep_rest as "keepRest": Option<bool>,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Makes something equally fast on its whole path. It begins, ends and stays when it did.
@@ -61,6 +67,8 @@ define! {
     EvenSpeed {
         /// What moves along the path.
         placement: PlacementId,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Says how fast something comes to a point.
@@ -74,6 +82,8 @@ define! {
         /// As it fits, as fast as on the way there, gently until it stands, or so many meters per
         /// second.
         to: Pace => ["\"slow\""],
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Says how fast something leaves a point.
@@ -87,6 +97,8 @@ define! {
         /// As it fits, as fast as on the way from there, gently from where it stands, or so many
         /// meters per second.
         to: Pace => ["\"slow\""],
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Says how long something stands still at a point. It comes there when it did, and what
@@ -102,6 +114,8 @@ define! {
         stay: Time,
         /// Whether all other points keep their moments.
         keep_rest as "keepRest": Option<bool>,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 }
 
@@ -127,9 +141,9 @@ fn done(work: &mut Work, mut line: Line, handles: &[[[f64; 3]; 2]]) -> Done {
         point.shape = "free".into();
         [point.r#in, point.out] = was.map(Some);
     }
-    let (at, take) = (line.at, line.spot.take);
+    let (at, spot) = (line.at, line.spot);
     line.done(work, None)?;
-    widen(work, at, take)
+    widen(work, at, spot)
 }
 
 fn seconds(t: i64, up: bool) -> String {
@@ -223,7 +237,7 @@ fn push(points: &mut [Point], by: i128) -> Done {
 }
 
 fn set_point_time(work: &mut Work, args: SetPointTime) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let (index, handles) = (line.find(args.point)?, handles_of(&line.points));
     let to = i128::from(When::of(work, args.t, args.film_t)?.t.flicks());
     let calc = &work.project.settings.calc;
@@ -252,7 +266,7 @@ fn set_point_time(work: &mut Work, args: SetPointTime) -> Done {
 }
 
 fn clear_point_time(work: &mut Work, args: ClearPointTime) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let (index, handles) = (line.find(args.point)?, handles_of(&line.points));
     if line.points[index].t.is_none() {
         return Ok(());
@@ -274,7 +288,7 @@ fn clear_point_time(work: &mut Work, args: ClearPointTime) -> Done {
 }
 
 fn set_speed(work: &mut Work, args: SetSpeed) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let (index, handles) = (line.find(args.from)?, handles_of(&line.points));
     if !(args.speed > 0.0 && args.speed.is_finite()) {
         return Err(Refusal::bad("\"speed\" is more than 0")
@@ -301,7 +315,7 @@ fn set_speed(work: &mut Work, args: SetSpeed) -> Done {
 }
 
 fn even_speed(work: &mut Work, args: EvenSpeed) -> Done {
-    let mut line = Line::of(work, args.placement)?;
+    let mut line = Line::of(work, args.placement, args.into)?;
     let handles = handles_of(&line.points);
     let legs = legs_of(&work.project.settings.calc, &line.points).legs;
     let wide = |t: Option<Time>| i128::from(t.unwrap_or_default().flicks());
@@ -378,8 +392,13 @@ fn shares(all: i128, legs: &[&Leg]) -> Option<Vec<i128>> {
 }
 
 /// A point with a moment, for what only such a one can have.
-fn timed(work: &Work, placement: PlacementId, point: PointId) -> Done<(Line, usize)> {
-    let line = Line::of(work, placement)?;
+fn timed(
+    work: &Work,
+    placement: PlacementId,
+    point: PointId,
+    into: Option<LayerId>,
+) -> Done<(Line, usize)> {
+    let line = Line::of(work, placement, into)?;
     let index = line.find(point)?;
     let why = || {
         Refusal::bad("this point only bends the path, so nothing comes, stays or leaves there")
@@ -405,19 +424,19 @@ fn known(to: Pace) -> Done<Pace> {
 }
 
 fn set_arrive(work: &mut Work, args: SetArrive) -> Done {
-    let (mut line, index) = timed(work, args.placement, args.point)?;
+    let (mut line, index) = timed(work, args.placement, args.point, args.into)?;
     line.points[index].arrive = known(args.to)?;
     line.done(work, Some(index))
 }
 
 fn set_leave(work: &mut Work, args: SetLeave) -> Done {
-    let (mut line, index) = timed(work, args.placement, args.point)?;
+    let (mut line, index) = timed(work, args.placement, args.point, args.into)?;
     line.points[index].leave = known(args.to)?;
     line.done(work, Some(index))
 }
 
 fn set_stay(work: &mut Work, args: SetStay) -> Done {
-    let (mut line, index) = timed(work, args.placement, args.point)?;
+    let (mut line, index) = timed(work, args.placement, args.point, args.into)?;
     let handles = handles_of(&line.points);
     let point = &mut line.points[index];
     let (t, was) = (point.t.unwrap_or_default(), point.stay.flicks().max(0));

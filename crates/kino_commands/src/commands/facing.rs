@@ -1,11 +1,11 @@
 use kino_document::{
     Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
-    Project, SceneId, Step, TakeId, Value, range,
+    Point, Project, SceneId, Step, TakeId, Value, range,
 };
-use kino_evaluate::{Looks, by_hand, whereabouts};
+use kino_evaluate::{Looks, that_count, whereabouts};
 use kino_math::Time;
 
-use super::motion::{New, Spot, add_layer};
+use super::motion::{New, Spot, add_layer, points};
 use crate::about::define;
 use crate::args::{missing, within};
 use crate::envelope::Refusal;
@@ -35,6 +35,8 @@ define! {
         take: Option<TakeId> = new,
         /// Needed when nobody moved it by hand yet.
         layer: Option<LayerId> = new,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 }
 
@@ -57,7 +59,7 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
 
     let at = Place::Motion(scene, id);
     let motion = work.project.motions.get(&(scene, id));
-    let spot = motion.and_then(Spot::of);
+    let spot = Spot::into(motion, args.into)?;
     let there = motion.zip(spot);
     let there = there.and_then(|(motion, spot)| Some((spot, spot.is(motion)?)));
     let was = there.and_then(|(_, layer)| layer.facing.clone());
@@ -115,6 +117,7 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
             work,
             at,
             layer,
+            None,
             [Time::default(); 2],
             new,
             (args.take, args.layer),
@@ -175,12 +178,19 @@ fn ways_to(motion: &Motion, id: PlacementId) -> Vec<[Step; 4]> {
     all
 }
 
-/// The moments at which keys say how large something in this scene is.
+/// The moments at which keys say how large something in this scene is, or how much of a layer
+/// counts.
 fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
-    let motions = project.motions.iter();
-    let motions = motions.filter(move |((at, _), _)| *at == scene);
-    let layers = motions.filter_map(|(_, motion)| Some(by_hand(motion)?.0));
-    let rows = layers.flat_map(|layer| &layer.channels);
+    let layers = || {
+        let motions = project.motions.iter();
+        let motions = motions.filter(move |((at, _), _)| *at == scene);
+        motions.flat_map(|(_, motion)| that_count(motion))
+    };
+    let weights = layers().filter_map(|layer| match &layer.weight {
+        Value::Keys(all) => Some(all.keys.iter().map(|key| key.t)),
+        _ => None,
+    });
+    let rows = layers().flat_map(|layer| &layer.channels);
     let rows = rows.filter(|row| row.field == "at.s");
     let own = project
         .placements
@@ -191,7 +201,8 @@ fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
         _ => None,
     });
     let rows = rows.flat_map(|row| &row.keys).map(|key| key.t);
-    rows.chain(own.flatten().map(|key| key.t))
+    let rows = rows.chain(own.flatten().map(|key| key.t));
+    rows.chain(weights.flatten())
 }
 
 /// Before this one goes away: whoever looks at it goes on looking where it was last.
@@ -200,8 +211,8 @@ pub fn look_there(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
     // Whatever it goes along with moves it too, and that can look at what moves as well. So this
     // is when everything in the scene has come to its end.
     let motions = project.motions.iter().filter(|((at, _), _)| *at == scene);
-    let points = motions.filter_map(|(_, motion)| Some(by_hand(motion)?.1));
-    let points = points.flatten().filter_map(kino_document::Point::leaves);
+    let layers = motions.flat_map(|(_, motion)| that_count(motion));
+    let points = layers.flat_map(points).filter_map(Point::leaves);
     let last = points.chain(sizes(project, scene)).max();
     let last = whereabouts(project, id, last.unwrap_or_default()).map(|is| is.p);
     let placed = project.placements.get(&id).map(|(_, one)| one);

@@ -111,13 +111,18 @@ record! {
         performance: Option<String> = None => asleep, stars: i64 = 0 => asleep,
         status: String = String::new() => asleep, locked: bool = false => asleep,
     }
-    /// `mask` are the parts it is about. `body` and `face` have a name for every part.
+    /// What lies on what is below it. `mode` is `over`, which replaces that, or `add`, which says
+    /// how much more: meters, times as large, light. `weight` is how much of it counts, at a
+    /// moment of the scene. `fields` are the values it is about, or all when there are none:
+    /// `position`, `facing` and those of its channels. While one is `solo`, only such are seen,
+    /// but not in a film that is made. `mask` are the parts it is about: one that has any is left out
+    /// as long as nobody calculates parts. `body` and `face` have a name for every part.
     Layer {
         id: LayerId, from: String = "hand".into(), mode: String = "over".into(),
         position: Option<Position> = None, facing: Option<Facing> = None,
-        name: String = String::new(), weight: Value<f64> = Value::Fixed(1.0) => asleep,
-        mask: Vec<String> = vec![] => asleep, on: bool = true => asleep,
-        solo: bool = false => asleep, locked: bool = false => asleep,
+        name: String = String::new(), weight: Value<f64> = Value::Fixed(1.0),
+        mask: Vec<String> = vec![], fields: Vec<String> = vec![], on: bool = true,
+        solo: bool = false, locked: bool = false,
         acts: Vec<Act> = vec![] => asleep, clips: Vec<Clip> = vec![] => asleep,
         body: Kept<String, Keys<Json>> = Kept::default() => asleep,
         face: Kept<String, Keys<Json>> = Kept::default() => asleep,
@@ -238,6 +243,13 @@ impl Point {
 }
 
 impl Motion {
+    /// The layers of the take that counts, from below.
+    #[must_use]
+    pub fn layers(&self) -> &[Layer] {
+        let take = self.hand_layer().0.and_then(|take| self.takes.get(take));
+        take.map_or(&[], |take| &take.layers)
+    }
+
     /// Where the one path is that counts: the number of the active take, or of the first when
     /// none is, and in it the number of the uppermost layer made by hand. The last one lies on
     /// top.

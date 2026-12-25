@@ -27,7 +27,7 @@ V-02 | pl_01kdvdna0be00800000000000b | parent {"placement":"pl_01kdvdna0be008000
 V-02 | pl_01kdvdna0be00800000000000b | parent {"placement":"pl_01kdvdna0de00800000000000d"} | parent.placement
 V-02 | pl_01kdvdna0be00800000000000b | parent {"placement":"pl_01kdvdna0ae00800000000000a","part":"door"} & pl_01kdvdna0ae00800000000000a parent {"placement":"pl_01kdvdna0be00800000000000b"} | pl_01kdvdna0ae00800000000000a parent.placement
 V-02 | fi_01kdvdna02e008000000000002 | basedOn {"film":"fi_01kdvdna01e008000000000001"} | fi_01kdvdna01e008000000000001 basedOn.film
-V-02 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.on true & pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.mask [] | takes.0.layers.0.position.follow.target.placement
+V-02 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.follow.target.placement "pl_01kdvdna0ae00800000000000a"
 V-02 | en_01kdvdna20e008000000000020 | parts.name.parent "size" | parts.name.parent
 V-02 | en_01kdvdna20e008000000000020 | materials.main.layers.0.in "ml_00000000000000000000000002" | materials.main.layers.0.in
 V-02 | fi_01kdvdna01e008000000000001 | audio.buses.1.to "bu_00000000000000000000000001" | audio.buses.0.to

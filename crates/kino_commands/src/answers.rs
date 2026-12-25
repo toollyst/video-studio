@@ -157,7 +157,7 @@ pub(crate) const DIFFERS: Shape = named!["Differs":
 
 pub(crate) const PROBLEMS: Shape = named!["Problems":
     problems: List(&Group(group![
-        /// `V-01` to `V-15`, or `read` for what cannot be read.
+        /// `V-01` to `V-16`, or `read` for what cannot be read.
         rule: Text,
         /// The id of the record, that with `/motion`, or `project`. `null` when it cannot be read.
         of: OrNull(&Text),
@@ -324,6 +324,32 @@ pub(crate) const FACING: Shape = named!["Facing":
     ])),
     /// Whether that is not in the scene any more. Then it looks where it was last.
     targetGone: Yes,
+];
+
+pub(crate) const LAYERS: Shape = named!["Layers":
+    all: List(&Named("LayerNow", &Group(group![
+        id: Text,
+        name: Text,
+        /// `hand`, or who else made it.
+        from: Text,
+        /// `over` covers what is below, and `add` says how much more.
+        mode: Text,
+        /// How much of it counts at this moment. `null` when that cannot be calculated.
+        weight: OrNull(&Number),
+        /// Whether that changes with time.
+        weightKeys: Yes,
+        on: Yes,
+        solo: Yes,
+        locked: Yes,
+        /// What it is about, or all when it is empty.
+        fields: List(&Text),
+        /// What it says something about: `position`, `facing` and the values with keys.
+        has: List(&Text),
+        /// Whether it is in the picture.
+        counts: Yes,
+        /// Why it is not, or not all of it.
+        why: OrNull(&Text),
+    ]))),
 ];
 
 /// In the order in which they were asked for.
@@ -716,6 +742,8 @@ pub(crate) const OVER_TIME: Shape = named!["ValuesOverTime":
         keys: OrNull(&List(&VALUE_KEY)),
         /// What it is when its keys go away now, or `null` when it has none.
         off: Any,
+        /// Whether any layer that is on has keys for it.
+        keyed: Yes,
     ]))),
 ];
 

@@ -4,7 +4,9 @@ import { askEncoder, type Choice, sizesFor, videoSizes } from "../bridge/codec.t
 import type { Engine } from "../bridge/engine.ts";
 import type { Export as File, Lists } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { useWatch } from "../use.ts";
+import { layersIn } from "../move/layer.ts";
+import { useWatch, useWatchEach } from "../use.ts";
+import { layerNames } from "../values/Layers.tsx";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
@@ -36,6 +38,7 @@ function cannot(as: File["as"], all: Choice[], one: Choice) {
 /** Makes a file of the whole film. How far that is stands in the list of jobs. */
 export function Export({ ref, engine, film, disabled }: Props) {
   const [open, setOpen] = useState(false);
+  const alone = useAlone(open ? engine : undefined, film?.id);
   const [short, setShort] = useState(both("film"));
   const [before, setBefore] = useState(film?.id);
   if (film?.id !== before) {
@@ -117,9 +120,28 @@ export function Export({ ref, engine, film, disabled }: Props) {
           )}
           <Do name="export.pictures">Make the pictures</Do>
           {!film && " There is no film to export yet"}
+          {alone.length > 0 && (
+            <p>"Only this" is on for {alone.join(", ")}. The film has all layers.</p>
+          )}
         </fieldset>
       )}
     </span>
+  );
+}
+
+/** The layers of what is in the film that are seen alone. That is only so while one works. */
+function useAlone(engine: Engine | undefined, film: string | undefined): string[] {
+  const outline = useWatch(engine, "project.outline");
+  const shots = outline?.shots.filter((shot) => shot.film === film) ?? [];
+  const scenes = new Set(shots.map(({ scene }) => scene));
+  const all = outline?.placements.filter(({ scene }) => scenes.has(scene)) ?? [];
+  const said = useWatchEach(
+    engine,
+    "motion.layers",
+    all.map(({ id }) => ({ placement: id, t: 0 })),
+  );
+  return said.flatMap((one) =>
+    layerNames(layersIn(one)).flatMap((row) => (row.solo && row.on ? [row.name] : [])),
   );
 }
 

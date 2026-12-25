@@ -3,6 +3,7 @@ import type { Args, Command, Legs, Less, Path } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
+import { type Chosen, into } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
@@ -15,6 +16,7 @@ type Props = {
   /** What is chosen of it. */
   on: ReturnType<typeof chosenOn>;
   less: Less[] | undefined;
+  layer: Chosen | undefined;
   run: (command: Command) => Promise<boolean>;
 };
 type Row = Legs["points"][number];
@@ -31,8 +33,8 @@ const only = (alone: boolean) => (alone ? { keepRest: true } : {});
 const inKmh = (speed: number) => (speed * KMH).toFixed(1);
 
 /** Where something has to be and when, how fast it goes, and the shape of the chosen point. */
-export function Points({ engine, placement, path, on, less, run }: Props) {
-  const said = useWatch(engine, "motion.legs", { placement });
+export function Points({ engine, placement, path, on, less, layer, run }: Props) {
+  const said = useWatch(engine, "motion.legs", into("motion.legs", { placement }, layer));
   const all = said && "points" in said ? said : undefined;
   const [slow] = less?.filter(({ point }) => all?.points.some(({ id }) => id === point)) ?? [];
   return (

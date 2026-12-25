@@ -396,7 +396,7 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
     };
     let keys = |world: &mut World| world.placement(BOX).at.p = Value::Keys(Keys::default());
     let far = [([1.0; 3], Some(0.0)), ([1e308; 3], Some(2.0))];
-    let cases: [(Change, &str); 6] = [
+    let cases: [(Change, &str); 5] = [
         (
             &|world| world.placement(BOX).parent = Some(Parent::default()),
             "goes along",
@@ -417,13 +417,6 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
             "its entity",
         ),
         (&|world| world.moves(BOX, &far, None), "too large"),
-        (
-            &|world| {
-                let motion = world.0.motions.values_mut().next().unwrap();
-                motion.takes[0].layers[0].mode = "add".into();
-            },
-            "added to another",
-        ),
     ];
     for (change, expected) in cases {
         let (why, _) = after(change, BOX);
@@ -442,6 +435,14 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
         assert!(why.contains(expected), "{why}");
         assert_eq!(camera, Camera::default());
     }
+    // A layer that cannot be calculated does nothing, and what it moves is there all the same.
+    let mut world = World::new();
+    let motion = world.0.motions.values_mut().next().unwrap();
+    motion.takes[0].layers[0].mode = "later".into();
+    let all = world.at(None, at(1.0));
+    assert_eq!((all.left_out.len(), all.left_out[0].0), (1, world.id(BOX)));
+    assert!(all.left_out[0].1.contains("not known here"));
+    assert!(near(world.ask(BOX, 1.0).p, [-10.0, 0.7, 0.0]));
     // One with a color that cannot be read is there all the same.
     let mut world = World::new();
     let paint = r#"{"main":{"base":{"base_color":{"space":"?","v":[1,0,0]}}}}"#;

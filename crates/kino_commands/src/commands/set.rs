@@ -3,12 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
-    Calc, Change, Channel, Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement,
-    PlacementId, Project, SceneId, SeedId, Sky, Step, is_id, number_of, own_ids, raise, version_of,
+    Calc, Change, Channel, Entity, EntityId, Field, Is, Json, Layer, Motion, Order, Place,
+    Placement, PlacementId, Project, SceneId, SeedId, Sky, Step, Value, is_id, number_of, own_ids,
+    raise, version_of,
 };
 use kino_evaluate::goes_somewhere;
 
-use super::motion::widen;
+use super::motion::{Spot, widen};
 use crate::about::define;
 use crate::args::Args;
 use crate::envelope::Refusal;
@@ -32,7 +33,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/5", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/6", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -146,8 +147,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/5","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/5","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/6","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/6","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,
@@ -291,10 +292,12 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
         match work.project.motions.get(&(scene, motion.placement)) {
             // Only the camera that is there has one already.
             Some(own) => {
-                let (both, take) = led(own.clone(), motion);
+                let both = led(own.clone(), motion);
                 work.delete(at)?;
                 work.create(at, &both)?;
-                widen(work, at, take)?;
+                for spot in Spot::all(&both) {
+                    widen(work, at, spot)?;
+                }
             }
             None => work.create(at, &motion)?,
         }
@@ -324,27 +327,36 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     Ok(())
 }
 
-/// The motion of a camera that went nowhere, now that it goes where the one of a set does, and
-/// which of its takes that is. What already changes with time stays as it is.
-fn led(mut own: Motion, set: Motion) -> (Motion, usize) {
+/// The motion of a camera that went nowhere, now that it goes where the one of a set does. What
+/// already changes with time stays as it is.
+fn led(mut own: Motion, set: Motion) -> Motion {
     let (Some(take), layer) = own.hand_layer() else {
-        return (set, 0);
+        return set;
     };
-    if let (Some(from), Some(top)) = set.hand_layer() {
-        let is = set.takes[from].layers[top].clone();
-        let layers = &mut own.takes[take].layers;
-        match layer.map(|layer| &mut layers[layer]) {
-            Some(there) => {
-                there.position = is.position.or(there.position.take());
-                there.facing = there.facing.take().or(is.facing);
-                let new = |one: &Channel| there.channels.iter().all(|own| own.field != one.field);
-                let new: Vec<_> = is.channels.into_iter().filter(new).collect();
-                there.channels.extend(new);
-            }
-            None => layers.push(is),
+    let theirs = set.layers();
+    let layers = &mut own.takes[take].layers;
+    // Two that each say all there is become one, and anything else lies on top as it is.
+    let plain = |layer: &Layer| {
+        layer.from == "hand"
+            && layer.mode == "over"
+            && layer.weight == Value::Fixed(1.0)
+            && layer.fields.is_empty()
+            && layer.on
+            && !layer.locked
+    };
+    let hands = layers.iter().filter(|layer| layer.from == "hand").count();
+    match (layer.map(|layer| &mut layers[layer]), theirs) {
+        (Some(there), [is]) if hands == 1 && plain(there) && plain(is) => {
+            let is = is.clone();
+            there.position = is.position.or(there.position.take());
+            there.facing = there.facing.take().or(is.facing);
+            let new = |one: &Channel| there.channels.iter().all(|own| own.field != one.field);
+            let new: Vec<_> = is.channels.into_iter().filter(new).collect();
+            there.channels.extend(new);
         }
+        _ => layers.extend(theirs.iter().cloned()),
     }
-    (own, take)
+    own
 }
 
 /// The names of the formulas with which what moves in this set was made otherwise than what is in

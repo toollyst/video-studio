@@ -61,6 +61,11 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 - | entity.resetMaterial | it only takes values away
 - | entity.setSourceInfo | "made" is a word, and a newer version can know more of them
 - | film.create | its values are the usual ones
+- | layer.add | V-15 looks at nothing in a layer that is empty
+- | layer.delete | it only takes a layer away
+- | layer.fade | "len" is not written, only the moments that it leads to
+- | layer.reorder | "index" is not written
+- | layer.set | how much of it counts can be any number
 - | motion.clear | "p" can be anywhere
 - | motion.clearPointTime | it only takes a moment away
 - | motion.deleteKeys | what it leaves behind is a value that was there
@@ -98,7 +103,8 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
 @ commands/keys.rs | 2 | what grows can begin with a size of 0, and moments of handles
-@ commands/motion.rs | 1 | how fast it goes along a path in something much smaller
+@ commands/layer.rs | 2 | a weight without an end, and how long it takes to go away
+@ commands/motion.rs | 2 | how fast it goes along a path in something much smaller, and a place among the layers
 @ commands/pace.rs | 3 | moments of all points of a path
 @ commands/parent.rs | 1 | what it goes along with has no size in some direction
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes

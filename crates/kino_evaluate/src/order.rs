@@ -6,10 +6,11 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
-use kino_document::{Place, Placement, PlacementId, Project, SceneId};
+use kino_document::{Placement, PlacementId, Project, SceneId};
 
 use crate::facing::Looks;
-use crate::way::by_hand;
+use crate::layers::motion_of;
+use crate::stack::{looks, that_count};
 
 /// What is done to get from a time to a picture. All up to the last two is done for one grain
 /// after another, and those for everything once that is known.
@@ -61,24 +62,25 @@ pub const STEPS: [Step; 13] = [
 ];
 
 /// What a placement waits for.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Needs {
     along: Option<PlacementId>,
-    looks: Option<PlacementId>,
+    /// What its layers look at, whether they count at a moment or not.
+    looks: Vec<PlacementId>,
 }
 
 impl Needs {
     /// A part counts as the whole of it, because that is how it is calculated.
     pub fn of(project: &Project, scene: SceneId, is: &Placement) -> Self {
-        let motion = project.motions.get(&(scene, is.id));
-        let motion = motion.filter(|_| project.stops(Place::Motion(scene, is.id)).is_none());
-        let looks = motion.and_then(by_hand).map(|(layer, _)| Looks::of(layer));
+        let layers = motion_of(project, (scene, is.id)).0;
+        let looks = layers.into_iter().flat_map(that_count).map(looks);
+        let looks = looks.filter_map(|looks| match looks {
+            Looks::At(at) => at.target.placement.filter(|id| *id != is.id),
+            _ => None,
+        });
         Self {
             along: is.parent.as_ref().map(|parent| parent.placement),
-            looks: match looks {
-                Some(Looks::At(at)) => at.target.placement.filter(|id| *id != is.id),
-                _ => None,
-            },
+            looks: looks.collect(),
         }
     }
 
@@ -131,8 +133,8 @@ impl Order {
                 continue;
             };
             if all.insert(grain) {
+                open.extend(before(&own, grain));
                 needs.push((grain.0, own));
-                open.extend(before(own, grain));
             }
         }
         let needs: Vec<_> = kino_math::map(needs).into_iter().collect();
@@ -149,8 +151,8 @@ impl Order {
     }
 
     /// What this one needs, when it is in it.
-    pub fn need(&self, id: PlacementId) -> Option<Needs> {
-        Some(self.needs[self.number(id)?].1)
+    pub fn need(&self, id: PlacementId) -> Option<&Needs> {
+        Some(&self.needs[self.number(id)?].1)
     }
 }
 
@@ -160,24 +162,15 @@ fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {
 
 /// What has to be known before this one.
 fn before(
-    Needs { along, looks }: Needs,
+    Needs { along, looks }: &Needs,
     (id, turn): (PlacementId, bool),
 ) -> impl Iterator<Item = (PlacementId, bool)> {
-    let all = if turn {
-        // What looks somewhere has to know from where.
-        [
-            Some((id, false)),
-            along.map(|id| (id, true)),
-            looks.map(|id| (id, false)),
-        ]
-    } else {
-        [
-            along.map(|id| (id, false)),
-            along.map(|id| (id, true)),
-            None,
-        ]
-    };
-    all.into_iter().flatten()
+    // What looks somewhere has to know from where.
+    let own = if turn { Some(id) } else { *along };
+    let looks = looks.iter().filter(move |_| turn);
+    let all = own.into_iter().chain(looks.copied());
+    let all = all.map(|id| (id, false));
+    all.chain(along.map(|id| (id, true)))
 }
 
 /// Always the first of those that wait for nothing any more (Kahn). It never calls itself,
@@ -185,9 +178,9 @@ fn before(
 fn row(needs: &[(PlacementId, Needs)], grains: &[Grain]) -> Vec<(Grain, bool)> {
     let first = |at: usize| {
         let Grain { number, turn } = grains[at];
-        let (id, own) = needs[number];
+        let (id, own) = &needs[number];
         // What is not there is not waited for.
-        before(own, (id, turn)).filter_map(|(id, turn)| {
+        before(own, (*id, turn)).filter_map(|(id, turn)| {
             let number = number_of(needs, id)?;
             grains.binary_search(&Grain { number, turn }).ok()
         })

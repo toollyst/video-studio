@@ -3,12 +3,14 @@ import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { useSteady } from "../use.ts";
 import { Direction } from "./Facing.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
+import { Layers } from "./Layers.tsx";
 import { Made, measures } from "./Made.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
@@ -20,7 +22,7 @@ import { Size } from "./Turned.tsx";
 export type Does = {
   outline: Outline;
   run: (command: Command) => Promise<boolean>;
-  drag: (name: string) => Drag;
+  drag: (name: string, seenShot?: string) => Drag;
 };
 type ValuesProps = Does & {
   engine: Engine | undefined;
@@ -31,6 +33,9 @@ type ValuesProps = Does & {
   paths: Partial<Record<string, Path>>;
   /** What is chosen of one of them. */
   on: ReturnType<typeof chosenOn>;
+  /** The layer that was chosen of what moves one of them, and how to choose another one. */
+  layer: Chosen | undefined;
+  chooseLayer: (layer: Chosen) => void;
   /** What the last command made slower than somebody said. */
   less: Less[] | undefined;
   /** How many things looked at what the last command took away. */
@@ -43,12 +48,13 @@ type ValuesProps = Does & {
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
   const { engine, outline, run, drag, chosen, where, paths, on, less, gone, now, children } = props;
+  const { layer, chooseLayer: choose } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const filming = shot && byId(outline.placements, shot.camera ?? "");
   const change = entity ? placements : filming ? [filming] : [];
   const ids = change.map(({ id }) => id);
-  const rows = useOverTime(engine, ids, now);
+  const rows = useOverTime(engine, ids, now, layer);
   // Where a value has no keys it is still what the entity says, so that counts there.
   const others = outline.placements.filter((one) => one.entity === entity?.id);
   const ask = others.flatMap(({ id }) => (ids.includes(id) || !keyedIn(rows).size ? [] : [id]));
@@ -97,20 +103,28 @@ export function Values(props: ValuesProps) {
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />
               <Attached placement={placement} outline={outline} run={run} />
-              <Direction {...{ engine, outline, placement, run }} />
+              <Direction {...{ engine, outline, placement, layer, run }} />
               {entity.kind !== "camera" && entity.kind !== "light" && (
                 <Size
                   placement={placement}
                   run={run}
-                  changes={rows[at]?.some((one) => one.field === "at.s" && one.keys) ?? false}
+                  changes={rows[at]?.some((one) => one.field === "at.s" && one.keyed) ?? false}
                 />
               )}
               <Now id={placement.id} is={where[placement.id]} />
+              {now.scene === placement.scene && (
+                <Layers
+                  {...{ engine, now, layer, choose, run, drag }}
+                  placement={placement.id}
+                  moves={placement.moves}
+                />
+              )}
               {overTime(placement)}
               {placement.moves && (
                 <Points
                   engine={engine}
                   less={less}
+                  layer={layer}
                   placement={placement.id}
                   path={paths[placement.id]}
                   on={on?.placement === placement.id ? on : undefined}
@@ -135,9 +149,9 @@ export function Values(props: ValuesProps) {
   );
 }
 
-/** The values that have keys in every one of these. */
+/** The values that have keys in every one of these, whichever layer that is in. */
 function keyedIn(all: ReturnType<typeof useOverTime>): Set<string> {
-  const has = all.map((rows) => rows.flatMap(({ field, keys }) => (keys ? [field] : [])));
+  const has = all.map((rows) => rows.flatMap(({ field, keyed }) => (keyed ? [field] : [])));
   return new Set(has[0]?.filter((field) => has.every((one) => one.includes(field))));
 }
 

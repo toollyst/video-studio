@@ -2,13 +2,13 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{EntityId, FilmId, Json, PlacementId, PointId, SceneId, View};
+use kino_document::{EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, View};
 use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS,
-    MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE,
+    CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LAYERS,
+    LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE,
     PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
@@ -76,6 +76,8 @@ define! {
     PathOf {
         /// What moves.
         placements: Vec<PlacementId>,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// How something moves along its path: when it comes to each point and how fast it is there,
@@ -86,6 +88,8 @@ define! {
     LegsOf {
         /// What moves.
         placement: PlacementId,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// What decides which way something looks.
@@ -94,6 +98,18 @@ define! {
     FacingOf {
         /// What looks there.
         placement: PlacementId,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
+    /// What lies on what of all that moves something, the lowest layer first.
+    Question "motion.layers" -> Either(&[LAYERS, REFUSED]), See, Quick,
+        ["겹의 목록", "The layers of a motion"],
+    LayersOf {
+        /// What moves.
+        placement: PlacementId,
+        /// The moment of the scene.
+        t: Time,
     }
 
     /// What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.
@@ -122,6 +138,8 @@ define! {
         open: Option<PointId>,
         /// How far from the hand that can be, in heights of the picture. Without it 0.012.
         reach: Option<f64>,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// The place on which something stands. `null` when it hangs in the air.
@@ -203,6 +221,8 @@ define! {
         of: PlacementId,
         /// The moment of the scene.
         t: Time,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// Where something is wrong in the project, and what to do about it.

@@ -368,6 +368,7 @@ fn start(film: &Film, size: [u32; 2]) -> Result<Engine, Stop> {
         let fix = "correct this line, or take an older copy of the file";
         Stop::wrong("the project cannot be read", remark.to_string(), fix)
     })?;
+    engine.see_all_layers();
     Ok(engine)
 }
 

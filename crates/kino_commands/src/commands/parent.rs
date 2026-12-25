@@ -2,8 +2,7 @@ use kino_document::{
     At, Field, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Turn, Value,
 };
 use kino_evaluate::{
-    Axes, Frame, Kept, apart, apply, by_hand, has_no_size, leaning, place_at, swapped, times,
-    undone,
+    Axes, Frame, Kept, apart, apply, has_no_size, laid_at, leaning, swapped, times, undone,
 };
 use kino_math::{Quat, Time, add, length, subtract};
 
@@ -140,18 +139,18 @@ fn seen_from(
             round: |p| p,
             same: 1e-5 / stretch,
             longer: longer([from, to]),
+            shifts: false,
         };
         carried(takes, &place, &rounding)?;
-        let calc = &project.settings.calc;
-        let there = |motion| by_hand(motion).and_then(|(_, points)| place_at(calc, points, t));
+        let there = |motion, p| laid_at(project, is.id, motion, Some(p), t);
         let now = Motion {
             takes: takes.clone(),
             ..motion.clone()
         };
         // Stretched to one side only, a path is not halfway at the same time any more.
-        if let (Some(was), Some(is)) = (there(motion), there(&now)) {
+        if let (Some(was), Some(is)) = (there(motion, p), there(&now, place(p))) {
             shift = subtract(place(was), is);
-            rounding.longer = 1.0;
+            (rounding.longer, rounding.shifts) = (1.0, true);
             carried(takes, &|p| add(p, shift), &rounding)?;
         }
     }
@@ -199,6 +198,8 @@ fn seen_from(
     if grow != [1.0; 3] {
         sized(&mut at.s, grow);
         let layers = takes.iter_mut().flatten().flat_map(|take| &mut take.layers);
+        // How many times as large one makes it stays that.
+        let layers = layers.filter(|layer| layer.mode == "over");
         let rows = layers.flat_map(|layer| &mut layer.channels);
         for row in rows.filter(|row| row.field == "at.s" && row.is_about(is.id)) {
             for key in &mut row.keys {

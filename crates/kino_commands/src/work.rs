@@ -237,7 +237,7 @@ fn refused(one: Broken) -> Refusal {
         Rule::Numbers => Code::BadNumber,
         Rule::Sun => Code::NotTheSun,
         Rule::Shot => Code::BadShot,
-        Rule::LockedCut => Code::Locked,
+        Rule::LockedCut | Rule::LockedLayer => Code::Locked,
         Rule::NumbersOnce => Code::NumberTaken,
         Rule::Anchor => Code::AnchorCycle,
         Rule::Released => Code::Released,

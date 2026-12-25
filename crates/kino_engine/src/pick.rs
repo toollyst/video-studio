@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
-use kino_document::{Field, Is, Json, PlacementId, PointId, Project};
+use kino_document::{Field, Is, Json, LayerId, PlacementId, PointId, Project};
 use kino_evaluate::{Frame, Kept, PIECES, SceneMoment, Shape, Through, apply, corner_of, way_of};
 use kino_frame::Thing;
 use kino_math::{Mat3, add, cross, dot, on_curve, subtract, unit};
@@ -52,7 +52,13 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         let within = parent.map(|it| kept.frame_at(project, it.placement, t));
         Some((id, within.transpose().ok()?))
     });
-    let path = on_path(project, &at, &paths.collect::<Vec<_>>(), args.open, &hand);
+    let path = on_path(
+        project,
+        &at,
+        &paths.collect::<Vec<_>>(),
+        (args.open, args.into),
+        &hand,
+    );
     let hits = hits(&at, point, aspect).into_iter();
     let hits = hits.map(|(id, at)| object([("placement", text(id)), ("at", at.write())]));
     Ok(object([
@@ -72,7 +78,7 @@ fn on_path(
     project: &Project,
     is: &SceneMoment,
     paths: &[(PlacementId, Option<Frame>)],
-    open: Option<PointId>,
+    (open, into): (Option<PointId>, Option<LayerId>),
     hand: &Hand,
 ) -> Option<Json> {
     let camera = &is.moment.camera;
@@ -82,7 +88,7 @@ fn on_path(
         Some((camera.point(at, hand.aspect)?, ahead))
     };
     let ways = paths.iter().map(|(id, within)| {
-        let mut way = way_of(project, *id).unwrap_or_default();
+        let mut way = way_of(project, *id, into).unwrap_or_default();
         if let Some(within) = within {
             let axes = within.axes();
             way.points
@@ -355,7 +361,7 @@ mod tests {
         points[3].shape = "free".into();
         points[3].out = Some([0.008, 0.0, 0.0]);
         let points = points.clone();
-        let line = way_of(&project, id).unwrap().curves;
+        let line = way_of(&project, id, None).unwrap().curves;
         let far = |view: &View, aspect: f64, open: Option<PointId>, point: [f64; 2]| {
             let args = Pick {
                 film: None,
@@ -369,6 +375,7 @@ mod tests {
                 paths: Some(vec![id]),
                 open,
                 reach: None,
+                into: None,
             };
             let kept = RefCell::default();
             let path = answer_pick(&project, &kept, args)

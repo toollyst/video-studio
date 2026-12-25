@@ -9,6 +9,7 @@ mod entity;
 pub(crate) mod facing;
 mod film;
 mod keys;
+mod layer;
 mod motion;
 mod pace;
 mod parent;
@@ -38,7 +39,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent motion facing keys pace points shot cut data batch value
+    film project entity camera scene set placement parent motion facing keys layer pace points shot cut data batch value
 }
 
 const _: () = all_different(ABOUT);

@@ -140,8 +140,8 @@ fn what_a_newer_version_wrote_is_shown() {
     let mut now = files("format-99");
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
-        for kind in ["motion", "entity", "placements"] {
-            text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/2\""));
+        for (kind, is) in [("motion", 3), ("entity", 2), ("placements", 2)] {
+            text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
         }
         *is = text.into_bytes();
     }
@@ -150,6 +150,6 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/2","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/3","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
