@@ -212,6 +212,16 @@ export const TABLE = [
     example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
   },
   {
+    name: "entity.mesh", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "모양이 무엇으로 되어 있나", en: "What a shape is made of" },
+    help: "What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale.",
+    args: [
+      { name: "entity", is: "en_…", needed: true, help: "The entity." },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\"}",
+  },
+  {
     name: "entity.rename", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "엔티티 이름 바꾸기", en: "Rename an entity" },
     help: "Gives an entity another name.",

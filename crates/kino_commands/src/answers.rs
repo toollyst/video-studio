@@ -629,6 +629,22 @@ pub(crate) const NOT_DRAWN: Shape = Either(&[
     REFUSED,
 ]);
 
+pub(crate) const MESH: Shape = Either(&[
+    named!["MeshCounts":
+        points: Whole,
+        /// With any number of corners.
+        faces: Whole,
+        /// As many are drawn.
+        triangles: Whole,
+        parts: Whole,
+        /// The ways in which it is laid flat for pictures.
+        uvs: Whole,
+        /// Width, height and depth in metres.
+        size: POINT,
+    ],
+    REFUSED,
+]);
+
 pub(crate) const FIELDS: Shape = Either(&[
     named!["Fields":
         fields: List(&Group(group![

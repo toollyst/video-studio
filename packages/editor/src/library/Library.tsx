@@ -1,9 +1,13 @@
+import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import { chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Make } from "./Make.tsx";
+import { Mesh } from "./Mesh.tsx";
 
 type Props = {
+  engine: Engine | undefined;
   outline: Outline;
   /** An entity that is not spoken of. */
   quiet: string | undefined;
@@ -13,7 +17,8 @@ type Props = {
 };
 
 /** Everything there is to put into scenes. */
-export function Library({ outline, quiet, chosen, disabled }: Props) {
+export function Library({ engine, outline, quiet, chosen, disabled }: Props) {
+  const { entity } = chosenIn(outline, chosen);
   return (
     <Panel is="library" label="Library">
       <Make outline={outline} />
@@ -32,6 +37,7 @@ export function Library({ outline, quiet, chosen, disabled }: Props) {
             </li>
           ))}
       </ul>
+      {entity && <Mesh engine={engine} entity={entity.id} />}
     </Panel>
   );
 }

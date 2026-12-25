@@ -52,6 +52,7 @@ export default defineConfig({
         "jobs",
         "leave",
         "make",
+        "mesh",
         "move",
         "names",
         "new-project",

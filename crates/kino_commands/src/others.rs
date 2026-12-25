@@ -7,7 +7,7 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS, MISSING,
+    CALC, CARD, CONVERTED, DIFFERS, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS, MESH, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS,
     REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
@@ -209,6 +209,14 @@ define! {
     MaterialNotDrawn {
         /// Only this entity, and otherwise all of them.
         entity: Option<EntityId>,
+    }
+
+    /// What the shape of an entity is made of: how many points, faces and more there are, and how
+    /// large it is before its scale.
+    Question "entity.mesh" -> MESH, See, Quick, ["모양이 무엇으로 되어 있나", "What a shape is made of"],
+    MeshOf {
+        /// The entity.
+        entity: EntityId,
     }
 
     /// The texts for people that are not there in a language, and how many texts there are.

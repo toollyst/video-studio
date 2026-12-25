@@ -81,6 +81,9 @@ opt-level = 3
 # So does going through the millions of points of a picture.
 [profile.dev.package.kino_assets]
 opt-level = 3
+# And through those of a shape.
+[profile.dev.package.kino_mesh]
+opt-level = 2
 [profile.dev.package.zune-jpeg]
 debug = false
 opt-level = 3

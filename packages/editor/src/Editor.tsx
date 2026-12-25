@@ -1381,7 +1381,7 @@ export function Editor() {
   const big = swapped ? beyond : "filmed";
   const picture = { engine, shape: settings?.size, refuse };
   const library = outline && (
-    <Library outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />
+    <Library engine={engine} outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />
   );
   const timeline = outline && (
     <Timeline

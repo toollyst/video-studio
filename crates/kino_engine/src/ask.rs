@@ -1,8 +1,8 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::others::{
-    Convert, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues, PathOf, Pick,
-    TryCalc, Under, WhereIs, WordsMissing,
+    Convert, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf,
+    PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
@@ -22,6 +22,7 @@ use crate::engine::play;
 use crate::film;
 use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
+use crate::mesh::answer_mesh;
 use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, under};
 use crate::problems::{Lines, id_of, problems};
@@ -102,6 +103,9 @@ pub struct Around<'a> {
 ///
 /// {"name":"project.sleeping"}
 /// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock", "film":null}]}
+///
+/// {"name":"entity.mesh", "args":{"entity":"en_…"}}
+/// {"points":8, "faces":6, "triangles":12, "parts":0, "uvs":1, "size":[1,1,1]}
 ///
 /// {"name":"words.missing", "args":{"language":"en"}}
 /// {"all":100, "missing":1, "single":0, "where":[{"of":"li_…", "path":["says"]}]}
@@ -227,6 +231,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "material.values" => answer_values(project, around, MaterialValues::read(args)?),
         "material.notDrawn" => answer_not_drawn(project, around, MaterialNotDrawn::read(args)?),
+        "entity.mesh" => answer_mesh(project, MeshOf::read(args)?.entity),
         "play.state" => {
             args.end()?;
             Ok(play::state(around.play, None))
@@ -244,7 +249,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         _ => {
             let there = "where, motion.path, motion.legs, motion.facing, view.pick, under, film.frames, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, \
-                         material.values, material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
+                         material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }

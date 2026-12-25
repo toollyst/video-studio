@@ -4,6 +4,7 @@ use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
 use kino_frame::{Camera, Moment, Place};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow, sin, sqrt, tan};
+use kino_mesh::Model;
 
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
@@ -63,6 +64,7 @@ pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Resul
             }
         }
     }
+    sum.shape();
     Ok(sum.to_string())
 }
 
@@ -91,6 +93,26 @@ impl Sum {
     pub(crate) fn numbers(&mut self, all: impl IntoIterator<Item = f64>) {
         for x in all {
             self.add(&x.to_bits().to_le_bytes());
+        }
+    }
+
+    /// The file of a shape, and what is drawn of it when nobody said how the light falls on it.
+    /// One of its faces has many corners and dents.
+    fn shape(&mut self) {
+        let mut ball = Model::ball(0.7, 9, 7);
+        ball.normals.clear();
+        ball.sizes.push(18);
+        ball.corners.extend((1..10).flat_map(|at| [at, at + 9]));
+        ball.uvs[0].at.extend([[0.5; 2]; 18]);
+        // One that is refused is another number too.
+        self.add(&ball.write().unwrap_or_default());
+        let drawn = ball.draw(0);
+        let numbers = [&drawn.mesh.points, &drawn.mesh.normals].map(|all| all.as_flattened());
+        for x in numbers.into_iter().flatten() {
+            self.add(&x.to_le_bytes());
+        }
+        for point in drawn.mesh.triangles.as_flattened() {
+            self.add(&point.to_le_bytes());
         }
     }
 

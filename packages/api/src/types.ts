@@ -72,6 +72,7 @@ export type QuestionName =
   | "color.convert"
   | "engine.card"
   | "engine.views"
+  | "entity.mesh"
   | "film.frames"
   | "history.list"
   | "history.size"
@@ -277,6 +278,11 @@ export type Args = {
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: string | null | undefined;
+  };
+  /** What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale. */
+  "entity.mesh": {
+    /** The entity. */
+    entity: string;
   };
   /** Gives an entity another name. */
   "entity.rename": {
@@ -1096,6 +1102,7 @@ export type Answers = {
   "engine.restart": Record<string, never> | Refused;
   "engine.views": Views;
   "entity.create": Done | Refused;
+  "entity.mesh": MeshCounts | Refused;
   "entity.rename": Done | Refused;
   "entity.resetMaterial": Done | Refused;
   "entity.setBody": Done | Refused;
@@ -1507,6 +1514,19 @@ export type LocationRow = {
   id: string;
   order: string;
   name: string;
+};
+
+export type MeshCounts = {
+  points: number;
+  /** With any number of corners. */
+  faces: number;
+  /** As many are drawn. */
+  triangles: number;
+  parts: number;
+  /** The ways in which it is laid flat for pictures. */
+  uvs: number;
+  /** Width, height and depth in metres. */
+  size: Point;
 };
 
 export type Missing = {

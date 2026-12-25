@@ -4,14 +4,14 @@ use std::sync::Arc;
 use kino_commands::{Args, History, Refusal};
 use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, Shape, Through, chosen_finish, evaluate_entity,
-    evaluate_film, evaluate_scene, evaluate_shot, scene_of, shapes_in,
+    FilmFrames, FilmMoment, SceneMoment, Through, chosen_finish, evaluate_entity, evaluate_film,
+    evaluate_scene, evaluate_shot, scene_of, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
 use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
-use kino_mesh::{Mesh, ball, block, plane};
+use kino_mesh::Mesh;
 use kino_render::{Meshes, Pictures, ScenePass, Skipped, TestCard};
 use kino_session::{Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
@@ -19,6 +19,7 @@ use kino_store::{Kind, Memory, Store, Trouble, Write};
 use crate::answer::{answer, files_as_text, line};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
+use crate::mesh::model;
 use crate::problems::Lines;
 use crate::sample::daylight;
 
@@ -535,7 +536,8 @@ impl Engine {
     /// The same for one that is drawn together with the one before.
     fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
         for (key, shape) in &all.shapes {
-            self.meshes.need(&self.gpu, *key, || mesh(*shape));
+            self.meshes
+                .need(&self.gpu, *key, || model(*shape).draw(0).mesh);
         }
         if is_scene {
             daylight(&mut all.moment);
@@ -586,14 +588,6 @@ impl Engine {
             skipped = drawing.draw(&self.gpu, view, moment, &self.meshes, pictures);
         });
         async move { Ok((picture.await?, skipped)) }
-    }
-}
-
-fn mesh(shape: Shape) -> Mesh {
-    match shape {
-        Shape::Block(size) => block(size.map(|x| x as f32)),
-        Shape::Ball(radius) => ball(radius as f32, 64, 32),
-        Shape::Plane(size) => plane(size.map(|x| x as f32)),
     }
 }
 

@@ -3,6 +3,7 @@
 mod args;
 mod check;
 mod help;
+mod mesh;
 mod new_file;
 mod picture;
 mod video;
@@ -56,6 +57,10 @@ kino <command>
   check <project folder>
         what is wrong in the project: the file, the line, which rule it breaks, why, and what to
         do about it. It ends with 1 when there is anything. The project stays as it is.
+
+  mesh <file.kinomesh> [--json]
+        what a shape is made of: how many points, faces, parts and more, and its size in metres.
+        It ends with 1 when the file is broken, and says where. The file stays as it is.
 
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
           [--camera <which>] [--report] -o <file.png>
@@ -171,6 +176,7 @@ fn main() -> ExitCode {
         },
         Some("info") => info(&args[1..]),
         Some("check") => check::check(&args[1..]),
+        Some("mesh") => mesh::mesh(&args[1..]),
         Some("help") => match &args[1..] {
             [] => {
                 print!("{}", help::all());

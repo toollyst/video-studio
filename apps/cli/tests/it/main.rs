@@ -4,6 +4,7 @@
 
 #[path = "../../../../tests/ffmpeg.rs"]
 mod ffmpeg;
+mod mesh;
 mod pictures;
 mod video;
 

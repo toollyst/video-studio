@@ -1,6 +1,6 @@
 [package]
 name = "kino_mesh"
-description = "Shapes: points in space and the triangles between them"
+description = "Shapes: points in space and the faces between them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
