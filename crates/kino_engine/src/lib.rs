@@ -27,6 +27,9 @@ mod pace;
 mod pick;
 mod picture_file;
 mod problems;
+mod rig;
+#[cfg(test)]
+mod rig_tests;
 mod same_everywhere;
 mod sample;
 mod set;

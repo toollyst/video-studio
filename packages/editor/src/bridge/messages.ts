@@ -50,6 +50,8 @@ export type {
   QuestionName,
   Recount,
   Refused,
+  RigLevel,
+  RigSpan,
   Sight,
   Steps,
   SurfaceValue,

@@ -14,6 +14,7 @@ import { Layers } from "./Layers.tsx";
 import { Made, measures } from "./Made.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
+import { Rig } from "./Rig.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
 import { Surface } from "./Surface.tsx";
@@ -118,6 +119,9 @@ export function Values(props: ValuesProps) {
                   placement={placement.id}
                   moves={placement.moves}
                 />
+              )}
+              {now.scene === placement.scene && entity.kind === "camera" && (
+                <Rig {...{ engine, outline, placement, now, layer, run }} />
               )}
               {overTime(placement)}
               {placement.moves && (

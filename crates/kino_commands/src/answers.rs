@@ -292,6 +292,8 @@ const PLACEMENT: Shape = named!["PlacementRow":
     parent: OrNull(&Group(group![placement: Text, inheritScale: Yes])),
     /// Whether a path takes it from moment to moment.
     moves: Yes,
+    /// Whether it says what a camera stands on.
+    rig: Yes,
     pinned: Yes,
 ];
 
@@ -326,6 +328,50 @@ pub(crate) const FACING: Shape = named!["Facing":
     targetGone: Yes,
 ];
 
+pub(crate) const RIG: Shape = named!["Rig":
+    /// The camera.
+    placement: Text,
+    /// The moment of the scene.
+    t: Whole,
+    /// The layer that says so. Without one the camera stands on nothing.
+    layer: OrNull(&Text),
+    /// How long the lens is, in millimeters.
+    lens: Number,
+    /// How many meters from the camera all is sharp, when anybody says that.
+    focus: OrNull(&Number),
+    levels: List(&Named("RigLevel", &Group(group![
+        /// `base`, `arm`, `head`, `hand` and `fix`, always in this order.
+        level: Text,
+        on: Yes,
+        /// Whether it does something at this moment.
+        counts: Yes,
+        /// Why it does not.
+        why: OrNull(&Text),
+        /// Where the camera is in the world with this level and all below it.
+        p: POINT,
+        /// How it is turned then, in degrees: to the left, up, and around where it looks.
+        pan: Number,
+        tilt: Number,
+        roll: Number,
+        spans: List(&Named("RigSpan", &Group(group![
+            /// Its number in the level.
+            span: Whole,
+            kind: Text,
+            /// From when until when. `null` is always.
+            range: OrNull(&PAIR),
+            blend: Whole,
+            /// How much of it counts at this moment, from 0 to 1.
+            weight: Number,
+            /// What it looks at.
+            target: OrNull(&Text),
+            p: OrNull(&POINT),
+            /// What it says of its numbers.
+            values: Any,
+            seed: Whole,
+        ]))),
+    ]))),
+];
+
 pub(crate) const LAYERS: Shape = named!["Layers":
     all: List(&Named("LayerNow", &Group(group![
         id: Text,
@@ -343,7 +389,7 @@ pub(crate) const LAYERS: Shape = named!["Layers":
         locked: Yes,
         /// What it is about, or all when it is empty.
         fields: List(&Text),
-        /// What it says something about: `position`, `facing` and the values with keys.
+        /// What it says something about: `position`, `facing`, `rig` and the values with keys.
         has: List(&Text),
         /// Whether it is in the picture.
         counts: Yes,

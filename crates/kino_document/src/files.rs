@@ -63,8 +63,8 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 6,
-        "motion" => 3,
+        "set" => 7,
+        "motion" => 4,
         "project" | "entity" | "placements" => 2,
         _ => 1,
     }
@@ -506,9 +506,14 @@ impl Project {
             {
                 let noted = notes.len();
                 let motion: Motion = made(one(bytes, found, "motion", id)?, notes)?;
-                let layers = motion.takes.iter().flat_map(|take| &take.layers);
-                for _ in layers.filter(|layer| matches!(layer.weight, Value::Keys(_))) {
-                    calculated(notes, noted, "weight");
+                for layer in motion.takes.iter().flat_map(|take| &take.layers) {
+                    if matches!(layer.weight, Value::Keys(_)) {
+                        calculated(notes, noted, "weight");
+                    }
+                    let far = layer.focus.iter().map(|focus| &focus.distance);
+                    for _ in far.filter(|far| matches!(far, Some(Value::Keys(_)))) {
+                        calculated(notes, noted, "distance");
+                    }
                 }
                 self.motions.insert((scene, key), motion);
             }

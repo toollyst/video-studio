@@ -124,12 +124,20 @@ record! {
     /// Any other field that changes with time: one of the placement such as `at.s`, or one of its
     /// entity such as `materials.main.base.base_color`, which is different only here then.
     Channel { on: Option<Target> = None, field: String, keys: Vec<Key<Json>> = vec![], }
-    /// What a camera stands on, from the ground to the hand.
+    /// What a camera stands on, from the ground to the hand. `off` names those that do nothing.
     Rig {
         base: Vec<RigPart> = vec![], arm: Vec<RigPart> = vec![], head: Vec<RigPart> = vec![],
-        hand: Vec<RigPart> = vec![], fix: Vec<RigPart> = vec![],
+        hand: Vec<RigPart> = vec![], fix: Vec<RigPart> = vec![], off: Vec<String> = vec![],
     }
-    RigPart { range: [Time; 2], kind: String, blend: Time = Time::default(), set: Json = empty(), }
+    /// What one of these does for a while, or always. The later ones lie on the earlier ones, and
+    /// `blend` is how long it takes to change over. `values` are the numbers of its `kind`.
+    RigPart {
+        range: Option<[Time; 2]> = None, kind: String, blend: Time = Time::default(),
+        p: Option<[f64; 3]> = None, at: Option<LookAt> = None,
+        values: BTreeMap<String, f64> = BTreeMap::new(), seed: i64 = 0,
+        set: Json = empty() => asleep,
+    }
+    /// How far away it is sharp, from the sensor on.
     Focus {
         range: [Time; 2], blend: Time = Time::default(), target: Option<Target> = None,
         distance: Option<Value<f64>> = None,
@@ -190,6 +198,23 @@ record! {
         until: Option<StoryAt> = None,
     }
     StoryAt { story_scene as "storyScene": StorySceneId, t: Option<Time> = None, }
+}
+
+impl Rig {
+    /// The levels by their names, from the ground on.
+    pub const LEVELS: [&str; 5] = ["base", "arm", "head", "hand", "fix"];
+
+    /// What each of them does.
+    pub fn levels(&self) -> impl Iterator<Item = (&'static str, &Vec<RigPart>)> {
+        let all = [&self.base, &self.arm, &self.head, &self.hand, &self.fix];
+        Self::LEVELS.into_iter().zip(all)
+    }
+
+    /// Whether nobody turned this level off.
+    #[must_use]
+    pub fn is_on(&self, level: &str) -> bool {
+        self.off.iter().all(|off| off != level)
+    }
 }
 
 pub(crate) fn none() -> Json {

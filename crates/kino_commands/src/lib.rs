@@ -38,6 +38,8 @@ mod questions;
 #[cfg(test)]
 mod random;
 #[cfg(test)]
+mod rig_tests;
+#[cfg(test)]
 mod ring_tests;
 #[cfg(test)]
 mod rule_tests;

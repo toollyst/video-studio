@@ -9,7 +9,7 @@ use crate::about::define;
 use crate::answers::{
     CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LAYERS,
     LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE,
-    PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
+    PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -110,6 +110,21 @@ define! {
         placement: PlacementId,
         /// The moment of the scene.
         t: Time,
+    }
+
+    /// What each level under a camera does at a moment: of a camera at `t`, or of the one that a
+    /// film shows at `T`.
+    Question "camera.explain" -> Either(&[RIG, REFUSED]), See, Quick,
+        ["카메라 층마다 한 일", "What each level under a camera does"],
+    ExplainRig {
+        /// The camera.
+        placement: Option<PlacementId> => ["\"pl_…\""],
+        /// The moment of the scene.
+        t: Option<Time> => ["705600000"],
+        /// Or the film.
+        film: Option<FilmId>,
+        /// The moment of the film.
+        film_t as "T": Option<Time>,
     }
 
     /// What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.

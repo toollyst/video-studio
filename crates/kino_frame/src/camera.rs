@@ -17,6 +17,8 @@ pub struct Camera {
     pub sensor_mm: [f64; 2],
     /// Nothing nearer than this many metres is seen.
     pub near: f64,
+    /// How many metres from its sensor all is sharp, when somebody said that.
+    pub focus_m: Option<f64>,
 }
 
 impl Default for Camera {
@@ -26,6 +28,7 @@ impl Default for Camera {
             focal_mm: 35.0,
             sensor_mm: [36.0, 20.25],
             near: 0.1,
+            focus_m: None,
         }
     }
 }
@@ -35,6 +38,12 @@ impl Camera {
     #[must_use]
     pub fn across(&self) -> f64 {
         2.0 * atan(self.sensor_mm[0] / (2.0 * self.focal_mm))
+    }
+
+    /// How far it has to turn until what was in the middle is this part of the width beside it.
+    #[must_use]
+    pub fn turn_of(&self, part: f64) -> f64 {
+        atan(part * self.sensor_mm[0] / self.focal_mm)
     }
 
     /// What one metre, one metre ahead, takes up of half the picture: sideways and upwards.
@@ -184,7 +193,7 @@ mod tests {
             let turn = Quat::about(axis, angle).and_then(Quat::to_mat3);
             prop_assume!(turn.is_some());
             let place = Place { at, turn: turn.unwrap() };
-            let camera = Camera { place, focal_mm, sensor_mm: [width, 20.0], near: 0.01 };
+            let camera = Camera { place, focal_mm, sensor_mm: [width, 20.0], near: 0.01, focus_m: None };
             for aspect in [16.0 / 9.0, 1.0] {
                 let way = camera.ray(point, aspect).unwrap().map(|x| x * far);
                 let back = camera.point(add(at, way), aspect).unwrap();

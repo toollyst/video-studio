@@ -133,6 +133,7 @@ const onPicture = async (page: Page) => {
   await canvas(page).click({ position: { x: width / 2, y: (height * 5) / 9 } });
 };
 const box = presses("Box (prop)");
+const aCamera = (page: Page) => row(page, "Camera A").getByRole("button").first().click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
 const point2 = both(box, presses("Choose point 2"));
@@ -186,6 +187,18 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "entity.resetMaterial": [both(box, types("Roughness", "0.9")), presses("Reset")],
   "entity.setSourceInfo": [box, types("Made by", "A"), ["by", "A"]],
   "camera.createFromView": [clicks("[data-room=shoot]"), presses("Place a camera here")],
+  "camera.setRig": [aCamera, (page) => field(page, "Arm: On").click(), ["arm", "No"]],
+  "camera.addSpan": [
+    aCamera,
+    { level: "arm", t: 0, blend: undefined, values: undefined },
+    ["arm", "0"],
+  ],
+  "camera.deleteSpan": [
+    both(aCamera, types("Arm length m", "2")),
+    (page) => page.locator("[data-level=arm] [data-do='camera.deleteSpan']").click(),
+    ["arm", "0"],
+  ],
+  "camera.setShake": [aCamera, { size: undefined, roll: undefined, speed: undefined }],
   "scene.create": [null, { name: "A", sky: undefined }, ["A"]],
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
   "scene.setSky": [null, colors("scene.setSky"), sameColor],

@@ -1,7 +1,9 @@
 //! V-04: the moments on a path follow each other, at least a millisecond after it has left the
 //! one before. So do those of keys.
 
-use super::{Broken, MOMENT, Rule, field, layers, motion, placed, seconds, way};
+use kino_math::Time;
+
+use super::{Broken, MOMENT, Rule, field, layers, motion, placed, rigged, seconds, way};
 use crate::change::{Place, Step};
 use crate::files::Project;
 use crate::records::{Body, Motion, Point};
@@ -29,8 +31,43 @@ fn own<T>(value: &Value<T>, project: &Project, at: Place, to: &'static str, out:
     }
 }
 
+/// What is so for a while ends after it began, and takes no less than no time to change over.
+fn span(
+    range: Option<[Time; 2]>,
+    blend: Time,
+    (project, at): (&Project, Place),
+    to: &[Step],
+    out: &mut Vec<Broken>,
+) {
+    let mut say = |name, say: &str, fix| {
+        let say = format!("{say} of what {} is on", project.call(at));
+        let path = [to, &[field(name)]].concat();
+        out.push(Broken::new(Rule::Times, at, path, say, fix));
+    };
+    if range.is_some_and(|[from, end]| end <= from) {
+        say("range", "a part ends before it begins", "let it end later");
+    }
+    if blend < Time::default() {
+        let why = "less than no time to change over to a part";
+        say("blend", why, "write 0 or more");
+    }
+}
+
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
     for (_, to, layer) in motion(project, at).into_iter().flat_map(layers) {
+        for (level, n, part) in rigged(layer) {
+            let to = way(&way(&to, "rig", &[]), level, &[]);
+            let to = [&to[..], &[Step::At(n)]].concat();
+            span(part.range, part.blend, (project, at), &to, out);
+        }
+        for (n, focus) in layer.focus.iter().enumerate() {
+            let to = way(&to, "focus.#", &[n]);
+            span(Some(focus.range), focus.blend, (project, at), &to, out);
+            if let Some(Value::Keys(is)) = &focus.distance {
+                let to = way(&to, "distance.keys", &[]);
+                keys(&is.keys, project, at, to, out);
+            }
+        }
         if let Value::Keys(is) = &layer.weight {
             keys(&is.keys, project, at, way(&to, "weight.keys", &[]), out);
         }

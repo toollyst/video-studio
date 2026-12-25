@@ -1,18 +1,27 @@
 //! How much a scene changes when something about its project does.
 
-use kino_document::{PlacementId, Project, SceneId, SceneLength};
+use kino_document::{Layer, PlacementId, Project, SceneId, SceneLength};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
 use crate::kept::Kept;
 use crate::stack::that_count;
 use crate::way::points_of;
 
-/// The moments that somebody gave to points of the paths in a scene.
-fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
+/// The layers of everything in a scene.
+fn layers(project: &Project, scene: SceneId) -> impl Iterator<Item = &Layer> {
     let motions = project.motions.iter();
     let motions = motions.filter(move |((at, _), _)| *at == scene);
-    let layers = motions.flat_map(|(_, motion)| that_count(motion));
-    layers.flat_map(points_of).filter_map(|point| point.t)
+    motions.flat_map(|(_, motion)| that_count(motion))
+}
+
+/// The moments that somebody gave to points of the paths in a scene, and at which something
+/// under a camera begins and ends.
+fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
+    let points = layers(project, scene).flat_map(points_of);
+    let rigs = layers(project, scene).filter_map(|layer| layer.rig.as_ref());
+    let parts = rigs.flat_map(|rig| rig.levels().flat_map(|(_, all)| all));
+    let ranges = parts.filter_map(|part| part.range).flatten();
+    points.filter_map(|point| point.t).chain(ranges)
 }
 
 /// When a scene ends. One without a length of its own ends with the last thing that moves.
@@ -62,7 +71,11 @@ pub fn differs(a: &Project, b: &Project) -> Differs {
     // Every path is made once, however many moments there are.
     let mut kept = [Kept::default(), Kept::default()];
     let scenes = a.scenes.keys();
-    for scene in scenes.filter(|scene| moments(a, **scene).next().is_some()) {
+    let moves = |scene: SceneId| {
+        let mut rigs = layers(a, scene).filter(|layer| layer.rig.is_some());
+        rigs.next().is_some() || moments(a, scene).next().is_some()
+    };
+    for scene in scenes.filter(|scene| moves(**scene)) {
         let end = end_of(a, *scene).flicks().max(0);
         let step = (FLICKS_PER_SECOND / 24).max(end / MOST);
         let times = (0..=end / step).map(|i| Time::from_flicks(i * step));

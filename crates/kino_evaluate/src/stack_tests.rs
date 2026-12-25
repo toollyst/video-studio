@@ -106,6 +106,7 @@ fn one_layer_is_what_it_always_was() {
         for _ in 0..5 {
             // This has every digit of every number.
             let is = format!("{:?}", seen(&world, &world.0, dice.part() * 4.0));
+            let is = is.replace(", focus_m: None", "");
             for byte in is.bytes() {
                 sum = (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
             }

@@ -113,7 +113,22 @@ fn every_answer_looks_as_described() {
         let half = format!("sh_{:026}", 100 + round);
         let camera = shot.camera.unwrap();
         let key = format!(r#""of":"{placement}","field":"at.s","t":0"#);
+        let of = format!(r#""placement":"{camera}""#);
+        let new = format!(r#"{of},"take":"tk_{0:026}","layer":"ly_{0:026}""#, 200);
         let some = [
+            // By chance hardly any camera has a part to take away.
+            (
+                "camera.setRig",
+                &format!(r#"{{{new},"level":"arm","values":{{"length":2}}}}"#)[..],
+            ),
+            (
+                "camera.deleteSpan",
+                &format!(r#"{{{of},"level":"arm","span":0}}"#),
+            ),
+            (
+                "motion.setPointAt",
+                &format!(r#"{{{new},"t":0,"p":[1,2,3],"point":"pt_{:026}"}}"#, 200),
+            ),
             ("drag.begin", r#"{"name":"placement.move"}"#),
             ("drag.update", &MOVE.replace("PL", &placement)),
             [("drag.commit", "{}"), ("drag.cancel", "{}")][round / 2 % 2],

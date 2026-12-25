@@ -80,7 +80,8 @@ export function putIn(outline: Outline, scene: string, set: SetFile, seed: strin
   );
   const shots = outline.films.flatMap(({ id }) => outline.shots.filter((one) => one.film === id));
   const seenBy = shots.find((shot) => shot.scene === scene && shot.camera)?.camera;
-  const camera = here.find(({ id, pinned, moves }) => id === seenBy && !pinned && !moves)?.id;
+  const seen = here.find(({ id }) => id === seenBy);
+  const camera = seen && !(seen.pinned || seen.moves || seen.rig) ? seen.id : undefined;
   const commands: Args["batch"]["commands"] = [
     ...gone.map(({ id }) => ({ name: "placement.delete" as const, args: { placement: id } })),
     { name: "scene.applySet", args: { scene, set, seed, camera } },

@@ -1,7 +1,7 @@
 //! V-06: directions have length 1, nothing has the size 0 in two directions for good, and no
 //! number is endless.
 
-use super::{Broken, Rule, layers, motion, placed, way};
+use super::{Broken, Rule, layers, motion, placed, rigged, way};
 use crate::change::{Place, Step};
 use crate::field::Field;
 use crate::files::Project;
@@ -23,6 +23,19 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         let at = layer.facing.as_ref().and_then(|is| is.at.as_ref());
         if let Some(wrong) = at.and_then(|at| value("p", &at.target.p.write())) {
             say(way(&to, "facing.at.target.p", &[]), wrong);
+        }
+        for (level, n, part) in rigged(layer) {
+            let to = way(&way(&to, "rig", &[]), level, &[]);
+            let looks = part.at.as_ref().map(|at| at.target.p.write());
+            for (name, is) in [
+                ("#.p", Some(part.p.write())),
+                ("#.at.target.p", looks),
+                ("#.values", Some(part.values.write())),
+            ] {
+                if let Some(wrong) = is.and_then(|is| value("p", &is)) {
+                    say(way(&to, name, &[n]), wrong);
+                }
+            }
         }
         for (n, channel) in layer.channels.iter().enumerate() {
             for (i, key) in channel.keys.iter().enumerate() {

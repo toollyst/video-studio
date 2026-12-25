@@ -1,0 +1,600 @@
+//! What a camera stands on: a dolly, an arm, a head, the hand that holds it, and what puts that
+//! right.
+
+use kino_document::{
+    Change, Field, Is, Json, Layer, LayerId, Place, PlacementId, Rig, RigPart, SceneId, Step,
+    TakeId,
+};
+use kino_evaluate::{RIG_KINDS, RigKind, end_of, rig_shown};
+use kino_math::{FLICKS_PER_SECOND, Time};
+
+use super::facing::says_nothing_but;
+use super::motion::{New, Spot, When, add_layer};
+use crate::about::define;
+use crate::args::missing;
+use crate::envelope::Refusal;
+use crate::work::{Done, Work, there, tidy};
+
+define! {
+    /// Says what one level under a camera does, or turns that level on and off. Only what is said
+    /// changes. A level with nothing yet gets a part that is always so.
+    Command "camera.setRig" => set_rig, Edit, Quick,
+        ["카메라 층 고치기", "What a camera stands on"] when ["placement"],
+    SetRig {
+        /// The camera.
+        placement: PlacementId,
+        /// `base` is a dolly, `arm` a crane, `head` a tripod head, `hand` the hand that holds it,
+        /// and `fix` puts the picture right at the end.
+        level: String where ["base", "arm", "head", "hand", "fix"],
+        /// Whether the level does anything.
+        on: Option<bool>,
+        /// Which part of the level, from 0. Not needed when there is only one.
+        span: Option<i64> => ["0"],
+        /// What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the
+        /// head, `shake`, and `add` for the last one.
+        kind: Option<String> where ["path", "stay", "arm", "look", "turn", "shake", "add"],
+        /// The moment of the scene at which it begins.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// How long it goes on. Without it as before, or to the end of the scene.
+        len: Option<Time>,
+        /// `true` lets it go on always.
+        always: Option<bool>,
+        /// How long it takes to change over to it, and away from it.
+        blend: Option<Time>,
+        /// Its numbers by their names, in meters and degrees: `length raise swing` of an arm, `pan
+        /// tilt roll` of a head and at the end, `size roll speed` of a hand. `null` takes one away.
+        values: Option<Json> => ["{\"length\":2,\"raise\":30}", "{\"pan\":10}"],
+        /// Where it stays, or how much further it goes at the end, in meters.
+        p: Option<[f64; 3]>,
+        /// What a `look` looks at.
+        target: Option<PlacementId>,
+        /// Another number is another hand.
+        seed: Option<i64>,
+        /// The layer that says so. Without it the uppermost that has a rig, or was made by hand.
+        into: Option<LayerId>,
+        /// Needed when nothing moves it yet.
+        take: Option<TakeId> = new,
+        /// Needed when nobody moved it by hand yet.
+        layer: Option<LayerId> = new,
+    }
+
+    /// Lets a level under a camera do something else from a moment on. What it did before goes on
+    /// until this has come in.
+    Command "camera.addSpan" => add_span, Edit, Quick,
+        ["카메라 층에 구간 더하기", "Let a camera do something else from here"]
+        when ["placement", "here"],
+    AddSpan {
+        /// The camera.
+        placement: PlacementId,
+        /// As for `camera.setRig`.
+        level: String where ["base", "arm", "head", "hand", "fix"],
+        /// What it does: the first of the level without it, and `look` with a `target`.
+        kind: Option<String> where ["path", "stay", "arm", "look", "turn", "shake", "add"],
+        /// The moment of the scene at which it begins.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// How long it goes on. Without it to the end of the scene.
+        len: Option<Time>,
+        /// How long it takes to change over. Without it as long as the one before still goes on.
+        blend: Option<Time> => ["352800000"],
+        /// As for `camera.setRig`.
+        values: Option<Json> => ["{\"length\":2,\"raise\":30}", "{\"pan\":10}"],
+        /// As for `camera.setRig`.
+        p: Option<[f64; 3]>,
+        /// What a `look` looks at.
+        target: Option<PlacementId>,
+        /// Another number is another hand.
+        seed: Option<i64>,
+        /// As for `camera.setRig`.
+        into: Option<LayerId>,
+        /// Needed when nothing moves it yet.
+        take: Option<TakeId> = new,
+        /// Needed when nobody moved it by hand yet.
+        layer: Option<LayerId> = new,
+    }
+
+    /// Takes a part of a level under a camera away.
+    Command "camera.deleteSpan" => delete_span, Delete, Quick,
+        ["카메라 층의 구간 지우기", "Take a part under a camera away"] when ["placement"],
+    DeleteSpan {
+        /// The camera.
+        placement: PlacementId,
+        /// As for `camera.setRig`.
+        level: String where ["base", "arm", "head", "hand", "fix"],
+        /// Which part of the level, from 0.
+        span: i64 => ["0"],
+        /// As for `camera.setRig`.
+        into: Option<LayerId>,
+    }
+
+    /// Lets a camera shake as if a hand held it. Only what is said changes. It is as large in the
+    /// picture with every lens.
+    Command "camera.setShake" => set_shake, Edit, Quick,
+        ["손으로 든 느낌", "Hold a camera in the hand"] when ["placement"],
+    SetShake {
+        /// The camera.
+        placement: PlacementId,
+        /// How far the picture goes from side to side, as a part of its width. At first 0.01.
+        size: Option<f64> => ["0.01"],
+        /// How far it leans from side to side, in degrees. At first 0.3.
+        roll: Option<f64> => ["0.3"],
+        /// How many times as fast.
+        speed: Option<f64> => ["1.5"],
+        /// Another number is another hand.
+        seed: Option<i64>,
+        /// Which part of the level `hand`, from 0. Without it the first that shakes.
+        span: Option<i64>,
+        /// As for `camera.setRig`.
+        into: Option<LayerId>,
+        /// Needed when nothing moves it yet.
+        take: Option<TakeId> = new,
+        /// Needed when nobody moved it by hand yet.
+        layer: Option<LayerId> = new,
+    }
+}
+
+/// The rig that is meant, and where it is written.
+struct On {
+    scene: SceneId,
+    id: PlacementId,
+    level: &'static str,
+    spot: Option<Spot>,
+    rig: Rig,
+    new: (Option<TakeId>, Option<LayerId>),
+}
+
+impl On {
+    fn of(
+        work: &Work,
+        (id, level): (PlacementId, &str),
+        into: Option<LayerId>,
+        new: (Option<TakeId>, Option<LayerId>),
+    ) -> Done<Self> {
+        let scene = work.placement(id)?.0;
+        work.camera(scene, id)?;
+        let level = Rig::LEVELS.into_iter().find(|name| *name == level);
+        let level = level
+            .ok_or_else(|| Refusal::bad("there is no such level").fix(Rig::LEVELS.join(", ")))?;
+        let motion = work.project.motions.get(&(scene, id));
+        let shown = motion.and_then(|motion| rig_shown(motion, into));
+        let spot = Spot::into(motion, into.or(shown.map(|layer| layer.id)))?;
+        let layer = motion.zip(spot).and_then(|(motion, spot)| spot.is(motion));
+        let rig = layer
+            .and_then(|layer| layer.rig.clone())
+            .unwrap_or_default();
+        let spot = spot.filter(|_| layer.is_some());
+        Ok(Self {
+            scene,
+            id,
+            level,
+            spot,
+            rig,
+            new,
+        })
+    }
+
+    fn parts(&self) -> &[RigPart] {
+        let mut all = self.rig.levels();
+        all.find(|(name, _)| *name == self.level)
+            .map_or(&[], |(_, all)| all)
+    }
+
+    fn parts_mut(&mut self) -> &mut Vec<RigPart> {
+        match self.level {
+            "base" => &mut self.rig.base,
+            "arm" => &mut self.rig.arm,
+            "head" => &mut self.rig.head,
+            "hand" => &mut self.rig.hand,
+            _ => &mut self.rig.fix,
+        }
+    }
+
+    fn at(&self, span: i64) -> Done<usize> {
+        let at = usize::try_from(span)
+            .ok()
+            .filter(|at| *at < self.parts().len());
+        there(at, "part", span)
+    }
+
+    /// Writes only what is different, so that whatever else changes there can still be taken back.
+    fn write(self, work: &mut Work) -> Done {
+        let at = Place::Motion(self.scene, self.id);
+        let motion = work.project.motions.get(&(self.scene, self.id));
+        let Some(spot) = self.spot else {
+            if self.rig == Rig::default() {
+                return Ok(());
+            }
+            let layer = Layer {
+                rig: Some(self.rig),
+                ..Layer::default()
+            };
+            let new = New::of(motion);
+            return add_layer(work, at, layer, None, [Time::default(); 2], new, self.new);
+        };
+        let layer = motion.and_then(|motion| spot.is(motion));
+        let path = [&spot.layer()[..], &[Step::Field("rig")]].concat();
+        if self.rig == Rig::default() {
+            return match motion {
+                Some(motion) if says_nothing_but(motion, &["rig"]) => work.delete(at),
+                _ => work.change(Change::Set { at, path, to: None }),
+            };
+        }
+        let Some(was) = layer.and_then(|layer| layer.rig.clone()) else {
+            return work.set(at, &path, &self.rig);
+        };
+        if was.off != self.rig.off {
+            work.set(
+                at,
+                &[&path[..], &[Step::Field("off")]].concat(),
+                &self.rig.off,
+            )?;
+        }
+        for ((level, was), (_, now)) in was.levels().zip(self.rig.levels()) {
+            let path = [&path[..], &[Step::Field(level)]].concat();
+            let first = was.iter().zip(now).position(|(was, now)| was != now);
+            let index = first.unwrap_or(was.len().min(now.len()));
+            if now.len() < was.len() {
+                work.change(Change::Remove { at, path, index })?;
+                continue;
+            }
+            // One that lets the one before it go on for longer changes that too.
+            let old = was.iter().enumerate();
+            let is_new = now.len() > was.len();
+            let mut inserted = is_new.then(|| {
+                (0..now.len()).rfind(|at| was.iter().skip(*at).eq(now.iter().skip(at + 1)))
+            });
+            let inserted = inserted.take().flatten();
+            for (n, was) in old {
+                let now = &now[n + usize::from(inserted.is_some_and(|at| at <= n))];
+                differs(work, at, &[&path[..], &[Step::At(n)]].concat(), was, now)?;
+            }
+            if let Some(index) = inserted {
+                let is = now[index].write();
+                work.change(Change::Insert {
+                    at,
+                    path,
+                    index,
+                    is,
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Writes the fields of a part that are different.
+fn differs(work: &mut Work, at: Place, to: &[Step], was: &RigPart, now: &RigPart) -> Done {
+    let fields = |part: &RigPart| -> [(&'static str, Json); 7] {
+        [
+            ("range", part.range.write()),
+            ("kind", part.kind.write()),
+            ("blend", part.blend.write()),
+            ("p", part.p.write()),
+            ("at", part.at.write()),
+            ("values", part.values.write()),
+            ("seed", part.seed.write()),
+        ]
+    };
+    for ((name, was), (_, now)) in fields(was).into_iter().zip(fields(now)) {
+        if was != now {
+            let path = [to, &[Step::Field(name)]].concat();
+            let to = Some(now).filter(|now| now.is != Is::Nothing);
+            work.change(Change::Set { at, path, to })?;
+        }
+    }
+    Ok(())
+}
+
+/// What a command says about a part.
+#[derive(Default)]
+struct Says {
+    kind: Option<String>,
+    /// From when on.
+    t: Option<Time>,
+    len: Option<Time>,
+    always: Option<bool>,
+    blend: Option<Time>,
+    values: Vec<(String, Option<f64>)>,
+    p: Option<[f64; 3]>,
+    target: Option<PlacementId>,
+    seed: Option<i64>,
+}
+
+impl Says {
+    /// The numbers by their names, and `null` for one that goes away.
+    fn numbers(values: Option<Json>) -> Done<Vec<(String, Option<f64>)>> {
+        let why = || Refusal::bad("\"values\" has a number for each name");
+        let Some(values) = values else {
+            return Ok(Vec::new());
+        };
+        let Is::Object(all) = values.is else {
+            return Err(why());
+        };
+        let all = all.into_iter().map(|(name, is)| match is.is {
+            Is::Nothing => Ok((name, None)),
+            Is::Number(_) => Ok((name, Some(is.to::<f64>()?))),
+            _ => Err(why()),
+        });
+        all.collect()
+    }
+
+    fn is_empty(&self) -> bool {
+        let times = [self.t, self.len, self.blend];
+        self.kind.is_none()
+            && times.iter().all(Option::is_none)
+            && self.always.is_none()
+            && self.values.is_empty()
+            && self.p.is_none()
+            && self.target.is_none()
+            && self.seed.is_none()
+    }
+
+    /// What a part of this level does when nobody says it.
+    fn usual(&self, level: &str) -> &'static str {
+        match level {
+            "base" if self.p.is_some() => "stay",
+            "head" if self.target.is_some() => "look",
+            _ => RIG_KINDS
+                .iter()
+                .find(|kind| kind.level == level)
+                .map_or("", |kind| kind.name),
+        }
+    }
+
+    fn put(self, work: &Work, on: &On, part: &mut RigPart) -> Done {
+        if let Some(kind) = self.kind {
+            part.kind = kind;
+        }
+        let kind = known(on.level, &part.kind)?;
+        for (name, is) in self.values {
+            let Some((name, _)) = kind.values.iter().find(|(known, _)| *known == name) else {
+                return Err(unread(kind, &name));
+            };
+            let Some(is) = is else {
+                part.values.remove(*name);
+                continue;
+            };
+            let fine = match (kind.name, *name) {
+                ("shake", "speed") => is > 0.0,
+                ("shake", "size") => is >= 0.0,
+                _ => true,
+            };
+            if !(fine && is.is_finite()) {
+                return Err(Refusal::range(format!("\"{name}\" cannot be {is}")));
+            }
+            part.values.insert((*name).into(), is);
+        }
+        let said = [
+            ("p", self.p.is_some()),
+            ("at", self.target.is_some()),
+            ("seed", self.seed.is_some()),
+        ];
+        if let Some((name, _)) = said
+            .iter()
+            .find(|(name, is)| *is && !kind.reads.contains(name))
+        {
+            return Err(unread(kind, if *name == "at" { "target" } else { name }));
+        }
+        if let Some(p) = self.p {
+            if p.iter().any(|x| !x.is_finite()) {
+                return Err(Refusal::range("\"p\" is endlessly far away"));
+            }
+            part.p = Some(tidy(p));
+        }
+        if let Some(target) = self.target {
+            if target == on.id {
+                return Err(Refusal::bad("it cannot look at itself"));
+            }
+            if work.placement(target)?.0 != on.scene {
+                return Err(Refusal::bad(format!("{target} stands in another scene")));
+            }
+            let mut at = part.at.take().unwrap_or_default();
+            at.target = kino_document::Target {
+                placement: Some(target),
+                ..Default::default()
+            };
+            part.at = Some(at);
+        }
+        part.seed = self.seed.unwrap_or(part.seed);
+        for (name, there) in [("p", part.p.is_some()), ("at", part.at.is_some())] {
+            let needed = ["stay", "look"].contains(&kind.name) && kind.reads.contains(&name);
+            if needed && !there {
+                return Err(missing(if name == "at" { "target" } else { name }));
+            }
+        }
+        if self.always == Some(true) {
+            if self.t.is_some() || self.len.is_some() {
+                return Err(Refusal::bad("what is always so neither begins nor ends"));
+            }
+            part.range = None;
+        } else if self.t.is_some() || self.len.is_some() {
+            let from = self
+                .t
+                .or(part.range.map(|[from, _]| from))
+                .unwrap_or_default();
+            let was = part
+                .range
+                .map(|[from, end]| end.flicks().saturating_sub(from.flicks()));
+            let len = self.len.map(Time::flicks).or(was).unwrap_or_else(|| {
+                let left = end_of(work.project, on.scene)
+                    .flicks()
+                    .saturating_sub(from.flicks());
+                if left > 0 { left } else { FLICKS_PER_SECOND }
+            });
+            let end = from.flicks().checked_add(len).filter(|_| len > 0);
+            let end = end.ok_or_else(|| Refusal::range("\"len\" is longer than no time"))?;
+            part.range = Some([from, Time::from_flicks(end)]);
+        }
+        if let Some(blend) = self.blend {
+            if blend < Time::default() {
+                return Err(Refusal::range("\"blend\" is no less than no time"));
+            }
+            part.blend = blend;
+        }
+        Ok(())
+    }
+}
+
+fn known(level: &str, name: &str) -> Done<&'static RigKind> {
+    let of_level = || RIG_KINDS.iter().filter(|kind| kind.level == level);
+    of_level().find(|kind| kind.name == name).ok_or_else(|| {
+        let names: Vec<_> = of_level().map(|kind| kind.name).collect();
+        Refusal::bad(format!("no {level} does \"{name}\"")).fix(names.join(" or "))
+    })
+}
+
+fn unread(kind: &RigKind, name: &str) -> Refusal {
+    let names = kind
+        .values
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(kind.reads.iter().copied());
+    let names: Vec<_> = names.collect();
+    Refusal::bad(format!("\"{}\" does not read \"{name}\"", kind.name))
+        .fix(format!("it reads {}", names.join(", ")))
+}
+
+fn set_rig(work: &mut Work, args: SetRig) -> Done {
+    let mut on = On::of(
+        work,
+        (args.placement, &args.level),
+        args.into,
+        (args.take, args.layer),
+    )?;
+    if let Some(is_on) = args.on {
+        on.rig.off.retain(|off| off != on.level);
+        if !is_on {
+            on.rig.off.push(on.level.into());
+        }
+    }
+    let is_then = args.t.is_some() || args.film_t.is_some();
+    let says = Says {
+        kind: args.kind,
+        t: is_then
+            .then(|| When::of(work, args.t, args.film_t))
+            .transpose()?
+            .map(|when| when.t),
+        len: args.len,
+        always: args.always,
+        blend: args.blend,
+        values: Says::numbers(args.values)?,
+        p: args.p,
+        target: args.target,
+        seed: args.seed,
+    };
+    let span = args.span.map(|span| on.at(span)).transpose()?;
+    if says.is_empty() {
+        return on.write(work);
+    }
+    let span = match (span, on.parts().len()) {
+        (Some(span), _) => span,
+        (None, 0 | 1) => 0,
+        (None, count) => {
+            let why = format!("this level has {count} parts");
+            return Err(Refusal::bad(why).fix("say in \"span\" which one, from 0"));
+        }
+    };
+    change(work, on, span, says)
+}
+
+/// Changes a part that is there, or makes the first one, which is always so.
+fn change(work: &mut Work, mut on: On, span: usize, says: Says) -> Done {
+    let mut part = on.parts().get(span).cloned().unwrap_or_else(|| RigPart {
+        kind: says.usual(on.level).into(),
+        ..RigPart::default()
+    });
+    says.put(work, &on, &mut part)?;
+    match on.parts_mut().get_mut(span) {
+        Some(there) => *there = part,
+        None => on.parts_mut().push(part),
+    }
+    on.write(work)
+}
+
+fn add_span(work: &mut Work, args: AddSpan) -> Done {
+    let mut on = On::of(
+        work,
+        (args.placement, &args.level),
+        args.into,
+        (args.take, args.layer),
+    )?;
+    let t = When::of(work, args.t, args.film_t)?.t;
+    let says = Says {
+        kind: args.kind,
+        t: Some(t),
+        len: args.len,
+        always: None,
+        blend: args.blend,
+        values: Says::numbers(args.values)?,
+        p: args.p,
+        target: args.target,
+        seed: args.seed,
+    };
+    let mut part = RigPart {
+        kind: says.usual(on.level).into(),
+        ..RigPart::default()
+    };
+    says.put(work, &on, &mut part)?;
+    let begins = |part: &RigPart| part.range.is_none_or(|[from, _]| from <= t);
+    let index = on.parts().iter().rposition(begins).map_or(0, |at| at + 1);
+    let before = on.parts_mut()[..index].iter_mut().rev();
+    let before = before
+        .filter_map(|part| part.range.as_mut())
+        .find(|[_, end]| *end >= t);
+    if let (Some([_, end]), Some([_, until])) = (before, part.range) {
+        let far = Time::from_flicks(t.flicks().saturating_add(part.blend.flicks()));
+        match args.blend {
+            Some(_) => *end = (*end).max(far),
+            None => part.blend = Time::from_flicks((*end).min(until).flicks() - t.flicks()),
+        }
+    }
+    on.parts_mut().insert(index, part);
+    on.write(work)
+}
+
+fn delete_span(work: &mut Work, args: DeleteSpan) -> Done {
+    let mut on = On::of(work, (args.placement, &args.level), args.into, (None, None))?;
+    let at = on.at(args.span)?;
+    on.parts_mut().remove(at);
+    on.write(work)
+}
+
+fn set_shake(work: &mut Work, args: SetShake) -> Done {
+    let on = On::of(
+        work,
+        (args.placement, "hand"),
+        args.into,
+        (args.take, args.layer),
+    )?;
+    let span = args.span.map(|span| on.at(span)).transpose()?;
+    let found = span.or_else(|| on.parts().iter().position(|part| part.kind == "shake"));
+    let usual = |is: Option<f64>, usual| is.or(found.is_none().then_some(usual));
+    let values = [
+        ("size", usual(args.size, 0.01)),
+        ("roll", usual(args.roll, 0.3)),
+        ("speed", args.speed),
+    ];
+    // Two cameras do not shake alike. Whoever wants that says the same number for both.
+    let own = || {
+        let id = args
+            .layer
+            .map_or(args.placement.to_string(), |id| id.to_string());
+        id.bytes().fold(0, |sum: i64, byte| {
+            (sum * 31 + i64::from(byte)) % 0x7fff_ffff
+        })
+    };
+    let says = Says {
+        values: values
+            .into_iter()
+            .filter(|(_, is)| is.is_some())
+            .map(|(n, is)| (n.into(), is))
+            .collect(),
+        seed: args.seed.or_else(|| found.is_none().then(own)),
+        ..Says::default()
+    };
+    let span = found.unwrap_or(on.parts().len());
+    change(work, on, span, says)
+}

@@ -127,6 +127,8 @@ const pairs = (all: [number, number][], say: (one: [number, number]) => string):
 const sizes = pairs(SIZES, (size) => size.join("×"));
 const aspects = ASPECTS.map(([name, one]): [string, string] => [one.join("/"), name]);
 
+const aLevel = () => pick("level", "Which level", words(["base", "arm", "head", "hand", "fix"]));
+
 const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "film.setGrade": which("film.setGrade"),
   "view.look": which("view.look"),
@@ -134,6 +136,11 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "help.show": anyName,
   "all.choose": anyName,
   "camera.createFromView": nothing,
+  "camera.setRig": () => [
+    aLevel(),
+    pick("on", "Whether it does anything", YES_NO, undefined, (said: string) => said === "true"),
+  ],
+  "camera.addSpan": () => [aLevel(), inSeconds("t", "From when on")],
   "history.undoThis": nothing,
   "motion.setPointAt": nothing,
   "shot.add": nothing,

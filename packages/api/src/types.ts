@@ -2,7 +2,11 @@
 
 export type CommandName =
   | "batch"
+  | "camera.addSpan"
   | "camera.createFromView"
+  | "camera.deleteSpan"
+  | "camera.setRig"
+  | "camera.setShake"
   | "data.create"
   | "data.delete"
   | "data.swap"
@@ -78,6 +82,7 @@ export type DragName =
   | "drag.update";
 
 export type QuestionName =
+  | "camera.explain"
   | "color.convert"
   | "engine.card"
   | "engine.views"
@@ -195,6 +200,37 @@ export type Args = {
   };
   /** Calculates what takes long, like water or cloth. */
   "calc.run": Record<string, never>;
+  /** Lets a level under a camera do something else from a moment on. What it did before goes on until this has come in. */
+  "camera.addSpan": {
+    /** The camera. */
+    placement: string;
+    /** As for `camera.setRig`. */
+    level: "base" | "arm" | "head" | "hand" | "fix";
+    /** What it does: the first of the level without it, and `look` with a `target`. */
+    kind?: "path" | "stay" | "arm" | "look" | "turn" | "shake" | "add" | null | undefined;
+    /** The moment of the scene at which it begins. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How long it goes on. Without it to the end of the scene. */
+    len?: number | null | undefined;
+    /** How long it takes to change over. Without it as long as the one before still goes on. */
+    blend?: number | null | undefined;
+    /** As for `camera.setRig`. */
+    values?: unknown;
+    /** As for `camera.setRig`. */
+    p?: [number, number, number] | null | undefined;
+    /** What a `look` looks at. */
+    target?: string | null | undefined;
+    /** Another number is another hand. */
+    seed?: number | null | undefined;
+    /** As for `camera.setRig`. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+  };
   /** Makes a camera that sees what is seen now, and puts it there. */
   "camera.createFromView": {
     /** The camera in the scene. */
@@ -216,6 +252,86 @@ export type Args = {
       /** In millimeters. */
       sensor?: [number, number] | undefined;
     };
+  };
+  /** Takes a part of a level under a camera away. */
+  "camera.deleteSpan": {
+    /** The camera. */
+    placement: string;
+    /** As for `camera.setRig`. */
+    level: "base" | "arm" | "head" | "hand" | "fix";
+    /** Which part of the level, from 0. */
+    span: number;
+    /** As for `camera.setRig`. */
+    into?: string | null | undefined;
+  };
+  /** What each level under a camera does at a moment: of a camera at `t`, or of the one that a film shows at `T`. */
+  "camera.explain": {
+    /** The camera. */
+    placement?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Or the film. */
+    film?: string | null | undefined;
+    /** The moment of the film. */
+    T?: number | null | undefined;
+  };
+  /** Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so. */
+  "camera.setRig": {
+    /** The camera. */
+    placement: string;
+    /** `base` is a dolly, `arm` a crane, `head` a tripod head, `hand` the hand that holds it, and `fix` puts the picture right at the end. */
+    level: "base" | "arm" | "head" | "hand" | "fix";
+    /** Whether the level does anything. */
+    on?: boolean | null | undefined;
+    /** Which part of the level, from 0. Not needed when there is only one. */
+    span?: number | null | undefined;
+    /** What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the head, `shake`, and `add` for the last one. */
+    kind?: "path" | "stay" | "arm" | "look" | "turn" | "shake" | "add" | null | undefined;
+    /** The moment of the scene at which it begins. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How long it goes on. Without it as before, or to the end of the scene. */
+    len?: number | null | undefined;
+    /** `true` lets it go on always. */
+    always?: boolean | null | undefined;
+    /** How long it takes to change over to it, and away from it. */
+    blend?: number | null | undefined;
+    /** Its numbers by their names, in meters and degrees: `length raise swing` of an arm, `pan tilt roll` of a head and at the end, `size roll speed` of a hand. `null` takes one away. */
+    values?: unknown;
+    /** Where it stays, or how much further it goes at the end, in meters. */
+    p?: [number, number, number] | null | undefined;
+    /** What a `look` looks at. */
+    target?: string | null | undefined;
+    /** Another number is another hand. */
+    seed?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that has a rig, or was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+  };
+  /** Lets a camera shake as if a hand held it. Only what is said changes. It is as large in the picture with every lens. */
+  "camera.setShake": {
+    /** The camera. */
+    placement: string;
+    /** How far the picture goes from side to side, as a part of its width. At first 0.01. */
+    size?: number | null | undefined;
+    /** How far it leans from side to side, in degrees. At first 0.3. */
+    roll?: number | null | undefined;
+    /** How many times as fast. */
+    speed?: number | null | undefined;
+    /** Another number is another hand. */
+    seed?: number | null | undefined;
+    /** Which part of the level `hand`, from 0. Without it the first that shakes. */
+    span?: number | null | undefined;
+    /** As for `camera.setRig`. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
   };
   /** The same color in another space, and what it looks like on a page. */
   "color.convert": {
@@ -1303,7 +1419,12 @@ export type Answers = {
   "all.type": Record<string, never> | Refused;
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
+  "camera.addSpan": Done | Refused;
   "camera.createFromView": Done | Refused;
+  "camera.deleteSpan": Done | Refused;
+  "camera.explain": Rig | Refused;
+  "camera.setRig": Done | Refused;
+  "camera.setShake": Done | Refused;
   "color.convert": {
     color: Color;
     /** Red, green and blue as sRGB has them, from 0 to 1. */
@@ -1735,7 +1856,7 @@ export type LayerNow = {
   locked: boolean;
   /** What it is about, or all when it is empty. */
   fields: string[];
-  /** What it says something about: `position`, `facing` and the values with keys. */
+  /** What it says something about: `position`, `facing`, `rig` and the values with keys. */
   has: string[];
   /** Whether it is in the picture. */
   counts: boolean;
@@ -1931,6 +2052,8 @@ export type PlacementRow = {
   } | null;
   /** Whether a path takes it from moment to moment. */
   moves: boolean;
+  /** Whether it says what a camera stands on. */
+  rig: boolean;
   pinned: boolean;
 };
 
@@ -2015,6 +2138,54 @@ export type Refused = {
     /** What to do instead. */
     fix?: string;
   };
+};
+
+export type Rig = {
+  /** The camera. */
+  placement: string;
+  /** The moment of the scene. */
+  t: number;
+  /** The layer that says so. Without one the camera stands on nothing. */
+  layer: string | null;
+  /** How long the lens is, in millimeters. */
+  lens: number;
+  /** How many meters from the camera all is sharp, when anybody says that. */
+  focus: number | null;
+  levels: RigLevel[];
+};
+
+export type RigLevel = {
+  /** `base`, `arm`, `head`, `hand` and `fix`, always in this order. */
+  level: string;
+  on: boolean;
+  /** Whether it does something at this moment. */
+  counts: boolean;
+  /** Why it does not. */
+  why: string | null;
+  /** Where the camera is in the world with this level and all below it. */
+  p: Point;
+  /** How it is turned then, in degrees: to the left, up, and around where it looks. */
+  pan: number;
+  tilt: number;
+  roll: number;
+  spans: RigSpan[];
+};
+
+export type RigSpan = {
+  /** Its number in the level. */
+  span: number;
+  kind: string;
+  /** From when until when. `null` is always. */
+  range: [number, number] | null;
+  blend: number;
+  /** How much of it counts at this moment, from 0 to 1. */
+  weight: number;
+  /** What it looks at. */
+  target: string | null;
+  p: Point | null;
+  /** What it says of its numbers. */
+  values: unknown;
+  seed: number;
 };
 
 export type SceneRow = {

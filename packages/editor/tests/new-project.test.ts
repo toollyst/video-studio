@@ -75,6 +75,7 @@ function newProject(sky: "day" | "color"): Outline {
       k: [0, 0, 0] as [number, number, number],
       parent: null,
       moves: false,
+      rig: false,
       pinned: false,
     };
     return { id: PLACED[id] ?? `pl_${id}`, order: id, entity: id, ...at };
@@ -133,8 +134,8 @@ test("a set takes the place of what came with the new project, and of nothing el
   expect(isEmpty(project, SCENE)).toBe(false);
   expect(put()).toEqual({ name: "Put in a set", commands: [apply(PLACED.cam)] });
 
-  // A camera that is pinned or moves stays where it is.
-  for (const why of ["pinned", "moves"] as const) {
+  // A camera that is pinned, moves or stands on something stays where it is.
+  for (const why of ["pinned", "moves", "rig"] as const) {
     const camera = project.placements[2];
     if (camera) camera[why] = true;
     expect(put()).toEqual({ name: "Put in a set", commands: [apply()] });

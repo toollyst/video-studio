@@ -262,7 +262,9 @@ pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dy
     let names = names.join(".");
     let counts = match at {
         Place::Placement(..) | Place::Entity(_) => NOT_KEYED.iter().all(|(not, _)| *not != names),
-        Place::Motion(..) => names == "takes.layers.weight",
+        Place::Motion(..) => {
+            ["takes.layers.weight", "takes.layers.focus.distance"].contains(&names.as_str())
+        }
         _ => false,
     };
     counts && is_keys && keyed.is_some()

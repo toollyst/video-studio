@@ -1,5 +1,5 @@
 {
-  "format": "motion/3",
+  "format": "motion/4",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -240,20 +240,131 @@
           ],
           "rig": {
             "base": [
-              {"range":[0,705600000],"kind":"dolly","blend":3,"set":{"rail":2}}
+              {
+                "range": [0,705600000],
+                "kind": "dolly",
+                "blend": 3,
+                "p": [1,2,3],
+                "at": {
+                  "target": {
+                    "entity": "en_01kdvdna05e008000000000005",
+                    "placement": "pl_01kdvdna0ae00800000000000a",
+                    "inside": ["pl_01kdvdna0be00800000000000b"],
+                    "part": "door",
+                    "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
+                    "p": [0,1,0]
+                  },
+                  "screen": [0.1,0],
+                  "when": "now",
+                  "soft": 0.2,
+                  "room": 0.1
+                },
+                "values": {"length":2},
+                "seed": 4,
+                "set": {"rail":2}
+              }
             ],
             "arm": [
-              {"range":[0,705600000],"kind":"dolly","blend":3,"set":{"rail":2}}
+              {
+                "range": [0,705600000],
+                "kind": "dolly",
+                "blend": 3,
+                "p": [1,2,3],
+                "at": {
+                  "target": {
+                    "entity": "en_01kdvdna05e008000000000005",
+                    "placement": "pl_01kdvdna0ae00800000000000a",
+                    "inside": ["pl_01kdvdna0be00800000000000b"],
+                    "part": "door",
+                    "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
+                    "p": [0,1,0]
+                  },
+                  "screen": [0.1,0],
+                  "when": "now",
+                  "soft": 0.2,
+                  "room": 0.1
+                },
+                "values": {"length":2},
+                "seed": 4,
+                "set": {"rail":2}
+              }
             ],
             "head": [
-              {"range":[0,705600000],"kind":"dolly","blend":3,"set":{"rail":2}}
+              {
+                "range": [0,705600000],
+                "kind": "dolly",
+                "blend": 3,
+                "p": [1,2,3],
+                "at": {
+                  "target": {
+                    "entity": "en_01kdvdna05e008000000000005",
+                    "placement": "pl_01kdvdna0ae00800000000000a",
+                    "inside": ["pl_01kdvdna0be00800000000000b"],
+                    "part": "door",
+                    "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
+                    "p": [0,1,0]
+                  },
+                  "screen": [0.1,0],
+                  "when": "now",
+                  "soft": 0.2,
+                  "room": 0.1
+                },
+                "values": {"length":2},
+                "seed": 4,
+                "set": {"rail":2}
+              }
             ],
             "hand": [
-              {"range":[0,705600000],"kind":"dolly","blend":3,"set":{"rail":2}}
+              {
+                "range": [0,705600000],
+                "kind": "dolly",
+                "blend": 3,
+                "p": [1,2,3],
+                "at": {
+                  "target": {
+                    "entity": "en_01kdvdna05e008000000000005",
+                    "placement": "pl_01kdvdna0ae00800000000000a",
+                    "inside": ["pl_01kdvdna0be00800000000000b"],
+                    "part": "door",
+                    "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
+                    "p": [0,1,0]
+                  },
+                  "screen": [0.1,0],
+                  "when": "now",
+                  "soft": 0.2,
+                  "room": 0.1
+                },
+                "values": {"length":2},
+                "seed": 4,
+                "set": {"rail":2}
+              }
             ],
             "fix": [
-              {"range":[0,705600000],"kind":"dolly","blend":3,"set":{"rail":2}}
-            ]
+              {
+                "range": [0,705600000],
+                "kind": "dolly",
+                "blend": 3,
+                "p": [1,2,3],
+                "at": {
+                  "target": {
+                    "entity": "en_01kdvdna05e008000000000005",
+                    "placement": "pl_01kdvdna0ae00800000000000a",
+                    "inside": ["pl_01kdvdna0be00800000000000b"],
+                    "part": "door",
+                    "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
+                    "p": [0,1,0]
+                  },
+                  "screen": [0.1,0],
+                  "when": "now",
+                  "soft": 0.2,
+                  "room": 0.1
+                },
+                "values": {"length":2},
+                "seed": 4,
+                "set": {"rail":2}
+              }
+            ],
+            "off": ["hand"]
           },
           "focus": [
             {

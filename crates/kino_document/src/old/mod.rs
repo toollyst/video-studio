@@ -7,6 +7,7 @@
 mod entity_1;
 mod motion_1;
 mod motion_2;
+mod motion_3;
 mod placements_1;
 mod project_1;
 mod set_1;
@@ -14,6 +15,7 @@ mod set_2;
 mod set_3;
 mod set_4;
 mod set_5;
+mod set_6;
 
 use crate::field::object;
 use crate::files::version_of;
@@ -34,16 +36,18 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 10] = [
+const ALL: [Raise; 12] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
+    motion_3::RAISE,
     entity_1::RAISE,
     set_1::RAISE,
     set_2::RAISE,
     set_3::RAISE,
     set_4::RAISE,
     set_5::RAISE,
+    set_6::RAISE,
     placements_1::RAISE,
 ];
 

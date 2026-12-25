@@ -119,16 +119,24 @@ fn hides(project: &Project, moves: &Change, stands: &Change) -> bool {
 
 /// Whether a change of a motion only says where something looks, and not where it is.
 fn only_turns(project: &Project, moves: &Change) -> bool {
+    let stays = |layer: &Layer| {
+        let mut rig = layer
+            .rig
+            .iter()
+            .flat_map(|rig| [&rig.base, &rig.arm, &rig.fix]);
+        layer.position.is_none() && rig.all(|level| level.is_empty())
+    };
     let no_path = |motion: &Motion| {
         let mut layers = motion.takes.iter().flat_map(|take| &take.layers);
-        layers.all(|layer| layer.position.is_none())
+        layers.all(stays)
     };
     match moves {
-        Change::Set { path, .. } => path.get(4) == Some(&Step::Field("facing")),
-        Change::Insert { is, .. } => is
-            .clone()
-            .to()
-            .is_ok_and(|one: Layer| one.position.is_none()),
+        Change::Set { path, .. } => match path.get(4..) {
+            Some([Step::Field("rig"), Step::Field(level), ..]) => ["head", "hand"].contains(level),
+            Some([Step::Field("facing"), ..]) => true,
+            _ => false,
+        },
+        Change::Insert { is, .. } => is.clone().to().is_ok_and(|one: Layer| stays(&one)),
         Change::Create { is, .. } => is.clone().to().is_ok_and(|one| no_path(&one)),
         // It is still there, or the two meet anyway.
         Change::Delete {

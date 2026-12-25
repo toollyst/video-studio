@@ -1,8 +1,8 @@
 //! Where everything in a scene stands at a moment, and how it is turned.
 
 use kino_document::{
-    Along, Body, Entity, LookAt, Motion, Own, Place as At, Placement, PlacementId, Project,
-    SceneId, Turn,
+    Along, Body, Entity, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement, PlacementId,
+    Project, Rig, SceneId, Turn,
 };
 use kino_frame::{Camera, Place};
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
@@ -13,8 +13,9 @@ use crate::kept::Kept;
 use crate::layers::{motion_of, own_at};
 use crate::order::{Grain, Order, STEPS, Step};
 use crate::path::SAME;
+use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
-use crate::stack::{Laid, On, looks, places, stack};
+use crate::stack::{Laid, On, back, laid_at, looks, places, stack};
 
 /// What is found of a scene, one grain after another in their order.
 pub(crate) struct Standing<'a> {
@@ -24,6 +25,8 @@ pub(crate) struct Standing<'a> {
     order: &'a Order,
     /// By their numbers.
     all: Vec<Known<'a>>,
+    /// Of which one only so many levels of what it stands on are looked at.
+    only: Option<(PlacementId, usize)>,
 }
 
 struct Known<'a> {
@@ -32,6 +35,8 @@ struct Known<'a> {
     /// How it moves, unless that is broken, and what of it counts now.
     motion: Option<&'a Motion>,
     stack: Vec<Laid<'a>>,
+    /// What it stands on, when it is a camera.
+    rig: Option<Stand<'a>>,
     /// The same as its keys make it now, when it has any, and whether its size comes from them.
     own: Option<Box<(Own<'a>, bool)>>,
     /// What of it does nothing.
@@ -43,6 +48,8 @@ struct Known<'a> {
 /// Where a placement is, whichever way it looks.
 struct Spot<'a> {
     p: [f64; 3],
+    /// Where a camera was before its place was put right. From there it looks at things.
+    eye: [f64; 3],
     speed: f64,
     /// How far it is on the path of each layer that has one.
     on: Vec<Option<On<'a>>>,
@@ -114,8 +121,78 @@ impl Kept {
         let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
         let order = Order::up_to(project, *scene, id);
         let number = order.number(id).ok_or("it is not there")?;
-        look(&Standing::new(self, project, *scene, &order, time), number)
+        look(
+            &Standing::new(self, project, *scene, &order, time, None),
+            number,
+        )
     }
+
+    /// What a camera stands on at `time`, and what each level of that does. The levels are those
+    /// of the layer that counts, or else of the one that would be changed.
+    ///
+    /// # Errors
+    /// When it is no camera, or nobody can say where it is. The text says why.
+    pub fn rig_now(
+        &mut self,
+        project: &Project,
+        id: PlacementId,
+        time: Time,
+    ) -> Result<RigNow, String> {
+        let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
+        let order = Order::up_to(project, *scene, id);
+        let number = order.number(id).ok_or("it is not there")?;
+        let motion = project.motions.get(&(*scene, id));
+        let shown = motion.and_then(|motion| rig_shown(motion, None));
+        let mut now = None;
+        for level in 0..Rig::LEVELS.len() {
+            let only = Some((id, level + 1));
+            let all = Standing::new(self, project, *scene, &order, time, only);
+            let stands = all.stands(number)?;
+            let What::Camera(camera) = stands.what else {
+                return Err("it is not a camera".into());
+            };
+            let now = now.get_or_insert_with(|| {
+                let laid = all.all[number].stack.iter().rev();
+                let counts = laid
+                    .map(|laid| laid.layer)
+                    .find(|layer| layer.rig.is_some());
+                let layer = counts.or(shown).cloned();
+                let held = counts.is_none().then_some("its layer does nothing now");
+                let rig = layer.as_ref().and_then(|layer| layer.rig.as_ref());
+                let levels = rig::levels_now(rig.unwrap_or(&Rig::default()), time, held);
+                RigNow {
+                    layer,
+                    camera,
+                    levels,
+                }
+            });
+            let turned = all.all[number].turned.as_ref().map_err(Clone::clone)?;
+            now.levels[level].p = stands.whereabouts.p;
+            now.levels[level].turn = rig::angles(turned.turn).map(f64::to_degrees);
+        }
+        now.ok_or_else(String::new)
+    }
+}
+
+/// What a camera stands on at a moment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RigNow {
+    /// The layer that says so. Without one it stands on nothing.
+    pub layer: Option<Layer>,
+    /// Its lens, and how far away it is sharp.
+    pub camera: Camera,
+    /// See [`Rig::LEVELS`].
+    pub levels: Vec<LevelNow>,
+}
+
+/// The layer that says what a camera stands on: this one, or the uppermost made by hand that does.
+#[must_use]
+pub fn rig_shown(motion: &Motion, into: Option<LayerId>) -> Option<&Layer> {
+    let mut all = motion.layers().iter().rev();
+    all.find(|layer| match into {
+        Some(into) => layer.id == into,
+        None => layer.from == "hand" && layer.rig.is_some(),
+    })
 }
 
 impl<'a> Standing<'a> {
@@ -125,6 +202,7 @@ impl<'a> Standing<'a> {
         scene: SceneId,
         order: &'a Order,
         time: Time,
+        only: Option<(PlacementId, usize)>,
     ) -> Self {
         #[cfg(test)]
         (kept.stood += order.row.len());
@@ -132,12 +210,25 @@ impl<'a> Standing<'a> {
             let (is, (motion, held)) = (whole(project, *id), motion_of(project, (scene, *id)));
             let mut say = Vec::from_iter(held);
             let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
+            let mut rig = Stand::of(&stack, levels_of(only, *id));
+            if let (Some(on), Ok((_, entity))) = (rig, &is) {
+                if entity.kind == "camera" {
+                    on.say(&mut say);
+                } else {
+                    say.push("only a camera stands on something".into());
+                    rig = None;
+                }
+                if stack.iter().filter(|laid| laid.layer.rig.is_some()).count() > 1 {
+                    say.push("only the uppermost layer says what it stands on".into());
+                }
+            }
             let own = is.as_ref().ok();
             let own = own.and_then(|is| own_at(project, scene, *is, &stack, time, &mut say));
             Known {
                 is,
                 motion,
                 stack,
+                rig,
                 own,
                 say,
                 spot: Err(String::new()),
@@ -150,6 +241,7 @@ impl<'a> Standing<'a> {
             time,
             order,
             all: known.collect(),
+            only,
         };
         for (Grain { number, turn }, goes_around) in &order.row {
             let why = || match &all.all[*number].is {
@@ -220,13 +312,18 @@ impl<'a> Standing<'a> {
         let along = self.along(is)?;
         let mut spot = Spot {
             p: [0.0; 3],
+            eye: [0.0; 3],
             speed: 0.0,
             on: Vec::new(),
         };
         for step in STEPS {
             match step {
                 Step::Stand => spot = self.own_spot(kept, number, is)?,
-                Step::Along => spot.p = along.map_or(spot.p, |frame| frame.place(spot.p)),
+                Step::Rig => self.on_rig(kept, number, is, &mut spot)?,
+                Step::Along => {
+                    let place = |p| along.map_or(p, |frame| frame.place(p));
+                    (spot.p, spot.eye) = (place(spot.p), place(spot.eye));
+                }
                 _ => {}
             }
         }
@@ -238,23 +335,68 @@ impl<'a> Standing<'a> {
         let (project, of, known) = (self.project, (self.scene, is.id), &self.all[number]);
         let below = || fixed(&is.at.p, "position").copied();
         let lies = places(kept, project, of, &known.stack, self.time, &below, None)?;
+        let p = lies.p.map_or_else(below, Ok)?;
         let mut spot = Spot {
-            p: lies.p.map_or_else(below, Ok)?,
+            p,
+            eye: p,
             speed: lies.speed.unwrap_or_default(),
             on: lies.on,
         };
         if let (Some(motion), Some(_), None) = (known.motion, lies.p, lies.speed) {
             // Several say where it is: how far it comes within a millisecond.
-            let half = FLICKS_PER_SECOND / 2000;
-            let mut at = |by: i64| {
-                let time = Time::from_flicks(self.time.flicks().saturating_add(by));
-                let stack = stack(motion, time, true, &mut Vec::new());
-                let lies = places(kept, project, of, &stack, time, &below, None)?;
-                lies.p.map_or_else(below, Ok)
-            };
-            spot.speed = length(subtract(at(half)?, at(-half)?)) * 1000.0;
+            let mut at = |time| self.lies(kept, is, motion, time).map(|(p, _)| p);
+            spot.speed = length(subtract(at(self.near(1))?, at(self.near(-1))?)) * 1000.0;
         }
         Ok(spot)
+    }
+
+    /// Half a millisecond before or after this moment.
+    fn near(&self, side: i64) -> Time {
+        let half = FLICKS_PER_SECOND / 2000;
+        Time::from_flicks(self.time.flicks().saturating_add(side * half))
+    }
+
+    /// Where its paths have it at another moment, and what counts then.
+    fn lies(
+        &self,
+        kept: &mut Kept,
+        is: &Placement,
+        motion: &'a Motion,
+        time: Time,
+    ) -> Result<([f64; 3], Vec<Laid<'a>>), String> {
+        let below = || fixed(&is.at.p, "position").copied();
+        let stack = stack(motion, time, true, &mut Vec::new());
+        let of = (self.scene, is.id);
+        let lies = places(kept, self.project, of, &stack, time, &below, None)?;
+        Ok((lies.p.map_or_else(below, Ok)?, stack))
+    }
+
+    /// Where a camera is on what it stands on.
+    fn on_rig(
+        &self,
+        kept: &mut Kept,
+        number: usize,
+        is: &Placement,
+        spot: &mut Spot,
+    ) -> Result<(), String> {
+        let stands = || fixed(&is.at.p, "position").copied();
+        let known = &self.all[number];
+        let place = |rig: Stand, lies, time| rig.place(lies, stands, time);
+        let (Some(rig), Some(motion)) = (known.rig, known.motion) else {
+            return Ok(());
+        };
+        let Some([eye, p]) = place(rig, spot.p, self.time)? else {
+            return Ok(());
+        };
+        let mut at = |time| {
+            let (lies, stack) = self.lies(kept, is, motion, time)?;
+            let rig = Stand::of(&stack, levels_of(self.only, is.id));
+            let on = rig.map(|rig| place(rig, lies, time)).transpose()?.flatten();
+            Ok::<_, String>(on.map_or(lies, |[_, p]| p))
+        };
+        spot.speed = length(subtract(at(self.near(1))?, at(self.near(-1))?)) * 1000.0;
+        (spot.eye, spot.p) = (eye, p);
+        Ok(())
     }
 
     /// How it is turned, once it is known where it is and what it looks at.
@@ -275,23 +417,40 @@ impl<'a> Standing<'a> {
         let all: Vec<_> = known.stack.iter().map(|laid| looks(laid.layer)).collect();
         let first = all.iter().position(|looks| matches!(looks, Looks::At(_)));
         let first = first.unwrap_or(all.len());
+        let size = &self.as_keyed(number)?.at.s;
+        let sized = size.fixed().is_none() || known.own.as_ref().is_some_and(|own| own.1);
+        let sized = sized || self.is_in_sized(is);
+        // What does not go along its path does not look there either.
+        let goes = known.rig.map_or(1.0, |rig| rig.path());
+        let along_it = |n: usize| {
+            let laid = &known.stack[n];
+            let w = laid.w * goes;
+            (w != 0.0).then_some(Laid { w, ..*laid })
+        };
         let mut turn = own;
         for step in STEPS {
             match step {
                 Step::Stand => {
                     for (n, looks) in all[..first].iter().enumerate() {
-                        let Looks::Along(way) = looks else { continue };
+                        let (Looks::Along(way), Some(laid)) = (looks, along_it(n)) else {
+                            continue;
+                        };
                         // To the last digit of the file, as long as nothing has turned it.
                         let still = (turn == own).then_some(Quat(q));
                         let still = still.or_else(|| Quat::from_axes(turn));
                         if let Some(is) = self.on_path(known, spot, n, way, front, still) {
-                            turn = known.stack[n].turn(turn, is);
+                            turn = laid.turn(turn, is);
                         }
                     }
                 }
                 Step::Along => turn = along.map_or(turn, |frame| times(&frame.turn, &turn)),
                 Step::Look => {
                     for (n, looks) in all.iter().enumerate().skip(first) {
+                        let laid = match looks {
+                            Looks::Along(_) => along_it(n),
+                            _ => Some(Laid { ..known.stack[n] }),
+                        };
+                        let Some(laid) = laid else { continue };
                         let is = match looks {
                             Looks::Still => None,
                             Looks::Along(way) => {
@@ -304,14 +463,33 @@ impl<'a> Standing<'a> {
                             }
                             Looks::At(at) => {
                                 let (to, why) = self.aim(is.id, at);
-                                say.extend(why);
-                                let way = to.map(|to| subtract(to, spot.p));
+                                say.extend(why.map(|why| match to {
+                                    None => format!("it is turned as it stands: {why}"),
+                                    Some(_) => why,
+                                }));
+                                let way = to.map(|to| subtract(to, spot.eye));
                                 let way = way.filter(|way| length(*way) >= SAME).and_then(unit);
                                 way.map(|way| facing::turn(front, way, &turn))
                             }
                         };
-                        turn = is.map_or(turn, |is| known.stack[n].turn(turn, is));
+                        turn = is.map_or(turn, |is| laid.turn(turn, is));
                     }
+                    turn = known.rig.map_or(turn, |rig| {
+                        rig.head(turn, self.time, |n, part| {
+                            let (to, why) = self.aim(is.id, part.at.as_ref()?);
+                            say.extend(why.map(|why| format!("part {} of its head: {why}", n + 1)));
+                            to.map(|to| subtract(to, spot.eye))
+                        })
+                    });
+                }
+                Step::Shake => {
+                    turn = known.rig.map_or(turn, |rig| {
+                        let lens = || match self.what(number, sized) {
+                            Ok(What::Camera(lens)) => Some(lens),
+                            _ => None,
+                        };
+                        rig.hand(turn, self.time, lens)
+                    });
                 }
                 _ => {}
             }
@@ -321,11 +499,7 @@ impl<'a> Standing<'a> {
             .and_then(Quat::from_axes)
             .map_or(q, |turned| turned.0);
 
-        let size = &self.as_keyed(number)?.at.s;
         let (k, s) = (is.at.k, now(size, "size", self.time)?);
-        let sized =
-            size.fixed().is_none() || self.all[number].own.as_ref().is_some_and(|own| own.1);
-        let sized = sized || self.is_in_sized(is);
         let mut stretch = along.and_then(|frame| frame.stretch);
         if is.parent.as_ref().is_some_and(|it| !it.inherit_scale) {
             stretch = None;
@@ -370,11 +544,28 @@ impl<'a> Standing<'a> {
         facing::on_path(calc.way("facing"), path, *s, way, front, still?)
     }
 
-    /// Where to look for what `at` is about, and what is not as it says. Without a place it
-    /// looks nowhere.
+    /// What is seen of it. `sized` is whether keys say how large it is.
+    fn what(&self, number: usize, sized: bool) -> Result<What, String> {
+        let (_, entity) = self.is(number)?;
+        let own = self.all[number].own.as_deref().map(|(own, _)| own);
+        let (body, materials) = own.map_or((&entity.body, &entity.materials), |own| {
+            (&*own.body, &*own.materials)
+        });
+        let mut what = what(entity, body, materials, self.time)?;
+        // Handles can lead below any lens and any light. What is written down like that stays.
+        match &mut what {
+            _ if !sized && measured(&entity.body) => {}
+            What::Camera(lens) => *lens = lens.with_some_lens(),
+            What::Sun(lux) => *lux = lux.max(0.0),
+            What::Shape(..) => {}
+        }
+        Ok(what)
+    }
+
+    /// Where to look for what `at` is about, and what is not as it says, or why it looks nowhere.
     fn aim(&self, own: PlacementId, at: &LookAt) -> (Option<[f64; 3]>, Option<String>) {
         let target = &at.target;
-        let say = |why: &str| Some(format!("it is turned as it stands: {why}"));
+        let say = |why: &str| Some(why.to_string());
         if target.placement == Some(own) {
             return (None, say("it cannot look at itself"));
         }
@@ -403,21 +594,19 @@ impl<'a> Standing<'a> {
         let (is, entity) = self.is(number)?;
         let within = self.along(is)?.copied();
         let known = &self.all[number];
-        let own = known.own.as_deref().map(|(own, _)| own);
-        let (body, materials) = own.map_or((&entity.body, &entity.materials), |own| {
-            (&*own.body, &*own.materials)
-        });
-        let mut what = what(entity, body, materials, self.time)?;
+        let sized = known.turned.as_ref().is_ok_and(|turned| turned.sized);
+        let mut what = self.what(number, sized)?;
         let turned = known.turned.as_ref().map_err(Clone::clone)?;
         let spot = known.spot.as_ref().map_err(Clone::clone)?;
         let (p, speed, Turned { turn, q, .. }) = (spot.p, spot.speed, turned);
 
         let sized = turned.sized || !measured(&entity.body);
-        // Handles can lead below any lens and any light. What is written down like that stays.
-        match &mut what {
-            What::Camera(lens) if sized => *lens = lens.with_some_lens(),
-            What::Sun(lux) if sized => *lux = lux.max(0.0),
-            _ => {}
+        let mut say = turned.say.clone();
+        let focus = known.stack.iter().rev().map(|laid| &laid.layer.focus);
+        if let (What::Camera(lens), Some(focus)) =
+            (&mut what, focus.into_iter().find(|focus| !focus.is_empty()))
+        {
+            lens.focus_m = rig::focus(focus, self.time, &mut say);
         }
 
         let keyed = self.as_keyed(number)?;
@@ -456,9 +645,71 @@ impl<'a> Standing<'a> {
             },
             seen: keyed.show.picture,
             sized,
-            say: turned.say.clone(),
+            say,
         })
     }
+}
+
+/// Where `motion` has something with what a camera stands on, in what it goes along with. `below`
+/// is where that stands without it. `None` when it does not say that.
+#[must_use]
+pub fn on_rig_at(
+    project: &Project,
+    id: PlacementId,
+    motion: &Motion,
+    below: [f64; 3],
+    time: Time,
+) -> Option<[f64; 3]> {
+    let lies = laid_at(project, id, motion, Some(below), time);
+    let on = rig_of(project, id, motion, time)
+        .and_then(|rig| rig.place(lies.unwrap_or(below), || Ok(below), time).ok()?);
+    on.map(|[_, p]| p).or(lies)
+}
+
+/// The other way around: where something has to be without what a camera stands on, so that it is
+/// at `p` with that. `moves` is whether it goes there, or else stands there all the time. `None`
+/// when what it stands on alone says where it is.
+#[must_use]
+pub fn under_rig(
+    project: &Project,
+    id: PlacementId,
+    time: Time,
+    p: [f64; 3],
+    moves: bool,
+) -> Option<[f64; 3]> {
+    let (scene, is) = project.placements.get(&id)?;
+    let motion = project.motions.get(&(*scene, id));
+    let Some(rig) = motion.and_then(|motion| rig_of(project, id, motion, time)) else {
+        return Some(p);
+    };
+    back(p, |lies| {
+        let stands = || match moves {
+            true => fixed(&is.at.p, "position").copied(),
+            false => Ok(lies),
+        };
+        let on = rig.place(lies, stands, time).ok()?;
+        Some(on.map_or(lies, |[_, p]| p))
+    })
+}
+
+/// What counts of what a camera stands on, whatever is only looked at.
+fn rig_of<'a>(
+    project: &Project,
+    id: PlacementId,
+    motion: &'a Motion,
+    time: Time,
+) -> Option<Stand<'a>> {
+    let entity = project
+        .entities
+        .get(&project.placements.get(&id)?.1.entity)?;
+    let stack = stack(motion, time, false, &mut Vec::new());
+    Stand::of(&stack, Rig::LEVELS.len()).filter(|_| entity.kind == "camera")
+}
+
+/// How many levels of what this one stands on are looked at.
+fn levels_of(only: Option<(PlacementId, usize)>, id: PlacementId) -> usize {
+    only.filter(|(is, _)| *is == id)
+        .map_or(Rig::LEVELS.len(), |(_, levels)| levels)
 }
 
 /// A placement that can be calculated at all, and its entity.

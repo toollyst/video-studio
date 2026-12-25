@@ -2,7 +2,7 @@ use kino_document::{
     At, Field, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Turn, Value,
 };
 use kino_evaluate::{
-    Axes, Frame, Kept, apart, apply, has_no_size, laid_at, leaning, swapped, times, undone,
+    Axes, Frame, Kept, apart, apply, has_no_size, leaning, on_rig_at, swapped, times, undone,
 };
 use kino_math::{Quat, Time, add, length, subtract};
 
@@ -142,7 +142,7 @@ fn seen_from(
             shifts: false,
         };
         carried(takes, &place, &rounding)?;
-        let there = |motion, p| laid_at(project, is.id, motion, Some(p), t);
+        let there = |motion, p| on_rig_at(project, is.id, motion, p, t);
         let now = Motion {
             takes: takes.clone(),
             ..motion.clone()

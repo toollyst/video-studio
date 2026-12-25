@@ -140,7 +140,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let mut now = files("format-99");
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
-        for (kind, is) in [("motion", 3), ("entity", 2), ("placements", 2)] {
+        for (kind, is) in [("motion", 4), ("entity", 2), ("placements", 2)] {
             text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
         }
         *is = text.into_bytes();
@@ -150,8 +150,44 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/3","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/4","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
+}
+
+/// Before `motion/4` what a camera stands on was kept and not calculated, and every part of it
+/// had a beginning and an end.
+#[test]
+fn an_old_rig_is_still_there_and_moves_nothing() {
+    let mut old = files("two-shots");
+    let camera = "pl_01kdvdna0ce00800000000000c";
+    let scene = old.keys().find_map(|path| path.strip_suffix("/scene.json"));
+    let path = format!("{}/motion/{camera}.json", scene.unwrap());
+    let parts = [
+        r#"{"range":[0,705600000],"kind":"arm","blend":7,"set":{"length":2}}"#,
+        r#"{"range":[705600000,1411200000],"kind":"snake"}"#,
+    ];
+    let motion = |rig: &str| {
+        let layer = format!(r#"{{"id":"ly_00000000000000000000000001"{rig}}}"#);
+        let take =
+            format!(r#"{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{layer}]}}"#);
+        format!(r#"{{"format":"motion/3","placement":"{camera}","takes":[{take}]}}"#).into_bytes()
+    };
+    old.insert(path.clone(), motion(""));
+    let (without, _) = Project::open(&old).unwrap();
+    old.insert(
+        path.clone(),
+        motion(&format!(r#","rig":{{"arm":[{}]}}"#, parts.join(","))),
+    );
+    let (project, remarks) = Project::open(&old).unwrap();
+    assert!(
+        remarks.is_empty() && project.read_only().is_none(),
+        "{remarks:?}"
+    );
+    assert_eq!(lines("old", &project), lines("old", &without));
+    let saved = project.to_files();
+    let text = String::from_utf8_lossy(&saved[&path]).replace([' ', '\n'], "");
+    assert!(text.contains(&format!("motion/{}", version_of("motion"))));
+    assert!(parts.iter().all(|part| text.contains(part)), "{text}");
 }
 
 #[test]

@@ -54,7 +54,18 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
 pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> Option<String> {
     let mut all = Vec::new();
     let key = some_key(of.name, project, dice);
+    let has_level = of.args.iter().any(|arg| arg.name == "level");
+    let rig = (has_level && dice.below(8) > 0).then(|| some_rig(project, dice));
     for arg in of.args {
+        if let Some(rig) = &rig {
+            if let Some((_, value)) = rig.iter().find(|(name, _)| *name == arg.name) {
+                all.push(format!(r#""{}":{value}"#, arg.name));
+                continue;
+            }
+            if ["values", "p", "target", "seed", "placement"].contains(&arg.name) {
+                continue;
+            }
+        }
         match (arg.name, &key) {
             ("of", Some((of, ..))) => all.push(format!(r#""of":"{of}""#)),
             ("field", Some((_, field, _))) => all.push(format!(r#""field":{field:?}"#)),
@@ -232,6 +243,33 @@ fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(Placement
     }
     let (of, field, t) = dice.pick(&all)?;
     Some((of, field.clone(), t))
+}
+
+/// A camera, and what one level under it can do. By chance hardly any of that goes together.
+fn some_rig(project: &Project, dice: &mut Dice) -> Vec<(&'static str, String)> {
+    let placed = project.placements.values().map(|(_, one)| one);
+    let is_camera = |id| {
+        project
+            .entities
+            .get(id)
+            .is_some_and(|is| is.kind == "camera")
+    };
+    let cameras: Vec<_> = placed.filter(|one| is_camera(&one.entity)).collect();
+    let (level, kind, name, value) = [
+        ("base", "stay", "p", "[1,2,3]"),
+        ("arm", "arm", "values", r#"{"length":2,"raise":30}"#),
+        ("head", "turn", "values", r#"{"pan":10}"#),
+        ("hand", "shake", "seed", "5"),
+        ("fix", "add", "p", "[0,0.5,0]"),
+    ][dice.below(5)];
+    let camera = dice
+        .pick(&cameras)
+        .map(|one| ("placement", format!("\"{}\"", one.id)));
+    let all = [("level", level), ("kind", kind)].map(|(name, is)| (name, format!("\"{is}\"")));
+    all.into_iter()
+        .chain(camera)
+        .chain([(name, value.into())])
+        .collect()
 }
 
 /// The whole command as one line. What is about a moment of a film needs a shot on screen.

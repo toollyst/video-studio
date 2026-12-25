@@ -1,0 +1,535 @@
+Act
+  id *Id (an id that begins with "ac_")
+  beat Option<Id (an id that begins with "bt_")> null
+  verb *text
+  to Option<Target> null
+  path [Point] []
+  len *Time
+  start ActStart {}
+  lane text "body"
+  locked bool false
+ActStart
+  at Option<Time> null
+  after Option<Id (an id that begins with "ac_")> null
+  edge text "end"
+  offset Time 0
+  anchor Option<Anchor> null
+Along
+  reach f64 2.5
+  backwards bool false
+  tilt bool true
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+At
+  p Value<[f64; 3]> [0,0,0]
+  q Value<Turn (a list of 4 numbers)> [0,0,0,1]
+  s Value<[f64; 3]> [1,1,1]
+  k [f64; 3] [0,0,0]
+Axes
+  x Keys<f64> {"keys":[]}
+  y Keys<f64> {"keys":[]}
+  z Keys<f64> {"keys":[]}
+Axis
+  name *text
+  values [text] []
+BallSize
+  radius Value<f64> 0.5
+Body
+  shape box: ShapeBody<BoxSize>, shape ball: ShapeBody<BallSize>, shape plane: ShapeBody<PlaneSize>, camera: CameraBody, light sun: ShapeBody<SunBody>, drawing: DrawingBody, other: Json
+BoxSize
+  size Value<[f64; 3]> [1,1,1]
+Calc
+  path progress facing layers evalOrder expr
+CameFrom
+  by text ""
+  license text ""
+  url text ""
+  date text ""
+  from text ""
+  release Option<i64> null
+  made text "unknown"
+  notice text ""
+  changed bool false
+CameraBody
+  sensor [f64; 2] [36,20.25]
+  lens Value<f64> 35
+Channel
+  on Option<Target> null
+  field *text
+  keys [Key<Json>] []
+Clip
+  id *Id (an id that begins with "cl_")
+  asset *text
+  start *Time
+  from Time 0
+  len Option<Time> null
+  rate Speed (a fraction such as [1,2]) [1,1]
+  repeat bool false
+  in Time 0
+  out Time 0
+  shape text ""
+  mirror bool false
+Clock
+  shift Time 0
+  hold [Hold] []
+  rate Speed (a fraction such as [1,2]) [1,1]
+  step [Stepped] []
+Clouds
+  cover Value<f64> 0
+  height Value<f64> 2000
+Code
+  id *Id (an id that begins with "cd_")
+  name text ""
+  seat text ""
+  slot text ""
+  lang text "wgsl/1"
+  knobs [Knob] []
+  steps Option<Json> null
+  reads [text] []
+  from text ""
+Drawing
+  id *Id (an id that begins with "dr_")
+  name text ""
+  asset text ""
+  strokes [Stroke] []
+DrawingBody
+  rate [u32; 2] [24,1]
+  drawings [Drawing] []
+  sheet [Exposed] []
+  palettes {{Json}} {}
+  palette text ""
+DrawnLine
+  width Value<f64> 1
+  color Option<Json> null
+  taper f64 0
+DrawnLook
+  kind text ""
+  shades [Shade] []
+  shadow text ""
+  lines Lines {}
+Edit
+  id *Id (an id that begins with "md_")
+  name text ""
+  slot *text
+  op text ""
+  opVersion i64 1
+  value Json {}
+  seed i64 0
+  target Option<Pick> null
+  on bool true
+  weight Value<f64> 1
+  scope Option<Scope> null
+  map text ""
+Entity
+  id *Id (an id that begins with "en_")
+  name *text
+  order *Order (a place in a row, such as "a0")
+  kind *text
+  category *text
+  body *Body
+  forward [f64; 3] [0,0,1]
+  pivot [f64; 3] [0,0,0]
+  scale f64 1
+  cruise Option<f64> null
+  materials {Material} {}
+  parts {Part} {}
+  edits [Edit] []
+  releases [Release] []
+  variants Variants {}
+  wearing [Wearing] []
+  rigMap {text} {}
+  standin Option<Standin> null
+  physics Option<Physics> null
+  locked bool false
+  source CameFrom {}
+  code [Code] []
+Exposed
+  layer text ""
+  drawings [text] []
+  hold u32 1
+  repeat u32 1
+  marks [Mark] []
+Facing
+  along Option<Along> null
+  at Option<LookAt> null
+  keys [Key<Turn (a list of 4 numbers)>] []
+  raw Option<Raw> null
+  spans [FacingSpan] []
+FacingSpan
+  range *[Time; 2]
+  blend Time 0
+  along Option<Along> null
+  at Option<LookAt> null
+  keys [Key<Turn (a list of 4 numbers)>] []
+  raw Option<Raw> null
+Focus
+  range *[Time; 2]
+  blend Time 0
+  target Option<Target> null
+  distance Option<Value<f64>> null
+Follow
+  target *Target
+  offset Option<[f64; 3]> null
+  distance Option<f64> null
+  soft f64 0
+  most Option<f64> null
+  when text "late"
+  room f64 0
+Formula
+  f *text
+FromRule
+  from *text
+Handle<Json>
+  t *Time
+  v *Json
+Handle<Turn (a list of 4 numbers)>
+  t *Time
+  v *Turn (a list of 4 numbers)
+Handle<[f64; 2]>
+  t *Time
+  v *[f64; 2]
+Handle<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+Handle<f64>
+  t *Time
+  v *f64
+Hold
+  at *Time
+  len *Time
+Key<Json>
+  t *Time
+  v *Json
+  in Option<Handle<Json>> null
+  out Option<Handle<Json>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<Turn (a list of 4 numbers)>
+  t *Time
+  v *Turn (a list of 4 numbers)
+  in Option<Handle<Turn (a list of 4 numbers)>> null
+  out Option<Handle<Turn (a list of 4 numbers)>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<[f64; 2]>
+  t *Time
+  v *[f64; 2]
+  in Option<Handle<[f64; 2]>> null
+  out Option<Handle<[f64; 2]>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+  in Option<Handle<[f64; 3]>> null
+  out Option<Handle<[f64; 3]>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<Json>
+  keys *[Key<Json>]
+Keys<Turn (a list of 4 numbers)>
+  keys *[Key<Turn (a list of 4 numbers)>]
+Keys<[f64; 2]>
+  keys *[Key<[f64; 2]>]
+Keys<[f64; 3]>
+  keys *[Key<[f64; 3]>]
+Keys<f64>
+  keys *[Key<f64>]
+Knob
+  id *Id (an id that begins with "kn_")
+  name text ""
+  kind text "number"
+  min Option<f64> null
+  max Option<f64> null
+  unit text ""
+  def *Value<Json>
+  value Option<Value<Json>> null
+Layer
+  id *Id (an id that begins with "ly_")
+  from text "hand"
+  mode text "over"
+  position Option<Position> null
+  facing Option<Facing> null
+  name text ""
+  weight Value<f64> 1
+  mask [text] []
+  fields [text] []
+  on bool true
+  solo bool false
+  locked bool false
+  acts [Act] []
+  clips [Clip] []
+  body {Keys<Json>} {}
+  face {Keys<Json>} {}
+  channels [Channel] []
+  rig Option<Rig> null
+  focus [Focus] []
+LayerMask
+  id *Id (an id that begins with "ms_")
+  kind text ""
+  in Option<Id (an id that begins with "ms_")> null
+  on bool true
+  weight Value<f64> 1
+  blend text "mix"
+  value Json {}
+Lines
+  outer Option<DrawnLine> null
+  crease Option<DrawnLine> null
+  material Option<DrawnLine> null
+  shadow Option<DrawnLine> null
+LookAt
+  target *Target
+  screen [f64; 2] [0,0]
+  when text "late"
+  soft f64 0
+  room f64 0
+Map
+  asset text ""
+  name text ""
+  tiles [Tile] []
+  uv i64 0
+  channel text ""
+  space text ""
+  move Value<[f64; 2]> [0,0]
+  size Value<[f64; 2]> [1,1]
+  turn Value<f64> 0
+  repeat text "repeat"
+  lay text "uv"
+  green text "up"
+  way i64 1
+Mark
+  at *i64
+  kind *text
+Material
+  base {Value<Json>} {}
+  layers [MaterialLayer] []
+  maps {Map} {}
+  look Option<DrawnLook> null
+MaterialLayer
+  id *Id (an id that begins with "ml_")
+  name text ""
+  kind text ""
+  in Option<Id (an id that begins with "ml_")> null
+  on bool true
+  locked bool false
+  weight Value<f64> 1
+  blend text "mix"
+  values {Value<Json>} {}
+  maps {Map} {}
+  mask [LayerMask] []
+  code Option<Id (an id that begins with "cd_")> null
+Motion
+  placement *Id (an id that begins with "pl_")
+  active Option<Id (an id that begins with "tk_")> null
+  takes [Take] []
+Override
+  id *Id (an id that begins with "ch_")
+  on Option<Target> null
+  field text ""
+  how text "value"
+  value Option<Json> null
+Parent
+  placement *Id (an id that begins with "pl_")
+  part Option<text> null
+  inheritScale bool true
+Part
+  name text ""
+  kind text "part"
+  parent Option<text> null
+  size Option<[f64; 3]> null
+Path
+  points [Point] []
+Physics
+  mass Option<Value<f64>> null
+  friction Option<Value<f64>> null
+  bounce Option<Value<f64>> null
+Pick
+  rule Json {}
+  spots [Spot] []
+  lost bool false
+Placement
+  id *Id (an id that begins with "pl_")
+  entity *Id (an id that begins with "en_")
+  order *Order (a place in a row, such as "a0")
+  label Option<text> null
+  parent Option<Parent> null
+  at At {}
+  pinned bool false
+  release Option<i64> null
+  was Option<Id (an id that begins with "en_")> null
+  states {Value<Json>} {}
+  show Show {}
+  clock Clock {}
+  overrides [Override] []
+PlaneSize
+  size Value<[f64; 2]> [1,1]
+Point
+  id *Id (an id that begins with "pt_")
+  name Option<text> null
+  p *[f64; 3]
+  t Option<Time> null
+  stay Time 0
+  arrive Pace ("auto", "even", "slow" or a number) "auto"
+  leave Pace ("auto", "even", "slow" or a number) "auto"
+  shape text "auto"
+  in Option<[f64; 3]> null
+  out Option<[f64; 3]> null
+  anchor Option<Anchor> null
+Position
+  path Option<Path> null
+  axes Option<Axes> null
+  raw Option<Raw> null
+  follow Option<Follow> null
+  spans [PositionSpan] []
+PositionSpan
+  range *[Time; 2]
+  blend Time 0
+  path Option<Path> null
+  axes Option<Axes> null
+  raw Option<Raw> null
+  follow Option<Follow> null
+Raw
+  asset *text
+  smooth f64 0
+Release
+  number *i64
+  hash *text
+  note text ""
+  by text ""
+  at text ""
+Rig
+  base [RigPart] []
+  arm [RigPart] []
+  head [RigPart] []
+  hand [RigPart] []
+  fix [RigPart] []
+  off [text] []
+RigPart
+  range Option<[Time; 2]> null
+  kind *text
+  blend Time 0
+  p Option<[f64; 3]> null
+  at Option<LookAt> null
+  values {f64} {}
+  seed i64 0
+  set Json {}
+Scope
+  shot Option<Id (an id that begins with "sh_")> null
+  scene Option<Id (an id that begins with "sc_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  variant {text} {}
+  at Option<Time> null
+  in Time 0
+  out Time 0
+Set
+  name calc sky camera entities placements motions codes
+Shade
+  at *f64
+  color Option<Json> null
+ShapeBody<BallSize>
+  shape *text
+  params BallSize {}
+ShapeBody<BoxSize>
+  shape *text
+  params BoxSize {}
+ShapeBody<PlaneSize>
+  shape *text
+  params PlaneSize {}
+ShapeBody<SunBody>
+  shape *text
+  params SunBody {}
+Show
+  picture bool true
+  shadow bool true
+  mirror bool true
+  holdout bool false
+  catcher bool false
+Sky
+  kind Option<text> null
+  color Option<Json> null
+  sun Option<Id (an id that begins with "pl_")> null
+  moon Option<Id (an id that begins with "pl_")> null
+  clouds Option<Clouds> null
+Spot
+  at *Surface
+  lost bool false
+Standin
+  build text ""
+  color Option<Json> null
+Stepped
+  range *[Time; 2]
+  every *i64
+Stroke
+  layer text "line"
+  color text ""
+  width f64 0.005
+  points [Dot (a list of 2 to 7 numbers)] []
+SunBody
+  power Value<f64> 100000
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Take
+  id *Id (an id that begins with "tk_")
+  name text ""
+  range *[Time; 2]
+  layers [Layer] []
+  performance Option<text> null
+  stars i64 0
+  status text ""
+  locked bool false
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null
+Tile
+  tile *i64
+  asset *text
+Value<Json>
+  Json, keys: Keys<Json>, f: Formula, from: FromRule
+Value<Turn (a list of 4 numbers)>
+  Turn (a list of 4 numbers), keys: Keys<Turn (a list of 4 numbers)>, f: Formula, from: FromRule
+Value<[f64; 2]>
+  [f64; 2], keys: Keys<[f64; 2]>, f: Formula, from: FromRule
+Value<[f64; 3]>
+  [f64; 3], keys: Keys<[f64; 3]>, f: Formula, from: FromRule
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule
+VariantSet
+  when {text} {}
+  changes [Override] []
+Variants
+  axes [Axis] []
+  sets [VariantSet] []
+Wearing
+  slot *text
+  entity *Id (an id that begins with "en_")
+  order i64 0
+  release Option<i64> null

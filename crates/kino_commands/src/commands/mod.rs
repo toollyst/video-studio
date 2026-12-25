@@ -16,6 +16,7 @@ mod parent;
 mod placement;
 mod points;
 pub(crate) mod project;
+mod rig;
 mod scene;
 pub(crate) mod set;
 mod shot;
@@ -39,7 +40,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent motion facing keys layer pace points shot cut data batch value
+    film project entity camera scene set placement parent motion facing keys layer rig pace points shot cut data batch value
 }
 
 const _: () = all_different(ABOUT);

@@ -564,10 +564,12 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         focal_mm: focal,
         sensor_mm: [w, h],
         near,
+        focus_m,
     } = is.camera;
     all("the place of the camera", &place.at)?;
     all("the turn of the camera", place.turn.0.as_flattened())?;
     all("the lens", &[focal, w, h, near])?;
+    all("the focus", focus_m.as_slice())?;
     let (Behind::Light(color) | Behind::Screen(color)) = &is.background;
     all("the background", color)?;
     let finish = &is.finish;

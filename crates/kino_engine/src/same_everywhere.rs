@@ -137,9 +137,10 @@ impl Sum {
             place,
             focal_mm: lens,
             sensor_mm: [width, height],
+            focus_m,
             ..
         } = moment.camera;
-        self.numbers([lens, width, height]);
+        self.numbers([lens, width, height].into_iter().chain(focus_m));
         for thing in &moment.things {
             self.add(&thing.number.to_le_bytes());
             self.add(&thing.mesh.0.to_le_bytes());

@@ -263,6 +263,17 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
                 }
             }
         }
+        let rig = layer
+            .rig
+            .as_ref()
+            .filter(|rig| from.turn && rig.is_on("head"));
+        for (i, part) in rig.iter().flat_map(|rig| &rig.head).enumerate() {
+            if let Some(look) = &part.at {
+                // What is calculated first does not change with the time.
+                let path = way(&to, "rig.head.#.at.target.placement", &[i]);
+                needs(path, None, &look.target);
+            }
+        }
         if let Some(position) = layer.position.as_ref().filter(|_| !from.turn) {
             if let Some(follow) = &position.follow {
                 let path = way(&to, "position.follow.target.placement", &[]);

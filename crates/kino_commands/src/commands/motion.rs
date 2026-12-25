@@ -6,9 +6,9 @@ use kino_document::{
 };
 use kino_evaluate::{
     FilmFrames, SAME, corner_of, curves_of, handles_of, is_alone, laid_at, place_for,
-    place_in_path, rests, scene_time, time_in_shot,
+    place_in_path, rests, scene_time, time_in_shot, under_rig,
 };
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, length, split, subtract, unit};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, atan2, length, split, subtract, unit};
 
 use super::placement::{POSITION, not_fixed};
 use crate::about::define;
@@ -23,12 +23,12 @@ pub fn points(layer: &Layer) -> &[Point] {
 }
 
 /// Whether there is a path that says where the placement is, or with `adds` also one that only
-/// says by how much it differs from another.
+/// says by how much it differs from another, or something that a camera stands on.
 pub fn has_path(work: &Work, scene: SceneId, id: PlacementId, adds: bool) -> bool {
     let motion = work.project.motions.get(&(scene, id));
     let mut layers = motion.iter().flat_map(|m| &m.takes).flat_map(|t| &t.layers);
     let counts = |mode: &str| mode == "over" || adds && mode == "add";
-    layers.any(|layer| counts(&layer.mode) && !points(layer).is_empty())
+    layers.any(|layer| layer.rig.is_some() || counts(&layer.mode) && !points(layer).is_empty())
 }
 
 /// A speed that can still be written down.
@@ -63,9 +63,33 @@ pub fn carried(
         shifts,
     }: &Rounding,
 ) -> Done {
-    let layers = takes.iter_mut().flat_map(|take| &mut take.layers);
     let counts = |mode: &str| mode == "over" || mode == "add" && !shifts;
     let turned = |p, handle| subtract(to(add(p, handle)), to(p));
+    // Under a camera, whatever its layer does to the ones below.
+    let layers = takes.iter_mut().flat_map(|take| &mut take.layers);
+    for rig in layers.filter_map(|layer| layer.rig.as_mut()) {
+        for stay in rig.base.iter_mut().filter(|part| part.kind == "stay") {
+            stay.p = stay.p.map(|p| round(to(p)));
+        }
+        if *shifts {
+            continue;
+        }
+        let [x, _, z] = turned([0.0; 3], [0.0, 0.0, -1.0]);
+        let aside = atan2(-x, -z).to_degrees();
+        for arm in rig.arm.iter_mut().filter(|part| part.kind == "arm") {
+            // Less is rounding.
+            if aside.abs() > 1e-9 {
+                *arm.values.entry("swing".into()).or_insert(0.0) += aside;
+            }
+            if let Some(length) = arm.values.get_mut("length").filter(|_| *longer != 1.0) {
+                *length = long(*length * longer)?;
+            }
+        }
+        for fix in &mut rig.fix {
+            fix.p = fix.p.map(|p| round(turned([0.0; 3], p)));
+        }
+    }
+    let layers = takes.iter_mut().flat_map(|take| &mut take.layers);
     for layer in layers.filter(|layer| counts(&layer.mode)) {
         let adds = layer.mode == "add";
         let facing = layer.facing.as_mut();
@@ -187,7 +211,9 @@ fn clear(work: &mut Work, Clear { placement: id, p }: Clear) -> Done {
     if let Some(motion) = work.project.motions.get(&(scene, id)) {
         let (at, mut takes) = (Place::Motion(scene, id), motion.takes.clone());
         let mut layers = takes.iter_mut().flat_map(|take| &mut take.layers);
-        let changes = layers.any(|layer| !layer.channels.is_empty());
+        let changes = layers.any(|layer| {
+            !layer.channels.is_empty() || layer.rig.is_some() || !layer.focus.is_empty()
+        });
         for layer in takes.iter_mut().flat_map(|take| &mut take.layers) {
             (layer.position, layer.facing) = (None, None);
         }
@@ -314,16 +340,24 @@ pub fn no_use(what: &str) -> Refusal {
     Refusal::bad(why).fix("turn the layer on, give it some weight, or choose another one")
 }
 
-/// What the layer has to say so that something is seen at `p`.
+/// What the layer has to say so that something is seen at `p`, also a camera on an arm.
 fn says(work: &Work, id: PlacementId, layer: Option<&Layer>, t: Time, p: [f64; 3]) -> Done<Place3> {
     let Some(layer) = layer else {
         return Ok(tidy(p));
     };
-    let is = place_for(work.project, id, layer.id, t, p).ok_or_else(|| no_use("its place"))?;
+    let is = under(work, id, t, p, true)?;
+    let is = place_for(work.project, id, layer.id, t, is).ok_or_else(|| no_use("its place"))?;
     // What lies on something else needs every digit to come out there.
     Ok(if is == p { tidy(p) } else { is })
 }
 type Place3 = [f64; 3];
+
+/// Where it is without what a camera stands on, when it is seen at `p`.
+fn under(work: &Work, id: PlacementId, t: Time, p: [f64; 3], moves: bool) -> Done<Place3> {
+    let fix = "turn its dolly on, or take away where that stays: camera.setRig";
+    let why = || Refusal::bad("what the camera stands on keeps it where it is now").fix(fix);
+    under_rig(work.project, id, t, p, moves).ok_or_else(why)
+}
 
 /// A point has a time already, and is moved, or it is a new one. Whatever stood still when the
 /// shot on screen began still stands there then, so that no shot before it looks different.
@@ -358,7 +392,8 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         .is_none_or(|(motion, layer)| is_alone(motion, layer));
     let Some(spot) = spot.filter(|_| !timed.is_empty()) else {
         if alone && when.is(start) {
-            return work.set(Place::Placement(ask.scene, id), &POSITION, &ask.p);
+            let p = tidy(under(work, id, t, args.p, false)?);
+            return work.set(Place::Placement(ask.scene, id), &POSITION, &p);
         }
         ask.p = says(work, id, layer, t, args.p)?;
         return begin(work, &ask, spot, new);

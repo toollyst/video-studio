@@ -24,6 +24,9 @@ mod path;
 #[cfg(test)]
 mod path_tests;
 mod progress;
+mod rig;
+#[cfg(test)]
+mod rig_tests;
 mod scene;
 mod stack;
 #[cfg(test)]
@@ -48,6 +51,7 @@ pub use keys::{cut, handles_as_now, keys_at, numbers_of};
 pub use layers::{LAYERS, Said, TIME, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use path::SAME;
+pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use scene::{
     SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, shapes_in,
     whereabouts,
@@ -55,7 +59,7 @@ pub use scene::{
 pub use stack::{
     LayerNow, is_alone, laid_at, layers_now, place_for, that_count, that_lean, value_for,
 };
-pub use stand::has_no_size;
+pub use stand::{RigNow, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{

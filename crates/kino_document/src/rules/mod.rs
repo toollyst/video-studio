@@ -32,7 +32,7 @@ use crate::files::{Files, Project};
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId};
 use crate::json::{Is, Json, read};
 use crate::records::{Layer, Motion, Placement};
-use crate::scene_records::{Home, Row};
+use crate::scene_records::{Home, Rig, RigPart, Row};
 
 /// A rule, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -581,6 +581,12 @@ fn layers(motion: &Motion) -> impl Iterator<Item = (usize, Vec<Step>, &Layer)> {
         let layers = is.layers.iter().enumerate();
         layers.map(move |(i, layer)| (take, way(i), layer))
     })
+}
+
+/// Every part of what a camera stands on, with the name of its level and its number there.
+fn rigged(layer: &Layer) -> impl Iterator<Item = (&'static str, usize, &RigPart)> {
+    let levels = layer.rig.iter().flat_map(Rig::levels);
+    levels.flat_map(|(level, all)| all.iter().enumerate().map(move |(n, one)| (level, n, one)))
 }
 
 /// A way that goes on from `to`: every `#` in `names` is the next number of `at`.

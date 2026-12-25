@@ -137,7 +137,7 @@ impl Kept {
         time: Time,
     ) -> SceneMoment {
         let order = self.order(project, scene);
-        let standing = Standing::new(self, project, scene, &order, time);
+        let standing = Standing::new(self, project, scene, &order, time, None);
         seen_through(&standing, through.into())
     }
 

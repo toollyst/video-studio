@@ -1,0 +1,17 @@
+# A camera that rides on something which turns, with all levels under it. Comes after
+# `two-shots.txt` and `keys.txt`.
+car = placement.drop {"scene":"$set","entity":"$box","p":[2,0.7,16],"s":[0.5,0.5,0.5]}
+motion.setPointAt {"placement":"$car","t":0,"p":[2,0.7,16]}
+motion.setPointAt {"placement":"$car","t":1411200000,"p":[-3,0.7,13]}
+motion.setPointAt {"placement":"$car","t":2822400000,"p":[-4,0.7,6]}
+motion.setFacing {"placement":"$car","kind":"along"}
+placement.setParent {"placement":"$wide","parent":"$car"}
+motion.setPointAt {"placement":"$wide","t":352800000,"p":[1,2,14]}
+motion.setPointAt {"placement":"$wide","t":2469600000,"p":[-1,2.5,12]}
+camera.setRig {"placement":"$wide","level":"arm","values":{"length":1.5,"raise":20,"swing":30}}
+camera.addSpan {"placement":"$wide","level":"arm","t":1058400000,"blend":705600000,"values":{"length":2,"raise":50,"swing":-40}}
+camera.addSpan {"placement":"$wide","level":"head","t":0,"len":1411200000,"target":"$moving"}
+camera.addSpan {"placement":"$wide","level":"head","t":1058400000,"blend":529200000,"target":"$growing","values":{"pan":5,"roll":2}}
+camera.addSpan {"placement":"$wide","level":"base","t":1764000000,"blend":352800000,"kind":"stay","p":[0,2,1]}
+camera.setShake {"placement":"$wide","size":0.02,"seed":7}
+camera.setRig {"placement":"$wide","level":"fix","p":[0.1,0,-0.2],"values":{"pan":1,"tilt":-2,"roll":0.5}}

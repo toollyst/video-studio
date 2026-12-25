@@ -48,7 +48,9 @@ const ASLEEP: &[(&str, &str)] = &[
         "takes/*/performance takes/*/stars takes/*/status takes/*/locked \
          takes/*/layers/*/acts takes/*/layers/*/clips \
          takes/*/layers/*/body takes/*/layers/*/face takes/*/layers/*/channels/*/keys \
-         takes/*/layers/*/rig takes/*/layers/*/focus takes/*/layers/*/position/axes \
+         takes/*/layers/*/rig/*/*/set \
+         takes/*/layers/*/rig/*/*/at/screen takes/*/layers/*/rig/*/*/at/when \
+         takes/*/layers/*/rig/*/*/at/soft takes/*/layers/*/rig/*/*/at/room takes/*/layers/*/position/axes \
          takes/*/layers/*/position/raw takes/*/layers/*/position/follow \
          takes/*/layers/*/position/spans takes/*/layers/*/position/path/points/*/anchor \
          takes/*/layers/*/facing/at/screen takes/*/layers/*/facing/at/when \
@@ -195,7 +197,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 135);
+    assert_eq!(wanted.len(), 158);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

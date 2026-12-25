@@ -67,6 +67,7 @@ export default defineConfig({
         "problems",
         "projects",
         "redraw",
+        "rig",
         "saving",
         "shell",
         "strip",

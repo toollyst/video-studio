@@ -164,14 +164,27 @@ pub fn looking_at(project: &Project, id: PlacementId) -> Vec<PlacementId> {
 }
 
 /// Where in a motion something looks at this one.
-fn ways_to(motion: &Motion, id: PlacementId) -> Vec<[Step; 4]> {
+fn ways_to(motion: &Motion, id: PlacementId) -> Vec<Vec<Step>> {
     let mut all = Vec::new();
     for (take, is) in motion.takes.iter().enumerate() {
         for (layer, is) in is.layers.iter().enumerate() {
+            let field = Step::Field;
+            let to = [
+                field("takes"),
+                Step::At(take),
+                field("layers"),
+                Step::At(layer),
+            ];
+            let mut look = |at: Option<&LookAt>, way: &[Step]| {
+                if at.is_some_and(|at| at.target.placement == Some(id)) {
+                    all.push([&to, way].concat());
+                }
+            };
             let at = is.facing.as_ref().and_then(|facing| facing.at.as_ref());
-            if at.is_some_and(|at| at.target.placement == Some(id)) {
-                let [takes, layers] = ["takes", "layers"].map(Step::Field);
-                all.push([takes, Step::At(take), layers, Step::At(layer)]);
+            look(at, &[field("facing"), field("at")]);
+            for (n, part) in is.rig.iter().flat_map(|rig| &rig.head).enumerate() {
+                let way = [field("rig"), field("head"), Step::At(n), field("at")];
+                look(part.at.as_ref(), &way);
             }
         }
     }
@@ -222,9 +235,8 @@ pub fn look_there(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
         return Ok(());
     };
     for from in looking_at(project, id) {
-        for layer in ways_to(&work.project.motions[&(scene, from)], id) {
-            let to = ["facing", "at", "target", "p"].map(Step::Field);
-            let path = [layer, to].concat();
+        for at in ways_to(&work.project.motions[&(scene, from)], id) {
+            let path = [&at[..], &["target", "p"].map(Step::Field)].concat();
             work.set(Place::Motion(scene, from), &path, &p)?;
         }
     }

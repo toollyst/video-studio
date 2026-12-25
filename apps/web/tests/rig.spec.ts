@@ -1,0 +1,223 @@
+import { expect, type Page, test } from "@playwright/test";
+import { call } from "./kept.ts";
+
+test.use({ viewport: { width: 1601, height: 1600 } });
+
+let errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+const CAMERA = "pl_01kdvdna0ce00800000000000c";
+const BOX = "pl_01kdvdna0ae00800000000000a";
+const id = (kind: string, n: number) => `${kind}_${String(n).padStart(26, "0")}`;
+
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const level = (page: Page, name: string) => page.locator(`[data-level=${name}]`);
+async function enter(page: Page, name: string, text: string) {
+  await field(page, name).fill(text);
+  await field(page, name).press("Enter");
+}
+async function open(page: Page) {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(page.locator('[data-do="play.toggle"]')).toHaveText("Play");
+}
+const undo = (page: Page) => page.keyboard.press("Control+z");
+
+/** Where the camera is and which way it looks now, as the page says it with two digits. */
+async function now(page: Page): Promise<number[]> {
+  const text = await page.locator(`[data-now="${CAMERA}"]`).textContent();
+  return (text?.match(/-?\d+\.\d\d/g) ?? []).slice(0, 6).map(Number);
+}
+async function isNow(page: Page, wanted: number[]) {
+  await expect(async () => {
+    const is = await now(page);
+    expect(is).toHaveLength(6);
+    for (const [i, x] of wanted.entries()) {
+      expect(Math.abs((is[i] ?? 9e9) - x), `${is} ${wanted}`).toBeLessThan(0.016);
+    }
+  }).toPass({ timeout: 10_000 });
+}
+/** The direction from one place to another. */
+function toward(from: number[], to: number[]): number[] {
+  const way = to.map((x, i) => x - (from[i] ?? 0));
+  const far = Math.hypot(...way);
+  return way.map((x) => x / far);
+}
+
+test("a camera gets an arm, a head and a hand, and each can be switched off", async ({
+  page,
+}, info) => {
+  await open(page);
+  // From (0, 2.2, 14) to (4, 2.2, 14) within two seconds.
+  for (const [n, x] of [0, 4].entries()) {
+    const ids = { point: id("pt", n), start: id("pt", 9), take: id("tk", n), layer: id("ly", n) };
+    const args = { placement: CAMERA, t: n * 1_411_200_000, p: [x, 2.2, 14], ...ids };
+    expect(await call(page, "motion.setPointAt", args)).not.toContain("missing");
+  }
+  const scene = page.getByRole("list", { name: "In this scene" });
+  await scene.getByRole("button", { name: "Camera A (camera)", exact: true }).click();
+  await enter(page, "Frame", "48");
+  await isNow(page, [4, 2.2, 14, 0, 0, -1]);
+  await expect(field(page, "Dolly: On")).toBeChecked();
+
+  await enter(page, "Arm length m", "2");
+  await isNow(page, [4, 2.2, 12]);
+  await enter(page, "Arm raise °", "30");
+  await isNow(page, [4, 3.2, 14 - Math.sqrt(3), 0, 0, -1]);
+  const eye = [4, 3.2, 14 - Math.sqrt(3)];
+
+  // The box is at (0, 0.7, 2) by then, and the ball always at (3, 1, -4).
+  const [box, ball] = [toward(eye, [0, 0.7, 2]), toward(eye, [3, 1, -4])];
+  const head = level(page, "head");
+  await head.getByRole("combobox", { name: "Look at", exact: true }).selectOption({ label: "Box" });
+  await isNow(page, [...eye, ...box]);
+  await expect(head.locator("li")).toHaveText(["always · look at Box · 0.0 s blend 100%"]);
+
+  // From here on it looks at the ball, and that takes a second.
+  await head
+    .getByRole("combobox", { name: "From here on", exact: true })
+    .selectOption({ label: "Ball" });
+  await enter(page, "Head: how long the new one comes in", "1");
+  await head.getByRole("button", { name: "Add span", exact: true }).click();
+  await expect(head.locator("li").nth(1)).toHaveText(
+    /^2\.0–\d\.\d s · look at Ball · 1\.0 s blend 0%$/,
+  );
+  await isNow(page, [...eye, ...box]);
+  await enter(page, "Frame", "60");
+  await expect(head.locator("li").nth(1)).toHaveText(/ 50%$/);
+  await enter(page, "Frame", "84");
+  await isNow(page, [...eye, ...ball]);
+
+  // A hand that holds it. Off is as before, to the last digit.
+  await enter(page, "Hand size % of the picture", "30");
+  await expect(level(page, "hand")).toHaveAttribute("data-counts", "true");
+  await expect
+    .poll(async () => (await now(page)).slice(3))
+    .not.toEqual(ball.map((x) => Number(x.toFixed(2))));
+  await info.attach("levels", { body: await page.screenshot(), contentType: "image/png" });
+  await field(page, "Hand: On").click();
+  await expect(field(page, "Hand: On")).not.toBeChecked();
+  await expect(level(page, "hand")).toContainText("it is off");
+  await isNow(page, [...eye, ...ball]);
+
+  // All of it back, one after another: the hand on, its size, the span, and the box.
+  for (let n = 0; n < 4; n++) await undo(page);
+  await isNow(page, [...eye, 0, 0, -1]);
+  await expect(head.locator("li")).toHaveCount(0);
+});
+
+const inScene = (page: Page, name: string) =>
+  page.getByRole("list", { name: "In this scene" }).getByRole("button").filter({ hasText: name });
+/** Where the box and the camera are at frame 70. */
+async function both(page: Page): Promise<number[][]> {
+  const args = { placements: [BOX, CAMERA], t: (70 * 705_600_000) / 24 };
+  const { all }: { all: { p: number[] }[] } = JSON.parse(await call(page, "where", args));
+  return all.map(({ p }) => p);
+}
+/** Presses there in the picture, goes some way, and lets go. */
+async function drag(page: Page, at: [number, number], by: [number, number]) {
+  const box = await page.locator("[data-panel=view] canvas").boundingBox();
+  const [x, y] = [
+    (box?.x ?? 0) + (box?.width ?? 0) * at[0],
+    (box?.y ?? 0) + (box?.height ?? 0) * at[1],
+  ];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + by[0], y + by[1], { steps: 4 });
+  await page.mouse.up();
+}
+const points = (page: Page) => page.getByRole("list", { name: "Points" }).getByRole("listitem");
+
+test("a hand moves a camera on an arm as far as it goes itself", async ({ page }, info) => {
+  await open(page);
+  await inScene(page, "Camera A").click();
+  await enter(page, "Arm length m", "2");
+  await enter(page, "Arm raise °", "90");
+  await isNow(page, [0, 4.2, 14]);
+
+  // Here the box is in the picture.
+  const at: [number, number] = [0.61, 0.7];
+  await enter(page, "Frame", "70");
+  await isNow(page, [0, 4.2, 14]);
+  await drag(page, at, [0, 0]);
+  await expect(inScene(page, "Box")).toHaveAttribute("aria-pressed", "true");
+  await inScene(page, "Camera A").click({ modifiers: ["Control"] });
+
+  const near = (a: number[] = [], b: number[] = []) =>
+    expect(Math.hypot(...a.map((x, i) => x - (b[i] ?? 0))), `${a} ${b}`).toBeLessThan(2e-6);
+  /** Both go as far, and nothing else happens. */
+  const together = async (at: [number, number]) => {
+    const [box = [], camera = []] = await both(page);
+    await drag(page, at, [20, 0]);
+    await expect.poll(async () => (await both(page))[0]).not.toEqual(box);
+    const [now = [], eye] = await both(page);
+    const by = now.map((x, i) => x - (box[i] ?? 0));
+    expect(Math.hypot(...by)).toBeGreaterThan(0.1);
+    near(
+      eye,
+      camera.map((x, i) => x + (by[i] ?? 0)),
+    );
+  };
+  await together(at);
+  // It stands somewhere else now, and has no path.
+  await inScene(page, "Camera A").click();
+  await expect(points(page)).toHaveCount(0);
+
+  // The same with a path, again and again.
+  for (const [n, x] of [0, 4].entries()) {
+    const ids = { point: id("pt", n), start: id("pt", 9) };
+    const args = { placement: CAMERA, t: n * 1_411_200_000, p: [x, 4.2, 14], ...ids };
+    expect(await call(page, "motion.setPointAt", args)).not.toContain("refused");
+  }
+  await isNow(page, [4, 4.2, 14]);
+  await expect(points(page)).toHaveCount(2);
+  await inScene(page, "Box").click({ modifiers: ["Control"] });
+  for (const n of [1, 2, 3]) await together([at[0] + (20 * n) / 960, at[1]]);
+
+  // "Be here at" a place in the picture is that place, however long the arm is.
+  await inScene(page, "Camera A").click();
+  const here = async () => {
+    const [, was] = await both(page);
+    await page.keyboard.press("Shift+P");
+    await drag(page, [0.5, 0.8], [0, 0]);
+    await expect.poll(async () => (await both(page))[1]).not.toEqual(was);
+    return [was, (await both(page))[1]];
+  };
+  const [was = [], long] = await here();
+  await page.screenshot({ path: info.outputPath("here.png") });
+  await undo(page);
+  await isNow(page, was);
+  await field(page, "Arm: On").click();
+  await isNow(page, [was[0] ?? 0, (was[1] ?? 0) - 2, was[2] ?? 0]);
+  near((await here())[1], long);
+});
+
+test("a span that is added between two others is the chosen one", async ({ page }) => {
+  await open(page);
+  await inScene(page, "Camera A").click();
+  const head = level(page, "head");
+  const add = async (frame: string, count: number, chosen: number) => {
+    await enter(page, "Frame", frame);
+    await head.getByRole("button", { name: "Add span", exact: true }).click();
+    await expect(head.locator("li")).toHaveCount(count);
+    const is = head.locator("li").nth(chosen).getByRole("button");
+    await expect(is).toHaveAttribute("aria-pressed", "true");
+  };
+  await add("0", 1, 0);
+  await add("60", 2, 1);
+  await enter(page, "Head pan °", "50");
+  await add("24", 3, 1);
+  await expect(field(page, "Head from s")).toHaveValue("1");
+  await enter(page, "Head pan °", "-20");
+  await expect(field(page, "Head pan °")).toHaveValue("-20");
+  // What was typed in is about that one alone.
+  await head.locator("li").nth(2).getByRole("button").click();
+  await expect(field(page, "Head from s")).toHaveValue("2.5");
+  await expect(field(page, "Head pan °")).toHaveValue("50");
+});

@@ -126,8 +126,8 @@ record! {
         acts: Vec<Act> = vec![] => asleep, clips: Vec<Clip> = vec![] => asleep,
         body: Kept<String, Keys<Json>> = Kept::default() => asleep,
         face: Kept<String, Keys<Json>> = Kept::default() => asleep,
-        channels: Vec<Channel> = vec![], rig: Option<Rig> = None => asleep,
-        focus: Vec<Focus> = vec![] => asleep,
+        channels: Vec<Channel> = vec![], rig: Option<Rig> = None,
+        focus: Vec<Focus> = vec![],
     }
     Position {
         path: Option<Path> = None, axes: Option<Axes> = None => asleep,

@@ -56,6 +56,10 @@ word | data.create {"id":"$new_da","name":"New","word":300,"parts":[]} | {"of":"
 item | data.create {"id":"$new_da","name":"New","item":7,"parts":[{"hash":"$asset","bytes":25,"full":24}]} | {"of":"$data","path":["item"],"to":7}
 item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","bytes":25,"full":13}}]} | {"of":"$data","path":["parts"],"to":[{"hash":"$asset","bytes":25,"full":13}]}
 - | batch | what is in it is looked at like everything else
+- | camera.addSpan | as for camera.setRig
+- | camera.deleteSpan | it only takes a part away
+- | camera.setRig | V-04 looks at the moments, and an arm can have any length
+- | camera.setShake | as for camera.setRig
 - | data.delete | it only takes a record away
 - | entity.rename | a name can be anything
 - | entity.resetMaterial | it only takes values away
@@ -108,6 +112,7 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 @ commands/pace.rs | 3 | moments of all points of a path
 @ commands/parent.rs | 1 | what it goes along with has no size in some direction
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
+@ commands/rig.rs | 4 | numbers without an end, a hand that stands still, and moments of a part
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames
 @ commands/value.rs | 1 | a line of code, which is also looked at when a project is opened
 @ work.rs | 1 | no room between two in a row

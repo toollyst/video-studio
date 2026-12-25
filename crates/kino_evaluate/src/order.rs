@@ -22,7 +22,7 @@ pub enum Step {
     Still,
     /// Its own place and direction, or its path and the way that goes.
     Stand,
-    /// Sticks that move it. Nothing yet.
+    /// What a camera stands on: how that moves it.
     Rig,
     /// What it plays. Nothing yet.
     Act,
@@ -32,9 +32,9 @@ pub enum Step {
     Along,
     /// What it holds for a while. Nothing yet.
     Contact,
-    /// What it looks at.
+    /// What it looks at, and how the head of a camera is turned.
     Look,
-    /// Nothing yet.
+    /// The hand that holds a camera, and what puts that right.
     Shake,
     /// What is different only in this shot. Nothing yet.
     InShot,
@@ -73,11 +73,17 @@ impl Needs {
     /// A part counts as the whole of it, because that is how it is calculated.
     pub fn of(project: &Project, scene: SceneId, is: &Placement) -> Self {
         let layers = motion_of(project, (scene, is.id)).0;
-        let looks = layers.into_iter().flat_map(that_count).map(looks);
-        let looks = looks.filter_map(|looks| match looks {
-            Looks::At(at) => at.target.placement.filter(|id| *id != is.id),
+        let layers = layers.into_iter().flat_map(that_count);
+        let rigs = layers.clone().filter_map(|layer| layer.rig.as_ref());
+        let heads = rigs
+            .filter(|rig| rig.is_on("head"))
+            .flat_map(|rig| &rig.head);
+        let looks = layers.filter_map(|layer| match looks(layer) {
+            Looks::At(at) => Some(at),
             _ => None,
         });
+        let looks = looks.chain(heads.filter_map(|part| part.at.as_ref()));
+        let looks = looks.filter_map(|at| at.target.placement.filter(|id| *id != is.id));
         Self {
             along: is.parent.as_ref().map(|parent| parent.placement),
             looks: looks.collect(),

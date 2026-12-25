@@ -284,14 +284,18 @@ pub fn place_for(
         return None;
     }
     let below = || is.at.p.fixed().copied().ok_or_else(String::new);
-    let seen = |x: f64| {
-        let instead = Some((stack[n].at, [x; 3]));
+    back(p, |x| {
+        let instead = Some((stack[n].at, x));
         let kept = &mut Kept::default();
         places(kept, project, of, &stack, time, &below, instead)
             .ok()?
             .p
-    };
-    let (none, all) = (seen(0.0)?, seen(1.0)?);
+    })
+}
+
+/// Which place is `seen` at `p`. `None` when every place is seen at the same one.
+pub(crate) fn back(p: [f64; 3], seen: impl Fn([f64; 3]) -> Option<[f64; 3]>) -> Option<[f64; 3]> {
+    let (none, all) = (seen([0.0; 3])?, seen([1.0; 3])?);
     if (none, all) == ([0.0; 3], [1.0; 3]) {
         return Some(p);
     }
@@ -359,7 +363,7 @@ pub struct LayerNow<'a> {
     pub layer: &'a Layer,
     /// How much of it counts by itself, when that can be calculated.
     pub weight: Option<f64>,
-    /// What it says something about: `position`, `facing` and the fields that have keys.
+    /// What it says something about: `position`, `facing`, `rig` and the fields that have keys.
     pub has: Vec<&'a str>,
     /// Whether it is in the picture.
     pub counts: bool,
@@ -406,6 +410,9 @@ fn now<'a>(
     if Looks::of(layer) != Looks::Still {
         let not = "only what covers can say where to look";
         part("facing", adds(layer).then_some(not));
+    }
+    if layer.rig.is_some() {
+        part("rig", None);
     }
     for one in layer.channels.iter().filter(|one| !one.keys.is_empty()) {
         let not = "it is about a part of it, which is not calculated yet";

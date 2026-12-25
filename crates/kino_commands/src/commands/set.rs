@@ -7,7 +7,7 @@ use kino_document::{
     Placement, PlacementId, Project, SceneId, SeedId, Sky, Step, Value, is_id, number_of, own_ids,
     raise, version_of,
 };
-use kino_evaluate::goes_somewhere;
+use kino_evaluate::{goes_somewhere, rig_shown};
 
 use super::motion::{Spot, widen};
 use crate::about::define;
@@ -33,7 +33,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/6", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/7", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -147,8 +147,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/6","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/6","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/7","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/7","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,
@@ -190,8 +190,11 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     let camera = camera.filter(|_| first.is_some());
     if let Some(camera) = camera {
         let motion = work.project.motions.get(&(scene, camera));
-        if work.placement(camera)?.1.pinned || motion.is_some_and(goes_somewhere) {
-            let why = format!("{camera} is pinned or moves, so it cannot go to another place");
+        let moves = |motion| goes_somewhere(motion) || rig_shown(motion, None).is_some();
+        if work.placement(camera)?.1.pinned || motion.is_some_and(moves) {
+            let why = format!(
+                "{camera} is pinned or moves, or stands on something, so it stays where it is"
+            );
             return Err(Refusal::bad(why).fix("without \"camera\", the one of the set comes too"));
         }
     }
@@ -343,6 +346,8 @@ fn led(mut own: Motion, set: Motion) -> Motion {
             && layer.fields.is_empty()
             && layer.on
             && !layer.locked
+            && layer.rig.is_none()
+            && layer.focus.is_empty()
     };
     let hands = layers.iter().filter(|layer| layer.from == "hand").count();
     match (layer.map(|layer| &mut layers[layer]), theirs) {

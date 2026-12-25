@@ -12,7 +12,7 @@ pub type Axes = [[f64; 3]; 3];
 
 /// Less than this to the side of a way of one metre is straight up or down. What is left of
 /// it then is rounding, and would point anywhere.
-const STEEP: f64 = 1e-6;
+pub const STEEP: f64 = 1e-6;
 
 /// How far to look back where a path turns on the spot.
 const A_LITTLE: f64 = 1e-3;
