@@ -20,10 +20,13 @@ test.setTimeout(LONG ? 1_800_000 : 180_000);
 listen();
 
 const SECOND = 705_600_000;
-/** Counts what a worker holds, and how long the encoder keeps it busy. */
+/** Counts what a worker holds, how long the encoder keeps it busy, and how long commands wait. */
 const COUNT = `
-  const log = { encoders: new Set(), frames: 0, encoded: 0, spent: [], shown: [], memories: [] };
+  const log = { encoders: new Set(), frames: 0, encoded: 0, spent: [], shown: [], memories: [], waited: [] };
   self.log = log;
+  self.addEventListener("message", ({ data }) => {
+    if (data?.do === "run") log.waited.push(performance.timeOrigin + performance.now() - data.asked);
+  });
   const [Encoder, Frame, wait] = [VideoEncoder, VideoFrame, self.requestAnimationFrame];
   self.VideoEncoder = class extends Encoder {
     constructor({ output, error }) {
@@ -59,6 +62,8 @@ type Log = {
   spent: [number, number][];
   shown: number[];
   memories: WebAssembly.Memory[];
+  /** For how many milliseconds each command lay there before the engine could take it. */
+  waited: number[];
 };
 const worker = (page: Page) => {
   const found = page.workers().find((one) => /worker-/.test(one.url()));
@@ -78,10 +83,10 @@ const several = (page: Page, least: number) =>
     .poll(() => count(page), { timeout: 60_000, intervals: [50] })
     .toBeGreaterThanOrEqual(least);
 
-/** A film with an edit that can be taken back, and all that is sent to the engine with its time. */
+/** A film with an edit that can be taken back, and the names of all that is sent to the engine. */
 async function edited(page: Page, info: TestInfo, second: number, before = COUNT, size?: number[]) {
   await page.addInitScript(() => {
-    const sent: [string, number][] = [];
+    const sent: string[] = [];
     const Real = Worker;
     window.Worker = class extends Real {
       constructor(...all: ConstructorParameters<typeof Worker>) {
@@ -89,8 +94,8 @@ async function edited(page: Page, info: TestInfo, second: number, before = COUNT
         Object.assign(window, { sent, line: this });
         const post = this.postMessage.bind(this);
         this.postMessage = (ask: { do: string }, more: never) => {
-          sent.push([ask.do, performance.now()]);
-          post(ask, more);
+          sent.push(ask.do);
+          post({ ...ask, asked: performance.timeOrigin + performance.now() }, more);
         };
       }
     };
@@ -101,29 +106,36 @@ async function edited(page: Page, info: TestInfo, second: number, before = COUNT
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
 }
 
-/** Changes a color so many times, and says how long each time was until the next picture. */
-const waits = (page: Page, times: number) =>
-  page.evaluate(async (times) => {
-    const { sent } = window as never as { sent: [string, number][] };
+/**
+ * Changes a color so many times, and says how long the engine was busy with something else each
+ * time. How long the page draws after that has nothing to do with it, and is long on a slow
+ * computer.
+ */
+async function waits(page: Page, times: number): Promise<number[]> {
+  const waited = () =>
+    worker(page).evaluate(() => (self as never as { log: Log }).log.waited.splice(0));
+  await waited();
+  await page.evaluate(async (times) => {
+    const { sent } = window as never as { sent: string[] };
     const button = (name: string) =>
       [...document.querySelectorAll("button")].find((one) => one.textContent === name);
-    const waits: number[] = [];
     let seed = 1;
     for (let n = 0; n < times; n++) {
       seed = (seed * 48_271) % 0x7fffffff;
       await new Promise((go) => setTimeout(go, 40 + (seed % 160)));
       sent.length = 0;
       button(n % 2 ? "Redo" : "Undo")?.click();
-      for (let ms = 0; ms < 5000 && !sent.some(([what]) => what === "lookFilm"); ms++)
+      for (let ms = 0; ms < 5000 && !sent.includes("lookFilm"); ms++)
         await new Promise((go) => setTimeout(go, 1));
-      const at = (what: string) => sent.find(([is]) => is === what)?.[1] ?? Number.NaN;
-      waits.push(at("lookFilm") - at("run"));
     }
-    return waits.sort((a, b) => a - b);
   }, times);
+  const all = await waited();
+  expect(all).toHaveLength(times);
+  return all.sort((a, b) => a - b);
+}
 const late = (waits: number[]) => waits[Math.floor(waits.length * 0.95)] ?? Number.NaN;
 /** So many milliseconds at most. A computer that does other things as well is late by itself. */
-const AT_MOST = process.env.CI ? 20 : 50;
+const AT_MOST = process.env.CI ? 15 : 25;
 
 test("what somebody does never waits for a film that is made", async ({ page }, info) => {
   await edited(page, info, (LONG ? 190 : 20) * SECOND);
