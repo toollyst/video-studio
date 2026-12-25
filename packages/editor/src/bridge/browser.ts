@@ -1,4 +1,15 @@
-import { CACHE, forEach, isAsset, JOURNAL, missing, name, type Place, type Write } from "./disk.ts";
+import {
+  CACHE,
+  forEach,
+  isAsset,
+  isSame,
+  JOURNAL,
+  missing,
+  name,
+  PIECE,
+  type Place,
+  type Write,
+} from "./disk.ts";
 import type { Packed, Project, ProjectFile } from "./messages.ts";
 
 /** A file that only one can have open. The types of a page do not know what workers have. */
@@ -14,8 +25,6 @@ type CanOpen = FileSystemFileHandle & { createSyncAccessHandle(): Promise<OpenFi
 const FORMAT = "browser/1";
 /** How long to wait for one who had the file before and is slow to let go of it. */
 const LATE = 5000;
-/** Of a large file so much is in the memory at a time. */
-const PIECE = 8 << 20;
 
 /** Written again and again into two files in turn, so that one of them is always whole. */
 type Turned = { format: string; n: number };
@@ -176,7 +185,7 @@ export class BrowserDisk implements Place {
     if (path.startsWith(CACHE)) return this.#cache(name(path), bytes);
     // One that is gone or not whole can come back.
     const there = await this.file(path).catch(() => undefined);
-    if (there?.size === bytes.size) return;
+    if (await isSame(there, bytes).catch(() => false)) return;
     const part = await this.#write(bytes);
     (await this.#opened(part)).flush();
     this.close();

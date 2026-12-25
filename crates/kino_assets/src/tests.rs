@@ -320,3 +320,27 @@ fn sixteen_bits_stay_more_than_eight() {
         all[0].as_chunks::<8>().0.iter().map(|x| &x[..2]).collect();
     assert!(different.len() > 256, "{}", different.len());
 }
+
+/// The browser reads the same files and is held to the same text, see `packages/editor/tests`.
+#[test]
+fn the_browser_makes_the_same_of_a_picture() {
+    let deep = include_bytes!("../../../tests/pictures/small/deep.png");
+    let files = [
+        ("base-420-p3.jpg", JPEG_P3),
+        ("deep.png", deep),
+        ("lossless.webp", WEBP),
+        ("lossy-p3.webp", WEBP_P3),
+        ("progressive-444.jpg", JPEG),
+    ];
+    let mut text = String::new();
+    for (name, file) in files {
+        for wanted in ["file", "data", "linear", "normal-curved"] {
+            let (found, levels) = levels(file, wanted);
+            let mut sum = Sha256::new_with_prefix(found.line());
+            levels.iter().for_each(|level| sum.update(level));
+            text += &format!("{name} {wanted} {:x}\n", sum.finalize());
+        }
+    }
+    let expected = include_str!("../../../tests/values/prepared-pictures.txt");
+    assert_eq!(text, expected, "\n{text}");
+}

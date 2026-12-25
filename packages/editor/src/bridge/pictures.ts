@@ -1,24 +1,39 @@
 // The pictures on surfaces. The engine says which ones it needs. A worker of its own reads each
 // of them, so nobody waits for that, and all the memory it took is given back in the end.
 import type { Says, Work } from "./jobs.ts";
+import PictureWorker from "./picture-worker.ts?worker&inline";
 
 /** So much is given to the engine at once. */
 const PIECE = 8 << 20;
 
-/** What the reader is given first. With a `name` it only says what the file is. */
-export type ReaderAsk = { file: Blob; name: string } | { file: Blob; wanted: string } | "next";
+/**
+ * What the reader is given first. With a `name` it only says what the file is, and with a `sum`,
+ * which is a SHA-256, it only reads a file that has it.
+ */
+type First = { file: Blob } & ({ name: string } | { wanted: string; sum?: string | undefined });
+export type ReaderAsk = First | "next";
+/** With the first ask goes the code that reads. */
+export type ToReader = (First & { part: WebAssembly.Module }) | "next";
 /** It answers every ask once. After the last level comes one that is nothing. */
 export type ReaderSays =
   | { path: string; answer: string }
+  /** The one that the file has instead. */
+  | { sum: string }
   | { line: string }
   | { level: Uint8Array<ArrayBuffer> | undefined }
   | { why: string };
 
-/** A worker that reads one picture. */
+/** A worker that reads one picture, as soon as the code for that is there. */
 export class Reader {
-  #worker = new Worker(new URL("./picture-worker.ts", import.meta.url), { type: "module" });
+  // It is in the text of whoever starts it, so nothing has to be fetched for that.
+  #worker = new PictureWorker();
+  #part: Promise<WebAssembly.Module>;
   /** Tells whoever waits for an answer that there will be none. */
   #fail: (why: Error) => void = () => {};
+
+  constructor(part: Promise<WebAssembly.Module>) {
+    this.#part = part;
+  }
 
   ask(ask: ReaderAsk): Promise<Exclude<ReaderSays, { why: string }>> {
     return new Promise((answer, fail) => {
@@ -27,7 +42,11 @@ export class Reader {
         "why" in data ? fail(new Error(data.why)) : answer(data);
       // It has no room for a picture that large, or it could not be loaded.
       this.#worker.onerror = () => fail(new Error("reading it took more memory than there is"));
-      this.#worker.postMessage(ask);
+      if (ask === "next") return this.#worker.postMessage(ask);
+      const begin = (part: WebAssembly.Module) => {
+        this.#worker.postMessage({ ...ask, part } satisfies ToReader);
+      };
+      this.#part.then(begin).catch(fail);
     });
   }
 
@@ -48,6 +67,8 @@ export type Between = {
   /** Says whether it is still needed. */
   starts: (key: string, line: string) => boolean;
   rows: (key: string, level: number, first: number, bytes: Uint8Array) => void;
+  /** What is in its file is not what it was. Ends it, and says that for people. */
+  wrong: (key: string, path: string, sum: string) => string | undefined;
   ends: (key: string, why?: string) => void;
   read: () => Pick<Reader, "ask" | "close">;
 };
@@ -148,17 +169,30 @@ export class PictureWork implements Work {
 
   /** Begins to read its file. Gives `false` when nobody needs it any more. */
   async #read(): Promise<boolean> {
-    let file: Blob | undefined;
-    for (const path of this.#is.files) file ??= await this.#how.file(path);
-    if (!file) throw new Error("its file is missing");
-    if (this.#ended) return false;
-    const reader = this.#how.read();
-    this.#reader = reader;
-    const said = await reader.ask({ file, wanted: this.#is.wanted });
-    if (!("line" in said) || this.#ended) return false;
-    if (!this.#how.starts(this.#is.key, said.line)) return false;
-    this.#levels = levelsOf(said.line);
-    this.#parts.push(said.line);
+    const { key, asset, wanted, files } = this.#is;
+    // Only what is called by a SHA-256 can be told from something else.
+    const sum = asset.length === 64 ? asset : undefined;
+    let wrong: { path: string; sum: string } | undefined;
+    for (const path of files) {
+      const file = await this.#how.file(path);
+      if (this.#ended) return false;
+      if (!file) continue;
+      const reader = this.#how.read();
+      this.#reader = reader;
+      const said = await reader.ask({ file, wanted, sum });
+      if ("line" in said) return this.#begin(reader, said.line);
+      reader.close();
+      this.#reader = undefined;
+      if ("sum" in said) wrong ??= { path, sum: said.sum };
+    }
+    const why = wrong && this.#how.wrong(key, wrong.path, wrong.sum);
+    throw new Error(why ?? "its file is missing");
+  }
+
+  #begin(reader: ReturnType<Between["read"]>, line: string): boolean {
+    if (this.#ended || !this.#how.starts(this.#is.key, line)) return false;
+    this.#levels = levelsOf(line);
+    this.#parts.push(line);
     this.#level = async () => {
       const next = await reader.ask("next");
       if (!("level" in next) || !next.level) throw new Error("not all of it could be read");

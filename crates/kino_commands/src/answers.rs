@@ -39,7 +39,7 @@ pub(crate) const DONE: Shape = Either(&[
         undo: Yes,
         /// Whether there is something to redo now.
         redo: Yes,
-        /// How many there are now, see `project.problems`.
+        /// How many there are now, see `project.problems`. Files of pictures do not count.
         problems: Whole,
         /// Only after `film.setFormat`.
         frames: RECOUNT => maybe,
@@ -110,7 +110,8 @@ pub(crate) const OUTLINE: Shape = named!["Outline":
     placements: List(&PLACEMENT),
     /// What was kept but cannot be used yet.
     notices: List(&Group(group![file: Text, line: Whole, say: Text])),
-    /// How many places there are where something is wrong. `project.problems` says which.
+    /// How many places there are where something is wrong. `project.problems` says which, and also
+    /// which files of pictures are, as far as they were read. Those do not count here.
     problems: Whole,
     /// The files with an older format, one entry for each.
     raised: List(&Group(group![from: Text, to: Text, files: Whole])),

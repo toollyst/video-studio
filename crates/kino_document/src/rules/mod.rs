@@ -115,7 +115,14 @@ impl PartialEq for Held {
 pub type Was = (Place, Option<Json>);
 
 impl Broken {
-    fn new(rule: Rule, at: Place, path: Vec<Step>, say: String, fix: impl Into<String>) -> Self {
+    /// Something that is wrong and stops nothing.
+    pub fn new(
+        rule: Rule,
+        at: Place,
+        path: Vec<Step>,
+        say: String,
+        fix: impl Into<String>,
+    ) -> Self {
         let (with, knot, stops, fix) = (Vec::new(), Vec::new(), false, fix.into());
         Self {
             rule,
@@ -138,6 +145,38 @@ impl Broken {
     pub fn goes_around(&self) -> bool {
         matches!(self.rule, Rule::Cycle | Rule::Anchor) && !self.with.is_empty()
     }
+}
+
+/// The line of each of these, in the files that the project was opened from.
+#[must_use]
+pub fn lines_of(broken: &[Broken], files: &Files) -> Vec<u32> {
+    let mut last = (String::new(), BTreeMap::new());
+    let mut line = |one: &Broken| {
+        let path = one.at.file();
+        if last.0 != path {
+            last = (path.clone(), records_of(&path, files.get(&path)));
+        }
+        let key = if path.ends_with("l") {
+            one.at.id()
+        } else {
+            String::new()
+        };
+        let Some(mut json) = last.1.get(&key) else {
+            return 1;
+        };
+        let first = json.line;
+        for step in &one.path {
+            let inside = match (step, &json.is) {
+                (Step::At(at), Is::List(all)) => all.get(*at),
+                (Step::At(_), _) => None,
+                (step, _) => json.get(step.name()),
+            };
+            let Some(inside) = inside else { return first };
+            json = inside;
+        }
+        json.line
+    };
+    broken.iter().map(&mut line).collect()
 }
 
 /// Everything that is broken in a project, by the record and then by the rule.
@@ -275,38 +314,6 @@ impl Project {
         // Where a cycle is written is not always what goes around.
         let own = own.find(|one| one.stops && one.knot.is_empty());
         own.or_else(|| self.broken.knots(at).find(|one| one.stops))
-    }
-
-    /// The line of everything that is broken, in the files that the project was opened from.
-    #[must_use]
-    pub fn lines(&self, files: &Files) -> Vec<u32> {
-        let mut last = (String::new(), BTreeMap::new());
-        let mut line = |one: &Broken| {
-            let path = one.at.file();
-            if last.0 != path {
-                last = (path.clone(), records_of(&path, files.get(&path)));
-            }
-            let key = if path.ends_with("l") {
-                one.at.id()
-            } else {
-                String::new()
-            };
-            let Some(mut json) = last.1.get(&key) else {
-                return 1;
-            };
-            let first = json.line;
-            for step in &one.path {
-                let inside = match (step, &json.is) {
-                    (Step::At(at), Is::List(all)) => all.get(*at),
-                    (Step::At(_), _) => None,
-                    (step, _) => json.get(step.name()),
-                };
-                let Some(inside) = inside else { return first };
-                json = inside;
-            }
-            json.line
-        };
-        self.broken.iter().map(&mut line).collect()
     }
 
     /// What people call it.

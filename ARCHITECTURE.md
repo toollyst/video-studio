@@ -8,6 +8,7 @@ packages/editor     the editor's screens: a folder for each panel, and `rooms.ts
   src/bridge        the only place that knows how to reach the engine
 packages/api        what can be done, as types and a table; made by `cargo xtask api`
 crates/kino_wasm    the engine as the browser sees it
+crates/kino_wasm_media  what a page only fetches when it reads a picture or writes a video
 apps/cli            the program `kino`: the engine without a window
 crates/kino_media   pictures and films as files. `kino` also encodes with it, a browser does that itself
 crates/kino_assets  files that somebody brought along, made ready for the graphics card
@@ -153,4 +154,4 @@ All tests of a crate that live outside its code are one program (`tests/it/main.
 
 - **On your disk:** debug information is cut to what a readable backtrace needs. `cargo xtask` clears `target` when Rust gets a new version, and when it grows too big.
 - **In CI:** only main writes to the cache, and only what others made, not our own results. A change to texts alone skips everything but the check for private files and typos.
-- **For visitors:** the engine and the page have a budget in `xtask/src/sizes.rs`. CI shows every file's size and stops when it is over.
+- **For visitors:** what comes before the first picture and everything together each have a budget in `xtask/src/sizes.rs`. The first is never raised. Whatever is large and not needed at once goes into a later part, like `kino_wasm_media`, which the page fetches by itself. CI shows every file's size, how much of the engine each crate is, and stops when it is over.

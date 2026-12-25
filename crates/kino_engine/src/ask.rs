@@ -6,7 +6,8 @@ use kino_commands::others::{
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
-    Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark, WAYS,
+    Broken, Color, Field, Files, Home, Is, Json, Place, Placement, PlacementId, Project, Remark,
+    WAYS,
 };
 use kino_evaluate::{
     Differs, Picture, SceneMoment, Through, Where, differs, evaluate_scene, way_of, whereabouts,
@@ -34,6 +35,8 @@ pub struct Around<'a> {
     pub remarks: &'a [Remark],
     /// Where that was which was broken then.
     pub lines: &'a Lines,
+    /// The files that are not what they were, as far as somebody has read them.
+    pub wrong: &'a dyn Fn(&Project) -> Vec<(String, Broken)>,
     /// The name of the graphics card and the longest side of a picture.
     pub card: &'a dyn Fn() -> (String, u32),
     pub play: &'a Play,
@@ -191,7 +194,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "project.problems" => {
             args.end()?;
-            Ok(problems(project, around.lines))
+            Ok(problems(project, around.lines, &(around.wrong)(project)))
         }
         "project.sleeping" => {
             args.end()?;
@@ -463,6 +466,7 @@ mod tests {
             history,
             remarks: &[],
             lines: &crate::problems::Lines::default(),
+            wrong: &|_| Vec::new(),
             card: &|| ("card".into(), 8192),
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),

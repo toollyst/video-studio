@@ -11,6 +11,8 @@ export const JOURNAL = ".history/journal";
 export const CACHE = ".cache/";
 /** What `why` is when there is no such file. Another one can be there and still not be read. */
 export const NO_FILE = "its file is missing";
+/** So much of a file is looked at at a time. */
+export const PIECE = 8 << 20;
 /** Browsers refuse to read tens of thousands of files at once. */
 const AT_ONCE = 32;
 
@@ -29,7 +31,7 @@ export interface Place {
   flush(): Promise<void>;
   /** One of the files in `assets/`, or in `.cache/`, which can be gone at any time. */
   file(path: string): Promise<Blob | undefined>;
-  /** Puts one there. When this comes back it stays. What is in `assets/` never changes. */
+  /** Puts one there, unless the same is there already. When this comes back it stays. */
   put(path: string, bytes: Blob): Promise<void>;
   /** The paths of all that is in `assets/`. */
   assets(): Promise<string[]>;
@@ -43,6 +45,17 @@ export async function forEach<A, B>(all: A[], how: (one: A) => Promise<B>): Prom
     done.push(...(await Promise.all(all.slice(i, i + AT_ONCE).map(how))));
   }
   return done;
+}
+
+/** Whether the same is in both. A disk can change a file and leave it as long as it was. */
+export async function isSame(there: Blob | undefined, bytes: Blob): Promise<boolean> {
+  if (there?.size !== bytes.size) return false;
+  for (let at = 0; at < bytes.size; at += PIECE) {
+    const pieces = [there, bytes].map((all) => all.slice(at, at + PIECE).arrayBuffer());
+    const [a, b] = (await Promise.all(pieces)).map((piece) => new Uint8Array(piece));
+    if (!a || !b?.every((byte, n) => byte === a[n])) return false;
+  }
+  return true;
 }
 
 /** All that is in `assets/`, and what of it cannot be read. */
@@ -136,7 +149,8 @@ export class FolderDisk implements Place {
 
   async put(path: string, bytes: Blob): Promise<void> {
     const there = path.startsWith(CACHE) ? undefined : await this.file(path);
-    if (there?.size !== bytes.size) await this.#put(path, bytes, 0);
+    // One that cannot be read any more is written again too.
+    if (!(await isSame(there, bytes).catch(() => false))) await this.#put(path, bytes, 0);
   }
 
   async assets(): Promise<string[]> {

@@ -15,10 +15,14 @@ move.spec.ts › a box moves because it is put somewhere else in another second
 move.spec.ts › several go together, and what is let go of can be undone at once
 move.spec.ts › what stands on a floor goes to the end of it, and up in the air only in the sky
 names.spec.ts › everything that can be pressed or dragged has a name that the table knows
+parts.spec.ts › a film that waits for it can be cancelled and holds up no other
+parts.spec.ts › it comes once, with the first picture, and stays without a connection
+parts.spec.ts › one that does not come is told, and what waits for it can go on later
 paths.spec.ts › a path gets its shape by hand and keeps its times
 picture.spec.ts › a film on its way keeps its pictures when another project is opened
 picture.spec.ts › a film that is made right away has its pictures from the first frame on
 picture.spec.ts › a picture is put on a box, changed, kept and taken out again
+picture.spec.ts › a picture that is not what it was is told, and the right one can come back
 picture.spec.ts › a project whose picture is gone is opened without it, and it can come back
 picture.spec.ts › wood and bricks look like they do outside of the browser
 projects.spec.ts › one that is open in another tab is left alone

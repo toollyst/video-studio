@@ -275,6 +275,12 @@ impl Engine {
         self.engine.picture_ends(picture_key(key), end);
     }
 
+    /// See `kino_engine::Engine::picture_is_wrong`.
+    #[wasm_bindgen(js_name = pictureIsWrong)]
+    pub fn picture_is_wrong(&mut self, key: &str, path: &str, sum: &str) -> Option<String> {
+        self.engine.picture_is_wrong(picture_key(key), path, sum)
+    }
+
     /// See `kino_engine::Engine::picture_came`.
     #[wasm_bindgen(js_name = pictureCame)]
     pub fn picture_came(&mut self, asset: &str) {
@@ -302,50 +308,6 @@ impl Engine {
 
 fn picture_key(key: &str) -> PictureKey {
     PictureKey(u64::from_str_radix(key, 16).unwrap_or_default())
-}
-
-/// What a file is that somebody brings along, see `kino_engine::picture_file`: where it has to be
-/// kept, and the answer.
-///
-/// # Errors
-/// When it is no picture that can be used.
-#[wasm_bindgen(js_name = pictureFile, unchecked_return_type = "[path: string, answer: string]")]
-pub fn picture_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
-    let (path, answer) = kino_engine::picture_file(name, bytes).map_err(said)?;
-    Ok(Array::of2(&path.into(), &answer.into()))
-}
-
-/// A picture that is made ready, one level after another.
-#[wasm_bindgen]
-pub struct Levels(kino_engine::FoundPicture, kino_engine::Levels);
-
-#[wasm_bindgen]
-impl Levels {
-    /// See `kino_engine::prepare`.
-    ///
-    /// # Errors
-    /// When it cannot be read.
-    #[wasm_bindgen(constructor)]
-    pub fn new(bytes: &[u8], wanted: &str) -> Result<Levels, JsError> {
-        let all = kino_engine::prepare(bytes, wanted);
-        let (found, levels) = all.map_err(|why| JsError::new(&why))?;
-        Ok(Self(found, levels))
-    }
-
-    /// See `kino_engine::FoundPicture::line`.
-    #[must_use]
-    pub fn line(&self) -> String {
-        self.0.line()
-    }
-
-    /// The next one, the largest first.
-    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-    pub fn next(&mut self) -> JsValue {
-        let level = self.1.next();
-        level.map_or(JsValue::UNDEFINED, |level| {
-            Uint8Array::from(&level[..]).into()
-        })
-    }
 }
 
 fn said(refusal: Refusal) -> JsError {

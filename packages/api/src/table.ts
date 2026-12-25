@@ -714,6 +714,14 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"stay\":705600000}",
   },
   {
+    name: "part.fetch", kind: "app", permission: "see", cost: "long", cancel: false,
+    title: { ko: "그림과 비디오 조각 받기", en: "Get what reads pictures and writes videos" },
+    help: "Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more.",
+    args: [],
+    when: [],
+    example: "{}",
+  },
+  {
     name: "picture.add", kind: "app", permission: "person", cost: "long", cancel: false,
     title: { ko: "그림 넣기", en: "Add a picture" },
     help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",

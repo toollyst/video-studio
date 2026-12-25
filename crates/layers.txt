@@ -26,6 +26,7 @@ kino_finish: kino_math kino_frame kino_gpu
 
 kino_engine: kino_assets kino_math kino_document kino_commands kino_session kino_store kino_evaluate kino_frame kino_mesh kino_gpu kino_render kino_finish
 kino_wasm: kino_engine kino_media
+kino_wasm_media: kino_engine kino_media
 kino_cli: kino_engine kino_media
 
 # Crates of others that only these of ours may name.
@@ -35,8 +36,8 @@ only rav1e: kino_media
 only zune-jpeg: kino_media
 only image-webp: kino_media
 only web-sys: kino_wasm
-only wasm-bindgen: kino_wasm
-only wasm-bindgen-futures: kino_wasm
+only wasm-bindgen: kino_wasm kino_wasm_media
+only wasm-bindgen-futures: kino_wasm kino_wasm_media
 
 # These never get a graphics card, not even through something they use.
 without wgpu: kino_math kino_document kino_commands kino_session kino_store kino_evaluate kino_frame kino_mesh kino_media kino_assets kino_shade

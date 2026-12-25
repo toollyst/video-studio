@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use kino_engine::{
-    Camera, Engine, Files, Folder, Is, Json, Picture, Project, Through, picture_file, run_file,
+    Camera, Engine, Files, Folder, Is, Json, Picture, Project, Small, Through, picture_file,
+    run_file, sum,
 };
 use kino_math::color::Space;
 use kino_media::PngWriter;
@@ -449,12 +450,11 @@ fn a_picture_that_cannot_be_used_is_squares_and_says_why() {
     let Some(mut shown) = Shown::new("map-wrong") else {
         return;
     };
-    let good = png(4, 4, |x, _| [x as u8 * 60, 9, 9, 255]);
-    let broken = add(&shown.folder, &good);
     // Only its beginning is good.
+    let half = &png(4, 4, |x, _| [x as u8 * 60, 9, 9, 255])[..60];
+    let broken = sum(half);
     let path = format!("assets/{}/{broken}.png", &broken[..2]);
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("map-wrong");
-    fs::write(root.join(path), &good[..60]).unwrap();
+    shown.folder.put_asset(&path, half).unwrap();
     let nowhere = "0".repeat(64);
     let plain = shown.draw(BOX, r#""specular_roughness":0.6"#, "", 64);
     for asset in [&broken, &nowhere] {
@@ -478,6 +478,93 @@ fn a_picture_that_cannot_be_used_is_squares_and_says_why() {
         );
         assert_eq!(shown.engine.bad_pictures().len(), 1);
     }
+}
+
+#[test]
+fn a_file_that_is_not_what_it_was_is_told_and_not_drawn() {
+    let Some(mut shown) = Shown::new("map-changed") else {
+        return;
+    };
+    let one = |color| png(4, 4, |_, _| color);
+    let (red, blue) = (one([255, 0, 0, 255]), one([0, 0, 255, 255]));
+    let asset = add(&shown.folder, &red);
+    let path = |ending: &str| format!("assets/{}/{asset}.{ending}", &asset[..2]);
+    let mut spoiled = red.clone();
+    *spoiled.last_mut().unwrap() ^= 1;
+    // Two values say it, in two ways.
+    let on = ["", r#","space":"data""#].map(|more| map(&asset, more));
+    let on = format!(r#""emission_color":{},"base_color":{}"#, on[0], on[1]);
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("map-changed");
+    let put = |path: &str, bytes: &[u8]| {
+        _ = fs::remove_dir_all(root.join(".cache"));
+        // What an older version made of it is not used.
+        let old = format!(".cache/pictures/{asset}-file-1");
+        fs::create_dir_all(root.join(".cache/pictures")).unwrap();
+        fs::write(
+            root.join(old),
+            "kino-picture/1 1 1 curved8 srgb said\n\0\0\0\0",
+        )
+        .unwrap();
+        fs::write(root.join(path), bytes).unwrap();
+    };
+    let question = r#"{"name":"project.problems"}"#;
+    let none = "{\"problems\":[]}\n";
+    let not_what_it_was = |engine: &Engine| {
+        let bad: Vec<_> = engine.bad_pictures().into_iter().collect();
+        bad.len() == 1 && bad[0].1.contains("is not what it was")
+    };
+    for wrong in [&blue, &spoiled] {
+        put(&path("png"), wrong);
+        let picture = shown.draw(BOX, WHITE, &on, 64);
+        assert!(!near(at(&picture, 32, 32), [255, 0, 0]));
+        assert!(not_what_it_was(&shown.engine));
+        let said = shown.engine.ask(question);
+        let way = r#""path":["materials","main","maps","base_color"]"#;
+        let begins = said.starts_with(r#"{"problems":[{"rule":"V-09","of":"en_"#);
+        assert!(begins && said.contains(way), "{said}");
+        let file = path("png");
+        let end = format!(r#""with":[],"file":"{file}","line":1,"stops":false}}]}}"#);
+        assert!(said.trim_end().ends_with(&end), "{said}");
+        // It is about the project that is open.
+        shown.open(BOX, "", "");
+        assert_eq!(shown.engine.ask(question), none);
+    }
+    // The right one can lie beside it, or come back.
+    for ending in ["jpg", "png"] {
+        put(&path(ending), &red);
+        let picture = shown.draw(BOX, WHITE, &on, 64);
+        assert!(near(at(&picture, 32, 32), [255, 0, 0]));
+        assert_eq!(shown.engine.ask(question), none);
+        assert_eq!(shown.engine.bad_pictures().len(), 0);
+    }
+}
+
+/// The project is the same before and after its file comes, and the small pictures are not.
+#[test]
+fn a_small_picture_is_drawn_again_when_its_file_comes() {
+    let Some(mut shown) = Shown::new("map-small") else {
+        return;
+    };
+    let red = png(4, 4, |_, _| [255, 0, 0, 255]);
+    let asset = sum(&red);
+    let on = format!(r#""emission_color":{}"#, map(&asset, ""));
+    let project = shown.open(BOX, WHITE, &on);
+    let wall = project.entities.values().find(|one| one.name == "Wall");
+    let small = Small::Entity(wall.unwrap().id);
+    let draw = |shown: &mut Shown, known| {
+        pollster::block_on(shown.engine.small_picture(small, known)).unwrap()
+    };
+    let (squares, first) = draw(&mut shown, None).unwrap();
+    assert!(draw(&mut shown, Some(squares)).is_none());
+    add(&shown.folder, &red);
+    shown.engine.picture_came(&asset);
+    let (print, now) = draw(&mut shown, Some(squares)).unwrap();
+    let [before, after] = [&first, &now].map(|small| at(small, 80, 80));
+    assert!(
+        before[0] == before[1] && after[0] > 200 && after[1] < 60,
+        "{before:?} {after:?}"
+    );
+    assert!(draw(&mut shown, Some(print)).is_none());
 }
 
 #[test]

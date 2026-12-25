@@ -168,6 +168,7 @@ impl World {
             history: &History::default(),
             remarks: &[],
             lines: &crate::problems::Lines::default(),
+            wrong: &|_| Vec::new(),
             card: &|| (String::new(), 1),
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),

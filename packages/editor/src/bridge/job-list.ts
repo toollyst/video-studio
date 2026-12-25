@@ -100,6 +100,13 @@ export class JobList extends Value<Job[]> {
     this.#keep([...all.filter((job) => !isOver(job)), ...ended]);
   }
 
+  /** Those that came by themselves and failed for this are done again, so it is not true now. */
+  forget(why: string): void {
+    const isOld = (job: Job) =>
+      job.state === "failed" && !this.#asked.has(job.id) && job.why?.startsWith(why);
+    if (this.value.some(isOld)) this.#keep(this.value.filter((job) => !isOld(job)));
+  }
+
   made(id: string, file: Blob): void {
     const { name } = this.#asked.get(id) ?? {};
     if (!name || this.#cancelled.has(id)) return;

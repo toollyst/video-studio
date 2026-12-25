@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Engine } from "./bridge/engine.ts";
 import type { Answers } from "./bridge/messages.ts";
+import { UNFETCHED } from "./bridge/parts.ts";
 import type { Watched } from "./bridge/watch.ts";
 
 const NOTHING: Watched<undefined> = { value: undefined, subscribe: () => () => {} };
@@ -9,6 +10,12 @@ const NOTHING: Watched<undefined> = { value: undefined, subscribe: () => () => {
 export function useValue<T>(watched: Watched<T> | undefined): T | undefined {
   const { subscribe } = watched ?? NOTHING;
   return useSyncExternalStore<T | undefined>(subscribe, () => watched?.value);
+}
+
+/** Why something failed, but nothing when that was a part of the engine that came since. */
+export function useStillWhy(engine: Engine | undefined, why: string): string {
+  const isHere = useValue(engine?.parts)?.state === "here";
+  return isHere && why.startsWith(UNFETCHED) ? "" : why;
 }
 
 /** The answer to a question as it is now. */

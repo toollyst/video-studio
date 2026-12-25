@@ -15,20 +15,21 @@ afterEach(() => void vi.unstubAllGlobals());
 
 const LINE = "kino-picture/1 3000 2000 curved8 srgb said\n";
 const LEVELS = levelsOf(LINE).map(({ rows, row }, level) => new Uint8Array(rows * row).fill(level));
-const ORIGINAL = "assets/9f/9f.jpg";
+const [PNG, ORIGINAL] = ["assets/9f/9f.png", "assets/9f/9f.jpg"];
 const IS = {
   key: "a",
   asset: "9f",
   wanted: "file",
-  files: ["assets/9f/9f.png", ORIGINAL],
+  files: [PNG, ORIGINAL],
   kept: "k",
 };
 
 /** A picture whose files are these, and all that came to the engine. */
-function read(files: Record<string, Blob>, says: { why?: string } = {}) {
+function read(files: Record<string, Blob>, says: { why?: string; sum?: string } = {}, is = IS) {
   const told: (string | undefined)[] = [];
   const got = LEVELS.map(({ length }) => new Uint8Array(length));
   const kept: Record<string, Blob> = {};
+  const wrong: string[] = [];
   let [next, open, largest] = [0, 0, 0];
   const how: Between = {
     file: async (path) => files[path],
@@ -41,20 +42,28 @@ function read(files: Record<string, Blob>, says: { why?: string } = {}) {
       got[level]?.set(bytes, first * (levelsOf(LINE)[level]?.row ?? 0));
     },
     ends: (_, why) => told.push(why ?? "good"),
+    wrong: (_, path, sum) => {
+      wrong.push(`${path} is ${sum}`);
+      return "it is not what it was";
+    },
     read: () => {
       open++;
       const ask = async (ask: ReaderAsk) => {
         if (says.why) throw new Error(says.why);
+        // Only the first file is another one.
+        if (ask !== "next" && "sum" in ask && ask.sum && says.sum && ask.file === files[PNG]) {
+          return { sum: says.sum };
+        }
         return ask === "next" ? { level: LEVELS[next++]?.slice() } : { line: LINE };
       };
       return { ask, close: () => open-- } as unknown as ReturnType<Between["read"]>;
     },
   };
-  const work = new PictureWork(IS, { done: () => {}, made: () => {} }, how);
+  const work = new PictureWork(is, { done: () => {}, made: () => {} }, how);
   const all = async () => {
     while ((await work.step()) === "more");
   };
-  return { work, all, told, got, kept, open: () => open, largest: () => largest };
+  return { work, all, told, got, kept, wrong, open: () => open, largest: () => largest };
 }
 
 const isWhole = (got: Uint8Array[]) =>
@@ -97,12 +106,35 @@ test("a picture that is not there, is damaged or is cancelled says so once", asy
   expect([gone.told, gone.open(), gone.kept]).toEqual([["it was cancelled"], 0, {}]);
 });
 
+test("a file that is not what it was is only used when no other is right", async () => {
+  const [other, right] = [new Blob(["y"]), new Blob(["x"])];
+  const is = { ...IS, asset: "9f".repeat(32) };
+  const both = read({ [PNG]: other, [ORIGINAL]: right }, { sum: "77" }, is);
+  await both.all();
+  expect([both.told, both.wrong, both.open()]).toEqual([["good"], [], 0]);
+  const alone = read({ [PNG]: other }, { sum: "77" }, is);
+  await expect(alone.all()).rejects.toThrow("it is not what it was");
+  expect([alone.told, alone.wrong]).toEqual([["it is not what it was"], [`${PNG} is 77`]]);
+  expect([alone.open(), alone.kept]).toEqual([0, {}]);
+  // What is not called by a SHA-256 is taken as it is.
+  const named = read({ [PNG]: other }, { sum: "77" });
+  await named.all();
+  expect(named.told).toEqual(["good"]);
+});
+
 test("one that is cancelled in the middle of a reading lets the next job begin", async () => {
   vi.stubGlobal("MessageChannel", Channel);
-  // How often the worker answers before it is busy for a long time.
-  for (const answers of [0, 1, 3]) {
-    let [asked, gone] = [0, false];
+  // How often the worker answers before it is busy for a long time. Before that the code that
+  // reads can be on its way for as long.
+  for (const answers of [-1, 0, 1, 3]) {
+    let [asked, begun, gone] = [0, false, false];
+    const code = new Promise<WebAssembly.Module>((come) => {
+      if (answers >= 0) come({} as WebAssembly.Module);
+    });
     class Slow {
+      constructor() {
+        begun = true;
+      }
       onmessage = (_: { data: ReaderSays }) => {};
       postMessage(ask: ReaderAsk) {
         if (asked++ >= answers) return;
@@ -127,11 +159,12 @@ test("one that is cancelled in the middle of a reading lets the next job begin",
       starts: () => true,
       rows: () => {},
       ends: (_, why) => ends.push(why),
-      read: () => new Reader(),
+      wrong: () => undefined,
+      read: () => new Reader(code),
     };
     const about = (id: string) => ({ id, kind: "import", title: id, total: 0 }) as const;
     jobs.add(about("a"), (says) => new PictureWork(IS, says, how));
-    await vi.waitFor(() => expect(asked).toBe(answers + 1));
+    await vi.waitFor(() => expect([asked, begun]).toEqual([answers + 1, true]));
     const next = vi.fn(async () => "done" as const);
     jobs.add(about("b"), () => ({ step: next, free: () => {} }));
     expect(next).not.toHaveBeenCalled();

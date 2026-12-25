@@ -121,7 +121,10 @@ fn what_is_wrong_is_found_where_it_is_and_nothing_else() {
         let again = Project::open(&files).unwrap().0;
         assert_eq!(said(&again.broken), said(all), "{line}");
         assert!(again.held.is_empty() && again.to_files() == files, "{line}");
-        assert!(again.lines(&files).iter().all(|n| *n > 0), "{line}");
+        assert!(
+            lines_of(&again.broken, &files).iter().all(|n| *n > 0),
+            "{line}"
+        );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     for rule in 1..15 {

@@ -34,13 +34,14 @@ impl Folder {
     }
 
     /// Keeps such a file. It is on the disk when this returns, and it is either whole or not
-    /// there. One that is there already stays.
+    /// there. One that is there already stays, unless something else is in it by now: its name
+    /// says what has to be, and a disk can spoil it.
     ///
     /// # Errors
     /// When it cannot be written.
     pub fn put_asset(&self, path: &str, bytes: &[u8]) -> Result<()> {
         let whole = self.at(path);
-        if whole.is_file() {
+        if fs::read(&whole).is_ok_and(|there| there == bytes) {
             return Ok(());
         }
         let new = self.at(&format!("{path}.new"));

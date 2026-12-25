@@ -3,7 +3,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Args, Color, Command, SurfaceValue } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
-import { useWatch } from "../use.ts";
+import { useStillWhy, useWatch } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 import { AddPicture, PictureOf } from "./Picture.tsx";
 import type { Does } from "./Values.tsx";
@@ -33,6 +33,7 @@ export function Surface({ engine, entity, run, drag }: Props) {
   const [open, setOpen] = useState(false);
   /** Why the picture that was chosen last could not be used. */
   const [bad, setBad] = useState("");
+  const why = useStillWhy(engine, bad);
   if (!said || !("all" in said)) return null;
   const { all } = said;
   const as = (name: string, value: unknown) => ({ entity, values: { [name]: value } });
@@ -66,7 +67,7 @@ export function Surface({ engine, entity, run, drag }: Props) {
   return (
     <fieldset>
       <legend>Surface</legend>
-      {bad && <p role="alert">{bad}</p>}
+      {why && <p role="alert">{why}</p>}
       {Object.entries(FIRST).map(([name, label]) => {
         const one = all.find((one) => one.name === name);
         return one && <div key={name}>{value(one, label)}</div>;

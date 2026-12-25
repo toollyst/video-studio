@@ -47,7 +47,7 @@ pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};
 pub use kino_mesh::{Mesh, ball, block, plane};
 pub use kino_render::Skipped;
-pub use kino_store::{Disk, Folder, Found, Kind, Memory, Store, Trouble, Write, look};
+pub use kino_store::{Disk, Folder, Found, Kind, Memory, Store, Trouble, Write, look, sum};
 pub use pace::Pace;
 pub use picture_file::picture_file;
 pub use problems::check;

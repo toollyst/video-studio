@@ -56,7 +56,7 @@ pub use old::{fits, raise};
 pub use openpbr::{OPENPBR, Property, Sort};
 pub use order::Order;
 pub use records::*;
-pub use rules::{Breaks, Broken, Held, Rule, Was, wrong_asset};
+pub use rules::{Breaks, Broken, Held, Rule, Was, lines_of, wrong_asset};
 pub use scene_records::{
     Act, ActStart, Anchor, Axes, Beat, Channel, Clip, Clock, Clouds, Contact, Continuity, Crowd,
     Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold, Home, LookAt, Override, PositionSpan,

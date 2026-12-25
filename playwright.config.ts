@@ -55,6 +55,7 @@ export default defineConfig({
         "names",
         "new-project",
         "pace",
+        "parts",
         "paths",
         "picture",
         "play",

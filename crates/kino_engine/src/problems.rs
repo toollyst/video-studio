@@ -1,10 +1,14 @@
 //! What is wrong in a project, for the page and for the command line.
 
+use std::collections::BTreeSet;
+
+use kino_assets::paths_of;
 use kino_document::{
-    Broken, Field, Files, Held, Is, Json, Place, Project, Rule, Step, wrong_asset,
+    Broken, Field, Files, Held, Is, Json, Place, Project, Rule, Step, lines_of, wrong_asset,
 };
 use kino_store::sum;
 
+use crate::engine::pictures::on;
 use crate::outline::{object, text};
 
 /// Where everything stood that was broken when the project was opened.
@@ -13,7 +17,7 @@ pub struct Lines(Vec<(Place, Rule, Vec<Step>, u32)>);
 
 impl Lines {
     pub fn of(project: &Project, files: &Files) -> Self {
-        let lines = project.broken.iter().zip(project.lines(files));
+        let lines = project.broken.iter().zip(lines_of(&project.broken, files));
         let lines = lines.map(|(one, line)| (one.at, one.rule, one.path.clone(), line));
         Self(lines.collect())
     }
@@ -57,8 +61,8 @@ fn step(step: &Step) -> Json {
     }
 }
 
-/// The answer to `project.problems`.
-pub fn problems(project: &Project, lines: &Lines) -> Json {
+/// The answer to `project.problems`. `wrong` are the files of pictures that are not what they were.
+pub fn problems(project: &Project, lines: &Lines, wrong: &[(String, Broken)]) -> Json {
     let held = project.held.iter().map(|one| {
         object([
             ("rule", text(Rule::Read.as_str())),
@@ -73,7 +77,11 @@ pub fn problems(project: &Project, lines: &Lines) -> Json {
             ("text", text(String::from_utf8_lossy(&one.bytes))),
         ])
     });
-    let broken = project.broken.iter().map(|one| {
+    let broken = project.broken.iter();
+    let broken = broken.map(|one| (one.at.file(), lines.line(one), one));
+    // Whoever chooses one says which by its number, so what comes later goes behind the others.
+    let wrong = wrong.iter().map(|(file, one)| (file.clone(), Some(1), one));
+    let broken = broken.chain(wrong).map(|(file, line, one)| {
         let with = one.with.iter().map(|at| text(id_of(*at)));
         object([
             ("rule", text(one.rule.as_str())),
@@ -82,8 +90,8 @@ pub fn problems(project: &Project, lines: &Lines) -> Json {
             ("say", text(&one.say)),
             ("fix", text(&one.fix)),
             ("with", Is::List(with.collect()).into()),
-            ("file", text(one.at.file())),
-            ("line", lines.line(one).write()),
+            ("file", text(file)),
+            ("line", line.write()),
             ("stops", one.stops.write()),
         ])
     });
@@ -99,7 +107,8 @@ pub fn problems(project: &Project, lines: &Lines) -> Json {
 /// problems: 1
 /// ```
 ///
-/// The assets come one after another, each with its path in the project.
+/// The assets come one after another, each with its path in the project. They have to be all of
+/// them, because a picture without its file is wrong too.
 #[must_use]
 pub fn check(
     project: &Project,
@@ -115,12 +124,30 @@ pub fn check(
     let mut all: Vec<_> = held
         .map(|is| one(&is.file, is.line, Rule::Read, &is.say, fix_of(is)))
         .collect();
-    let broken = project.broken.iter().zip(project.lines(files));
-    all.extend(broken.map(|(is, line)| one(&is.at.file(), line, is.rule, &is.say, &is.fix)));
+    let mut there = BTreeSet::new();
     for (path, bytes) in assets {
         let wrong = wrong_asset(&path, &sum(&bytes));
         all.extend(wrong.map(|is| one(&path, 1, is.rule, &is.say, &is.fix)));
+        there.insert(path);
     }
+    let mut broken = project.broken.to_vec();
+    let mut told = BTreeSet::new();
+    for on in on(project) {
+        let asset = &on.file.asset;
+        if paths_of(asset).iter().any(|path| there.contains(path)) || !told.insert(asset.clone()) {
+            continue;
+        }
+        let place = paths_of(asset)[0].replace(".png", ".*");
+        let say = format!(
+            "the picture \"{}\" is not there: {place} is missing",
+            on.called()
+        );
+        let fix = "put the file back, or take the picture out of the material";
+        let is = Broken::new(Rule::There, Place::Project, Vec::new(), say, fix);
+        broken.push(on.broken(is));
+    }
+    let broken = broken.iter().zip(lines_of(&broken, files));
+    all.extend(broken.map(|(is, line)| one(&is.at.file(), line, is.rule, &is.say, &is.fix)));
     kino_math::sort_by(&mut all, |a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
     let count = all.len();
     let text: String = all.into_iter().map(|(.., text)| text).collect();
@@ -269,7 +296,7 @@ mod tests {
                 let time = Time::from_flicks(0);
                 let is = evaluate_scene(&project, scene, Through::Camera(None), time);
                 let start = took(1, start);
-                let all = problems(&project, &lines);
+                let all = problems(&project, &lines, &[]);
                 took(2, start);
                 assert!(said.starts_with(r#"{"changed""#), "{said:.300}");
                 assert_eq!(is.left_out.len(), 2 * many);

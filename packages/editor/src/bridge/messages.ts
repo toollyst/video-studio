@@ -184,12 +184,14 @@ export type Job = {
  * Said by itself: all jobs in their order, at once when something other than a number is new,
  * and one that ended only once. Then the file that a job made, just before it ends, and a small
  * picture, without one when it is the same as before. `again` is that the same moment does not
- * look or answer as before, because a file that is on something was read.
+ * look or answer as before, because a file that is on something was read. With `needs` it waits
+ * for a `Part`.
  */
 export type News =
   | { jobs: Job[] }
   | { made: { id: string; file: Blob } }
   | { again: "pictures" }
+  | { needs: "media" }
   /** All commands so far are in the files of the project. */
   | { written: true }
   | { small: { of: SmallOf; picture?: SmallPicture } };
@@ -230,6 +232,8 @@ export type Ask =
 
 /** Said to an engine when nobody saves any more. It is no ask and gets no answer. */
 export type Alone = { do: "alone" };
+/** The same for the part that reads pictures and writes videos: here it is, or why it is not. */
+export type Part = { do: "part"; module?: WebAssembly.Module; why?: string };
 
 /**
  * What the engine answers. Every ask gets exactly one answer, in the same order. `views`

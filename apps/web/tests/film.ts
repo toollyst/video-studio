@@ -44,15 +44,18 @@ export function near(is: Buffer | undefined, expected: Buffer): number {
 
 const errors: string[] = [];
 export const downloads: Download[] = [];
-/** Every file with tests calls this itself, because what is imported runs only for the first. */
-export function listen() {
+/**
+ * Every file with tests calls this itself, because what is imported runs only for the first. The
+ * browser may say what `but` is.
+ */
+export function listen(but?: RegExp) {
   test.beforeEach(({ page }) => {
     [errors.length, downloads.length] = [0, 0];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
     page.on("download", (file) => downloads.push(file));
   });
-  test.afterEach(() => expect(errors).toEqual([]));
+  test.afterEach(() => expect(errors.filter((error) => !but?.test(error))).toEqual([]));
 }
 
 /**

@@ -27,7 +27,7 @@ export type Source = {
   free: () => void;
 };
 
-/** The part of the `Video` of the engine that is needed here. */
+/** What is needed here of the `Video` that writes the file. */
 export type Mp4 = {
   piece(n: number, key: boolean, data: Uint8Array, about?: Uint8Array): Uint8Array | undefined;
   finish(): [
@@ -96,7 +96,7 @@ class Frames {
  * pictures are in the memory at a time.
  */
 export class VideoWork extends Frames implements Work {
-  #open: (codec: Codec) => Mp4;
+  #open: (codec: Codec) => Promise<Mp4>;
   /** Those that are not tried yet, the first one as it is tried, and those that said nothing. */
   #codecs: Codec[];
   #trial: Trial | undefined;
@@ -116,7 +116,7 @@ export class VideoWork extends Frames implements Work {
   #wake = () => {};
   #rested = false;
 
-  constructor(film: Film, source: Source, says: Says, open: (codec: Codec) => Mp4) {
+  constructor(film: Film, source: Source, says: Says, open: (codec: Codec) => Promise<Mp4>) {
     super(film, source, says);
     this.#open = open;
     this.#codecs = codecsFor(film.size, film.rate);
@@ -127,7 +127,7 @@ export class VideoWork extends Frames implements Work {
     if (rested) [this.#silent, this.#rested] = [0, true];
     const encoder = this.#encoder;
     if (!encoder) await this.#choose();
-    else if (this.#broken) this.#again();
+    else if (this.#broken) await this.#again();
     else if (this.#silent >= PATIENCE.work) {
       throw new Error(`the encoder has not answered for ${PATIENCE.work} seconds`);
     } else if (this.n === this.film.frames) {
@@ -200,9 +200,16 @@ export class VideoWork extends Frames implements Work {
     this.#codecs.shift();
   }
 
-  #start(codec: Codec): void {
+  async #start(codec: Codec): Promise<void> {
     this.#codec = codec;
-    this.#mp4 = this.#open(codec);
+    const opens = this.#open(codec);
+    // What writes the file can still have to be fetched. Whoever cancels does not wait for that.
+    const gone = new Promise<undefined>((go) => {
+      this.#wake = () => this.freed && go(undefined);
+    });
+    const mp4 = await Promise.race([opens, gone]);
+    if (!mp4 || this.freed) return void opens.then((late) => late.free()).catch(() => {});
+    this.#mp4 = mp4;
     const encoder: VideoEncoder = new VideoEncoder({
       output: (chunk, about) => this.#hear(encoder, () => this.#take(chunk, about)),
       error: (error) =>
@@ -219,7 +226,7 @@ export class VideoWork extends Frames implements Work {
    * A browser may take an encoder away that has had nothing to do for a while. A new one could
    * describe its pieces in another way than the first, so the film begins once more.
    */
-  #again(): void {
+  async #again(): Promise<void> {
     const taken = this.#broken instanceof Error && this.#broken.name === "QuotaExceededError";
     if (!taken || !this.#rested || !this.#codec) throw this.#broken;
     this.#close();
@@ -229,7 +236,7 @@ export class VideoWork extends Frames implements Work {
     [this.n, this.#count, this.#silent, this.#rested] = [0, 0, 0, false];
     [this.drawn, this.#broken, this.#flush] = [undefined, undefined, undefined];
     this.says.done(0, this.film.frames);
-    this.#start(this.#codec);
+    await this.#start(this.#codec);
   }
 
   #encode(encoder: VideoEncoder, drawn: Drawn, until: number): void {

@@ -778,6 +778,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kino_wasm_media"
+version = "0.0.0"
+dependencies = [
+ "kino_engine",
+ "kino_media",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1423,6 +1433,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
+name = "rustc-demangle"
+version = "0.1.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2036,6 +2052,7 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "rustc-demangle",
  "serde_json",
 ]
 

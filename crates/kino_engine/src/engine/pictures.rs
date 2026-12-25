@@ -5,13 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
-use kino_assets::{Found, cached, paths_of, prepare};
-use kino_document::{Field, Is, Json, Project};
+use kino_assets::{Found, Levels, cached, paths_of, prepare};
+use kino_document::{Broken, EntityId, Field, Is, Json, Place, Project, Step, wrong_asset};
 use kino_evaluate::Picture as File;
 use kino_frame::{PictureKey, PictureShape};
 use kino_gpu::Gpu;
 use kino_render::Pictures;
-use kino_store::Folder;
+use kino_store::{Folder, sum};
 
 use super::Engine;
 use crate::outline::{object, text};
@@ -27,6 +27,8 @@ pub(crate) struct State {
     pub end: Option<Result<(), String>>,
     /// What it is like on this card, when that is not as it should be.
     pub smaller: Option<[u32; 2]>,
+    /// The path of its file, when that is not what it was, and what is wrong with it.
+    pub wrong: Option<(String, Broken)>,
 }
 
 impl State {
@@ -34,6 +36,10 @@ impl State {
         self.end == Some(Ok(()))
     }
 }
+
+/// How a file is read. Whoever reads none itself never names this, so that what a browser gets
+/// first is without the code that does it.
+type Read = fn(&[u8], &str) -> Result<(Found, Levels), String>;
 
 /// All pictures that something in the project asked for.
 #[derive(Default)]
@@ -44,7 +50,7 @@ pub(crate) struct Album {
     wanted: Vec<PictureKey>,
     /// The projects of the films that are being exported, each for as long as it is there.
     exported: Vec<Weak<Project>>,
-    folder: Option<Folder>,
+    folder: Option<(Folder, Read)>,
 }
 
 impl Album {
@@ -55,8 +61,8 @@ impl Album {
         if is_new {
             self.all.insert(key, (file.clone(), State::default()));
             match self.folder.clone() {
-                Some(folder) => {
-                    let end = self.read(gpu, &folder, key, file);
+                Some(from) => {
+                    let end = self.read(gpu, &from, key, file);
                     self.ends(key, end);
                 }
                 None => self.wanted.push(key),
@@ -75,7 +81,7 @@ impl Album {
     fn read(
         &mut self,
         gpu: &Gpu,
-        folder: &Folder,
+        (folder, read): &(Folder, Read),
         key: PictureKey,
         file: &File,
     ) -> Result<(), String> {
@@ -91,11 +97,25 @@ impl Album {
             }
             return Ok(());
         }
-        let there = paths_of(&file.asset)
-            .into_iter()
-            .find_map(|path| folder.asset(&path).transpose());
-        let bytes = there.transpose()?.ok_or("its file is missing")?;
-        let (found, levels) = prepare(&bytes, file.wanted)?;
+        let (mut good, mut wrong) = (None, None);
+        for path in paths_of(&file.asset) {
+            let Some(bytes) = folder.asset(&path)? else {
+                continue;
+            };
+            let Some(is) = wrong_asset(&path, &sum(&bytes)) else {
+                good = Some(bytes);
+                break;
+            };
+            wrong = wrong.or(Some((path, is)));
+        }
+        let Some(bytes) = good else {
+            let why = wrong.as_ref().map(|(_, is)| is.say.clone());
+            if let Some((_, state)) = self.all.get_mut(&key) {
+                state.wrong = wrong;
+            }
+            return Err(why.unwrap_or_else(|| "its file is missing".into()));
+        };
+        let (found, levels) = read(&bytes, file.wanted)?;
         self.starts(gpu, key, found);
         let mut keep = found.line().into_bytes();
         for (level, bytes) in (0..).zip(levels) {
@@ -157,7 +177,7 @@ impl Album {
     fn keep(&mut self, project: &Project) {
         let exported = self.exported();
         let all = exported.iter().map(|one| &**one).chain([project]);
-        let used: Vec<_> = all.flat_map(on).map(|(file, _)| file.key()).collect();
+        let used: Vec<_> = all.flat_map(on).map(|on| on.file.key()).collect();
         self.all
             .retain(|key, (_, state)| state.is_good() && used.contains(key));
         self.wanted.clear();
@@ -169,7 +189,8 @@ impl Album {
     /// with the reason.
     fn told(&self, project: &Project) -> (usize, BTreeSet<(String, String)>) {
         let (mut waiting, mut bad) = (Vec::new(), Vec::new());
-        for (file, name) in on(project) {
+        for on in on(project) {
+            let file = &on.file;
             match self
                 .all
                 .get(&file.key())
@@ -177,15 +198,27 @@ impl Album {
             {
                 Some((_, None)) => waiting.push(file.key()),
                 Some((state, Some(end))) => {
-                    let short = file.asset.get(..8).unwrap_or(&file.asset);
-                    let name = if name.is_empty() { short } else { name };
                     let why = end.as_ref().err().cloned().or_else(|| said_smaller(state));
-                    bad.extend(why.map(|why| (name.to_string(), why)));
+                    bad.extend(why.map(|why| (on.called().to_string(), why)));
                 }
                 None => {}
             }
         }
         (kino_math::set(waiting).len(), kino_math::set(bad))
+    }
+
+    /// The files of the project that are not what they were, each of them once.
+    pub fn wrong(&self, project: &Project) -> Vec<(String, Broken)> {
+        let (mut all, mut told) = (Vec::new(), BTreeSet::new());
+        for on in on(project) {
+            let state = self.all.get(&on.file.key()).map(|(_, state)| state);
+            if let Some((path, is)) = state.and_then(|state| state.wrong.as_ref())
+                && told.insert(path)
+            {
+                all.push((path.clone(), on.broken(is.clone())));
+            }
+        }
+        all
     }
 
     /// The same for the answer to `engine.views`.
@@ -207,19 +240,63 @@ pub(crate) fn said_smaller(state: &State) -> Option<String> {
     ))
 }
 
-/// All pictures of a project, and what their files were called.
-fn on(project: &Project) -> Vec<(File, &str)> {
-    let materials = project
-        .entities
-        .values()
-        .flat_map(|one| one.materials.values());
-    let maps = materials.flat_map(|material| &material.maps);
-    maps.filter_map(|(name, map)| Some((File::of(name, map)?, map.name.as_str())))
-        .collect()
+/// A picture, and where the project says it.
+pub(crate) struct On<'a> {
+    pub file: File,
+    name: &'a str,
+    entity: EntityId,
+    material: &'a str,
+    value: &'a str,
+}
+
+impl On<'_> {
+    /// What its file was called, or how the hash begins when nobody knows that.
+    pub fn called(&self) -> &str {
+        let asset = &self.file.asset;
+        let short = asset.get(..8).unwrap_or(asset);
+        if self.name.is_empty() {
+            short
+        } else {
+            self.name
+        }
+    }
+
+    /// This is wrong with it.
+    pub fn broken(&self, is: Broken) -> Broken {
+        let name = |name: &str| Step::Name(name.into());
+        let path = vec![
+            Step::Field("materials"),
+            name(self.material),
+            Step::Field("maps"),
+            name(self.value),
+        ];
+        let at = Place::Entity(self.entity);
+        Broken { at, path, ..is }
+    }
+}
+
+/// All pictures of a project.
+pub(crate) fn on(project: &Project) -> Vec<On<'_>> {
+    let mut all = Vec::new();
+    for entity in project.entities.values() {
+        for (material, is) in entity.materials.iter() {
+            let maps = is.maps.iter().filter_map(|(value, map)| {
+                Some(On {
+                    file: File::of(value, map)?,
+                    name: &map.name,
+                    entity: entity.id,
+                    material,
+                    value,
+                })
+            });
+            all.extend(maps);
+        }
+    }
+    all
 }
 
 fn kept_at(file: &File) -> String {
-    format!(".cache/pictures/{}-{}-1", file.asset, file.wanted)
+    format!(".cache/pictures/{}-{}-2", file.asset, file.wanted)
 }
 
 fn level_bytes(shape: &PictureShape, level: u32) -> usize {
@@ -229,7 +306,7 @@ fn level_bytes(shape: &PictureShape, level: u32) -> usize {
 impl Engine {
     /// From now on pictures are read from this folder, before anything is drawn with them.
     pub fn read_pictures_from(&mut self, folder: Folder) {
-        self.album.borrow_mut().folder = Some(folder);
+        self.album.borrow_mut().folder = Some((folder, prepare));
     }
 
     /// The pictures that are needed and that nobody was told about yet, as JSON. `file` is
@@ -237,7 +314,7 @@ impl Engine {
     ///
     /// ```json
     /// [{"key":"8a91…", "asset":"9f86…", "wanted":"srgb", "files":["assets/9f/9f86….png"],
-    ///   "kept":".cache/pictures/9f86…-srgb-1"}]
+    ///   "kept":".cache/pictures/9f86…-srgb-2"}]
     /// ```
     pub fn take_wanted(&mut self) -> String {
         let album = self.album.get_mut();
@@ -269,10 +346,8 @@ impl Engine {
         };
         let exported = album.exported();
         let files = exported.iter().flat_map(|one| on(one));
-        let missing = files.filter(|(file, _)| !is_there(file));
-        let paths: Vec<_> = missing
-            .flat_map(|(file, _)| paths_of(&file.asset))
-            .collect();
+        let missing = files.filter(|on| !is_there(&on.file));
+        let paths: Vec<_> = missing.flat_map(|on| paths_of(&on.file.asset)).collect();
         crate::answer::line(&paths.write())
     }
 
@@ -296,6 +371,22 @@ impl Engine {
             album.ends(key, end);
             self.still = None;
         }
+    }
+
+    /// The file at `path` cannot be used for it: `sum` is the SHA-256 of what is in there. Gives
+    /// what is wrong with it.
+    pub fn picture_is_wrong(&mut self, key: PictureKey, path: &str, sum: &str) -> Option<String> {
+        let is = wrong_asset(path, sum)?;
+        let say = is.say.clone();
+        let album = self.album.get_mut();
+        if album.waits(key) {
+            album.ends(key, Err(say.clone()));
+            if let Some((_, state)) = album.all.get_mut(&key) {
+                state.wrong = Some((path.into(), is));
+            }
+            self.still = None;
+        }
+        Some(say)
     }
 
     /// A file came into the folder of the project. Where it was missing, it is asked for again.
@@ -322,5 +413,13 @@ impl Engine {
         let mut album = self.album.borrow_mut();
         let waits = |file: &&File| album.look(&self.gpu, file).end.is_none();
         all.into_iter().filter(waits).count() == 0
+    }
+
+    /// One number for those of them that cannot be drawn, and 0 when all of them can.
+    pub(super) fn not_drawn<'a>(&self, all: impl IntoIterator<Item = &'a File>) -> u64 {
+        let album = self.album.borrow();
+        let keys = all.into_iter().map(File::key);
+        let bad = keys.filter(|key| !album.all.get(key).is_some_and(|(_, state)| state.is_good()));
+        bad.fold(0, |sum, key| sum ^ key.0)
     }
 }

@@ -75,6 +75,8 @@ main [data-panel="top"] {
 }
 main [data-panel="top"] [role="alert"] {
   flex-basis: 100%;
+  /* Above the buttons, so that nothing that opens below them covers what can be pressed here. */
+  order: -1;
 }
 main .export select {
   /* Why a size cannot be done is long, and only has to be read in the list. */

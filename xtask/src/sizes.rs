@@ -1,15 +1,32 @@
-//! What a visitor downloads. Growing is allowed, but only on purpose: whoever needs more
-//! raises the number here in the same change, where everybody sees it.
+//! What a visitor downloads: what comes before the first picture, which never gets more, and
+//! everything, which may grow, but only on purpose.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 use flate2::{Compression, write::GzEncoder};
+use rustc_demangle::demangle;
 
-use crate::{run::Outcome, wasm};
+use crate::{
+    run::{Outcome, root},
+    wasm,
+};
 
-/// Compressed, in thousands of bytes.
+/// How the files begin that a page only gets when they are needed. All others come first.
+const LATER: [&str; 2] = ["media_bg", "png-"];
+
+/// What comes first, compressed, in thousands of bytes. This is what it was before the first part
+/// was taken out of it. This one is never raised: move something into a later part or make it
+/// smaller.
+const FIRST_KB: usize = 1119;
+const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. That number \
+    is never raised: move something into a later part (LATER in xtask/src/sizes.rs) or make it \
+    smaller";
+
+/// Everything, counted in the same way. Whoever needs more raises it in the same change, where
+/// everybody sees it.
 // Reading and writing every record of a project took 80 of these, drawing a scene of shapes 18,
 // changing any record by commands and taking that back 47, going through what was done, taking
 // back one thing alone and dragging 24, working out where everything is at a moment 12, the
@@ -64,8 +81,14 @@ use crate::{run::Outcome, wasm};
 // Saying when something is where on its path, how fast it goes and how long it stays, and
 // answering with all of that in numbers, took 23 of the engine. The list where that is typed is 2
 // of the page.
-const ENGINE_KB: usize = 984;
-const EVERYTHING_KB: usize = 1166;
+// Taking what reads pictures and writes films out of the engine costs 12: what both programs need
+// is there twice, and the page has to fetch the second one and say so. 194 less come first for it.
+const EVERYTHING_KB: usize = 1173;
+
+/// What reads pictures. It is in the part that comes later, and in no other.
+const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];
+/// So many crates have a line of their own.
+const LINES: usize = 15;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();
@@ -75,14 +98,29 @@ pub fn check() -> Outcome {
     }
     files.sort_by_key(|(_, _, packed)| std::cmp::Reverse(*packed));
 
-    let mut text = String::from("| file | on disk | compressed |\n|---|--:|--:|\n");
+    let is_first = |name: &str| !LATER.iter().any(|later| name.starts_with(later));
+    let mut text = String::from("| file | comes | on disk | compressed |\n|---|---|--:|--:|\n");
     for (name, full, packed) in &files {
-        text += &format!("| {name} | {} KB | {} KB |\n", kb(*full), kb(*packed));
+        let when = if is_first(name) { "first" } else { "later" };
+        text += &format!(
+            "| {name} | {when} | {} KB | {} KB |\n",
+            kb(*full),
+            kb(*packed)
+        );
     }
-    let engine = sum(files.iter().filter(|(name, ..)| name.ends_with(".wasm")));
+    let first = sum(files.iter().filter(|(name, ..)| is_first(name)));
     let all = sum(files.iter());
-    text +=
-        &format!("\nengine {engine} KB of {ENGINE_KB}, everything {all} KB of {EVERYTHING_KB}\n");
+    text += &format!("\nfirst {first} KB of {FIRST_KB}, everything {all} KB of {EVERYTHING_KB}\n");
+    let named = root().join(wasm::NAMED);
+    let mut inside = Vec::new();
+    for name in ["kino", "media"] {
+        let bytes = fs::read(named.join(name).with_extension("wasm"));
+        let bytes =
+            bytes.map_err(|_| "nobody knows what is in the engine. First: cargo xtask browser")?;
+        let functions = functions(&bytes).ok_or("the engine cannot be read")?;
+        text += &format!("\n{}", table(name, &functions));
+        inside.push(functions);
+    }
     println!("\n{text}");
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         let written = fs::OpenOptions::new()
@@ -92,12 +130,179 @@ pub fn check() -> Outcome {
             .and_then(|mut file| write!(file, "### What a visitor downloads\n\n{text}\n"));
         written.map_err(|e| format!("the summary could not be written: {e}"))?;
     }
-    if engine > ENGINE_KB || all > EVERYTHING_KB {
+
+    // A browser that opens the page is held to the same.
+    let names: Vec<_> = files.iter().map(|(name, ..)| name).collect();
+    let names: Vec<_> = names.into_iter().filter(|name| is_first(name)).collect();
+    let told = serde_json::json!({ "limit": FIRST_KB, "files": names }).to_string();
+    fs::write(named.join("first.json"), told).map_err(|e| format!("first.json: {e}"))?;
+
+    let readers = readers(&inside[0]);
+    if !readers.is_empty() {
+        let readers = readers.join(", ");
+        return Err(format!(
+            "the engine has {readers} in it, which belongs into the later part (kino_wasm_media)"
+        ));
+    }
+    if first > FIRST_KB {
+        return Err(FULL.into());
+    }
+    if all > EVERYTHING_KB {
         return Err(
-            "over the budget. If it is worth it, raise the number in xtask/src/sizes.rs".into(),
+            "over the budget. If it is worth it, raise EVERYTHING_KB in xtask/src/sizes.rs".into(),
         );
     }
     Ok(())
+}
+
+/// Every function of a program for the browser: its name and how many bytes it has.
+type Functions = Vec<(String, usize)>;
+
+/// `None` when it is no such program. One without names has none here either.
+fn functions(wasm: &[u8]) -> Option<Functions> {
+    let mut all = Bytes(wasm.strip_prefix(b"\0asm\x01\0\0\0")?);
+    let (mut sizes, mut names, mut others) = (Vec::new(), BTreeMap::new(), 0);
+    while !all.0.is_empty() {
+        let kind = all.byte()?;
+        let mut inside = Bytes(all.piece()?);
+        match kind {
+            // Functions that it gets from outside are counted first, and have no size.
+            2 => {
+                for _ in 0..inside.number()? {
+                    inside.piece()?;
+                    inside.piece()?;
+                    others += usize::from(inside.import()?);
+                }
+            }
+            10 => {
+                for _ in 0..inside.number()? {
+                    sizes.push(inside.piece()?.len());
+                }
+            }
+            0 if inside.piece()? == b"name" => {
+                while !inside.0.is_empty() {
+                    let (what, mut part) = (inside.byte()?, Bytes(inside.piece()?));
+                    for _ in 0..if what == 1 { part.number()? } else { 0 } {
+                        let n = part.number()?;
+                        let name = String::from_utf8_lossy(part.piece()?);
+                        names.insert(n, format!("{:#}", demangle(&name)));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let named = |(n, size)| (names.remove(&(n + others)).unwrap_or_default(), size);
+    Some(sizes.into_iter().enumerate().map(named).collect())
+}
+
+/// What is left to read.
+struct Bytes<'a>(&'a [u8]);
+
+impl<'a> Bytes<'a> {
+    fn byte(&mut self) -> Option<u8> {
+        let (first, rest) = self.0.split_first()?;
+        self.0 = rest;
+        Some(*first)
+    }
+
+    /// Seven bits in a byte, the lowest first, and one that says whether more come.
+    fn number(&mut self) -> Option<usize> {
+        let mut is = 0;
+        for shift in (0..64).step_by(7) {
+            let byte = self.byte()?;
+            is |= usize::from(byte & 127) << shift;
+            if byte < 128 {
+                return Some(is);
+            }
+        }
+        None
+    }
+
+    /// As many bytes as the number in front of them says.
+    fn piece(&mut self) -> Option<&'a [u8]> {
+        let count = self.number()?;
+        let (piece, rest) = self.0.split_at_checked(count)?;
+        self.0 = rest;
+        Some(piece)
+    }
+
+    /// What kind of thing comes from outside. Gives whether it is a function.
+    fn import(&mut self) -> Option<bool> {
+        let kind = self.byte()?;
+        match kind {
+            0 => _ = self.number()?,
+            // A memory, or a table with what is in it: a least size, and perhaps a largest one.
+            1 | 2 => {
+                if kind == 1 {
+                    self.byte()?;
+                }
+                let has_most = self.byte()? & 1 == 1;
+                self.number()?;
+                if has_most {
+                    self.number()?;
+                }
+            }
+            3 => _ = (self.byte()?, self.byte()?),
+            _ => return None,
+        }
+        Some(kind == 0)
+    }
+}
+
+/// Every crate in the name of a function, in turn: whatever begins a path.
+fn crates(name: &str) -> impl Iterator<Item = &str> {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    name.match_indices("::").filter_map(move |(end, _)| {
+        let start = name[..end].rfind(|c| !is_word(c)).map_or(0, |at| at + 1);
+        let word = &name[start..end];
+        (!word.is_empty() && !name[..start].ends_with("::")).then_some(word)
+    })
+}
+
+/// Whose it is. What the standard library does, it does for the one that is named next.
+fn owner(name: &str) -> &str {
+    let every = ["core", "alloc", "std", "hashbrown"];
+    crates(name)
+        .find(|one| !every.contains(one))
+        .unwrap_or("other")
+}
+
+/// How many bytes each crate has, the largest first.
+fn by_crate(functions: &Functions) -> Vec<(&str, usize)> {
+    let mut all = BTreeMap::new();
+    for (name, size) in functions {
+        *all.entry(owner(name)).or_default() += size;
+    }
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+    all
+}
+
+fn table(name: &str, functions: &Functions) -> String {
+    let all = by_crate(functions);
+    let mut text = format!("| in {name}, not compressed | |\n|---|--:|\n");
+    let mut line = |name: &str, bytes: usize| {
+        text += &format!("| {name} | {}.{} KB |\n", bytes / 1000, bytes % 1000 / 100);
+    };
+    let (own, rest) = all.split_at(all.len().min(LINES));
+    for (name, size) in own {
+        line(name, *size);
+    }
+    line(
+        &format!("{} more", rest.len()),
+        rest.iter().map(|(_, size)| size).sum(),
+    );
+    line("all functions", all.iter().map(|(_, size)| size).sum());
+    text
+}
+
+fn readers(functions: &Functions) -> Vec<&'static str> {
+    let is_there = |reader: &&str| {
+        let mut names = functions.iter().map(|(name, _)| name);
+        names.any(|name| crates(name).any(|one| one == *reader))
+    };
+    READERS.into_iter().filter(is_there).collect()
 }
 
 type File = (String, usize, usize);
@@ -129,4 +334,58 @@ fn sum<'a>(files: impl Iterator<Item = &'a File>) -> usize {
 
 fn kb(bytes: usize) -> usize {
     bytes.div_ceil(1000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(bytes: &[u8]) -> Vec<u8> {
+        // Two bytes for a number that needs one are allowed too.
+        let count = [bytes.len() as u8 & 127 | 128, (bytes.len() >> 7) as u8];
+        [&count, bytes].concat()
+    }
+
+    fn section(kind: u8, parts: &[Vec<u8>]) -> Vec<u8> {
+        let inside = [vec![parts.len() as u8], parts.concat()].concat();
+        [vec![kind], piece(&inside)].concat()
+    }
+
+    #[test]
+    fn every_byte_of_a_function_belongs_to_one_crate() {
+        // The third is a `Vec` of `alloc` that only came to be for zune_jpeg.
+        let names = [
+            "_RNvCs1_4kino4draw",
+            "_RNvMCs1_3pngNtB2_6Reader4next",
+            "_RNvNtCs2_5alloc7raw_vec11finish_growCs3_9zune_jpeg",
+            "_RINvNtCs2_4core3ptr13drop_in_placeNtCs1_4kino5SceneECs3_9zune_jpeg",
+            "memcpy",
+        ];
+        let from_outside = [
+            [piece(b"a"), piece(b"b"), vec![0, 0]].concat(),
+            [piece(b"a"), piece(b"memory"), vec![2, 1, 1, 200, 1]].concat(),
+            [piece(b"a"), piece(b"c"), vec![0, 1]].concat(),
+        ];
+        let named = (0..).zip(names);
+        let named = named.map(|(n, name)| [vec![n + 2], piece(name.as_bytes())].concat());
+        let named = section(1, &named.collect::<Vec<_>>());
+        let wasm = [
+            b"\0asm\x01\0\0\0".to_vec(),
+            section(2, &from_outside),
+            section(10, &[3, 200, 5, 7, 11].map(|size| piece(&vec![0; size]))),
+            [vec![0], piece(&[piece(b"name"), named].concat())].concat(),
+        ]
+        .concat();
+        let all = functions(&wasm).unwrap();
+        let sizes: Vec<_> = all.iter().map(|(_, size)| *size).collect();
+        assert_eq!(sizes, [3, 200, 5, 7, 11]);
+        assert_eq!(
+            by_crate(&all),
+            [("png", 200), ("other", 16), ("kino", 10)],
+            "{all:?}"
+        );
+        assert_eq!(readers(&all), ["png"]);
+        assert_eq!(functions(&wasm[..wasm.len() - 1]), None);
+        assert_eq!(functions(b"<!doctype html>"), None);
+    }
 }

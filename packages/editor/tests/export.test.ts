@@ -116,6 +116,7 @@ function row(
   draws: () => Promise<unknown> = async () => {},
   frames = 12,
   ready = async () => true,
+  opens: () => Promise<unknown> = async () => {},
 ) {
   const [drawn, pieces]: [number[], number[]] = [[], []];
   let told: Job[] = [];
@@ -138,11 +139,13 @@ function row(
       return one;
     };
     const source: Source = hold({ ready, draw });
-    const mp4 = (): Mp4 =>
-      hold({
+    const mp4 = async (): Promise<Mp4> => {
+      await opens();
+      return hold({
         piece: (n: number) => void pieces.push(n),
         finish: () => [new Uint8Array(), new Uint8Array(), 12, 0.5] as ReturnType<Mp4["finish"]>,
       });
+    };
     const about = { id, kind: "export", title: id, total: frames } as const;
     const film = { ...FILM, frames };
     jobs.add(about, (says) =>
@@ -193,6 +196,28 @@ test("no picture of a film is drawn before all surfaces are ready", async () => 
   }
   await settle();
   expect([drawn, held.size]).toEqual([[0], 0]);
+});
+
+test("whoever cancels a film does not wait for what writes it", async () => {
+  Slow.takes = () => 0;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const opens = vi.fn(() => promise);
+  const { jobs, add } = row(undefined, 12, undefined, opens);
+  add("a");
+  await vi.waitFor(() => expect(opens).toHaveBeenCalledOnce());
+  jobs.do({ name: "job.cancel", args: { job: "a" } });
+  const step = vi.fn(async () => "done" as const);
+  const next = { id: "b", kind: "export", title: "b", total: 0 } as const;
+  jobs.add(next, () => ({ step, free: () => {} }));
+  await vi.waitFor(() => expect(step).toHaveBeenCalledOnce());
+  // It comes all the same, and is let go of.
+  resolve();
+  await settle();
+  expect(held.size).toBe(0);
+  const refuses = row(undefined, 12, undefined, () => Promise.reject(new Error("no connection")));
+  refuses.add("c");
+  expect(await refuses.end("failed")).toMatchObject({ why: "no connection" });
+  expect(held.size).toBe(0);
 });
 
 test("nothing is left of a job that is cancelled", { timeout: 30_000 }, async () => {

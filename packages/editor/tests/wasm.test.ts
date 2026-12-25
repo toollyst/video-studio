@@ -1,12 +1,15 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import { FLICKS_PER_SECOND } from "../src/bridge/time.ts";
+import { initSync as initMedia, Levels, pictureSum } from "../wasm/media.js";
 import { Files, flicksPerSecond, initSync, sameEverywhere } from "../wasm-checks/kino.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
 
 beforeAll(() => {
   initSync({ module: read("../wasm-checks/kino_bg.wasm") });
+  initMedia({ module: read("../wasm/media_bg.wasm") });
 });
 
 test("the browser engine calculates like every other", () => {
@@ -24,6 +27,21 @@ test("the browser engine calculates like every other", () => {
     pictures.add(name, read(small + name));
   }
   expect(sameEverywhere(files, commands, pictures)).toBe(expected);
+});
+
+test("the part that reads pictures makes the same of them as every other", () => {
+  const all = read("../../../tests/values/prepared-pictures.txt").toString().trim().split("\n");
+  expect(all).toHaveLength(20);
+  for (const line of all) {
+    const [name = "", wanted = "", expected] = line.split(" ");
+    const file = read(`../../../tests/pictures/small/${name}`);
+    const levels = new Levels(file, wanted);
+    const sum = createHash("sha256").update(levels.line());
+    for (let level = levels.next(); level; level = levels.next()) sum.update(level);
+    levels.free();
+    expect(sum.digest("hex"), `${name} ${wanted}`).toBe(expected);
+    expect(pictureSum(file)).toBe(createHash("sha256").update(file).digest("hex"));
+  }
 });
 
 test("the editor and the engine count time the same way", () => {

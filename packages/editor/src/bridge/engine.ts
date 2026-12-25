@@ -18,6 +18,7 @@ import type {
   News,
   Outline,
   Packed,
+  Part,
   Picture,
   Played,
   PlayState,
@@ -30,6 +31,7 @@ import type {
   Views,
 } from "./messages.ts";
 import { apply } from "./outline.ts";
+import { Parts, UNFETCHED } from "./parts.ts";
 import { Past } from "./past.ts";
 import { Reader } from "./pictures.ts";
 import { ShotPictures, type Small } from "./shot-pictures.ts";
@@ -122,13 +124,18 @@ export class Engine {
   /** Everything that takes long, also what another engine was asked for. */
   readonly jobs: JobList;
   #loseJobs: (why: string) => void;
+  /** What is only fetched when it is needed. It outlives the engine too. */
+  readonly parts: Parts;
+  #leaveParts: () => void;
   #small = new ShotPictures((all) => this.#ask({ do: "wantSmall", all }));
 
-  constructor(line: Line, store?: Store, jobs = new JobList()) {
+  constructor(line: Line, store?: Store, jobs = new JobList(), parts = new Parts()) {
     this.#line = line;
     this.jobs = jobs;
     this.#loseJobs = jobs.use((ask) => this.#ask(ask));
     this.#store = store;
+    this.parts = parts;
+    this.#leaveParts = parts.subscribe(() => this.#tellPart());
     line.onmessage = ({ data }) => {
       if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`, true);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
@@ -137,7 +144,13 @@ export class Engine {
       if ("made" in data) return jobs.made(data.made.id, data.made.file);
       if ("small" in data) return this.#drawn(data.small);
       if ("written" in data) return void this.#askFormats();
+      if ("needs" in data) {
+        if (parts.value.state === "here") return this.#tellPart();
+        // Whether it comes is heard in another way.
+        return void parts.media().catch(() => {});
+      }
       if ("again" in data) {
+        if (parts.value.state === "here") jobs.forget(UNFETCHED);
         this.#askAgain();
         return this.#showAgain();
       }
@@ -154,9 +167,9 @@ export class Engine {
    * Starts an engine. What it does goes to `store`, and nothing is on screen yet. What takes
    * long is in `jobs`. Without a graphics card this throws `NoCard`.
    */
-  static async start(store: Store, jobs?: JobList): Promise<Engine> {
+  static async start(store: Store, jobs?: JobList, parts?: Parts): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    const engine = new Engine(worker, store, jobs);
+    const engine = new Engine(worker, store, jobs, parts);
     const { port, lock } = store.connect();
     const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
     store.ongone = alone;
@@ -292,7 +305,7 @@ export class Engine {
    * has it on it yet. Fails when it cannot be used.
    */
   async addPicture(file: File): Promise<PictureFile> {
-    const reader = new Reader();
+    const reader = new Reader(this.parts.media());
     try {
       const said = await reader.ask({ file, name: file.name });
       if (!("answer" in said)) throw new Error("it could not be read");
@@ -363,6 +376,17 @@ export class Engine {
    */
   shotPicture(shot: string): Watched<Small | undefined> {
     return this.#small.watch(shot);
+  }
+
+  /** Says that a part came, or that it did not. */
+  #tellPart(): void {
+    const is = this.parts.value;
+    if (is.state === "here") {
+      // This engine may not know what an earlier one could not read.
+      this.jobs.forget(UNFETCHED);
+      this.#line.postMessage({ do: "part", module: is.module } satisfies Part);
+    }
+    if (is.state === "failed") this.#line.postMessage({ do: "part", why: is.why } satisfies Part);
   }
 
   #drawn({ of, picture }: Extract<News, { small: object }>["small"]): void {
@@ -580,6 +604,7 @@ export class Engine {
 
   #fail(why: string): void {
     this.#gone ||= why;
+    this.#leaveParts();
     const next = this.#next;
     this.#next = undefined;
     for (const waiting of this.#waiting.splice(0)) waiting.reject(new Error(why));

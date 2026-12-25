@@ -248,7 +248,8 @@ test("a project without one of its pictures opens as it was last, and takes it b
   await first.put(b, new Blob(["b"]));
   // Both tables name it by now.
   for (const write of change(9, ["project.json"])) await first.do(write);
-  for (const left of [undefined, bytes("a pic")]) {
+  // The last one is as long as the right one.
+  for (const left of [undefined, bytes("a pic"), bytes("a pigture")]) {
     const before = await read(new Inside(new Map(inside.all)).folder());
     expect(before["project.json"]).toBe("project.json is 9");
     const isIt = (is: Uint8Array) => new TextDecoder().decode(is) === "a picture";

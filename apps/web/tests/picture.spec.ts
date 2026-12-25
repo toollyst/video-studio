@@ -331,6 +331,54 @@ test("a project whose picture is gone is opened without it, and it can come back
   expect(await sizeIn(page, `elsewhere/${pathOf(bytes)}`)).toBe(bytes.length);
 });
 
+test("a picture that is not what it was is told, and the right one can come back", async ({
+  page,
+}, info) => {
+  const bricks = readFileSync(BRICKS);
+  const spoiled = Buffer.from(bricks);
+  // A single bit, where nobody sees it.
+  spoiled[bricks.length - 1] = (spoiled.at(-1) ?? 0) ^ 1;
+  await page.goto("/");
+  await project(page);
+  page.on("dialog", (dialog) => dialog.accept());
+  const heading = page.getByRole("heading", { name: /^Problems/ });
+  const wrong = page.getByRole("list", { name: "Problems" }).getByRole("button");
+  const add = page.getByLabel("Picture for base_color").first();
+  for (const is of [readFileSync("tests/pictures/wood-color.png"), spoiled]) {
+    const folder = info.outputPath(`${is.length}`);
+    cpSync("tests/projects/two-shots", folder, { recursive: true });
+    wears(folder, "en_01kdvdna05e008000000000005", "bricks.png", bricks);
+    writeFileSync(`${folder}/${pathOf(bricks)}`, is);
+    await project(page, folder);
+    await expect(heading).toHaveText("Problems (1)");
+    await expect(wrong).toContainText("is not what it was");
+    await expect(page.getByText(/^bricks\.png: .*is not what it was/)).toBeVisible();
+    const unread = await screen(page);
+    await wrong.click();
+    await page.screenshot({ path: info.outputPath("wrong.png") });
+
+    // The file that it was is enough, wherever it is put.
+    await page.getByLabel("Remove the picture of base_color").first().click();
+    await expect(heading).toHaveCount(0);
+    await page.locator('[data-do="history.undo"]').first().click();
+    await expect(heading).toHaveText("Problems (1)");
+    const rough = page.getByLabel("Picture for specular_roughness").first();
+    await choose(page, rough, BRICKS);
+    await expect(page.getByText("bricks.png 256 × 256")).toBeVisible();
+    await expect(heading).toHaveCount(0);
+    await page.getByLabel("Remove the picture of specular_roughness").first().click();
+    await expect.poll(async () => (await screen(page)).equals(unread)).toBe(false);
+    await page.reload();
+    await seen(page);
+    await expect(page.getByText("bricks.png 256 × 256")).toBeVisible();
+    await expect(heading).toHaveCount(0);
+    // Another project says nothing about it.
+    await project(page);
+    await expect(heading).toHaveCount(0);
+    await expect(add).toBeVisible();
+  }
+});
+
 test("a project whose pictures have no room is not opened, and nothing is left of it", async ({
   page,
 }, info) => {

@@ -284,6 +284,7 @@ impl Engine {
             history: &self.history,
             remarks: &self.remarks,
             lines: &self.lines,
+            wrong: &|project| self.album.borrow().wrong(project),
             card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
             play: &self.play,
             views: &|project| {
@@ -504,7 +505,8 @@ impl Engine {
         if !self.ready(&mut at, is_scene) {
             return None;
         }
-        let print = at.moment.fingerprint(size);
+        // The moment is the same whether its pictures can be drawn or not.
+        let print = at.moment.fingerprint(size) ^ self.not_drawn(at.pictures.values());
         (known != Some(print)).then(|| (print, self.picture_of(&at.moment, size[0], size[1])))
     }
 

@@ -110,6 +110,7 @@ export type AppName =
   | "job.retry"
   | "jobs.show"
   | "layout.resize"
+  | "part.fetch"
   | "picture.add"
   | "picture.save"
   | "play.seek"
@@ -586,6 +587,8 @@ export type Args = {
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
   };
+  /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
+  "part.fetch": Record<string, never>;
   /** Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says. */
   "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
@@ -1080,6 +1083,7 @@ export type Answers = {
   "motion.setPointTime": Done | Refused;
   "motion.setSpeed": Done | Refused;
   "motion.setStay": Done | Refused;
+  "part.fetch": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
@@ -1261,7 +1265,7 @@ export type Done = {
   undo: boolean;
   /** Whether there is something to redo now. */
   redo: boolean;
-  /** How many there are now, see `project.problems`. */
+  /** How many there are now, see `project.problems`. Files of pictures do not count. */
   problems: number;
   /** Only after `film.setFormat`. */
   frames?: Recount;
@@ -1450,7 +1454,7 @@ export type Outline = {
     line: number;
     say: string;
   }[];
-  /** How many places there are where something is wrong. `project.problems` says which. */
+  /** How many places there are where something is wrong. `project.problems` says which, and also which files of pictures are, as far as they were read. Those do not count here. */
   problems: number;
   /** The files with an older format, one entry for each. */
   raised: {

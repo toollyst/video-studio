@@ -673,8 +673,13 @@ fn a_file_that_is_no_record_is_kept_whole_and_only_once() {
     let path = "assets/ab/abcd.png";
     assert_eq!(folder.asset(path), Ok(None));
     folder.put_asset(path, b"first").unwrap();
-    // Its name is made of what is in it, so what is there already is the same.
-    folder.put_asset(path, b"other").unwrap();
+    let when = || std::fs::metadata(root.join(path)).unwrap().modified();
+    let before = when().unwrap();
+    folder.put_asset(path, b"first").unwrap();
+    assert_eq!(when().unwrap(), before);
+    // Its name is made of what is in it, so one with something else in it is spoiled.
+    std::fs::write(root.join(path), "fir?t").unwrap();
+    folder.put_asset(path, b"first").unwrap();
     assert_eq!(folder.asset(path), Ok(Some(b"first".to_vec())));
     let all = std::fs::read_dir(root.join("assets/ab")).unwrap();
     assert_eq!(all.count(), 1);

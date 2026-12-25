@@ -224,10 +224,20 @@ fn a_project_can_be_checked() {
         if !project.is_dir() || project.ends_with("format-99") {
             continue;
         }
-        let fine = (0, "problems: 0\n".to_string(), String::new());
-        assert_eq!(check(&project), fine, "{}", project.display());
+        let said = if project.ends_with("every-field") {
+            // The picture that it names was never made.
+            "entities/en_01kdvdna20e008000000000020.json, line 38: V-01 the picture \"cd34\" is not \
+             there: assets/cd/cd34.* is missing\n  fix: put the file back, or take the picture out \
+             of the material\nproblems: 1\n"
+        } else {
+            "problems: 0\n"
+        };
+        let number = i32::from(said.contains("V-01"));
+        let said = (number, said.to_string(), String::new());
+        assert_eq!(check(&project), said, "{}", project.display());
     }
-    let every = files(&root().join("tests/projects/every-field"));
+    let mut every = files(&root().join("tests/projects/every-field"));
+    every.insert("assets/cd/cd34.png".into(), b"the picture".to_vec());
     let write = |name: &str| {
         let project = folder.join(name);
         for (path, bytes) in &every {

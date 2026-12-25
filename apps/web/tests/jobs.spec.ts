@@ -22,7 +22,7 @@ listen();
 const SECOND = 705_600_000;
 /** Counts what a worker holds, and how long the encoder keeps it busy. */
 const COUNT = `
-  const log = { encoders: new Set(), frames: 0, encoded: 0, spent: [], shown: [] };
+  const log = { encoders: new Set(), frames: 0, encoded: 0, spent: [], shown: [], memories: [] };
   self.log = log;
   const [Encoder, Frame, wait] = [VideoEncoder, VideoFrame, self.requestAnimationFrame];
   self.VideoEncoder = class extends Encoder {
@@ -42,12 +42,15 @@ const COUNT = `
     close() { log.frames--; super.close(); }
   };
   self.requestAnimationFrame = (does) => wait((now) => { log.shown.push(performance.now()); does(now); });
-  const load = WebAssembly.instantiateStreaming;
-  WebAssembly.instantiateStreaming = async (...all) => {
-    const made = await load(...all);
-    log.memory = made.instance.exports.memory;
-    return made;
-  };`;
+  // The engine comes in one way, and what writes films in the other.
+  for (const way of ["instantiateStreaming", "instantiate"]) {
+    const load = WebAssembly[way];
+    WebAssembly[way] = async (...all) => {
+      const made = await load(...all);
+      log.memories.push((made.instance ?? made).exports.memory);
+      return made;
+    };
+  }`;
 
 type Log = {
   encoders: Set<VideoEncoder>;
@@ -55,7 +58,7 @@ type Log = {
   encoded: number;
   spent: [number, number][];
   shown: number[];
-  memory: WebAssembly.Memory;
+  memories: WebAssembly.Memory[];
 };
 const worker = (page: Page) => {
   const found = page.workers().find((one) => /worker-/.test(one.url()));
@@ -64,9 +67,10 @@ const worker = (page: Page) => {
 };
 const held = (page: Page) =>
   worker(page).evaluate(() => {
-    const { encoders, frames, encoded, memory } = (self as never as { log: Log }).log;
+    const { encoders, frames, encoded, memories } = (self as never as { log: Log }).log;
     const open = [...encoders].filter(({ state }) => state !== "closed").length;
-    return { open, frames, encoded, memory: memory.buffer.byteLength };
+    const memory = memories.map(({ buffer }) => buffer.byteLength);
+    return { open, frames, encoded, memory };
   });
 const count = async (page: Page) => Number.parseInt((await on(page).says.textContent()) ?? "", 10);
 const several = (page: Page, least: number) =>
@@ -195,7 +199,7 @@ test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
     expect((await held(page)).encoded).toBeLessThanOrEqual(encoded + 1);
   }
   const times = LONG ? 200 : 40;
-  let half = 0;
+  let half: number[] = [];
   for (let n = 0; n < times; n++) {
     await (n % 2 ? make : zip).click();
     await page.waitForTimeout((n * 137) % 600);

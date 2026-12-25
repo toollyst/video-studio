@@ -26,6 +26,7 @@ import type {
   Used,
   What,
 } from "./bridge/messages.ts";
+import { Parts, UNFETCHED } from "./bridge/parts.ts";
 import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
@@ -44,6 +45,7 @@ import { idOf } from "./find/find.ts";
 import { did } from "./find/recent.ts";
 import { Help } from "./help/Help.tsx";
 import { AllFields, Inside, type Within } from "./inside/Inside.tsx";
+import { Getting } from "./jobs/Getting.tsx";
 import { Jobs } from "./jobs/Jobs.tsx";
 import { shortcut, takesText } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
@@ -241,6 +243,8 @@ export function Editor() {
   const [store] = useState(() => new Store());
   /** What was asked of any engine and takes long. */
   const [list] = useState(() => new JobList(saveAs));
+  /** What every engine only gets when it needs it. */
+  const [parts] = useState(() => new Parts());
   const past = useRef<Past>(undefined);
   /** When the engine was last started again by itself. */
   const again = useRef(Number.NEGATIVE_INFINITY);
@@ -309,7 +313,7 @@ export function Editor() {
       if (!isCard) next();
     };
     (async () => {
-      const started = await Engine.start(store, list);
+      const started = await Engine.start(store, list, parts);
       if (gone) return started.close();
       running.current = started;
       // The graphics card comes back by itself too, for example after a computer was asleep.
@@ -447,6 +451,8 @@ export function Editor() {
       return;
     }
     const why = error instanceof Error ? error.message : String(error);
+    // The line with "Try again" says this one, whatever needed the part.
+    if (why.startsWith(UNFETCHED)) return;
     setTrouble({ why, restart: false, refused, fix });
   }, []);
 
@@ -1162,6 +1168,13 @@ export function Editor() {
       remember(now);
     },
     "jobs.show": () => setJobs(!jobs),
+    "part.fetch": async () => {
+      try {
+        await parts.media();
+      } catch (error) {
+        return refused("badValue", error instanceof Error ? error.message : String(error));
+      }
+    },
     "problems.show": async ({ problem: at }) => showProblem(at ?? 0),
     "find.open": ({ text }) => {
       if (held.current) return;
@@ -1434,7 +1447,12 @@ export function Editor() {
         projects={
           <Projects store={store} title={outline?.name} open={kept} close={() => setKept(false)} />
         }
-        jobs={<Jobs open={jobs} list={list} app={app} />}
+        jobs={
+          <>
+            <Jobs open={jobs} list={list} app={app} />
+            <Getting parts={parts} />
+          </>
+        }
         open={(files) =>
           open(async (engine, lose) => engine.open(await readFolder(files), lose, assetsOf(files)))
         }
@@ -1459,7 +1477,7 @@ export function Editor() {
                 run={run}
                 all={all}
                 choose={choose}
-                problems={outline.problems > 0 && <Problems engine={engine} open={problem} />}
+                problems={<Problems engine={engine} open={problem} />}
               >
                 {inView && ready && (
                   <SetPicker outline={outline} scene={inView} refuse={refuse} disabled={putting} />

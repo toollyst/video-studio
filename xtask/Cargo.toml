@@ -14,3 +14,4 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 flate2.workspace = true
+rustc-demangle.workspace = true

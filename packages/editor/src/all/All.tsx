@@ -5,6 +5,7 @@ import { newId } from "../bridge/id.ts";
 import type { Command, Done, Name, QuestionName, Refused } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
+import { useStillWhy } from "../use.ts";
 import { type App, about, example, refused, wrong } from "./app.ts";
 
 const KINDS = ["command", "history", "drag", "question", "app"] as const;
@@ -32,6 +33,7 @@ export function All({ ref, open, setOpen, engine, tell, app, here, ready }: Prop
   const [name, setName] = useState<Name>("batch");
   const [text, setText] = useState<string>();
   const [said, setSaid] = useState("");
+  const answer = useStillWhy(engine, said);
   const is = about(name);
   const args = text ?? (is ? example(is, here, newId) : "");
 
@@ -120,7 +122,7 @@ export function All({ ref, open, setOpen, engine, tell, app, here, ready }: Prop
             Do
           </Do>
           <pre role="status" aria-label="Answer">
-            {said}
+            {answer}
           </pre>
         </>
       )}

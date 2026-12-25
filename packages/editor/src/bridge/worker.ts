@@ -1,4 +1,5 @@
-import init, { Engine, Files, newProject, Pace, Video } from "../../wasm/kino.js";
+import init, { Engine, Files, newProject, Pace } from "../../wasm/kino.js";
+import initMedia, { Video } from "../../wasm/media.js";
 import { sumOfAll } from "./browser.ts";
 import { tooLarge } from "./codec.ts";
 import type { Write } from "./disk.ts";
@@ -19,6 +20,7 @@ import type {
   Look,
   Lost,
   News,
+  Part,
   Played,
   PlayState,
   ProjectFile,
@@ -79,6 +81,10 @@ let small: { id: string; work: SmallWork } | undefined;
 const reading = new Set<string>();
 /** Files of projects that were left. Films of them that are not made yet still need these. */
 let behind = new Map<string, Blob>();
+/** The part that the page fetches for all of us, for whoever needs it. */
+let media: PromiseWithResolvers<WebAssembly.Module> | undefined;
+/** The pictures that could not be read because it did not come. */
+const unread = new Set<string>();
 /** Whether a hand moves something right now. */
 let dragging = false;
 /** The placements that somebody wants to know the place of. */
@@ -521,31 +527,66 @@ function addJob(
   jobs.add({ id, kind: "export", title, total: frames }, (says) =>
     as === "pictures"
       ? new PicturesWork(about, source, says)
-      : new VideoWork(about, source, says, ({ name, level }) => {
+      : new VideoWork(about, source, says, async ({ name, level }) => {
+          await initMedia({ module_or_path: await needMedia() });
           return new Video(name, level, width, height, rate, frames);
         }),
   );
 }
 
+/** Whoever asks while it is on its way gets the same one, and hears the same when it fails. */
+function needMedia(): Promise<WebAssembly.Module> {
+  if (!media) {
+    media = Promise.withResolvers();
+    tell({ needs: "media" });
+  }
+  return media.promise;
+}
+
+function mediaCame({ module, why }: Part): void {
+  if (!module) {
+    media?.reject(new Error(why));
+    media = undefined;
+    return;
+  }
+  media ??= Promise.withResolvers();
+  media.resolve(module);
+  if (unread.size === 0) return;
+  for (const asset of unread) engine?.pictureCame(asset);
+  unread.clear();
+  tell({ again: "pictures" });
+}
+
 /** Puts the pictures into the row that the engine turned out to need. Everything waits for them. */
 function readPictures(engine: Engine): void {
   const all: Needed[] = JSON.parse(engine.takeWanted());
-  const how: Between = {
+  // Asked for once, or many pictures would wait for a slow connection one after another. When
+  // somebody asks again after it did not come, that counts.
+  let part: Promise<WebAssembly.Module> | undefined;
+  const how: Omit<Between, "read"> = {
     file: async (path) => (await fileOf(path)) ?? behind.get(path),
     // Without that it only takes longer the next time.
     keep: (path, bytes) => void askSaver({ do: "put", path, bytes }),
     starts: (key, line) => engine.pictureStarts(key, line),
     rows: (key, level, first, bytes) => void engine.pictureRows(key, level, first, bytes),
+    wrong: (key, path, sum) => engine.pictureIsWrong(key, path, sum),
     ends: (key, why) => {
       engine.pictureEnds(key, why);
       tell({ again: "pictures" });
     },
-    read: () => new Reader(),
   };
   for (const one of all) {
     const about = { id: newId("jb"), kind: "import", title: "Read a picture", total: 0 } as const;
     reading.add(about.id);
-    jobs.add(about, (says) => new PictureWork(one, says, how), true);
+    const read = () => {
+      part = media?.promise ?? part ?? needMedia();
+      const its = part.catch((error) => {
+        unread.add(one.asset);
+        throw error;
+      });
+      return new Reader(its);
+    };
+    jobs.add(about, (says) => new PictureWork(one, says, { ...how, read }), true);
   }
 }
 
@@ -602,7 +643,8 @@ let last: Promise<void> = Promise.resolve();
 /** How many asks have no answer yet. */
 let asked = 0;
 
-self.onmessage = ({ data }: MessageEvent<Ask | Alone>) => {
+self.onmessage = ({ data }: MessageEvent<Ask | Alone | Part>) => {
+  if (data.do === "part") return mediaCame(data);
   if (data.do === "alone") {
     [saver, browser, place] = [undefined, false, "nowhere"];
     for (const told of waiting.splice(0)) told(undefined);

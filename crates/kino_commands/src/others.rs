@@ -421,6 +421,11 @@ define! {
     App "jobs.show" -> NOTHING, See, Quick, ["하는 일 보기", "Show or hide the jobs"],
     ShowJobs {}
 
+    /// Fetches the part of the engine that reads pictures and writes videos. That comes by itself
+    /// when something needs it, and once it is here no connection is needed any more.
+    App "part.fetch" -> NOTHING, See, Long, ["그림과 비디오 조각 받기", "Get what reads pictures and writes videos"],
+    FetchPart {}
+
     /// Goes to what is wrong and shows what to do about it. Doing it again hides that.
     App "problems.show" -> NOTHING, See, Quick, ["잘못된 곳 보기", "Show a problem"],
     ShowProblem {

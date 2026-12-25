@@ -39,7 +39,7 @@ cargo xtask test
 - **The `target` folder** is kept in check for you. It is cleared when Rust gets a new version, because nothing old can be used then, and when it grows over 6 GB.
 - **A new command, or another argument?** Say it once with `define!` in `crates/kino_commands`, then run `cargo xtask api`. The types of the web side, `kino help` and the random tests follow from there.
 - **How long did the tests take?** Every run on GitHub says so in its summary, and warns about a test that newly needs more than ten seconds. After `cargo xtask test` it is `cargo xtask times target/nextest/default/junit.xml`. Tests that may be slow stand in `tests/slow.txt`.
-- **What visitors download** has a budget. If your change needs more, raise the number in `xtask/src/sizes.rs` and say why.
+- **What visitors download** has two budgets in `xtask/src/sizes.rs`. What comes before the first picture never gets more: move something into a later part, or make it smaller. For everything together, raise the number if your change needs it and say why.
 
 ## When you send a change
 
