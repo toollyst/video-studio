@@ -90,8 +90,11 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
   // The camera on screen is the one to change, whatever is chosen.
   if (name === "shot.setCamera") all.shot = here.shot;
   const { placement = "", points: [id = ""] = [] } = here.on ?? {};
-  const onPath = id && /^motion\..+Points?(Name|Shape)?$/.test(name);
-  if (onPath) Object.assign(all, { placement: { id: placement }, point: { id }, after: { id } });
+  const onPath =
+    id && /^motion\.(.+Points?(Name|Shape|Time)?|set(Speed|Arrive|Leave|Stay))$/.test(name);
+  const point = { id };
+  if (onPath)
+    Object.assign(all, { placement: { id: placement }, point, after: point, from: point });
   const args = about(name)?.args ?? [];
   return Object.fromEntries(
     args.flatMap(({ name, is, needed }) => {

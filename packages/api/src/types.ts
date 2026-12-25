@@ -13,12 +13,19 @@ export type CommandName =
   | "film.setFormat"
   | "film.setGrade"
   | "motion.clear"
+  | "motion.clearPointTime"
   | "motion.deletePoints"
+  | "motion.evenSpeed"
   | "motion.insertPoint"
   | "motion.movePoints"
+  | "motion.setArrive"
+  | "motion.setLeave"
   | "motion.setPointAt"
   | "motion.setPointName"
   | "motion.setPointShape"
+  | "motion.setPointTime"
+  | "motion.setSpeed"
+  | "motion.setStay"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -66,6 +73,7 @@ export type QuestionName =
   | "history.size"
   | "material.notDrawn"
   | "material.values"
+  | "motion.legs"
   | "motion.path"
   | "play.state"
   | "project.calc"
@@ -433,12 +441,24 @@ export type Args = {
     /** Where it stands, in meters. Without it where it stood before. */
     p?: [number, number, number] | null | undefined;
   };
-  /** Takes points out of a path. When the first one goes, the next one gets the moment at which it was passed. */
+  /** Takes the moment of a point away. It only bends the path from now on, and nothing else has another moment. */
+  "motion.clearPointTime": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point: neither the first nor the last one with a moment. */
+    point: string;
+  };
+  /** Takes points out of a path. When the first or the last one goes, the one that is at that end now gets the moment at which it was passed. */
   "motion.deletePoints": {
     /** What moves along the path. */
     placement: string;
     /** The points. */
     points: string[];
+  };
+  /** Makes something equally fast on its whole path. It begins, ends and stays when it did. */
+  "motion.evenSpeed": {
+    /** What moves along the path. */
+    placement: string;
   };
   /** Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once. */
   "motion.insertPoint": {
@@ -453,6 +473,11 @@ export type Args = {
     /** The new point. */
     point: string;
   };
+  /** How something moves along its path: when it comes to each point and how fast it is there, and from each point with a moment to the next, how far that is, how long it takes and how fast it is on average. */
+  "motion.legs": {
+    /** What moves. */
+    placement: string;
+  };
   /** Moves points of a path. Each keeps its moment and its handles. */
   "motion.movePoints": {
     /** What moves along the path. */
@@ -466,6 +491,24 @@ export type Args = {
   "motion.path": {
     /** What moves. */
     placements: string[];
+  };
+  /** Says how fast something comes to a point. */
+  "motion.setArrive": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point. */
+    point: string;
+    /** As it fits, as fast as on the way there, gently until it stands, or so many meters per second. */
+    to: "auto" | "even" | "slow" | number;
+  };
+  /** Says how fast something leaves a point. */
+  "motion.setLeave": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point. */
+    point: string;
+    /** As it fits, as fast as on the way from there, gently from where it stands, or so many meters per second. */
+    to: "auto" | "even" | "slow" | number;
   };
   /** Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began. */
   "motion.setPointAt": {
@@ -507,6 +550,41 @@ export type Args = {
     in?: [number, number, number] | null | undefined;
     /** The same on the way out. */
     out?: [number, number, number] | null | undefined;
+  };
+  /** Says when something comes to a point of its path. What comes later moves along just as much. A point that only bent the path has a moment from now on. */
+  "motion.setPointTime": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point. */
+    point: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** Whether all other points keep their moments. */
+    keepRest?: boolean | null | undefined;
+  };
+  /** Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along. */
+  "motion.setSpeed": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point where that begins. */
+    from: string;
+    /** How fast it is on average, in meters per second. */
+    speed: number;
+    /** Whether all points but the next one keep their moments. */
+    keepRest?: boolean | null | undefined;
+  };
+  /** Says how long something stands still at a point. It comes there when it did, and what comes later moves along. */
+  "motion.setStay": {
+    /** What moves along the path. */
+    placement: string;
+    /** The point. */
+    point: string;
+    /** How long. */
+    stay: number;
+    /** Whether all other points keep their moments. */
+    keepRest?: boolean | null | undefined;
   };
   /** Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says. */
   "picture.add": Record<string, never>;
@@ -985,15 +1063,23 @@ export type Answers = {
   "material.notDrawn": NotDrawn | Refused;
   "material.values": SurfaceValues | Refused;
   "motion.clear": Done | Refused;
+  "motion.clearPointTime": Done | Refused;
   "motion.deletePoints": Done | Refused;
+  "motion.evenSpeed": Done | Refused;
   "motion.insertPoint": Done | Refused;
+  "motion.legs": Legs | Refused;
   "motion.movePoints": Done | Refused;
   "motion.path": {
     paths: (Path | Refused)[];
   } | Refused;
+  "motion.setArrive": Done | Refused;
+  "motion.setLeave": Done | Refused;
   "motion.setPointAt": Done | Refused;
   "motion.setPointName": Done | Refused;
   "motion.setPointShape": Done | Refused;
+  "motion.setPointTime": Done | Refused;
+  "motion.setSpeed": Done | Refused;
+  "motion.setStay": Done | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
@@ -1179,6 +1265,8 @@ export type Done = {
   problems: number;
   /** Only after `film.setFormat`. */
   frames?: Recount;
+  /** Only after a command about when something is where on its path: what is slower now than somebody said, because it would have to go back or be there in no time. */
+  less?: Less[];
 };
 
 export type EntityRow = {
@@ -1266,6 +1354,52 @@ export type Held = {
   /** How far on the curve from there to the next point, from 0 to 1. */
   u: number;
   at: Point;
+};
+
+export type Legs = {
+  /** In the order of the path. There are none when nothing moves it. */
+  points: {
+    id: string;
+    name: string | null;
+    /** The moment of the scene at which it comes there. Without one a point only bends the way. */
+    t: number | null;
+    /** When it passes one without a moment. `null` when it never does, or when `t` says so. */
+    passes: number | null;
+    /** How long it stands there. */
+    stay: number;
+    /** How fast it comes there, as somebody said: `auto`, `even`, `slow`, or in meters per second. */
+    arrive: string | number;
+    /** The same for when it leaves. */
+    leave: string | number;
+    /** How fast it really comes there, in meters per second. It never goes back, so it can be slower than somebody said. */
+    in: number;
+    /** The same for when it leaves. */
+    out: number;
+  }[];
+  /** From each point with a moment to the next one. */
+  legs: {
+    from: string;
+    to: string;
+    /** How long the way is. */
+    meters: number;
+    /** From when it leaves the one until it comes to the other. */
+    time: number;
+    /** How fast that is on average, in meters per second. */
+    speed: number;
+    /** The same in kilometers per hour. */
+    kmh: number;
+  }[];
+};
+
+export type Less = {
+  /** The point that it comes to or leaves. */
+  point: string;
+  /** `speed` is the average from there to the next point. */
+  what: "arrive" | "leave" | "speed";
+  /** In meters per second. */
+  asked: number;
+  /** What it is instead. */
+  is: number;
 };
 
 export type LocationRow = {

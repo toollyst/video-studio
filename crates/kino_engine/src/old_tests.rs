@@ -97,7 +97,9 @@ fn every_project_opens_and_everything_is_where_it_was() {
             .filter(|(path, is)| files.get(*path) != Some(is));
         let different: Vec<_> = different.map(|(path, _)| path.as_str()).collect();
         if name == "format-1" {
-            assert_eq!(different, ["project.json"]);
+            let motion = |path: &&&str| path.contains("/motion/");
+            assert_eq!(different.iter().filter(motion).count(), 1);
+            assert!(different.len() == 2 && different[0] == "project.json");
             assert!(
                 WAYS.iter()
                     .all(|way| project.settings.calc.is(way.name) == 1)
@@ -134,11 +136,17 @@ fn what_a_newer_version_wrote_is_shown() {
     let seen = evaluate_scene(&project, scene, None, Time::default());
     assert!(seen.moment.things.len() > 1);
     assert!(project.to_files()[&format!("scenes/{scene}/scene.json")].ends_with(b"}\n"));
-    assert!(project.to_files() == files("format-99"));
+    // It is all there, and what was older is as it would be written now.
+    let mut now = files("format-99");
+    for is in now.values_mut() {
+        let text = String::from_utf8_lossy(is).replace("\"motion/1\"", "\"motion/2\"");
+        *is = text.into_bytes();
+    }
+    assert!(project.to_files() == now);
 
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"project/1","to":"project/2","files":1}]"#;
+    let wanted = r#"[{"from":"motion/1","to":"motion/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }

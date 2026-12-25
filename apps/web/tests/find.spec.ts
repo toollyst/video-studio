@@ -130,6 +130,19 @@ const box = presses("Box (prop)");
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
 const point2 = both(box, presses("Choose point 2"));
+/** Something at the second point. How it passes that is chosen first, when that is needed. */
+const second = (page: Page) =>
+  page.getByRole("list", { name: "Points" }).getByRole("listitem").nth(1);
+const typesThere = (label: string, text: string) => (page: Page) =>
+  second(page)
+    .getByLabel(label, { exact: true })
+    .fill(text)
+    .then(() => page.keyboard.press("Enter"));
+const how = (value: string, then: string) =>
+  both(point2, async (page) => {
+    await second(page).getByRole("combobox", { name: "How" }).selectOption(value);
+    await expect(second(page).getByLabel(then, { exact: true })).toBeVisible();
+  });
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -180,6 +193,13 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "motion.setPointShape": [point2, picks("Shape", "corner"), ["corner"]],
   "motion.insertPoint": [point2, { u: 0.5 }, ["0.5"]],
   "motion.deletePoints": [point2, key("Delete")],
+  "motion.setPointTime": [point2, typesThere("Arrives", "3"), ["3"]],
+  "motion.clearPointTime": [point2, presses("Take its time away")],
+  "motion.setSpeed": [point2, typesThere("Speed", "50"), ["50"]],
+  "motion.evenSpeed": [box, presses("Even speed")],
+  "motion.setArrive": [how("own", "In"), typesThere("In", "9"), ["9"]],
+  "motion.setLeave": [how("own", "Out"), typesThere("Out", "9"), ["9"]],
+  "motion.setStay": [how("stops", "Stays"), typesThere("Stays", "2"), ["2"]],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],
   "shot.delete": [shot, presses("Take out")],

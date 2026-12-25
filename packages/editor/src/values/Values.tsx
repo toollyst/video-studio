@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Command, Look, Outline, Path, Point } from "../bridge/messages.ts";
+import type { Command, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn } from "../names.ts";
@@ -29,12 +29,14 @@ type ValuesProps = Does & {
   paths: Partial<Record<string, Path>>;
   /** What is chosen of one of them. */
   on: ReturnType<typeof chosenOn>;
+  /** What the last command made slower than somebody said. */
+  less: Less[] | undefined;
   children: ReactNode;
 };
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, where, paths, on, children } = props;
+  const { engine, outline, run, drag, chosen, where, paths, on, less, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const undo = <Do name="history.undoThis">Undo only this</Do>;
@@ -74,6 +76,8 @@ export function Values(props: ValuesProps) {
               <Now id={placement.id} is={where[placement.id]} />
               {placement.moves && (
                 <Points
+                  engine={engine}
+                  less={less}
                   placement={placement.id}
                   path={paths[placement.id]}
                   on={on?.placement === placement.id ? on : undefined}

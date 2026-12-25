@@ -58,8 +58,8 @@ define! {
         point: PointId = new,
     }
 
-    /// Takes points out of a path. When the first one goes, the next one gets the moment at which
-    /// it was passed.
+    /// Takes points out of a path. When the first or the last one goes, the one that is at that end
+    /// now gets the moment at which it was passed.
     Command "motion.deletePoints" => delete_points, Delete, Quick,
         ["지점 지우기", "Delete points of a path"] when ["placement", "moves"],
     DeletePoints {
@@ -71,14 +71,14 @@ define! {
 }
 
 /// The points of a path while a command changes them.
-struct Line {
-    at: Place,
-    spot: Spot,
-    points: Vec<Point>,
+pub struct Line {
+    pub at: Place,
+    pub spot: Spot,
+    pub points: Vec<Point>,
 }
 
 impl Line {
-    fn of(work: &Work, id: PlacementId) -> Done<Self> {
+    pub fn of(work: &Work, id: PlacementId) -> Done<Self> {
         let scene = work.placement(id)?.0;
         let motion = work.project.motions.get(&(scene, id));
         let found = motion.and_then(|motion| {
@@ -91,7 +91,7 @@ impl Line {
         Ok(Self { at, spot, points })
     }
 
-    fn find(&self, id: PointId) -> Done<usize> {
+    pub fn find(&self, id: PointId) -> Done<usize> {
         let index = self.points.iter().position(|point| point.id == id);
         there(index, "point", id)
     }
@@ -109,7 +109,7 @@ impl Line {
     }
 
     /// Writes them, or only that one, which is less to do as long as a hand moves it.
-    fn done(self, work: &mut Work, one: Option<usize>) -> Done {
+    pub fn done(self, work: &mut Work, one: Option<usize>) -> Done {
         self.points.iter().try_for_each(in_reach)?;
         let mut path = self.spot.points().to_vec();
         let Some(one) = one else {
@@ -201,9 +201,21 @@ fn insert_point(work: &mut Work, args: InsertPoint) -> Done {
 fn delete_points(work: &mut Work, args: DeletePoints) -> Done {
     let mut line = Line::of(work, args.placement)?;
     let gone = kino_math::set(line.find_all(&args.points)?);
-    let first = (0..line.points.len()).find(|index| !gone.contains(index));
+    let calc = &work.project.settings.calc;
+    let mut left = (0..line.points.len()).filter(|index| !gone.contains(index));
+    let (first, last) = (left.next(), left.next_back());
+    // The path ends where it comes to in the end.
+    let ends = last.filter(|last| line.points[*last].t.is_none());
+    let ends = ends.and_then(|last| Some((last, passes_at(calc, &line.points, last)?)));
     if let Some(first) = first.filter(|first| line.points[*first].t.is_none()) {
-        line.points[first].t = moment_of(&work.project.settings.calc, &line.points, first);
+        line.points[first].t = moment_of(calc, &line.points, first);
+    }
+    if let Some((last, passed)) = ends {
+        let before = (0..last).rev().filter(|index| !gone.contains(index));
+        let left = before
+            .filter_map(|index| line.points[index].leaves())
+            .next();
+        line.points[last].t = Some(passed).max(left.map(soon));
     }
     let mut index = 0..;
     line.points
@@ -211,10 +223,15 @@ fn delete_points(work: &mut Work, args: DeletePoints) -> Done {
     line.done(work, None)
 }
 
+/// The first moment that is another one for everybody.
+pub fn soon(t: Time) -> Time {
+    Time::from_flicks(t.flicks().saturating_add(BRIEF + 1))
+}
+
 /// When a point was passed that becomes the first one: not before the path began and still
 /// before the next moment. `None` when the path had not begun by then.
 fn moment_of(calc: &Calc, points: &[Point], index: usize) -> Option<Time> {
-    let begun = points[..index].iter().find_map(|point| point.t)?;
+    let begun = points[..index].iter().find_map(Point::leaves)?;
     let next = points[index..].iter().filter_map(|point| point.t);
     let next = next.filter(|t| *t > begun).min();
     let last = next.map_or(i64::MAX, |t| t.flicks().saturating_sub(BRIEF + 1));

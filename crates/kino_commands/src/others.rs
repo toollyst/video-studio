@@ -7,9 +7,9 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, FIELDS, FILM_FRAMES, HISTORY_SIZE, MISSING, NOT_DRAWN, NOTHING,
-    OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING,
-    STEPS, SURFACE, UNDER, VIEWS, WHERE,
+    CALC, CARD, CONVERTED, DIFFERS, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS, MISSING, NOT_DRAWN,
+    NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED,
+    SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -76,6 +76,16 @@ define! {
     PathOf {
         /// What moves.
         placements: Vec<PlacementId>,
+    }
+
+    /// How something moves along its path: when it comes to each point and how fast it is there,
+    /// and from each point with a moment to the next, how far that is, how long it takes and how
+    /// fast it is on average.
+    Question "motion.legs" -> Either(&[LEGS, REFUSED]), See, Quick,
+        ["구간마다의 빠르기", "How fast it moves from point to point"],
+    LegsOf {
+        /// What moves.
+        placement: PlacementId,
     }
 
     /// What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.

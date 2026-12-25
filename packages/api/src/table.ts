@@ -529,15 +529,36 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\"}",
   },
   {
+    name: "motion.clearPointTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "지점의 시각 빼기", en: "Take the time of a point away" },
+    help: "Takes the moment of a point away. It only bends the path from now on, and nothing else has another moment.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+      { name: "point", is: "pt_…", needed: true, help: "The point: neither the first nor the last one with a moment." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\"}",
+  },
+  {
     name: "motion.deletePoints", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "지점 지우기", en: "Delete points of a path" },
-    help: "Takes points out of a path. When the first one goes, the next one gets the moment at which it was passed.",
+    help: "Takes points out of a path. When the first or the last one goes, the one that is at that end now gets the moment at which it was passed.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
       { name: "points", is: "a list, each pt_…", needed: true, help: "The points." },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"points\":[\"pt_…\"]}",
+  },
+  {
+    name: "motion.evenSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "고른 빠르기", en: "Make it equally fast everywhere" },
+    help: "Makes something equally fast on its whole path. It begins, ends and stays when it did.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
   },
   {
     name: "motion.insertPoint", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -552,6 +573,16 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"after\":\"pt_…\",\"u\":0.5,\"point\":\"pt_…\"}",
+  },
+  {
+    name: "motion.legs", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "구간마다의 빠르기", en: "How fast it moves from point to point" },
+    help: "How something moves along its path: when it comes to each point and how fast it is there, and from each point with a moment to the next, how far that is, how long it takes and how fast it is on average.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\"}",
   },
   {
     name: "motion.movePoints", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -574,6 +605,30 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "motion.setArrive", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "도착하는 빠르기", en: "Say how fast it comes to a point" },
+    help: "Says how fast something comes to a point.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+      { name: "point", is: "pt_…", needed: true, help: "The point." },
+      { name: "to", is: "\"auto\" or \"even\" or \"slow\" or a number", needed: true, help: "As it fits, as fast as on the way there, gently until it stands, or so many meters per second." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"to\":\"slow\"}",
+  },
+  {
+    name: "motion.setLeave", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "떠나는 빠르기", en: "Say how fast it leaves a point" },
+    help: "Says how fast something leaves a point.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+      { name: "point", is: "pt_…", needed: true, help: "The point." },
+      { name: "to", is: "\"auto\" or \"even\" or \"slow\" or a number", needed: true, help: "As it fits, as fast as on the way from there, gently from where it stands, or so many meters per second." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"to\":\"slow\"}",
   },
   {
     name: "motion.setPointAt", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -617,6 +672,46 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"shape\":\"auto\"}",
+  },
+  {
+    name: "motion.setPointTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "지점의 시각", en: "Say when it is at a point" },
+    help: "Says when something comes to a point of its path. What comes later moves along just as much. A point that only bent the path has a moment from now on.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+      { name: "point", is: "pt_…", needed: true, help: "The point." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "keepRest", is: "true or false", needed: false, help: "Whether all other points keep their moments." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"t\":705600000}",
+  },
+  {
+    name: "motion.setSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "구간의 빠르기", en: "Say how fast it goes from a point" },
+    help: "Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+      { name: "from", is: "pt_…", needed: true, help: "The point where that begins." },
+      { name: "speed", is: "a number", needed: true, help: "How fast it is on average, in meters per second." },
+      { name: "keepRest", is: "true or false", needed: false, help: "Whether all points but the next one keep their moments." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"from\":\"pt_…\",\"speed\":13.9}",
+  },
+  {
+    name: "motion.setStay", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "머무는 시간", en: "Say how long it stays at a point" },
+    help: "Says how long something stands still at a point. It comes there when it did, and what comes later moves along.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
+      { name: "point", is: "pt_…", needed: true, help: "The point." },
+      { name: "stay", is: "a time in flicks", needed: true, help: "How long." },
+      { name: "keepRest", is: "true or false", needed: false, help: "Whether all other points keep their moments." },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"stay\":705600000}",
   },
   {
     name: "picture.add", kind: "app", permission: "person", cost: "long", cancel: false,
@@ -932,7 +1027,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false, help: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more." },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/1\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/2\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

@@ -101,7 +101,7 @@ fn every_answer_looks_as_described() {
     };
     let here = |one: &&About| one.kind != Kind::App || one.name.starts_with("play.");
     let all: Vec<&About> = about().filter(here).collect();
-    let find = |name| *all.iter().find(|one| one.name == name).unwrap();
+    let find = |name: &str| *all.iter().find(|one| one.name == name).unwrap();
     let mut done: BTreeMap<&str, usize> = all.iter().map(|one| (one.name, 0)).collect();
     let mut dice = Dice(19);
     for round in 0..12 {
@@ -156,9 +156,27 @@ fn every_answer_looks_as_described() {
                 format!(r#"{{{path},"points":["{point}"]}}"#),
             ),
         ];
+        let paced = [
+            ("setPointTime", r#""point":"PT","t":1000000000"#),
+            ("setSpeed", r#""from":"PT","speed":1e9"#),
+            ("setStay", r#""point":"PT","stay":9000000"#),
+            ("setArrive", r#""point":"PT","to":900"#),
+            ("setLeave", r#""point":"PT","to":"slow""#),
+            ("evenSpeed", ""),
+            ("clearPointTime", r#""point":"PT""#),
+        ];
+        let paced = paced.map(|(name, args)| {
+            let args = [path, &args.replace("PT", point)].join(",");
+            let args = format!("{{{}}}", args.trim_end_matches(','));
+            (format!("motion.{name}"), args)
+        });
+        let paced = paced
+            .iter()
+            .map(|(name, args)| (name.as_str(), args.as_str()));
         let bent = bent.iter().map(|(name, args)| (*name, args.as_str()));
-        for (name, args) in some.into_iter().chain(bent) {
-            *done.entry(name).or_default() += usize::from(call(&mut engine, find(name), args));
+        for (name, args) in some.into_iter().chain(paced).chain(bent) {
+            let one = find(name);
+            *done.entry(one.name).or_default() += usize::from(call(&mut engine, one, args));
         }
         for one in &all {
             for _ in 0..20 {

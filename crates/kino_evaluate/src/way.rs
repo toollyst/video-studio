@@ -6,7 +6,7 @@ use kino_document::{Calc, Layer, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
 use crate::path::{Corners, Path, SAME};
-use crate::progress::progress;
+use crate::progress::{Stop, progress, reaches};
 
 /// The layer that was made by hand and counts, and the points of its path.
 pub fn by_hand(motion: &Motion) -> Option<(&Layer, &[Point])> {
@@ -24,15 +24,15 @@ pub fn goes_somewhere(motion: &Motion) -> bool {
     by_hand(motion).is_some_and(|(_, points)| points.iter().any(|point| point.t.is_some()))
 }
 
-/// Which points say when it is there. One that is not later than the one before it only bends
-/// the path.
-fn timed(points: &[Point]) -> Vec<(usize, Time)> {
-    let mut all: Vec<(usize, Time)> = Vec::new();
+/// Which points say when it is there: the moments it comes and goes. One where it would have to
+/// be before it has left the one before only bends the path.
+pub(crate) fn timed(points: &[Point]) -> Vec<(usize, [Time; 2])> {
+    let mut all: Vec<(usize, [Time; 2])> = Vec::new();
     for (index, point) in points.iter().enumerate() {
-        if let Some(t) = point.t
-            && all.last().is_none_or(|(_, last)| t > *last)
+        if let (Some(t), Some(leaves)) = (point.t, point.leaves())
+            && all.last().is_none_or(|(_, [_, last])| t > *last)
         {
-            all.push((index, t));
+            all.push((index, [t, leaves]));
         }
     }
     all
@@ -56,7 +56,7 @@ pub fn corner_of(points: &[Point], index: usize) -> Range<usize> {
 
 /// The parts of a path that are a curve of their own. One ends where something stood still
 /// before it goes on. So whatever comes after that changes nothing before it.
-fn parts(points: &[Point], timed: &[(usize, Time)]) -> Vec<Range<usize>> {
+pub(crate) fn parts(points: &[Point], timed: &[(usize, [Time; 2])]) -> Vec<Range<usize>> {
     let (mut parts, mut begin) = (Vec::new(), 0);
     for three in timed.windows(3) {
         let [before, at, after] = [three[0].0, three[1].0, three[2].0];
@@ -70,15 +70,20 @@ fn parts(points: &[Point], timed: &[(usize, Time)]) -> Vec<Range<usize>> {
 }
 
 /// A part of a path, and when it has come how far on it.
-fn stops(points: &[Point], timed: &[(usize, Time)], part: &Range<usize>) -> Stops {
+pub(crate) fn stops(points: &[Point], timed: &[(usize, [Time; 2])], part: &Range<usize>) -> Stops {
     let path = Path::through(&points[part.clone()]);
     let stops = timed.iter().filter(|(index, _)| part.contains(index));
-    let stops = stops
-        .map(|(index, t)| (*t, path.stops[index - part.start]))
-        .collect();
+    let stops = stops.map(|(index, [at, leaves])| Stop {
+        at: *at,
+        leaves: *leaves,
+        far: path.stops[index - part.start],
+        arrive: points[*index].arrive.clone(),
+        leave: points[*index].leave.clone(),
+    });
+    let stops = stops.collect();
     (path, stops)
 }
-type Stops = (Path, Vec<(Time, f64)>);
+type Stops = (Path, Vec<Stop>);
 
 /// The part of the path that counts at `time`, and how far it is on it and how fast. `calc` are
 /// the formulas of the project.
@@ -98,23 +103,13 @@ pub fn walk(calc: &Calc, points: &[Point], time: Time) -> Option<(Range<usize>, 
 pub fn passes_at(calc: &Calc, points: &[Point], index: usize) -> Option<Time> {
     let timed = timed(points);
     let next = timed.iter().position(|(at, _)| *at > index)?;
-    let (_, from) = timed[next.checked_sub(1)?];
+    let (_, [_, from]) = timed[next.checked_sub(1)?];
     let mut parts = parts(points, &timed).into_iter();
     let part = parts.find(|part| part.contains(&index))?;
     let (path, stops) = stops(points, &timed, &part);
     let far = path.stops[index - part.start];
-    let way = calc.way("progress");
-    // It never goes back, so the first moment can be found by halving.
-    let (mut early, mut late) = (from.flicks(), timed[next].1.flicks());
-    while early < late {
-        let middle = early.midpoint(late);
-        if progress(way, &stops, Time::from_flicks(middle)).0 >= far {
-            late = middle;
-        } else {
-            early = middle + 1;
-        }
-    }
-    Some(Time::from_flicks(late))
+    let between = [from, timed[next].1[0]];
+    Some(reaches(calc.way("progress"), &stops, far, between).0)
 }
 
 /// Where the handles are that count, on the way in and out: how far from each point. All points

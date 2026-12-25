@@ -13,6 +13,7 @@ import type {
   Done,
   FilmLook,
   InTheWay,
+  Less,
   Projects as Listed,
   Look,
   Name,
@@ -219,6 +220,8 @@ export function Editor() {
   const [look, setLook] = useState<Look | FilmLook>(NOTHING);
   /** What the last command made of the numbers of frames, when it was about them. */
   const [recount, setRecount] = useState<Recount>();
+  /** What it made slower than somebody said. */
+  const [less, setLess] = useState<Less[]>();
   /** Something is on its way into a scene. Until it is there, a second press waits. */
   const [putting, setPutting] = useState(false);
   /** What is looked for, since when, and in which window. */
@@ -642,6 +645,7 @@ export function Editor() {
         if (command.name !== "drag.cancel") setTrouble(undefined);
         if (command.name.startsWith("drag.")) setDragging(!/commit|cancel/.test(command.name));
         setRecount(said.frames);
+        setLess(said.less);
         return said;
       } catch (error) {
         refuse(error);
@@ -1540,6 +1544,7 @@ export function Editor() {
                 where={where}
                 paths={paths}
                 on={on}
+                less={less}
                 drag={startDrag}
                 run={run}
               >

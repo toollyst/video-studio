@@ -54,6 +54,7 @@ export default defineConfig({
         "move",
         "names",
         "new-project",
+        "pace",
         "paths",
         "picture",
         "play",

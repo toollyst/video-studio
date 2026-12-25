@@ -36,6 +36,8 @@ export type {
   Done,
   FilmFrames,
   Held,
+  Legs,
+  Less,
   Name,
   Outline,
   Path,

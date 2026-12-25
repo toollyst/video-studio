@@ -1,4 +1,5 @@
-//! V-04: the moments on a path follow each other, at least a millisecond apart.
+//! V-04: the moments on a path follow each other, at least a millisecond after it has left the
+//! one before.
 
 use super::{Broken, MOMENT, Rule, field, layers, motion, seconds, way};
 use crate::change::{Place, Step};
@@ -9,8 +10,10 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
     for (path, points, _) in motion(project, at).map(paths).unwrap_or_default() {
         let mut last: Option<i64> = None;
         for (i, point) in points.iter().enumerate() {
-            let Some(t) = point.t else { continue };
-            let Some(before) = last.replace(t.flicks()) else {
+            let (Some(t), Some(leaves)) = (point.t, point.leaves()) else {
+                continue;
+            };
+            let Some(before) = last.replace(leaves.flicks()) else {
                 continue;
             };
             let next = before.saturating_add(MOMENT);
@@ -22,7 +25,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 .map(seconds);
             let (point, who) = (called(point), project.name(at));
             let say = format!(
-                "the point {point} of {who} is at {}, but the one before it is at {before}",
+                "the point {point} of {who} is at {}, but it is at the one before until {before}",
                 seconds(t)
             );
             let fix = format!("give it a time of {next} or later, or take its time away");

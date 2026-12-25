@@ -5,6 +5,7 @@ use kino_document::{Field, Files, FilmId, Is, Json, Place, Project};
 use kino_evaluate::FilmFrames;
 use kino_session::Drag;
 
+use crate::legs::Paced;
 use crate::outline::{object, row, text};
 use crate::problems::count;
 
@@ -24,6 +25,14 @@ use crate::problems::count;
 ///  "frames":{"before":96, "after":120, "shots":[{"shot":"sh_…", "before":60, "after":75}],
 ///            "unseen":[]}}
 /// ```
+///
+/// A command about when something is where on its path also says what is slower because of it than
+/// somebody said, if there is anything:
+///
+/// ```json
+/// {"changed":[], "undo":true, "redo":false, "problems":0,
+///  "less":[{"point":"pt_…", "what":"arrive", "asked":60, "is":41.25}]}
+/// ```
 pub fn answer(
     project: &mut Project,
     history: &mut History,
@@ -34,6 +43,7 @@ pub fn answer(
         let film = film_of(&envelope);
         let frames_of = |project: &Project| FilmFrames::of(project, film?).ok();
         let before = frames_of(project);
+        let paced = Paced::of(project, &envelope);
         let changed = drag.run(project, history, envelope, changed)?;
         let mut all = vec![
             ("changed".into(), changed),
@@ -44,6 +54,8 @@ pub fn answer(
         if let (Some(before), Some(after)) = (before, frames_of(project)) {
             all.push(("frames".into(), frames(&before, &after)));
         }
+        let less = paced.and_then(|paced| paced.less(project));
+        all.extend(less.map(|less| ("less".into(), less)));
         Ok(Is::Object(all).into())
     });
     line(&done.unwrap_or_else(refused))

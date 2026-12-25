@@ -10,6 +10,7 @@ mod color;
 mod differs;
 mod facing;
 mod film;
+mod legs;
 mod path;
 #[cfg(test)]
 mod path_tests;
@@ -27,6 +28,8 @@ pub use differs::{Differs, Where, differs, end_of};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
+pub use legs::{Leg, Legs, Passed, legs_of};
+pub use path::SAME;
 pub use scene::{
     SceneMoment, Shape, Through, Whereabouts, camera_at, camera_of, evaluate_scene, shapes_in,
     whereabouts,

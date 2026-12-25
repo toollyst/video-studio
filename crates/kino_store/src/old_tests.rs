@@ -204,6 +204,10 @@ fn what_an_older_version_did_last_is_still_there() {
         text.lines().next().unwrap().to_string()
     };
     assert!(head(&files).contains("\"journal/2\""), "{}", head(&files));
+    // The path that it began in there is one of today.
+    let motion = files.iter().find(|(path, _)| path.contains("/motion/"));
+    let motion = std::str::from_utf8(motion.unwrap().1).unwrap();
+    assert!(motion.contains("\"motion/2\""), "{motion}");
     let kept = ".history/old/project-1/project.json";
     assert_eq!(files[kept], OLD[1].1.as_bytes());
 

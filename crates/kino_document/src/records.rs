@@ -122,11 +122,13 @@ record! {
         spans: Vec<PositionSpan> = vec![] => asleep,
     }
     Path { points: Vec<Point> = vec![], }
-    /// Without a time the path only bends here. With an `anchor`, `t` is where that was found
-    /// last. `shape` is `auto`, `corner` or `free`. Only then `in` and `out` count: how far from
-    /// the point the handles are, on the way in and out.
+    /// Without a time the path only bends here. `t` is when it comes, `stay` how long it stands
+    /// there then, and `arrive` and `leave` are how fast it comes and goes. With an `anchor`, `t`
+    /// is where that was found last. `shape` is `auto`, `corner` or `free`. Only then `in` and
+    /// `out` count: how far from the point the handles are, on the way in and out.
     Point {
         id: PointId, name: Option<String> = None, p: [f64; 3], t: Option<Time> = None,
+        stay: Time = Time::default(), arrive: Pace = Pace::default(), leave: Pace = Pace::default(),
         shape: String = "auto".into(), r#in as "in": Option<[f64; 3]> = None,
         out: Option<[f64; 3]> = None,
         anchor: Option<Anchor> = None => asleep,
@@ -214,6 +216,16 @@ pub(crate) fn empty() -> Json {
 pub(crate) fn usual_time() -> Vec<Span> {
     let (t, usual) = (Some(Time::default()), Span::default());
     vec![Span { t, ..usual }]
+}
+
+impl Point {
+    /// When it goes on from here, if it has a moment. What stays less than no time does not stay.
+    #[must_use]
+    pub fn leaves(&self) -> Option<Time> {
+        let stay = self.stay.flicks().max(0);
+        self.t
+            .map(|t| Time::from_flicks(t.flicks().saturating_add(stay)))
+    }
 }
 
 impl Motion {
@@ -410,6 +422,38 @@ impl Plain for Speed {
     }
     fn to(&self) -> Is {
         [i64::from(self.0), i64::from(self.1)].to()
+    }
+}
+
+/// How fast something passes a point: `auto`, `even` (as on the way there, or from there),
+/// `slow` (it stops), or so many meters per second. Any other word is kept and counts as `auto`.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub enum Pace {
+    Word(String),
+    Speed(f64),
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self::Word("auto".into())
+    }
+}
+
+impl Plain for Pace {
+    called!("Pace" +);
+    const WANTED: &str = "\"auto\", \"even\", \"slow\" or a number";
+    fn of(is: &Is) -> Option<Self> {
+        match is {
+            Is::Text(text) => Some(Self::Word(text.clone())),
+            _ => Plain::of(is).map(Self::Speed),
+        }
+    }
+    fn to(&self) -> Is {
+        match self {
+            Self::Word(word) => Is::Text(word.clone()),
+            Self::Speed(speed) => speed.to(),
+        }
     }
 }
 

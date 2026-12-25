@@ -16,7 +16,7 @@ use crate::outline::outline;
 const SECOND: i64 = FLICKS_PER_SECOND;
 /// By their place among the placements.
 const FLOOR: usize = 0;
-const BOX: usize = 1;
+pub const BOX: usize = 1;
 const BALL: usize = 2;
 const CAMERA: usize = 3;
 const OTHER: usize = 4;
@@ -31,7 +31,7 @@ pub fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
     from + (to - from) * dice.below(1 << 30) as f64 / f64::from(1 << 30)
 }
 
-fn some_place(dice: &mut Dice) -> [f64; 3] {
+pub fn some_place(dice: &mut Dice) -> [f64; 3] {
     [0; 3].map(|_| between(dice, -9.0, 9.0))
 }
 
@@ -42,8 +42,8 @@ pub fn points_of(project: &mut Project) -> &mut Vec<Point> {
     &mut position.path.as_mut().unwrap().points
 }
 
-struct World {
-    project: Project,
+pub struct World {
+    pub project: Project,
     history: History,
     drag: Drag,
 }
@@ -51,7 +51,7 @@ struct World {
 impl World {
     /// Two shots of one scene. The first one shows it up to 2.5 seconds, and the second one is
     /// on screen when something is done.
-    fn new() -> Self {
+    pub fn new() -> Self {
         let text = include_str!("../../../tests/commands/two-shots.txt");
         let files = run_file(&Files::new(), text).unwrap().files;
         Self {
@@ -60,7 +60,7 @@ impl World {
             drag: Drag::default(),
         }
     }
-    fn id(&self, number: usize) -> PlacementId {
+    pub fn id(&self, number: usize) -> PlacementId {
         *self.project.placements.keys().nth(number).unwrap()
     }
     /// What the second shot shows of the scene.
@@ -89,7 +89,7 @@ impl World {
         scene_time(&shot.1, Time::from_flicks(in_shot))
     }
     /// Gives it a path of these moments in flicks, and places.
-    fn path(&mut self, number: usize, points: &[(Option<i64>, [f64; 3])]) {
+    pub fn path(&mut self, number: usize, points: &[(Option<i64>, [f64; 3])]) {
         let id = self.id(number);
         let scene = self.project.placements[&id].0;
         self.project.motions.remove(&(scene, id));
@@ -109,7 +109,7 @@ impl World {
         let motion = Json::read(&motion, 1).unwrap().to().unwrap();
         self.project.motions.insert((scene, id), motion);
     }
-    fn points(&self, number: usize) -> Vec<Point> {
+    pub fn points(&self, number: usize) -> Vec<Point> {
         let id = self.id(number);
         let scene = self.project.placements[&id].0;
         let path = |motion: &Motion| {
@@ -119,7 +119,7 @@ impl World {
         let motion = self.project.motions.get(&(scene, id));
         motion.and_then(path).unwrap_or_default()
     }
-    fn run(&mut self, name: &str, args: &str) -> Json {
+    pub fn run(&mut self, name: &str, args: &str) -> Json {
         self.run_in(Some(1), name, args)
     }
     /// With this shot on screen.
@@ -158,7 +158,7 @@ impl World {
         let id = self.id(number);
         format!(r#"{{"placement":"{id}","T":{t},"p":{p:?},{ids}}}"#)
     }
-    fn ask(&mut self, name: &str, args: &str) -> Json {
+    pub fn ask(&mut self, name: &str, args: &str) -> Json {
         let [said] = self.told([(name, args.into())]);
         Json::read(&said, 1).unwrap()
     }

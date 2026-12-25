@@ -7,6 +7,7 @@ mod cut;
 mod entity;
 mod film;
 mod motion;
+mod pace;
 mod placement;
 mod points;
 pub(crate) mod project;
@@ -32,7 +33,7 @@ macro_rules! files {
         const ABOUT: &[&[About]] = &[$($file::ABOUT,)* others::ABOUT];
     };
 }
-files! { film project entity camera scene set placement motion points shot cut batch value }
+files! { film project entity camera scene set placement motion pace points shot cut batch value }
 
 const _: () = all_different(ABOUT);
 

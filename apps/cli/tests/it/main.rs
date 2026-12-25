@@ -192,7 +192,7 @@ fn it_says_what_is_wrong_and_ends_with_the_right_number() {
 const BROKEN: &str = r#"
 V-01 | scenes/SCENE/placements.jsonl | "entity":"en_01kdvdna06e008000000000006" | "entity":"en_00000000000000000000000009" | 4
 V-02 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "parent":{"placement":"pl_01kdvdna0be00800000000000b"} | 4
-V-04 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "t":1411200000,"shape" | "t":5,"shape" | 17
+V-04 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "t":1411200000,"stay" | "t":5,"stay" | 17
 V-05 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "p":[-10,0.7,0],"t":0 | "p":[-10,0.7,0] | 1
 V-06 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "at":{"q":[0,0,0,2]} | 4
 V-07 | scenes/SCENE/scene.json | "sun": "pl_01kdvdna13e008000000000013" | "sun": "pl_01kdvdna0be00800000000000b" | 12
@@ -308,7 +308,7 @@ fn what_another_version_wrote_is_said_and_not_written_over() {
     let (older, newer) = (copy("format-1"), copy("format-99"));
     let said = info(&older);
     assert!(
-        said.contains("older formats: project/1 (files: 1)"),
+        said.contains("older formats: motion/1, project/1 (files: 2)"),
         "{said}"
     );
     assert!(said.contains("calculated with: path 1, "), "{said}");
@@ -587,7 +587,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/1\",")
+            .starts_with(b"{\n  \"format\": \"set/2\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

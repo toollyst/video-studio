@@ -62,7 +62,13 @@ fn an_empty_file_is_named_and_stays_as_it_is() {
             life.rest();
             let now = life.files();
             assert!(said(&now, &path).contains("is empty"), "{path}");
-            left.insert("project.json".into(), now["project.json"].clone());
+            // What an older version wrote is a new file from then on, like that of the project.
+            for (path, is) in &mut left {
+                let text = String::from_utf8_lossy(is);
+                if path == "project.json" || text.contains("\"motion/1\"") {
+                    is.clone_from(&now[path]);
+                }
+            }
             assert!(records(now) == left, "{path}");
         }
     }

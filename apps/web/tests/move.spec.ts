@@ -33,6 +33,9 @@ const press = (page: Page, name: string) => page.getByRole("button", { name, exa
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 const points = (page: Page) => page.getByRole("list", { name: "Points" }).getByRole("listitem");
+/** Says when it is at each of them. */
+const arrives = (page: Page) =>
+  field(page, "Arrives").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
 const hand = (page: Page) => page.locator("[data-hand]");
 const inScene = (page: Page) =>
   page.getByRole("list", { name: "In this scene" }).getByRole("button");
@@ -112,7 +115,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await press(page, "Be here at 00:00:03:00");
   await pull(page, [0.3, 0.7], [0, 0]);
   await page.mouse.up();
-  await expect(points(page)).toHaveText([/0\.00 s/, /3\.00 s/]);
+  await expect.poll(() => arrives(page)).toEqual(["0.000", "3.000"]);
   await field(page, "Frame").fill("144");
   await expect(page.getByRole("button", { name: "Be here at 00:00:06:00" })).toBeEnabled();
   await settled(page);
@@ -121,7 +124,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await expect(hand(page)).toHaveText("Here at 00:00:06:00");
   await page.screenshot({ path: info.outputPath("dragging.png") });
   await page.mouse.up();
-  await expect(points(page)).toHaveText([/0\.00 s/, /3\.00 s/, /6\.00 s/]);
+  await expect.poll(() => arrives(page)).toEqual(["0.000", "3.000", "6.000"]);
   await expect(history(page)).toHaveCount(steps + 2);
 
   await field(page, "Point 2").fill("교차로");

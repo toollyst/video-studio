@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use kino_document::{Field, Id, Json, View};
+use kino_document::{Field, Id, Json, Pace, View};
 use kino_math::Time;
 
 use crate::args::{Args, missing};
@@ -136,6 +136,7 @@ shaped! {
     i64 = Shape::Whole;
     u32 = Shape::Count;
     Time = Shape::Time;
+    Pace = Shape::Either(&[Shape::Word(&["auto", "even", "slow"]), Shape::Number]);
     View = Shape::Group(group![
         /// In meters.
         p: POINT,

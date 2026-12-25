@@ -572,7 +572,7 @@ fn a_set_with_every_field_points_only_at_itself() {
     assert_eq!(still, [""; 0]);
 
     // A sun that stays behind.
-    let alone = r#"{"format":"set/1","sky":{"sun":"SUN"},"entities":[],"placements":[]}"#;
+    let alone = r#"{"format":"set/2","sky":{"sun":"SUN"},"entities":[],"placements":[]}"#;
     let args = format!(
         r#"{{"scene":"{scene}","seed":"sd_00000000000000000000000000","set":{}}}"#,
         alone.replace("SUN", CAMERA)

@@ -62,8 +62,8 @@ function write(page: Page, folder: string, files: Record<string, string>): Promi
 test("a project of an older version says so until it is saved", async ({ page }, info) => {
   await open(page, "format-1");
   await expect(note(page)).toHaveText(
-    "Made with an older format (project/1). What is saved here is a copy in project/2, " +
-      "which older versions may not open. The files it was opened from stay as they are.",
+    "Made with an older format (motion/1 and 1 more). What is saved here is a copy in motion/2 " +
+      "and 1 more, which older versions may not open. The files it was opened from stay as they are.",
   );
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const saved = Object.values(await filesIn(page, "kino"));
@@ -97,11 +97,11 @@ test("one that is saved where it was says what its first change does", async ({ 
   await page.goto("/");
   await write(page, "films", old);
   await page.getByRole("button", { name: "Open a folder" }).click();
-  const says =
-    "Made with an older format (project/1). Your first change saves it as project/2. " +
+  const says = (from: string, to: string) =>
+    `Made with an older format (${from}). Your first change saves it as ${to}. ` +
     "Older versions may not open it then.";
   await expect(note(page)).toHaveText(
-    `${says} The old files stay in .history/old in the folder films.`,
+    `${says("motion/1 and 1 more", "motion/2 and 1 more")} The old files stay in .history/old in the folder films.`,
   );
   expect(await filesIn(page, "films")).toEqual(old);
   await page.getByText("Inside the project").click();
@@ -119,7 +119,7 @@ test("one that is saved where it was says what its first change does", async ({ 
   const [path] = kept.find(([, text]) => text.includes('"format": "project/2"')) ?? [""];
   await write(page, "kino", { [path]: old["project.json"] ?? "" });
   await page.reload();
-  await expect(note(page)).toHaveText(says);
+  await expect(note(page)).toHaveText(says("project/1", "project/2"));
 });
 
 test("a project of a newer version can only be looked at", async ({ page }, info) => {

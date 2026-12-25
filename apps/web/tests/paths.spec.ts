@@ -113,7 +113,9 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
 test("a path gets its shape by hand and keeps its times", async ({ page }, info) => {
   await openWithBox(page, TWO_SHOTS);
   const first = await picture(page);
-  const times = await points(page).allTextContents();
+  const arrives = () =>
+    field(page, "Arrives").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
+  const times = await arrives();
   let steps = await history(page).count();
   const one = async (what: string) => {
     steps += 1;
@@ -126,7 +128,7 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
     "Point 2 · keeps its time",
   );
   await one("a point");
-  expect(await points(page).allTextContents()).toEqual(times);
+  expect(await arrives()).toEqual(times);
 
   // The line bends where it is pulled. That point has no time, and is the chosen one.
   expect(await pull(page, await onLine(page, 0.75), [0, -50])).toBe("Bends here");
@@ -175,6 +177,6 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
 
   for (let n = 0; n < 7; n++) await press(page, "Undo");
   await expect(page.locator('[data-do="history.undo"]').first()).toBeDisabled();
-  expect(await points(page).allTextContents()).toEqual(times);
+  expect(await arrives()).toEqual(times);
   await expect.poll(async () => first.equals(await picture(page))).toBe(true);
 });

@@ -29,7 +29,8 @@ type Typed = {
   /** What was on its way when this was typed, and what was there. */
   over: (string | undefined)[];
   field: Typing;
-  send: (text: string) => Promise<boolean>;
+  /** `alone` is whether Alt was held with Enter. */
+  send: (text: string, alone: boolean) => Promise<boolean>;
 };
 
 /**
@@ -57,15 +58,18 @@ export function useTyped(
     held.current = beside?.current ? { ...mine, over: [going.current, is] } : undefined;
     setTyped(held.current);
   }, [is, beside]);
-  const go = useCallback(async () => {
-    const mine = held.current;
-    held.current = undefined;
-    if (!mine || mine.text === (mine.over[0] ?? mine.over[1])) return;
-    going.current = mine.text;
-    const done = await mine.send(mine.text);
-    going.current = undefined;
-    if (done || !keeps) setTyped((typed) => (typed === mine ? undefined : typed));
-  }, [keeps]);
+  const go = useCallback(
+    async (alone = false) => {
+      const mine = held.current;
+      held.current = undefined;
+      if (!mine || mine.text === (mine.over[0] ?? mine.over[1])) return;
+      going.current = mine.text;
+      const done = await mine.send(mine.text, alone);
+      going.current = undefined;
+      if (done || !keeps) setTyped((typed) => (typed === mine ? undefined : typed));
+    },
+    [keeps],
+  );
   useEffect(() => () => void go(), [go]);
   useEffect(() => {
     // The field is only left after this, and by then a hand has begun something else.
@@ -88,7 +92,7 @@ export function useTyped(
       if (!entered(nativeEvent) || currentTarget.tagName === "TEXTAREA") return;
       // What was refused can be tried again.
       if (going.current === undefined) held.current ??= now;
-      go();
+      go(nativeEvent.altKey);
     },
     onBlur: () => void go(),
   };
@@ -98,11 +102,14 @@ type FieldsProps = {
   labels: string[];
   values: string[];
   does: Name;
-  enter: (texts: string[]) => Promise<boolean>;
+  /** `alone` is whether Alt was held with Enter. */
+  enter: (texts: string[], alone: boolean) => Promise<boolean>;
   /** Numbers can also be changed by dragging their names, by so much from where they were. */
   slide?: (at: number) => Slide;
   /** The id of a `datalist` with texts to choose from. */
   list?: string | undefined;
+  /** What stands in an empty field. */
+  hint?: string | undefined;
 };
 type Slide = Pick<Drag, "commit" | "cancel"> & { update: (by: number) => void };
 
@@ -111,7 +118,7 @@ type Slide = Pick<Drag, "commit" | "cancel"> & { update: (by: number) => void };
  * over when what it did can be seen in `values`.
  */
 export function Fields(props: FieldsProps) {
-  const { labels, values, does, slide, list } = props;
+  const { labels, values, does, slide, list, hint } = props;
   const newest = useRef(props);
   useLayoutEffect(() => {
     newest.current = props;
@@ -119,12 +126,12 @@ export function Fields(props: FieldsProps) {
   const going = useRef(0);
   const last = useRef<Promise<unknown>>(Promise.resolve());
   /** One after another, or the second would bring back what was there before the first. */
-  const send = (at: number, text: string) => {
+  const send = (at: number, text: string, alone: boolean) => {
     going.current++;
     const sent = last.current.then(async () => {
       const before = newest.current;
       const values = before.values.with(at, text);
-      const done = await before.enter(values);
+      const done = await before.enter(values, alone);
       // Fields that went away meanwhile do not hear what is there now.
       if (done && newest.current === before) newest.current = { ...before, values };
       return done;
@@ -143,9 +150,10 @@ export function Fields(props: FieldsProps) {
       <Field
         aria-label={label}
         is={values[at] ?? ""}
-        send={(text) => send(at, text)}
+        send={(text, alone) => send(at, text, alone)}
         beside={going}
         list={list}
+        placeholder={hint}
         does={does}
       />{" "}
     </span>

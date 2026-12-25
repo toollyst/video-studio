@@ -1,8 +1,8 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::others::{
-    Convert, FieldsOf, FramesOf, MaterialNotDrawn, MaterialValues, PathOf, Pick, TryCalc, Under,
-    WhereIs, WordsMissing,
+    Convert, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues, PathOf, Pick, TryCalc,
+    Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
@@ -18,6 +18,7 @@ use crate::answer::{line, refused};
 use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
+use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, under};
@@ -57,6 +58,11 @@ pub struct Around<'a> {
 /// {"paths":[{"points":[{"id":"pt_…", "name":"Crossing", "p":[0,0.7,2], "t":1411200000,
 ///                       "shape":"auto", "in":[-1,0,0], "out":[1,0,0.2]}],
 ///            "line":[[-10,0.7,0],[-9.4,0.7,0.1]]}]}
+///
+/// {"name":"motion.legs", "args":{"placement":"pl_…"}}
+/// {"points":[{"id":"pt_…", "name":"Crossing", "t":1411200000, "passes":null, "stay":0,
+///             "arrive":13.9, "leave":"auto", "in":13.9, "out":5.2}],
+///  "legs":[{"from":"pt_…", "to":"pt_…", "meters":44, "time":2257920000, "speed":13.75, "kmh":49.5}]}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
 /// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}, "path":null}
@@ -129,6 +135,11 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
                 "paths",
                 for_each(project, ids, |id| path(project, id)),
             )]))
+        }
+        "motion.legs" => {
+            let id = LegsOf::read(args)?.placement;
+            there(project, id)?;
+            legs(project, id).map_err(Refusal::bad)
         }
         "view.pick" => answer_pick(project, Pick::read(args)?),
         "under" => {
@@ -219,7 +230,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, view.pick, under, film.frames, history.list, history.size, \
+            let there = "where, motion.path, motion.legs, view.pick, under, film.frames, history.list, history.size, \
                          project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, \
                          material.values, material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

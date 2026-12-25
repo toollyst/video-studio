@@ -5,9 +5,10 @@ use kino_document::{
     SceneId, Shot, Step, Take, TakeId,
 };
 use kino_evaluate::{
-    FilmFrames, corner_of, curves_of, handles_of, place_in_path, rests, scene_time, time_in_shot,
+    FilmFrames, SAME, corner_of, curves_of, handles_of, place_in_path, rests, scene_time,
+    time_in_shot,
 };
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, length, split, subtract};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, length, split, subtract, unit};
 
 use super::placement::{POSITION, not_fixed};
 use crate::about::define;
@@ -148,14 +149,24 @@ struct Ask {
 }
 
 /// A moment of the scene, and what counts as the same one: all from the one to the other.
-struct When {
-    t: Time,
+pub struct When {
+    pub t: Time,
     same: [Time; 2],
     /// Where the shot on screen begins.
     start: Time,
 }
 
 impl When {
+    /// Either the moment of the scene or that of the film.
+    pub fn of(work: &Work, t: Option<Time>, film: Option<Time>) -> Done<Self> {
+        match (film, t) {
+            (Some(film), None) => when_in_film(work, film),
+            (None, Some(t)) => when_in_scene(work, t),
+            (None, None) => Err(missing("t")),
+            _ => Err(Refusal::bad("either \"t\" or \"T\" says when, not both")),
+        }
+    }
+
     fn is(&self, t: Time) -> bool {
         (self.same[0]..=self.same[1]).contains(&t)
     }
@@ -196,6 +207,40 @@ fn fit(points: &mut [Point], after: usize, u: f64, p: [f64; 3]) {
     }
 }
 
+/// Whether it is still there at `t`, which is after it came.
+fn stands(point: &Point, t: Time) -> bool {
+    let left = point.leaves().filter(|_| point.stay > Time::default());
+    left.is_some_and(|left| !earlier(left, t))
+}
+
+/// At an end of a path nobody sees the handle that points away from it, so one without a length
+/// was not made by hand. When the path goes on there to `p`, it goes straight through that point.
+fn go_on(points: &mut [Point], index: usize, p: [f64; 3]) {
+    let Some(last) = points.len().checked_sub(1) else {
+        return;
+    };
+    let (end, out) = match index {
+        0 => (0, 0),
+        _ if index > last => (last, 1),
+        _ => return,
+    };
+    let away = |point: &Point| [point.r#in, point.out][out].unwrap_or_default();
+    let [inside, far] = [handles_of(points)[end][1 - out], subtract(p, points[end].p)];
+    let (Some(way), true) = (unit(inside), length(far) > SAME) else {
+        return;
+    };
+    if points[end].shape != "free" || length(inside) <= SAME || length(away(&points[end])) > SAME {
+        return;
+    }
+    let handle = Some(tidy(way.map(|x| -x * (length(far) / 3.0))));
+    let corner = corner_of(points, end);
+    for point in &mut points[corner] {
+        if point.shape == "free" {
+            *[&mut point.r#in, &mut point.out][out] = handle;
+        }
+    }
+}
+
 /// A point has a time already, and is moved, or it is a new one. Whatever stood still when the
 /// shot on screen began still stands there then, so that no shot before it looks different.
 fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
@@ -204,12 +249,7 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         scene: work.placement(id)?.0,
         id,
         p: tidy(args.p),
-        when: match (args.film_t, args.t) {
-            (Some(film), None) => when_in_film(work, film)?,
-            (None, Some(t)) => when_in_scene(work, t)?,
-            (None, None) => return Err(missing("t")),
-            _ => return Err(Refusal::bad("either \"t\" or \"T\" says when, not both")),
-        },
+        when: When::of(work, args.t, args.film_t)?,
         take: args.take,
         layer: args.layer,
         point: args.point,
@@ -249,15 +289,21 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         if (1..there.len()).contains(&index) {
             fit(&mut fits, index - 1, u, ask.p);
         }
+        // It goes on from where it stands by then: when the shot begins, or else at once.
+        let stays = timed.iter().rfind(|(_, at, _)| *at < t);
+        if let Some((index, at, _)) = stays.filter(|(index, ..)| stands(&there[*index], t)) {
+            let still = !when.is(start) && earlier(start, t) && *at < start;
+            let until = if still { start } else { *at };
+            fits[*index].stay = Time::from_flicks(until.flicks() - at.flicks());
+        }
     }
-    let fits = fits.into_iter().enumerate();
-    let fits: Vec<_> = fits.filter(|(at, point)| *point != there[*at]).collect();
     // Where it stood when the shot began, if it did and that would be another place now.
     let earlier_than = |t: Time| timed.iter().take_while(|one| earlier(one.1, t)).count();
     let next = earlier_than(start);
     let stood = match (next.checked_sub(1).map(|i| timed[i]), timed.get(next)) {
         (_, Some((_, first, _))) if !earlier(start, *first) => None,
         (None, Some((index, _, p))) if nearest.is_none() => Some((*index, *p)),
+        (Some((index, ..)), _) if stands(&there[index], start) => None,
         (Some((index, _, p)), None) if nearest.is_none() => Some((index + 1, p)),
         (Some((index, _, p)), Some((later, ..))) if rests(there, index, *later) => {
             Some((index + 1, p))
@@ -272,6 +318,11 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
             .map_or(index, |(new, _)| if start < t { index } else { *new });
         points.push((index, new.point("start", ask.first, start, p)?));
     }
+    if let [(index, new)] = &points[..] {
+        go_on(&mut fits, *index, new.p);
+    }
+    let fits = fits.into_iter().enumerate();
+    let fits: Vec<_> = fits.filter(|(at, point)| *point != there[*at]).collect();
     kino_math::sort_by(&mut points, |a, b| a.1.t.cmp(&b.1.t));
     for (index, point) in fits {
         let path = [&spot.points()[..], &[Step::At(index)]].concat();
@@ -292,7 +343,7 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
             is,
         })?;
     }
-    widen(work, &ask, spot.take)
+    widen(work, at, spot.take)
 }
 
 fn set_point_name(work: &mut Work, args: SetPointName) -> Done {
@@ -342,7 +393,7 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
     let points = [ends.0, there.to_vec(), ends.1].concat();
     if let Some(spot) = spot.filter(|spot| spot.layer.is_some()) {
         work.set(at, &spot.points(), &points)?;
-        return widen(work, ask, spot.take);
+        return widen(work, at, spot.take);
     }
 
     let mut layer = Layer {
@@ -365,7 +416,7 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
             index,
             is,
         })?;
-        return widen(work, ask, spot.take);
+        return widen(work, at, spot.take);
     }
     let take = Take {
         id: new.id("take", ask.take)?,
@@ -433,7 +484,7 @@ fn when_in_film(work: &Work, film: Time) -> Done<When> {
 /// The take that counts, and the uppermost layer in it that was made by hand.
 #[derive(Clone, Copy)]
 pub struct Spot {
-    take: usize,
+    pub take: usize,
     layer: Option<usize>,
 }
 
@@ -466,17 +517,22 @@ impl Spot {
 }
 
 /// Makes the take reach from its first point to its last one. It never gets shorter.
-fn widen(work: &mut Work, ask: &Ask, take: usize) -> Done {
-    let motion = work.project.motions.get(&(ask.scene, ask.id));
+pub fn widen(work: &mut Work, at: Place, take: usize) -> Done {
+    let Place::Motion(scene, id) = at else {
+        return Ok(());
+    };
+    let motion = work.project.motions.get(&(scene, id));
     let Some((motion, spot)) = motion.and_then(|motion| Some((motion, Spot::of(motion)?))) else {
         return Ok(());
     };
     let [mut from, mut to] = motion.takes[take].range;
-    for t in spot.there(motion).iter().filter_map(|point| point.t) {
-        (from, to) = (from.min(t), to.max(t));
+    for point in spot.there(motion) {
+        if let (Some(t), Some(leaves)) = (point.t, point.leaves()) {
+            (from, to) = (from.min(t), to.max(leaves));
+        }
     }
     let path = [Step::Field("takes"), Step::At(take), Step::Field("range")];
-    work.set(Place::Motion(ask.scene, ask.id), &path, &[from, to])
+    work.set(at, &path, &[from, to])
 }
 
 /// Hands out the new ids. Those inside a motion only have to be different from each other.

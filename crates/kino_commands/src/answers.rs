@@ -43,9 +43,23 @@ pub(crate) const DONE: Shape = Either(&[
         problems: Whole,
         /// Only after `film.setFormat`.
         frames: RECOUNT => maybe,
+        /// Only after a command about when something is where on its path: what is slower now than
+        /// somebody said, because it would have to go back or be there in no time.
+        less: List(&LESS) => maybe,
     ],
     REFUSED,
 ]);
+
+const LESS: Shape = named!["Less":
+    /// The point that it comes to or leaves.
+    point: Text,
+    /// `speed` is the average from there to the next point.
+    what: Word(&["arrive", "leave", "speed"]),
+    /// In meters per second.
+    asked: Number,
+    /// What it is instead.
+    is: Number,
+];
 
 const RECOUNT: Shape = named!["Recount":
     /// How many frames the film had.
@@ -305,6 +319,45 @@ const PATH: Shape = named!["Path":
     ])),
     /// The way through the points, in 16 pieces from each to the next.
     line: List(&POINT),
+];
+
+const PACE: Shape = Either(&[Text, Number]);
+
+pub(crate) const LEGS: Shape = named!["Legs":
+    /// In the order of the path. There are none when nothing moves it.
+    points: List(&Group(group![
+        id: Text,
+        name: OrNull(&Text),
+        /// The moment of the scene at which it comes there. Without one a point only bends the way.
+        t: OrNull(&Whole),
+        /// When it passes one without a moment. `null` when it never does, or when `t` says so.
+        passes: OrNull(&Whole),
+        /// How long it stands there.
+        stay: Whole,
+        /// How fast it comes there, as somebody said: `auto`, `even`, `slow`, or in meters per
+        /// second.
+        arrive: PACE,
+        /// The same for when it leaves.
+        leave: PACE,
+        /// How fast it really comes there, in meters per second. It never goes back, so it can be
+        /// slower than somebody said.
+        in: Number,
+        /// The same for when it leaves.
+        out: Number,
+    ])),
+    /// From each point with a moment to the next one.
+    legs: List(&Group(group![
+        from: Text,
+        to: Text,
+        /// How long the way is.
+        meters: Number,
+        /// From when it leaves the one until it comes to the other.
+        time: Whole,
+        /// How fast that is on average, in meters per second.
+        speed: Number,
+        /// The same in kilometers per hour.
+        kmh: Number,
+    ])),
 ];
 
 pub(crate) const PICKED: Shape = named!["Picked":

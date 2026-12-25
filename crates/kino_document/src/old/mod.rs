@@ -4,7 +4,9 @@
 //! put right by the next one. So it knows nothing that may change: no record, no table and no
 //! constant, only `Json` and what is here. It never changes an `id`.
 
+mod motion_1;
 mod project_1;
+mod set_1;
 
 use crate::field::object;
 use crate::files::version_of;
@@ -25,7 +27,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 1] = [project_1::RAISE];
+const ALL: [Raise; 3] = [project_1::RAISE, motion_1::RAISE, set_1::RAISE];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {
     let is = move |n| move |one: &&Raise| one.kind == kind && one.from == n;

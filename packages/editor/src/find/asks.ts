@@ -83,6 +83,14 @@ const aPoint = (here: Here, arg = "point", as?: (id: string) => unknown) => {
   });
   return pick(arg, "Point", all, undefined, as);
 };
+const inSeconds = (arg: string, label: string): Step => {
+  return { arg, label: `${label}, in seconds`, type: "number", as: flicks };
+};
+/** Any of the words, or a number. */
+const pace = (here: Here): Step[] => {
+  const as = (text: string) => (Number.isNaN(Number(text)) ? text : Number(text) / 3.6);
+  return [aPoint(here), { arg: "to", label: "auto, even, slow or km/h", type: "text", as }];
+};
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 /** Everything else about these follows from what is seen and chosen, or is pressed there. */
 const nothing = () => [];
@@ -170,6 +178,16 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     { arg: "u", label: "How far to the next point, from 0 to 1", type: "number" },
   ],
   "motion.deletePoints": (here) => [aPoint(here, "points", (id) => [id])],
+  "motion.setPointTime": (here) => [aPoint(here), inSeconds("t", "When")],
+  "motion.clearPointTime": (here) => [aPoint(here)],
+  "motion.setSpeed": (here) => {
+    const as = (kmh: number) => kmh / 3.6;
+    return [aPoint(here, "from"), { arg: "speed", label: "How fast, in km/h", type: "number", as }];
+  },
+  "motion.evenSpeed": nothing,
+  "motion.setArrive": pace,
+  "motion.setLeave": pace,
+  "motion.setStay": (here) => [aPoint(here), inSeconds("stay", "How long")],
   "point.choose": (here) => [aPoint(here)],
   "shot.reorder": (here) => {
     const { shot } = meant(here);

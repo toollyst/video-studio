@@ -61,8 +61,11 @@ use crate::{run::Outcome, wasm};
 // Reading what older versions wrote, a journal of another version too, keeping the old files, only
 // showing what a newer one wrote, and saying how far everything moves when it is calculated in
 // another way took 24 of the engine, and showing that 1 of the page.
-const ENGINE_KB: usize = 961;
-const EVERYTHING_KB: usize = 1141;
+// Saying when something is where on its path, how fast it goes and how long it stays, and
+// answering with all of that in numbers, took 23 of the engine. The list where that is typed is 2
+// of the page.
+const ENGINE_KB: usize = 984;
+const EVERYTHING_KB: usize = 1166;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();

@@ -19,6 +19,8 @@ mod history_tests;
 mod new_project;
 pub mod others;
 #[cfg(test)]
+mod pace_tests;
+#[cfg(test)]
 mod path_tests;
 mod questions;
 #[cfg(test)]

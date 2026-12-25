@@ -11,18 +11,18 @@ use crate::Refusal;
 use crate::random::Dice;
 use crate::tests::World;
 
-const SECOND: i64 = FLICKS_PER_SECOND;
-type Three = [f64; 3];
+pub const SECOND: i64 = FLICKS_PER_SECOND;
+pub type Three = [f64; 3];
 
-fn part(dice: &mut Dice) -> f64 {
+pub fn part(dice: &mut Dice) -> f64 {
     dice.below(1 << 30) as f64 / f64::from(1 << 30)
 }
 
-fn way(dice: &mut Dice) -> Three {
+pub fn way(dice: &mut Dice) -> Three {
     [0; 3].map(|_| part(dice) * 2.0 - 1.0)
 }
 
-fn point(at: usize, p: Three, t: Option<i64>) -> Point {
+pub fn point(at: usize, p: Three, t: Option<i64>) -> Point {
     Point {
         id: PointId::new(at as u64 + 1, [0; 10]),
         p,
@@ -32,7 +32,7 @@ fn point(at: usize, p: Three, t: Option<i64>) -> Point {
 }
 
 /// Points at these places, one every second.
-fn every_second(places: &[Three]) -> Vec<Point> {
+pub fn every_second(places: &[Three]) -> Vec<Point> {
     let each = |(at, p): (usize, &Three)| point(at, *p, Some(at as i64 * SECOND));
     places.iter().enumerate().map(each).collect()
 }
@@ -44,7 +44,7 @@ fn ids(points: &[Point]) -> String {
 
 /// From 2 to 8 points in one to three seconds, from a centimeter to 20 meters apart or at one
 /// place, of any shape, some without a moment.
-fn some_path(dice: &mut Dice) -> Vec<Point> {
+pub fn some_path(dice: &mut Dice) -> Vec<Point> {
     let count = 2 + dice.below(7);
     let long = SECOND + dice.below(2 * SECOND as usize) as i64;
     let some = |_| dice.below(long as usize) as i64;
@@ -71,44 +71,44 @@ fn some_path(dice: &mut Dice) -> Vec<Point> {
     points.collect()
 }
 
-struct Moving {
-    world: World,
-    id: PlacementId,
+pub struct Moving {
+    pub world: World,
+    pub id: PlacementId,
 }
 
 impl Moving {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let world = World::new();
         let id = world.project.motions.keys().next().unwrap().1;
         Self { world, id }
     }
 
-    fn put(&mut self, points: &[Point]) {
+    pub fn put(&mut self, points: &[Point]) {
         let motion = self.world.project.motions.values_mut().next().unwrap();
         let position = motion.takes[0].layers[0].position.as_mut().unwrap();
         position.path.as_mut().unwrap().points = points.to_vec();
         self.world.project.check();
     }
 
-    fn points(&self) -> Vec<Point> {
+    pub fn points(&self) -> Vec<Point> {
         let motion = self.world.project.motions.values().next().unwrap();
         let position = motion.takes[0].layers[0].position.as_ref().unwrap();
         position.path.as_ref().unwrap().points.clone()
     }
 
     /// Runs a command: its name without the `motion.`, and its arguments but the placement.
-    fn does(&mut self, what: &str) -> Result<(), Refusal> {
+    pub fn does(&mut self, what: &str) -> Result<(), Refusal> {
         let (name, args) = what.split_once(' ').unwrap();
         let args = format!(r#"{{"placement":"{}",{args}}}"#, self.id);
         let name = ["motion.", ""][usize::from(name.contains('.'))].to_string() + name;
         self.world.run(&name, &args).map(|_| ())
     }
 
-    fn did(&mut self, what: &str) {
+    pub fn did(&mut self, what: &str) {
         self.does(what).unwrap();
     }
 
-    fn p(&self, t: i64) -> Three {
+    pub fn p(&self, t: i64) -> Three {
         let t = Time::from_flicks(t);
         whereabouts(&self.world.project, self.id, t).unwrap().p
     }
