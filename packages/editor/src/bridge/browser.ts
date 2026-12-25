@@ -28,8 +28,11 @@ type Table = Turned & {
   files: Record<string, number>;
 };
 type Last = Turned & { project: string | null };
-/** Whether a project is there, and not only files for one that is still on its way. */
-const isBegun = ({ files }: Table) => Object.keys(files).some((path) => !isAsset(path));
+/**
+ * Whether a project is there, and not only files for one that is still on its way. The engine
+ * writes this one after all others, and never takes it away again.
+ */
+const isBegun = ({ files }: Table) => "project.json" in files;
 
 /**
  * A folder inside the browser. Nothing there is given another name: a new part is written, and

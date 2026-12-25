@@ -362,13 +362,13 @@ test("a look at the projects changes nothing, and says what is wrong with them",
     ["br_picture", "br_picture", ""],
     // It opens all the same, and only the picture is missing.
     ["br_bare", "br_bare", ""],
-    ["br_without", "", "its project.json is missing"],
   ]);
   expect(all.get("br_whole")).toMatchObject({ size: 7 + 19 + 7, files: [] });
   // Whoever takes it away gets the picture too, and that is not read before.
   const whole = await peek(root, "br_picture", true);
   expect(whole?.files.at(-1)).toEqual({ path: picture, bytes: expect.any(File) });
-  for (const id of ["br_none", "br_never", "", "../kino", "table.a"]) {
+  // Of the one with nothing but a journal, the project itself never came.
+  for (const id of ["br_none", "br_never", "br_without", "", "../kino", "table.a"]) {
     expect(await peek(root, id), id).toBeUndefined();
   }
   expect(inside.all).toEqual(before);
@@ -381,7 +381,7 @@ test("a look at the projects changes nothing, and says what is wrong with them",
 
   // The tables are enough to find the copies of an example that nobody changed.
   for (const path of before.keys()) if (path.includes("/parts/")) inside.all.delete(path);
-  const none = ["br_changed", "br_damaged", "br_without"];
+  const none = ["br_changed", "br_damaged"];
   const copies = [...all.keys()].filter((id) => !none.includes(id));
   expect(await copiesOf(root, "sum")).toEqual(copies);
   expect(await copiesOf(root, "another")).toEqual([]);

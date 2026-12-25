@@ -545,6 +545,44 @@ test("an earlier project is found by its name, in either language", async ({ pag
   }
 });
 
+test("a page that is closed while it saves a project for the first time leaves none", async ({
+  page,
+}) => {
+  await inSaver(
+    page,
+    `const files=FileSystemFileHandle.prototype;const {createSyncAccessHandle}=files;
+    files.createSyncAccessHandle=function(){
+      if(self.stuck===this.name)return new Promise(()=>{});return createSyncAccessHandle.call(this)};`,
+  );
+  answer = "accept";
+  await start(page);
+  await make(page, "Untitled 1");
+  await expect(saved(page)).toHaveText("Saved");
+  const before = Object.keys(await disk(page)).filter((path) => path.startsWith("projects/"));
+  const mine = before[0]?.split("/")[1] ?? "";
+  // The first part is the journal, and project.json comes after all others.
+  for (const stuck of ["2", "3", "5"]) {
+    await worker(page, "saver").evaluate((stuck) => Object.assign(self, { stuck }), stuck);
+    await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+    const others = async () =>
+      Object.keys(await disk(page)).filter(
+        (path) => /^projects/.test(path) && !path.includes(mine),
+      );
+    await expect(async () => {
+      const there = await others();
+      expect(there.some((path) => path.endsWith(`/parts/${stuck}`))).toBe(true);
+      expect(there.some((path) => path.includes("/table."))).toBe(true);
+    }).toPass({ timeout: 10_000 });
+    await page.reload();
+    await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+    await expect(title(page)).toHaveText("Untitled 1");
+    await expect(async () => expect(await others()).toEqual([])).toPass({ timeout: 10_000 });
+    await list(page);
+    await expect(rows(page)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("a page that is closed while it brings a project leaves nothing in the list", async ({
   page,
 }, info) => {
