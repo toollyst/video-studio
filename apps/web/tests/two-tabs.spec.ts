@@ -113,6 +113,16 @@ async function rests(page: Page) {
   await expect(saved(page)).toHaveText("Saved");
 }
 
+/** Nobody waits for the project any more, and whoever has it wrote everything down. */
+async function allRest(...pages: Page[]) {
+  for (const page of pages) {
+    await expect(page.locator("[data-editing=waiting]")).toHaveCount(0, { timeout: 15_000 });
+    await expect(saved(page)).toHaveText("Saved", { timeout: 15_000 });
+  }
+  const elsewhere = "[data-editing]:not([data-editing=here])";
+  for (const page of pages) if (!(await page.locator(elsewhere).count())) await rests(page);
+}
+
 /** Closes all, and gives what somebody finds who comes later. */
 async function later(...pages: Page[]): Promise<string> {
   const [first] = pages;
@@ -189,6 +199,8 @@ test("nothing that was done is lost, in turns and both at once", async ({ page }
   }
   expect(done.length).toBeGreaterThan(half);
   expect(await neverBoth(...tabs)).toBeGreaterThan(half);
+  // Done is not saved yet. Whoever closes a page that is still saving loses what was done last.
+  await allRest(...tabs);
   const all = await later(...tabs);
   for (const name of done) expect(all).toContain(`\\"${name}\\"`);
   console.log(`${done.length} were done, ${refused} were refused, none is lost`);
