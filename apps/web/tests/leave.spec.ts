@@ -120,8 +120,8 @@ test("what was typed is taken once when a field is left, and Escape drops it", a
   // One right after the other, and at once something else: the engine answers later.
   await typeAtOnce(page, { x: "3", y: "4" }, "Ball (");
   await expect(field(page, "Name")).toHaveValue("Ball");
+  await expect.poll(() => steps(page)).toBe(count + 3);
   expect((await facts(page)).p).toEqual([3, 4, before.p[2]]);
-  expect(await steps(page)).toBe(count + 3);
 
   await field(page, "Width").fill("abc");
   await field(page, "Width").press("Tab");
