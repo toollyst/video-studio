@@ -1,5 +1,5 @@
 use kino_document::{At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, Value};
-use kino_evaluate::turned_aside;
+use kino_evaluate::{that_lean, turned_aside};
 use kino_math::{Quat, Time, add, atan2, subtract};
 
 use super::facing::look_there;
@@ -42,7 +42,8 @@ define! {
     }
 
     /// Turns something that stands in a scene. Its path turns around it to the left and right,
-    /// and stays where it is when it leans.
+    /// and stays where it is when it leans. What looks where its path goes goes on doing so
+    /// however far it leans: past half a turn, `backwards` changes with it.
     Command "placement.rotate" => rotate, Edit, Quick, ["돌리기", "Turn"],
     Rotate {
         /// What is turned.
@@ -131,9 +132,9 @@ fn rotate(work: &mut Work, args: Rotate) -> Done {
     let new = direction(q)?;
     let (scene, placement) = work.placement(id)?;
     let (scene, at) = (*scene, placement.at.clone());
+    let turned = at.q.fixed().map(|old| turned_aside(Quat(old.0), new));
     if alone != Some(true) && has_path(work, scene, id, true) {
-        let old = Quat(at.q.fixed().ok_or_else(not_fixed)?.0);
-        let turn = turned_aside(old, new);
+        let (turn, _) = turned.ok_or_else(not_fixed)?;
         let [_, y, _, w] = turn.0;
         // Less is rounding, and would get into the points.
         if atan2(y.abs(), w.abs()) * 2.0 > 1e-9 {
@@ -142,7 +143,32 @@ fn rotate(work: &mut Work, args: Rotate) -> Done {
             carry(work, scene, id, &turned, false)?;
         }
     }
+    if turned.is_some_and(|(_, around)| around) {
+        look_the_other_way(work, scene, id)?;
+    }
     work.set(Place::Placement(scene, id), &DIRECTION, &new.0)
+}
+
+/// Whatever looks where its path goes looks back from there now, or ahead again.
+fn look_the_other_way(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
+    let motion = work.project.motions.get(&(scene, id));
+    // Older formulas do not show how it leans, so nothing has to be made up for.
+    let Some(motion) = motion.filter(|_| work.project.settings.calc.way("facing") >= 3) else {
+        return Ok(());
+    };
+    let mut all = Vec::new();
+    for (take, is) in motion.takes.iter().enumerate() {
+        for (layer, along) in that_lean(&is.layers) {
+            all.push(([Step::At(take), Step::At(layer)], !along.backwards));
+        }
+    }
+    for ([take, layer], backwards) in all {
+        let [takes, layers] = ["takes", "layers"].map(Step::Field);
+        let to = ["facing", "along", "backwards"].map(Step::Field);
+        let path = [&[takes, take, layers, layer][..], &to].concat();
+        work.set(Place::Motion(scene, id), &path, &backwards)?;
+    }
+    Ok(())
 }
 
 fn scale(work: &mut Work, Scale { placement: id, s }: Scale) -> Done {

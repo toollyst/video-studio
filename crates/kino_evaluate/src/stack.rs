@@ -4,8 +4,8 @@
 //! and `add` says how much more.
 
 use kino_document::{
-    Channel, Is, Json, Keyed, Keys, Layer, LayerId, Motion, Own, Place, PlacementId, Project, Rule,
-    SceneId,
+    Along, Channel, Is, Json, Keyed, Keys, Layer, LayerId, Motion, Own, Place, PlacementId,
+    Project, Rule, SceneId,
 };
 use kino_math::{Quat, Time};
 
@@ -40,6 +40,20 @@ pub(crate) fn looks(layer: &Layer) -> Looks<'_> {
         return Looks::Still;
     }
     Looks::of(layer)
+}
+
+/// The layers of a take that look where a path goes and lean like the placement on it, and which
+/// they are. What lies on one that looks at something leans like that instead.
+pub fn that_lean(layers: &[Layer]) -> impl Iterator<Item = (usize, &Along)> {
+    let aims = |layer: &Layer| {
+        let counts = layer.on && layer.from == "hand" && layer.weight.fixed() != Some(&0.0);
+        counts && matches!(looks(layer), Looks::At(_))
+    };
+    let below = layers.iter().take_while(move |layer| !aims(layer));
+    below.enumerate().filter_map(|(at, layer)| {
+        let along = layer.facing.as_ref()?.along.as_ref()?;
+        (!adds(layer)).then_some((at, along))
+    })
 }
 
 impl Laid<'_> {

@@ -874,7 +874,7 @@ export type Args = {
     /** Where it goes, in meters. */
     p: [number, number, number];
   };
-  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. */
+  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it. */
   "placement.rotate": {
     /** What is turned. */
     placement: string;

@@ -125,3 +125,44 @@ test("a thing that leans keeps its path, and shows it on its way", async ({ page
     await expect.poll(async () => before?.equals(await picture(page))).toBe(true);
   }
 });
+
+test("a thing on its head can lean further and come back, and its path stays", async ({
+  page,
+}, info) => {
+  await openTheBox(page);
+  const line = page.locator("[data-panel=view] [data-path]").first();
+  const path = await line.getAttribute("d");
+  const begin = await history(page).count();
+  const first = await picture(page);
+  const backwards = page.getByRole("button", { name: "Backwards", exact: true });
+  await page.screenshot({ path: info.outputPath("0 begin.png") });
+  for (const [i, [name, angle]] of [
+    ["turn z", "180"] as const,
+    ["turn x", "10"] as const,
+    ["turn z", "0"] as const,
+    ["turn x", "0"] as const,
+  ].entries()) {
+    await field(page, name).fill(angle);
+    await page.keyboard.press("Enter");
+    await expect(history(page)).toHaveCount(begin + i + 1);
+    await expect(field(page, name)).toHaveValue(angle);
+    expect(path && (await line.getAttribute("d"))).toBe(path);
+    await page.screenshot({ path: info.outputPath(`${i + 1} ${name} ${angle}.png`) });
+  }
+  for (const name of ["turn x", "turn y", "turn z"]) {
+    await expect(field(page, name)).toHaveValue("0");
+  }
+  await expect(backwards).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => first.equals(await picture(page))).toBe(true);
+  // Straight down, only the page knows that it was z and not y.
+  for (const [i, [name, angle]] of [
+    ["turn x", "90"] as const,
+    ["turn z", "30"] as const,
+  ].entries()) {
+    await field(page, name).fill(angle);
+    await page.keyboard.press("Enter");
+    await expect(history(page)).toHaveCount(begin + i + 5);
+    expect(await line.getAttribute("d")).toBe(path);
+  }
+  await expect(field(page, "turn y")).toHaveValue("-30");
+});

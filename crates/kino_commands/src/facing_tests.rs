@@ -1,9 +1,9 @@
 //! Choosing which way something looks, turning it without its path, and what happens when
 //! nothing is left to look at.
 
-use kino_document::{PlacementId, Value};
+use kino_document::{LayerId, PlacementId, Take, TakeId, Turn, Value};
 use kino_evaluate::{Whereabouts, evaluate_scene, whereabouts};
-use kino_math::{Quat, Time, add, atan2, length, subtract, unit};
+use kino_math::{Quat, Time, add, atan2, cross, dot, length, subtract, unit};
 
 use crate::path_tests::{Moving, SECOND, Three, every_second, part};
 use crate::random::Dice;
@@ -410,12 +410,12 @@ fn no_way_of_leaning_turns_the_path() {
         for steps in steps {
             let mut moving = Moving::level();
             moving.turn(turned([0.0, side, 0.0]), "");
-            let path = paths(&moving.world);
+            let points = moving.points();
             for (axis, angle) in steps {
                 let mut angles = angles_of(moving.q());
                 angles[*axis] = *angle;
                 moving.turn(turned(angles), "");
-                assert!(paths(&moving.world) == path, "{side} {steps:?} {angle}");
+                assert!(moving.points() == points, "{side} {steps:?} {angle}");
             }
         }
     }
@@ -520,4 +520,265 @@ fn leaning_leaves_alone_what_it_should() {
     moving.id = ball;
     moving.turn(lean, "");
     assert_eq!((moving.q(), paths(&moving.world) == path), (lean, true));
+}
+
+/// Half a turn at the most, in whole degrees and in any, and often where it could go wrong.
+fn some_angle(dice: &mut Dice) -> f64 {
+    match dice.below(4) {
+        0 => dice.pick(&[0.0, 90.0, -90.0, 180.0, -180.0]).unwrap(),
+        1 => part(dice) * 360.0 - 180.0,
+        _ => dice.below(361) as f64 - 180.0,
+    }
+}
+
+impl Moving {
+    /// Writes one of the three angles, as the page does it. `says` is whether it also says that
+    /// nobody touched y.
+    fn enter(&mut self, axis: usize, angle: f64, says: bool) {
+        let mut angles = angles_of(self.q());
+        angles[axis] = angle;
+        let only = says && axis != 1;
+        self.turn(turned(angles), if only { r#","alone":true"# } else { "" });
+    }
+
+    /// Whether it goes backwards, in each of its takes.
+    fn backwards(&self) -> Vec<bool> {
+        let motion = self.world.project.motions.values().next().unwrap();
+        let facing = |take: &Take| take.layers[0].facing.clone().unwrap().along;
+        let all = motion.takes.iter().map(|take| facing(take).unwrap());
+        all.map(|along| along.backwards).collect()
+    }
+}
+
+#[test]
+fn leaning_it_far_and_back_leaves_everything_as_it_was() {
+    let there: &[(usize, f64)] = &[(0, 30.0), (2, 160.0)];
+    let and_back: &[(usize, f64)] = &[(2, 180.0), (0, 10.0), (2, 0.0), (0, 0.0)];
+    for (steps, says) in [there, and_back]
+        .map(|steps| [(steps, false), (steps, true)])
+        .concat()
+    {
+        let mut moving = Moving::level();
+        let (path, points) = (paths(&moving.world), moving.points());
+        let begin = moving.world.project.to_files();
+        for (axis, angle) in steps {
+            moving.enter(*axis, *angle, says);
+            assert!(moving.points() == points, "{axis} {angle} {says}");
+        }
+        if steps == and_back {
+            assert!(paths(&moving.world) == path);
+        }
+        let end = moving.world.project.to_files();
+        for (name, files) in [("history.undo", begin), ("history.redo", end)] {
+            for _ in steps {
+                moving.world.run(name, "{}").unwrap();
+            }
+            assert!(moving.world.project.to_files() == files, "{name}");
+        }
+    }
+}
+
+#[test]
+fn leaning_it_anyhow_never_turns_its_path() {
+    let mut dice = Dice(33);
+    for says in [true, false] {
+        let mut moving = Moving::level();
+        let mut points = moving.points();
+        for done in 0..10_000 {
+            if done % 100 == 0 {
+                let angles = [(); 3].map(|()| some_angle(&mut dice));
+                moving.turn(turned(angles), "");
+                points = moving.points();
+            }
+            let axis = [0, 2][dice.below(2)];
+            // Straight up or down, nobody can tell from `q` whether it was z or y.
+            if !says && axis == 2 && 90.0 - angles_of(moving.q())[0].abs() < 0.0011 {
+                moving.enter(0, 20.0, says);
+            }
+            let from = angles_of(moving.q());
+            moving.enter(axis, some_angle(&mut dice), says);
+            assert!(moving.points() == points, "{done} {says} {from:?} {axis}");
+        }
+    }
+}
+
+#[test]
+fn turning_it_aside_turns_its_path_just_as_far_however_it_leans() {
+    let leans = [
+        [0.0, 0.0],
+        [30.0, 20.0],
+        [10.0, 180.0],
+        [170.0, 20.0],
+        [0.0, 180.0],
+        // On its back and on its face.
+        [90.0, 0.0],
+        [-90.0, 0.0],
+        [90.0, 20.0],
+        [89.999, 0.0],
+        [-89.998, 0.0],
+    ];
+    // Half a turn is where rounding could decide, and it is another one for each y.
+    for ([x, z], y) in leans
+        .iter()
+        .flat_map(|lean| (-180..180).step_by(5).map(move |y| (*lean, f64::from(y))))
+    {
+        let mut moving = Moving::level();
+        let middle = moving.world.project.placements[&moving.id].1.at.p.fixed();
+        let middle = *middle.unwrap();
+        moving.turn(turned([x, y, z]), r#","alone":true"#);
+        for more in [180.0, 30.0, 90.0, -170.0] {
+            let before = moving.points();
+            let looked = moving.world.is(moving.id, 3 * SECOND / 2).facing;
+            moving.enter(1, angles_of(moving.q())[1] + more, true);
+            let aside = turned([0.0, more, 0.0]);
+            for (was, is) in before.iter().zip(moving.points()) {
+                let to = add(middle, aside.turn(subtract(was.p, middle)));
+                let off = length(subtract(is.p, to));
+                assert!(off < 1e-5, "{x} {y} {z} {more}: {off} m");
+                assert_eq!(is.p[1].to_bits(), was.p[1].to_bits());
+            }
+            // And it looks along it as before.
+            let looks = moving.world.is(moving.id, 3 * SECOND / 2).facing;
+            let off = length(subtract(looks, aside.turn(looked)));
+            assert!(off < 1e-5, "{x} {y} {z} {more}: looks {off} m off");
+        }
+    }
+}
+
+/// Degree by degree, and it never looks elsewhere at once.
+#[test]
+fn what_goes_its_way_never_turns_around_when_it_leans() {
+    let on_its_head = (0..=10).map(|x| -x).chain(-10..=10).map(|x| [x, 180]);
+    let rolls = (0..=180).chain((0..180).rev()).map(|z| [30, z]);
+    let nods = (0..=180).map(|x| [x, 0]);
+    let all: [Vec<[i32; 2]>; 3] = [on_its_head.collect(), rolls.collect(), nods.collect()];
+    for steps in all {
+        let mut moving = Moving::level();
+        let to = |[x, z]: [i32; 2]| turned([x, 0, z].map(f64::from));
+        moving.turn(to(steps[0]), "");
+        let mut before = moving.world.is(moving.id, 3 * SECOND / 2).facing;
+        for [x, z] in steps {
+            moving.turn(to([x, z]), "");
+            let is = moving.world.is(moving.id, 3 * SECOND / 2).facing;
+            let off = atan2(length(cross(is, before)), dot(is, before)).to_degrees();
+            assert!(off < 2.0, "{off} {x} {z}");
+            before = is;
+        }
+    }
+}
+
+#[test]
+fn only_what_shows_its_lean_on_its_way_changes_its_way_with_it() {
+    let far = [[0.0, 0.0, 180.0], [10.0, 0.0, 180.0]].map(turned);
+    let mut moving = Moving::level();
+    let motion = moving.world.project.motions.values_mut().next().unwrap();
+    let mut other = motion.takes[0].clone();
+    other.id = TakeId::parse("tk_00000000000000000000000002").unwrap();
+    motion.takes.push(other);
+    for (q, backwards) in far.into_iter().zip([false, true]) {
+        moving.turn(q, "");
+        assert_eq!(moving.backwards(), [backwards; 2]);
+    }
+    // A broken direction in a file is put right by turning it, and says nothing about its way.
+    let mut moving = Moving::level();
+    let placement = moving.world.project.placements.get_mut(&moving.id);
+    placement.unwrap().1.at.q = Value::Fixed(Turn([0.0; 4]));
+    moving.turn(turned([0.0; 3]), "");
+    assert_eq!(moving.backwards(), [false]);
+    // An older way of calculating does not show how it leans.
+    let mut moving = Moving::level();
+    let calc = moving.world.project.settings.calc.with("facing", 2);
+    moving.world.project.settings.calc = calc;
+    let (path, before) = (paths(&moving.world), moving.world.is(moving.id, SECOND));
+    for q in far {
+        moving.turn(q, "");
+        assert!(paths(&moving.world) == path);
+        assert_eq!(moving.world.is(moving.id, SECOND).facing, before.facing);
+    }
+    let ball = moving.world.called("Ball");
+    for look in [
+        r#""kind":"stand""#.into(),
+        format!(r#""kind":"at","target":"{ball}""#),
+    ] {
+        let mut moving = Moving::level();
+        moving.world.looks(moving.id, &look).unwrap();
+        let path = paths(&moving.world);
+        for q in far {
+            moving.turn(q, "");
+            assert!(paths(&moving.world) == path, "{look}");
+        }
+    }
+}
+
+/// Straight up or down it can be read in more ways than two, and only the other one of the two is
+/// made up for.
+#[test]
+fn its_way_changes_only_when_it_is_read_half_a_turn_apart() {
+    for (x, z, backwards) in [
+        (90.0, 180.0, true),
+        (89.998, 180.0, true),
+        (80.0, 179.99, true),
+        (90.0, 179.99, false),
+        (90.0, -179.999, false),
+    ] {
+        let mut moving = Moving::level();
+        let points = moving.points();
+        for (x, backwards) in [(0.0, false), (x, backwards), (0.0, false)] {
+            moving.turn(turned([x, 0.0, z]), "");
+            assert_eq!(moving.backwards(), [backwards], "{x} {z}");
+            assert!(moving.points() == points, "{x} {z}");
+        }
+    }
+}
+
+/// Layers that lie on each other all go on looking where they looked. What lies on one that looks
+/// at something never leaned like the placement, and is left alone.
+#[test]
+fn every_layer_that_leans_on_its_way_changes_its_way_with_it() {
+    let mut moving = Moving::level();
+    let ball = moving.world.called("Ball");
+    let of = *moving.world.project.motions.keys().next().unwrap();
+    let look = format!(r#""kind":"at","target":"{ball}""#);
+    let mut at = Moving::level();
+    at.world.looks(at.id, &look).unwrap();
+    let at = at.world.project.motions[&of].takes[0].layers[0]
+        .facing
+        .clone();
+    let layers = &mut moving.world.project.motions.get_mut(&of).unwrap().takes[0].layers;
+    for n in 1..4 {
+        let mut layer = layers[0].clone();
+        layer.id = LayerId::new(n, [3; 10]);
+        layers.push(layer);
+    }
+    layers[1].weight = Value::Fixed(0.5);
+    layers[2].facing = at;
+    layers[2].on = false;
+    for (on, last) in [(false, true), (true, false)] {
+        let layers = &mut moving.world.project.motions.get_mut(&of).unwrap().takes[0].layers;
+        layers[2].on = on;
+        // Exactly on its head, what lies on another layer could be read in either way.
+        moving.turn(turned([1.0, 0.0, 170.0]), "");
+        let mut before = moving.world.is(moving.id, 3 * SECOND / 2).facing;
+        for x in 1..30 {
+            moving.turn(turned([f64::from(x), 0.0, 170.0]), "");
+            let is = moving.world.is(moving.id, 3 * SECOND / 2).facing;
+            let off = atan2(length(cross(is, before)), dot(is, before)).to_degrees();
+            assert!(off < 2.0, "{off} {x} {on}");
+            before = is;
+        }
+        let layers = &moving.world.project.motions[&of].takes[0].layers;
+        let along = |n: usize| layers[n].facing.clone().unwrap().along.unwrap().backwards;
+        assert_eq!([0, 1, 3].map(along), [true, true, last]);
+        for x in (1..30).rev() {
+            moving.turn(turned([f64::from(x), 0.0, 170.0]), "");
+        }
+        let layers = &moving.world.project.motions[&of].takes[0].layers;
+        assert!(layers.iter().all(|one| {
+            one.facing
+                .clone()
+                .unwrap()
+                .along
+                .is_none_or(|is| !is.backwards)
+        }));
+    }
 }

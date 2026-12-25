@@ -1002,7 +1002,7 @@ export const TABLE = [
   {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
-    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans.",
+    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
       { name: "q", is: "a list of 4, each a number", needed: true, help: "Its new direction, as a quaternion." },

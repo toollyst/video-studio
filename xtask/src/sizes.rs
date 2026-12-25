@@ -99,7 +99,7 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Sizes, colors, lenses and all other values that change with time took 39 of the engine: which of
 // them can, what they are between two moments, who says what one is, and three commands about that.
 // Seeing and changing them is 3 of the page.
-// Leaning on the way without taking the path along took 2.
+// Leaning on the way without taking the path along, however far, took 3.
 // Things that go along with each other took 28: in what order everything is calculated, the ways
 // that are kept, and saying a place anew so that nothing jumps.
 // Keeping a project whole that several tabs have open, or that another program changes in its
@@ -108,7 +108,7 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Layers that lie on a motion took 29: what each does to what is below it, what to write so that it
 // is seen as it was said, and five commands.
 // Drawing again only what shows something new, after all answers have come, took 1 of the page.
-const EVERYTHING_KB: usize = 1257;
+const EVERYTHING_KB: usize = 1258;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

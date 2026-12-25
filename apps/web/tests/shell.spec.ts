@@ -22,7 +22,8 @@ async function open(page: Page, project = "tests/projects/two-shots") {
   const choose = page.getByLabel("Open a project folder");
   await expect(choose).toBeEnabled();
   await choose.setInputFiles(project);
-  await expect(page.getByLabel("Frame", { exact: true })).toBeVisible();
+  // With a worker that is made slow this alone takes 4.5 s.
+  await expect(page.getByLabel("Frame", { exact: true })).toBeVisible({ timeout: 15_000 });
 }
 
 /** A copy of a project in which one file is another one. */

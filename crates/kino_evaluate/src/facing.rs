@@ -1,6 +1,6 @@
 //! Which way something looks: along its path, or at something.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use kino_document::{Along, Facing, Layer, LookAt};
 use kino_math::{Quat, atan2, cos, cross, dot, length, sin, sqrt, subtract, unit};
@@ -182,23 +182,65 @@ fn averages(path: &Path, places: [f64; 2], half: f64, front: [f64; 3]) -> [(f64,
 /// As it stands when nothing turned it.
 const LEVEL: Quat = Quat([0.0, 0.0, 0.0, 1.0]);
 
+/// Half a turn to the side.
+const AROUND: Quat = Quat([0.0, 1.0, 0.0, 0.0]);
+
 /// How far something turns to the left or right from `old` to `new`, however it leans in either.
+/// And whether what looks where its path goes would turn around by that, because it leans so far
+/// that `new` is read in the other way than `old`.
 #[must_use]
-pub fn turned_aside(old: Quat, new: Quat) -> Quat {
+pub fn turned_aside(old: Quat, new: Quat) -> (Quat, bool) {
+    let [from, to] = [old, new].map(|q| heading(q, LEVEL));
+    let drawn = to * from.back();
     let up = |q: Quat| q.unit().is_some_and(|q| straight(from_above(q)));
-    let [from, to] = match [old, new].map(up) {
-        [false, true] => around(old, new),
+    let turn = match [old, new].map(up) {
+        [false, true] => {
+            let [from, to] = around(old, new);
+            to * from.back()
+        }
         [true, false] => {
             let [to, from] = around(new, old);
-            [from, to]
+            to * from.back()
         }
+        // There the x axis says how far, and there is nothing to choose.
+        [true, true] => drawn,
         _ => {
-            // On its head, each of the two is read like the other one.
-            let from = heading(old, heading(new, LEVEL));
-            [from, heading(new, from)]
+            let Quat([_, y, _, w]) = drawn;
+            let off = nearest(2.0 * atan2(y, w) - aside(old, new));
+            if off.abs() > FRAC_PI_2 {
+                drawn * AROUND
+            } else {
+                drawn
+            }
         }
     };
-    to * from.back()
+    // Half a turn, or nothing. From a direction without a length there is neither.
+    let Quat([_, y, _, w]) = drawn * turn.back();
+    (turn, w.abs() < 1e-6 * y.abs())
+}
+
+/// How far it turns to the left. Both can be read in two ways, and it is the same whichever of
+/// them is taken for `old`. For `new` it is the one that changes the three angles less in all:
+/// whoever changes one of them by half a turn at most always gets that.
+fn aside(old: Quat, new: Quat) -> f64 {
+    let ([x, y, z], [to_x, to_y, to_z]) = (angles(old), angles(new));
+    let [y, z] = [to_y - y, to_z - z].map(nearest);
+    let same = y.abs() + (to_x - x).abs() + z.abs();
+    let other = 3.0 * PI - y.abs() - (to_x + x).abs() - z.abs();
+    if same <= other { y } else { y + PI }
+}
+
+/// How far `q` turns around x, y and z, first around z, then x, then y. Around x it is a right
+/// angle at most. Straight up or down all of the rest is around y.
+fn angles(q: Quat) -> [f64; 3] {
+    let Some([x, y, z]) = q.to_axes() else {
+        return [0.0; 3];
+    };
+    let up = atan2(-z[1], level(z));
+    if straight([z[0], z[2]]) {
+        return [up, atan2(-x[2], x[0]), 0.0];
+    }
+    [up, left(z), atan2(x[1], y[1])]
 }
 
 /// How far the two are turned to the left or right, where `up` looks straight up or down. There
