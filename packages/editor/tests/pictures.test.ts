@@ -88,6 +88,40 @@ test("a picture comes in pieces, and what was made of it is used the next time",
   expect([half.told, half.kept.k?.size]).toEqual([["good"], k.size]);
 });
 
+test("what was made of a picture can go while it is read", async () => {
+  const first = read({ [ORIGINAL]: new Blob(["x"]) });
+  await first.all();
+  const { k = new Blob() } = first.kept;
+  /** One that is there for so many readings. */
+  class Going extends Blob {
+    constructor(private left: number) {
+      super([k]);
+    }
+    override slice(from?: number, to?: number): Blob {
+      if (this.left-- > 0) return k.slice(from, to);
+      const gone = async () => Promise.reject(new DOMException("gone", "NotFoundError"));
+      return { text: gone, arrayBuffer: gone } as unknown as Blob;
+    }
+  }
+  // It goes before it is there at all, in its first line, and in the third level.
+  for (const left of [-1, 0, 3]) {
+    const files = (more: Record<string, Blob>) => ({
+      get k(): Blob {
+        if (left < 0) throw new DOMException("gone", "NotFoundError");
+        return new Going(left);
+      },
+      ...more,
+    });
+    const it = read(files({ [ORIGINAL]: new Blob(["x"]) }));
+    await it.all();
+    expect([it.told, it.open(), it.kept.k?.size], `${left}`).toEqual([["good"], 0, k.size]);
+    expect(isWhole(it.got), `${left}`).toBe(true);
+    const alone = read(files({}));
+    await expect(alone.all(), `${left}`).rejects.toThrow("its file is missing");
+    expect(alone.told).toEqual(["its file is missing"]);
+  }
+});
+
 test("a picture that is not there, is damaged or is cancelled says so once", async () => {
   const none = read({});
   await expect(none.all()).rejects.toThrow("its file is missing");

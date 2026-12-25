@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { said } from "./again.ts";
 import { listen, made, on, pathOf, start, wears } from "./film.ts";
 
 // The picture has room for exactly 960 × 540 then.
@@ -33,8 +34,8 @@ function unmarked(png: Buffer): Buffer {
   return Buffer.concat(parts);
 }
 
-/** Black, with so many points on a side. */
-function large(side: number): Buffer {
+/** Of one color, with so many points on a side. */
+function large(side: number, color = [0, 0, 0]): Buffer {
   const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
   head.writeUInt32BE(side, 0);
   head.writeUInt32BE(side, 4);
@@ -46,7 +47,8 @@ function large(side: number): Buffer {
     all.writeUInt32BE(crc32(all.subarray(4, -4)), all.length - 4);
     return all;
   };
-  const points = deflateSync(Buffer.alloc(side * (1 + side * 3)));
+  const line = Buffer.from([0, ...Array(side).fill(color).flat()]);
+  const points = deflateSync(Buffer.alloc(side * line.length, line));
   const begin = Buffer.from("89504e470d0a1a0a", "hex");
   const none = Buffer.alloc(0);
   return Buffer.concat([begin, chunk("IHDR", head), chunk("IDAT", points), chunk("IEND", none)]);
@@ -423,6 +425,169 @@ test("a project whose pictures have no room is not opened, and nothing is left o
   await project(page, folder);
   await expect(page.getByText("big.png 256 × 256")).toBeVisible();
   expect(await projects()).toHaveLength(before.length + 1);
+});
+
+type There = { path: string; size: number; end: number; sum: string };
+/** Every file of the projects in the browser, its last byte, and the SHA-256 of all but copies. */
+const there = (page: Page): Promise<There[]> =>
+  page.evaluate(async () => {
+    const all: There[] = [];
+    const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
+      for await (const [name, one] of folder.entries()) {
+        const path = inside + name;
+        if (one instanceof FileSystemFileHandle) {
+          const file = await one.getFile();
+          const bytes = path.includes("/cache/") ? new ArrayBuffer() : await file.arrayBuffer();
+          const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join("");
+          const [end = -1] = new Uint8Array(await file.slice(-1).arrayBuffer());
+          all.push({ path, size: file.size, end, sum });
+        } else await walk(one as FileSystemDirectoryHandle, `${path}/`);
+      }
+    };
+    const kino = await (await navigator.storage.getDirectory()).getDirectoryHandle("kino");
+    await walk(await kino.getDirectoryHandle("projects"), "");
+    return all;
+  });
+const copies = async (page: Page) =>
+  (await there(page)).filter(({ path }) => path.includes("/cache/"));
+
+/** Changes the last byte of each copy, which is in its smallest size, so nobody sees it. */
+const mark = (page: Page, paths: string[]) =>
+  page.evaluate(async (paths) => {
+    const kino = await (await navigator.storage.getDirectory()).getDirectoryHandle("kino");
+    const projects = await kino.getDirectoryHandle("projects");
+    for (const path of paths) {
+      const [id = "", , name = ""] = path.split("/");
+      const cache = await (await projects.getDirectoryHandle(id)).getDirectoryHandle("cache");
+      const file = await cache.getFileHandle(name);
+      const position = (await file.getFile()).size - 1;
+      const into = await file.createWritable({ keepExistingData: true });
+      await into.write({ type: "write", position, data: new Uint8Array([7]) });
+      await into.close();
+    }
+  }, paths);
+
+/** Whether many points of this picture of the page are red, and whether many are blue. */
+const mostly = (page: Page, png: Buffer) =>
+  page.evaluate(
+    async (png) => {
+      const image = await createImageBitmap(await (await fetch(png)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas?.drawImage(image, 0, 0);
+      const points = canvas?.getImageData(0, 0, image.width, image.height).data ?? [];
+      let [red, blue] = [0, 0];
+      for (let at = 0; at < points.length; at += 4) {
+        const [r = 0, g = 0, b = 0] = points.slice(at, at + 3);
+        if (r > 60 && r > 2 * Math.max(g, b)) red++;
+        if (b > 60 && b > 2 * Math.max(g, r)) blue++;
+      }
+      return { red: red > 1000, blue: blue > 1000 };
+    },
+    `data:image/png;base64,${png.toString("base64")}`,
+  );
+
+test("without room the copies of pictures go, and the project is saved", async ({ page }, info) => {
+  const used = () => page.evaluate(async () => (await navigator.storage.estimate()).usage ?? 0);
+  /** Leaves so much more room than what is used now, which can be less than nothing. */
+  const only = async (more?: number) => {
+    const session = await page.context().newCDPSession(page);
+    const quotaSize = more === undefined ? {} : { quotaSize: (await used()) + more };
+    const { origin } = new URL(page.url());
+    await session.send("Storage.overrideQuotaForOrigin", { origin, ...quotaSize });
+  };
+  const saved = page.locator("[data-saved]");
+  const shots = () =>
+    page
+      .locator("[data-shot]")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("data-shot")));
+  /** Adds one, and waits until that is saved. */
+  const addShot = async () => {
+    const [before, says] = [await shots(), await said(saved, "data-saved")];
+    await page.getByRole("button", { name: "+ Shot" }).click();
+    await expect(page.locator("[data-shot]")).toHaveCount(before.length + 1);
+    await expect.poll(async () => (await says()).at(-1)).toMatch(/^(saved|failed)$/);
+    await expect(saved).toHaveText("Saved");
+  };
+  /** Its shots are all there after the page was gone, and it looks the same. */
+  const comesBack = async (look: Buffer | undefined) => {
+    const before = await shots();
+    await page.reload();
+    await seen(page);
+    expect(await shots()).toEqual(before);
+    await looks(look);
+  };
+  const looks = async (look: Buffer | undefined) => {
+    // A busy computer without a graphics card can take more than five seconds.
+    const same = async () => look?.equals(await screen(page));
+    await expect.poll(same, { timeout: 15_000 }).toBe(true);
+    await expect(page.getByRole("heading", { name: /^Problems/ })).toHaveCount(0);
+  };
+
+  await page.goto("/");
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  const all: { id: string; look: Buffer; picture: string }[] = [];
+  for (const [name, color] of Object.entries({ red: [200, 0, 0], blue: [0, 0, 200] })) {
+    const folder = info.outputPath(name);
+    cpSync("tests/projects/two-shots", folder, { recursive: true });
+    const project = readFileSync(`${folder}/project.json`, "utf8");
+    writeFileSync(`${folder}/project.json`, project.replace("Two shots", name));
+    const picture = large(2048, color);
+    wears(folder, "en_01kdvdna05e008000000000005", "large.png", picture);
+    await page.getByLabel("Open a project folder").setInputFiles(folder);
+    await expect(page.locator("strong[role=status]")).toHaveText(name);
+    await seen(page);
+    // All sizes of it, with four bytes for each point.
+    const whole = async () => (await copies(page)).filter(({ size }) => size > 22_369_620);
+    await expect.poll(async () => (await whole()).length).toBe(all.length + 1);
+    const [id = ""] = (await whole())
+      .map(({ path }) => path.split("/")[0])
+      .filter((id) => all.every((one) => one.id !== id));
+    const look = await screen(page);
+    expect(await mostly(page, look)).toEqual({ red: name === "red", blue: name === "blue" });
+    all.push({ id, look, picture: pathOf(picture).slice(10, -4) });
+  }
+  const [red, blue] = all;
+  const of = async (id = "") => (await copies(page)).filter(({ path }) => path.startsWith(id));
+  const paths = (await copies(page)).map(({ path }) => path);
+  await mark(page, paths);
+  const both = await copies(page);
+  expect(both.map(({ end }) => end)).toEqual(paths.map(() => 7));
+
+  // As long as there is room, all copies stay, and nobody makes them again.
+  await addShot();
+  await comesBack(blue?.look);
+  expect(await copies(page)).toEqual(both);
+
+  // Those of the other project are enough.
+  const before = await used();
+  await only(-(1 << 20));
+  await addShot();
+  const after = await used();
+  await page.screenshot({ path: info.outputPath("saved.png") });
+  expect(await of(red?.id)).toEqual([]);
+  expect(await of(blue?.id)).toEqual(both.filter(({ path }) => path.startsWith(blue?.id ?? "")));
+  expect(before - after).toBeGreaterThan(0.9 * 22_369_620);
+  await comesBack(blue?.look);
+
+  // Now only its own are left.
+  await only(-(1 << 20));
+  await addShot();
+  expect(await copies(page)).toEqual([]);
+  await only();
+  await comesBack(blue?.look);
+
+  // The pictures themselves are what they were, and both projects look the same.
+  for (const { id, picture } of all) {
+    const parts = (await there(page)).filter(({ path }) => path.startsWith(`${id}/parts/`));
+    expect(parts.map(({ sum }) => sum)).toContain(picture);
+  }
+  await page.locator('[data-do="project.list"]').click();
+  await page.locator(`[data-project=${red?.id}]`).getByRole("button", { name: "Open" }).click();
+  await expect(page.locator("strong[role=status]")).toHaveText("red");
+  await seen(page);
+  await looks(red?.look);
 });
 
 test("a project that can no more be saved takes its pictures along", async ({ page }) => {

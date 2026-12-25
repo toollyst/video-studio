@@ -1,5 +1,13 @@
-import { expect, test } from "vitest";
-import { BrowserDisk, copiesOf, list, peek, readLast, writeLast } from "../src/bridge/browser.ts";
+import { expect, test, vi } from "vitest";
+import {
+  BrowserDisk,
+  copiesOf,
+  list,
+  peek,
+  readLast,
+  withRoom,
+  writeLast,
+} from "../src/bridge/browser.ts";
 import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/disk.ts";
 
 /** The files inside a browser that is gone after so many more things were done to them. */
@@ -7,6 +15,12 @@ class Inside {
   left = Number.POSITIVE_INFINITY;
   /** So many files cannot be read, because somebody else is just writing to them. */
   written = 0;
+  /** Whether there is no room for what is written now. Then half of it gets there. */
+  full = (_path: string): boolean => false;
+  /** Whether a browser only says then how much was written. */
+  quiet = false;
+  /** What is open, which nobody can remove. */
+  open: string[] = [];
   readonly all: Map<string, Uint8Array>;
 
   constructor(all = new Map<string, Uint8Array>()) {
@@ -31,24 +45,31 @@ class Inside {
     };
     const open = {
       write: (bytes: Uint8Array, { at }: { at: number }) => {
-        const length = this.#part(bytes.length);
+        const isFull = this.full(path);
+        const length = isFull ? bytes.length >> 1 : this.#part(bytes.length);
         change(bytes.subarray(0, length), at);
+        if (isFull && !this.quiet) throw new DOMException("full", "QuotaExceededError");
         if (this.left <= 0) throw new Error("the page is gone");
-        return bytes.length;
+        return isFull ? length : bytes.length;
       },
       truncate: () => {
         this.#part(0);
         all.set(path, new Uint8Array());
       },
       flush: () => this.#part(0),
-      close: () => {},
+      close: () => {
+        this.open = this.open.filter((it) => it !== path);
+      },
     };
     return {
       getFile: async () => {
         if (this.written > 0 && this.written--) throw new DOMException("no", "NotReadableError");
         return new File([(all.get(path) ?? new Uint8Array()) as BlobPart], "it");
       },
-      createSyncAccessHandle: async () => open,
+      createSyncAccessHandle: async () => {
+        this.open.push(path);
+        return open;
+      },
     };
   }
 
@@ -72,6 +93,8 @@ class Inside {
       },
       removeEntry: async (name: string) => {
         this.#part(0);
+        const isOpen = this.open.includes(inside + name);
+        if (isOpen) throw new DOMException("open", "NoModificationAllowedError");
         if (!all.delete(inside + name)) throw gone();
       },
       keys: async function* () {
@@ -139,8 +162,8 @@ function without(files: Record<string, string>): string {
   return JSON.stringify(Object.entries(others).sort());
 }
 
-test("wherever the page stops, the files are those before or those after", async () => {
-  // What there is after each table, when nothing stops.
+/** What there is after each table, when nothing stops. */
+async function saves(): Promise<string[]> {
   const [right, states] = [new Inside(), ["none"]];
   const disk = new BrowserDisk(right.folder(), "br_1");
   for (const write of ALL) {
@@ -154,7 +177,11 @@ test("wherever the page stops, the files are those before or those after", async
     if (without(files) !== states.at(-1)) states.push(without(files));
   }
   expect(states).toHaveLength(5);
+  return states;
+}
 
+test("wherever the page stops, the files are those before or those after", async () => {
+  const states = await saves();
   let [cuts, reached] = [0, 0];
   for (let cut = 1; ; cut++) {
     const inside = new Inside();
@@ -386,4 +413,171 @@ test("a look at the projects changes nothing, and says what is wrong with them",
   const copies = [...all.keys()].filter((id) => !none.includes(id));
   expect(await copiesOf(root, "sum")).toEqual(copies);
   expect(await copiesOf(root, "another")).toEqual([]);
+});
+
+const COPY = ".cache/pictures/9f-srgb-2";
+const cacheOf = (id: string, name = "9f-srgb-2") => `projects/${id}/cache/${name}`;
+const copiesIn = ({ all }: Inside) => [...all.keys()].filter((path) => path.includes("/cache/"));
+const partsIn = ({ all }: Inside) => [...all.keys()].filter((path) => path.includes("/parts/"));
+
+test("wherever there is no more room, copies go and it is saved, or it is as before", async () => {
+  const states = await saves();
+  const right = new Inside();
+  const all = new BrowserDisk(right.folder(), "br_1");
+  for (const write of ALL) await all.do(write);
+  const parts = partsIn(right).length;
+  const whole = await read(right.folder());
+
+  for (const quiet of [false, true]) {
+    for (const helps of [true, false]) {
+      let reached = 0;
+      for (let from = 1; ; from++) {
+        const inside = new Inside(
+          new Map([cacheOf("br_1"), cacheOf("br_2")].map((it) => [it, bytes("levels")])),
+        );
+        let writes = 0;
+        inside.quiet = quiet;
+        inside.full = () => ++writes >= from && (!helps || copiesIn(inside).length > 0);
+        const disk = new BrowserDisk(inside.folder(), "br_1");
+        let [done, most, why] = [0, 0, ""];
+        for (const write of ALL) {
+          let tries = 0;
+          const how = () => {
+            tries++;
+            return disk.do(write);
+          };
+          await withRoom(inside.folder(), ["br_1"], how).catch((error: Error) => {
+            why = error.name;
+          });
+          most = Math.max(most, tries);
+          if (why) break;
+          done++;
+        }
+        const about = `write ${from}, quiet ${quiet}`;
+        if (writes < from) {
+          expect(from).toBeGreaterThan(20);
+          expect(copiesIn(inside), "there was always room").toHaveLength(2);
+          break;
+        }
+        expect([copiesIn(inside), most], about).toEqual([[], 3]);
+        expect(why, about).toBe(helps ? "" : "QuotaExceededError");
+        if (helps) expect(partsIn(inside), about).toHaveLength(parts);
+        // The page is gone now, and another one opens it.
+        const files = await read(new Inside(inside.all).folder()).catch(() => undefined);
+        if (helps) expect(files, about).toEqual(whole);
+        else if (!files) expect(done, about).toBeLessThan(journal(0).length);
+        else {
+          const at = states.indexOf(without(files));
+          expect(at, about).toBeGreaterThanOrEqual(reached);
+          reached = at;
+          expect(LINES).toContain(files[JOURNAL]);
+        }
+      }
+      expect(reached).toBe(helps ? 0 : 4);
+    }
+  }
+});
+
+test("copies of other projects go first, and nothing but copies ever goes", async () => {
+  const inside = new Inside();
+  const root = inside.folder();
+  const project: Write[] = [
+    ["write", "project.json", bytes("{}")],
+    ["sync", ""],
+  ];
+  for (const id of ["br_own", "br_other", "br_begun", "br_damaged"]) {
+    const disk = new BrowserDisk(root, id);
+    for (const write of journal(0)) await disk.do(write);
+    if (id !== "br_begun") for (const write of project) await disk.do(write);
+    await disk.put("assets/aa/a.png", new Blob(["a picture"]));
+    for (const name of ["a", "b"]) await disk.put(`.cache/pictures/${name}`, new Blob([name]));
+  }
+  for (const side of ["a", "b"]) inside.all.set(`projects/br_damaged/table.${side}`, bytes("half"));
+  // It is not from here.
+  inside.all.set("projects/mine/cache/a", bytes("mine"));
+  // Another page is just reading this one.
+  const held = cacheOf("br_other", "a");
+  inside.open.push(held);
+  const seen = async () => (await list(root)).map(({ id, size, why }) => [id, size, why]);
+  const [before, listed] = [new Map(inside.all), await seen()];
+
+  /** What is gone when it fails for as long as one of these is there, and whether that helped. */
+  const without = async (...these: string[]) => {
+    const how = async () => {
+      if (these.some((path) => inside.all.has(path)))
+        throw new DOMException("", "QuotaExceededError");
+    };
+    const went = await withRoom(root, ["br_own"], how).catch(({ name }: Error) => name);
+    for (const [path, is] of inside.all) expect(is, path).toBe(before.get(path));
+    expect(await seen()).toEqual(listed);
+    return [went, [...before.keys()].filter((path) => !inside.all.has(path)).sort()];
+  };
+  const others = [
+    ...["a", "b"].map((name) => cacheOf("br_begun", name)),
+    ...["a", "b"].map((name) => cacheOf("br_damaged", name)),
+    cacheOf("br_other", "b"),
+  ];
+  const own = ["a", "b"].map((name) => cacheOf("br_own", name));
+  expect(await without()).toEqual([false, []]);
+  expect(await without(cacheOf("br_other", "b"))).toEqual([true, others]);
+  expect(await without(cacheOf("br_own", "b"))).toEqual([true, [...others, ...own]]);
+  // Now there is nothing left that could go.
+  expect(await without(held)).toEqual(["QuotaExceededError", [...others, ...own]]);
+  // Whatever else is wrong is no reason to remove anything.
+  inside.all.set(cacheOf("br_own"), bytes("levels"));
+  const other = async () => Promise.reject(new DOMException("", "InvalidStateError"));
+  await expect(withRoom(root, [], other)).rejects.toThrow();
+  expect(inside.all.has(cacheOf("br_own"))).toBe(true);
+});
+
+test("a picture is still there later when only the table had no room at first", async () => {
+  const path = "assets/9f/9f.png";
+  for (const before of [[], ALL]) {
+    const inside = new Inside();
+    const root = inside.folder();
+    const disk = new BrowserDisk(root, "br_1");
+    for (const write of before) await disk.do(write);
+    await disk.put(COPY, new Blob(["levels"]));
+    let refused = 0;
+    inside.full = (path) => path.includes("table") && copiesIn(inside).length > 0 && ++refused > 0;
+    const put = () => disk.put(path, new Blob(["a picture"]));
+    expect(await withRoom(root, ["br_1"], put)).toBe(true);
+    expect(refused).toBe(1);
+    const again = await BrowserDisk.find(root, "br_1");
+    expect(await (await again.file(path))?.text()).toBe("a picture");
+  }
+});
+
+test("what is saved waits for a copy that is just being written, and takes its room", async () => {
+  const whole = new Inside();
+  const first = new BrowserDisk(whole.folder(), "br_1");
+  for (const write of ALL) await first.do(write);
+  for (const isGood of [true, false]) {
+    const inside = new Inside();
+    const root = inside.folder();
+    const disk = new BrowserDisk(root, "br_1");
+    inside.full = (path) => !path.includes("/cache/") && copiesIn(inside).length > 0;
+    let end = () => {};
+    const ended = new Promise<ArrayBuffer>((good, bad) => {
+      end = () => (isGood ? good(new ArrayBuffer(6)) : bad(new Error("no")));
+    });
+    class Slow extends Blob {
+      override slice = () => ({ arrayBuffer: () => ended }) as Blob;
+    }
+    const copy = disk.put(COPY, new Slow(["levels"])).catch(({ message }: Error) => message);
+    await vi.waitFor(() => expect(inside.open).toEqual([cacheOf("br_1")]));
+    let saved = 0;
+    const all = (async () => {
+      for (const write of ALL)
+        saved += Number(await withRoom(root, ["br_1"], () => disk.do(write)));
+    })();
+    await new Promise((later) => setTimeout(later, 20));
+    expect([saved, copiesIn(inside)]).toEqual([0, [cacheOf("br_1")]]);
+    end();
+    await all;
+    expect(await copy).toBe(isGood ? undefined : "no");
+    // Only one of them had to make room.
+    expect([saved, copiesIn(inside)]).toEqual([1, []]);
+    expect(await read(root)).toEqual(await read(whole.folder()));
+  }
 });

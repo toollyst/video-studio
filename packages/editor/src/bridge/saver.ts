@@ -7,8 +7,10 @@ import {
   LAST,
   leftovers,
   list,
+  noRoom,
   peek,
   readLast,
+  withRoom,
   writeLast,
 } from "./browser.ts";
 import { assetsIn, FolderDisk, isAsset, NO_FILE, type Place, type Write, whatOf } from "./disk.ts";
@@ -102,17 +104,30 @@ function write(all: Write[]): void {
   } else if (!busy) say({});
 }
 
+/** Does it, and removes what can be made again when there is no room for it in the browser. */
+async function roomy(how: () => Promise<void>, to?: Place): Promise<void> {
+  if (!root || to?.folder) return how();
+  const own = [place, brought?.disk].map((it) => (it instanceof BrowserDisk ? it.id : ""));
+  let went = true;
+  try {
+    went = await withRoom(root, own, how);
+  } finally {
+    if (went) measure();
+  }
+}
+
 async function work(place: Place): Promise<void> {
   try {
     do {
       for (let next = writes[0]; next; next = writes[0]) {
-        await place.do(next);
+        await roomy(() => place.do(next), place);
         wrote ||= next[0] !== "exported";
         writes.shift();
       }
-      await place.flush();
+      await roomy(() => place.flush(), place);
       const now = settle;
-      await now?.();
+      // It is written in the browser, wherever the project is.
+      if (now) await roomy(now);
       if (settle === now) settle = undefined;
       // More can have come while this was done.
     } while (writes.length > 0);
@@ -181,9 +196,10 @@ async function bring(those: Packed[] | "ours"): Promise<void> {
     return;
   }
   brought = await make(root);
+  const { disk } = brought;
   for (const { path, bytes } of all) {
     try {
-      await brought.disk.put(path, bytes as Blob);
+      await roomy(() => disk.put(path, bytes as Blob));
     } catch (error) {
       // The folder of the open project can be gone. What was on something is missing there then.
       if (ours && !noRoom(error)) continue;
@@ -449,7 +465,10 @@ async function put(path: string, bytes: Blob): Promise<void> {
   // The names of files change all at once, so nothing else may be on its way.
   if (isAsset(path) && (await finish()))
     throw new Error(`the project cannot be saved: ${saving.why}`);
-  await place.put(path, bytes);
+  const to = place;
+  const how = () => to.put(path, bytes);
+  // A copy is not worth it to remove others.
+  await (isAsset(path) ? roomy(how, to) : how());
 }
 
 async function assets(): Promise<Assets> {
@@ -523,7 +542,6 @@ async function measure(): Promise<void> {
   say({});
 }
 
-const noRoom = (error: unknown) => error instanceof Error && error.name === "QuotaExceededError";
 const whyNot = (error: unknown) => (noRoom(error) ? "there is no room left" : whatOf(error));
 
 /** What the engine tells is done one after another, also when that has to wait for the disk. */

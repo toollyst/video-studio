@@ -120,9 +120,18 @@ export class PictureWork implements Work {
     if (!this.#level) {
       if (!(await this.#kept()) && !(await this.#read())) return "done";
     } else if (!this.#now && this.#next < this.#levels.length) {
-      const [level, bytes] = [this.#next, await this.#level(this.#next)];
-      this.#now = { bytes, level, first: 0 };
-      this.#next++;
+      const level = this.#next;
+      const bytes = await this.#level(level).catch((error) => {
+        if (this.#reader || this.#ended) throw error;
+      });
+      if (bytes) {
+        this.#now = { bytes, level, first: 0 };
+        this.#next++;
+      } else {
+        // What was made of it before is gone since it was opened. Its file gives all of it again.
+        this.#next = 0;
+        if (!(await this.#read())) return "done";
+      }
     } else if (this.#now) this.#piece(this.#now);
     else {
       const { kept } = this.#is;
@@ -145,11 +154,15 @@ export class PictureWork implements Work {
     this.#says.done(this.#next, this.#levels.length);
   }
 
-  /** Whether what was made of it before is there and whole. */
+  /** Whether what was made of it before is there and whole. It can go at any time. */
   async #kept(): Promise<boolean> {
-    const file = await this.#how.file(this.#is.kept);
-    if (!file) return false;
-    const [line = ""] = (await file.slice(0, 200).text()).split("\n", 1);
+    const file = await this.#how.file(this.#is.kept).catch(() => undefined);
+    const text = await file
+      ?.slice(0, 200)
+      .text()
+      .catch(() => undefined);
+    if (!file || text === undefined) return false;
+    const [line = ""] = text.split("\n", 1);
     const levels = levelsOf(line);
     const starts: number[] = [];
     let at = line.length + 1;

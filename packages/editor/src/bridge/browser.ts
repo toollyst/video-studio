@@ -182,15 +182,22 @@ export class BrowserDisk implements Place {
 
   /** Only when nothing else is on its way to the table. */
   async put(path: string, bytes: Blob): Promise<void> {
-    if (path.startsWith(CACHE)) return this.#cache(name(path), bytes);
+    if (path.startsWith(CACHE)) {
+      const copy = this.#cache(name(path), bytes);
+      copying = copy.catch(() => {});
+      return copy;
+    }
     // One that is gone or not whole can come back.
     const there = await this.file(path).catch(() => undefined);
-    if (await isSame(there, bytes).catch(() => false)) return;
-    const part = await this.#write(bytes);
-    (await this.#opened(part)).flush();
-    this.close();
-    this.#table.files[path] = part;
-    await this.#name();
+    if (!(await isSame(there, bytes).catch(() => false))) {
+      const part = await this.#write(bytes);
+      (await this.#opened(part)).flush();
+      this.close();
+      this.#table.files[path] = part;
+      this.#changed = true;
+    }
+    // It can also be there from a try after which the table could not be written.
+    if (this.#changed) await this.#name();
   }
 
   async assets(): Promise<string[]> {
@@ -279,6 +286,63 @@ export class BrowserDisk implements Place {
 }
 
 const GONE = "some of its files are gone";
+
+export const noRoom = (error: unknown) =>
+  error instanceof Error && error.name === "QuotaExceededError";
+
+/** Done when the copy that is written right now is there, or is not. */
+let copying: Promise<void> = Promise.resolve();
+
+/**
+ * Does it. When there is no room for that, what is made of other files goes, and it is done
+ * again: first that of other projects, and then that of its `own`. Says whether any of it went.
+ */
+export async function withRoom(
+  root: Folder,
+  own: string[],
+  how: () => Promise<void>,
+): Promise<boolean> {
+  const fails = () =>
+    how().then(
+      () => undefined,
+      (error) => (noRoom(error) ? error : Promise.reject(error)),
+    );
+  let why = await fails();
+  if (!why) return false;
+  for (const isOwn of [false, true]) {
+    // Nobody can remove one that is still open.
+    if (isOwn) await copying;
+    if (await removeCopies(root, (id) => own.includes(id) === isOwn)) why = await fails();
+    if (!why) return true;
+  }
+  throw why;
+}
+
+/** Says whether any of them went. Nothing else is touched, whatever else is wrong there. */
+async function removeCopies(root: Folder, isOne: (id: string) => boolean): Promise<boolean> {
+  let some = false;
+  const projects = await root.getDirectoryHandle("projects").catch(() => undefined);
+  const ids = await idsIn(projects).catch(() => []);
+  for (const id of ids.filter(isOne)) {
+    try {
+      const folder = await projects?.getDirectoryHandle(id);
+      const cache = await folder?.getDirectoryHandle("cache");
+      const names: string[] = [];
+      if (cache) for await (const name of cache.keys()) names.push(name);
+      for (const name of names) {
+        // Another page can have it open, or was faster.
+        const gone = await cache?.removeEntry(name).then(
+          () => true,
+          (error: Error) => error.name === "NotFoundError",
+        );
+        some ||= !!gone;
+      }
+    } catch {
+      // It has none, or it is just being removed.
+    }
+  }
+  return some;
+}
 
 /** A project as it is there, and maybe its files. */
 export type Seen = Omit<Project, "open"> & { files: Packed[] };
@@ -504,7 +568,9 @@ export async function sumOfAll(files: ProjectFile[]): Promise<string> {
 }
 
 function put(file: OpenFile, bytes: Uint8Array, at: number): void {
-  if (file.write(bytes, { at }) !== bytes.length) throw new Error("not all of it was written");
+  if (file.write(bytes, { at }) === bytes.length) return;
+  // Some browsers do not fail when there is no room.
+  throw new DOMException("not all of it was written", "QuotaExceededError");
 }
 
 /** Makes these all that is in it. */

@@ -47,7 +47,7 @@ A paint says what a surface is like. It never sees a light. It is one text in WG
 
 ## Files that somebody brought along
 
-A picture stays exactly as it came. Its name is the SHA-256 of what is in it, `assets/9f/9f86….png`, so it is there only once and never changes, and the project says nothing but that hash. It is saved before anything points at it. What is made of it, each size half as large as the one before, lies in `.cache/` and can be thrown away at any time.
+A picture stays exactly as it came. Its name is the SHA-256 of what is in it, `assets/9f/9f86….png`, so it is there only once and never changes, and the project says nothing but that hash. It is saved before anything points at it. What is made of it, each size half as large as the one before, lies in `.cache/` and can be thrown away at any time. When the browser has no room to save a project, these copies are removed and it is saved again.
 
 A value of a surface that comes from a picture takes its place before the paint gets it. The same Rust code reads the files everywhere, so all computers get the same bytes: in the browser a worker for each picture does it, outside the engine itself. What a picture says about its colors is believed, `space` says otherwise, and where nothing is said it is a guess that is shown as one. Numbers and directions are never taken for colors.
 
