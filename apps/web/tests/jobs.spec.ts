@@ -307,12 +307,13 @@ test("an encoder that never answers keeps nobody from working", async ({ page },
   const silent = `
     VideoEncoder.prototype.flush = () => new Promise(() => {});
     const later = self.setTimeout;
-    self.setTimeout = (does, ms) => later(does, ms === 1000 ? 100 : ms);`;
+    self.setTimeout = (does, ms) => later(does, ms === 1000 ? 300 : ms);`;
   await edited(page, info, FIVE_SECONDS, COUNT + silent);
   const { make, alert, jobs } = on(page);
   await make.click();
   await expect(jobs).toHaveAttribute("data-state", "running");
-  expect(late(await waits(page, 10))).toBeLessThanOrEqual(AT_MOST);
+  // Of only a few the slowest one would decide alone.
+  expect(late(await waits(page, 40))).toBeLessThanOrEqual(AT_MOST);
   await expect(jobs).toHaveAttribute("data-state", "running");
   await expect(alert).toContainText(/No answer came for avc1.*av01/, { timeout: 30_000 });
   expect((await held(page)).open).toBe(0);
