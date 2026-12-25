@@ -1,4 +1,6 @@
+import { memo } from "react";
 import type { Name } from "./bridge/messages.ts";
+import { useSame, useSteady } from "./use.ts";
 
 type ChoiceProps = {
   label: string;
@@ -8,7 +10,12 @@ type ChoiceProps = {
   choose: (id: string) => void;
 };
 
-export function Choice({ label, does, value, options, choose }: ChoiceProps) {
+/** Whoever shows one makes a new list each time, and it is only drawn again for another one. */
+export function Choice({ options, choose, ...more }: ChoiceProps) {
+  return <Select {...more} options={useSame(options)} choose={useSteady(choose)} />;
+}
+
+const Select = memo(function Select({ label, does, value, options, choose }: ChoiceProps) {
   return (
     <label>
       {label}{" "}
@@ -21,4 +28,4 @@ export function Choice({ label, does, value, options, choose }: ChoiceProps) {
       </select>
     </label>
   );
-}
+});

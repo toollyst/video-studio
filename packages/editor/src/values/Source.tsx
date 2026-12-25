@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Command } from "../bridge/messages.ts";
 import { Choice } from "../Choice.tsx";
@@ -36,7 +37,7 @@ const MADE: [string, string][] = [
 ];
 
 /** Who made an entity, and what it may be used for. */
-export function Source({ engine, entity, run }: Props) {
+export const Source = memo(function Source({ engine, entity, run }: Props) {
   const said = useWatch(engine, "value.fields", { of: entity, path: ["source"] });
   if (!said || !("fields" in said)) return null;
   const is = (name: string) => {
@@ -73,4 +74,4 @@ export function Source({ engine, entity, run }: Props) {
       />
     </fieldset>
   );
-}
+});

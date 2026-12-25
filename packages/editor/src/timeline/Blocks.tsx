@@ -4,7 +4,7 @@ import type { Name, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { placementName, quietCamera } from "../names.ts";
-import { useValue } from "../use.ts";
+import { useSteady, useValue } from "../use.ts";
 
 /** So far a hand may tremble before a press becomes a drag, in CSS pixels. */
 const TREMBLE = 4;
@@ -69,10 +69,10 @@ export const Blocks = memo(function Blocks(props: Props) {
     return () => observer.disconnect();
   }, []);
 
-  const end = () => {
+  const end = useSteady(() => {
     held.current = undefined;
     setTo(undefined);
-  };
+  });
   // Before anybody else hears it: a hand that drags a block presses no other keys.
   useEffect(() => {
     const hear = (event: KeyboardEvent) => {
@@ -91,53 +91,44 @@ export const Blocks = memo(function Blocks(props: Props) {
       const { left, width } = block.getBoundingClientRect();
       return block.matches("[data-shot]") && left + width / 2 < x;
     }).length;
-  const move = ({ clientX }: PointerEvent) => {
+  const down = useSteady((event: PointerEvent, id: string) => {
+    if (event.button !== 0 || tool) return;
+    moved.current = false;
+    held.current = { id, from: event.clientX };
+    // Then the hand may leave the block.
+    event.currentTarget.setPointerCapture(event.pointerId);
+  });
+  const move = useSteady(({ clientX }: PointerEvent) => {
     if (!held.current) return;
     moved.current ||= Math.abs(clientX - held.current.from) > TREMBLE;
     if (moved.current) setTo(place(clientX));
-  };
-  const letGo = ({ clientX }: PointerEvent) => {
+  });
+  const letGo = useSteady(({ clientX }: PointerEvent) => {
     const shot = held.current?.id;
     end();
     if (!shot || !moved.current) return;
     const [is, at] = [on.findIndex((one) => one.shot.id === shot), place(clientX)];
     if (at !== is && at !== is + 1) reorder(shot, on[at - 1]?.shot.id ?? null);
-  };
-  const click = (id: string, x: number) => {
+  });
+  const click = useSteady((id: string, x: number) => {
     const { left, width } = bar.current?.getBoundingClientRect() ?? { left: 0, width: 0 };
     if (tool) cut((x - left) / width);
     else if (!moved.current) press(id);
     moved.current = false;
-  };
+  });
 
   return (
     <>
       <div ref={bar} className="blocks" data-tool={tool || undefined}>
         {on.map(({ shot, number, length }) => (
-          <Do
+          <Block
             key={shot.id}
-            name={does}
-            data-shot={shot.id}
-            aria-current={shot.id === now}
-            aria-pressed={shot.id === chosen}
-            style={{ flex: `${length} 0 0` }}
-            onPointerDown={(event) => {
-              if (event.button !== 0 || tool) return;
-              moved.current = false;
-              held.current = { id: shot.id, from: event.clientX };
-              // Then the hand may leave the block.
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={move}
-            onPointerUp={letGo}
-            onPointerCancel={end}
-            onClick={({ clientX }) => click(shot.id, clientX)}
-          >
-            {width * part(length) >= NARROW && <Small engine={engine} shot={shot.id} />}
-            <b>{number}</b> <small>{shot.number}</small> {shot.name}
-            <br />
-            {camera(outline, shot)} {(shot.length / FLICKS_PER_SECOND).toFixed(2)} s
-          </Do>
+            {...{ engine, does, shot, number, length, down, move, letGo, end, click }}
+            camera={camera(outline, shot)}
+            isNow={shot.id === now}
+            isChosen={shot.id === chosen}
+            isWide={width * part(length) >= NARROW}
+          />
         ))}
         {on.slice(1).map((next, at) => {
           const { shot, length, end } = on[at] ?? next;
@@ -179,6 +170,49 @@ export const Blocks = memo(function Blocks(props: Props) {
   );
 });
 
+type BlockProps = {
+  engine: Engine | undefined;
+  does: Name;
+  shot: Shot;
+  number: number;
+  length: number;
+  camera: string;
+  isNow: boolean;
+  isChosen: boolean;
+  /** Whether a picture can be seen in it. */
+  isWide: boolean;
+  down: (event: PointerEvent, id: string) => void;
+  move: (event: PointerEvent) => void;
+  letGo: (event: PointerEvent) => void;
+  end: () => void;
+  click: (id: string, x: number) => void;
+};
+
+/** One shot. It is drawn again when something about it is new, whatever happens to the others. */
+const Block = memo(function Block(props: BlockProps) {
+  const { engine, does, shot, number, length, camera, isNow, isChosen, isWide } = props;
+  const { down, move, letGo, end, click } = props;
+  return (
+    <Do
+      name={does}
+      data-shot={shot.id}
+      aria-current={isNow}
+      aria-pressed={isChosen}
+      style={{ flex: `${length} 0 0` }}
+      onPointerDown={(event) => down(event, shot.id)}
+      onPointerMove={move}
+      onPointerUp={letGo}
+      onPointerCancel={end}
+      onClick={({ clientX }) => click(shot.id, clientX)}
+    >
+      {isWide && <Small engine={engine} shot={shot.id} />}
+      <b>{number}</b> <small>{shot.number}</small> {shot.name}
+      <br />
+      {camera} {(shot.length / FLICKS_PER_SECOND).toFixed(2)} s
+    </Do>
+  );
+});
+
 function camera(outline: Outline, { kind, scene, camera }: Shot): string {
   if (kind !== "live") return kind;
   if (camera && quietCamera(outline, scene)?.id === camera) return "";
@@ -192,7 +226,9 @@ function Small({ engine, shot }: { engine: Engine | undefined; shot: string }) {
   useEffect(() => {
     if (!small || !canvas.current) return;
     const { width, height, points } = small;
-    Object.assign(canvas.current, { width, height });
+    // Also the same size again would make the browser lay out the page once more.
+    const { width: wide, height: high } = canvas.current;
+    if (wide !== width || high !== height) Object.assign(canvas.current, { width, height });
     const image = new ImageData(new Uint8ClampedArray(points.buffer), width, height);
     canvas.current.getContext("2d")?.putImageData(image, 0, 0);
   }, [small]);

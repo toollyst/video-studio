@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
@@ -17,31 +18,48 @@ export function History({ engine, outline, last }: Props) {
   const size = useWatch(engine, "history.size", {});
   if (!list) return null;
 
-  const line = (step: number, text: string, done: boolean) => (
-    // The engine calls a step by its number when it refuses something.
-    <li key={step} value={step} aria-current={step === list.at ? "step" : undefined}>
-      <Do name="history.goTo" given={{ step }} style={{ opacity: done ? 1 : 0.5 }}>
-        {text}
-      </Do>
-      {step === list.at && " ◀"}
-    </li>
-  );
   return (
     <>
       <h2>History</h2>
       {size && <p>Undo: {megabytes(size.bytes + size.parts)}</p>}
       {list.more && <Do name="history.more">Show older</Do>}
       <ol aria-label="History">
-        {line(0, "Beginning", true)}
-        {list.steps.map(({ step, name, records, when, done }) => {
-          const time = when === undefined ? "" : new Date(when).toLocaleTimeString();
-          const parts = [name, nameOf(outline, records[0]), time];
-          return line(step, parts.filter(Boolean).join(" · "), done);
-        })}
+        <Line step={0} name="Beginning" done isLast={list.at === 0} />
+        {list.steps.map(({ step, name, records, when, done }) => (
+          <Line
+            key={step}
+            {...{ step, name, when, done }}
+            of={nameOf(outline, records[0])}
+            isLast={step === list.at}
+          />
+        ))}
       </ol>
     </>
   );
 }
+
+type LineProps = {
+  step: number;
+  name: string;
+  /** What people call what it changed. */
+  of?: string | undefined;
+  when?: number | undefined;
+  done: boolean;
+  isLast: boolean;
+};
+
+const Line = memo(function Line({ step, name, of, when, done, isLast }: LineProps) {
+  const time = when === undefined ? "" : new Date(when).toLocaleTimeString();
+  return (
+    // The engine calls a step by its number when it refuses something.
+    <li value={step} aria-current={isLast ? "step" : undefined}>
+      <Do name="history.goTo" given={{ step }} style={{ opacity: done ? 1 : 0.5 }}>
+        {[name, of, time].filter(Boolean).join(" · ")}
+      </Do>
+      {isLast && " ◀"}
+    </li>
+  );
+});
 
 function megabytes(bytes: number): string {
   return bytes < 1e6 ? "under 1 MB" : `${Math.round(bytes / 1e6)} MB`;

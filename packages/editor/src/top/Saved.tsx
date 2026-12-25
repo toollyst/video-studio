@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Used } from "../bridge/messages.ts";
 import type { Store } from "../bridge/store.ts";
 import { Do } from "../Do.tsx";
@@ -14,7 +15,7 @@ type Props = {
 };
 
 /** Whether everything is saved, where, and what to do when it may not stay there. */
-export function Saved({ store, can, used }: Props) {
+export const Saved = memo(function Saved({ store, can, used }: Props) {
   const saving = useValue(store.saving);
   const loose = useValue(store.loose);
   if (!saving) return null;
@@ -25,11 +26,11 @@ export function Saved({ store, can, used }: Props) {
     saved: "Saved",
     failed: `Could not save: ${why}`,
   };
-  const about = [
+  const about = used && [
     at ? `Saved at ${new Date(at).toLocaleTimeString("en-GB")}` : "Nothing to save yet",
     folder ? `in the folder ${folder}` : "in this browser",
-    `this project ${size(used?.project)}`,
-    `this browser uses ${size(used?.browser)}`,
+    `this project ${size(used.project)}`,
+    `this browser uses ${size(used.browser)}`,
   ];
   const mayGo = loose && !exported && !folder && state !== "none";
   const button = <Do name="project.download">Download the project</Do>;
@@ -53,7 +54,7 @@ export function Saved({ store, can, used }: Props) {
           {can && " Or open an empty folder to save in."}
         </span>
       )}
-      {used && <span data-used={`${used.project} ${used.browser}`}>{about.join(" · ")}</span>}
+      {about && <span data-used={`${used.project} ${used.browser}`}>{about.join(" · ")}</span>}
       {left === "this" && (
         <span data-notice="left">
           This project {STAYS} {button}
@@ -64,7 +65,7 @@ export function Saved({ store, can, used }: Props) {
       {mayGo && <span data-notice="exported">Changes not exported yet. {button}</span>}
     </>
   );
-}
+});
 
 export function size(bytes: number | undefined): string {
   if (bytes === undefined) return "an unknown amount";

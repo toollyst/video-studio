@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { fromHex } from "../colors.ts";
 import { Do } from "../Do.tsx";
 
 /** Two ways to begin. Nothing is asked, everything can be changed later. */
-export function NewProject() {
+export const NewProject = memo(function NewProject() {
   const [color, setColor] = useState("#000000");
   return (
     <span>
@@ -22,4 +22,4 @@ export function NewProject() {
       />
     </span>
   );
-}
+});

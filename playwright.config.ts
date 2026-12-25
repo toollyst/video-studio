@@ -66,6 +66,7 @@ export default defineConfig({
         "play",
         "problems",
         "projects",
+        "redraw",
         "saving",
         "shell",
         "strip",

@@ -1,8 +1,9 @@
+import { memo } from "react";
 import type { Engine } from "./bridge/engine.ts";
 import type { Color, Name, Point } from "./bridge/messages.ts";
 import { Choice } from "./Choice.tsx";
 import { fromHex, toHex } from "./colors.ts";
-import { useWatch } from "./use.ts";
+import { useSteady, useWatch } from "./use.ts";
 import { Fields, numberIn } from "./values/Fields.tsx";
 
 type Props = {
@@ -31,9 +32,14 @@ export function ColorField(props: Props) {
     const said = await engine?.ask("color.convert", { color, to, surface });
     if (said && "color" in said) await enter(said.color);
   };
+  const pick = useSteady((hex: string) => enter({ ...color, v: fromHex(hex) }));
   return (
     <span>
-      {color.space === "srgb" ? <Picked {...props} /> : <Numbers {...props} />}{" "}
+      {color.space === "srgb" ? (
+        <Picked {...{ label, does, pick }} hex={toHex(color.v)} />
+      ) : (
+        <Numbers {...props} />
+      )}{" "}
       <Choice
         label={`${label} space`}
         does={does}
@@ -45,20 +51,21 @@ export function ColorField(props: Props) {
   );
 }
 
-function Picked({ label, does, color, enter }: Props) {
+type PickedProps = Pick<Props, "label" | "does"> & { hex: string; pick: (hex: string) => void };
+
+const Picked = memo(function Picked({ label, does, hex, pick }: PickedProps) {
   // What React calls a change comes with every move of the hand.
   const listen = (input: HTMLInputElement | null) => {
-    const done = () => input && enter({ ...color, v: fromHex(input.value) });
+    const done = () => input && pick(input.value);
     input?.addEventListener("change", done);
     return () => input?.removeEventListener("change", done);
   };
-  const hex = toHex(color.v);
   return (
     <label>
       {label} <input key={hex} ref={listen} type="color" data-do={does} defaultValue={hex} />
     </label>
   );
-}
+});
 
 function Numbers({ engine, label, does, color, enter }: Props) {
   const said = useWatch(engine, "color.convert", { color, to: "srgb" });

@@ -107,7 +107,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Reading, writing, keeping and copying every record with the same code gave 72 of the engine back.
 // Layers that lie on a motion took 29: what each does to what is below it, what to write so that it
 // is seen as it was said, and five commands.
-const EVERYTHING_KB: usize = 1256;
+// Drawing again only what shows something new, after all answers have come, took 1 of the page.
+const EVERYTHING_KB: usize = 1257;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

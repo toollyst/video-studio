@@ -5,6 +5,7 @@ import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import { byId, inEachOther, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { useSame, useSteady } from "../use.ts";
 import { Fields } from "../values/Fields.tsx";
 
 type InsideProps = {
@@ -83,58 +84,103 @@ export function Scene(props: Props) {
   );
 }
 
+type Row = { id: string; depth: number; name: string; isCamera: boolean; isFree: boolean };
+
 /** There can be thousands, so they are only gone through when something about them is new. */
-const Inside = memo(function Inside({ outline, scene, quiet, all, choose, run }: InsideProps) {
+const Inside = memo(function Inside({ outline, scene, quiet, ...more }: InsideProps) {
+  const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
+  const rows = inEachOther(here).map(
+    ([{ id, entity, parent }, depth]): Row => ({
+      id,
+      depth,
+      name: placementName(outline, id),
+      isCamera: byId(outline.entities, entity)?.kind === "camera",
+      isFree: parent === null,
+    }),
+  );
+  return <Rows rows={useSame(rows)} {...more} />;
+});
+
+type RowsProps = Pick<InsideProps, "all" | "choose" | "run"> & { rows: Row[] };
+
+const Rows = memo(function Rows({ rows, all, choose, run }: RowsProps) {
   /** What a hand drags to what it shall go along with, and over which it is. */
   const [held, setHeld] = useState<string>();
   const [over, setOver] = useState<string | null>();
-  const free = byId(outline.placements, held)?.parent === null;
-  const drop = (parent: string | null) => ({
-    onDragOver: (event: DragEvent) => {
-      if (!held || held === parent) return;
-      event.preventDefault();
-      setOver(parent);
-    },
-    onDragLeave: () => setOver(undefined),
-    onDrop: (event: DragEvent) => {
-      event.preventDefault();
-      if (held) run({ name: "placement.setParent", args: { placement: held, parent } });
-      setHeld(undefined);
-      setOver(undefined);
-    },
-    style: over === parent ? { outline: "1px solid" } : {},
+  const dragOver = useSteady((event: DragEvent, parent: string | null) => {
+    if (!held || held === parent) return;
+    event.preventDefault();
+    setOver(parent);
   });
-  const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
+  const drop = useSteady((event: DragEvent, parent: string | null) => {
+    event.preventDefault();
+    if (held) run({ name: "placement.setParent", args: { placement: held, parent } });
+    setHeld(undefined);
+    setOver(undefined);
+  });
+  const hands = { setHeld, setOver, dragOver, drop };
   return (
     <ul aria-label="In this scene">
-      {held && !free && (
-        <li data-do="placement.setParent" {...drop(null)}>
+      {held && !byId(rows, held)?.isFree && (
+        <li data-do="placement.setParent" {...dropsOn(null, over === null, hands)}>
           Drop here to detach
         </li>
       )}
-      {inEachOther(here).map(([{ id, entity }, depth]) => {
-        const { style, ...rest } = drop(id);
-        return (
-          <li
-            key={id}
-            data-do="placement.setParent"
-            draggable
-            onDragStart={() => setHeld(id)}
-            onDragEnd={() => setHeld(undefined)}
-            {...rest}
-            style={{ ...style, marginLeft: `${depth}em` }}
-          >
-            <Do
-              name="view.choose"
-              aria-pressed={all.includes(id)}
-              onClick={({ ctrlKey, metaKey }) => choose(id, ctrlKey || metaKey)}
-            >
-              {placementName(outline, id)}
-              {byId(outline.entities, entity)?.kind === "camera" && " (camera)"}
-            </Do>
-          </li>
-        );
-      })}
+      {rows.map((row) => (
+        <Line
+          key={row.id}
+          row={row}
+          isChosen={all.includes(row.id)}
+          isOver={over === row.id}
+          choose={choose}
+          {...hands}
+        />
+      ))}
     </ul>
+  );
+});
+
+/** These are always the same, or every line would be new whenever one is. */
+type Hands = {
+  setHeld: (id: string | undefined) => void;
+  setOver: (id: string | null | undefined) => void;
+  dragOver: (event: DragEvent, parent: string | null) => void;
+  drop: (event: DragEvent, parent: string | null) => void;
+};
+type LineProps = Hands & {
+  row: Row;
+  isChosen: boolean;
+  isOver: boolean;
+  choose: InsideProps["choose"];
+};
+
+const dropsOn = (parent: string | null, isOver: boolean, { setOver, dragOver, drop }: Hands) => ({
+  onDragOver: (event: DragEvent) => dragOver(event, parent),
+  onDragLeave: () => setOver(undefined),
+  onDrop: (event: DragEvent) => drop(event, parent),
+  style: isOver ? { outline: "1px solid" } : {},
+});
+
+const Line = memo(function Line({ row, isChosen, isOver, choose, ...hands }: LineProps) {
+  const { id, depth, name, isCamera } = row;
+  const { style, ...rest } = dropsOn(id, isOver, hands);
+  return (
+    <li
+      data-do="placement.setParent"
+      draggable
+      onDragStart={() => hands.setHeld(id)}
+      onDragEnd={() => hands.setHeld(undefined)}
+      {...rest}
+      style={{ ...style, marginLeft: `${depth}em` }}
+    >
+      <Do
+        name="view.choose"
+        aria-pressed={isChosen}
+        onClick={({ ctrlKey, metaKey }) => choose(id, ctrlKey || metaKey)}
+      >
+        {name}
+        {isCamera && " (camera)"}
+      </Do>
+    </li>
   );
 });

@@ -28,6 +28,7 @@ import type {
 } from "./bridge/messages.ts";
 import { Parts, UNFETCHED } from "./bridge/parts.ts";
 import type { Past } from "./bridge/past.ts";
+import { same } from "./bridge/same.ts";
 import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
@@ -412,7 +413,7 @@ export function Editor() {
     const fail = (error: Error) => {
       if (running.current === engine) setTrouble({ why: error.message, restart: true });
     };
-    draw().then((seen) => seen && setLook(seen), fail);
+    draw().then((seen) => seen && setLook((old) => same(old, seen)), fail);
   }, [ready, engine, outline, waiting, all, filmId, still, sceneId, cameraId, filmNow, eye, at]);
 
   useEffect(() => {
@@ -421,7 +422,7 @@ export function Editor() {
     if (ids.length === 0) return setPoints(undefined);
     const put = (said: Answers["motion.path"]) => {
       const paths = pathsOf(ids, said);
-      setPaths(paths);
+      setPaths((old) => same(old, paths));
       // One that is gone is not chosen any more, also when it comes back.
       setPoints((on) => chosenOn(on, paths));
     };

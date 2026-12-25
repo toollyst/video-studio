@@ -2,6 +2,7 @@ import {
   type ChangeEvent,
   type ComponentProps,
   type KeyboardEvent,
+  memo,
   type PointerEvent,
   type RefObject,
   useCallback,
@@ -13,6 +14,7 @@ import {
 import type { Drag } from "../bridge/drag.ts";
 import type { Name } from "../bridge/messages.ts";
 import { entered } from "../keys.ts";
+import { useSteady } from "../use.ts";
 
 /** What is not a number never becomes 0. JSON makes nothing of it, and the engine says so. */
 export const numberIn = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
@@ -131,7 +133,7 @@ export function Fields(props: FieldsProps) {
   const going = useRef(0);
   const last = useRef<Promise<unknown>>(Promise.resolve());
   /** One after another, or the second would bring back what was there before the first. */
-  const send = (at: number, text: string, alone: boolean) => {
+  const send = useSteady((at: number, text: string, alone: boolean) => {
     going.current++;
     const sent = last.current.then(async () => {
       const before = newest.current;
@@ -143,18 +145,41 @@ export function Fields(props: FieldsProps) {
     });
     last.current = sent.catch(() => {}).finally(() => going.current--);
     return sent;
-  };
+  });
   /** A hand that drags comes after what was typed, too. */
-  const begin = async (at: number) => {
+  const begin = useSteady(async (at: number) => {
     await last.current;
     return newest.current.slide?.(at);
-  };
+  });
   return labels.map((label, at) => (
-    <span key={label}>
-      {slide ? <Handle name={label} begin={() => begin(at)} /> : label}{" "}
+    <Named
+      key={label}
+      {...{ label, at, does, list, hint, going, send, begin }}
+      is={values[at] ?? ""}
+      slides={slide !== undefined}
+    />
+  ));
+}
+
+type NamedProps = Pick<FieldsProps, "does" | "list" | "hint"> & {
+  label: string;
+  at: number;
+  is: string;
+  slides: boolean;
+  going: RefObject<number>;
+  send: (at: number, text: string, alone: boolean) => Promise<boolean>;
+  begin: (at: number) => Promise<Slide | undefined>;
+};
+
+/** One of them with its name. It is only drawn again when it is another text itself. */
+const Named = memo(function Named(props: NamedProps) {
+  const { label, at, is, does, list, hint, slides, going, send, begin } = props;
+  return (
+    <span>
+      {slides ? <Handle name={label} begin={() => begin(at)} /> : label}{" "}
       <Field
         aria-label={label}
-        is={values[at] ?? ""}
+        is={is}
         send={(text, alone) => send(at, text, alone)}
         beside={going}
         list={list}
@@ -162,8 +187,8 @@ export function Fields(props: FieldsProps) {
         does={does}
       />{" "}
     </span>
-  ));
-}
+  );
+});
 
 type FieldProps = {
   is: string;

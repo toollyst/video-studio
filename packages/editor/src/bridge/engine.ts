@@ -36,7 +36,7 @@ import { Past } from "./past.ts";
 import { Reader } from "./pictures.ts";
 import { ShotPictures, type Small } from "./shot-pictures.ts";
 import type { Store } from "./store.ts";
-import { Answered, Value, type Watched } from "./watch.ts";
+import { Answered, Together, Value, type Watched } from "./watch.ts";
 
 type Said = Extract<Answer, { ok: true }>;
 type Waiting = { resolve: (said: Said) => void; reject: (error: Error) => void };
@@ -121,6 +121,7 @@ export class Engine {
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
+  #together = new Together();
   /** Everything that takes long, also what another engine was asked for. */
   readonly jobs: JobList;
   #loseJobs: (why: string) => void;
@@ -445,7 +446,7 @@ export class Engine {
     const question = JSON.stringify({ name, args });
     let answer = this.#answers.get(question);
     if (!answer) {
-      answer = new Answered(() => this.#ask({ do: "ask", question }));
+      answer = new Answered(() => this.#ask({ do: "ask", question }), this.#together);
       this.#answers.set(question, answer);
     }
     return answer as Watched<Answers[Name] | undefined>;

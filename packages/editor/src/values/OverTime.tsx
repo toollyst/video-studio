@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Color, Command, Name, ValueKey, ValueOverTime } from "../bridge/messages.ts";
@@ -8,7 +8,7 @@ import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import type { Moment } from "../move/hand.ts";
 import { type Chosen, into } from "../move/layer.ts";
-import { useWatch, useWatchEach } from "../use.ts";
+import { useSame, useSteady, useWatch, useWatchEach } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 
 /** The moment that is on screen, and how to go to another one. */
@@ -114,11 +114,13 @@ type Props = {
 
 /** Every value of something in a scene that can be another one at another time. */
 export function OverTime(props: Props) {
-  const { placement, scene, rows, now, run } = props;
+  const { engine, placement, scene, rows, now, run } = props;
   const [open, setOpen] = useState(false);
+  const [toFrame, toSeconds] = [useSteady(now.toFrame), useSteady(now.toSeconds)];
+  const kept = useSame({ ...now, toFrame, toSeconds });
   if (rows.length === 0) return null;
   const seen = rows.find(({ field }) => field === "show.picture");
-  const row = (is: Row) => <Value key={is.field} {...props} is={is} />;
+  const row = (is: Row) => <Value key={is.field} {...{ engine, placement, run, is }} now={kept} />;
   const others = rows.filter((is) => !isFirst(is));
   return (
     <>
@@ -157,7 +159,9 @@ export function OverTime(props: Props) {
   );
 }
 
-function Value({ engine, placement: of, is, now, run }: Props & { is: Row }) {
+type ValueProps = Pick<Props, "engine" | "placement" | "now" | "run"> & { is: Row };
+
+const Value = memo(function Value({ engine, placement: of, is, now, run }: ValueProps) {
   const { field, kind, unit, value, keys, off } = is;
   const ends = useEnds(engine, now);
   const label = labelOf(field);
@@ -228,7 +232,7 @@ function Value({ engine, placement: of, is, now, run }: Props & { is: Row }) {
       )}
     </div>
   );
-}
+});
 
 type TypedProps = Pick<Props, "engine"> & {
   is: Row;
