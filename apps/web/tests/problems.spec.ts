@@ -63,6 +63,77 @@ test("what is wrong is listed, found and corrected", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("only what was chosen is open, also when others are corrected or come back", async ({
+  page,
+}, info) => {
+  const project = info.outputPath("late");
+  cpSync("tests/projects/two-shots", project, { recursive: true });
+  const shots = readFileSync(join(project, SHOTS), "utf8");
+  const late = shots
+    .replace('"u":0', '"u":5')
+    .replace('"length":1764000000', '"length":1764000000,"time":[{"u":5,"t":0}]');
+  expect(late.match(/"u":5/g)).toHaveLength(2);
+  writeFileSync(join(project, SHOTS), late);
+
+  await page.goto("/");
+  await open(page, project);
+  const heading = page.getByRole("heading", { name: /^Problems/ });
+  const problems = page.getByRole("list", { name: "Problems" });
+  const each = problems.getByRole("button");
+  const opened = problems.locator('button[aria-expanded="true"]');
+  const fixes = problems.locator("li p");
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const field = (name: string) =>
+    page.getByRole("group", { name: "All fields" }).getByLabel(name, { exact: true });
+  const correct = async () => {
+    await field("time").fill('[{"u":0,"t":0}]');
+    await field("time").press("Enter");
+    await expect(heading).toHaveText("Problems (1)");
+  };
+
+  // Correcting one does not open the next one, and what was corrected is still shown.
+  await expect(heading).toHaveText("Problems (2)");
+  await each.first().click();
+  await expect(field("number")).toHaveValue('"001-0010"');
+  await expect(opened).toHaveCount(1);
+  await correct();
+  await expect(opened).toHaveCount(0);
+  await expect(fixes).toHaveCount(0);
+  await expect(field("number")).toHaveValue('"001-0010"');
+  await page.screenshot({ path: info.outputPath("corrected.png") });
+
+  // One press goes to the next one, which stays open when it has another place in the list.
+  await each.click();
+  await expect(field("number")).toHaveValue('"001-0020"');
+  await expect(opened).toHaveCount(1);
+  await undo.click();
+  await expect(heading).toHaveText("Problems (2)");
+  await expect(opened).toHaveCount(1);
+  await expect(each.last()).toHaveAttribute("aria-expanded", "true");
+  await expect(field("number")).toHaveValue('"001-0020"');
+
+  // So does one press on the one that came back. Another one hides what to do.
+  await each.first().click();
+  await expect(field("number")).toHaveValue('"001-0010"');
+  await expect(opened).toHaveCount(1);
+  await expect(each.first()).toHaveAttribute("aria-expanded", "true");
+  await each.first().click();
+  await expect(opened).toHaveCount(0);
+  await expect(field("number")).toHaveValue('"001-0010"');
+
+  // One that was corrected while it was open is not open when it comes back.
+  await each.first().click();
+  await expect(opened).toHaveCount(1);
+  await correct();
+  await expect(opened).toHaveCount(0);
+  await undo.click();
+  await expect(heading).toHaveText("Problems (2)");
+  await expect(opened).toHaveCount(0);
+  await each.first().click();
+  await expect(opened).toHaveCount(1);
+  await expect(fixes).toHaveCount(1);
+});
+
 test("a number that nothing can have is listed, corrected and not taken again", async ({
   page,
 }, info) => {

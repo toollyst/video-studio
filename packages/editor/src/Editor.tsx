@@ -79,7 +79,7 @@ import { Plan } from "./plan/Plan.tsx";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { saveAs } from "./save-as.ts";
 import { History } from "./scene/History.tsx";
-import { Problems } from "./scene/Problems.tsx";
+import { Problems, whichOf } from "./scene/Problems.tsx";
 import { Scene } from "./scene/Scene.tsx";
 import { putIn, type SetFile, SetPicker } from "./scene/SetPicker.tsx";
 import { type Show, seen as see } from "./seen.ts";
@@ -169,8 +169,8 @@ export function Editor() {
   const [here, setHere] = useState<string[]>();
   /** Whose fields are all shown. */
   const [group, setGroup] = useState<Within>();
-  /** Which problem is open, by its number in the list. */
-  const [problem, setProblem] = useState<number>();
+  /** Which problem is open. Not its number, which is another one's once that is corrected. */
+  const [problem, setProblem] = useState<string>();
   const [paths, setPaths] = useState<Record<string, Path>>({});
   /** The points that were chosen of one of them. */
   const [points, setPoints] = useState<OnPath>();
@@ -885,10 +885,11 @@ export function Editor() {
 
   /** Goes to the record in which something is wrong. */
   async function showProblem(at: number) {
-    if (at === problem) return setProblem(undefined);
     const is = (await running.current?.ask("project.problems", {}))?.problems[at];
     if (!is) return refused("outOfRange", `there is no problem ${at}`);
-    setProblem(at);
+    const which = whichOf(is);
+    if (which === problem) return setProblem(undefined);
+    setProblem(which);
     const id = is.of?.split("/")[0];
     const shot = byId(outline?.shots ?? [], id);
     const placement = byId(outline?.placements ?? [], id);
@@ -1493,7 +1494,9 @@ export function Editor() {
                 run={run}
                 all={all}
                 choose={choose}
-                problems={<Problems engine={engine} open={problem} />}
+                problems={
+                  <Problems engine={engine} open={problem} close={() => setProblem(undefined)} />
+                }
               >
                 {inView && ready && (
                   <SetPicker outline={outline} scene={inView} refuse={refuse} disabled={putting} />
