@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::calc::Calc;
 use crate::data::Data;
 use crate::field::{Field, Record};
 use crate::files::{KINDS, version_of};
@@ -74,7 +75,11 @@ fn of(kind: &str) -> String {
             for one in inside {
                 one(to);
             }
-            to.by_hand("Set", "name sky camera entities placements motions codes")
+            Calc::shape(to);
+            to.by_hand(
+                "Set",
+                "name calc sky camera entities placements motions codes",
+            )
         }
         _ => Row::shape(kind, to),
     };

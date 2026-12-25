@@ -9,6 +9,7 @@ import { DAY } from "../scene/Scene.tsx";
 import { SETS } from "../scene/SetPicker.tsx";
 import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
 import { about as aboutProject } from "../top/Projects.tsx";
+import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { GREY, measures } from "../values/Made.tsx";
 import { turning } from "../values/Turned.tsx";
 
@@ -160,6 +161,10 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const s = meant(here).placement?.s;
     const usual = s?.every((x) => x === s[0]) ? s[0] : undefined;
     return [{ arg: "s", label: "How many times as big", type: "number", usual, as }];
+  },
+  "motion.setFacing": (here, { kind }) => {
+    const target = pick("target", "At what", targetsOf(here.outline, meant(here).placement));
+    return [pick("kind", "Where it looks", LOOKS), ...(kind === "at" ? [target] : [])];
   },
   "motion.setPointName": (here, { point }) => {
     const usual = pointsOf(here).find(({ id }) => id === point)?.name;

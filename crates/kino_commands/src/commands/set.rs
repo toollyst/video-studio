@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
-    Change, Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement, PlacementId,
+    Calc, Change, Entity, EntityId, Field, Is, Json, Motion, Order, Place, Placement, PlacementId,
     Project, SceneId, SeedId, Sky, Step, is_id, number_of, own_ids, raise, version_of,
 };
 
@@ -30,7 +30,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/2", "name":"Blocks", "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/3", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -83,6 +83,7 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
             format!("set/{}", version_of("set")).write(),
         ),
         ("name".into(), is.name.write()),
+        ("calc".into(), project.settings.calc.write()),
     ];
     // A light that was deleted would keep the set out of every scene.
     let mut sky = is.sky.clone();
@@ -143,8 +144,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/2","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/2","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/3","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/3","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,
@@ -212,6 +213,7 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
 
     // What else a newer version wrote about the set as a whole has no place in a project.
     let mut set = Args::new(set)?;
+    let _: Option<Calc> = set.maybe("calc")?;
     let mut entities: Vec<Entity> = set.take("entities")?;
     let mut placements: Vec<Placement> = set.take("placements")?;
     let motions: Vec<Motion> = set.maybe("motions")?.unwrap_or_default();
@@ -309,6 +311,26 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
         work.set(Place::Scene(scene), &[Step::Field("sky")], &sky)?;
     }
     Ok(())
+}
+
+/// The names of the formulas with which what moves in this set was made otherwise than what is in
+/// this project. It moves as the others there do.
+#[must_use]
+pub fn calc_differs(project: &Project, set: &Json) -> Vec<&'static str> {
+    let moves = |motions: &&Json| matches!(&motions.is, Is::List(all) if !all.is_empty());
+    let format = set.get("format").and_then(|format| format.is.text());
+    let number = format.and_then(|format| number_of("set", format));
+    let calc = match set.get("calc") {
+        Some(calc) => calc.clone(),
+        // Before a set said it, there was only the first of each.
+        None if number < Some(version_of("set")) => Is::Object(Vec::new()).into(),
+        None => return Vec::new(),
+    };
+    let calc: Option<Calc> = calc
+        .to()
+        .ok()
+        .filter(|_| set.get("motions").is_some_and(|all| moves(&all)));
+    calc.map_or(Vec::new(), |calc| calc.differs(&project.settings.calc))
 }
 
 /// Makes a set of any version what it is now.

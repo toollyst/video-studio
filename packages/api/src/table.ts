@@ -597,6 +597,16 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\"}",
   },
   {
+    name: "motion.facing", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "어디를 보나 묻기", en: "What it looks at" },
+    help: "What decides which way something looks.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What looks there." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\"}",
+  },
+  {
     name: "motion.insertPoint", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "휘는 자리 넣기", en: "Bend a path here" },
     help: "Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once.",
@@ -653,6 +663,24 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"to\":\"slow\"}",
+  },
+  {
+    name: "motion.setFacing", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "어디를 보나", en: "Which way it looks" },
+    help: "Says which way something looks: as it was turned by hand, where its path goes, or at something else that stands in the scene. Only one of these counts at a time.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What looks there." },
+      { name: "kind", is: "\"stand\" or \"along\" or \"at\"", needed: true, help: "`stand` is as it was turned by hand, `along` where its path goes, and `at` at `target`." },
+      { name: "reach", is: "a number", needed: false, help: "Only for `along`: over how many meters of the path it turns. Without it as before, or 2.5." },
+      { name: "backwards", is: "true or false", needed: false, help: "Only for `along`: whether it goes backwards." },
+      { name: "tilt", is: "true or false", needed: false, help: "Only for `along`: whether it looks up and down with the path." },
+      { name: "target", is: "pl_…", needed: false, help: "Only for `at`: at what." },
+      { name: "part", is: "a text", needed: false, help: "Only for `at`: a part of that. So far it looks at the whole of it." },
+      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
+      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"kind\":\"stand\",\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
   },
   {
     name: "motion.setLeave", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -776,7 +804,7 @@ export const TABLE = [
   {
     name: "placement.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "씬에서 빼기", en: "Take out of the scene" },
-    help: "Takes something out of its scene, with its motion. The entity stays.",
+    help: "Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What goes away." },
     ],
@@ -816,6 +844,7 @@ export const TABLE = [
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
       { name: "q", is: "a list of 4, each a number", needed: true, help: "Its new direction, as a quaternion." },
+      { name: "alone", is: "true or false", needed: false, help: "Whether its path stays as it is. While it looks where that goes, or at something, this does not show." },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"q\":[1,1,1,1]}",
@@ -1071,7 +1100,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false, help: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more." },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/2\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/3\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

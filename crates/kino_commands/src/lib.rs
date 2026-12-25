@@ -12,6 +12,8 @@ mod cut_tests;
 mod data_tests;
 mod envelope;
 #[cfg(test)]
+mod facing_tests;
+#[cfg(test)]
 mod film_tests;
 #[cfg(test)]
 mod format_tests;
@@ -46,8 +48,9 @@ mod work;
 
 pub use about::{About, Cost, Kind, Permission};
 pub use args::Args;
+pub use commands::facing::looking_at;
 pub use commands::project::other_calc;
-pub use commands::set::{Set, set_of};
+pub use commands::set::{Set, calc_differs, set_of};
 pub use commands::{about, names};
 pub use envelope::{Code, Envelope, Refusal};
 pub use history::{Entry, History, Logged, Turned};

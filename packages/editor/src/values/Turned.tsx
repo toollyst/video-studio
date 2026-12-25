@@ -18,24 +18,22 @@ export function turning(q: Turn | null | undefined) {
   return { shown, say: (texts: string[]) => turnOf(texts.map(exact) as Point) };
 }
 
-/** How it is turned, as three angles in degrees. */
-export function Angles({ placement: { id, q, moves }, run }: Props) {
+/** How it is turned, as three angles in degrees. With `alone` its path stays as it is. */
+export function Angles({ placement: { id, q }, alone, run }: Props & { alone: boolean }) {
   if (!q) return <p>direction: not a fixed value</p>;
   const { shown, say } = turning(q);
   const enter = (texts: string[]) => {
     const q = say(texts);
-    return run({ name: "placement.rotate", args: { placement: id, q } });
+    const only = alone ? { alone } : {};
+    return run({ name: "placement.rotate", args: { placement: id, q, ...only } });
   };
   return (
-    <p>
-      <Fields
-        labels={["turn x", "turn y", "turn z"]}
-        values={shown}
-        does="placement.rotate"
-        enter={enter}
-      />
-      {moves && "turns the whole path"}
-    </p>
+    <Fields
+      labels={["turn x", "turn y", "turn z"]}
+      values={shown}
+      does="placement.rotate"
+      enter={enter}
+    />
   );
 }
 

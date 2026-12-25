@@ -9,6 +9,8 @@ mod alone;
 mod color;
 mod differs;
 mod facing;
+#[cfg(test)]
+mod facing_tests;
 mod film;
 mod legs;
 mod path;
@@ -25,6 +27,7 @@ mod way;
 pub use alone::{above, evaluate_entity};
 pub use color::{RANGES, chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of};
+pub use facing::Looks;
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
@@ -37,6 +40,6 @@ pub use scene::{
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{
-    PIECES, Way, corner_of, curves_of, goes_somewhere, handles_of, passes_at, place_in_path, rests,
-    way_of,
+    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, passes_at,
+    place_in_path, rests, way_of,
 };

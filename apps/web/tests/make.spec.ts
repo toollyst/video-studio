@@ -414,7 +414,7 @@ test("what cannot be drawn is named with the reason", async ({ page }, info) => 
   const box = join(folder, "entities/en_01kdvdna05e008000000000005.json");
   writeFileSync(box, readFileSync(box, "utf8").replace("[2,1.4,4.2]", "[2,0,4.2]"));
   await start(page, folder);
-  await expect(page.getByText("Not shown yet")).toContainText("Box: it has no thickness");
+  await expect(page.getByText("Not as it should be yet")).toContainText("Box: it has no thickness");
   // The color behind everything is one step.
   const picture = await shot(page);
   await field(page, "Color behind everything").fill("#102030");

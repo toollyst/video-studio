@@ -260,7 +260,7 @@ export function View(props: Props) {
           (film || scene) &&
           look.leftOut.map(({ placement, say, box }) => (
             <p key={placement + say}>
-              {!box && "Not shown yet: "}
+              {!box && "Not as it should be yet: "}
               {placementName(outline, placement)}: {say}
             </p>
           ))}

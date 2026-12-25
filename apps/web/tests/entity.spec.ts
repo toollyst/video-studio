@@ -89,7 +89,7 @@ test("what nobody knows is a grey box with its name, and can be chosen", async (
   await open(page, folder);
   const boxes = page.locator("[data-box]");
   await expect(boxes).toHaveText(names);
-  await expect(page.getByText("Not shown yet")).toHaveCount(0);
+  await expect(page.getByText("Not as it should be yet")).toHaveCount(0);
   await expect(page.getByText('Smoke: "새것" is not known here')).toBeVisible();
   const { x = 0, y = 0, width = 0, height = 0 } = (await boxes.nth(1).boundingBox()) ?? {};
   await page.mouse.click(x + width / 2, y + height / 2);

@@ -255,7 +255,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(now).toContainText("now: 0.00, 0.70, 2.00 m");
   await same("two-shots.png");
-  await expect(page.getByText("Not shown yet")).toHaveCount(0);
+  await expect(page.getByText("Not as it should be yet")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

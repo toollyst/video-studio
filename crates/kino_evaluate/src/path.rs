@@ -44,6 +44,8 @@ pub struct Path {
     corners: Vec<([f64; 3], f64)>,
     /// What lies between them.
     bends: Vec<Bend>,
+    /// Which of those do not go straight up or down.
+    level: Vec<usize>,
 }
 
 /// The curve from one corner to the next, over `u` from 0 to 1.
@@ -150,6 +152,7 @@ impl Path {
             stops: Vec::new(),
             corners: vec![(places[0], 0.0)],
             bends: Vec::new(),
+            level: Vec::new(),
         };
         let mut far = 0.0;
         for i in 1..places.len() {
@@ -157,6 +160,13 @@ impl Path {
             let ((out, a), (into, b)) = (corners.handles[i - 1][1], corners.handles[i][0]);
             let bend = Bend::new([start, add(start, out), add(end, into), end], a || b);
             far += bend.lengths[PIECES];
+            if bend
+                .points
+                .iter()
+                .any(|p| [p[0], p[2]] != [start[0], start[2]])
+            {
+                path.level.push(path.bends.len());
+            }
             path.bends.push(bend);
             path.corners.push((end, far));
         }
@@ -194,6 +204,41 @@ impl Path {
         // Points that are endlessly far apart make a length that is not a number.
         let bend = after.checked_sub(1).and_then(|at| self.bends.get(at));
         bend.map_or(0.0, |bend| bend.after(s - far))
+    }
+
+    /// Its short pieces from the bend on in which `from` is until `to`: after how many metres each
+    /// begins, and which way it goes. It goes straight on before its beginning and after its end.
+    pub fn pieces(&self, from: f64, to: f64) -> Vec<(f64, [f64; 3])> {
+        let mut all = Vec::new();
+        let bend = self.corners.partition_point(|(_, far)| *far <= from);
+        if bend == 0 {
+            all.push((from, self.way(0.0)));
+        }
+        for at in bend.saturating_sub(1)..self.bends.len() {
+            let (bend, far) = (&self.bends[at], self.corners[at].1);
+            if far >= to {
+                return all;
+            }
+            for (i, way) in bend.ways().into_iter().enumerate() {
+                all.push((far + bend.lengths[i * PIECES / 8], way));
+            }
+        }
+        all.push((self.length(), self.way(self.length())));
+        all
+    }
+
+    /// How far the last piece before the bend of `s` is turned, of which `side` can say that, or
+    /// else the first one from there on.
+    pub fn turned(&self, s: f64, side: impl Fn(&[f64; 3]) -> Option<f64>) -> Option<f64> {
+        let bend = self.corners.partition_point(|(_, far)| *far <= s);
+        let before = self.level.partition_point(|at| at + 1 < bend);
+        for at in self.level[..before].iter().rev() {
+            if let Some(is) = self.bends[*at].ways().iter().rev().find_map(&side) {
+                return Some(is);
+            }
+        }
+        let mut after = self.level[before..].iter();
+        after.find_map(|at| self.bends[*at].ways().iter().find_map(&side))
     }
 
     /// Which way the path goes after `s` metres. Its length means nothing, and it has none
@@ -236,6 +281,11 @@ impl Bend {
             bend.lengths[piece + 2] = bend.lengths[piece + 1] + two[1];
         }
         bend
+    }
+
+    /// Which way it goes in the middle of each of eight pieces.
+    fn ways(&self) -> [[f64; 3]; 8] {
+        std::array::from_fn(|piece| self.way((piece as f64 + 0.5) / 8.0))
     }
 
     /// How the place changes with `u`.

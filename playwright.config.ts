@@ -43,6 +43,7 @@ export default defineConfig({
         "example",
         "export",
         "export-size",
+        "facing",
         "film-color",
         "films",
         "find",

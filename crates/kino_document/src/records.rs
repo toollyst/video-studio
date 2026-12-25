@@ -133,8 +133,9 @@ record! {
         out: Option<[f64; 3]> = None,
         anchor: Option<Anchor> = None => asleep,
     }
+    /// Only one of these counts: `at` before `along`. Without any it is turned as it stands.
     Facing {
-        along: Option<Along> = None, at: Option<LookAt> = None => asleep,
+        along: Option<Along> = None, at: Option<LookAt> = None,
         keys: Vec<Key<Turn>> = vec![] => asleep, raw: Option<Raw> = None => asleep,
         spans: Vec<FacingSpan> = vec![] => asleep,
     }

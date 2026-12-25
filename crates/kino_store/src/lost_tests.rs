@@ -136,24 +136,31 @@ fn an_empty_file_comes_back_from_the_journal() {
         life.again();
     }
 
-    // Nobody ever wrote down how these were made. The name is all that a project says. Of what
-    // stands in the scene, the journal has only the last one of many.
-    let mut life = Life::new(Memory::new(two_shots()));
-    life.run("project.rename", r#"{"name":"Later"}"#).unwrap();
-    let (_, (scene, one)) = life.project.placements.first_key_value().unwrap();
-    let id = "pl_00000000000000000000000001";
-    let drop = format!(
-        r#"{{"id":"{id}","scene":"{scene}","entity":"{}"}}"#,
-        one.entity
-    );
-    life.run("placement.drop", &drop).unwrap();
-    assert_eq!(life.states.len(), 3);
-    life.rest();
-    let mut lost = ours(&two_shots());
-    lost.retain(|path| path != "project.json");
-    assert_eq!(come_back(&mut life), lost);
-    life.again();
-    assert_eq!(come_back(&mut life), lost);
+    // Nobody ever wrote down how these were made, and with which formulas. The name is all that a
+    // project says. Of what stands in the scene, the journal has only the last one of many.
+    for facing in [1, 2] {
+        let mut files = two_shots();
+        let project = files.get_mut("project.json").unwrap();
+        let text = String::from_utf8(project.clone()).unwrap();
+        let is = format!(r#""facing":{facing}"#);
+        *project = text.replace(r#""facing":2"#, &is).into_bytes();
+        let mut lost = ours(&files);
+        let mut life = Life::new(Memory::new(files));
+        life.run("project.rename", r#"{"name":"Later"}"#).unwrap();
+        let (_, (scene, one)) = life.project.placements.first_key_value().unwrap();
+        let id = "pl_00000000000000000000000001";
+        let drop = format!(
+            r#"{{"id":"{id}","scene":"{scene}","entity":"{}"}}"#,
+            one.entity
+        );
+        life.run("placement.drop", &drop).unwrap();
+        assert_eq!(life.states.len(), 3);
+        life.rest();
+        lost.retain(|path| path != "project.json");
+        assert_eq!(come_back(&mut life), lost);
+        life.again();
+        assert_eq!(come_back(&mut life), lost);
+    }
 }
 
 #[test]

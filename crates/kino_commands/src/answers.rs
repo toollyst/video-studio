@@ -46,6 +46,11 @@ pub(crate) const DONE: Shape = Either(&[
         /// Only after a command about when something is where on its path: what is slower now than
         /// somebody said, because it would have to go back or be there in no time.
         less: List(&LESS) => maybe,
+        /// Only after `placement.delete`: what looked at it. It looks where that was last.
+        targetGone: List(&Text) => maybe,
+        /// Only after `scene.applySet`: the formulas with which what moves in the set was made
+        /// otherwise than what is in this project. It can move a little otherwise here.
+        calcDiffers: List(&Text) => maybe,
     ],
     REFUSED,
 ]);
@@ -292,6 +297,25 @@ pub(crate) const WHERE: Shape = named!["Where":
     facing: POINT,
     /// In meters per second.
     speed: Number,
+];
+
+pub(crate) const FACING: Shape = named!["Facing":
+    /// `stand` is as it was turned by hand, `along` where its path goes, and `at` at something.
+    kind: Word(&["stand", "along", "at"]),
+    along: OrNull(&Group(group![
+        /// Over how many meters of the path it turns.
+        reach: Number,
+        backwards: Yes,
+        /// Whether it looks up and down with the path.
+        tilt: Yes,
+    ])),
+    at: OrNull(&Group(group![
+        /// The id of what it looks at.
+        target: OrNull(&Text),
+        part: OrNull(&Text),
+    ])),
+    /// Whether that is not in the scene any more. Then it looks where it was last.
+    targetGone: Yes,
 ];
 
 /// In the order in which they were asked for.

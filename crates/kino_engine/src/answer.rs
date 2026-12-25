@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use kino_commands::{Envelope, History, Refusal};
-use kino_document::{Field, Files, FilmId, Is, Json, Place, Project};
+use kino_commands::{Envelope, History, Refusal, calc_differs, looking_at};
+use kino_document::{Field, Files, FilmId, Is, Json, Place, PlacementId, Project};
 use kino_evaluate::FilmFrames;
 use kino_session::Drag;
 
@@ -33,6 +33,9 @@ use crate::problems::count;
 /// {"changed":[], "undo":true, "redo":false, "problems":0,
 ///  "less":[{"point":"pt_…", "what":"arrive", "asked":60, "is":41.25}]}
 /// ```
+///
+/// `placement.delete` says what looked at it, as `"targetGone":["pl_…"]`, and `scene.applySet`
+/// which formulas the set was made with otherwise, as `"calcDiffers":["facing"]`.
 pub fn answer(
     project: &mut Project,
     history: &mut History,
@@ -44,6 +47,7 @@ pub fn answer(
         let frames_of = |project: &Project| FilmFrames::of(project, film?).ok();
         let before = frames_of(project);
         let paced = Paced::of(project, &envelope);
+        let (mut looked, calc) = aside(project, &envelope);
         let changed = drag.run(project, history, envelope, changed)?;
         let mut all = vec![
             ("changed".into(), changed),
@@ -56,9 +60,43 @@ pub fn answer(
         }
         let less = paced.and_then(|paced| paced.less(project));
         all.extend(less.map(|less| ("less".into(), less)));
+        looked.retain(|id| project.placements.contains_key(id));
+        if !looked.is_empty() {
+            let looked = looked.into_iter().map(text).collect();
+            all.push(("targetGone".into(), Is::List(looked).into()));
+        }
+        if !calc.is_empty() {
+            let calc = calc.into_iter().map(text).collect();
+            all.push(("calcDiffers".into(), Is::List(calc).into()));
+        }
         Ok(Is::Object(all).into())
     });
     line(&done.unwrap_or_else(refused))
+}
+
+/// What a command does that one may not think of, before it is done: who looks at what goes away,
+/// and the formulas with which a set was made otherwise.
+fn aside(project: &Project, envelope: &Envelope) -> (Vec<PlacementId>, Vec<&'static str>) {
+    let mut all = (Vec::new(), Vec::new());
+    let mut look = |name: &str, args: &Json| match (name, args.get("placement"), args.get("set")) {
+        ("placement.delete", Some(id), _) => {
+            if let Some(id) = id.is.text().and_then(PlacementId::parse) {
+                all.0.append(&mut looking_at(project, id));
+            }
+        }
+        ("scene.applySet", _, Some(set)) => all.1.append(&mut calc_differs(project, set)),
+        _ => {}
+    };
+    look(&envelope.name, &envelope.args);
+    if let Some(Is::List(many)) = envelope.args.get("commands").map(|commands| &commands.is) {
+        for one in many {
+            let name = one.get("name").and_then(|name| name.is.text());
+            if let (Some(name), Some(args)) = (name, one.get("args")) {
+                look(name, args);
+            }
+        }
+    }
+    all
 }
 
 /// The film that gets another format.

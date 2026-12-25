@@ -224,6 +224,8 @@ export function Editor() {
   const [recount, setRecount] = useState<Recount>();
   /** What it made slower than somebody said. */
   const [less, setLess] = useState<Less[]>();
+  /** How many things looked at what it took away. */
+  const [gone, setGone] = useState(0);
   /** Something is on its way into a scene. Until it is there, a second press waits. */
   const [putting, setPutting] = useState(false);
   /** What is looked for, since when, and in which window. */
@@ -652,6 +654,7 @@ export function Editor() {
         if (command.name.startsWith("drag.")) setDragging(!/commit|cancel/.test(command.name));
         setRecount(said.frames);
         setLess(said.less);
+        setGone(said.targetGone?.length ?? 0);
         return said;
       } catch (error) {
         refuse(error);
@@ -1566,6 +1569,7 @@ export function Editor() {
                 paths={paths}
                 on={on}
                 less={less}
+                gone={gone}
                 drag={startDrag}
                 run={run}
               >

@@ -1,6 +1,7 @@
 use kino_document::{At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, Value};
 use kino_math::{Quat, add, subtract};
 
+use super::facing::look_there;
 use super::motion::{carry, has_path};
 use crate::about::define;
 use crate::envelope::Refusal;
@@ -44,6 +45,9 @@ define! {
         placement: PlacementId,
         /// Its new direction, as a quaternion.
         q: [f64; 4],
+        /// Whether its path stays as it is. While it looks where that goes, or at something,
+        /// this does not show.
+        alone: Option<bool>,
     }
 
     /// Makes something in a scene bigger or smaller. Its path stays as it is.
@@ -55,7 +59,8 @@ define! {
         s: [f64; 3],
     }
 
-    /// Takes something out of its scene, with its motion. The entity stays.
+    /// Takes something out of its scene, with its motion. The entity stays. What looked at it goes
+    /// on looking where it was last.
     Command "placement.delete" => delete, Delete, Quick, ["씬에서 빼기", "Take out of the scene"],
     Remove {
         /// What goes away.
@@ -109,11 +114,16 @@ fn go_to(work: &mut Work, Move { placement: id, p }: Move) -> Done {
     work.set(Place::Placement(scene, id), &POSITION, &p)
 }
 
-fn rotate(work: &mut Work, Rotate { placement: id, q }: Rotate) -> Done {
+fn rotate(work: &mut Work, args: Rotate) -> Done {
+    let Rotate {
+        placement: id,
+        q,
+        alone,
+    } = args;
     let new = direction(q)?;
     let (scene, placement) = work.placement(id)?;
     let (scene, at) = (*scene, placement.at.clone());
-    if has_path(work, scene, id) {
+    if alone != Some(true) && has_path(work, scene, id) {
         let middle = *at.p.fixed().ok_or_else(not_fixed)?;
         let old = at.q.fixed().ok_or_else(not_fixed)?;
         let turn = new * Quat(old.0).back();
@@ -142,6 +152,7 @@ fn delete(work: &mut Work, Remove { placement: id }: Remove) -> Done {
     let along: Vec<Place> = along
         .map(|(id, (scene, _))| Place::Placement(*scene, *id))
         .collect();
+    look_there(work, scene, id)?;
     for shot in shots {
         work.clear(shot, "camera")?;
     }

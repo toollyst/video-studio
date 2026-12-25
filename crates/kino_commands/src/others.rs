@@ -7,9 +7,9 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS, MISSING, NOT_DRAWN,
-    NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED,
-    SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
+    CALC, CARD, CONVERTED, DIFFERS, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS, MISSING,
+    NOT_DRAWN, NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS,
+    REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -85,6 +85,14 @@ define! {
         ["구간마다의 빠르기", "How fast it moves from point to point"],
     LegsOf {
         /// What moves.
+        placement: PlacementId,
+    }
+
+    /// What decides which way something looks.
+    Question "motion.facing" -> Either(&[FACING, REFUSED]), See, Quick,
+        ["어디를 보나 묻기", "What it looks at"],
+    FacingOf {
+        /// What looks there.
         placement: PlacementId,
     }
 

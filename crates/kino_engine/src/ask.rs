@@ -1,8 +1,8 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::others::{
-    Convert, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues, PathOf, Pick, TryCalc,
-    Under, WhereIs, WordsMissing,
+    Convert, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues, PathOf, Pick,
+    TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
@@ -10,7 +10,8 @@ use kino_document::{
     WAYS,
 };
 use kino_evaluate::{
-    Differs, Picture, SceneMoment, Through, Where, differs, evaluate_scene, way_of, whereabouts,
+    Differs, Looks, Picture, SceneMoment, Through, Where, by_hand, differs, evaluate_scene, way_of,
+    whereabouts,
 };
 use kino_math::{Time, color::Space};
 use kino_session::Play;
@@ -66,6 +67,9 @@ pub struct Around<'a> {
 /// {"points":[{"id":"pt_…", "name":"Crossing", "t":1411200000, "passes":null, "stay":0,
 ///             "arrive":13.9, "leave":"auto", "in":13.9, "out":5.2}],
 ///  "legs":[{"from":"pt_…", "to":"pt_…", "meters":44, "time":2257920000, "speed":13.75, "kmh":49.5}]}
+///
+/// {"name":"motion.facing", "args":{"placement":"pl_…"}}
+/// {"kind":"at", "along":null, "at":{"target":"pl_…", "part":null}, "targetGone":false}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
 /// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}, "path":null}
@@ -143,6 +147,11 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             let id = LegsOf::read(args)?.placement;
             there(project, id)?;
             legs(project, id).map_err(Refusal::bad)
+        }
+        "motion.facing" => {
+            let id = FacingOf::read(args)?.placement;
+            there(project, id)?;
+            Ok(facing(project, id))
         }
         "view.pick" => answer_pick(project, Pick::read(args)?),
         "under" => {
@@ -233,13 +242,48 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, view.pick, under, film.frames, history.list, history.size, \
-                         project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, \
+            let there = "where, motion.path, motion.legs, motion.facing, view.pick, under, film.frames, history.list, \
+                         history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, \
                          material.values, material.notDrawn, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
     }
+}
+
+/// What decides which way this one looks.
+fn facing(project: &Project, id: PlacementId) -> Json {
+    let scene = project.placements[&id].0;
+    let motion = project.motions.get(&(scene, id));
+    let layer = motion.and_then(by_hand).map(|(layer, _)| layer);
+    let (mut along, mut at, mut gone) = (Is::Nothing.into(), Is::Nothing.into(), false);
+    let kind = match layer.map_or(Looks::Still, Looks::of) {
+        Looks::Still => "stand",
+        Looks::Along(is) => {
+            along = object([
+                ("reach", is.reach.write()),
+                ("backwards", is.backwards.write()),
+                ("tilt", is.tilt.write()),
+            ]);
+            "along"
+        }
+        Looks::At(is) => {
+            let target = is.target.placement;
+            let stands_in = |id| project.placements.get(&id).map(|(scene, _)| *scene);
+            gone = target.is_some_and(|id| stands_in(id) != Some(scene));
+            at = object([
+                ("target", or_nothing(target)),
+                ("part", or_nothing(is.target.part.as_ref())),
+            ]);
+            "at"
+        }
+    };
+    object([
+        ("kind", text(kind)),
+        ("along", along),
+        ("at", at),
+        ("targetGone", gone.write()),
+    ])
 }
 
 fn how_different(is: &Differs) -> Json {

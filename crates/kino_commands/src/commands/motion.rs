@@ -396,10 +396,7 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
         return widen(work, at, spot.take);
     }
 
-    let mut layer = Layer {
-        id: new.id("layer", ask.layer)?,
-        ..Layer::default()
-    };
+    let mut layer = Layer::default();
     let path = &mut layer.position.get_or_insert_default().path;
     path.get_or_insert_default().points = points;
     let entity = work.project.entities.get(&placement.entity);
@@ -407,7 +404,25 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
     if entity.is_none_or(|entity| entity.kind != "camera") {
         layer.facing.get_or_insert_default().along = Some(Along::default());
     }
-    if let (Some(spot), Some(motion)) = (spot, motion) {
+    add_layer(work, at, layer, range, new, (ask.take, ask.layer))
+}
+
+/// Puts a layer made by hand on top of the take that counts. What nothing moves yet gets a take
+/// too, from the first of these moments to the second.
+pub fn add_layer(
+    work: &mut Work,
+    at: Place,
+    mut layer: Layer,
+    range: [Time; 2],
+    mut new: New,
+    (take, id): (Option<TakeId>, Option<LayerId>),
+) -> Done {
+    let Place::Motion(scene, placement) = at else {
+        return Ok(());
+    };
+    layer.id = new.id("layer", id)?;
+    let motion = work.project.motions.get(&(scene, placement));
+    if let Some((spot, motion)) = motion.and_then(|motion| Some((Spot::of(motion)?, motion))) {
         let index = motion.takes[spot.take].layers.len();
         let (path, is) = (spot.layers().into(), layer.write());
         work.change(Change::Insert {
@@ -419,7 +434,7 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
         return widen(work, at, spot.take);
     }
     let take = Take {
-        id: new.id("take", ask.take)?,
+        id: new.id("take", take)?,
         range,
         layers: vec![layer],
         ..Take::default()
@@ -429,7 +444,7 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
         return work.set(at, &[Step::Field("takes")], &vec![take]);
     }
     let motion = Motion {
-        placement: ask.id,
+        placement,
         active: Some(take.id),
         takes: vec![take],
         ..Motion::default()
@@ -500,6 +515,22 @@ impl Spot {
         self.layer.map_or(&[], |layer| points(&layers[layer]))
     }
 
+    /// The layer that counts, if there is one.
+    pub fn is(self, motion: &Motion) -> Option<&Layer> {
+        motion.takes[self.take].layers.get(self.layer?)
+    }
+
+    /// The way to that layer.
+    pub fn layer(self) -> [Step; 4] {
+        let [takes, take, layers] = self.layers();
+        [
+            takes,
+            take,
+            layers,
+            Step::At(self.layer.unwrap_or_default()),
+        ]
+    }
+
     fn layers(self) -> [Step; 3] {
         [
             Step::Field("takes"),
@@ -509,8 +540,7 @@ impl Spot {
     }
 
     pub fn points(self) -> [Step; 7] {
-        let [takes, take, layers] = self.layers();
-        let layer = Step::At(self.layer.unwrap_or_default());
+        let [takes, take, layers, layer] = self.layer();
         let [position, path, points] = ["position", "path", "points"].map(Step::Field);
         [takes, take, layers, layer, position, path, points]
     }

@@ -15,10 +15,6 @@ pub struct Way {
     /// The one that a new project gets.
     pub new: i64,
     /// All that can be calculated here, from the oldest to the newest.
-    ///
-    /// A set does not say which ones it was made with, because there is only one of each.
-    /// Whoever adds the first second number raises `set` before that, so that it says it too (its
-    /// step writes 1), and tells when a set comes into a project that has others.
     pub knows: &'static [i64],
 }
 
@@ -47,7 +43,12 @@ pub const WAYS: [Way; 6] = [
             ["길 위의 빠르기", "How fast it goes along a path"],
         )
     },
-    first("facing", ["보는 방향", "Where it looks"]),
+    Way {
+        // 2 turns around over some metres where a path comes back on itself. 1 does it at once.
+        new: 2,
+        knows: &[1, 2],
+        ..first("facing", ["보는 방향", "Where it looks"])
+    },
     first("layers", ["층을 더하는 법", "How layers add up"]),
     first("evalOrder", ["계산하는 차례", "The order of calculating"]),
     first("expr", ["식", "Expressions"]),
@@ -104,6 +105,29 @@ impl Calc {
         let mut calc = self.clone();
         calc.0.insert(name.into(), to);
         calc
+    }
+
+    /// All that a project can have been made with, first what is new.
+    #[must_use]
+    pub fn every() -> Vec<Self> {
+        let mut all = vec![Self::default()];
+        for way in &WAYS {
+            for at in 0..all.len() {
+                for is in way.knows.iter().rev().filter(|is| **is != way.new) {
+                    all.push(all[at].with(way.name, *is));
+                }
+            }
+        }
+        all
+    }
+
+    /// The names of those that have another number in the other one.
+    #[must_use]
+    pub fn differs(&self, other: &Self) -> Vec<&'static str> {
+        let names = WAYS.iter().map(|way| way.name);
+        names
+            .filter(|name| self.is(name) != other.is(name))
+            .collect()
     }
 
     /// The first one whose number is not known here.

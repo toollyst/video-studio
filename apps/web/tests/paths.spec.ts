@@ -98,7 +98,8 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
   for (const seen of [0, 1]) {
     const its = page.locator(`[data-placement^=pl_01kdvdn${seen ? "a" : "b"}]`);
     await its.getByRole("button", { name: "Choose point 2" }).click();
-    await expect(its.getByRole("button", { pressed: true })).toHaveText("2");
+    const points = its.getByRole("list", { name: "Points" });
+    await expect(points.getByRole("button", { pressed: true })).toHaveText("2");
     await its.getByRole("combobox", { name: "Shape" }).selectOption("free");
     steps += 2;
     await expect(history(page)).toHaveCount(steps - 1);

@@ -1,6 +1,8 @@
 //! The points of a motion, and which way they lead at which moment.
 
+use std::cell::{OnceCell, RefCell};
 use std::ops::Range;
+use std::rc::Rc;
 
 use kino_document::{Calc, Layer, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
@@ -9,6 +11,7 @@ use crate::path::{Corners, Path, SAME};
 use crate::progress::{Stop, progress, reaches};
 
 /// The layer that was made by hand and counts, and the points of its path.
+#[must_use]
 pub fn by_hand(motion: &Motion) -> Option<(&Layer, &[Point])> {
     let (Some(take), Some(layer)) = motion.hand_layer() else {
         return None;
@@ -85,17 +88,62 @@ pub(crate) fn stops(points: &[Point], timed: &[(usize, [Time; 2])], part: &Range
 }
 type Stops = (Path, Vec<Stop>);
 
-/// The part of the path that counts at `time`, and how far it is on it and how fast. `calc` are
-/// the formulas of the project.
-pub fn walk(calc: &Calc, points: &[Point], time: Time) -> Option<(Range<usize>, Path, (f64, f64))> {
-    let timed = timed(points);
-    timed.first()?;
-    let begun = |part: &Range<usize>| points[part.start].t.is_some_and(|t| t <= time);
-    let mut parts = parts(points, &timed).into_iter().rev();
-    let part = parts.find(|part| part.start == 0 || begun(part))?;
-    let (path, stops) = stops(points, &timed, &part);
-    let far = progress(calc.way("progress"), &stops, time);
-    Some((part, path, far))
+/// A path of which somebody asks for more than one moment. Each part is measured only once.
+pub struct Track<'a> {
+    points: &'a [Point],
+    timed: Vec<(usize, [Time; 2])>,
+    parts: Vec<(Range<usize>, OnceCell<Stops>)>,
+}
+
+impl<'a> Track<'a> {
+    pub fn of(points: &'a [Point]) -> Self {
+        let timed = timed(points);
+        let parts = parts(points, &timed).into_iter();
+        Self {
+            points,
+            parts: parts.map(|part| (part, OnceCell::new())).collect(),
+            timed,
+        }
+    }
+
+    /// The part of the path that counts at `time`, and how far it is on it and how fast. `calc`
+    /// are the formulas of the project. `None` when no point has a moment.
+    pub fn walk(&self, calc: &Calc, time: Time) -> Option<(Range<usize>, &Path, (f64, f64))> {
+        self.timed.first()?;
+        let begun = |at: usize| self.points[at].t.is_some_and(|t| t <= time);
+        let mut parts = self.parts.iter().rev();
+        let (part, made) = parts.find(|(part, _)| part.start == 0 || begun(part.start))?;
+        let (path, all) = made.get_or_init(|| stops(self.points, &self.timed, part));
+        let far = progress(calc.way("progress"), all, time);
+        Some((part.clone(), path, far))
+    }
+}
+
+/// The paths in a project that somebody has asked for so far.
+pub struct Tracks<'a> {
+    pub project: &'a Project,
+    /// By their placements.
+    made: RefCell<Vec<(PlacementId, Rc<Track<'a>>)>>,
+}
+
+impl<'a> Tracks<'a> {
+    pub fn of(project: &'a Project) -> Self {
+        Self {
+            project,
+            made: RefCell::default(),
+        }
+    }
+
+    /// The one of this placement, which goes through these points.
+    pub fn track(&self, id: PlacementId, points: &'a [Point]) -> Rc<Track<'a>> {
+        let mut made = self.made.borrow_mut();
+        let at = made.binary_search_by_key(&id, |(id, _)| *id);
+        let at = at.unwrap_or_else(|at| {
+            made.insert(at, (id, Rc::new(Track::of(points))));
+            at
+        });
+        Rc::clone(&made[at].1)
+    }
 }
 
 /// When it comes to a point that only bends the path. `None` when it never does.
@@ -153,7 +201,8 @@ pub fn place_in_path(calc: &Calc, points: &[Point], time: Time) -> (usize, f64) 
         return (points.len(), 1.0);
     };
     let before = points[..next].iter().rposition(|point| point.t.is_some());
-    let (Some(before), Some((part, path, (s, _)))) = (before, walk(calc, points, time)) else {
+    let track = Track::of(points);
+    let (Some(before), Some((part, path, (s, _)))) = (before, track.walk(calc, time)) else {
         return (next, 1.0);
     };
     let ahead = |index: &usize| {

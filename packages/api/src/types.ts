@@ -22,6 +22,7 @@ export type CommandName =
   | "motion.insertPoint"
   | "motion.movePoints"
   | "motion.setArrive"
+  | "motion.setFacing"
   | "motion.setLeave"
   | "motion.setPointAt"
   | "motion.setPointName"
@@ -76,6 +77,7 @@ export type QuestionName =
   | "history.size"
   | "material.notDrawn"
   | "material.values"
+  | "motion.facing"
   | "motion.legs"
   | "motion.path"
   | "play.state"
@@ -498,6 +500,11 @@ export type Args = {
     /** What moves along the path. */
     placement: string;
   };
+  /** What decides which way something looks. */
+  "motion.facing": {
+    /** What looks there. */
+    placement: string;
+  };
   /** Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once. */
   "motion.insertPoint": {
     /** What moves along the path. */
@@ -538,6 +545,27 @@ export type Args = {
     point: string;
     /** As it fits, as fast as on the way there, gently until it stands, or so many meters per second. */
     to: "auto" | "even" | "slow" | number;
+  };
+  /** Says which way something looks: as it was turned by hand, where its path goes, or at something else that stands in the scene. Only one of these counts at a time. */
+  "motion.setFacing": {
+    /** What looks there. */
+    placement: string;
+    /** `stand` is as it was turned by hand, `along` where its path goes, and `at` at `target`. */
+    kind: "stand" | "along" | "at";
+    /** Only for `along`: over how many meters of the path it turns. Without it as before, or 2.5. */
+    reach?: number | null | undefined;
+    /** Only for `along`: whether it goes backwards. */
+    backwards?: boolean | null | undefined;
+    /** Only for `along`: whether it looks up and down with the path. */
+    tilt?: boolean | null | undefined;
+    /** Only for `at`: at what. */
+    target?: string | null | undefined;
+    /** Only for `at`: a part of that. So far it looks at the whole of it. */
+    part?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
   };
   /** Says how fast something leaves a point. */
   "motion.setLeave": {
@@ -630,7 +658,7 @@ export type Args = {
   "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
   "picture.save": Record<string, never>;
-  /** Takes something out of its scene, with its motion. The entity stays. */
+  /** Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. */
   "placement.delete": {
     /** What goes away. */
     placement: string;
@@ -663,6 +691,8 @@ export type Args = {
     placement: string;
     /** Its new direction, as a quaternion. */
     q: [number, number, number, number];
+    /** Whether its path stays as it is. While it looks where that goes, or at something, this does not show. */
+    alone?: boolean | null | undefined;
   };
   /** Makes something in a scene bigger or smaller. Its path stays as it is. */
   "placement.scale": {
@@ -1111,6 +1141,7 @@ export type Answers = {
   "motion.clearPointTime": Done | Refused;
   "motion.deletePoints": Done | Refused;
   "motion.evenSpeed": Done | Refused;
+  "motion.facing": Facing | Refused;
   "motion.insertPoint": Done | Refused;
   "motion.legs": Legs | Refused;
   "motion.movePoints": Done | Refused;
@@ -1118,6 +1149,7 @@ export type Answers = {
     paths: (Path | Refused)[];
   } | Refused;
   "motion.setArrive": Done | Refused;
+  "motion.setFacing": Done | Refused;
   "motion.setLeave": Done | Refused;
   "motion.setPointAt": Done | Refused;
   "motion.setPointName": Done | Refused;
@@ -1313,6 +1345,10 @@ export type Done = {
   frames?: Recount;
   /** Only after a command about when something is where on its path: what is slower now than somebody said, because it would have to go back or be there in no time. */
   less?: Less[];
+  /** Only after `placement.delete`: what looked at it. It looks where that was last. */
+  targetGone?: string[];
+  /** Only after `scene.applySet`: the formulas with which what moves in the set was made otherwise than what is in this project. It can move a little otherwise here. */
+  calcDiffers?: string[];
 };
 
 export type EntityRow = {
@@ -1326,6 +1362,25 @@ export type EntityRow = {
   body: Body | null;
   /** `null` when nobody gave it one. */
   color: Color | null;
+};
+
+export type Facing = {
+  /** `stand` is as it was turned by hand, `along` where its path goes, and `at` at something. */
+  kind: "stand" | "along" | "at";
+  along: {
+    /** Over how many meters of the path it turns. */
+    reach: number;
+    backwards: boolean;
+    /** Whether it looks up and down with the path. */
+    tilt: boolean;
+  } | null;
+  at: {
+    /** The id of what it looks at. */
+    target: string | null;
+    part: string | null;
+  } | null;
+  /** Whether that is not in the scene any more. Then it looks where it was last. */
+  targetGone: boolean;
 };
 
 export type Fields = {

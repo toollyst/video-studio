@@ -99,9 +99,11 @@ record! {
         target: Target, offset: Option<[f64; 3]> = None, distance: Option<f64> = None,
         soft: f64 = 0.0, most: Option<f64> = None, when: String = "late".into(), room: f64 = 0.0,
     }
+    /// Looks at a placement, wherever that is. `p` of the target is where to look when it is gone.
     LookAt {
-        target: Target, screen: [f64; 2] = [0.0; 2], when: String = "late".into(),
-        soft: f64 = 0.0, room: f64 = 0.0,
+        target: Target, screen: [f64; 2] = [0.0; 2] => asleep,
+        when: String = "late".into() => asleep, soft: f64 = 0.0 => asleep,
+        room: f64 = 0.0 => asleep,
     }
     /// Another way to move for a while. `blend` is how long it takes to change over.
     PositionSpan {

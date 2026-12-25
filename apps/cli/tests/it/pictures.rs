@@ -15,6 +15,8 @@ const CAMERA_B: &str = "pl_01kdvdna0de00800000000000d";
 const FILM: &str = "films/fi_01kdvdna01e008000000000001/film.json";
 pub const SHOTS: &str = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
 const PLACEMENTS: &str = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
+const MOTION: &str =
+    "scenes/sc_01kdvdna02e008000000000002/motion/pl_01kdvdna0ae00800000000000a.json";
 
 /// The program, called with these words: `{}` is the project with two shots, and `~` is a space
 /// in a name.
@@ -101,7 +103,7 @@ fn it_says_how_much_there_is() {
     };
     let text = "name: Two shots
 format: project/2
-calculated with: path 1, progress 1, facing 1, layers 1, evalOrder 1, expr 1
+calculated with: path 1, progress 1, facing 2, layers 1, evalOrder 1, expr 1
 entities: 5
 scenes: 1
 placements: 5 (cameras: 2)
@@ -109,7 +111,7 @@ shots: 2
 film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
 ";
     assert_eq!(info("info {}"), text);
-    let json = r#"{"name":"Two shots","format":"project/2","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"calc":{"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1},"raised":[],"readOnly":null,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
+    let json = r#"{"name":"Two shots","format":"project/2","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"calc":{"path":1,"progress":1,"facing":2,"layers":1,"evalOrder":1,"expr":1},"raised":[],"readOnly":null,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
     assert_eq!(info("info --json {}").trim_end(), json);
     // The page is checked against the same file.
     let eight = root().join("tests/projects/eight-placed");
@@ -403,12 +405,48 @@ fn what_is_not_in_a_picture_is_said_once() {
     let changes = [(PLACEMENTS, order, &*parent), (SHOTS, &*camera, "")];
     changed(&folder.join("project"), &changes);
     let words = "pictures project --from 58 --to 61 --size 64x36 -o row";
-    let expected = "not shown: Box: it goes along with something else, which is not calculated yet
-not shown: shot 001-0020: this shot has no camera
+    let expected =
+        "not as it should be: Box: it goes along with something else, which is not calculated yet
+not as it should be: shot 001-0020: this shot has no camera
 ";
     let (number, answer, beside) = said(&mut kino(&folder, words));
     assert_eq!((number, &*beside), (0, expected));
     assert_eq!(answer, "drawn: 4, already there: 0\n");
+}
+
+/// It is said without the words that it would not be there.
+#[test]
+fn what_looks_at_something_that_is_gone_is_still_in_the_picture() {
+    let folder = fresh("gone");
+    if !has_card(&folder) {
+        return;
+    }
+    let to =
+        r#""facing":{"at":{"target":{"placement":"pl_00000000000000000000000001","p":[0,0,0]}}}"#;
+    let order = "\"order\":\"a1\"";
+    let parent = format!("{order},\"parent\":{{\"placement\":\"pl_01kdvdna0be00800000000000b\"}}");
+    let mut drawn = Vec::new();
+    for (name, change, why) in [
+        (
+            "looks",
+            (MOTION, r#""facing": {"along":{}}"#, to),
+            "what it looks at is gone\n",
+        ),
+        (
+            "away",
+            (PLACEMENTS, order, &*parent),
+            "it goes along with something else",
+        ),
+    ] {
+        changed(&folder.join(name), &[change]);
+        let words = format!("picture {name} --frame 36 --size 96x54 -o {name}.png");
+        let (number, _, beside) = said(&mut kino(&folder, &words));
+        let expected = format!("not as it should be: Box: {why}");
+        assert!(number == 0 && beside.starts_with(&expected), "{beside}");
+        assert_eq!(beside.lines().count(), 1, "{beside}");
+        drawn.push(fs::read(folder.join(name).with_extension("png")).unwrap());
+    }
+    assert!(drawn[0] != drawn[1]);
 }
 
 #[test]
@@ -511,7 +549,7 @@ fn pictures_are_kept_with_the_project_and_seen_on_its_things() {
         (fs::read(folder.join(to)).unwrap(), beside)
     };
     let (without, beside) = draw("without.png");
-    let missing = "not shown: bricks-color.png: its file is missing\n";
+    let missing = "not as it should be: bricks-color.png: its file is missing\n";
     assert_eq!(
         (beside.lines().count(), beside.contains(missing)),
         (6, true)

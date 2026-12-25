@@ -2,7 +2,7 @@
 //! everything that was done to others since. Nothing in the history moves or goes away. It
 //! becomes a new step, which can be taken back like any other.
 
-use kino_document::{Change, Place, Placement, Project, Step};
+use kino_document::{Change, Layer, Motion, Place, Placement, Project, Step};
 
 use crate::args::Args;
 use crate::envelope::{Code, Envelope, Refusal};
@@ -99,7 +99,7 @@ fn hides(project: &Project, moves: &Change, stands: &Change) -> bool {
     };
     let name = Some(&Step::Field("name"));
     let named = matches!(moves, Change::Set { path, .. } if path.last() == name);
-    if named || !moves.at().same(at) {
+    if named || only_turns(project, moves) || !moves.at().same(at) {
         return false;
     }
     let one = match at {
@@ -113,6 +113,27 @@ fn hides(project: &Project, moves: &Change, stands: &Change) -> bool {
             one.is_some_and(|one| one.at.p != Placement::default().at.p)
         }
         [Step::Field("at")] | [Step::Field("at"), Step::Field("p"), ..] => true,
+        _ => false,
+    }
+}
+
+/// Whether a change of a motion only says where something looks, and not where it is.
+fn only_turns(project: &Project, moves: &Change) -> bool {
+    let no_path = |motion: &Motion| {
+        let mut layers = motion.takes.iter().flat_map(|take| &take.layers);
+        layers.all(|layer| layer.position.is_none())
+    };
+    match moves {
+        Change::Set { path, .. } => path.get(4) == Some(&Step::Field("facing")),
+        Change::Insert { is, .. } => is
+            .clone()
+            .to()
+            .is_ok_and(|one: Layer| one.position.is_none()),
+        Change::Create { is, .. } => is.clone().to().is_ok_and(|one| no_path(&one)),
+        // It is still there, or the two meet anyway.
+        Change::Delete {
+            at: Place::Motion(scene, id),
+        } => project.motions.get(&(*scene, *id)).is_some_and(no_path),
         _ => false,
     }
 }

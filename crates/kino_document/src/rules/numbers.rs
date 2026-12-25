@@ -2,6 +2,7 @@
 
 use super::{Broken, Rule, layers, motion, placed, way};
 use crate::change::{Place, Step};
+use crate::field::Field;
 use crate::files::Project;
 use crate::json::{Is, Json};
 use crate::records::{Placement, Turn};
@@ -17,6 +18,10 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             if let Some(wrong) = turn(key.v) {
                 say(way(&to, "facing.keys.#.v", &[i]), wrong);
             }
+        }
+        let at = layer.facing.as_ref().and_then(|is| is.at.as_ref());
+        if let Some(wrong) = at.and_then(|at| value("p", &at.target.p.write())) {
+            say(way(&to, "facing.at.target.p", &[]), wrong);
         }
         for (n, channel) in layer.channels.iter().enumerate() {
             for (i, key) in channel.keys.iter().enumerate() {

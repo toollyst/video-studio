@@ -74,8 +74,9 @@ test("a project of an older version says so until it is saved", async ({ page },
   const ways = page.getByRole("table", { name: "Ways of calculating" }).getByRole("row");
   await expect(ways).toHaveCount(6);
   // The ones that are only for tests are not here.
-  await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(6);
-  await expect(page.getByRole("button", { name: /^Use the new way/ })).toHaveCount(0);
+  await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(5);
+  const newer = ways.filter({ has: page.getByRole("button", { name: /^Use the new way/ }) });
+  await expect(newer).toHaveText(/^Where it looks.*Use the new way \(2\)$/);
   await page.screenshot({ path: info.outputPath("older.png"), fullPage: true });
 
   await expect(await change(page)).toHaveValue('"Crate"');

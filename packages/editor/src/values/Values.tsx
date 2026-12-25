@@ -7,13 +7,14 @@ import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { useSteady } from "../use.ts";
+import { Direction } from "./Facing.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 import { Made, measures } from "./Made.tsx";
 import { Points } from "./Points.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
 import { Surface } from "./Surface.tsx";
-import { Angles, Size } from "./Turned.tsx";
+import { Size } from "./Turned.tsx";
 
 export type Does = {
   outline: Outline;
@@ -31,18 +32,25 @@ type ValuesProps = Does & {
   on: ReturnType<typeof chosenOn>;
   /** What the last command made slower than somebody said. */
   less: Less[] | undefined;
+  /** How many things looked at what the last command took away. */
+  gone: number;
   children: ReactNode;
 };
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, where, paths, on, less, children } = props;
+  const { engine, outline, run, drag, chosen, where, paths, on, less, gone, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const undo = <Do name="history.undoThis">Undo only this</Do>;
   return (
     <Panel is="values" label="Values">
       {children}
+      {gone > 0 && (
+        <p role="status">
+          {gone} {gone === 1 ? "thing" : "things"} looked at it. They look where it was.
+        </p>
+      )}
       {shot && (
         <fieldset>
           <legend>Shot</legend>
@@ -69,7 +77,7 @@ export function Values(props: ValuesProps) {
           {placements.map((placement) => (
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />
-              <Angles placement={placement} run={run} />
+              <Direction {...{ engine, outline, placement, run }} />
               {entity.kind !== "camera" && entity.kind !== "light" && (
                 <Size placement={placement} run={run} />
               )}

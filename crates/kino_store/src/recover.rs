@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use kino_commands::{Entry, History};
-use kino_document::{Change, Files, Project, Remark, fits, formats};
+use kino_document::{Calc, Change, Files, Project, Remark, fits, formats};
 
 use crate::disk::Disk;
 use crate::journal::{Hashes, JOURNAL, Line, Step, asked, hash};
@@ -535,11 +535,24 @@ impl Journal {
         let old = self.steps.range(..=self.began);
         let old = old.flat_map(|(_, step)| &step.forth);
         let old: Vec<&Change> = old.filter(|change| change.at().file() == path).collect();
+        // The journal does not say with which formulas a project began.
+        let begun = |calc| {
+            let mut project = Project::default();
+            project.settings.calc = calc;
+            project.to_files().remove(path)
+        };
+        let begun: Vec<_> = match path {
+            "project.json" => Calc::every().into_iter().map(begun).collect(),
+            _ => vec![None],
+        };
         self.table.all.get(path)?.iter().rev().find_map(|(is, n)| {
             let is = is.as_ref()?;
-            let since = changes.iter().filter(|(of, _)| of <= n);
-            let all = old.iter().copied().chain(since.map(|(_, change)| *change));
-            redo(path, None, all)?.0.filter(|bytes| hash(bytes) == *is)
+            begun.iter().find_map(|begun| {
+                let since = changes.iter().filter(|(of, _)| of <= n);
+                let all = old.iter().copied().chain(since.map(|(_, change)| *change));
+                let made = redo(path, begun.as_ref(), all)?.0;
+                made.filter(|bytes| hash(bytes) == *is)
+            })
         })
     }
 

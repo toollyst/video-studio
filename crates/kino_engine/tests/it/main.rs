@@ -7,6 +7,7 @@ mod asleep;
 #[path = "../../../kino_shade/src/by_hand.rs"]
 mod by_hand;
 mod colors;
+mod facing;
 mod frames;
 mod made;
 mod maps;

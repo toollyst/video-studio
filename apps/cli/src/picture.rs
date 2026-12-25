@@ -299,7 +299,7 @@ impl<'a> Studio<'a> {
         let left_out = is.at.left_out.into_iter();
         let left_out = left_out.map(|(id, why)| (placement_name(project, id), why));
         for (name, why) in nothing.into_iter().chain(left_out).chain(bad) {
-            let note = format!("not shown: {name}: {why}");
+            let note = format!("not as it should be: {name}: {why}");
             if self.said.insert(note.clone()) {
                 eprintln!("{note}");
             }

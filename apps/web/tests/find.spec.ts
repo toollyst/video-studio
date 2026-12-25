@@ -190,6 +190,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     ["Point 1", "start"],
   ],
   "motion.movePoints": [point2, { by: [0, 1, 0] }, ["0 1 0"]],
+  "motion.setFacing": [box, picks("Looks", "stand"), ["As placed"]],
   "motion.setPointShape": [point2, picks("Shape", "corner"), ["corner"]],
   "motion.insertPoint": [point2, { u: 0.5 }, ["0.5"]],
   "motion.deletePoints": [point2, key("Delete")],
@@ -217,8 +218,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
 
 test("every command has its two ways here", () => {
   const all = TABLE.filter(({ kind }) => kind === "command").map(({ name }) => name);
-  // Everything can only be calculated in one way so far, so there is nothing to change to. And
-  // nothing on the page makes data in pieces yet, or could be asked which pieces.
+  // This project is calculated in the newest ways, so there is nothing to change to. And nothing
+  // on the page makes data in pieces yet, or could be asked which pieces.
   const none = ["project.setCalc", "data.create", "data.swap", "data.delete"];
   expect([...Object.keys(COMMANDS), ...none].sort()).toEqual(all.sort());
 });

@@ -69,10 +69,9 @@ fn a_project_moves_only_when_it_is_taken_along() {
     let is = |name: &str, entities, steps| (name.to_string(), entities, steps);
 
     // Nothing is in the project that the page begins with, so nothing is written for it.
-    let begin = br#"{"format":"project/1","name":"Untitled"}"#;
-    engine
-        .open(&[("project.json".into(), begin.into())].into())
-        .unwrap();
+    let mut begin = Project::default();
+    begin.settings.name = "Untitled".into();
+    engine.open(&begin.to_files()).unwrap();
     let mut empty = Files::new();
     assert!(engine.open_to_save(empty.clone(), true, false).unwrap());
     write(&mut empty, &mut engine);

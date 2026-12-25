@@ -34,7 +34,7 @@ impl Dice {
     }
 }
 
-fn at(seconds: f64) -> Time {
+pub fn at(seconds: f64) -> Time {
     Time::from_flicks((seconds * FLICKS_PER_SECOND as f64) as i64)
 }
 
@@ -67,15 +67,15 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 }
 
 // The numbers of what stands in the scene.
-const BOX: usize = 1;
-const BALL: usize = 2;
-const CAMERA: usize = 3;
+pub const BOX: usize = 1;
+pub const BALL: usize = 2;
+pub const CAMERA: usize = 3;
 const OTHER_CAMERA: usize = 4;
 
-struct World(Project);
+pub struct World(pub Project);
 
 impl World {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
         Self(Project::open(&files).unwrap().0)
     }
@@ -85,20 +85,25 @@ impl World {
         other.settings.calc = other.settings.calc.with("progress", way);
         differs(&self.0, &other)
     }
-    fn scene(&self) -> SceneId {
+    pub fn scene(&self) -> SceneId {
         *self.0.scenes.keys().next().unwrap()
     }
-    fn id(&self, number: usize) -> PlacementId {
+    pub fn id(&self, number: usize) -> PlacementId {
         *self.0.placements.keys().nth(number).unwrap()
     }
-    fn placement(&mut self, number: usize) -> &mut Placement {
+    pub fn placement(&mut self, number: usize) -> &mut Placement {
         &mut self.0.placements.values_mut().nth(number).unwrap().1
     }
     fn entity(&mut self, number: usize) -> &mut Entity {
         self.0.entities.values_mut().nth(number).unwrap()
     }
     /// Gives it this path in place of any other: places, and seconds where they have a time.
-    fn moves(&mut self, number: usize, points: &[([f64; 3], Option<f64>)], along: Option<Along>) {
+    pub fn moves(
+        &mut self,
+        number: usize,
+        points: &[([f64; 3], Option<f64>)],
+        along: Option<Along>,
+    ) {
         let mut layer = Layer::default();
         let path = &mut layer.position.get_or_insert_default().path;
         for (p, t) in points {
@@ -123,16 +128,16 @@ impl World {
             .motions
             .insert((self.scene(), motion.placement), motion);
     }
-    fn at(&self, camera: Option<usize>, time: Time) -> SceneMoment {
+    pub fn at(&self, camera: Option<usize>, time: Time) -> SceneMoment {
         evaluate_scene(&self.0, self.scene(), camera.map(|n| self.id(n)), time)
     }
-    fn ask(&self, number: usize, seconds: f64) -> Whereabouts {
+    pub fn ask(&self, number: usize, seconds: f64) -> Whereabouts {
         whereabouts(&self.0, self.id(number), at(seconds)).unwrap()
     }
 }
 
 /// Every number of it, with its last bit and its sign: that is how Rust writes them.
-fn bits(moment: &SceneMoment) -> String {
+pub fn bits(moment: &SceneMoment) -> String {
     format!("{moment:?}")
 }
 
@@ -321,11 +326,11 @@ fn it_looks_where_it_goes() {
         looks(BOX, &[o, up], usual(), z, &[5.0])[0],
         [0.0, 1.0, 0.0]
     ));
-    // There and back again.
-    for along in [usual(), tight] {
-        let all = looks(BOX, &[o, x, o], along, z, &[0.0, 4.9, 5.0, 5.1, 10.0]);
-        let sides: Vec<_> = all.iter().map(|is| is[0].round()).collect();
-        assert_eq!(sides, [1.0, 1.0, 1.0, -1.0, -1.0], "{all:?}");
+    // There and back again: it turns around on the way, or at once when it has no length.
+    for (along, middle) in [(usual(), 0.0), (tight, 1.0)] {
+        let all = looks(BOX, &[o, x, o], along, z, &[0.0, 4.5, 5.0, 5.5, 10.0]);
+        let sides: Vec<_> = all.iter().map(|is| (is[0] * 1e6).round() / 1e6).collect();
+        assert_eq!(sides, [1.0, 1.0, middle, -1.0, -1.0], "{all:?}");
     }
 }
 
