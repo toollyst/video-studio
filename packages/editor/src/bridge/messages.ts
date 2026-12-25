@@ -197,7 +197,9 @@ export type News =
   | { needs: "media" }
   /** All commands so far are in the files of the project. */
   | { written: true }
-  | { small: { of: SmallOf; picture?: SmallPicture } };
+  | { small: { of: SmallOf; picture?: SmallPicture } }
+  /** The same project as another tab made it, or without what was being dragged. */
+  | { opened: Outline };
 
 /** What the editor asks of the engine. */
 export type Ask =
@@ -259,8 +261,17 @@ export type LastOne = { outline: Outline; why: string; browser: boolean; fresh: 
  */
 export type Lost = { lost: string } | { broken: string };
 
+/**
+ * Who changes the project: this tab is `here`, another `tab` does, this one is `waiting` for its
+ * turn, or another one has `taken` it while something was done here that is not saved.
+ */
+export type Editing = "here" | "tab" | "waiting" | "taken";
+
 /** Whether everything that was done is saved, and where. Said whenever it changes. */
 export type Saving = {
+  editing: Editing;
+  /** Why the other tab still has it although somebody wanted to go on here. */
+  turnWhy: string;
   /** `none` when there is no place to save anything in. */
   state: "none" | "saving" | "saved" | "failed";
   /** Why it failed. */
@@ -295,7 +306,11 @@ export type SaverAsk =
   | { engine: MessagePort; lock: string }
   | { do: "used" | "assets" }
   | { do: "list"; n: number }
-  | { do: "raw"; n: number; project: string };
+  | { do: "raw"; n: number; project: string }
+  /** Comes back when this tab can go on with the project, or says why it cannot. */
+  | { do: "editHere"; n: number }
+  /** Gives up what was `taken`. */
+  | { do: "followOther"; n: number };
 /** What it says to the page. `raw` is nothing when there is no such project. */
 export type SaverSays =
   | { saving: Saving }
@@ -303,6 +318,7 @@ export type SaverSays =
   | { assets: Assets }
   | { n: number; list: Project[] }
   | { n: number; raw: Raw | undefined }
+  | { n: number; refused: Refused | undefined }
   | { n: number; why: string };
 
 /** What an engine tells the one who saves. Only the first seven get an answer, in that order. */
@@ -334,27 +350,48 @@ export type Tell =
   | { do: "drop"; why?: string }
   /**
    * From here on everything goes to the folder, to the earlier project, to a new place in the
-   * browser or nowhere. What is new can be a copy of an example.
+   * browser or nowhere. What is new can be a copy of an example. `turn` is the open project, when
+   * it was the turn of this page to go on with it.
    */
   | {
       do: "use";
-      place: "folder" | "earlier" | "new" | "nowhere";
+      place: "folder" | "earlier" | "turn" | "new" | "nowhere";
       writes: Write[];
       example?: string | undefined;
     }
-  /** `run` is whether a command did this. */
-  | { do: "write"; writes: Write[]; run: boolean }
+  /** It could not open the project although it was its turn. */
+  | { do: "comesNot"; why: string }
+  /**
+   * `run` is whether a command did this. Then the files follow the journal, and where one of these
+   * was changed by somebody else none of them is written.
+   */
+  | { do: "write"; writes: Write[]; files: Write[]; run: boolean }
+  /** It did what the one who saves told it. It is no answer, and gets none. */
+  | { do: "turned" }
   /** All of it was given out as one file. */
   | { do: "exported" };
 
 /** The files of the last project, where it is, and whether the browser can keep one at all. */
-export type Kept = { files: ProjectFile[]; folder: string; why: string; browser: boolean };
+export type Kept = {
+  files: ProjectFile[];
+  folder: string;
+  why: string;
+  browser: boolean;
+  editing: Editing;
+};
+/**
+ * Told to the engine by itself. With `files` these are the project from now on, and when it is
+ * edited `here` it was somebody else's before. `uses` is how often another project was opened by
+ * then: what is about an earlier one is old.
+ */
+export type Turned = { editing: Editing; files?: ProjectFile[] | undefined; uses: number };
 export type Told =
   | { files: ProjectFile[] }
   | { kept: Kept | undefined }
   | { failed: boolean }
   | { file: Blob | undefined }
-  | { earlier: Earlier }
+  /** `editing` is who changes it. */
+  | { earlier: Earlier; editing: Editing }
   | { why: string };
 /** The files of an earlier project, or that it is open `here` already, or not there at all. */
 export type Earlier = ProjectFile[] | "here" | "unknown";

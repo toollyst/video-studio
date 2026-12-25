@@ -12,6 +12,7 @@ import type {
   Answer,
   Answers,
   Ask,
+  Editing,
   FilmLook,
   FilmView,
   InTheWay,
@@ -28,11 +29,12 @@ import type {
   SceneView,
   Tell,
   Told,
+  Turned,
   Views,
 } from "./messages.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./pictures.ts";
 import { SmallWork, type Wanted } from "./small.ts";
-import type { Rate } from "./time.ts";
+import { type Rate, startOf } from "./time.ts";
 import { ZIP } from "./zip.ts";
 
 /** When nothing was done for so long, in milliseconds, the engine writes the files. */
@@ -55,6 +57,11 @@ let given = -1;
 /** Whether the browser can keep projects, and where the open one is. */
 let browser = false;
 let place: "browser" | "folder" | "nowhere" = "nowhere";
+/** Who changes the open project, and how often another one was opened. */
+let editing: Editing = "here";
+let uses = 0;
+/** Whether it is only a copy of what another page changes. Nothing of that is written. */
+let isCopy = false;
 /** What opening the project made of its history. It is written before the next thing that is. */
 let held: Write[] = [];
 let rest: ReturnType<typeof setTimeout> | undefined;
@@ -89,6 +96,14 @@ const unread = new Set<string>();
 let dragging = false;
 /** The placements that somebody wants to know the place of. */
 let near: string[] = [];
+
+const ELSEWHERE = ["this project is being edited in another tab", "use project.editHere"] as const;
+/** Why nothing can be done, and how that changes. */
+const READ_ONLY: Record<Exclude<Editing, "here">, readonly [say: string, fix: string]> = {
+  tab: ELSEWHERE,
+  waiting: ELSEWHERE,
+  taken: ["another tab took this project over", "use project.keepInBrowser or project.followOther"],
+};
 
 type Handled = { value: string; views?: Views };
 
@@ -151,11 +166,15 @@ async function handle(ask: Ask): Promise<Handled> {
     } finally {
       files.free();
     }
-    leaves();
+    leaves(engine);
     keep(engine, example);
     return { value: engine.ask(OUTLINE) };
   }
   if (ask.do === "keep") {
+    if (editing !== "here") {
+      const [say, fix] = READ_ONLY[editing];
+      return { value: JSON.stringify({ refused: { code: "readOnly", say, fix } }) };
+    }
     const told = await askSaver({ do: "put", path: ask.path, bytes: ask.bytes });
     if (!told) throw new Error("the part that saves stopped");
     if ("why" in told) throw new Error(told.why);
@@ -173,9 +192,9 @@ async function handle(ask: Ask): Promise<Handled> {
     if (!engine.openToSave(filesOf(told.files), take, ask.lose || !why)) {
       return { value: JSON.stringify(why) };
     }
-    leaves();
+    leaves(engine);
     place = "folder";
-    tellSaver({ do: "use", place, writes: writesOf(engine) });
+    goesTo({ place, writes: writesOf(engine) });
     return { value: engine.ask(OUTLINE) };
   }
   if (ask.do === "keepInBrowser") {
@@ -183,16 +202,16 @@ async function handle(ask: Ask): Promise<Handled> {
       const refused = no("this browser cannot keep projects", "open a folder to save in");
       return { value: JSON.stringify(refused) };
     }
-    if (place !== "browser") {
+    if (place !== "browser" || editing === "taken") {
       clearTimeout(rest);
       const told = await askSaver({ do: "bring", assets: "ours" });
       if (told && "why" in told) {
         return { value: JSON.stringify(no(told.why, "make room, or open an empty folder")) };
       }
-      leaves();
+      leaves(engine);
       // Nothing more goes to where it was: that may never work again.
       keep(engine);
-      tellSaver({ do: "write", writes: [], run: true });
+      tellSaver({ do: "write", writes: [], files: [], run: true });
     }
     return { value: engine.ask(OUTLINE) };
   }
@@ -206,7 +225,7 @@ async function handle(ask: Ask): Promise<Handled> {
     const writes = writesOf(engine);
     const run = writes.length > 0;
     engine.tick(Date.now());
-    write([...writes, ...writesOf(engine)], run);
+    write(writes, writesOf(engine), run);
     clearTimeout(rest);
     // In the row with the asks, so that it never comes in the middle of one.
     const running = engine;
@@ -273,7 +292,14 @@ function filesOf(all: ProjectFile[]): Files {
  */
 function listen(port: MessagePort, lock: string): Promise<boolean> {
   saver = port;
-  port.onmessage = ({ data }: MessageEvent<Told>) => waiting.shift()?.(data);
+  port.onmessage = ({ data }: MessageEvent<Told | Turned | undefined>) => {
+    if (!data || !("uses" in data)) return waiting.shift()?.(data);
+    // In the row with the asks, so that it never comes in the middle of one.
+    last = last
+      .then(() => turns(data))
+      .catch((error) => tell({ broken: whatOf(error) }))
+      .then(() => port.postMessage({ do: "turned" } satisfies Tell));
+  };
   return new Promise((held) => {
     const hold = () => {
       held(true);
@@ -298,13 +324,76 @@ function tellSaver(tell: Tell): void {
   saver?.postMessage(tell);
 }
 
-const writesOf = (engine: Engine) => engine.takeWrites() as Write[];
+function writesOf(engine: Engine): Write[] {
+  const writes = engine.takeWrites() as Write[];
+  return isCopy ? [] : writes;
+}
 
 /** Nobody waits for it: what was pressed is answered right away. */
-function write(writes: Write[], run: boolean): void {
-  if (writes.length === 0) return;
-  tellSaver({ do: "write", writes: [...held, ...writes], run });
+function write(writes: Write[], files: Write[], run: boolean): void {
+  if (writes.length + files.length === 0) return;
+  tellSaver({ do: "write", writes: [...held, ...writes], files, run });
   held = [];
+}
+
+/** From here on everything goes there. */
+function goesTo(how: Omit<Extract<Tell, { do: "use" }>, "do">): void {
+  uses++;
+  tellSaver({ do: "use", ...how });
+}
+
+/** Who changes the project from here on. What is being dragged is where it was. */
+function edits(engine: Engine, now: Editing): void {
+  editing = now;
+  engine.setReadOnly(...(now === "here" ? [] : READ_ONLY[now]));
+}
+
+/** Another page changed the project or wants to, or it is the turn of this one. */
+async function turns({ editing: now, files, uses: of }: Turned): Promise<void> {
+  // What is about a project from before is old.
+  if (!engine || of !== uses) return;
+  if (!files) {
+    const wasDragging = dragging;
+    edits(engine, now);
+    drags(false);
+    if (wasDragging) tell({ opened: JSON.parse(engine.ask(OUTLINE)) });
+    return;
+  }
+  await keepForExports(engine);
+  const before = playing;
+  try {
+    if (now === "here") engine.takeOver(filesOf(files));
+    else engine.openToSave(filesOf(files), false, true);
+  } catch (error) {
+    if (isBroken(error)) throw error;
+    if (now === "here") tellSaver({ do: "comesNot", why: whatOf(error) });
+    return;
+  }
+  leaves(engine, now);
+  const writes = writesOf(engine);
+  if (now === "here") goesTo({ place: "turn", writes });
+  tell({ opened: JSON.parse(engine.ask(OUTLINE)) });
+  if (before?.playing) goOn(engine, before);
+}
+
+/** Plays on after the project was read again, or says that it cannot. */
+function goOn(engine: Engine, { film, at }: PlayState): void {
+  const frames: Answers["film.frames"] = JSON.parse(
+    engine.ask(JSON.stringify({ name: "film.frames", args: { film } })),
+  );
+  const play = (name: string, args: object): PlayState | Refused =>
+    JSON.parse(engine.play(JSON.stringify({ name, args })));
+  if ("fps" in frames && at < frames.frames) {
+    play("play.seek", { film, t: startOf(at, frames.fps) });
+    const said = play("play.toggle", { film });
+    if ("at" in said) {
+      plays(said);
+      begins = false;
+      wait();
+      return;
+    }
+  }
+  tell({ film, at, playing: false, missed: 0, look: null });
 }
 
 /**
@@ -324,7 +413,7 @@ function writesOfOpening(engine: Engine): Write[] {
 /** Writes the files of the project now. */
 function save(engine: Engine): void {
   engine.tick();
-  write(writesOf(engine), false);
+  write([], writesOf(engine), false);
   tell({ written: true });
 }
 
@@ -333,6 +422,13 @@ async function leave(engine: Engine): Promise<InTheWay | undefined> {
   clearTimeout(rest);
   save(engine);
   const told = await askSaver({ do: "finish" });
+  await keepForExports(engine);
+  const saved = told && "failed" in told && !told.failed;
+  return place === "nowhere" || !saved ? "unsaved" : undefined;
+}
+
+/** What films need that are not made yet stays. */
+async function keepForExports(engine: Engine): Promise<void> {
   const files = new Map<string, Blob>();
   const needed: string[] = JSON.parse(engine.filesForExports());
   for (const path of new Set(needed)) {
@@ -340,8 +436,6 @@ async function leave(engine: Engine): Promise<InTheWay | undefined> {
     if (file) files.set(path, file);
   }
   behind = files;
-  const saved = told && "failed" in told && !told.failed;
-  return place === "nowhere" || !saved ? "unsaved" : undefined;
 }
 
 /**
@@ -371,9 +465,9 @@ async function openEarlier(
     tellSaver({ do: "drop", why: whatOf(error) });
     throw error;
   }
-  leaves();
+  leaves(engine, told.editing);
   place = "browser";
-  tellSaver({ do: "use", place: "earlier", writes: writesOfOpening(engine) });
+  goesTo({ place: "earlier", writes: writesOfOpening(engine) });
   return engine.ask(OUTLINE);
 }
 
@@ -388,11 +482,12 @@ async function fileOf(path: string): Promise<Blob | undefined> {
 function keep(engine: Engine, example?: string): void {
   place = browser ? "browser" : "nowhere";
   if (browser) engine.openToSave(new Files(), true, true);
-  tellSaver({ do: "use", place: browser ? "new" : "nowhere", writes: writesOf(engine), example });
+  goesTo({ place: browser ? "new" : "nowhere", writes: writesOf(engine), example });
 }
 
 /** Goes on with what is saved. Gives nothing when there is no place to save anything in. */
 async function openLast(engine: Engine): Promise<LastOne | null> {
+  uses++;
   const told = await askSaver({ do: "last" });
   if (told && "why" in told) throw new Error(told.why);
   const kept: Kept | undefined = told && "kept" in told ? told.kept : undefined;
@@ -402,7 +497,9 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
   try {
     engine.openToSave(filesOf(kept.files), false, true);
     place = kept.folder ? "folder" : "browser";
-    write(kept.folder ? writesOf(engine) : writesOfOpening(engine), false);
+    edits(engine, kept.editing);
+    isCopy = kept.editing === "tab" || kept.editing === "waiting";
+    write([], kept.folder ? writesOf(engine) : writesOfOpening(engine), false);
   } catch (error) {
     if (isBroken(error)) throw error;
     why = `The last project could not be opened: ${whatOf(error)}`;
@@ -622,8 +719,10 @@ function drags(now: boolean): void {
   if (small) jobs.hold(small.id, now);
 }
 
-/** Another project is open. */
-function leaves(): void {
+/** Another project is open, or the same one was read again. */
+function leaves(engine: Engine, now: Editing = "here"): void {
+  edits(engine, now);
+  isCopy = now !== "here";
   changes++;
   held = [];
   plays(undefined);

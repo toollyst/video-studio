@@ -61,6 +61,20 @@ impl<D: Disk> Store<D> {
     /// # Errors
     /// When the folder cannot be read or written, or what is in it is no project.
     pub fn open(disk: D, new: &Project) -> std::result::Result<(Self, Found), Trouble> {
+        Self::open_as(disk, new, false)
+    }
+
+    /// The same for a project that somebody else had until now, who can wake up and still add to
+    /// the journal that is there, or never lets go of it. So a new one begins right away, and
+    /// nothing is added to that one.
+    ///
+    /// # Errors
+    /// When the folder cannot be read or written, or what is in it is no project.
+    pub fn take_over(disk: D, new: &Project) -> std::result::Result<(Self, Found), Trouble> {
+        Self::open_as(disk, new, true)
+    }
+
+    fn open_as(disk: D, new: &Project, over: bool) -> std::result::Result<(Self, Found), Trouble> {
         let (mut found, behind) = read(&disk)?;
         let mut store = Self {
             disk,
@@ -90,12 +104,17 @@ impl<D: Disk> Store<D> {
             return Ok((store, found));
         } else if !behind.journal {
             store.begin = Some(Begin::default());
-        } else if behind.whole.is_some()
+        } else if over
+            || behind.whole.is_some()
             || behind.grown
             || !store.stale.is_empty()
             || !found.outside.is_empty()
         {
-            let done = store.catch_up(&found, behind.whole, behind.steps);
+            let whole = match behind.whole {
+                None if over && !store.stale.is_empty() => store.disk.read(JOURNAL)?,
+                whole => whole,
+            };
+            let done = store.catch_up(&found, whole, behind.steps);
             store.did(done)?;
         } else if behind.other {
             store.begin = Some(Begin {
@@ -109,7 +128,7 @@ impl<D: Disk> Store<D> {
     }
 
     /// Brings the files up to the journal, and then begins a new one. In another order
-    /// something could be lost on the way.
+    /// something could be lost on the way. `whole` takes the place of the journal before that.
     fn catch_up(&mut self, found: &Found, whole: Option<Vec<u8>>, steps: Vec<Step>) -> Result<()> {
         if let Some(whole) = whole {
             self.put_journal(&whole)?;

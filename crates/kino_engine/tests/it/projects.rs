@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use kino_engine::{Engine, Files, Memory, Project, Write, look};
+use kino_engine::{Engine, Files, Memory, Project, Write, about, look};
 
 use crate::pictures::engine;
 
@@ -103,4 +103,59 @@ fn a_project_moves_only_when_it_is_taken_along() {
     write(&mut third, &mut engine);
     assert_eq!(names(&third), is("Moved", 5, 1));
     assert!(engine.open_to_save(empty, true, true).unwrap() && engine.touched());
+}
+
+/// Runs what is written like this, and gives whether it was refused because somebody else is at
+/// the project.
+fn is_refused(engine: &mut Engine, name: &str, args: &str) -> bool {
+    let said = engine.run(&format!(
+        r#"{{"name":"{name}","args":{args},"by":"pe_me"}}"#
+    ));
+    said.trim_end() == r#"{"refused":{"code":"readOnly","say":"it is elsewhere","fix":"wait"}}"#
+}
+
+#[test]
+fn nothing_can_be_done_while_somebody_else_is_at_it() {
+    let Some(mut engine) = engine() else { return };
+    let mut folder = two_shots();
+    engine.open_to_save(folder.clone(), false, true).unwrap();
+    let drag = [
+        ("drag.begin", r#"{"name":"project.rename"}"#),
+        ("drag.update", r#"{"args":{"name":"Held"}}"#),
+    ];
+    for (name, args) in drag {
+        assert!(!is_refused(&mut engine, name, args));
+    }
+    let seen = |engine: &mut Engine| engine.ask(r#"{"name":"project.outline"}"#);
+    assert!(seen(&mut engine).contains("Held"));
+    let before = engine.files();
+    engine.set_read_only(Some(("it is elsewhere".into(), "wait".into())));
+    assert!(!seen(&mut engine).contains("Held"));
+    let kinds = ["Command", "Drag", "History"];
+    let all = about().filter(|one| kinds.contains(&&*format!("{:?}", one.kind)));
+    let mut count = 0;
+    for one in all {
+        assert!(
+            is_refused(&mut engine, one.name, &one.example()),
+            "{}",
+            one.name
+        );
+        count += 1;
+    }
+    assert!(count > 45, "{count}");
+    engine.tick(None);
+    assert!(engine.take_writes().is_empty() && engine.files() == before);
+    assert!(seen(&mut engine).contains(r#""readOnly":null"#));
+
+    // Whoever gets it back begins a new journal, also when nothing was done to it before.
+    engine.set_read_only(None);
+    let rename = r#"{"name":"project.rename","args":{"name":"Mine"},"by":"pe_me"}"#;
+    engine.run(rename);
+    write(&mut folder, &mut engine);
+    engine.take_over(folder.clone()).unwrap();
+    let writes = engine.take_writes();
+    let journal =
+        |write: &Write| matches!(write, Write::Rename { to, .. } if to == ".history/journal");
+    assert!(writes.iter().any(journal), "{writes:?}");
+    assert!(seen(&mut engine).contains("Mine"));
 }

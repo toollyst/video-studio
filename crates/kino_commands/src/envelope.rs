@@ -137,7 +137,8 @@ pub enum Code {
     BadShot,
     /// The cut of the film is locked.
     Locked,
-    /// A newer version wrote a part of the project, so nothing in it can change here.
+    /// Nothing in the project can change here: a newer version wrote a part of it, or it is being
+    /// edited elsewhere.
     ReadOnly,
     /// Another shot has this number, or had it.
     NumberTaken,

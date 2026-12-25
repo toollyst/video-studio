@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use kino_commands::{Args, History, Refusal};
+use kino_commands::{Args, Code, History, Refusal, newer};
 use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
 use kino_evaluate::{
     FilmFrames, FilmMoment, Kept, SceneMoment, Through, chosen_finish, evaluate_entity, scene_of,
@@ -16,7 +16,7 @@ use kino_render::{Meshes, Pictures, ScenePass, Skipped, TestCard};
 use kino_session::{Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
-use crate::answer::{answer, files_as_text, line};
+use crate::answer::{answer, files_as_text, line, refused};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
 use crate::mesh::drawn;
@@ -56,6 +56,8 @@ pub struct Engine {
     store: Option<Store<Memory>>,
     /// Whether something was done to the project since it was opened.
     changed: bool,
+    /// Why nothing may be done to it, when somebody else is at it.
+    read_only: Option<Refusal>,
     gpu: Gpu,
     views: Views<OnScreen>,
     /// Whose colors a scene has on screen.
@@ -149,6 +151,7 @@ impl Engine {
             lines: Lines::default(),
             store: None,
             changed: false,
+            read_only: None,
             gpu: Gpu::open().await?,
             views: Views::default(),
             film: None,
@@ -196,13 +199,32 @@ impl Engine {
     /// # Errors
     /// When what is in the folder is no project this version can read.
     pub fn open_to_save(&mut self, files: Files, take: bool, lose: bool) -> Result<bool, Trouble> {
+        self.open_in(files, take, lose, false)
+    }
+
+    /// Opens a project that somebody else had until now, see [`Store::take_over`].
+    ///
+    /// # Errors
+    /// When what is there is no project this version can read.
+    pub fn take_over(&mut self, files: Files) -> Result<(), Trouble> {
+        self.open_in(files, false, true, true).map(|_| ())
+    }
+
+    fn open_in(
+        &mut self,
+        files: Files,
+        take: bool,
+        lose: bool,
+        over: bool,
+    ) -> Result<bool, Trouble> {
         let mut new = Project::default();
         new.settings.name = "Untitled".into();
         let open = self.project.to_files();
         let empty = open == Project::default().to_files() || open == new.to_files();
         let moves = take && (self.history.last() > 0 || !empty);
         let new = if moves { &self.project } else { &new };
-        let (mut store, found) = Store::open(Memory::new(files), new)?;
+        let how = if over { Store::take_over } else { Store::open };
+        let (mut store, found) = how(Memory::new(files), new)?;
         if found.kind != Kind::Project && moves {
             store.begin(Arc::make_mut(&mut self.project), &mut self.history)?;
         } else if take && self.touched() && !lose {
@@ -235,9 +257,26 @@ impl Engine {
         Ok(true)
     }
 
+    /// From here on every command is refused, because somebody else is at the project: `why`
+    /// that is and how to change it. Without that they are possible again. What is being dragged
+    /// is where it was. This is about who has the project and not about what is in it, so it
+    /// stays when another one is opened.
+    pub fn set_read_only(&mut self, why: Option<(String, String)>) {
+        self.drag = Drag::default();
+        self.read_only = why.map(|(say, fix)| Refusal {
+            code: Code::ReadOnly,
+            say,
+            fix: Some(fix),
+        });
+    }
+
     /// Runs a command on the open project. The command and the answer are JSON: see
     /// `kino_commands::Envelope`, `kino_session::Drag` and `answer.rs`.
     pub fn run(&mut self, command: &str) -> String {
+        if let Some(why) = &self.read_only {
+            let why = newer(&self.project).unwrap_or_else(|| why.clone());
+            return line(&refused(why));
+        }
         let before = (self.history.last(), self.history.at());
         let answer = answer(
             Arc::make_mut(&mut self.project),

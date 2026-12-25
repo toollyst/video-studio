@@ -309,7 +309,8 @@ test("what was pressed right when the card was lost is not forgotten in silence"
     window.Worker = class extends Worker {
       constructor(...how: ConstructorParameters<typeof Worker>) {
         super(...how);
-        all.push(this);
+        // Only an engine says that it lost its card.
+        if (String(how[0]).includes("/worker-")) all.push(this);
       }
     };
   });

@@ -458,6 +458,46 @@ fn a_file_that_is_not_of_the_project_changes_nothing() {
     }
 }
 
+/// Whoever had it before can still write to the end of the journal that it knew, and can hold it
+/// so that nobody else can.
+#[test]
+fn whoever_takes_a_project_over_begins_a_new_journal() {
+    let mut before = Life::new(Memory::default());
+    before.text(TWO_SHOTS);
+    before.rest();
+    before
+        .run("project.rename", r#"{"name":"Just now"}"#)
+        .unwrap();
+    let first = |files: &Files, over: bool| {
+        let open = if over { Store::take_over } else { Store::open };
+        let (mut store, found) = open(Memory::new(files.clone()), &Project::default()).unwrap();
+        assert!(Some(&found.files) == before.states.last());
+        assert_eq!(found.history.last(), before.history.last());
+        let now: Files = store.disk().clone().into();
+        assert!(records(now.clone()) == found.files);
+        assert!(look(&Memory::new(now)).unwrap().files == found.files);
+        // What is done to the journal first.
+        let writes = store.disk().take_writes();
+        writes.iter().find_map(|write| match write {
+            Write::Rename { to, .. } if to == JOURNAL => Some("new"),
+            Write::Append { path, .. } if path == JOURNAL => Some("more"),
+            _ => None,
+        })
+    };
+    let behind: Files = before.store.disk().clone().into();
+    assert_eq!(
+        [false, true].map(|over| first(&behind, over)),
+        [Some("more"), Some("new")]
+    );
+    // With nothing done since it began its journal, another one would go on with that.
+    let (mut store, _) = Store::open(Memory::new(behind), &Project::default()).unwrap();
+    let rested: Files = store.disk().clone().into();
+    assert_eq!(
+        [false, true].map(|over| first(&rested, over)),
+        [None, Some("new")]
+    );
+}
+
 #[test]
 fn what_was_done_can_still_be_taken_back() {
     let mut dice = Dice(7);

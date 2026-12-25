@@ -8,12 +8,15 @@ import {
   name,
   PIECE,
   type Place,
+  sumOf,
   type Write,
 } from "./disk.ts";
 import type { Packed, Project, ProjectFile } from "./messages.ts";
 
 /** A file that only one can have open. The types of a page do not know what workers have. */
 export type OpenFile = {
+  read(bytes: Uint8Array, where: { at: number }): number;
+  getSize(): number;
   write(bytes: Uint8Array, where: { at: number }): number;
   truncate(size: number): void;
   flush(): void;
@@ -37,6 +40,16 @@ type Table = Turned & {
   files: Record<string, number>;
 };
 type Last = Turned & { project: string | null };
+const SIDES = ["a", "b"] as const;
+/** What is in both of the files that are written in turn. */
+type Sides = { a?: string | undefined; b?: string | undefined };
+/** So many numbers are left out for whoever had the project before and can still wake up. */
+const APART = 2 ** 32;
+/** How often something is read again that somebody else writes to right now. */
+const TIMES = 10;
+
+/** Another page has the project now, so nothing may be written there any more. */
+export class Taken extends Error {}
 /**
  * Whether a project is there, and not only files for one that is still on its way. The engine
  * writes this one after all others, and never takes it away again.
@@ -62,6 +75,12 @@ export class BrowserDisk implements Place {
   #open: { part: number; file: OpenFile } | undefined;
   /** The part that was added to and is not certain to stay. */
   #loose: number | undefined;
+  /** Whether it was added to since somebody looked whose project it is. */
+  #added = false;
+  /** Both tables as this page read or wrote them. Otherwise another page has the project. */
+  #sides: Sides = {};
+  /** Whether another page writes to it, and this one only looks. */
+  #looks = false;
 
   /** One that is not there yet begins with the first thing that is written. */
   constructor(root: FileSystemDirectoryHandle, id: string, example?: string) {
@@ -70,25 +89,75 @@ export class BrowserDisk implements Place {
     if (example) this.#table.example = example;
   }
 
-  /** Finds one that is there. When it cannot be read this fails and leaves it as it is. */
-  static async find(root: FileSystemDirectoryHandle, id: string): Promise<BrowserDisk> {
-    const disk = new BrowserDisk(root, id);
-    const [folder, parts] = await disk.#folders();
-    for await (const name of parts.keys()) disk.#parts.add(Number(name));
-    const { all, why } = await readTurned<Table>(folder, "table");
+  /**
+   * Finds one that is there, and makes it the one of this page. Whoever had it before cannot
+   * write to it from then on, so it is read after that. When it cannot be read this fails and
+   * leaves it as it is. `over` is whether somebody had it who can still wake up.
+   */
+  static async find(root: FileSystemDirectoryHandle, id: string, over = false) {
+    for (let times = 1; ; times++) {
+      const disk = new BrowserDisk(root, id);
+      const files = await disk.#look();
+      disk.#table.next += 1 + Math.floor(Math.random() * APART);
+      try {
+        await disk.#name();
+        return disk;
+      } catch (error) {
+        // It was changed while it was read.
+        if (error instanceof Taken && times < TIMES) continue;
+        if (over || error instanceof Taken || isHeld(error)) throw error;
+        // Nobody else has it. It can be read, and what cannot be written is said when it is.
+        await disk.#sweep();
+        disk.#written = files;
+        return disk;
+      }
+    }
+  }
+
+  /** Reads one that another page writes to, and changes nothing there. */
+  static async watch(root: FileSystemDirectoryHandle, id: string) {
+    for (let times = 1; ; times++) {
+      const disk = new BrowserDisk(root, id);
+      disk.#looks = true;
+      try {
+        await disk.#look();
+        const files = await disk.read();
+        await disk.#isSame();
+        return { disk, files };
+      } catch (error) {
+        if (times === TIMES) throw error;
+        await new Promise((later) => setTimeout(later, 10 * times));
+      }
+    }
+  }
+
+  /** Takes the newest table that is whole, and gives the parts in it. */
+  async #look(): Promise<number[]> {
+    const [folder, parts] = await this.#folders();
+    this.#parts.clear();
+    for await (const name of parts.keys()) this.#parts.add(Number(name));
+    const { all, why, sides } = await readTurned<Table>(folder, "table");
     // One that is no record is only missing where it is used, and all the rest is still there.
     const isWhole = ({ files }: Table) =>
-      Object.entries(files).every(([path, part]) => isAsset(path) || disk.#parts.has(part));
+      Object.entries(files).every(([path, part]) => isAsset(path) || this.#parts.has(part));
     // When the power went, a new part can be gone while the table that names it is there.
     const table = all.find(isWhole);
     if (!table) throw new Error(why || GONE);
-    disk.#written = all.flatMap(({ files }) => Object.values(files));
-    disk.#table = table;
+    [this.#table, this.#sides] = [table, sides];
+    this.#written = all.flatMap(({ files }) => Object.values(files));
     // One of them can belong to a table that was not taken.
-    table.next = Math.max(...all.map(({ next }) => next), ...[...disk.#parts].map((it) => it + 1));
-    await disk.#sweep();
-    disk.#written = Object.values(table.files);
-    return disk;
+    table.next = Math.max(...all.map(({ next }) => next), ...[...this.#parts].map((it) => it + 1));
+    return Object.values(table.files);
+  }
+
+  /** Fails when somebody else wrote a table since. */
+  async #isSame(): Promise<void> {
+    const [folder] = await this.#folders();
+    for (const side of SIDES) {
+      const file = await folder.getFileHandle(`table.${side}`).catch(missing);
+      const text = file && (await (await file.getFile()).text());
+      if ((text || undefined) !== this.#sides[side]) throw new Taken("it changed");
+    }
   }
 
   /** Nothing is left of it. */
@@ -143,7 +212,7 @@ export class BrowserDisk implements Place {
       const [bytes, at] = [rest as Uint8Array, this.#sizes.get(part) ?? 0];
       put(await this.#opened(part), bytes, at);
       this.#sizes.set(part, at + bytes.length);
-      this.#loose = part;
+      [this.#loose, this.#added] = [part, true];
     } else if (what === "rename" && part !== undefined) {
       files[rest as string] = part;
       delete files[path];
@@ -164,12 +233,23 @@ export class BrowserDisk implements Place {
     } else throw new Error(`cannot ${what} ${path}`);
   }
 
+  /** What was added to a file that nobody reads any more is not saved. */
   async flush(): Promise<void> {
     if (this.#loose !== undefined) (await this.#opened(this.#loose)).flush();
     this.#loose = undefined;
+    if (this.#added) await this.#isSame();
+    this.#added = false;
   }
 
   async file(path: string): Promise<Blob | undefined> {
+    const file = await this.#fileOf(path);
+    if (file || !this.#looks || path.startsWith(CACHE)) return file;
+    // The table can be another one by now.
+    await this.#look();
+    return this.#fileOf(path);
+  }
+
+  async #fileOf(path: string): Promise<Blob | undefined> {
     const [folder, parts] = await this.#folders();
     const part = this.#table.files[path];
     if (!path.startsWith(CACHE)) {
@@ -243,7 +323,7 @@ export class BrowserDisk implements Place {
   async #name(): Promise<void> {
     const [folder] = await this.#folders();
     const table = { ...this.#table, n: this.#table.n + 1 };
-    await writeTurned(folder, "table", table);
+    await writeTable(folder, table, this.#sides);
     this.#table.n = table.n;
     this.#changed = false;
     const now = Object.values(table.files);
@@ -512,13 +592,15 @@ export async function writeLast(
 async function readTurned<T extends Turned>(
   folder: FileSystemDirectoryHandle,
   name: string,
-): Promise<{ all: T[]; why: string }> {
+): Promise<{ all: T[]; why: string; sides: Sides }> {
   const all: T[] = [];
+  const sides: Sides = {};
   let [damaged, newer] = [0, false];
-  for (const side of ["a", "b"]) {
+  for (const side of SIDES) {
     const file = await folder.getFileHandle(`${name}.${side}`).catch(missing);
     if (!file) continue;
     const text = await (await file.getFile()).text();
+    sides[side] = text || undefined;
     const json = text.slice(text.indexOf("\n") + 1);
     if (text !== (await withSum(json))) damaged++;
     else {
@@ -529,14 +611,56 @@ async function readTurned<T extends Turned>(
   }
   // Only one that is not whole is the very first, and it was never finished.
   const why = newer ? "a newer version made it" : damaged > 1 ? "it is damaged" : "";
-  return { all: all.sort((a, b) => b.n - a.n), why };
+  return { all: all.sort((a, b) => b.n - a.n), why, sides };
+}
+
+/**
+ * The same for a table, but only when both are still as this page knows them. Nobody can change
+ * them in between, because both are open for that.
+ */
+async function writeTable(folder: Folder, table: Table, known: Sides): Promise<void> {
+  const turn = table.n % 2 ? "a" : "b";
+  const text = await withSum(JSON.stringify(table));
+  const bytes = new TextEncoder().encode(text);
+  const open: { [side in keyof Sides]: OpenFile } = {};
+  try {
+    // Always in this order, so that two pages never wait for each other. The other one is not
+    // made: two that are empty look damaged.
+    for (const side of SIDES) {
+      const how = { create: side === turn };
+      const file = await folder.getFileHandle(`table.${side}`, how).catch(missing);
+      if (file) open[side] = await openFile(file);
+    }
+    for (const side of SIDES) {
+      if (textIn(open[side]) !== known[side]) throw new Taken("another tab has it");
+    }
+    const file = open[turn] as OpenFile;
+    try {
+      file.truncate(0);
+      put(file, bytes, 0);
+      file.flush();
+      known[turn] = text;
+    } catch (error) {
+      known[turn] = textIn(file);
+      throw error;
+    }
+  } finally {
+    for (const file of Object.values(open)) file.close();
+  }
+}
+
+function textIn(file: OpenFile | undefined): string | undefined {
+  if (!file) return undefined;
+  const bytes = new Uint8Array(file.getSize());
+  file.read(bytes, { at: 0 });
+  return new TextDecoder().decode(bytes) || undefined;
 }
 
 /** Goes into the file whose turn it is, so the one before it stays. */
 async function writeTurned(
   folder: FileSystemDirectoryHandle,
   name: string,
-  is: Table | Last,
+  is: Last,
 ): Promise<void> {
   const side = is.n % 2 ? "a" : "b";
   const bytes = new TextEncoder().encode(await withSum(JSON.stringify(is)));
@@ -552,12 +676,6 @@ async function writeTurned(
 
 async function withSum(json: string): Promise<string> {
   return `${await sumOf(new TextEncoder().encode(json))}\n${json}`;
-}
-
-/** The SHA-256 of a text or a file, as letters. */
-async function sumOf(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return [...sum].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** The same for the same files, whatever order they come in. */
@@ -582,14 +700,18 @@ async function fill(file: OpenFile, bytes: Uint8Array | Blob): Promise<void> {
   }
 }
 
+/** Whether somebody else has a file open, who does not let go of it. */
+export const isHeld = (error: unknown): boolean => {
+  const { name } = error as Error;
+  return name === "NoModificationAllowedError" || name === "InvalidStateError";
+};
+
 async function openFile(handle: FileSystemFileHandle): Promise<OpenFile> {
   for (const begin = performance.now(); ; ) {
     try {
       return await (handle as CanOpen).createSyncAccessHandle();
     } catch (error) {
-      const { name } = error as Error;
-      const taken = name === "NoModificationAllowedError" || name === "InvalidStateError";
-      if (!taken || performance.now() - begin > LATE) throw error;
+      if (!isHeld(error) || performance.now() - begin > LATE) throw error;
       await new Promise((later) => setTimeout(later, 10));
     }
   }

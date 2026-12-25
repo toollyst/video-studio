@@ -59,9 +59,9 @@ export function Projects({ store, title, open, close }: Props) {
 /** What can be done with it, or why nothing can. */
 function Way({ one: { id, open, why } }: { one: Project }) {
   if (open === "here") return "Open now";
-  if (open === "elsewhere") return "Open in another tab";
   return (
     <>
+      {open === "elsewhere" && "Open in another tab "}
       {why && `Cannot be opened: ${why} `}
       <Do name={`project.${why ? "download" : "open"}Earlier`} given={{ project: id }}>
         {why ? "Download it as it is" : "Open"}

@@ -7,6 +7,7 @@ import { ROOMS, type Room } from "../rooms.ts";
 import { useValue } from "../use.ts";
 import { NewProject } from "./NewProject.tsx";
 import { Saved } from "./Saved.tsx";
+import { Turn } from "./Turn.tsx";
 
 /**
  * What went wrong. Some things only get better when the engine is started again.
@@ -86,6 +87,7 @@ export function Top(props: Props) {
       </nav>
       {children}
       <Saved store={store} can={can} used={used} />
+      <Turn store={store} />
       {projects}
       {jobs}
       {end}

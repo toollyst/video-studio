@@ -1,7 +1,10 @@
 import { OURS } from "./folder.ts";
 import type { Assets, Packed, ProjectFile, Unread } from "./messages.ts";
 
-/** What has to be done to a folder, see `kino_store::Disk`. */
+/**
+ * What has to be done to a folder, see `kino_store::Disk`. The one who saves puts a `"files"`
+ * before those that belong together, with how many they are.
+ */
 export type Write = [what: string, path: string, rest?: Uint8Array | string];
 
 /** What was there before is only replaced when all of it is written. */
@@ -24,8 +27,11 @@ export interface Place {
   at: number;
   /** How many bytes the project has. */
   readonly size: number;
-  /** All of it as it is now, also what is not certain to stay. */
-  read(): Promise<ProjectFile[]>;
+  /**
+   * All of it as it is now, also what is not certain to stay. `left` still has to be written: if
+   * somebody else changed one of those files, that is still so after this.
+   */
+  read(left?: Write[]): Promise<ProjectFile[]>;
   do(write: Write): Promise<void>;
   /** Comes back when all that was done will still be there later. */
   flush(): Promise<void>;
@@ -35,6 +41,12 @@ export interface Place {
   put(path: string, bytes: Blob): Promise<void>;
   /** The paths of all that is in `assets/`. */
   assets(): Promise<string[]>;
+  /**
+   * Whether somebody else changed one of the files that these replace. From then on `outside`
+   * says so, and no file may be written any more.
+   */
+  isChanged?(writes: Write[]): Promise<boolean>;
+  readonly outside?: string;
   close(): void;
 }
 
@@ -79,10 +91,38 @@ export const isAsset = (path: string): boolean => path.startsWith("assets/");
 export const whatOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** A folder on the computer of the visitor. */
+/** The SHA-256 of a text or a file, as letters. */
+export async function sumOf(bytes: BufferSource): Promise<string> {
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...sum].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The records that these replace or remove, with their bytes. Some can be on their way already. */
+function recordsIn(writes: Write[], bytes?: Uint8Array): Map<string, Uint8Array | undefined> {
+  const all = new Map<string, Uint8Array | undefined>();
+  for (const [what, path, rest] of writes) {
+    if (what === "write") bytes = rest as Uint8Array;
+    const to = what === "rename" ? (rest as string) : path;
+    if ((what === "rename" || what === "remove") && !to.startsWith("."))
+      all.set(to, what === "rename" ? bytes : undefined);
+  }
+  return all;
+}
+
+/**
+ * A folder on the computer of the visitor. Any program can write there too: a text editor, one
+ * that keeps folders the same on several computers, or this page in another tab. So before a file
+ * is replaced it has to be as it was read or written here last. Whoever writes in the moment
+ * between that look and the change is not noticed, because no browser can lock a file there.
+ */
 export class FolderDisk implements Place {
   readonly folder: string;
   at = 0;
+  outside = "";
+  /** The SHA-256 of every record as it was here last. One without any was not there. */
+  #sums = new Map<string, string>();
+  /** The same for the journal, which can be long: how big it is and when it was written. */
+  #journal: string | undefined;
   #root: FileSystemDirectoryHandle;
   #next: Uint8Array | undefined;
   #sizes = new Map<string, number>();
@@ -97,7 +137,7 @@ export class FolderDisk implements Place {
   }
 
   /** The records, our own hidden files, and of everything else only that it is there. */
-  async read(): Promise<ProjectFile[]> {
+  async read(left: Write[] = []): Promise<ProjectFile[]> {
     const found: { path: string; handle: FileSystemFileHandle }[] = [];
     const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
       for await (const [name, handle] of folder.entries()) {
@@ -112,14 +152,27 @@ export class FolderDisk implements Place {
     await walk(this.#root, "");
     const journal = await this.#file(JOURNAL, false).catch(() => undefined);
     if (journal) found.push({ path: JOURNAL, handle: journal });
+    const [sums, stamp, size = 0] = [this.#sums, this.#journal, this.#sizes.get(JOURNAL)];
     this.#sizes.clear();
+    this.#sums = new Map();
+    this.#journal = undefined;
     const files = await forEach(found, async ({ path, handle }) => {
       if (path !== JOURNAL && !OURS.test(path)) return { path, bytes: new Uint8Array() };
       const file = await handle.getFile();
-      if (path === JOURNAL) this.at = file.lastModified;
-      this.#sizes.set(path, file.size);
-      return { path, bytes: new Uint8Array(await file.arrayBuffer()) };
+      if (path === JOURNAL) [this.at, this.#journal] = [file.lastModified, stampOf(file)];
+      // What is left goes on where this page stopped, whatever somebody else put there.
+      const ours = path === JOURNAL && left.length > 0 ? file.slice(0, size) : file;
+      this.#sizes.set(path, ours.size);
+      const bytes = new Uint8Array(await ours.arrayBuffer());
+      if (path !== JOURNAL) this.#sums.set(path, await sumOf(bytes));
+      return { path, bytes };
     });
+    if (left.length > 0) this.#journal = stamp;
+    for (const path of recordsIn(left).keys()) {
+      const sum = sums.get(path);
+      if (sum) this.#sums.set(path, sum);
+      else this.#sums.delete(path);
+    }
     // It is not there yet, but whoever puts it into its place counts on it.
     if (this.#next) files.push({ path: NEW, bytes: this.#next as Uint8Array<ArrayBuffer> });
     return files;
@@ -128,22 +181,53 @@ export class FolderDisk implements Place {
   async do([what, path, rest]: Write): Promise<void> {
     if (what === "write" && path === NEW) this.#next = rest as Uint8Array;
     else if (what === "rename" && this.#next) {
-      await this.#put(rest as string, this.#next, 0);
+      const to = rest as string;
+      if (to === JOURNAL) await this.#journalIsOurs();
+      await this.#put(to, this.#next, 0);
+      if (to !== JOURNAL) this.#sums.set(to, await sumOf(this.#next as Uint8Array<ArrayBuffer>));
       this.#next = undefined;
     } else if (what === "append") {
+      await this.#journalIsOurs();
       await this.#put(path, rest as Uint8Array, this.#sizes.get(path) ?? 0);
     } else if (what === "remove") {
       const folder = await this.#folder(path, false).catch(missing);
       await folder?.removeEntry(name(path)).catch(missing);
       this.#sizes.delete(path);
+      this.#sums.delete(path);
     } else if (what !== "sync" && what !== "exported") throw new Error(`cannot ${what} ${path}`);
+  }
+
+  async isChanged(writes: Write[]): Promise<boolean> {
+    if (this.outside) return true;
+    const sumNow = async (path: string) => {
+      const file = await this.file(path);
+      return file && sumOf(await file.arrayBuffer());
+    };
+    const changed = await forEach([...recordsIn(writes, this.#next)], async ([path, bytes]) => {
+      const now = await sumNow(path);
+      if (now === this.#sums.get(path)) return [];
+      // It can also be there already, from a try after which something else went wrong.
+      const wanted = bytes && (await sumOf(bytes as Uint8Array<ArrayBuffer>));
+      return now === wanted ? [] : [path];
+    });
+    const [first, ...more] = changed.flat().sort();
+    if (!first) return false;
+    const and = more.length > 0 ? ` and ${more.length} more` : "";
+    this.outside = `files in the folder changed outside: ${first}${and}`;
+    return true;
+  }
+
+  /** Whatever somebody else added to it would be gone. */
+  async #journalIsOurs(): Promise<void> {
+    const file = await this.file(JOURNAL);
+    if ((file && stampOf(file)) !== this.#journal) throw new Error(ANOTHER);
   }
 
   // A file that is closed is there, and nobody can ask for more.
   async flush(): Promise<void> {}
   close(): void {}
 
-  async file(path: string): Promise<Blob | undefined> {
+  async file(path: string): Promise<File | undefined> {
     return (await this.#file(path, false).catch(missing))?.getFile();
   }
 
@@ -176,6 +260,7 @@ export class FolderDisk implements Place {
     await writer.close();
     const size = bytes instanceof Blob ? bytes.size : bytes.length;
     if (!path.startsWith(CACHE)) this.#sizes.set(path, position + size);
+    if (path === JOURNAL) this.#journal = stampOf(await file.getFile());
   }
 
   async #file(path: string, create: boolean): Promise<FileSystemFileHandle> {
@@ -190,6 +275,10 @@ export class FolderDisk implements Place {
     return folder;
   }
 }
+
+const ANOTHER = "another program wrote to this folder";
+
+const stampOf = ({ size, lastModified }: File) => `${size} ${lastModified}`;
 
 export function name(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);

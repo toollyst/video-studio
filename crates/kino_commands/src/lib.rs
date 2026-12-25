@@ -59,7 +59,7 @@ pub use commands::project::other_calc;
 pub use commands::set::{Set, calc_differs, set_of};
 pub use commands::{about, names};
 pub use envelope::{Code, Envelope, Refusal};
-pub use history::{Entry, History, Logged, Turned};
+pub use history::{Entry, History, Logged, Turned, newer};
 pub use new_project::new_project;
 pub use script::{Ran, Wrong, run_file, run_text};
 pub use shape::{Part, Shape};

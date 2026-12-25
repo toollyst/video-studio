@@ -102,7 +102,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Leaning on the way without taking the path along took 2.
 // Things that go along with each other took 28: in what order everything is calculated, the ways
 // that are kept, and saying a place anew so that nothing jumps.
-const EVERYTHING_KB: usize = 1293;
+// Keeping a project whole that several tabs have open, or that another program changes in its
+// folder, took 6.
+const EVERYTHING_KB: usize = 1299;
 
 /// What reads pictures. It is in the part that comes later, and in no other.
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];

@@ -149,6 +149,10 @@ export class Engine {
         // Whether it comes is heard in another way.
         return void parts.media().catch(() => {});
       }
+      if ("opened" in data) {
+        this.past.opened([]);
+        return void this.#saved(data.opened).catch(() => {});
+      }
       if ("again" in data) {
         if (parts.value.state === "here") jobs.forget(UNFETCHED);
         this.#askAgain();
@@ -304,14 +308,15 @@ export class Engine {
    * Keeps a picture with the project and says what it is: `picture_file` in the engine. Nothing
    * has it on it yet. Fails when it cannot be used.
    */
-  async addPicture(file: File): Promise<PictureFile> {
+  async addPicture(file: File): Promise<PictureFile | Refused> {
     const reader = new Reader(this.parts.media());
     try {
       const said = await reader.ask({ file, name: file.name });
       if (!("answer" in said)) throw new Error("it could not be read");
       const is: PictureFile = JSON.parse(said.answer);
-      await this.#ask({ do: "keep", asset: is.asset, path: said.path, bytes: file });
-      return is;
+      const ask: Ask = { do: "keep", asset: is.asset, path: said.path, bytes: file };
+      const refused = await this.#ask(ask);
+      return refused ? JSON.parse(refused) : is;
     } finally {
       reader.close();
     }

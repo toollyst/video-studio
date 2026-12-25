@@ -5,6 +5,7 @@ import {
   list,
   peek,
   readLast,
+  Taken,
   withRoom,
   writeLast,
 } from "../src/bridge/browser.ts";
@@ -44,6 +45,8 @@ class Inside {
       all.set(path, now);
     };
     const open = {
+      getSize: () => all.get(path)?.length ?? 0,
+      read: (bytes: Uint8Array) => bytes.set(all.get(path) ?? new Uint8Array()),
       write: (bytes: Uint8Array, { at }: { at: number }) => {
         const isFull = this.full(path);
         const length = isFull ? bytes.length >> 1 : this.#part(bytes.length);
@@ -287,7 +290,7 @@ test("a project without one of its pictures opens as it was last, and takes it b
     const disk = await BrowserDisk.find(root, "br_1");
     const files = await disk.read();
     expect(files.map(({ path }) => path).sort()).toEqual(Object.keys(before).sort());
-    expect(await read(root)).toEqual(before);
+    expect(await read(new Inside(new Map(inside.all)).folder())).toEqual(before);
     const { all, lost } = await assetsIn(disk);
     expect(all.map(({ path }) => path)).toEqual(left ? [a, b] : [b]);
     expect(lost).toEqual(left ? [] : [{ path: a, why: NO_FILE }]);
@@ -307,7 +310,7 @@ test("when a new part is gone, the table before it still counts", async () => {
   for (const write of [...journal(0), ...change(1, ["project.json", "scenes/a.json"])]) {
     await disk.do(write);
   }
-  const before = without(await read(inside.folder()));
+  const before = without(await read(new Inside(new Map(inside.all)).folder()));
   const old = new Set(inside.all.keys());
   for (const write of change(2, ["project.json", "scenes/a.json"])) await disk.do(write);
   const parts = [...inside.all.keys()].filter((path) => path.includes("/parts/"));
@@ -579,5 +582,35 @@ test("what is saved waits for a copy that is just being written, and takes its r
     // Only one of them had to make room.
     expect([saved, copiesIn(inside)]).toEqual([1, []]);
     expect(await read(root)).toEqual(await read(whole.folder()));
+  }
+});
+
+test("whoever had a project before can write nothing to it any more", async () => {
+  // It wakes up after so many of these were done, and the other one took it at that point.
+  for (let begun = journal(0).length + 1; begun < ALL.length - 1; begun++) {
+    const inside = new Inside();
+    const root = inside.folder();
+    const first = new BrowserDisk(root, "br_1");
+    for (const write of ALL.slice(0, begun)) await first.do(write);
+    const looks = new Map(inside.all);
+    const { files } = await BrowserDisk.watch(root, "br_1");
+    expect(inside.all).toEqual(looks);
+    const second = await BrowserDisk.find(root, "br_1", true);
+    expect(await second.read()).toEqual(files);
+    for (const write of journal(8)) await second.do(write);
+    const mine = await second.read();
+    const wakes = async () => {
+      for (const write of ALL.slice(begun)) {
+        await first.do(write);
+        await first.flush();
+      }
+    };
+    await expect(wakes(), `after ${begun}`).rejects.toThrow(Taken);
+    expect(await second.read()).toEqual(mine);
+    for (const write of change(9, ["project.json"])) await second.do(write);
+    const { files: now } = await BrowserDisk.watch(root, "br_1");
+    const text = new Map(now.map(({ path, bytes }) => [path, new TextDecoder().decode(bytes)]));
+    expect(text.get(JOURNAL)).toBe("head 8\nfiles 9\nsettled 9\n");
+    expect(text.get("project.json")).toBe("project.json is 9");
   }
 });

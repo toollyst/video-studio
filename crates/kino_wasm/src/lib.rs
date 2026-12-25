@@ -112,6 +112,22 @@ impl Engine {
         Ok(self.engine.open_to_save(files.0, take, lose)?)
     }
 
+    /// See `kino_engine::Engine::take_over`.
+    ///
+    /// # Errors
+    /// When it is no project this version can read. The old one stays open.
+    #[wasm_bindgen(js_name = takeOver)]
+    pub fn take_over(&mut self, files: Files) -> Result<(), JsError> {
+        Ok(self.engine.take_over(files.0)?)
+    }
+
+    /// See `kino_engine::Engine::set_read_only`. Without anything to `say` it is over.
+    #[wasm_bindgen(js_name = setReadOnly)]
+    pub fn set_read_only(&mut self, say: Option<String>, fix: Option<String>) {
+        self.engine
+            .set_read_only(say.map(|say| (say, fix.unwrap_or_default())));
+    }
+
     /// See `kino_engine::Engine::tick`.
     pub fn tick(&mut self, now: Option<f64>) {
         self.engine.tick(now.map(|now| now as u64));

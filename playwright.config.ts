@@ -69,6 +69,7 @@ export default defineConfig({
         "shell",
         "strip",
         "surface",
+        "two-tabs",
         "views",
       ].map((it) => `${it}.spec.ts`),
       use: {

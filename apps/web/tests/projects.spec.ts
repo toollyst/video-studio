@@ -3,6 +3,7 @@ import { cpSync, readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Project } from "../../../packages/api/src/types.ts";
 import { wears } from "./film.ts";
+import { call, type Disk, disk, filesOf, tables, write } from "./kept.ts";
 import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
 
 const button = (page: Page, name: string) =>
@@ -57,69 +58,6 @@ async function rename(page: Page, name: string) {
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Name", { exact: true }).press("Enter");
   await expect(entity(page)).toContainText(`${name} (`);
-}
-
-/** Does something by its name, and gives the answer. */
-async function call(page: Page, name: string, args: object = {}): Promise<string> {
-  const all = page.locator('[data-do="all.show"]');
-  if ((await all.getAttribute("aria-expanded")) !== "true") await all.click();
-  await page.getByLabel("Command", { exact: true }).selectOption(name);
-  // Not the answer from before.
-  await expect(page.getByLabel("Answer")).toBeEmpty();
-  await page.getByLabel("Arguments").fill(JSON.stringify(args));
-  await press(page, "Do");
-  await expect(page.getByLabel("Answer")).not.toBeEmpty();
-  return page.getByLabel("Answer").innerText();
-}
-
-type Disk = Record<string, string>;
-/** Every file of ours inside the browser. Every letter stands for one byte. */
-const disk = (page: Page): Promise<Disk> =>
-  page.evaluate(async () => {
-    const all: Record<string, string> = {};
-    const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
-      for await (const [name, one] of folder.entries()) {
-        if (one instanceof FileSystemFileHandle) {
-          const bytes = await (await one.getFile()).arrayBuffer();
-          all[inside + name] = new TextDecoder("latin1").decode(bytes);
-        } else await walk(one as FileSystemDirectoryHandle, `${inside}${name}/`);
-      }
-    };
-    const top = await navigator.storage.getDirectory();
-    await walk(await top.getDirectoryHandle("kino"), "");
-    return all;
-  });
-
-/** Puts these files there behind the back of the page, or takes away those without a text. */
-const write = (page: Page, all: [path: string, text: string | null][]) =>
-  page.evaluate(async (all) => {
-    for (const [path, text] of all) {
-      const [name = "", ...names] = path.split("/").reverse();
-      let folder = await navigator.storage.getDirectory();
-      for (const one of ["kino", ...names.reverse()]) {
-        folder = await folder.getDirectoryHandle(one, { create: true });
-      }
-      const file = await folder.getFileHandle(name, { create: true });
-      const writer = await file.createWritable();
-      await writer.write(text ?? "");
-      await writer.close();
-      if (text === null) await folder.removeEntry(name);
-    }
-  }, all);
-
-/** Both tables of a project, the newest first. */
-const tables = (disk: Disk, id: string): { n: number; files: Record<string, number> }[] =>
-  ["a", "b"]
-    .flatMap((side) => disk[`projects/${id}/table.${side}`]?.slice(65) ?? [])
-    .map((json) => JSON.parse(json))
-    .sort((a, b) => b.n - a.n);
-
-/** The files of a project, as the newest table names them. */
-function filesOf(disk: Disk, id: string): Disk {
-  const parts = Object.entries(tables(disk, id)[0]?.files ?? {});
-  return Object.fromEntries(
-    parts.map(([path, n]) => [path, disk[`projects/${id}/parts/${n}`] ?? ""]),
-  );
 }
 
 const sizeOf = (disk: Disk, id: string) =>
@@ -469,17 +407,9 @@ test("one that is open in another tab is left alone", async ({ page }) => {
   await openShots(other);
   await rename(other, "First");
   await expect(saved(other)).toHaveText("Saved");
-  for (const [here, name] of [
-    [page, "Two shots"],
-    [other, "Untitled 1"],
-  ] as const) {
-    await list(here);
-    await expect(rows(here, name)).toContainText("Open in another tab");
-    await expect(rows(here, name).getByRole("button")).toHaveCount(0);
-    await expect(rows(here, "Open now")).toHaveCount(1);
-    const said = await call(here, "project.openEarlier", { project: await idOf(here, name) });
-    expect(said).toBe("it is open in another tab");
-  }
+  await list(page);
+  await expect(rows(page, "Two shots")).toContainText("Open in another tab");
+  await expect(rows(page, "Open now")).toHaveCount(1);
 
   // To read the list while the other one writes breaks nothing there.
   const states = await saved(other).evaluateHandle((saved) => {
@@ -500,11 +430,18 @@ test("one that is open in another tab is left alone", async ({ page }) => {
   await expect(saved(other)).toHaveText("Saved");
   expect((await states.evaluate((all) => [...all])).sort()).toEqual(["saved", "saving"]);
 
+  // To open it only shows it. It is the turn of this one when the other one is gone.
   const name = await entity(other).innerText();
-  await other.close();
+  const editing = page.locator("[data-editing]");
   await list(page);
   await goTo(page, "Two shots");
+  await expect(editing).toContainText("Being edited in another tab");
   await expect(entity(page)).toHaveText(name);
+  await other.close();
+  await expect(editing).toHaveText("You can edit here now");
+  await rename(page, "Mine");
+  await expect(editing).toHaveCount(0);
+  await expect(saved(page)).toHaveText("Saved");
 });
 
 test("what is not saved asks before another one opens", async ({ page }) => {

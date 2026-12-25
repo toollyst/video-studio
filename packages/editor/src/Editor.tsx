@@ -1087,6 +1087,12 @@ export function Editor() {
   // When something went wrong, the top of the page says what.
   const opened = async (how: Promise<Outline | undefined>) =>
     (await how) ? undefined : refused("badValue", "no project was opened");
+  /** Says so when the other tab does not give the project away. */
+  const turning = async (coming: Promise<Refused | undefined>) => {
+    const no = await coming.catch(({ message }: Error) => refused("badValue", message));
+    if (no) refuse(no.refused.say, true, no.refused.fix);
+    return no;
+  };
   /** Nobody else says why something with the projects of this browser cannot be done. */
   const saying = async (does: () => Promise<Listed | Refused | undefined>) => {
     const said = await does().catch(({ message }: Error) => refused("badValue", message));
@@ -1129,6 +1135,8 @@ export function Editor() {
       refuse(said.refused.say, true);
       return said;
     },
+    "project.editHere": () => turning(store.editHere()),
+    "project.followOther": () => turning(store.followOther()),
     "project.download": download,
     "picture.add": async () => {
       const file = await choosePicture();

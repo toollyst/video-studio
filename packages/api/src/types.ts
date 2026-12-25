@@ -132,6 +132,8 @@ export type AppName =
   | "problems.show"
   | "project.download"
   | "project.downloadEarlier"
+  | "project.editHere"
+  | "project.followOther"
   | "project.keepInBrowser"
   | "project.list"
   | "project.new"
@@ -816,7 +818,11 @@ export type Args = {
     /** Its id in the list of projects. */
     project: string;
   };
-  /** Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is. */
+  /** Goes on with the project in this tab when another tab has it. That one saves everything first, and from then on only shows it. */
+  "project.editHere": Record<string, never>;
+  /** Gives up what could not be saved here after another tab took the project over, and shows what that one does. */
+  "project.followOther": Record<string, never>;
+  /** Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is, and so does what another tab made of it after it took it over. */
   "project.keepInBrowser": Record<string, never>;
   /** Shows the projects that are kept in this browser, the newest first. Doing it again reads the list again. */
   "project.list": Record<string, never>;
@@ -1273,6 +1279,8 @@ export type Answers = {
   "project.calc": Calc;
   "project.download": Record<string, never> | Refused;
   "project.downloadEarlier": Record<string, never> | Refused;
+  "project.editHere": Record<string, never> | Refused;
+  "project.followOther": Record<string, never> | Refused;
   "project.keepInBrowser": Record<string, never> | Refused;
   "project.list": Projects | Refused;
   "project.new": Record<string, never> | Refused;

@@ -504,15 +504,18 @@ test("a project is open in one tab at a time", async ({ page }) => {
   const other = await page.context().newPage();
   await other.goto("/");
   await expect(main(other)).toHaveAttribute("data-state", "ready", { timeout: 3000 });
-  await expect(other.getByRole("alert")).toHaveText(
-    "The last project could not be opened: it is open in another tab",
-  );
-  await expect(other.getByRole("status")).toHaveText("Untitled");
+  await expect(other.getByRole("alert")).toHaveCount(0);
+  await expect(entity(other)).toHaveText("First tab (prop)");
+  const editing = other.locator("[data-editing]");
+  await expect(editing).toContainText("Being edited in another tab");
+  await expect(page.locator("[data-editing]")).toHaveCount(0);
   await rename(page, "Still here");
+  await expect(entity(other)).toHaveText("Still here (prop)");
   await expect(saved(page)).toHaveText("Saved");
   await other.close();
   const later = await comeBack(page);
   await expect(entity(later)).toHaveText("Still here (prop)");
+  await expect(later.locator("[data-editing]")).toHaveCount(0);
 });
 
 test("of two tabs, the one that saved last opens again, and the other says so", async ({

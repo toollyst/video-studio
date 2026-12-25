@@ -295,10 +295,21 @@ define! {
     OpenFolder {}
 
     /// Saves the project in this browser from then on, with all that was done to it. The folder
-    /// it was in stays as it is.
+    /// it was in stays as it is, and so does what another tab made of it after it took it over.
     App "project.keepInBrowser" -> NOTHING, Edit, Quick,
         ["브라우저에 두기", "Keep it in this browser"] when ["engine"],
     KeepInBrowser {}
+
+    /// Goes on with the project in this tab when another tab has it. That one saves everything
+    /// first, and from then on only shows it.
+    App "project.editHere" -> NOTHING, Edit, Quick, ["여기서 편집", "Edit here"] when ["engine"],
+    EditHere {}
+
+    /// Gives up what could not be saved here after another tab took the project over, and shows
+    /// what that one does.
+    App "project.followOther" -> NOTHING, Edit, Quick,
+        ["다른 탭 따라 보기", "Follow the other tab"] when ["engine"],
+    FollowOther {}
 
     /// Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it
     /// yet: `entity.setMaterial` does that with the `asset` it says.

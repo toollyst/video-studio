@@ -44,8 +44,9 @@ export function AddPicture({ engine, is, set, fail }: AddProps) {
     if (!file || !engine) return;
     fail("");
     try {
-      const { asset, name } = await engine.addPicture(file);
-      await set({ asset, name });
+      const is = await engine.addPicture(file);
+      if ("refused" in is) return fail(is.refused.say);
+      await set({ asset: is.asset, name: is.name });
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }

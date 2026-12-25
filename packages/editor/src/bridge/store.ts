@@ -1,4 +1,13 @@
-import type { Assets, Project, Raw, SaverAsk, SaverSays, Saving, Used } from "./messages.ts";
+import type {
+  Assets,
+  Project,
+  Raw,
+  Refused,
+  SaverAsk,
+  SaverSays,
+  Saving,
+  Used,
+} from "./messages.ts";
 import { Value, type Watched } from "./watch.ts";
 
 type Numbered = Extract<SaverSays, { n: number }>;
@@ -18,6 +27,7 @@ export class Store {
   #worker = new Worker(new URL("./saver.ts", import.meta.url), { type: "module" });
   #saving = new Value<Saving | undefined>(undefined);
   #loose = new Value(false);
+  #came = new Value(false);
   /** What was said last, and how much the engine had told until its last answer. */
   #said: Saving | undefined;
   #sent = 0;
@@ -39,15 +49,21 @@ export class Store {
       if ("used" in data) return this.#waiting.shift()?.(data.used);
       if ("assets" in data) return this.#forAssets.shift()?.(data.assets);
       if ("n" in data) return this.#asking.get(data.n)?.(data);
+      const before = this.#said;
       this.#said = data.saving;
+      const { editing, project } = data.saving;
+      const isSame = before?.project === project;
+      if (isSame && before.editing === "tab" && editing === "here") this.#came.value = true;
+      else if (!isSame || editing !== "here") this.#came.value = false;
       this.#show();
     };
     this.#worker.onerror = () => {
       const none = { folder: "", project: "", at: 0, full: false, exported: true, heard: 0 };
+      const here = { editing: "here", turnWhy: "" } as const;
       this.isGone = true;
       for (const all of this.#forAssets.splice(0)) all(NONE);
       this.#saving.value = {
-        ...(this.#said ?? { ...none, left: "" }),
+        ...(this.#said ?? { ...none, ...here, left: "" }),
         state: "failed",
         why: "the part that saves stopped. Download the project and load this page again",
       };
@@ -84,6 +100,27 @@ export class Store {
 
   ran(): void {
     this.#ran = true;
+    this.#came.value = false;
+  }
+
+  /** Whether the project came here by itself, because the tab that had it is gone. */
+  get came(): Watched<boolean> {
+    return this.#came;
+  }
+
+  /** Goes on with the project in this tab when another one has it, or says why not. */
+  editHere(): Promise<Refused | undefined> {
+    return this.#turns("editHere");
+  }
+
+  /** Gives up what was done here after another tab took the project over. */
+  followOther(): Promise<Refused | undefined> {
+    return this.#turns("followOther");
+  }
+
+  async #turns(what: "editHere" | "followOther"): Promise<Refused | undefined> {
+    const says = await this.#askFor((n) => ({ do: what, n }));
+    return "refused" in says ? says.refused : undefined;
   }
 
   used(): Promise<Used> {
