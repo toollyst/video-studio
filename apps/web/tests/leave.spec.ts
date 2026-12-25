@@ -135,6 +135,53 @@ test("what was typed is taken once when a field is left, and Escape drops it", a
   expect(await steps(page)).toBe(count + 3);
 });
 
+test("letters can be marked past the edge of a field while something is typed", async ({
+  page,
+}) => {
+  await entity(page, "Box").click();
+  // To ask the engine would leave the field.
+  const steps = page.getByRole("list", { name: "History" }).getByRole("listitem");
+  let count = await steps.count();
+  await page.evaluate(() => {
+    const click = ({ target }: Event) => Object.assign(window, { on: (target as Element).tagName });
+    window.addEventListener("click", click, true);
+  });
+  for (const [name, half, whole] of [
+    ["x", "12x", "12"],
+    ["y", "35", "3.5"],
+    ["Name", "half typed words", "half"],
+  ] as const) {
+    const at = field(page, name);
+    const box = await at.boundingBox();
+    if (!box) throw new Error(name);
+    const y = box.y + box.height / 2;
+    for (const [from, to] of [
+      [box.x + 20, box.x - 20],
+      [box.x + 6, box.x + box.width + 20],
+    ] as const) {
+      // This also marks nothing any more: what is marked already would be dragged away.
+      await at.fill(to > from ? "1" : half);
+      await page.mouse.move(from, y);
+      await page.mouse.down();
+      // A press can also end what an input method was still writing.
+      if (to > from) await at.fill(half);
+      await page.mouse.move(to, y, { steps: 5 });
+      await page.mouse.up();
+      // It ends with a click on something else.
+      expect(await page.evaluate(() => Reflect.get(window, "on"))).not.toBe("INPUT");
+      await expect(at).toHaveValue(half);
+      await expect(at).toHaveAttribute("data-unsent");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(steps).toHaveCount(count);
+    }
+    await at.fill(whole);
+    await at.press("Enter");
+    await sent(at);
+    await expect(at).toHaveValue(whole);
+    await expect(steps).toHaveCount(++count);
+  }
+});
+
 test("what was typed for one thing never goes to the next one", async ({ page }) => {
   const [, second] = (await facts(page)).shots;
   await shot(page, 0).click();

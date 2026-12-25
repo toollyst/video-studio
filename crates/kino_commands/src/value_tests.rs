@@ -131,6 +131,40 @@ fn field_of(of: &str, path: &[Json]) -> String {
     format!("{record}{moves} {steps}")
 }
 
+/// What is only kept, without a type, is written in the order in which it was read.
+#[test]
+fn a_name_that_is_taken_out_and_put_back_is_where_it_was() {
+    let mut world = world(&every_field());
+    let score = "sr_00000000000000000000000001";
+    let set = |path: &str, to: &str| {
+        let to = if to.is_empty() { "" } else { ",\"to\":" }.to_string() + to;
+        format!(r#"{{"of":"{score}","path":["players",{path}]{to}}}"#)
+    };
+    let player = r#"{"part":"first","plays":{"with":"a bow","on":4,"for":"long"},"late":2}"#;
+    world.run("value.set", &set("0", player)).unwrap();
+    let was = world.project.to_files();
+    let text = String::from_utf8(was[&format!("scores/{score}.json")].clone()).unwrap();
+    assert!(text.contains(player), "{text}");
+    let outs = [r#"0,"part""#, r#"0,"plays","with""#, r#"0,"plays","on""#];
+    let outs = outs.map(|path| set(path, ""));
+    let one = |args: &String| format!(r#"{{"name":"value.set","args":{args}}}"#);
+    let all = outs.each_ref().map(one).join(",");
+    let mut ways = vec![("batch", format!(r#"{{"name":"All","commands":[{all}]}}"#))];
+    ways.extend(outs.map(|args| ("value.set", args)));
+    let this = format!(r#"{{"records":["{score}"]}}"#);
+    for (name, args) in &ways {
+        for (back, how) in [("history.undo", "{}"), ("history.undoThis", &this)] {
+            world.run(name, args).unwrap();
+            assert!(world.project.to_files() != was, "{name} {args}");
+            world.run(back, how).unwrap();
+            assert!(
+                world.project.to_files() == was,
+                "{back} after {name} {args}"
+            );
+        }
+    }
+}
+
 #[test]
 fn every_field_can_be_changed_and_taken_back() {
     change_every(false, 700, 400);

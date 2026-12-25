@@ -72,11 +72,16 @@ export function useTyped(
   );
   useEffect(() => () => void go(), [go]);
   useEffect(() => {
-    // The field is only left after this, and by then a hand has begun something else.
-    const press = ({ target }: Event) => target !== typed?.field && go();
+    // The field is only left after this, and by then a hand has begun something else. A screen
+    // reader can press without a pointer or moving the focus, and that click has no `detail`. The
+    // one of a hand comes after its press, and anywhere when it marked letters.
+    const press = ({ type, target, detail }: UIEvent) =>
+      (type === "pointerdown" || !detail) && target !== typed?.field && go();
+    const all = new AbortController();
+    const early = { capture: true, signal: all.signal };
     const page = typed?.field.ownerDocument;
-    page?.addEventListener("pointerdown", press, true);
-    return () => page?.removeEventListener("pointerdown", press, true);
+    for (const how of ["pointerdown", "click"] as const) page?.addEventListener(how, press, early);
+    return () => all.abort();
   }, [typed, go]);
   const hold = (next: Typed | undefined) => {
     held.current = next;

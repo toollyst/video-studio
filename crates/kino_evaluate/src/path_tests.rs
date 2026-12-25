@@ -1,11 +1,11 @@
 //! The curves between the points of a path.
 
-use kino_document::Point;
-use kino_math::{Bezier, add, length, on_curve, pow, sqrt, subtract, unit};
+use kino_document::{Calc, Point};
+use kino_math::{Bezier, Time, add, length, on_curve, pow, sqrt, subtract, unit};
 
 use crate::path::Path;
 use crate::tests::Dice;
-use crate::{curves_of, handles_of};
+use crate::{curves_of, handles_of, passes_at};
 
 fn points(places: &[[f64; 3]], shape: &str) -> Vec<Point> {
     let point = |p: &[f64; 3]| Point {
@@ -30,6 +30,20 @@ fn on_lines(places: &[[f64; 3]], mut s: f64) -> [f64; 3] {
         s -= length(way);
     }
     places[places.len() - 1]
+}
+
+#[test]
+fn a_bend_is_also_passed_before_the_beginning_of_time() {
+    let passed = |start: i64| {
+        let mut all = points(&[[0.0; 3], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]], "corner");
+        all[0].t = Some(Time::from_flicks(start));
+        all[2].t = Some(Time::from_flicks(start + 1001));
+        passes_at(&Calc::default(), &all, 1).unwrap().flicks() - start
+    };
+    assert!((1..1001).contains(&passed(0)));
+    for start in [-1, -500, -1001, -90_000] {
+        assert_eq!(passed(start), passed(0), "{start}");
+    }
 }
 
 #[test]

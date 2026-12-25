@@ -24,6 +24,8 @@ mod problems;
 mod same_everywhere;
 mod sample;
 mod set;
+#[cfg(test)]
+mod shake_tests;
 
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};

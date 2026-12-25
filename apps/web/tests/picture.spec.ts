@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { listen, made, on, pathOf, start, wears } from "./film.ts";
@@ -485,6 +485,31 @@ test("a film that is made right away has its pictures from the first frame on", 
   await expect(page.getByText("Preparing")).toHaveCount(0);
   expect((await first("later.zip")).equals(now)).toBe(true);
   expect(now.equals(without)).toBe(false);
+});
+
+test("a film that is made without a picture says which one", async ({ page }, info) => {
+  await start(page, info, 58_800_000, 58_800_000);
+  const says = on(page).jobs.locator("output");
+  const missing = says.filter({ hasText: "Not shown: bricks.png: its file is missing" });
+  const films = async (are: number) => {
+    await on(page).make.click();
+    await made(info, "Two shots.mp4", "film.mp4");
+    await on(page).pictures.click();
+    await made(info, "Two shots-pictures.zip", "pictures.zip");
+    await expect(says.filter({ hasText: "4 frames, 0.167 s, " }).last()).toBeVisible();
+    await expect(missing).toHaveCount(are);
+    await expect(says.filter({ hasText: "Not shown" })).toHaveCount(are);
+  };
+  await films(0);
+  const folder = info.outputPath("project");
+  const bricks = readFileSync(BRICKS);
+  wears(folder, "en_01kdvdna04e008000000000004", "bricks.png", bricks);
+  rmSync(`${folder}/${pathOf(bricks)}`);
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(page.locator("[data-shot]").first()).toBeVisible();
+  await films(2);
+  await page.screenshot({ path: info.outputPath("not-shown.png") });
 });
 
 test("a film on its way keeps its pictures when another project is opened", async ({

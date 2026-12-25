@@ -38,6 +38,14 @@ impl Export {
         let seen = shots.filter(|shot| shot.frames > 0);
         seen.map(|shot| shot.first as f64).collect()
     }
+
+    /// See `kino_engine::Export::not_shown`, each as one text.
+    #[wasm_bindgen(js_name = notShown)]
+    #[must_use]
+    pub fn not_shown(&self) -> Vec<String> {
+        let all = self.0.not_shown().into_iter();
+        all.map(|(name, why)| format!("{name}: {why}")).collect()
+    }
 }
 
 #[wasm_bindgen]

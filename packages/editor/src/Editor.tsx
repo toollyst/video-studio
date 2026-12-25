@@ -1346,7 +1346,10 @@ export function Editor() {
         if (!name.startsWith("project.")) refuse((said as Refused).refused.say, true);
       } else if (said !== false && !/^(find|help)/.test(name)) did(idOf(way));
     };
-    Promise.resolve(does ? does(args as never) : command(name, args)).then(end, refuse);
+    const go = () => (does ? does(args as never) : command(name, args));
+    // These would reach the engine before what the same press sends of a field.
+    const later = /^(history\.(undo|redo|goTo|undoThis)|project\.openEarlier)$/.test(name);
+    Promise.resolve(later ? typedFirst(go) : go()).then(end, refuse);
   });
   const [doing] = useState<Doing>(() => ({ act, facts }));
 

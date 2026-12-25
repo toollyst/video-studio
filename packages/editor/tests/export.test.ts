@@ -117,6 +117,7 @@ function row(
   frames = 12,
   ready = async () => true,
   opens: () => Promise<unknown> = async () => {},
+  notShown: string[] = [],
 ) {
   const [drawn, pieces]: [number[], number[]] = [[], []];
   let told: Job[] = [];
@@ -138,7 +139,7 @@ function row(
       await draws();
       return one;
     };
-    const source: Source = hold({ ready, draw });
+    const source: Source = hold({ ready, draw, notShown: () => notShown });
     const mp4 = async (): Promise<Mp4> => {
       await opens();
       return hold({
@@ -178,6 +179,34 @@ test("pictures are only drawn as fast as the encoder takes them", async () => {
   clearInterval(timer);
   expect([pieces, made]).toEqual([ALL, ["a"]]);
   expect([encoder?.state, held.size]).toEqual(["closed", 0]);
+});
+
+test("a film says which pictures are not in it", async () => {
+  const pngs = class {
+    onmessage = (_: object) => {};
+    postMessage() {
+      setTimeout(() => this.onmessage({ data: { bytes: new Uint8Array(3), crc: 1 } }));
+    }
+    terminate() {}
+  };
+  vi.stubGlobal("Worker", pngs);
+  Slow.takes = () => 0;
+  const all = ["a.png: gone", "b.png: gone", "c.png: cut off", "d.png: gone"];
+  for (const [count, says] of [
+    [0, ""],
+    [1, ". Not shown: a.png: gone"],
+    [3, ". Not shown: a.png: gone; b.png: gone; c.png: cut off"],
+    [4, ". Not shown: a.png: gone; b.png: gone; c.png: cut off; and 1 more"],
+  ] as const) {
+    for (const [as, made] of [
+      ["video", "12 frames, 0.500 s, H.264"],
+      ["pictures", "12 frames, 0.500 s, PNG"],
+    ] as const) {
+      const { add, end } = row(undefined, 12, undefined, undefined, all.slice(0, count));
+      add("a", as);
+      expect(await end("done")).toMatchObject({ made: made + says });
+    }
+  }
 });
 
 test("no picture of a film is drawn before all surfaces are ready", async () => {

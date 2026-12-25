@@ -888,18 +888,16 @@ pub fn some_change(project: &Project, random: &mut Random) -> Change {
                 to = random.any::<[f64; 3]>().write();
             }
             // What is only kept has an order of its own, and a value put back goes to its end.
-            let loose = [
-                "materials",
-                "parts",
-                "sky",
-                "fx",
-                "solve",
-                "ground",
-                "light",
-                "cast",
-            ];
-            let loose = loose.map(Step::Field);
-            let kept = path.len() > 1 && loose.contains(&path[0]);
+            // So no command takes one out of it: they all put the whole of it there again.
+            let json = |step: &Step| match step {
+                Step::At(at) => Is::Number(at.to_string()).into(),
+                step => Is::Text(step.name().into()).into(),
+            };
+            let way: Vec<Json> = path.iter().map(json).collect();
+            let kept = match project.change_of(at, &way, None) {
+                Ok(Change::Set { path: known, .. }) => known.len() < path.len(),
+                _ => false,
+            };
             let to = (kept || random.below(4) > 0).then_some(to);
             Change::Set { at, path, to }
         }

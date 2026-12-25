@@ -24,6 +24,8 @@ export type Source = {
   /** Whether nothing is missing in this one. Otherwise something else in the row goes first. */
   ready: (n: number) => Promise<boolean>;
   draw: (n: number) => Promise<Drawn>;
+  /** The pictures on surfaces that could not be used so far, and why. */
+  notShown: () => string[];
   free: () => void;
 };
 
@@ -79,6 +81,14 @@ class Frames {
   protected next(): void {
     this.n++;
     this.says.done(this.n, this.film.frames);
+  }
+
+  /** What it became, and which pictures are not in it. Of many only the first three. */
+  protected made(says: string, file: Blob): void {
+    const all = this.#source.notShown();
+    const more = all.length > 3 ? [`and ${all.length - 3} more`] : [];
+    const missing = [...all.slice(0, 3), ...more].join("; ");
+    this.says.made(missing ? `${says}. Not shown: ${missing}` : says, file);
   }
 
   /** Whether there was still something to let go of. */
@@ -299,7 +309,7 @@ export class VideoWork extends Frames implements Work {
     }
     const [head, rest, count, seconds] = this.#mp4.finish();
     const file = new Blob([head, ...this.#parts, rest], { type: "video/mp4" });
-    this.says.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}`, file);
+    this.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}`, file);
     return true;
   }
 }
@@ -335,7 +345,7 @@ export class PicturesWork extends Frames implements Work {
     if (this.n === frames) {
       const seconds = ((frames * rate[1]) / rate[0]).toFixed(3);
       const file = new Blob(this.#zip.finish(), { type: "application/zip" });
-      this.says.made(`${frames} frames, ${seconds} s, PNG`, file);
+      this.made(`${frames} frames, ${seconds} s, PNG`, file);
       return "done";
     }
     if (!this.drawn) {

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Project } from "../../../packages/api/src/types.ts";
 import { wears } from "./film.ts";
 import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
@@ -263,6 +263,55 @@ test("what is done right before another one is opened is not lost", async ({ pag
   const late = opened.filter((at, n) => (all.find(([to]) => to >= n)?.[1] ?? 0) > at);
   expect(late.length).toBeGreaterThanOrEqual(40);
 });
+
+/** Presses without a pointer, as a screen reader does, or as an older WebKit does it for one. */
+const pressed = (how: "click" | "mouse", what: Locator) =>
+  what.evaluate((button: HTMLElement, how) => {
+    if (how === "click") return button.click();
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      button.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    }
+  }, how);
+
+for (const how of ["click", "mouse", "hand"] as const) {
+  test(`what is half typed stays when something is pressed: ${how}`, async ({ page }) => {
+    await start(page);
+    await make(page, "Untitled 1");
+    const name = page.getByLabel("Name", { exact: true });
+    const press = (what: Locator) => (how === "hand" ? what.click() : pressed(how, what));
+    const type = async (text: string) => {
+      await entity(page).click();
+      await name.fill(text);
+      // A press that no click comes after.
+      await name.click({ button: "right" });
+    };
+    const count = await steps(page).count();
+    // It is one step, and that is the one that goes.
+    await type("half 1");
+    await press(button(page, "Undo"));
+    await expect(entity(page)).toContainText("Untitled 1 first");
+    await expect(button(page, "Redo")).toBeEnabled();
+    await press(button(page, "Redo"));
+    await expect(entity(page)).toContainText("half 1");
+    await expect(steps(page)).toHaveCount(count + 1);
+
+    await type("half 2");
+    await press(button(page, "New: 3D"));
+    await expect(title(page)).toHaveText("Untitled 2");
+    await expect(entity(page)).not.toContainText("half");
+    await rename(page, "second");
+    const others = await steps(page).count();
+    await list(page);
+    await type("half 3");
+    await press(openIt(page, "Untitled 1"));
+    await expect(entity(page)).toContainText("half 2");
+    await expect(steps(page)).toHaveCount(count + 2);
+    await list(page);
+    await openIt(page, "Untitled 2").click();
+    await expect(entity(page)).toContainText("half 3");
+    await expect(steps(page)).toHaveCount(others + 1);
+  });
+}
 
 test("one that cannot be opened says why, and can be taken as it is", async ({ page }, info) => {
   await start(page);

@@ -140,6 +140,7 @@ Time is counted in flicks, whole numbers of 1/705,600,000 of a second. Every com
 | What | Where |
 |---|---|
 | One function, or thousands of random inputs | next to the code, in `mod tests` |
+| Whole projects, shaken with random commands, undo, reopening and kills. What fails prints its seed and the few commands that still do it; the top of the file says how to do a seed again | `crates/kino_engine/src/shake_tests.rs` |
 | The engine as a whole, with pictures | `crates/kino_engine/tests/it` |
 | The program `kino` | `apps/cli/tests/it` |
 | Films, and whether `ffmpeg` agrees (skipped without it) | `crates/kino_media/tests/it`, `apps/web/tests/export.spec.ts` |

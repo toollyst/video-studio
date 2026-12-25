@@ -141,10 +141,9 @@ impl Field for Calc {
     }
 
     #[cfg(test)]
-    fn scramble(&mut self, _: &mut crate::tests::Random) {
-        for (way, is) in WAYS.iter().zip(1..) {
-            self.0.insert(way.name.into(), is);
+    fn scramble(&mut self, random: &mut crate::tests::Random) {
+        for name in WAYS.iter().map(|way| way.name).chain(["another"]) {
+            self.0.insert(name.into(), 1 + random.below(9) as i64);
         }
-        self.0.insert("another".into(), 7);
     }
 }

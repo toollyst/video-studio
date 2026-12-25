@@ -88,7 +88,8 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
         Shape::Plane([x, z]) => half([x, 0.0, z]),
     };
     let camera = beside(far * entity.scale.abs(), aspect).ok_or("it has no size")?;
-    let size = entity.scale as f32;
+    let size = Some(entity.scale as f32).filter(|size| size.is_finite());
+    let size = size.ok_or("it is too large to be drawn")?;
     to.moment.camera = camera;
     to.shapes.insert(shape.key(), shape);
     let maps = pictured.map(|pictured| to.need(pictured));
@@ -209,6 +210,9 @@ mod tests {
                 }
             }
         }
+        project.entities.get_mut(&id).unwrap().scale = -1e300;
+        let all = evaluate_entity(&project, id, 1.0);
+        assert_eq!(all.left_out[0].1, "it is too large to be drawn");
         let camera = |entity: &&kino_document::Entity| matches!(entity.body, Body::Camera(_));
         let camera = project.entities.values().find(camera).unwrap().id;
         let all = evaluate_entity(&project, camera, 1.0);

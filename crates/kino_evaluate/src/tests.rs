@@ -7,7 +7,7 @@ use kino_document::{
     Along, Body, Entity, Files, Is, Json, Keys, Layer, Motion, Order, Parent, Placement,
     PlacementId, Point, Project, SceneId, Take, Turn, Value,
 };
-use kino_frame::Camera;
+use kino_frame::{Camera, Light};
 use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, dot, length, subtract, unit};
 
 use crate::{Differs, SceneMoment, Shape, Whereabouts, differs, evaluate_scene, whereabouts};
@@ -36,6 +36,30 @@ impl Dice {
 
 fn at(seconds: f64) -> Time {
     Time::from_flicks((seconds * FLICKS_PER_SECOND as f64) as i64)
+}
+
+#[test]
+fn numbers_that_are_far_too_large_can_still_be_drawn() {
+    let json = |text: &str| Json::read(text, 1).unwrap();
+    for (large, full) in [("1e308", 1.0), ("-1e308", 0.0)] {
+        let color = format!(r#"{{"space":"linear","v":[1e308,0,1e308],"nits":{large}}}"#);
+        let [r, g, b] = crate::color::shown(Some(&json(&color))).unwrap();
+        assert!((r, b) == (full, full) && g <= full, "{r} {g} {b}");
+        let mut world = World::new();
+        let sun = format!(r#"{{"shape":"sun","params":{{"power":{large}}}}}"#);
+        world.entity(BOX).body = Body::of("light", json(&sun)).unwrap();
+        let map = format!(r#""size":[1e-300,-1e-300],"move":[1e308,{large}],"turn":45"#);
+        let maps = format!(r#"{{"main":{{"maps":{{"base_color":{{"asset":"9f",{map}}}}}}}}}"#);
+        world.entity(BALL).materials = json(&maps).to().unwrap();
+        let is = evaluate_scene(&world.0, world.scene(), None, at(1.0)).moment;
+        let Some(Light::Sun { lux, .. }) = is.lights.first() else {
+            panic!("{is:?}")
+        };
+        assert!(lux.is_finite() && lux.abs() > 1e9 && (*lux > 0.0) == (full > 0.0));
+        let mut maps = is.things.iter().filter_map(|thing| thing.maps.as_ref());
+        let from = maps.next().unwrap().takes[0].from.as_flattened();
+        assert!(from.iter().all(|x| x.is_finite()), "{from:?}");
+    }
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {

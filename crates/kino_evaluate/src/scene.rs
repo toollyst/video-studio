@@ -190,7 +190,7 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
             }
             What::Sun(lux) => all.moment.lights.push(Light::Sun {
                 toward: stands.whereabouts.facing.map(|x| -x as f32),
-                lux: lux as f32,
+                lux: lux.clamp(-1e18, 1e18) as f32,
                 color: [1.0; 3],
             }),
         }

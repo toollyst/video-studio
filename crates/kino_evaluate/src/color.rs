@@ -13,13 +13,11 @@ pub fn shown(color: Option<&Json>) -> Result<[f32; 3], String> {
 
 /// How much light of the primaries of sRGB that is, as far as the screen can do it.
 fn on_screen(color: Color) -> [f32; 3] {
-    let most = if color.space.is_light() {
-        f64::MAX
-    } else {
-        1.0
-    };
+    // Two of these can still be multiplied.
+    const LARGE: f64 = 1e18;
+    let most = if color.space.is_light() { LARGE } else { 1.0 };
     let light = color.space.to_acescg(color.v.map(|x| x.clamp(0.0, most)));
-    let bright = color.nits.unwrap_or(100.0) / 100.0;
+    let bright = color.nits.unwrap_or(100.0).clamp(0.0, LARGE) / 100.0;
     let shown = Space::Linear.from_acescg(light.map(|x| x * bright));
     shown.map(|x| x.clamp(0.0, 1.0) as f32)
 }

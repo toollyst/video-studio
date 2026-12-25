@@ -1,5 +1,7 @@
 //! A film that is made into a file while the project goes on.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use kino_document::{FilmId, Project};
@@ -17,6 +19,16 @@ pub struct Export {
     pub rate: [u32; 2],
     /// Its frames.
     pub frames: FilmFrames,
+    not_shown: RefCell<BTreeSet<(String, String)>>,
+}
+
+impl Export {
+    /// The pictures on the surfaces of its frames so far that could not be used: what the file
+    /// was called, and why.
+    #[must_use]
+    pub fn not_shown(&self) -> Vec<(String, String)> {
+        self.not_shown.borrow().iter().cloned().collect()
+    }
 }
 
 impl Engine {
@@ -32,13 +44,25 @@ impl Engine {
             rate: film.fps,
             frames,
             project: Arc::clone(&self.project),
+            not_shown: RefCell::default(),
         })
     }
 
     /// Asks for all pictures on the surfaces of its frame `n`, and gives whether they are there.
+    /// One that cannot be used is not waited for, and is among [`Export::not_shown`] from then on.
     pub fn is_ready(&self, export: &Export, n: i64) -> bool {
-        let is = evaluate_film(&export.project, &export.frames, n, 0.0);
-        is.is_none_or(|is| self.has_pictures(is.at.pictures.values()))
+        let Some(is) = evaluate_film(&export.project, &export.frames, n, 0.0) else {
+            return true;
+        };
+        let is_ready = self.has_pictures(is.at.pictures.values());
+        if is_ready {
+            let missing = self
+                .album
+                .borrow()
+                .missing(&export.project, &is.at.pictures);
+            export.not_shown.borrow_mut().extend(missing);
+        }
+        is_ready
     }
 
     /// The frame `n` of it, as [`Engine::picture_of_film`] makes it.
@@ -148,6 +172,51 @@ mod tests {
         engine.open(&project).unwrap();
         let again = engine.export(film()).unwrap();
         assert!(!engine.is_ready(&again, 30));
+    }
+
+    #[test]
+    fn it_names_the_pictures_that_are_not_in_it() {
+        let Some(mut engine) = engine() else {
+            return;
+        };
+        let export = engine.export(film()).unwrap();
+        assert!(engine.is_ready(&export, 30) && export.not_shown().is_empty());
+        let hash = |n: usize| n.to_string().repeat(64);
+        let mut run = |name: &str, args: &str| {
+            let said = format!(r#"{{"name":"{name}","by":"pe_me","args":{args}}}"#);
+            let said = engine.run(&said);
+            assert!(said.contains("changed"), "{said}");
+        };
+        // The last one is on something that stands nowhere.
+        let new = "en_01kdvdna09e008000000000009";
+        let args =
+            format!(r#"{{"id":"{new}","name":"Away","kind":"shape","body":{{"shape":"box"}}}}"#);
+        run("entity.create", &args);
+        let [ball, crate_] = ["4", "5"].map(|n| format!("en_01kdvdna0{n}e00800000000000{n}"));
+        let all = [(ball, "gone.png"), (crate_, ""), (new.into(), "unseen.png")];
+        for (n, (entity, name)) in (1..).zip(&all) {
+            let map = format!(r#"{{"asset":"{}","name":"{name}"}}"#, hash(n));
+            let args = format!(r#"{{"entity":"{entity}","maps":{{"base_color":{map}}}}}"#);
+            run("entity.setMaterial", &args);
+        }
+        let export = engine.export(film()).unwrap();
+        assert!(!engine.is_ready(&export, 30) && export.not_shown().is_empty());
+        let key = |n| {
+            let (asset, wanted) = (hash(n), "file");
+            kino_evaluate::Picture { asset, wanted }.key()
+        };
+        engine.picture_ends(key(1), Err("its file is missing".into()));
+        assert!(!engine.is_ready(&export, 30) && export.not_shown().is_empty());
+        engine.picture_ends(key(2), Err("it is cut off".into()));
+        for n in [30, 31] {
+            assert!(engine.is_ready(&export, n));
+        }
+        let all = [
+            ("22222222", "it is cut off"),
+            ("gone.png", "its file is missing"),
+        ];
+        let all = all.map(|(name, why)| (name.to_string(), why.to_string()));
+        assert_eq!(export.not_shown(), all);
     }
 
     #[test]

@@ -217,8 +217,11 @@ fn placed(map: &Map) -> [[f32; 3]; 2] {
     let turn = map.turn.fixed().unwrap_or(&0.0).to_radians();
     let size = map.size.fixed().unwrap_or(&[1.0; 2]);
     let rows = [[cos(turn), -sin(turn)], [sin(turn), cos(turn)]];
+    // The card can still multiply these.
+    let near = |x: f64| x.clamp(-1e18, 1e18);
+    let [x, y] = [x, y].map(near);
     [0, 1].map(|i| {
-        let [a, b] = rows[i].map(|part| part / size[i]);
+        let [a, b] = rows[i].map(|part| near(part / size[i]));
         [a, b, -(a * x + b * y)].map(|x| x as f32)
     })
 }

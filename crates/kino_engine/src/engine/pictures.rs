@@ -221,6 +221,21 @@ impl Album {
         all
     }
 
+    /// Those of `used` that cannot be drawn at all, by what their files are called in `project`.
+    pub fn missing(
+        &self,
+        project: &Project,
+        used: &BTreeMap<PictureKey, File>,
+    ) -> Vec<(String, String)> {
+        let one = |on: On| {
+            let key = on.file.key();
+            let (_, state) = self.all.get(&key).filter(|_| used.contains_key(&key))?;
+            let why = state.end.as_ref()?.as_ref().err()?;
+            Some((on.called().to_string(), why.clone()))
+        };
+        on(project).into_iter().filter_map(one).collect()
+    }
+
     /// The same for the answer to `engine.views`.
     pub fn answer(&self, project: &Project) -> [(&'static str, Json); 2] {
         let (waiting, bad) = self.told(project);

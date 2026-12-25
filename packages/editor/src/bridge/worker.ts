@@ -522,6 +522,7 @@ function addJob(
       return false;
     },
     draw: (n) => engine.pictureOf(kept, n, width, height),
+    notShown: () => kept.notShown(),
     free: () => kept.free(),
   };
   jobs.add({ id, kind: "export", title, total: frames }, (says) =>
