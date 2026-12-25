@@ -635,3 +635,39 @@ fn a_value_is_what_was_said_once_its_keys_are_gone() {
         }
     }
 }
+
+/// What only adds is not calculated. So the answer is about where it stands, in the order of that.
+#[test]
+fn how_much_axes_overlap_is_not_about_what_adds() {
+    let its = format!(r#""placement":"{BALL}""#);
+    let key = format!(r#""of":"{BALL}","field":"turn.x","t":0"#);
+    let commands = format!(
+        r#"motion.setValueKey {{{key},"v":45}}
+layer.add {{{its},"layer":"ly_00000000000000000000000002","mode":"add"}}
+motion.setValueKey {{{key},"v":90,"into":"ly_00000000000000000000000002"}}
+motion.setRotationOrder {{{its},"order":"ZXY"}}"#
+    );
+    let files = crate::engine::answer_tests::files("two-shots");
+    let files = kino_commands::run_file(&files, &commands).unwrap().files;
+    let mut project = Project::open(&files).unwrap().0;
+    let at = (project.placements[&placement(BALL)].0, placement(BALL));
+    let layers = project.motions[&at].layers().iter();
+    let layers: Vec<_> = layers.map(|layer| layer.id).collect();
+    let ask = |project: &Project, more: &str| {
+        let args = json(&format!(r#"{{{its},"t":0{more}}}"#));
+        let args = kino_commands::Args::new(args).unwrap();
+        crate::keys::gimbal(project, kino_commands::others::Gimbal::read(args)?)
+    };
+    for (layer, much) in layers.iter().zip([50.0, 0.0]) {
+        let is = ask(&project, &format!(r#","into":"{layer}""#)).unwrap();
+        assert_eq!(is.get("order"), Some(&text("ZXY")));
+        assert_eq!(is.get("now"), Some(&much.write()));
+    }
+    // Nobody counts how often this one goes around to say it in another order.
+    let motion = project.motions.get_mut(&at).unwrap();
+    let facing = motion.takes[0].layers[0].facing.as_mut().unwrap();
+    facing.axes.as_mut().unwrap().x.keys[0].v = 1e12;
+    let more = format!(r#","order":"XYZ","into":"{}""#, layers[0]);
+    let refused = ask(&project, &more).unwrap_err();
+    assert_eq!(refused.code, kino_commands::Code::OutOfRange);
+}

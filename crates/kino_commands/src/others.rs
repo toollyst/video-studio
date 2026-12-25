@@ -7,9 +7,10 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LAYERS,
-    LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE,
-    PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
+    CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, GIMBAL, HISTORY_SIZE,
+    LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES,
+    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE, UNDER, VIEWS,
+    WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -98,6 +99,21 @@ define! {
     FacingOf {
         /// What looks there.
         placement: PlacementId,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
+    /// How much two of the three axes lie on each other around which something is turned: from 0
+    /// to 100. The more, the faster it can spin around where it goes from one moment to another.
+    Question "motion.gimbal" -> Either(&[GIMBAL, REFUSED]), See, Quick,
+        ["축이 겹치는 정도", "How much its axes overlap"],
+    Gimbal {
+        /// What is turned.
+        placement: PlacementId,
+        /// How it would be in this order, the outermost axis first. Without it as it is.
+        order: Option<String> where ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"],
+        /// The moment of the scene.
+        t: Time,
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
         into: Option<LayerId>,
     }

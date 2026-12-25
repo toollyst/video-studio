@@ -1,5 +1,4 @@
-import { anglesOf, turnOf } from "../angles.ts";
-import type { Command, Outline, Point, Turn } from "../bridge/messages.ts";
+import type { Command, Outline, Point } from "../bridge/messages.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 import { BELOW } from "./OverTime.tsx";
 
@@ -10,26 +9,18 @@ type Props = {
 
 const short = (x: number) => String(Math.round(x * 1000) / 1000 + 0);
 
-/** Three angles in degrees, short enough to read, and the turn that new ones make. */
-export function turning(q: Turn | null | undefined) {
-  const angles = q ? anglesOf(q) : [];
-  const shown = angles.map(short);
-  // One that was not touched stays as exact as it is.
-  const exact = (text: string, at: number) => (text === shown[at] ? angles[at] : numberIn(text));
-  return { shown, say: (texts: string[]) => turnOf(texts.map(exact) as Point) };
-}
-
 /**
- * How it is turned, as three angles in degrees. With `alone` its path stays as it is, and it
- * always does when nobody touched `turn y`.
+ * How it is turned, as three angles in degrees that stay as somebody gave them. With `alone` its
+ * path stays as it is, and it always does when nobody touched `turn y`.
  */
-export function Angles({ placement: { id, q, moves }, alone, run }: Props & { alone: boolean }) {
-  if (!q) return <p>direction: not a fixed value</p>;
-  const { shown, say } = turning(q);
+export function Angles({ placement: { id, turn, moves }, alone, run }: Props & { alone: boolean }) {
+  if (!turn) return <p>direction: not a fixed value</p>;
+  const shown = turn.e.map(short);
   const enter = (texts: string[]) => {
-    const q = say(texts);
+    // One that was not touched stays as exact as it is.
+    const e = texts.map((text, at) => (text === shown[at] ? turn.e[at] : numberIn(text))) as Point;
     const only = alone || (moves && texts[1] === shown[1]) ? { alone: true } : {};
-    return run({ name: "placement.rotate", args: { placement: id, q, ...only } });
+    return run({ name: "placement.rotate", args: { placement: id, e, ...only } });
   };
   return (
     <Fields

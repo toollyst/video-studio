@@ -33,7 +33,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/7", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/8", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -147,8 +147,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/7","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/7","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/8","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/8","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,
@@ -190,7 +190,7 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     let camera = camera.filter(|_| first.is_some());
     if let Some(camera) = camera {
         let motion = work.project.motions.get(&(scene, camera));
-        let moves = |motion| goes_somewhere(motion) || rig_shown(motion, None).is_some();
+        let moves = |motion| moves(motion) || rig_shown(motion, None).is_some();
         if work.placement(camera)?.1.pinned || motion.is_some_and(moves) {
             let why = format!(
                 "{camera} is pinned or moves, or stands on something, so it stays where it is"
@@ -330,6 +330,15 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     Ok(())
 }
 
+/// Whether something goes anywhere, or turns over time.
+fn moves(motion: &Motion) -> bool {
+    goes_somewhere(motion)
+        || motion
+            .layers()
+            .iter()
+            .any(|layer| layer.turning().is_some())
+}
+
 /// The motion of a camera that went nowhere, now that it goes where the one of a set does. What
 /// already changes with time stays as it is.
 fn led(mut own: Motion, set: Motion) -> Motion {
@@ -353,8 +362,12 @@ fn led(mut own: Motion, set: Motion) -> Motion {
     match (layer.map(|layer| &mut layers[layer]), theirs) {
         (Some(there), [is]) if hands == 1 && plain(there) && plain(is) => {
             let is = is.clone();
+            let axes = is.turning().cloned();
             there.position = is.position.or(there.position.take());
             there.facing = there.facing.take().or(is.facing);
+            if let Some(facing) = there.facing.as_mut().filter(|own| own.axes.is_none()) {
+                facing.axes = axes;
+            }
             let new = |one: &Channel| there.channels.iter().all(|own| own.field != one.field);
             let new: Vec<_> = is.channels.into_iter().filter(new).collect();
             there.channels.extend(new);

@@ -112,7 +112,10 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // question, and 3 of them for the page.
 // Calculating what stands still only once, and saying of every field whether it can move something,
 // took 16 of the engine.
-const EVERYTHING_KB: usize = 1314;
+// Three angles that stay as typed and turn over time took 30: reading and writing them in any
+// order, finding the keys that turn something as before, never without an end, and three things to
+// ask and to do. Making what answers questions small instead of fast took 33 away again.
+const EVERYTHING_KB: usize = 1311;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

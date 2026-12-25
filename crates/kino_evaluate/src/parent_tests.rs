@@ -11,10 +11,10 @@ use kino_math::{Time, length, subtract};
 
 use crate::facing::Axes;
 use crate::order::{STEPS, Step};
-use crate::tests::{BALL, BOX, Dice, World, at};
+use crate::tests::{BALL, BOX, CAMERA, Dice, World, at};
 use crate::{Kept, above, evaluate_scene, whereabouts};
 
-const TURNED: Turn = Turn([0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2]);
+const TURNED: Turn = Turn::Quat([0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2]);
 
 /// The box at one place, and the ball in it at another.
 fn two(p: [f64; 3], q: Turn, s: [f64; 3], inside: [f64; 3]) -> World {
@@ -357,4 +357,41 @@ fn something_flat_still_has_a_place_for_what_is_in_it() {
         said,
         ["it goes along with the whole of it, and not with the part yet"]
     );
+}
+
+/// Cameras on something mirrored that look where their path goes, with the turn they had when
+/// their formula was made. A project keeps the number of that, and so its pictures.
+#[test]
+fn what_an_older_project_has_on_something_mirrored_stays_to_the_last_bit() {
+    let was = [
+        [0.5537111669392968, 0.2786104132587971, 0.7847166247955278],
+        [
+            -0.24441885620812734,
+            0.9552357026015896,
+            -0.16668585784390466,
+        ],
+        [-0.7960297521679913, -0.09950371902099892, 0.597022314125994],
+    ];
+    for size in [[-1.0, 1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, -1.0]] {
+        let seen = |calc| {
+            let mut world = two([1.0, 2.0, 3.0], TURNED, size, [0.0; 3]);
+            world.0.settings.calc = world.0.settings.calc.with("facing", calc);
+            world.moves(
+                CAMERA,
+                &[([0.0; 3], Some(0.0)), ([3.0, 0.5, 4.0], Some(2.0))],
+                Some(Along::default()),
+            );
+            let on = Parent {
+                placement: world.id(BOX),
+                ..Parent::default()
+            };
+            let camera = world.placement(CAMERA);
+            (camera.parent, camera.at.q) =
+                (Some(on), Value::Fixed(Turn::Quat([0.1, 0.7, 0.1, 0.7])));
+            let is = Kept::default().frame_at(&world.0, world.id(CAMERA), at(0.7));
+            is.unwrap().turn
+        };
+        assert_eq!(seen(3), was, "{size:?}");
+        assert!(length(subtract(seen(4)[2], was[2])) > 0.1, "{size:?}");
+    }
 }

@@ -130,7 +130,7 @@ fn a_shot_without_a_scene_is_one_color() {
     ] {
         let mut files = two_shots();
         let shots = format!("films/{FILM}/shots.jsonl");
-        let shot = r#"{"format":"shots/1"}
+        let shot = r#"{"format":"shots/2"}
 {"id":"sh_01kdvdna0pe00800000000000p","order":"a0","number":"1","length":1764000000,"#;
         files.insert(shots, format!("{shot}{kind}}}\n").into_bytes());
         engine.open(&files).unwrap();

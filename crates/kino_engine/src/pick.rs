@@ -265,7 +265,7 @@ mod tests {
             let at = &mut is.at;
             (at.p, at.q, at.s) = (
                 Value::Fixed(p),
-                Value::Fixed(Turn(turn)),
+                Value::Fixed(Turn::Quat(turn)),
                 Value::Fixed(size),
             );
             let (scene, camera) = (project.placements[&ids[3]].0, Some(ids[3]));
@@ -349,7 +349,7 @@ mod tests {
         // The same floor as a photo, with something right over its edge.
         let half = std::f64::consts::FRAC_1_SQRT_2;
         let photo = &mut project.placements.get_mut(&floor).unwrap().1.at;
-        photo.q = Value::Fixed(Turn([half, 0.0, 0.0, half]));
+        photo.q = Value::Fixed(Turn::Quat([half, 0.0, 0.0, half]));
         photo.p = Value::Fixed([0.0, -20.0, 0.0]);
         project.placements.get_mut(&ball).unwrap().1.at.p = Value::Fixed([3.0, 1.0, 0.0]);
         assert_eq!((ask(&project, ball), ask(&project, floor)), (None, None));

@@ -5,9 +5,9 @@
 
 use kino_document::{
     Along, Channel, Is, Json, Keyed, Keys, Layer, LayerId, Motion, Own, Place, PlacementId,
-    Project, Rule, SceneId,
+    Project, Rule, SceneId, Turn,
 };
-use kino_math::{Quat, Time};
+use kino_math::{AxisOrder, Quat, Time};
 
 use crate::facing::{Axes, Looks};
 use crate::kept::Kept;
@@ -34,12 +34,73 @@ pub(crate) fn tells(layer: &Layer, field: &str) -> bool {
     layer.fields.is_empty() || layer.fields.iter().any(|one| one == field)
 }
 
-/// What a layer says about where it looks. One that adds has nothing to say about that.
-pub(crate) fn looks(layer: &Layer) -> Looks<'_> {
+/// What a layer says about where it looks, whatever its motion is. One that adds has nothing to
+/// say about that.
+pub(crate) fn asks(layer: &Layer) -> Looks<'_> {
     if adds(layer) || !tells(layer, "facing") {
         return Looks::Still;
     }
     Looks::of(layer)
+}
+
+/// The same, once it is known whether there is a path to look along. Without one its angles
+/// count. One that has not begun yet is there.
+#[must_use]
+pub fn looks<'a>(motion: &Motion, layer: &'a Layer) -> Looks<'a> {
+    let turned = layer.turning().filter(|_| !leads(motion, layer));
+    match (asks(layer), turned) {
+        (Looks::Along(_), Some(axes)) => Looks::Turned(axes),
+        (looks, _) => looks,
+    }
+}
+
+/// Whether this layer, or one below it that covers, has a path with a moment.
+fn leads(motion: &Motion, layer: &Layer) -> bool {
+    let end = motion.layers().iter().position(|one| one.id == layer.id);
+    let below = motion.layers().iter().take(end.map_or(0, |end| end + 1));
+    let mut below = below.filter(|one| one.on && one.mask.is_empty() && one.from == "hand");
+    below.any(|one| {
+        let counts = one.id == layer.id || !adds(one);
+        let points = points_of(one);
+        counts && tells(one, "position") && points.iter().any(|point| point.t.is_some())
+    })
+}
+
+/// The order of the three angles of something: that of its direction, or of its keys, or the
+/// usual one.
+#[must_use]
+pub fn order_of(is: &Turn, motion: Option<&Motion>) -> AxisOrder {
+    if let Turn::Angles(_, order) = is {
+        return *order;
+    }
+    let layers = motion.map_or(&[][..], Motion::layers);
+    let axes = layers.iter().find_map(Layer::turning);
+    axes.map_or(AxisOrder::default(), |axes| axes.order)
+}
+
+/// Why what the keys of a layer say about an angle is not what is seen at `time`, or not only
+/// that. `None` when it is.
+#[must_use]
+pub fn angle_hidden(
+    project: &Project,
+    id: PlacementId,
+    layer: &Layer,
+    time: Time,
+) -> Option<String> {
+    let motion = project.motions.get(&(project.placements.get(&id)?.0, id))?;
+    let all = layers_now(project, id, time);
+    let at = all.iter().position(|now| now.layer.id == layer.id)?;
+    let covers = |now: &LayerNow| now.counts && asks(now.layer) != Looks::Still;
+    let hidden = match looks(motion, layer) {
+        _ if !all[at].counts => all[at].why.as_deref(),
+        Looks::At(_) => Some("it looks at something"),
+        Looks::Along(_) => Some("it looks where its path goes"),
+        Looks::Still => all[at].why.as_deref(),
+        Looks::Turned(_) if all[at + 1..].iter().any(covers) => Some("a layer above turns it"),
+        Looks::Turned(_) if all[at].weight != Some(1.0) => Some("its layer counts only in part"),
+        Looks::Turned(_) => None,
+    };
+    hidden.map(String::from)
 }
 
 /// The layers of a take that look where a path goes and lean like the placement on it, and which
@@ -47,7 +108,7 @@ pub(crate) fn looks(layer: &Layer) -> Looks<'_> {
 pub fn that_lean(layers: &[Layer]) -> impl Iterator<Item = (usize, &Along)> {
     let aims = |layer: &Layer| {
         let counts = layer.on && layer.from == "hand" && layer.weight.fixed() != Some(&0.0);
-        counts && matches!(looks(layer), Looks::At(_))
+        counts && matches!(asks(layer), Looks::At(_))
     };
     let below = layers.iter().take_while(move |layer| !aims(layer));
     below.enumerate().filter_map(|(at, layer)| {

@@ -14,6 +14,7 @@ import { Layers } from "./Layers.tsx";
 import { Made, measures } from "./Made.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
+import { Precisely } from "./Precisely.tsx";
 import { Rig } from "./Rig.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
@@ -105,6 +106,9 @@ export function Values(props: ValuesProps) {
               <Position {...placement} outline={outline} run={run} drag={drag} />
               <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, placement, layer, run }} />
+              {now.scene === placement.scene && (
+                <Precisely {...{ engine, placement, layer, now, run }} rows={rows[at] ?? []} />
+              )}
               {entity.kind !== "camera" && entity.kind !== "light" && (
                 <Size
                   placement={placement}

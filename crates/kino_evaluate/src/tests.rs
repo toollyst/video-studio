@@ -261,7 +261,7 @@ fn it_looks_where_it_goes() {
         let mut world = World::new();
         world.entity(number).forward = forward;
         // A quarter turn to the left: its front, +z, looks to +x.
-        world.placement(number).at.q = Value::Fixed(Turn([0.0, 1.0, 0.0, 1.0]));
+        world.placement(number).at.q = Value::Fixed(Turn::Quat([0.0, 1.0, 0.0, 1.0]));
         let last = points.len() - 1;
         let time = |i| (i == 0 || i == last).then_some(10.0 * i as f64 / last.max(1) as f64);
         let points: Vec<_> = (0..=last).map(|i| (points[i], time(i))).collect();
@@ -364,7 +364,7 @@ fn size_and_pivot_are_where_they_should_be() {
     (entity.scale, entity.pivot) = (3.0, [1.0, 0.0, 0.0]);
     let at_ = &mut world.placement(BOX).at;
     at_.p = Value::Fixed([4.0, 5.0, 6.0]);
-    at_.q = Value::Fixed(Turn(turn.unwrap().0));
+    at_.q = Value::Fixed(Turn::Quat(turn.unwrap().0));
     at_.s = Value::Fixed([2.0, 1.0, 1.0]);
     let all = world.at(None, at(0.0));
     let thing = all.moment.all().nth(1).unwrap();
@@ -472,7 +472,7 @@ fn a_picture_says_from_where_it_was_taken() {
     let mut world = World::new();
     assert_eq!(world.at(None, at(1.0)).camera, None);
     // Written like this it has another length than 1, and stays as it is.
-    world.placement(CAMERA).at.q = Value::Fixed(Turn([0.0, 0.1, 0.0, 0.3]));
+    world.placement(CAMERA).at.q = Value::Fixed(Turn::Quat([0.0, 0.1, 0.0, 0.3]));
     world.entity(CAMERA).pivot = [0.0, 1.0, 0.0];
     let is = world.at(Some(CAMERA), at(1.0));
     let (view, camera) = (is.camera.unwrap(), is.moment.camera);

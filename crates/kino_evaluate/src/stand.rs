@@ -2,12 +2,13 @@
 
 use kino_document::{
     Along, Body, Entity, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement, PlacementId,
-    Project, Rig, SceneId, Turn,
+    Project, Rig, Rule, SceneId, TurnAxes,
 };
 use kino_frame::{Camera, Place};
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
 
-use crate::facing::{self, Axes, Looks, apply};
+use crate::facing::{self, Axes, Looks, Still, apply};
+use crate::fit::angles_at;
 use crate::frame::{Frame, shaped, swapped, times};
 use crate::kept::Kept;
 use crate::layers::{motion_of, own_at};
@@ -455,7 +456,8 @@ impl<'a> Standing<'a> {
     fn turn(&self, number: usize) -> Result<Turned, String> {
         let (is, entity) = self.is(number)?;
         let along = self.along(is)?;
-        let Turn(q) = *fixed(&is.at.q, "direction")?;
+        let written = *fixed(&is.at.q, "direction")?;
+        let q = written.q();
         let own = Quat(q).to_axes().ok_or("its direction is none")?;
         let known = &self.all[number];
         let spot = known.spot.as_ref().map_err(Clone::clone)?;
@@ -466,7 +468,13 @@ impl<'a> Standing<'a> {
         }
 
         // From the first one on that looks at something, where that is counts too.
-        let all: Vec<_> = known.stack.iter().map(|laid| looks(laid.layer)).collect();
+        let all = known.stack.iter();
+        let all = all.map(|laid| {
+            known
+                .motion
+                .map_or(Looks::Still, |all| looks(all, laid.layer))
+        });
+        let all: Vec<_> = all.collect();
         let first = all.iter().position(|looks| matches!(looks, Looks::At(_)));
         let first = first.unwrap_or(all.len());
         let size = &self.as_keyed(number)?.at.s;
@@ -479,18 +487,43 @@ impl<'a> Standing<'a> {
             let w = laid.w * goes;
             (w != 0.0).then_some(Laid { w, ..*laid })
         };
+        // Its angles say how far it is turned aside, however far it leans.
+        let aside = facing::written_aside(&written);
+        let keeps_shape =
+            has_no_size(entity) || is.parent.as_ref().is_some_and(|it| !it.inherit_scale);
+        let bend = along.filter(|_| keeps_shape);
+        let bend = bend.and_then(|frame| Some((frame.turn, frame.stretch?)));
+        let bend = bend.map(|(turn, by)| times(&swapped(&turn), &times(&by, &turn)));
+        let turned_by = |axes: &TurnAxes| {
+            let at = At::Motion(self.scene, is.id);
+            let sorted = !self.project.breaks(at, Rule::Times);
+            let e = angles_at(axes, &written, self.time, sorted);
+            axes.order.turn(e).to_axes()
+        };
         let mut turn = own;
         for step in STEPS {
             match step {
                 Step::Stand => {
                     for (n, looks) in all[..first].iter().enumerate() {
-                        let (Looks::Along(way), Some(laid)) = (looks, along_it(n)) else {
-                            continue;
+                        let is = match looks {
+                            Looks::Along(way) if along_it(n).is_some() => {
+                                // To the last digit of the file, as long as nothing has turned it.
+                                let still = if turn == own {
+                                    Some((Quat(q), aside))
+                                } else {
+                                    Quat::from_axes(turn).map(|q| (q, None))
+                                };
+                                let still = still.map(|(q, aside)| Still { q, aside, bend });
+                                self.on_path(known, spot, n, way, front, still)
+                            }
+                            Looks::Turned(axes) => turned_by(axes),
+                            _ => None,
                         };
-                        // To the last digit of the file, as long as nothing has turned it.
-                        let still = (turn == own).then_some(Quat(q));
-                        let still = still.or_else(|| Quat::from_axes(turn));
-                        if let Some(is) = self.on_path(known, spot, n, way, front, still) {
+                        let laid = match looks {
+                            Looks::Along(_) => along_it(n),
+                            _ => Some(Laid { ..known.stack[n] }),
+                        };
+                        if let (Some(is), Some(laid)) = (is, laid) {
                             turn = laid.turn(turn, is);
                         }
                     }
@@ -510,7 +543,13 @@ impl<'a> Standing<'a> {
                                 let back = along.map(|frame| swapped(&frame.turn));
                                 let still = back.map_or(turn, |back| times(&back, &turn));
                                 let still = Quat::from_axes(still);
+                                let aside = None;
+                                let still = still.map(|q| Still { q, aside, bend });
                                 let is = self.on_path(known, spot, n, way, front, still);
+                                is.map(|is| along.map_or(is, |frame| times(&frame.turn, &is)))
+                            }
+                            Looks::Turned(axes) => {
+                                let is = turned_by(axes);
                                 is.map(|is| along.map_or(is, |frame| times(&frame.turn, &is)))
                             }
                             Looks::At(at) => {
@@ -580,7 +619,7 @@ impl<'a> Standing<'a> {
         n: usize,
         way: &Along,
         front: [f64; 3],
-        still: Option<Quat>,
+        still: Option<Still>,
     ) -> Option<Axes> {
         let covers = |at: &usize| *at == n || known.stack[*at].layer.mode == "over";
         let mut below = (0..=n).rev().filter(covers);
@@ -657,11 +696,19 @@ impl<'a> Standing<'a> {
         }
 
         let keyed = self.as_keyed(number)?;
+        let front = front_of(entity);
+        let mut facing = apply(turn, front);
         let axes = if matches!(what, What::Shape(..)) {
             let size = now(&keyed.at.s, "size", self.time)?.map(|x| x * entity.scale);
             let inherits = is.parent.as_ref().is_some_and(|it| it.inherit_scale);
             let stretch = within.filter(|_| inherits).and_then(|it| it.stretch);
-            shaped(turn, is.at.k, size, stretch.as_ref())
+            let axes = shaped(turn, is.at.k, size, stretch.as_ref());
+            let even = size[0] > 0.0 && size == [size[0]; 3];
+            if !even || is.at.k != [0.0; 3] || stretch.is_some() {
+                // Where its front is in the picture. What is flat there has none.
+                facing = unit(apply(&axes, front)).unwrap_or(facing);
+            }
+            axes
         } else {
             *turn
         };
@@ -669,7 +716,6 @@ impl<'a> Standing<'a> {
             at: subtract(p, apply(&axes, entity.pivot)),
             turn: Mat3(axes.map(|axis| axis.map(|x| x as f32))),
         };
-        let facing = apply(turn, front_of(entity));
         let numbers = p.iter().chain(&place.at).chain(&facing).chain([&speed]);
         let sizes = place.turn.0.as_flattened();
         if !(numbers.into_iter().all(|x| x.is_finite()) && sizes.iter().all(|x| x.is_finite())) {

@@ -8,7 +8,7 @@
 use kino_document::{
     Along, At, BallSize, Body, BoxSize, Channel, Clock, Entity, Facing, Layer, LookAt, Map,
     Material, Motion, Parent, Path, Placement, PlaneSize, Point, Position, ShapeBody, Show,
-    SunBody, Take, Target, Tile, Variants,
+    SunBody, Take, Target, Tile, TurnAxes, Variants,
 };
 
 use crate::stack::that_count;
@@ -189,11 +189,24 @@ fn facing_moves(facing: &Facing) -> bool {
                 unknown: _,
             }),
         keys,
+        axes,
         raw,
         spans,
         unknown: _,
     } = facing;
-    !keys.is_empty() || raw.is_some() || !spans.is_empty()
+    axes.as_ref().is_some_and(axes_move) || !keys.is_empty() || raw.is_some() || !spans.is_empty()
+}
+
+/// Its angles as they are written and their order turn nothing, only their keys do.
+fn axes_move(axes: &TurnAxes) -> bool {
+    let TurnAxes {
+        x,
+        y,
+        z,
+        order: _,
+        unknown: _,
+    } = axes;
+    [x, y, z].into_iter().any(|axis| !axis.keys.is_empty())
 }
 
 fn channel_moves(channel: &Channel) -> bool {
@@ -439,6 +452,12 @@ mod tests {
         assert!(!motion_moves(&motion));
         motion.takes[0].performance = Some("walk".into());
         assert!(motion_moves(&motion));
+
+        let turned = |rest: &str| {
+            let facing = format!(r#"{{"axes":{{"order":"XYZ"{rest}}}}}"#);
+            facing_moves(&read(&facing).to().unwrap())
+        };
+        assert!(!turned("") && turned(r#","z":{"keys":[{"t":0,"v":1}]}"#));
 
         // It is remembered with the materials, and only as long as they stay the same.
         let mut materials: Names<Material> = read(r#"{"main":{},"other":{}}"#).to().unwrap();

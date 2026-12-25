@@ -11,7 +11,6 @@ import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { GREY, measures } from "../values/Made.tsx";
-import { turning } from "../values/Turned.tsx";
 
 type Options = [value: string, label: string][];
 type As = ((said: never) => unknown) | undefined;
@@ -172,9 +171,8 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     return [{ arg: "values", label: "Color", type: "color", usual, as }];
   },
   "placement.rotate": (here) => {
-    const { shown: usual, say } = turning(meant(here).placement?.q);
-    const as = (typed: number[]) => say(typed.map(String));
-    return [{ arg: "q", label: "Turn x, y and z in degrees", type: "numbers", usual, as }];
+    const usual = meant(here).placement?.turn?.e.map(String) ?? [];
+    return [{ arg: "e", label: "Turn x, y and z in degrees", type: "numbers", usual }];
   },
   "placement.scale": (here) => {
     const as = (x: number) => [x, x, x];

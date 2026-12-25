@@ -58,6 +58,9 @@ const LABELS: Record<string, string> = {
   "at.s": "Size",
   "show.picture": "Seen",
   "body.lens": "Lens",
+  "turn.x": "Turned x",
+  "turn.y": "Turned y",
+  "turn.z": "Turned z",
   "materials.main.base.base_color": "Color",
   "materials.main.base.specular_roughness": "Roughness",
   "materials.main.base.base_metalness": "Metal",
@@ -114,10 +117,12 @@ type Props = {
 
 /** Every value of something in a scene that can be another one at another time. */
 export function OverTime(props: Props) {
-  const { engine, placement, scene, rows, now, run } = props;
+  const { engine, placement, scene, rows: all, now, run } = props;
   const [open, setOpen] = useState(false);
   const [toFrame, toSeconds] = [useSteady(now.toFrame), useSteady(now.toSeconds)];
   const kept = useSame({ ...now, toFrame, toSeconds });
+  // The other angles are among those of the direction.
+  const rows = all.filter(({ field, keys }) => keys !== null || !field.startsWith("turn."));
   if (rows.length === 0) return null;
   const seen = rows.find(({ field }) => field === "show.picture");
   const row = (is: Row) => <Value key={is.field} {...{ engine, placement, run, is }} now={kept} />;
@@ -226,7 +231,7 @@ const Value = memo(function Value({ engine, placement: of, is, now, run }: Value
           off: {say(is, off)}
         </>
       )}{" "}
-      <span data-from={is.from}>● {FROM[is.from]}</span>
+      <span data-from={is.from}>● {FROM[is.from]}</span> {keys && is.say}
       {kind !== "switch" && from?.shape === "free" && (
         <Handles {...{ of, field, label, from, run, seenShot }} to={after} />
       )}

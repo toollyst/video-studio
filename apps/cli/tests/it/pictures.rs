@@ -161,7 +161,7 @@ fn it_says_how_much_there_is() {
     };
     let text = "name: Two shots
 format: project/2
-calculated with: path 1, progress 1, facing 3, layers 1, evalOrder 1, expr 1
+calculated with: path 1, progress 1, facing 4, layers 1, evalOrder 1, expr 1
 entities: 5
 scenes: 1
 placements: 5 (cameras: 2)
@@ -169,7 +169,7 @@ shots: 2
 film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
 ";
     assert_eq!(info("info {}"), text);
-    let json = r#"{"name":"Two shots","format":"project/2","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"calc":{"path":1,"progress":1,"facing":3,"layers":1,"evalOrder":1,"expr":1},"raised":[],"readOnly":null,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
+    let json = r#"{"name":"Two shots","format":"project/2","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"calc":{"path":1,"progress":1,"facing":4,"layers":1,"evalOrder":1,"expr":1},"raised":[],"readOnly":null,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
     assert_eq!(info("info --json {}").trim_end(), json);
     // The page is checked against the same file.
     let eight = root().join("tests/projects/eight-placed");

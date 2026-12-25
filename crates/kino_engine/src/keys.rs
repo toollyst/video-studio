@@ -1,19 +1,22 @@
 //! Questions about values that can change with time.
 
-use kino_commands::Refusal;
-use kino_commands::others::{Explain, OverTime};
-use kino_document::{Field, Is, Json, Own, Project, Property};
-use kino_evaluate::{LAYERS, Said, TIME, said, stays};
+use kino_commands::others::{Explain, Gimbal, OverTime};
+use kino_commands::{Refusal, order_named, too_far};
+use kino_document::{ANGLES, Field, Is, Json, Layer, Own, Project, Property, Turn, TurnAxes};
+use kino_evaluate::{
+    LAYERS, Said, TIME, Turning, angles_of, apart_at_most, fit, layer_of, said, stays,
+};
+use kino_math::Quat;
 
 use crate::ask::there;
-use crate::outline::{object, text};
+use crate::outline::{object, or_nothing, text};
 
 /// The answer to `value.explain`: what a value is and who says so, the one that counts first.
 ///
 /// ```json
 /// {"value":[0.5,0.5,0.5], "from":"time",
 ///  "layers":[{"layer":"time","value":[0.5,0.5,0.5]}, {"layer":"placement","value":[1,1,1]}],
-///  "keys":[{"t":0,"v":[0,0,0],"shape":"auto","in":null,"out":null}]}
+///  "keys":[{"t":0,"v":[0,0,0],"shape":"auto","in":null,"out":null}], "say":null}
 /// ```
 pub fn explain(project: &Project, args: Explain) -> Result<Json, Refusal> {
     let Explain { of: id, field, t } = args;
@@ -33,17 +36,78 @@ pub fn explain(project: &Project, args: Explain) -> Result<Json, Refusal> {
         ("from", text(from)),
         ("layers", layers),
         ("keys", keys(&said)),
+        ("say", or_nothing(said.say.as_ref())),
+    ]))
+}
+
+fn is_angle(field: &str) -> bool {
+    ANGLES.contains(&field)
+}
+
+/// The answer to `motion.gimbal`: how much two of its three axes lie on each other, from 0 to
+/// 100, now and at most, and when that is first. Something that does not turn over time is
+/// always like that. With another `order` it is what `motion.setRotationOrder` would make, and
+/// `differs` is by how many degrees that is off at most.
+///
+/// ```json
+/// {"order":"YXZ", "now":34.5, "worst":88, "worstAt":846720000, "differs":0}
+/// ```
+pub fn gimbal(project: &Project, args: Gimbal) -> Result<Json, Refusal> {
+    let Gimbal {
+        placement: id,
+        order,
+        t,
+        into,
+    } = args;
+    there(project, id)?;
+    let (scene, placement) = &project.placements[&id];
+    let motion = project.motions.get(&(*scene, id));
+    let layer = motion.and_then(|motion| layer_of(motion, into));
+    // What only adds is not calculated, and stays in its own order.
+    let layer = layer.filter(|layer| layer.mode != "add");
+    let still = placement.at.q.fixed().copied();
+    let angles = angles_of(project, id, None).zip(still);
+    let ((e, is), still) =
+        angles.ok_or_else(|| Refusal::bad("its direction is not a fixed value"))?;
+    let none = TurnAxes {
+        order: is,
+        ..TurnAxes::default()
+    };
+    let axes = layer.and_then(Layer::turning).unwrap_or(&none);
+    let still = match still {
+        Turn::Quat(_) if axes.order == is => Turn::Angles(e, is),
+        still => still,
+    };
+    let was = Turning {
+        axes,
+        still: &still,
+    };
+    let order = order.as_deref().map(order_named).transpose()?;
+    let order = order.unwrap_or(axes.order);
+    let new = Turn::Angles(order.near(Quat(still.q()), e), order);
+    let made = (order != axes.order).then(|| fit(was, order, &new, &|q| q).ok_or_else(too_far));
+    let made = made.transpose()?;
+    let now = made
+        .as_ref()
+        .map_or(was, |axes| Turning { axes, still: &new });
+    let (much, worst, at) = kino_evaluate::gimbal(now, t);
+    Ok(object([
+        ("order", order.write()),
+        ("now", much.write()),
+        ("worst", worst.write()),
+        ("worstAt", at.map_or(Is::Nothing.into(), |at| at.write())),
+        ("differs", apart_at_most(was, now).write()),
     ]))
 }
 
 /// The answer to `value.overTime`: the same for every value of a placement that can change.
 /// `keys` are those of the layer that was asked for, and `off` is what it is when they go away,
 /// which only one with keys has. `keyed` is whether any layer that is on
-/// has some.
+/// has some, and `say` why this is not what is seen, or not all of it.
 ///
 /// ```json
 /// {"all":[{"field":"body.lens", "kind":"number", "unit":"mm", "value":35, "from":"entity",
-///          "keys":null, "off":null, "keyed":false}]}
+///          "keys":null, "off":null, "keyed":false, "say":null}]}
 /// ```
 pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
     let OverTime { of: id, t, into } = args;
@@ -51,14 +115,21 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
     let placement = &project.placements[&id].1;
     let entity = project.entities.get(&placement.entity);
     let fields = entity.map_or(Vec::new(), |entity| Own::of(placement, entity).keyable());
-    let all = fields.into_iter().filter_map(|(field, _)| {
+    let fields = fields.into_iter().map(|(field, _)| field);
+    let fields = fields.chain(ANGLES.map(String::from));
+    let all = fields.filter_map(|field| {
         let said = said(project, id, &field, t, into, true)?;
         let (from, value) = said.value();
         let off = said.channel.as_ref().map(|_| {
             let without = said.without_keys().value();
+            let stays = |now: &Json| match said.say {
+                // One of the three angles, which are no field of their own.
+                Some(_) => false,
+                None => said.alone && (is_angle(&field) || stays(&field, said.keyed, now)),
+            };
             match said.all[TIME].as_ref().filter(|_| without.0 != "time") {
                 // What lies on others leaves it to them, whatever it said last.
-                Some(now) if said.alone && stays(&field, said.keyed, now) => now.clone(),
+                Some(now) if stays(now) => now.clone(),
                 _ => without.1,
             }
         });
@@ -70,6 +141,7 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
             ("keys", keys(&said)),
             ("off", off.unwrap_or_else(|| Is::Nothing.into())),
             ("keyed", Is::Bool(said.has_keys).into()),
+            ("say", or_nothing(said.say.as_ref())),
             ("field", text(field)),
         ]))
     });
@@ -80,6 +152,7 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
 fn unit(field: &str) -> &'static str {
     match field {
         "body.lens" | "body.sensor" => "mm",
+        _ if is_angle(field) => "°",
         "body.params.power" => "lux",
         _ if field.starts_with("body.params.") => "m",
         _ => {

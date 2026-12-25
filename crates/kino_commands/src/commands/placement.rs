@@ -1,16 +1,19 @@
-use kino_document::{At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, Value};
-use kino_evaluate::{that_lean, turned_aside};
-use kino_math::{Quat, Time, add, atan2, subtract};
+use kino_document::{
+    At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, TurnAxes, Value,
+};
+use kino_evaluate::{angles_of, order_of, that_lean, turned_aside};
+use kino_math::{AxisOrder, Quat, Time, add, atan2, subtract};
 
 use super::facing::look_there;
 use super::motion::{carry, has_path};
 use super::parent::let_go;
+use super::turning::{change_angles, covers_with_angles, order_named, too_far};
 use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work, between, tidy};
 
 pub const POSITION: [Step; 2] = [Step::Field("at"), Step::Field("p")];
-const DIRECTION: [Step; 2] = [Step::Field("at"), Step::Field("q")];
+pub const DIRECTION: [Step; 2] = [Step::Field("at"), Step::Field("q")];
 const SIZE: [Step; 2] = [Step::Field("at"), Step::Field("s")];
 
 define! {
@@ -43,13 +46,20 @@ define! {
 
     /// Turns something that stands in a scene. Its path turns around it to the left and right,
     /// and stays where it is when it leans. What looks where its path goes goes on doing so
-    /// however far it leans: past half a turn, `backwards` changes with it.
+    /// however far it leans: past half a turn, `backwards` changes with it when nobody wrote down
+    /// how far it is turned to the side. Its angles over time are turned as far as it is.
     Command "placement.rotate" => rotate, Edit, Quick, ["돌리기", "Turn"],
     Rotate {
         /// What is turned.
         placement: PlacementId,
-        /// Its new direction, as a quaternion.
-        q: [f64; 4],
+        /// Its new direction, as a quaternion. This or `e`.
+        q: Option<[f64; 4]>,
+        /// The same as degrees around x, y and z. They stay as they are given, also when they go
+        /// around more than once.
+        e: Option<[f64; 3]>,
+        /// In which order these turn it, the outermost axis first. Without it as before, or YXZ:
+        /// first around z, then x, then y.
+        order: Option<String> where ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"],
         /// Whether its path stays as it is. While it looks where that goes, only how it leans
         /// shows then, and while it looks at something, nothing does.
         alone: Option<bool>,
@@ -93,7 +103,7 @@ fn drop(work: &mut Work, args: Drop) -> Done {
         at.p = Value::Fixed(tidy(p));
     }
     if let Some(q) = q {
-        at.q = Value::Fixed(Turn(direction(q)?.0));
+        at.q = Value::Fixed(Turn::Quat(direction(q)?.0));
     }
     if let Some(s) = s {
         at.s = Value::Fixed(size(s)?);
@@ -127,14 +137,50 @@ fn rotate(work: &mut Work, args: Rotate) -> Done {
     let Rotate {
         placement: id,
         q,
+        e,
+        order,
         alone,
     } = args;
-    let new = direction(q)?;
     let (scene, placement) = work.placement(id)?;
     let (scene, at) = (*scene, placement.at.clone());
-    let turned = at.q.fixed().map(|old| turned_aside(Quat(old.0), new));
+    let old = at.q.fixed().copied();
+    let order = order.as_deref().map(order_named).transpose()?;
+    let new = match (q, e) {
+        (Some(q), None) if order.is_none() => {
+            let q = direction(q)?;
+            old.map_or(Turn::Quat(q.0), |old| old.changed_to(q))
+        }
+        (None, Some(e)) => {
+            if e.iter().any(|angle| angle.abs() > TurnAxes::FAR) {
+                return Err(too_far());
+            }
+            let motion = work.project.motions.get(&(scene, id));
+            let is = || order_of(&old.unwrap_or_default(), motion);
+            Turn::Angles(e, order.unwrap_or_else(is))
+        }
+        _ => {
+            let why =
+                "either \"q\" or \"e\" says how it is turned, and \"order\" is only for \"e\"";
+            return Err(Refusal::bad(why));
+        }
+    };
+    // How far it turns to the side, and whether what looks along its path would look back then.
+    let aside = old.map(|old| {
+        let (turn, around) = turned_aside(Quat(old.q()), Quat(new.q()));
+        let Turn::Angles([_, y, _], order) = new else {
+            return (turn, around);
+        };
+        let was = angles_of(work.project, id, Some(order));
+        match was.filter(|_| order.turns_aside_last()) {
+            Some(([_, was, _], _)) => {
+                let around = around && order != AxisOrder::default();
+                (order.turn([0.0, y - was, 0.0]), around)
+            }
+            None => (turn, around),
+        }
+    });
     if alone != Some(true) && has_path(work, scene, id, true) {
-        let (turn, _) = turned.ok_or_else(not_fixed)?;
+        let (turn, _) = aside.ok_or_else(not_fixed)?;
         let [_, y, _, w] = turn.0;
         // Less is rounding, and would get into the points.
         if atan2(y.abs(), w.abs()) * 2.0 > 1e-9 {
@@ -143,14 +189,54 @@ fn rotate(work: &mut Work, args: Rotate) -> Done {
             carry(work, scene, id, &turned, false)?;
         }
     }
-    if turned.is_some_and(|(_, around)| around) {
+    if aside.is_some_and(|(_, around)| around) {
         look_the_other_way(work, scene, id)?;
     }
-    work.set(Place::Placement(scene, id), &DIRECTION, &new.0)
+    if let Some(old) = old {
+        turn_keys(work, scene, id, &old, &new)?;
+    }
+    work.set(Place::Placement(scene, id), &DIRECTION, &new)
+}
+
+/// Turns what the angles are over time as far as the direction itself. So the whole of it comes
+/// along, like a path does.
+fn turn_keys(work: &mut Work, scene: SceneId, id: PlacementId, old: &Turn, new: &Turn) -> Done {
+    let mut other = None;
+    let motion = work.project.motions.get(&(scene, id));
+    if let (Turn::Angles(_, order), Some(motion)) = (new, motion) {
+        let layers = motion.takes.iter().flat_map(|take| &take.layers);
+        let layers = layers.filter(|layer| covers_with_angles(layer));
+        let mut axes = layers.filter_map(|layer| layer.turning());
+        // Angles in another order have nothing to do with these.
+        other = axes
+            .find(|axes| axes.order != *order)
+            .map(|axes| (axes.order, *order));
+    }
+    if let Some((is, asked)) = other {
+        let (is, asked) = (is.name(), asked.name());
+        let why = format!("its angles over time are in the order {is}, not {asked}");
+        return Err(Refusal::bad(why).fix("motion.setRotationOrder changes the order"));
+    }
+    let shown = angles_of(work.project, id, None);
+    change_angles(work, scene, id, &|axes| {
+        let was = match shown {
+            Some((e, order)) if order == axes.order => e,
+            _ => old.angles(axes.order),
+        };
+        let to = match new {
+            Turn::Angles(e, _) => *e,
+            Turn::Quat(q) => axes.order.near(Quat(*q), was),
+        };
+        let mut axes = axes.clone();
+        for (i, axis) in axes.all_mut().into_iter().enumerate() {
+            axis.keys.iter_mut().for_each(|key| key.v += to[i] - was[i]);
+        }
+        Ok((to != was).then_some(axes))
+    })
 }
 
 /// Whatever looks where its path goes looks back from there now, or ahead again.
-fn look_the_other_way(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
+pub fn look_the_other_way(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
     let motion = work.project.motions.get(&(scene, id));
     // Older formulas do not show how it leans, so nothing has to be made up for.
     let Some(motion) = motion.filter(|_| work.project.settings.calc.way("facing") >= 3) else {

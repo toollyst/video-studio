@@ -3,8 +3,9 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    Convert, Explain, ExplainRig, FacingOf, FieldsOf, FramesOf, LayersOf, LegsOf, MaterialNotDrawn,
-    MaterialValues, MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
+    Convert, Explain, ExplainRig, FacingOf, FieldsOf, FramesOf, Gimbal, LayersOf, LegsOf,
+    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs,
+    WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
@@ -22,7 +23,7 @@ use crate::answer::{line, refused};
 use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
-use crate::keys::{explain, over_time};
+use crate::keys::{explain, gimbal, over_time};
 use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
@@ -76,6 +77,7 @@ pub struct Around<'a> {
 ///  "legs":[{"from":"pt_…", "to":"pt_…", "meters":44, "time":2257920000, "speed":13.75, "kmh":49.5}]}
 ///
 /// {"name":"motion.facing", "args":{"placement":"pl_…"}}
+/// {"name":"motion.gimbal", "args":{"placement":"pl_…", "t":0}}
 /// {"kind":"at", "along":null, "at":{"target":"pl_…", "part":null}, "targetGone":false}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
@@ -173,6 +175,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(layers(project, id, t))
         }
         "camera.explain" => explain_rig(project, around.kept, ExplainRig::read(args)?),
+        "motion.gimbal" => gimbal(project, Gimbal::read(args)?),
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
@@ -266,7 +269,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.layers, camera.explain, view.pick, under, film.frames, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.layers, motion.gimbal, camera.explain, view.pick, under, film.frames, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -282,7 +285,7 @@ fn facing(project: &Project, id: PlacementId, into: Option<LayerId>) -> Json {
     let layer = motion.and_then(|motion| layer_of(motion, into));
     let (mut along, mut at, mut gone) = (Is::Nothing.into(), Is::Nothing.into(), false);
     let kind = match layer.map_or(Looks::Still, Looks::of) {
-        Looks::Still => "stand",
+        Looks::Still | Looks::Turned(_) => "stand",
         Looks::Along(is) => {
             along = object([
                 ("reach", is.reach.write()),
@@ -678,8 +681,9 @@ mod tests {
             r#""category":"camera","body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
-            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"rig":false,"pinned":false},"#,
-            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"rig":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
+            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"rig":false,"pinned":false},"#,
+            r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"turn":{"e":[0,"#,
+            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"rig":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

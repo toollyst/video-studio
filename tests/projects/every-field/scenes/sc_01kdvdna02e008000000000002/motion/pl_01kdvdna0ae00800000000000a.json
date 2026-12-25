@@ -1,5 +1,5 @@
 {
-  "format": "motion/4",
+  "format": "motion/5",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -119,6 +119,27 @@
               "when": "now",
               "soft": 0.2,
               "room": 0.1
+            },
+            "axes": {
+              "x": {
+                "keys": [
+                  {"t":0,"v":0,"in":{"t":-5,"v":0.1},"out":{"t":5,"v":0.2},"kind":"hold","shape":"free","pose":"fist","anchor":{"to":"event","of":"ev_00000000000000000000000001","spot":"step","offset":5,"lost":true}},
+                  {"t":705600000,"v":400}
+                ]
+              },
+              "y": {
+                "keys": [
+                  {"t":0,"v":0,"in":{"t":-5,"v":0.1},"out":{"t":5,"v":0.2},"kind":"hold","shape":"free","pose":"fist","anchor":{"to":"event","of":"ev_00000000000000000000000001","spot":"step","offset":5,"lost":true}},
+                  {"t":705600000,"v":2}
+                ]
+              },
+              "z": {
+                "keys": [
+                  {"t":0,"v":0,"in":{"t":-5,"v":0.1},"out":{"t":5,"v":0.2},"kind":"hold","shape":"free","pose":"fist","anchor":{"to":"event","of":"ev_00000000000000000000000001","spot":"step","offset":5,"lost":true}},
+                  {"t":705600000,"v":3}
+                ]
+              },
+              "order": "ZYX"
             },
             "keys": [
               {

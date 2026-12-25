@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Order,
-    Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Sky, Value,
-    kind_at, version_of,
+    At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Motion,
+    Order, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Sky,
+    Value, kind_at, version_of,
 };
 
-use kino_evaluate::{finish_of, goes_somewhere, rig_shown, written};
+use kino_evaluate::{angles_of, finish_of, goes_somewhere, rig_shown, written};
 
 use crate::problems::count;
 
@@ -27,7 +27,7 @@ use crate::problems::count;
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
 ///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
-///                 "q":[0,0,0,1], "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
+///                 "q":[0,0,0,1], "turn":{"e":[0,0,0],"order":"YXZ"}, "turns":false, "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
 ///                 "pinned":false}],
 ///  "notices":[{"file":"", "line":1, "say":""}], "problems":0,
 ///  "raised":[{"from":"project/1", "to":"project/2", "files":1}], "raisedHere":false,
@@ -35,8 +35,9 @@ use crate::problems::count;
 /// ```
 ///
 /// `scene`, `camera` and `label` are `null` when there is none. So are the position `p`, the
-/// direction `q` and the size `s` when they change with time or are calculated. `moves` says
-/// whether there is a point with a moment on its path. `sky` is `day`, `color`, or `null` when the scene does not say or
+/// direction `q` and the size `s` when they change with time or are calculated. `turn` is the same
+/// direction as angles in degrees, as somebody gave them, and `turns` says whether one of them
+/// has keys. `moves` says whether there is a point with a moment on its path. `sky` is `day`, `color`, or `null` when the scene does not say or
 /// only a newer version knows it.
 ///
 /// `body` has all its measures, also the usual ones that stand in no file. The others are
@@ -252,6 +253,10 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
     let motion = project.motions.get(&(scene, id));
     let moves = motion.is_some_and(goes_somewhere);
     let rig = motion.is_some_and(|motion| rig_shown(motion, None).is_some());
+    let turn = angles_of(project, id, None);
+    let turn = turn.map(|(e, order)| object([("e", e.write()), ("order", order.write())]));
+    let layers = motion.map_or(&[][..], Motion::layers);
+    let turns = layers.iter().any(|layer| layer.turning().is_some());
     object([
         ("id", text(id)),
         ("order", text(placement.order.as_str())),
@@ -259,7 +264,9 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("entity", text(placement.entity)),
         ("label", or_nothing(placement.label.as_ref())),
         ("p", fixed(p)),
-        ("q", fixed(q)),
+        ("q", q.fixed().map_or(Is::Nothing.into(), |q| q.q().write())),
+        ("turn", turn.unwrap_or_else(|| Is::Nothing.into())),
+        ("turns", Is::Bool(turns).into()),
         ("s", fixed(s)),
         ("k", k.write()),
         ("parent", parent.unwrap_or_else(|| Is::Nothing.into())),

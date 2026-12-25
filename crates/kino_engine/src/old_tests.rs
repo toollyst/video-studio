@@ -98,8 +98,14 @@ fn every_project_opens_and_everything_is_where_it_was() {
         let different: Vec<_> = different.map(|(path, _)| path.as_str()).collect();
         if name == "format-1" {
             let count = |part| different.iter().filter(|path| path.contains(part)).count();
-            let all = ["entities/", "/motion/", "placements.jsonl", "project.json"].map(count);
-            assert_eq!((all, different.len()), ([5, 1, 1, 1], 8));
+            let all = [
+                "entities/",
+                "/motion/",
+                "placements.jsonl",
+                "project.json",
+                "shots.jsonl",
+            ];
+            assert_eq!((all.map(count), different.len()), ([5, 1, 1, 1, 1], 9));
             assert!(
                 WAYS.iter()
                     .all(|way| project.settings.calc.is(way.name) == 1)
@@ -140,7 +146,12 @@ fn what_a_newer_version_wrote_is_shown() {
     let mut now = files("format-99");
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
-        for (kind, is) in [("motion", 4), ("entity", 2), ("placements", 2)] {
+        for (kind, is) in [
+            ("motion", 5),
+            ("entity", 2),
+            ("placements", 3),
+            ("shots", 2),
+        ] {
             text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
         }
         *is = text.into_bytes();
@@ -150,7 +161,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/4","files":1},{"from":"placements/1","to":"placements/2","files":1},{"from":"project/1","to":"project/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/5","files":1},{"from":"placements/1","to":"placements/3","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 
@@ -191,11 +202,13 @@ fn an_old_rig_is_still_there_and_moves_nothing() {
 }
 
 #[test]
-fn a_motion_of_the_version_before_is_the_same_one() {
-    for name in ["two-shots", "every-field"] {
+fn what_the_version_before_wrote_is_the_same() {
+    let all = ["two-shots", "every-field"]
+        .map(|name| ["motion", "placements", "shots"].map(|kind| (name, kind)));
+    for (name, kind) in all.into_iter().flatten() {
         let now = files(name);
-        let is = version_of("motion");
-        let [was, is] = [is - 1, is].map(|number| format!("\"motion/{number}\""));
+        let is = version_of(kind);
+        let [was, is] = [is - 1, is].map(|number| format!("\"{kind}/{number}\""));
         let mut before = now.clone();
         for file in before.values_mut() {
             let text = String::from_utf8_lossy(file).replace(&is, &was);

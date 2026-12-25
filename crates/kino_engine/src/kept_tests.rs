@@ -47,6 +47,29 @@ fn some_project(dice: &mut Dice, more: usize) -> Project {
             let args = format!(r#"{{"placement":{id},"kind":"at","target":"{other}",{ids}}}"#);
             run(&mut project, "motion.setFacing", &args);
         }
+        // Around one axis, over what is there or by itself.
+        for (axis, v) in [("x", 400.0), ("y", 35.0)] {
+            if dice.below(3) == 0 {
+                let t = dice.below(4) as i64 * FLICKS_PER_SECOND;
+                let key = format!(r#""of":{id},"field":"turn.{axis}","t":{t},"v":{v}"#);
+                let args = format!(r#"{{{key},{ids}}}"#);
+                run(&mut project, "motion.setValueKey", &args);
+            }
+        }
+        // Half of another turn on top of that.
+        if dice.below(3) == 0 {
+            let half = dice.id("ly");
+            let on = format!(r#""placement":{id},"layer":{half}"#);
+            let args = format!(r#"{{{on},"mode":"over","take":{take}}}"#);
+            assert!(run(&mut project, "layer.add", &args));
+            let args = format!(r#"{{{on},"weight":0.5}}"#);
+            assert!(run(&mut project, "layer.set", &args));
+            for (t, v) in [(0, -50.0), (4 * FLICKS_PER_SECOND, 700.0)] {
+                let key = format!(r#""of":{id},"field":"turn.z","t":{t},"v":{v}"#);
+                let args = format!(r#"{{{key},"into":{half}}}"#);
+                assert!(run(&mut project, "motion.setValueKey", &args));
+            }
+        }
     }
     project
 }

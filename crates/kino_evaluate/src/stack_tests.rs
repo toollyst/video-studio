@@ -276,7 +276,7 @@ fn layers_lie_on_each_other_as_it_was_calculated_by_hand() {
     layers(&mut world, BOX, Vec::new());
     let at_ = &mut world.placement(BOX).at;
     (at_.p, at_.s) = (Value::Fixed([1.0, 2.0, 3.0]), Value::Fixed([1.0; 3]));
-    at_.q = Value::Fixed(Turn(turn.0));
+    at_.q = Value::Fixed(Turn::Quat(turn.0));
     let placement = world.id(BOX);
     let ball = world.placement(BALL);
     ball.at.p = Value::Fixed([0.0, 1.0, 0.0]);
@@ -338,7 +338,7 @@ fn a_layer_turns_so_much_of_the_way() {
 fn half_a_look_is_in_the_middle_between_both() {
     let mut world = World::new();
     let turn = Quat::about([0.3, 1.0, 0.2], 1.1).unwrap();
-    world.placement(BOX).at.q = Value::Fixed(Turn(turn.0));
+    world.placement(BOX).at.q = Value::Fixed(Turn::Quat(turn.0));
     let placement = world.id(BOX);
     world.placement(BALL).parent = Some(Parent {
         placement,

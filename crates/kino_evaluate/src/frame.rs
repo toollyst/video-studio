@@ -93,9 +93,10 @@ pub fn shaped(turn: &Axes, k: [f64; 3], size: [f64; 3], stretch: Option<&Axes>) 
 }
 
 /// A turn, a lean and a size that make this together, by Gram and Schmidt. What is mirrored gets
-/// a size below 0 in all three directions. `None` when it is flat.
+/// a size below 0 in one direction: the one that has the least to do with its `front`, which so
+/// goes on being that. `None` when it is flat.
 #[must_use]
-pub fn apart(m: &Axes) -> Option<(Axes, [f64; 3], [f64; 3])> {
+pub fn apart(m: &Axes, front: [f64; 3]) -> Option<(Axes, [f64; 3], [f64; 3])> {
     let largest = largest(m);
     // How long what is left of one is, and the direction of that.
     let left = |axis: [f64; 3]| {
@@ -113,8 +114,30 @@ pub fn apart(m: &Axes) -> Option<(Axes, [f64; 3], [f64; 3])> {
     let (xz, rest) = without(m[2], x);
     let (yz, rest) = without(rest, y);
     let (c, z) = left(rest)?;
-    let lean = [xy / b, xz / c, yz / c];
-    let sign = if volume([x, y, z]) < 0.0 { -1.0 } else { 1.0 };
-    let turn = [x, y, z].map(|axis| axis.map(|x| x * sign));
-    Some((turn, lean, [a, b, c].map(|x| x * sign)))
+    let (mut turn, mut size) = ([x, y, z], [a, b, c]);
+    let mut lean = [xy / b, xz / c, yz / c];
+    if volume(turn) < 0.0 {
+        // Of two that have as little, the one that leaves it upright. On its head it would not be
+        // clear how far it is turned to the side.
+        let order = if turn[1][1] < 0.0 {
+            [1, 0, 2]
+        } else {
+            [0, 2, 1]
+        };
+        let less = |best: usize, i: usize| {
+            if front[i].abs() < front[best].abs() {
+                i
+            } else {
+                best
+            }
+        };
+        let side = order.into_iter().fold(order[0], less);
+        turn[side] = turn[side].map(|x| -x);
+        size[side] = -size[side];
+        // The two leans that this direction is a part of.
+        for i in (0..3).filter(|i| i + side != 2) {
+            lean[i] = -lean[i];
+        }
+    }
+    Some((turn, lean, size))
 }

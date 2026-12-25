@@ -182,7 +182,7 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
   const again = await set(() => fromFile.setInputFiles(file), "from-file");
   expect(again.equals(now)).toBe(true);
 
-  writeFileSync(file, readFileSync(file, "utf8").replace("set/7", "set/8"));
+  writeFileSync(file, readFileSync(file, "utf8").replace("set/8", "set/9"));
   await fromFile.setInputFiles(file);
   await expect(page.getByRole("alert")).toContainText("a newer version made this set");
   writeFileSync(file, "{");
@@ -239,7 +239,7 @@ test("a film without a shot has its settings too", async ({ page }, info) => {
   cpSync("tests/projects/two-shots", folder, { recursive: true });
   writeFileSync(
     `${folder}/films/fi_01kdvdna01e008000000000001/shots.jsonl`,
-    '{"format":"shots/1"}\n',
+    '{"format":"shots/2"}\n',
   );
   await page.getByLabel("Open a project folder").setInputFiles(folder);
   await expect(page.getByRole("status")).toHaveText("Two shots");

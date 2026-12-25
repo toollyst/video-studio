@@ -187,7 +187,7 @@ fn a_rig_that_says_nothing_changes_no_bit() {
     for n in 0..200 {
         let mut world = World::new();
         let q = [dice.part(), dice.part(), 0.1, 1.0];
-        world.placement(CAMERA).at.q = Value::Fixed(kino_document::Turn(q));
+        world.placement(CAMERA).at.q = Value::Fixed(kino_document::Turn::Quat(q));
         world.placement(CAMERA).at.p = Value::Fixed(dice.place(9.0));
         // Without a path there is nothing that the dolly could take away.
         let goes = n % 2 == 0;
@@ -228,12 +228,12 @@ fn every_level_adds_what_its_formula_says() {
     let mut world = World::new();
     let path = [([1.0, 2.0, 9.0], Some(0.0)), ([-3.0, 2.5, 7.0], Some(4.0))];
     let own = tripod(12.0, -7.0, 0.0);
-    world.placement(CAMERA).at.q = Value::Fixed(kino_document::Turn([0.0, 0.0, 0.0, 1.0]));
+    world.placement(CAMERA).at.q = Value::Fixed(kino_document::Turn::Quat([0.0, 0.0, 0.0, 1.0]));
     let mut still = World(world.0.clone());
     world.moves(CAMERA, &path, None);
     let q = own.0;
     for world in [&mut world, &mut still] {
-        world.placement(CAMERA).at.q = Value::Fixed(kino_document::Turn(q));
+        world.placement(CAMERA).at.q = Value::Fixed(kino_document::Turn::Quat(q));
     }
     let head = [("pan", 4.0), ("tilt", 3.0), ("roll", -6.0)];
     let mut look = world.aim(BALL);
@@ -500,7 +500,7 @@ fn levels_are_what_somebody_calculated_by_hand() {
     let q = [0.0, 0.5_f64.sqrt(), 0.0, 0.5_f64.sqrt()];
     let carries = &mut inside.placement(BALL).at;
     carries.p = Value::Fixed([10.0, 0.0, 0.0]);
-    carries.q = Value::Fixed(kino_document::Turn(q));
+    carries.q = Value::Fixed(kino_document::Turn::Quat(q));
     carries.s = Value::Fixed([2.0; 3]);
     let placement = inside.id(BALL);
     let parent = Parent {

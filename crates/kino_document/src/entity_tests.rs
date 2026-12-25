@@ -147,7 +147,7 @@ fn the_text_of_a_program_stays_as_it_is() {
 #[test]
 fn what_stands_in_a_group_stays_there() {
     let mut files = with(r#""releases":[]"#);
-    let mut lines = "{\"format\":\"placements/2\"}\n".to_string();
+    let mut lines = "{\"format\":\"placements/3\"}\n".to_string();
     for n in 1..6 {
         let color = format!(
             r#"{{"id":"ch_{n:026}","field":"color","value":{{"space":"srgb","v":[0.{n},0,1]}}}}"#
@@ -157,7 +157,7 @@ fn what_stands_in_a_group_stays_there() {
     files.insert(WITHIN.into(), lines.clone().into());
     for n in 1..3 {
         let motion = format!(
-            r#"{{"format":"motion/4","placement":"pl_{n:026}","takes":[{{"id":"tk_{n:026}","range":[0,9],"layers":[{{"id":"ly_{n:026}","position":{{"path":{{"points":[{{"id":"pt_{n:026}","p":[1,2,3],"t":0}}]}}}}}}]}}]}}"#
+            r#"{{"format":"motion/5","placement":"pl_{n:026}","takes":[{{"id":"tk_{n:026}","range":[0,9],"layers":[{{"id":"ly_{n:026}","position":{{"path":{{"points":[{{"id":"pt_{n:026}","p":[1,2,3],"t":0}}]}}}}}}]}}]}}"#
         );
         let path = format!("entities/{ENTITY}/motion/pl_{n:026}.json");
         files.insert(path, motion.into());

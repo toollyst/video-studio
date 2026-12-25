@@ -75,6 +75,7 @@ fn other(json: &Json, ids: &[String]) -> Json {
             let other = other(8).or_else(|| other(2));
             Is::Text(other.cloned().unwrap_or(text))
         }
+        Is::Text(text) if kino_math::AxisOrder::named(&text).is_some() => Is::Text("XZY".into()),
         Is::Text(text) => Is::Text(text + "x"),
         Is::List(all) if all.iter().all(|one| matches!(one.is, Is::Number(_))) => {
             Is::List(all.iter().map(|one| other(one, ids)).collect())

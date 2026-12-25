@@ -1,0 +1,117 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+At
+  p Value<[f64; 3]> [0,0,0]
+  q Value<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)> [0,0,0,1]
+  s Value<[f64; 3]> [1,1,1]
+  k [f64; 3] [0,0,0]
+Clock
+  shift Time 0
+  hold [Hold] []
+  rate Speed (a fraction such as [1,2]) [1,1]
+  step [Stepped] []
+Formula
+  f *text
+FromRule
+  from *text
+Handle<Json>
+  t *Time
+  v *Json
+Handle<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>
+  t *Time
+  v *Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)
+Handle<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+Hold
+  at *Time
+  len *Time
+Key<Json>
+  t *Time
+  v *Json
+  in Option<Handle<Json>> null
+  out Option<Handle<Json>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>
+  t *Time
+  v *Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)
+  in Option<Handle<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>> null
+  out Option<Handle<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+  in Option<Handle<[f64; 3]>> null
+  out Option<Handle<[f64; 3]>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<Json>
+  keys *[Key<Json>]
+Keys<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>
+  keys *[Key<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>]
+Keys<[f64; 3]>
+  keys *[Key<[f64; 3]>]
+Override
+  id *Id (an id that begins with "ch_")
+  on Option<Target> null
+  field text ""
+  how text "value"
+  value Option<Json> null
+Parent
+  placement *Id (an id that begins with "pl_")
+  part Option<text> null
+  inheritScale bool true
+Placement
+  id *Id (an id that begins with "pl_")
+  entity *Id (an id that begins with "en_")
+  order *Order (a place in a row, such as "a0")
+  label Option<text> null
+  parent Option<Parent> null
+  at At {}
+  pinned bool false
+  release Option<i64> null
+  was Option<Id (an id that begins with "en_")> null
+  states {Value<Json>} {}
+  show Show {}
+  clock Clock {}
+  overrides [Override] []
+Show
+  picture bool true
+  shadow bool true
+  mirror bool true
+  holdout bool false
+  catcher bool false
+Stepped
+  range *[Time; 2]
+  every *i64
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null
+Value<Json>
+  Json, keys: Keys<Json>, f: Formula, from: FromRule
+Value<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>
+  Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees), keys: Keys<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>, f: Formula, from: FromRule
+Value<[f64; 3]>
+  [f64; 3], keys: Keys<[f64; 3]>, f: Formula, from: FromRule

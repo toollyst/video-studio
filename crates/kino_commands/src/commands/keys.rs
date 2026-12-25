@@ -1,13 +1,18 @@
 use kino_document::{
-    Change, Channel, Field, Handle, Is, Json, Key, Keyed, Layer, LayerId, Own, Place, PlacementId,
-    SceneId, Step, TakeId, Value, range,
+    ANGLES, Change, Channel, Facing, Field, Handle, Is, Json, Key, Keyed, Layer, LayerId, Own,
+    Place, PlacementId, SceneId, Step, TakeId, Value, range,
 };
-use kino_evaluate::{TIME, handles_as_now, is_alone, keys_at, numbers_of, said, stays, value_for};
-use kino_math::Time;
+use kino_evaluate::{
+    Looks, TIME, handles_as_now, is_alone, keys_at, layers_now, looks, numbers_of, order_of, said,
+    stays, value_for,
+};
+use kino_math::{AxisOrder, Time};
 
 use super::entity::check_value;
 use super::facing::says_nothing_but;
 use super::motion::{New, Spot, When, add_layer, no_use, widen};
+use super::placement::not_fixed;
+use super::turning::keep_angle;
 use crate::about::define;
 use crate::args::within;
 use crate::envelope::Refusal;
@@ -15,7 +20,8 @@ use crate::work::{Done, Work};
 
 define! {
     /// Says what a value is at a moment, and so makes it change with time. Between two such
-    /// moments it goes from the one to the other.
+    /// moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles
+    /// in degrees by which something is turned. They can go around more than once.
     Command "motion.setValueKey" => set_value_key, Edit, Quick,
         ["이 순간의 값", "What a value is at this moment"] when ["placement"],
     SetValueKey {
@@ -93,17 +99,24 @@ struct Row {
     count: Option<usize>,
     index: Option<usize>,
     keys: Vec<Key<Json>>,
+    /// Which of the three angles it is, and their order. The keys of those stand with what says
+    /// where something looks.
+    axis: Option<(usize, AxisOrder)>,
 }
 
 impl Row {
     fn of(work: &Work, id: PlacementId, field: String, into: Option<LayerId>) -> Done<Self> {
         let (scene, placement) = work.placement(id)?;
         let own = Own::of(placement, work.entity(placement.entity)?);
-        let keyed = own.keyed(&field).ok_or_else(|| {
+        let axis = ANGLES.iter().position(|name| *name == field);
+        let keyed = axis.map(|_| Keyed::Number).or_else(|| own.keyed(&field));
+        let keyed = keyed.ok_or_else(|| {
             let why = format!("\"{field}\" of {id} cannot change with keys");
             Refusal::bad(why).fix(match field.as_str() {
                 "at.p" => "motion.setPointAt says where something is at a moment",
-                "at.q" => "placement.rotate turns it, motion.setFacing says where it looks",
+                "at.q" => {
+                    "turn.x, turn.y and turn.z are its angles, motion.setFacing says where it looks"
+                }
                 _ => "value.overTime lists all that can",
             })
         })?;
@@ -117,9 +130,19 @@ impl Row {
         let layer = motion.zip(spot).and_then(|(motion, spot)| spot.is(motion));
         let all = layer.map_or(&[][..], |layer| &layer.channels);
         // Of two the last one counts, and one without keys never.
-        let index = all
+        let mut index = all
             .iter()
             .rposition(|one| one.field == field && one.is_about(id) && !one.keys.is_empty());
+        let mut keys = index.map_or(Vec::new(), |index| all[index].keys.clone());
+        let mut order = AxisOrder::default();
+        if let Some(axis) = axis {
+            let still = placement.at.q.fixed().ok_or_else(not_fixed)?;
+            let axes = layer.and_then(|layer| layer.facing.as_ref()?.axes.as_ref());
+            keys = axes.map_or(Ok(Vec::new()), |axes| axes.all()[axis].keys.write().to())?;
+            index = (!keys.is_empty()).then_some(axis);
+            let turning = layer.and_then(Layer::turning);
+            order = turning.map_or_else(|| order_of(still, motion), |axes| axes.order);
+        }
         Ok(Self {
             scene: *scene,
             id,
@@ -131,7 +154,8 @@ impl Row {
                 .map(|(motion, layer)| (layer.id, is_alone(motion, layer))),
             count: layer.map(|layer| layer.channels.len()),
             index,
-            keys: index.map_or(Vec::new(), |index| all[index].keys.clone()),
+            keys,
+            axis: axis.map(|axis| (axis, order)),
         })
     }
 
@@ -165,8 +189,41 @@ impl Row {
 
     /// The way to its keys.
     fn way(&self) -> Vec<Step> {
+        if let Some((axis, _)) = self.axis {
+            let to = ["axes", ["x", "y", "z"][axis], "keys"].map(Step::Field);
+            return [&self.facing()[..], &to].concat();
+        }
         let index = Step::At(self.index.unwrap_or_default());
         [self.channels(), vec![index, Step::Field("keys")]].concat()
+    }
+
+    /// The way to what says where it looks.
+    fn facing(&self) -> Vec<Step> {
+        let layer = self.spot.map_or(Vec::new(), |spot| spot.layer().to_vec());
+        [layer, vec![Step::Field("facing")]].concat()
+    }
+
+    /// What the layer says about where it looks, with these keys for the one angle.
+    fn with_angle(
+        &self,
+        work: &Work,
+        (axis, order): (usize, AxisOrder),
+        keys: Vec<Key<Json>>,
+    ) -> Done<Facing> {
+        let motion = work.project.motions.get(&(self.scene, self.id));
+        let layer = motion
+            .zip(self.spot)
+            .and_then(|(motion, spot)| spot.is(motion));
+        let mut facing = layer
+            .and_then(|layer| layer.facing.clone())
+            .unwrap_or_default();
+        let axes = facing.axes.get_or_insert_default();
+        axes.all_mut()[axis].keys = keys.write().to()?;
+        axes.order = order;
+        if !axes.say_something() {
+            facing.axes = None;
+        }
+        Ok(facing)
     }
 
     /// The way into one of them.
@@ -176,12 +233,14 @@ impl Row {
 
     /// What it is at this moment, whoever says so.
     fn now(&self, work: &Work, t: Time) -> Option<Json> {
-        said(work.project, self.id, &self.field, t, None, false).map(|said| said.value().1)
+        // Layers lay whole directions on each other, so an angle is what this one says.
+        let into = self.axis.and(self.layer).map(|(layer, _)| layer);
+        said(work.project, self.id, &self.field, t, into, false).map(|said| said.value().1)
     }
 
     /// What the layer has to say so that it is seen like this.
     fn says(&self, work: &Work, t: Time, v: &Json) -> Done<Json> {
-        let Some((layer, _)) = self.layer else {
+        let Some((layer, _)) = self.layer.filter(|_| self.axis.is_none()) else {
             return Ok(v.clone());
         };
         let is = value_for(work.project, self.id, layer, &self.field, t, v);
@@ -298,21 +357,27 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let (path, index, is) = if row.index.is_some() {
         (row.way(), after, key.write())
     } else {
-        let channel = Channel {
-            field: row.field.clone(),
-            keys: vec![key],
-            ..Channel::default()
-        };
+        let mut layer = Layer::default();
+        if let Some(axis) = row.axis {
+            let facing = row.with_angle(work, axis, vec![key])?;
+            if let Some(spot) = row.spot.filter(|_| row.count.is_some()) {
+                work.set(row.at(), &row.facing(), &facing)?;
+                return widen(work, row.at(), spot);
+            }
+            layer.facing = Some(facing);
+        } else {
+            layer.channels.push(Channel {
+                field: row.field.clone(),
+                keys: vec![key],
+                ..Channel::default()
+            });
+        }
         let Some(count) = row.count else {
             let motion = work.project.motions.get(&(row.scene, row.id));
             let (new, ids) = (New::of(motion), (args.take, args.layer));
-            let layer = Layer {
-                channels: vec![channel],
-                ..Layer::default()
-            };
             return add_layer(work, row.at(), layer, None, [when.t; 2], new, ids);
         };
-        (row.channels(), count, channel.write())
+        (row.channels(), count, layer.channels.remove(0).write())
     };
     let at = row.at();
     work.change(Change::Insert {
@@ -339,6 +404,9 @@ fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
     // there is nothing to write down when it does not count: then others say it already.
     let last = said(work.project, row.id, &row.field, when.t, None, false);
     let last = last.and_then(|said| said.all[TIME].clone());
+    if let Some(axis) = row.axis {
+        return forget_angle(work, &row, axis, when.t);
+    }
     let (path, index) = (row.channels(), row.index.unwrap_or_default());
     work.change(Change::Remove { at, path, index })?;
     let motion = work.project.motions.get(&(row.scene, row.id));
@@ -356,6 +424,32 @@ fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
     let at = Place::Placement(row.scene, row.id);
     let change = work.project.change_of(at, &path, Some(last))?;
     work.change(change)
+}
+
+/// Takes the last key of an angle away, or all. It stays what it is now, when that is seen and no
+/// other layer says something.
+fn forget_angle(work: &mut Work, row: &Row, axis: (usize, AxisOrder), t: Time) -> Done {
+    let (at, now) = (row.at(), row.now(work, t));
+    let motion = work.project.motions.get(&(row.scene, row.id));
+    let layer = motion.zip(row.spot);
+    let layer = layer.and_then(|(motion, spot)| Some((motion, spot.is(motion)?)));
+    let is_seen = layer.is_some_and(|(motion, layer)| {
+        let all = layers_now(work.project, row.id, t);
+        let counts = all.iter().any(|now| now.layer.id == layer.id && now.counts);
+        counts && is_alone(motion, layer) && matches!(looks(motion, layer), Looks::Turned(_))
+    });
+    let facing = row.with_angle(work, axis, Vec::new())?;
+    let to = (facing != Facing::default()).then(|| facing.write());
+    let path = row.facing();
+    work.change(Change::Set { at, path, to })?;
+    let motion = work.project.motions.get(&(row.scene, row.id));
+    if motion.is_some_and(|motion| says_nothing_but(motion, &[])) {
+        work.delete(at)?;
+    }
+    match now.filter(|_| is_seen) {
+        Some(v) => keep_angle(work, row.scene, row.id, axis, &v),
+        None => Ok(()),
+    }
 }
 
 fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {

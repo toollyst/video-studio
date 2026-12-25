@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kino_document::{
     Along, Change, Field, FilmId, Layer, LayerId, Motion, Pace, Path, Place, PlacementId, Point,
-    PointId, SceneId, Shot, Step, Take, TakeId, range,
+    PointId, SceneId, Shot, Step, Take, TakeId, TurnAxes, range,
 };
 use kino_evaluate::{
     FilmFrames, SAME, corner_of, curves_of, handles_of, is_alone, laid_at, place_for,
@@ -195,8 +195,8 @@ define! {
         into: Option<LayerId>,
     }
 
-    /// Takes away everything that moves something. It stands still from now on. Values that
-    /// change with time go on doing that.
+    /// Takes away everything that moves something, and what turns it over time. It stands still
+    /// from now on. Other values that change with time go on doing that.
     Command "motion.clear" => clear, Delete, Quick, ["움직임 지우기", "Make it stand still"] when ["placement", "moves"],
     Clear {
         /// What stands still.
@@ -744,8 +744,10 @@ pub fn widen(work: &mut Work, at: Place, spot: Spot) -> Done {
         }
     }
     let channels = spot.is(motion).into_iter().flat_map(|is| &is.channels);
-    for key in channels.flat_map(|channel| &channel.keys) {
-        (from, to) = (from.min(key.t), to.max(key.t));
+    let keys = channels.flat_map(|channel| &channel.keys).map(|key| key.t);
+    let angles = spot.is(motion).and_then(Layer::turning);
+    for t in keys.chain(angles.into_iter().flat_map(TurnAxes::moments)) {
+        (from, to) = (from.min(t), to.max(t));
     }
     let path = [
         Step::Field("takes"),

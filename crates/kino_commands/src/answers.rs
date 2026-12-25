@@ -283,6 +283,10 @@ const PLACEMENT: Shape = named!["PlacementRow":
     p: OrNull(&POINT),
     /// The direction as a quaternion.
     q: OrNull(&TURN),
+    /// The same as angles in degrees, as somebody gave them, and the order in which they turn it.
+    turn: OrNull(&Group(group![e: POINT, order: Text])),
+    /// Whether one of these angles has keys.
+    turns: Yes,
     /// How many times bigger it is.
     s: OrNull(&POINT),
     /// How far it leans: along x with y, along x with z, and along y with z.
@@ -774,6 +778,20 @@ pub(crate) const EXPLAINED: Shape = named!["Explained":
     layers: List(&Group(group![layer: FROM, value: Any])),
     /// `null` when it does not change with time.
     keys: OrNull(&List(&VALUE_KEY)),
+    /// Why this is not what is seen, or not all of it.
+    say: OrNull(&Text),
+];
+
+pub(crate) const GIMBAL: Shape = named!["Overlap":
+    /// The outermost axis first.
+    order: Text,
+    /// At this moment: 0 is not at all, and with 100 one axis does nothing new.
+    now: Number,
+    worst: Number,
+    /// When it is that much first, or `null` when it does not turn over time.
+    worstAt: OrNull(&Whole),
+    /// By how many degrees another order would turn it otherwise at most.
+    differs: Number,
 ];
 
 pub(crate) const OVER_TIME: Shape = named!["ValuesOverTime":
@@ -790,6 +808,8 @@ pub(crate) const OVER_TIME: Shape = named!["ValuesOverTime":
         off: Any,
         /// Whether any layer that is on has keys for it.
         keyed: Yes,
+        /// Why this is not what is seen, or not all of it.
+        say: OrNull(&Text),
     ]))),
 ];
 

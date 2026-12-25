@@ -62,7 +62,7 @@ async function open(page: Page, info: TestInfo, frames: number[]) {
     // These are in the order of their letters, too.
     return JSON.stringify({ id, order: `c${number}5`, number: `001-${number}0`, ...of });
   });
-  const text = ['{"format":"shots/1"}', ...shots, ""].join("\n");
+  const text = ['{"format":"shots/2"}', ...shots, ""].join("\n");
   writeFileSync(`${folder}/films/fi_01kdvdna01e008000000000001/shots.jsonl`, text);
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await page.getByLabel("Open a project folder").setInputFiles(folder);

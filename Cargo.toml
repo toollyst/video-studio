@@ -163,10 +163,13 @@ strip = "debuginfo"
 
 # These read, write and change a project. That is not faster when they are larger: opening one
 # with 3,000 entities and 8,400 placements takes as long, and the engine is 26 KB smaller.
+# What answers questions about it and hands out the work is 33 KB smaller like this. Where
+# everything is at a moment and what is drawn are calculated elsewhere.
 [profile.wasm.package]
 kino_commands.opt-level = "z"
 kino_document.opt-level = "z"
 kino_store.opt-level = "z"
+kino_engine.opt-level = "z"
 
 # The same for working on it: larger and slower, but ready in seconds.
 [profile.wasm-quick]

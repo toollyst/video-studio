@@ -154,7 +154,7 @@ test("a thing on its head can lean further and come back, and its path stays", a
   }
   await expect(backwards).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => first.equals(await picture(page))).toBe(true);
-  // Straight down, only the page knows that it was z and not y.
+  // Straight down, around z is like around y, and still it is z that was typed.
   for (const [i, [name, angle]] of [
     ["turn x", "90"] as const,
     ["turn z", "30"] as const,
@@ -164,5 +164,7 @@ test("a thing on its head can lean further and come back, and its path stays", a
     await expect(history(page)).toHaveCount(begin + i + 5);
     expect(await line.getAttribute("d")).toBe(path);
   }
-  await expect(field(page, "turn y")).toHaveValue("-30");
+  for (const [name, angle] of Object.entries({ "turn x": "90", "turn y": "0", "turn z": "30" })) {
+    await expect(field(page, name)).toHaveValue(angle);
+  }
 });

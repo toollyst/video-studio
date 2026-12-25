@@ -7,7 +7,7 @@ use kino_math::{
     FLICKS_PER_SECOND, Quat, Time, atan2, cos, cross, dot, length, sin, subtract, unit,
 };
 
-use crate::facing::{on_path, way};
+use crate::facing::{Still, on_path, way};
 use crate::path::Path;
 use crate::tests::{BALL, BOX, CAMERA, Dice, World, at, bits};
 use crate::whereabouts;
@@ -392,7 +392,7 @@ fn what_cannot_be_looked_at_says_so() {
     for (change, to, why) in cases {
         let mut world = three(5);
         let still = Quat::about([1.0, 2.0, 0.0], 0.7).unwrap().0;
-        world.placement(BOX).at.q = Value::Fixed(Turn(still));
+        world.placement(BOX).at.q = Value::Fixed(Turn::Quat(still));
         let looks = change(&mut world);
         world.look(BOX, looks);
         let (id, is) = (world.id(BOX), world.ask(BOX, 1.0));
@@ -407,7 +407,7 @@ fn what_cannot_be_looked_at_says_so() {
         assert_eq!(said.len(), usize::from(!why.is_empty()), "{said:?}");
         assert!(said.iter().all(|(_, say)| say.contains(why)), "{said:?}");
         let Placement { at: stands, .. } = &world.0.placements[&id].1;
-        let Value::Fixed(Turn(q)) = stands.q else {
+        let Value::Fixed(Turn::Quat(q)) = stands.q else {
             panic!()
         };
         match to {
@@ -432,7 +432,9 @@ fn apart(a: Quat, b: Quat) -> f64 {
 /// On its way through these places, ten metres after the first one.
 fn after(calc: i64, places: &[[f64; 3]], along: &Along, front: [f64; 3], q: Quat) -> Quat {
     let path = through(places, "auto");
-    let is = on_path(calc, &path, 10.0, along, front, q).unwrap();
+    let (aside, bend) = (None, None);
+    let still = Still { q, aside, bend };
+    let is = on_path(calc, &path, 10.0, along, front, still).unwrap();
     assert!(is.as_flattened().iter().all(|x| x.is_finite()));
     Quat::from_axes(is).unwrap()
 }
@@ -479,7 +481,7 @@ fn it_leans_on_its_way_as_it_stands() {
     // And so does a camera in a scene.
     let mut world = World::new();
     let q = angles(-10.0, -90.0, 15.0);
-    world.placement(CAMERA).at.q = Value::Fixed(Turn(q.0));
+    world.placement(CAMERA).at.q = Value::Fixed(Turn::Quat(q.0));
     let mut seen = [None, Some(Along::default())].map(|along| {
         world.moves(
             CAMERA,
@@ -516,7 +518,7 @@ fn what_does_not_lean_is_the_same_to_the_last_bit() {
                 let points = [0, 1, 2].map(|i| (places[i], Some(2.0 * i as f64)));
                 world.moves(number, &points, Some(along(number == BOX)));
                 let Quat([_, y, _, w]) = angles(0.0, side, 0.0);
-                world.placement(number).at.q = Value::Fixed(Turn([0.0, y, -0.0, w]));
+                world.placement(number).at.q = Value::Fixed(Turn::Quat([0.0, y, -0.0, w]));
             }
             let frames = (-24..=120).map(|n| f64::from(n) / 24.0);
             let all = frames.map(|t| {

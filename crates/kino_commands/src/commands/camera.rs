@@ -46,7 +46,7 @@ fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
     within(range::body(&body))?;
     let at = At {
         p: Value::Fixed(tidy(view.p)),
-        q: Value::Fixed(Turn(placement::direction(view.q)?.0)),
+        q: Value::Fixed(Turn::Quat(placement::direction(view.q)?.0)),
         ..At::default()
     };
     entity::add(work, new, name, "camera".into(), "camera".into(), body)?;

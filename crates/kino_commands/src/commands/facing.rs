@@ -1,6 +1,6 @@
 use kino_document::{
     Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
-    Point, Project, SceneId, Step, TakeId, Value, range,
+    Point, Project, SceneId, Step, TakeId, TurnAxes, Value, range,
 };
 use kino_evaluate::{Looks, that_count, whereabouts};
 use kino_math::Time;
@@ -191,8 +191,8 @@ fn ways_to(motion: &Motion, id: PlacementId) -> Vec<Vec<Step>> {
     all
 }
 
-/// The moments at which keys say how large something in this scene is, or how much of a layer
-/// counts.
+/// The moments at which keys say how large something in this scene is, how it is turned, or how
+/// much of a layer counts.
 fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     let layers = || {
         let motions = project.motions.iter();
@@ -215,7 +215,9 @@ fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     });
     let rows = rows.flat_map(|row| &row.keys).map(|key| key.t);
     let rows = rows.chain(own.flatten().map(|key| key.t));
-    rows.chain(weights.flatten())
+    let angles = layers().filter_map(Layer::turning);
+    let angles = angles.flat_map(TurnAxes::moments);
+    rows.chain(weights.flatten()).chain(angles)
 }
 
 /// Before this one goes away: whoever looks at it goes on looking where it was last.

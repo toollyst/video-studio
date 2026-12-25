@@ -71,6 +71,8 @@ function newProject(sky: "day" | "color"): Outline {
       label: null,
       p: null,
       q: null,
+      turn: null,
+      turns: false,
       s: null,
       k: [0, 0, 0] as [number, number, number],
       parent: null,

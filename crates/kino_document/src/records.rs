@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kino_math::Time;
+use kino_math::{AxisOrder, Quat, Time};
 
 use crate::calc::Calc;
 use crate::entity_records::{
@@ -97,7 +97,8 @@ record! {
     }
     /// Where it is while nothing moves it: position, direction, size. `k` is how far it leans
     /// between the last two: along x with y, along x with z, and along y with z. With a parent
-    /// all of it, and the points of its path, are as seen from there.
+    /// all of it, and the points of its path, are as seen from there. `q` is a quaternion, or
+    /// `{"e":[x,y,z],"order":"YXZ"}` in degrees, with the order of [`TurnAxes`].
     At {
         p: Value<[f64; 3]> = Value::Fixed([0.0; 3]), q: Value<Turn> = Value::default(),
         s: Value<[f64; 3]> = Value::Fixed([1.0; 3]), k: [f64; 3] = [0.0; 3],
@@ -146,11 +147,19 @@ record! {
         out: Option<[f64; 3]> = None,
         anchor: Option<Anchor> = None => asleep,
     }
-    /// Only one of these counts: `at` before `along`. Without any it is turned as it stands.
+    /// Only one of these counts: `at` before `along`, which needs a path, before `axes`. Without
+    /// any it is turned as it stands.
     Facing {
-        along: Option<Along> = None, at: Option<LookAt> = None,
+        along: Option<Along> = None, at: Option<LookAt> = None, axes: Option<TurnAxes> = None,
         keys: Vec<Key<Turn>> = vec![] => asleep, raw: Option<Raw> = None => asleep,
         spans: Vec<FacingSpan> = vec![] => asleep,
+    }
+    /// Degrees around x, y and z, each with keys of its own. One without keys is as it stands.
+    /// `order` is the outermost axis first. "YXZ" means q = Ry * Rx * Rz: z is applied to the
+    /// object first, y last. Same as three.js; USD, Maya and Blender call this ZXY.
+    TurnAxes {
+        x: Keys<f64> = Keys::default(), y: Keys<f64> = Keys::default(),
+        z: Keys<f64> = Keys::default(), order: AxisOrder = AxisOrder::default(),
     }
     /// Looks where the path goes. `reach` is over how many meters that is measured.
     Along { reach: f64 = 2.5, backwards: bool = false, tilt: bool = true, }
@@ -482,24 +491,145 @@ impl Plain for Pace {
     }
 }
 
-/// A direction in space, as a quaternion x, y, z, w. One without a length is read too, so that a
-/// check can say what is wrong with it.
+/// A direction in space: a quaternion x, y, z, w, or three angles as somebody gave them. One
+/// without a length is read too, so that a check can say what is wrong with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Turn(pub [f64; 4]);
+pub enum Turn {
+    /// The quaternion.
+    Quat([f64; 4]),
+    /// Degrees around x, y and z, whatever the order is. They can go around more than once.
+    Angles([f64; 3], AxisOrder),
+}
 
 impl Default for Turn {
     fn default() -> Self {
-        Self([0.0, 0.0, 0.0, 1.0])
+        Self::Quat([0.0, 0.0, 0.0, 1.0])
+    }
+}
+
+impl Turn {
+    /// The quaternion, to the last digit of the file when it stands there.
+    #[must_use]
+    pub fn q(&self) -> [f64; 4] {
+        match self {
+            Self::Quat(q) => *q,
+            Self::Angles(e, order) => order.turn(*e).0,
+        }
+    }
+
+    /// The angles in this order. Those that are not written like that are the usual ones.
+    #[must_use]
+    pub fn angles(&self, order: AxisOrder) -> [f64; 3] {
+        match self {
+            Self::Angles(e, is) if *is == order => *e,
+            _ => order.read(Quat(self.q())),
+        }
+    }
+
+    /// Another direction, written the way this one is. Angles go on from what they are.
+    #[must_use]
+    pub fn changed_to(&self, q: Quat) -> Self {
+        let Self::Angles(e, order) = self else {
+            return Self::Quat(q.0);
+        };
+        let new = order.near(q, *e);
+        // Less is only rounding.
+        let new = [0, 1, 2].map(|i| {
+            if (new[i] - e[i]).abs() < 1e-9 {
+                e[i]
+            } else {
+                new[i]
+            }
+        });
+        Self::Angles(new, *order)
     }
 }
 
 impl Plain for Turn {
     called!("Turn" +);
-    const WANTED: &str = "a list of 4 numbers";
+    const WANTED: &str = "a list of 4 numbers, or {\"e\":[x,y,z],\"order\":\"YXZ\"} in degrees";
     fn of(is: &Is) -> Option<Self> {
-        <[f64; 4]>::of(is).map(Self)
+        let Is::Object(all) = is else {
+            return <[f64; 4]>::of(is).map(Self::Quat);
+        };
+        let (mut e, mut order) = (None, AxisOrder::default());
+        for (name, one) in all {
+            // Nobody could write down again what is not known here.
+            match name.as_str() {
+                "e" => e = Some(<[f64; 3]>::of(&one.is)?),
+                "order" => order = AxisOrder::of(&one.is)?,
+                _ => return None,
+            }
+        }
+        Some(Self::Angles(e?, order))
     }
     fn to(&self) -> Is {
-        self.0.to()
+        match self {
+            Self::Quat(q) => q.to(),
+            Self::Angles(e, order) => Is::Object(vec![
+                ("e".into(), e.to().into()),
+                ("order".into(), order.to().into()),
+            ]),
+        }
+    }
+}
+
+impl Plain for AxisOrder {
+    called!("AxisOrder" +);
+    const WANTED: &str = "XYZ, XZY, YXZ, YZX, ZXY or ZYX";
+    fn of(is: &Is) -> Option<Self> {
+        Self::named(is.text()?)
+    }
+    fn to(&self) -> Is {
+        Is::Text(self.name().into())
+    }
+}
+
+/// What commands call the three angles of a direction, each of which can change with time.
+pub const ANGLES: [&str; 3] = ["turn.x", "turn.y", "turn.z"];
+
+impl TurnAxes {
+    /// No angle goes further than this, in degrees. Beyond it there are too few digits left for
+    /// the turn itself, and nobody can count how often it goes around.
+    pub const FAR: f64 = 1e6;
+
+    /// Whether a key and its handles stay within that.
+    #[must_use]
+    pub fn can_be_counted(key: &Key<f64>) -> bool {
+        let handles = [&key.r#in, &key.out].into_iter().flatten();
+        let mut all = handles.map(|handle| handle.v).chain([key.v]);
+        all.all(|x| x.abs() <= Self::FAR)
+    }
+
+    /// The keys around x, y and z.
+    #[must_use]
+    pub fn all(&self) -> [&Keys<f64>; 3] {
+        [&self.x, &self.y, &self.z]
+    }
+
+    /// The same, to change them.
+    pub fn all_mut(&mut self) -> [&mut Keys<f64>; 3] {
+        [&mut self.x, &mut self.y, &mut self.z]
+    }
+
+    /// The moments of all its keys, one axis after the other.
+    pub fn moments(&self) -> impl Iterator<Item = Time> {
+        let keys = self.all().into_iter().flat_map(|axis| &axis.keys);
+        keys.map(|key| key.t)
+    }
+
+    /// Whether there is a key for any of the three.
+    #[must_use]
+    pub fn say_something(&self) -> bool {
+        self.all().iter().any(|axis| !axis.keys.is_empty())
+    }
+}
+
+impl Layer {
+    /// What it says about the three angles, when that is something.
+    #[must_use]
+    pub fn turning(&self) -> Option<&TurnAxes> {
+        let axes = self.facing.as_ref()?.axes.as_ref()?;
+        axes.say_something().then_some(axes)
     }
 }

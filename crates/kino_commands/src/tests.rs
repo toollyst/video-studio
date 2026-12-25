@@ -98,7 +98,7 @@ fn what_is_refused_leaves_no_trace() {
     );
     let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
     let mut total = 0;
-    while total < 32_000 {
+    while total < 36_000 {
         let (name, args) = some_command(&world.project, &mut dice).unwrap();
         // Something in it goes wrong, sometimes only after a part of a batch is done.
         let args = match dice.below(4) {
@@ -111,11 +111,19 @@ fn what_is_refused_leaves_no_trace() {
             }
             2 => {
                 let cut = args.rfind(r#""q":["#).map(|at| (at, at + 4));
+                let cut = cut.or(args.rfind(r#""e":["#).map(|at| (at, at + 4)));
                 let cut = cut.or(args.rfind(r#""length":"#).map(|at| (at, at + 9)));
                 let Some((at, value)) = cut else { continue };
                 let end = value + args[value..].find([']', '}']).unwrap();
                 match args.as_bytes()[value] {
-                    b'[' => format!("{}[0,0,0,0{}", &args[..value], &args[end..]),
+                    b'[' => {
+                        let new = if args[..value].ends_with("\"e\":") {
+                            "[1e7,0,0"
+                        } else {
+                            "[0,0,0,0"
+                        };
+                        format!("{}{new}{}", &args[..value], &args[end..])
+                    }
                     _ => format!("{}\"length\":-1{}", &args[..at], &args[end..]),
                 }
             }
@@ -524,7 +532,7 @@ fn what_a_hand_makes_keeps_everything_else() {
     };
     assert_eq!((*stands_in, body.lens.fixed()), (scene, Some(&50.0)));
     assert_eq!(camera.at.p.fixed(), Some(&[4.0, 3.0, 6.0]));
-    assert_eq!(camera.at.q.fixed().unwrap().0, [0.0, 0.6, 0.0, 0.8]);
+    assert_eq!(camera.at.q.fixed().unwrap().q(), [0.0, 0.6, 0.0, 0.8]);
 
     let args = format!(r#"{{"scene":"{scene}","sky":{{"kind":"color","color":{red}}}}}"#);
     world.run("scene.setSky", &args).unwrap();
@@ -591,7 +599,7 @@ fn every_command_does_what_it_says() {
     assert_eq!(places.collect::<Vec<_>>(), ["Stage", "Street"]);
     let at = &project.placements.values().next_back().unwrap().1.at;
     assert_eq!(at.p.fixed(), Some(&[0.123457, 0.0, 0.0]));
-    assert_eq!(at.q.fixed().unwrap().0, [0.0, 0.6, 0.0, 0.8]);
+    assert_eq!(at.q.fixed().unwrap().q(), [0.0, 0.6, 0.0, 0.8]);
     assert_eq!(at.s.fixed(), Some(&[1.0, 2.0, -3.0]));
     let mut shots: Vec<_> = project.shots.values().map(|(_, shot)| shot).collect();
     shots.sort_by_key(|shot| &shot.order);
@@ -924,7 +932,7 @@ fn the_path_comes_along() {
     );
     // A direction that is as good as one stays as it was given.
     let (_, at) = moving("placement.rotate {\"placement\":\"$moving\",\"q\":[0,0.001,0,1]}");
-    assert_eq!(at.q.fixed().unwrap().0, [0.0, 0.001, 0.0, 1.0]);
+    assert_eq!(at.q.fixed().unwrap().q(), [0.0, 0.001, 0.0, 1.0]);
     let (points, at) = moving("motion.clear {\"placement\":\"$moving\",\"p\":[1,2,3]}");
     assert_eq!((points.len(), at.p.fixed()), (0, Some(&[1.0, 2.0, 3.0])));
     let (points, at) = moving("motion.clear {\"placement\":\"$moving\"}");

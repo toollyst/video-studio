@@ -1,13 +1,15 @@
 use kino_document::{
-    At, Field, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Turn, Value,
+    At, Field, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Value,
 };
 use kino_evaluate::{
-    Axes, Frame, Kept, apart, apply, has_no_size, leaning, on_rig_at, swapped, times, undone,
+    Axes, Frame, Kept, Turning, angles_at, apart, apply, fit, has_no_size, leaning, on_rig_at,
+    swapped, times, undone,
 };
 use kino_math::{Quat, Time, add, length, subtract};
 
 use super::motion::{Rounding, When, carried};
 use super::placement::not_fixed;
+use super::turning::{angles_in, too_far};
 use crate::about::define;
 use crate::envelope::Refusal;
 use crate::shape::OrNull;
@@ -106,7 +108,8 @@ fn seen_from(
     let project = &work.project;
     let mut at = is.at.clone();
     let p = *at.p.fixed().ok_or_else(not_fixed)?;
-    let own = Quat(at.q.fixed().ok_or_else(not_fixed)?.0).to_axes();
+    let written = *at.q.fixed().ok_or_else(not_fixed)?;
+    let own = Quat(written.q()).to_axes();
     let own = own.ok_or_else(|| Refusal::bad("its direction is none"))?;
     let flat = || {
         let why = "its new parent has no size in some direction at that moment";
@@ -162,25 +165,35 @@ fn seen_from(
         let own = from.map_or(*own, |from| times(&from.turn, own));
         to.map_or(own, |to| times(&swapped(&to.turn), &own))
     };
-    let mut shape = times(&own, &leaning(at.k));
-    if let Some(from) = from {
-        shape = times(&from.turn, &shape);
-        if let Some(stretch) = from.stretch.filter(|_| inherits(is.parent.as_ref())) {
-            shape = times(&stretch, &shape);
+    let lean = leaning(at.k);
+    let unstretched = to.and_then(|to| to.stretch).filter(|_| inherits(parent));
+    let unstretched = unstretched.map(|by| undone(&by).ok_or_else(flat));
+    let unstretched = unstretched.transpose()?;
+    let shaped = |own: &Axes| {
+        let mut shape = times(own, &lean);
+        if let Some(from) = from {
+            shape = times(&from.turn, &shape);
+            if let Some(stretch) = from.stretch.filter(|_| inherits(is.parent.as_ref())) {
+                shape = times(&stretch, &shape);
+            }
         }
-    }
-    if let Some(to) = to {
-        if let Some(stretch) = to.stretch.filter(|_| inherits(parent)) {
-            shape = times(&undone(&stretch).ok_or_else(flat)?, &shape);
+        if let Some(to) = to {
+            if let Some(undone) = unstretched {
+                shape = times(&undone, &shape);
+            }
+            shape = times(&swapped(&to.turn), &shape);
         }
-        shape = times(&swapped(&to.turn), &shape);
-    }
+        shape
+    };
     let entity = project.entities.get(&is.entity);
+    // What it sees or lights is the same only when its turn is, whatever that does to the size
+    // of what goes along with it.
+    let no_size = entity.is_some_and(has_no_size);
+    let front = entity.map_or([0.0, 0.0, 1.0], |entity| entity.forward);
+    let anew = |own: &Axes, front| apart(&shaped(own), front).filter(|_| !no_size);
     let mut grow = [1.0; 3];
-    let turn = match apart(&shape) {
-        // What it sees or lights is the same only when its turn is, whatever that does to the
-        // size of what goes along with it.
-        _ if entity.is_some_and(has_no_size) => {
+    let turn = match anew(&own, front) {
+        _ if no_size => {
             let from = from.filter(|_| inherits(is.parent.as_ref()));
             grow = [longer([from, to.filter(|_| inherits(parent))]); 3];
             turned(&own)
@@ -194,7 +207,24 @@ fn seen_from(
         None => turned(&own),
     };
     let turn = Quat::from_axes(turn).ok_or_else(|| Refusal::bad("its direction is none"))?;
-    at.q = Value::Fixed(Turn(turn.0));
+    let new = written.changed_to(turn);
+    // Its angles over time go the same way, mirrored in the same direction at every moment.
+    let front = grow.map(|x| if x < 0.0 { 0.0 } else { 1.0 });
+    let to = |q: Quat| {
+        let own = q.to_axes().unwrap_or(own);
+        let new = anew(&own, front).map_or_else(|| turned(&own), |(turn, ..)| turn);
+        Quat::from_axes(new).unwrap_or(q)
+    };
+    for axes in takes.iter_mut().flat_map(|takes| angles_in(takes)) {
+        let was = Turning {
+            axes,
+            still: &written,
+        };
+        if turns_anything(was, &to) {
+            *axes = fit(was, axes.order, &new, &to).ok_or_else(too_far)?;
+        }
+    }
+    at.q = Value::Fixed(new);
     if grow != [1.0; 3] {
         sized(&mut at.s, grow);
         let layers = takes.iter_mut().flatten().flat_map(|take| &mut take.layers);
@@ -215,6 +245,16 @@ fn seen_from(
         }
     }
     Ok((at, takes))
+}
+
+/// Whether `to` makes another direction of any at which it has a key.
+fn turns_anything(is: Turning, to: &dyn Fn(Quat) -> Quat) -> bool {
+    let all = is.axes.moments().map(|t| {
+        let q = is.axes.order.turn(angles_at(is.axes, is.still, t, false));
+        let Quat([x, y, z, w]) = to(q) * q.back();
+        length([x, y, z]) > 1e-9 * w.abs()
+    });
+    all.into_iter().any(|turned| turned)
 }
 
 /// So many times as large in each direction, at any moment.

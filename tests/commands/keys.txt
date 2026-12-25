@@ -19,3 +19,13 @@ motion.setValueKey {"of":"$sign","field":"show.picture","t":2116800000,"v":true}
 
 motion.setValueKey {"of":"$wide","field":"body.lens","t":0,"v":35}
 motion.setValueKey {"of":"$wide","field":"body.lens","t":1764000000,"v":50}
+
+motion.setValueKey {"of":"$sign","field":"turn.z","t":0,"v":0}
+motion.setValueKey {"of":"$sign","field":"turn.z","t":2822400000,"v":1260}
+motion.setValueKey {"of":"$sign","field":"turn.y","t":1411200000,"v":25}
+motion.setValueKey {"of":"$sign","field":"turn.y","t":2116800000,"v":-70}
+layer.add {"placement":"$sign","layer":"ly_00000000000000000000000002","mode":"over"}
+layer.set {"placement":"$sign","layer":"ly_00000000000000000000000002","weight":0.5}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000002","field":"turn.x","t":0,"v":0}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000002","field":"turn.x","t":2116800000,"v":400}
+motion.setRotationOrder {"placement":"$sign","order":"XZY"}

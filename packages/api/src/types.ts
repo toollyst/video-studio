@@ -39,6 +39,7 @@ export type CommandName =
   | "motion.setPointName"
   | "motion.setPointShape"
   | "motion.setPointTime"
+  | "motion.setRotationOrder"
   | "motion.setSpeed"
   | "motion.setStay"
   | "motion.setValueKey"
@@ -93,6 +94,7 @@ export type QuestionName =
   | "material.notDrawn"
   | "material.values"
   | "motion.facing"
+  | "motion.gimbal"
   | "motion.layers"
   | "motion.legs"
   | "motion.path"
@@ -681,7 +683,7 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
   };
-  /** Takes away everything that moves something. It stands still from now on. Values that change with time go on doing that. */
+  /** Takes away everything that moves something, and what turns it over time. It stands still from now on. Other values that change with time go on doing that. */
   "motion.clear": {
     /** What stands still. */
     placement: string;
@@ -732,6 +734,17 @@ export type Args = {
   "motion.facing": {
     /** What looks there. */
     placement: string;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** How much two of the three axes lie on each other around which something is turned: from 0 to 100. The more, the faster it can spin around where it goes from one moment to another. */
+  "motion.gimbal": {
+    /** What is turned. */
+    placement: string;
+    /** How it would be in this order, the outermost axis first. Without it as it is. */
+    order?: "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX" | null | undefined;
+    /** The moment of the scene. */
+    t: number;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
@@ -908,6 +921,13 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
+  /** Says in which order the three angles of something turn it, and gives it others with which it is turned as before at every moment. What changes with time gets the keys it needs for that: at any picture it is a tenth of a degree off at most. */
+  "motion.setRotationOrder": {
+    /** What is turned. */
+    placement: string;
+    /** The outermost axis first. "YXZ" turns around z first and around y last. It is what USD, Maya and Blender call ZXY. */
+    order: "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX";
+  };
   /** Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along. */
   "motion.setSpeed": {
     /** What moves along the path. */
@@ -934,7 +954,7 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
-  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. */
+  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
   "motion.setValueKey": {
     /** Whose value it is: something that stands in a scene. Only there it changes. */
     of: string;
@@ -990,12 +1010,16 @@ export type Args = {
     /** Where it goes, in meters. */
     p: [number, number, number];
   };
-  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it. */
+  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. */
   "placement.rotate": {
     /** What is turned. */
     placement: string;
-    /** Its new direction, as a quaternion. */
-    q: [number, number, number, number];
+    /** Its new direction, as a quaternion. This or `e`. */
+    q?: [number, number, number, number] | null | undefined;
+    /** The same as degrees around x, y and z. They stay as they are given, also when they go around more than once. */
+    e?: [number, number, number] | null | undefined;
+    /** In which order these turn it, the outermost axis first. Without it as before, or YXZ: first around z, then x, then y. */
+    order?: "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX" | null | undefined;
     /** Whether its path stays as it is. While it looks where that goes, only how it leans shows then, and while it looks at something, nothing does. */
     alone?: boolean | null | undefined;
   };
@@ -1498,6 +1522,7 @@ export type Answers = {
   "motion.deletePoints": Done | Refused;
   "motion.evenSpeed": Done | Refused;
   "motion.facing": Facing | Refused;
+  "motion.gimbal": Overlap | Refused;
   "motion.insertPoint": Done | Refused;
   "motion.layers": Layers | Refused;
   "motion.legs": Legs | Refused;
@@ -1513,6 +1538,7 @@ export type Answers = {
   "motion.setPointName": Done | Refused;
   "motion.setPointShape": Done | Refused;
   "motion.setPointTime": Done | Refused;
+  "motion.setRotationOrder": Done | Refused;
   "motion.setSpeed": Done | Refused;
   "motion.setStay": Done | Refused;
   "motion.setValueKey": Done | Refused;
@@ -1738,6 +1764,8 @@ export type Explained = {
   }[];
   /** `null` when it does not change with time. */
   keys: ValueKey[] | null;
+  /** Why this is not what is seen, or not all of it. */
+  say: string | null;
 };
 
 export type Facing = {
@@ -1989,6 +2017,18 @@ export type Outline = {
   readOnly: string | null;
 };
 
+export type Overlap = {
+  /** The outermost axis first. */
+  order: string;
+  /** At this moment: 0 is not at all, and with 100 one axis does nothing new. */
+  now: number;
+  worst: number;
+  /** When it is that much first, or `null` when it does not turn over time. */
+  worstAt: number | null;
+  /** By how many degrees another order would turn it otherwise at most. */
+  differs: number;
+};
+
 export type Path = {
   points: {
     id: string;
@@ -2041,6 +2081,13 @@ export type PlacementRow = {
   p: Point | null;
   /** The direction as a quaternion. */
   q: Turn | null;
+  /** The same as angles in degrees, as somebody gave them, and the order in which they turn it. */
+  turn: {
+    e: Point;
+    order: string;
+  } | null;
+  /** Whether one of these angles has keys. */
+  turns: boolean;
   /** How many times bigger it is. */
   s: Point | null;
   /** How far it leans: along x with y, along x with z, and along y with z. */
@@ -2335,6 +2382,8 @@ export type ValueOverTime = {
   off: unknown;
   /** Whether any layer that is on has keys for it. */
   keyed: boolean;
+  /** Why this is not what is seen, or not all of it. */
+  say: string | null;
 };
 
 export type ValuePicture = {

@@ -1,14 +1,18 @@
 //! Who says what a value is, and which of them counts.
 
 use kino_document::{
-    Channel, Entity, Json, Keyed, LayerId, Motion, Own, Place, Placement, PlacementId, Project,
-    SceneId,
+    ANGLES, Channel, Entity, Field, Json, Keyed, Layer, LayerId, Motion, Own, Place, Placement,
+    PlacementId, Project, SceneId, Turn,
 };
-use kino_math::Time;
+use kino_math::{AxisOrder, Quat, Time};
 
+use crate::facing::read_on_path;
+use crate::fit::angles_at;
 use crate::keys::numbers_of;
-use crate::stack::{Laid, is_alone, plain, row, stack, that_count, value};
-use crate::way::layer_of;
+use crate::stack::{
+    Laid, angle_hidden, is_alone, order_of, plain, row, stack, that_count, that_lean, value,
+};
+use crate::way::{goes_somewhere, layer_of};
 
 /// All that can say what a value is, the one that counts first: only this moment, only this shot,
 /// keys, only this scene, the placement, a version of the entity, and the entity itself.
@@ -109,6 +113,8 @@ pub struct Said {
     pub alone: bool,
     /// Whether any layer that is on has keys for it.
     pub has_keys: bool,
+    /// Why this is not what is seen, or not all of it.
+    pub say: Option<String>,
 }
 
 impl Said {
@@ -157,6 +163,9 @@ pub fn said(
     into: Option<LayerId>,
     solo: bool,
 ) -> Option<Said> {
+    if let Some(axis) = ANGLES.iter().position(|name| *name == field) {
+        return said_angle(project, id, axis, time, into);
+    }
     let (scene, placement) = project.placements.get(&id)?;
     let own = Own::of(placement, project.entities.get(&placement.entity)?);
     let keyed = own.keyed(field)?;
@@ -183,6 +192,76 @@ pub fn said(
             .is_none_or(|(motion, layer)| is_alone(motion, layer)),
         has_keys: motion
             .is_some_and(|motion| that_count(motion).any(|one| row(one, id, field).is_some())),
+        say: None,
+    })
+}
+
+/// The three angles of something as it stands, and their order. When nobody wrote them down and
+/// it looks where its path goes, they are those with which it goes on doing so. `None` when its
+/// direction changes with time or is calculated. `order` is another one than it has.
+#[must_use]
+pub fn angles_of(
+    project: &Project,
+    id: PlacementId,
+    order: Option<AxisOrder>,
+) -> Option<([f64; 3], AxisOrder)> {
+    let (scene, placement) = project.placements.get(&id)?;
+    let is = placement.at.q.fixed()?;
+    let motion = project.motions.get(&(*scene, id));
+    let order = order.unwrap_or_else(|| order_of(is, motion));
+    let leans =
+        |motion: &&Motion| goes_somewhere(motion) && that_lean(motion.layers()).next().is_some();
+    Some(match is {
+        Turn::Quat(q) if motion.as_ref().is_some_and(leans) => {
+            (read_on_path(order, Quat(*q)), order)
+        }
+        _ => (is.angles(order), order),
+    })
+}
+
+/// The same as [`said`] for one of the three angles. Its keys stand somewhere else, and layers
+/// lay whole directions on each other. So it is what the one layer says.
+fn said_angle(
+    project: &Project,
+    id: PlacementId,
+    axis: usize,
+    time: Time,
+    into: Option<LayerId>,
+) -> Option<Said> {
+    let motion = motion_of(project, (project.placements.get(&id)?.0, id)).0;
+    let layer = motion.and_then(|motion| layer_of(motion, into));
+    let is = project.placements[&id].1.at.q.fixed()?;
+    let turning = layer.and_then(Layer::turning);
+    let still = match turning {
+        Some(axes) => is.angles(axes.order),
+        None => angles_of(project, id, None)?.0,
+    };
+    let keys = turning.map(|axes| (axes, axes.all()[axis]));
+    let keys = keys.filter(|(_, axis)| !axis.keys.is_empty());
+    let mut all = [const { None }; 7];
+    all[PLACEMENT] = Some(still[axis].write());
+    all[TIME] = keys.map(|(axes, _)| angles_at(axes, is, time, false)[axis].write());
+    let has = |layer: &Layer| {
+        let axes = layer.turning();
+        axes.is_some_and(|axes| !axes.all()[axis].keys.is_empty())
+    };
+    Some(Said {
+        keyed: Keyed::Number,
+        all,
+        usual: 0.0.write(),
+        channel: keys.map(|(_, axis_keys)| Channel {
+            field: ANGLES[axis].into(),
+            keys: axis_keys.keys.write().to().unwrap_or_default(),
+            ..Channel::default()
+        }),
+        without: None,
+        alone: motion
+            .zip(layer)
+            .is_none_or(|(motion, layer)| is_alone(motion, layer)),
+        has_keys: motion.is_some_and(|motion| that_count(motion).any(has)),
+        say: layer
+            .filter(|_| keys.is_some())
+            .and_then(|layer| angle_hidden(project, id, layer, time)),
     })
 }
 

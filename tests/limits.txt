@@ -81,6 +81,7 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 - | motion.setPointAt | V-15 itself looks at how far away the point is
 - | motion.setPointName | a name can be anything
 - | motion.setPointTime | V-04 looks at moments that do not follow each other
+- | motion.setRotationOrder | what it writes turns things as the angles did that were there
 - | motion.setSpeed | the speed is not written, only the moments that it leads to
 - | placement.delete | it only takes a record away
 - | placement.drop | V-06 looks at "q" and "s"
@@ -114,5 +115,6 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
 @ commands/rig.rs | 4 | numbers without an end, a hand that stands still, and moments of a part
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames
+@ commands/turning.rs | 1 | angles that go around too often to be counted
 @ commands/value.rs | 1 | a line of code, which is also looked at when a project is opened
 @ work.rs | 1 | no room between two in a row

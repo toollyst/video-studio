@@ -670,7 +670,7 @@ fn a_set_keeps_all_layers_of_its_camera() {
     let all = all.collect::<Vec<_>>().join(",");
     let pl = "pl_00000000000000000000000002";
     let set = format!(
-        r#"{{"format":"set/6","name":"Eye","camera":"{pl}","entities":[{{"id":"en_00000000000000000000000002","name":"Eye","order":"a1","kind":"camera","category":"camera","body":{{"lens":85}}}}],"placements":[{{"id":"{pl}","entity":"en_00000000000000000000000002","order":"a1"}}],"motions":[{{"placement":"{pl}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,705600000],"layers":[{all}]}}]}}]}}"#
+        r#"{{"format":"set/8","name":"Eye","camera":"{pl}","entities":[{{"id":"en_00000000000000000000000002","name":"Eye","order":"a1","kind":"camera","category":"camera","body":{{"lens":85}}}}],"placements":[{{"id":"{pl}","entity":"en_00000000000000000000000002","order":"a1"}}],"motions":[{{"placement":"{pl}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,705600000],"layers":[{all}]}}]}}]}}"#
     );
     for keys in [false, true] {
         let mut world = World::new();

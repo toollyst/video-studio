@@ -63,6 +63,15 @@ impl Random {
                     let row = 0..row.unwrap_or_default();
                     Is::List(row.map(|_| self.number(whole).into()).collect())
                 }
+                (_, 0) if wanted.contains("\"e\":") => {
+                    let e = (0..3).map(|_| self.number(false).into()).collect();
+                    let name = kino_math::AxisOrder::ALL[self.below(6)].0;
+                    let order = ("order".into(), Is::Text(name.into()).into());
+                    Is::Object(vec![("e".into(), Is::List(e).into()), order])
+                }
+                (_, 0) if wanted.starts_with("XYZ") => {
+                    Is::Text(kino_math::AxisOrder::ALL[self.below(6)].0.into())
+                }
                 (_, 0) => Is::Bool(self.below(2) == 0),
                 (_, 1) => Is::Text(self.text()),
                 (_, 2) => Is::Text(["auto", "a0", "a1V", "Zz", "b00"][self.below(5)].into()),
@@ -310,10 +319,11 @@ fn what_a_newer_version_wrote_is_kept_everywhere() {
     for seed in 0..1_000 {
         let mut planted = 0;
         let mut files = change(&some_project(seed, false).to_files(), &mut |fields| {
-            // Here every name is one that somebody chose, or stands for a number.
+            // Here every name is one that somebody chose, or stands for a number. And angles are
+            // one value: with anything else beside them nobody knows how something is turned.
             if fields
                 .iter()
-                .any(|(name, _)| name == "n0" || name == "evalOrder")
+                .any(|(name, _)| ["n0", "evalOrder", "e"].contains(&&name[..]))
             {
                 return;
             }
@@ -603,7 +613,9 @@ scene.json       | "sc_000          | "sc_001          | 3 | the id in the file 
 scene.json       | 5                | 2.5              | 8 | "length" should be "auto" or a whole number of flicks
 placements.jsonl | [2,2,2]          | [2,2]            | 3 | "s" should be a list of 3, each a number below 1.8e308
 placements.jsonl | [2,2,2]          | [2,1e999,2]      | 3 | "s" should be a list of 3, each a number below 1.8e308
-placements.jsonl | {"from":"rs_1"}  | [0,0,1]          | 3 | "q" should be a list of 4 numbers
+placements.jsonl | {"from":"rs_1"}  | [0,0,1]          | 3 | "q" should be a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees
+placements.jsonl | "ZYX"            | "ZYX","new":1    | 2 | "q" should be a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees
+placements.jsonl | "ZYX"            | "XXZ"            | 2 | "q" should be a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees
 placements.jsonl | "rs_1"           | "rs_1","f":"1"   | 3 | "q" should have only one of keys, f and from
 placements.jsonl | "entity":        | "thing":         | 2 | "entity" is missing
 placements.jsonl | "entity":"en_    | "entity":"sc_    | 2 | "entity" should be an id that begins with "en_"
@@ -951,7 +963,7 @@ pub fn some_change(project: &Project, random: &mut Random) -> Change {
 #[test]
 fn every_change_can_be_taken_back() {
     let mut done = [0; 7];
-    for seed in 0..120 {
+    for seed in 0..125 {
         let mut project = some_project(seed, false);
         let mut random = Random {
             state: seed,
@@ -1012,7 +1024,7 @@ fn changes_that_are_easy_to_get_wrong() {
             path: vec![field("parent"), field("placement")],
             to: Some(ids[1].write()),
         },
-        r#""parent":{"placement":"pl_00000000000000000000000002"}}"#,
+        r#""parent":{"placement":"pl_00000000000000000000000002"},"at":"#,
     );
     // A list that is usually not empty, and is not in the file.
     let film = *project.films.keys().next().unwrap();

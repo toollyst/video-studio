@@ -237,8 +237,10 @@ for (const how of ["click", "mouse", "hand"] as const) {
     await press(button(page, "New: 3D"));
     await expect(title(page)).toHaveText("Untitled 2");
     await expect(entity(page)).not.toContainText("half");
+    const others = 2;
     await rename(page, "second");
-    const others = await steps(page).count();
+    // The list comes after the name.
+    await expect(steps(page)).toHaveCount(others);
     await list(page);
     await type("half 3");
     await press(openIt(page, "Untitled 1"));

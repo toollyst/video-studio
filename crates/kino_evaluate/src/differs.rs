@@ -1,6 +1,6 @@
 //! How much a scene changes when something about its project does.
 
-use kino_document::{Layer, PlacementId, Project, SceneId, SceneLength};
+use kino_document::{Layer, PlacementId, Project, SceneId, SceneLength, TurnAxes};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
 use crate::kept::Kept;
@@ -14,14 +14,18 @@ fn layers(project: &Project, scene: SceneId) -> impl Iterator<Item = &Layer> {
     motions.flat_map(|(_, motion)| that_count(motion))
 }
 
-/// The moments that somebody gave to points of the paths in a scene, and at which something
-/// under a camera begins and ends.
+/// The moments that somebody gave to points of the paths and to angles in a scene, and at which
+/// something under a camera begins and ends.
 fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     let points = layers(project, scene).flat_map(points_of);
+    let angles = layers(project, scene).filter_map(Layer::turning);
     let rigs = layers(project, scene).filter_map(|layer| layer.rig.as_ref());
     let parts = rigs.flat_map(|rig| rig.levels().flat_map(|(_, all)| all));
     let ranges = parts.filter_map(|part| part.range).flatten();
-    points.filter_map(|point| point.t).chain(ranges)
+    let points = points.filter_map(|point| point.t);
+    points
+        .chain(angles.flat_map(TurnAxes::moments))
+        .chain(ranges)
 }
 
 /// When a scene ends. One without a length of its own ends with the last thing that moves.
@@ -148,7 +152,7 @@ fn most(most: &mut f64, at: &mut Option<Where>, is: f64, here: Where) {
 }
 
 /// The angle between two directions, in degrees.
-fn between(a: [f64; 4], b: [f64; 4]) -> f64 {
+pub(crate) fn between(a: [f64; 4], b: [f64; 4]) -> f64 {
     let [x, y, z, w] = a;
     let [i, j, k, r] = b;
     let same = x * i + y * j + z * k + w * r;

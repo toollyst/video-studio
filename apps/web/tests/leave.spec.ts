@@ -204,24 +204,24 @@ test("a turn is made of the angles that are there, and not of what was typed onc
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await angles("0", "0", "0");
   await enter("turn x", "180");
-  await angles("0", "180", "180");
-  await enter("turn y", "0");
-  await angles("0", "0", "180");
+  await angles("180", "0", "0");
+  await enter("turn y", "30");
+  await angles("180", "30", "0");
   await undo.click();
-  await angles("0", "180", "180");
+  await angles("180", "0", "0");
   await undo.click();
   await angles("0", "0", "0");
   await enter("turn y", "45");
   await angles("0", "45", "0");
   await undo.click();
   await angles("0", "0", "0");
-  // The first one changes the second one, in which something else stands already.
+  // The second one goes on from the first one.
   await typeAtOnce(page, { "turn x": "180", "turn y": "45" });
-  await expect(field(page, "turn z")).toHaveValue("180");
+  await expect(field(page, "turn x")).toHaveValue("180");
   await expect(field(page, "turn y")).toHaveValue("45");
   await field(page, "turn y").press("Tab");
   await sent(field(page, "turn y"));
-  await angles("0", "45", "180");
+  await angles("180", "45", "0");
 });
 
 test("a name that is dragged leaves what was typed beside it", async ({ page }) => {

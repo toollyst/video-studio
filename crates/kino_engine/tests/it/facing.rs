@@ -111,7 +111,7 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
     let (new, mut old) = (two_shots(), two_shots());
     let project = old.get_mut("project.json").unwrap();
     let text = String::from_utf8(project.clone()).unwrap();
-    *project = text.replace(r#""facing":3"#, r#""facing":1"#).into_bytes();
+    *project = text.replace(r#""facing":4"#, r#""facing":1"#).into_bytes();
     let scene = Project::open(&old)
         .unwrap()
         .0
@@ -131,7 +131,7 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
         // One of the format before said nothing about it, and there was only the first one.
         let first = set.split_once("  \"calc\"").unwrap();
         let first = format!("{}{}", first.0, first.1.split_once('\n').unwrap().1);
-        let first = first.replace("set/7", "set/2");
+        let first = first.replace("set/8", "set/2");
         let olds = (std::ptr::eq(from, &old)).then_some(first);
         for set in [Some(set), olds].into_iter().flatten() {
             engine.open(to).unwrap();

@@ -331,7 +331,7 @@ impl Moving {
 
     fn q(&self) -> Quat {
         let at = &self.world.project.placements[&self.id].1.at;
-        Quat(at.q.fixed().unwrap().0)
+        Quat(at.q.fixed().unwrap().q())
     }
 
     /// Everything about it in every frame, from before its path to after it.
@@ -682,7 +682,7 @@ fn only_what_shows_its_lean_on_its_way_changes_its_way_with_it() {
     // A broken direction in a file is put right by turning it, and says nothing about its way.
     let mut moving = Moving::level();
     let placement = moving.world.project.placements.get_mut(&moving.id);
-    placement.unwrap().1.at.q = Value::Fixed(Turn([0.0; 4]));
+    placement.unwrap().1.at.q = Value::Fixed(Turn::Quat([0.0; 4]));
     moving.turn(turned([0.0; 3]), "");
     assert_eq!(moving.backwards(), [false]);
     // An older way of calculating does not show how it leans.

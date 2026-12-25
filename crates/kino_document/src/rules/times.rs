@@ -6,7 +6,7 @@ use kino_math::Time;
 use super::{Broken, MOMENT, Rule, field, layers, motion, placed, rigged, seconds, way};
 use crate::change::{Place, Step};
 use crate::files::Project;
-use crate::records::{Body, Motion, Point};
+use crate::records::{Body, Motion, Point, TurnAxes};
 use crate::value::{Key, Value};
 
 /// Keys that come too early are left out, so nothing stops because of them.
@@ -70,6 +70,15 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         }
         if let Value::Keys(is) = &layer.weight {
             keys(&is.keys, project, at, way(&to, "weight.keys", &[]), out);
+        }
+        let axes = layer.turning().into_iter().flat_map(TurnAxes::all);
+        let names = [
+            "facing.axes.x.keys",
+            "facing.axes.y.keys",
+            "facing.axes.z.keys",
+        ];
+        for (axis, name) in axes.zip(names) {
+            keys(&axis.keys, project, at, way(&to, name, &[]), out);
         }
         for (n, channel) in layer.channels.iter().enumerate() {
             let to = way(&to, "channels.#.keys", &[n]);

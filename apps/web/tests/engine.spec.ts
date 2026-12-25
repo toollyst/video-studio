@@ -469,7 +469,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
     return `{"id":"sh_${`${at}`.padStart(26, "0")}","order":"a0","number":"001-${at + 1000}","length":705600000,"kind":"blank"}\n`;
   });
   const file = join(many, "films/fi_01kdvdna01e008000000000001/shots.jsonl");
-  writeFileSync(file, `{"format":"shots/1"}\n${shots.join("")}`);
+  writeFileSync(file, `{"format":"shots/2"}\n${shots.join("")}`);
   await page.getByLabel("Open a project folder").setInputFiles(many);
   await expect(blocks).toHaveCount(40);
   const wide = (await slider.boundingBox())?.width ?? 0;

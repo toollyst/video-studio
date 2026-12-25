@@ -72,7 +72,7 @@
   "retiredNumbers": ["001-0030","001-0040"]
 }
 === films/fi_00000000000000000000000001/shots.jsonl
-{"format":"shots/1","sorted":true}
+{"format":"shots/2","sorted":true}
 {"id":"sh_00000000000000000000000001","order":"a0","number":"001-0010","origin":{"shot":"sh_00000000000000000000000009","at":-5},"kind":"live","scene":"sc_00000000000000000000000001","camera":"pl_00000000000000000000000002","length":1764000000,"time":[{"u":0,"len":10,"rate":[1,2],"to":[-1,1],"t":3}],"skip":7,"name":"Door","note":"hold\na little","off":true}
 {"id":"sh_00000000000000000000000002","order":"a1","number":"","kind":"blank","length":1,"content":{"color":{"space":"srgb","v":[0.5,0,0]}}}
 {"id":"sh_00000000000000000000000003","order":"a2","number":"","kind":"panels","length":1,"content":{"at":[1.0,null],"rows":2}}
@@ -93,7 +93,7 @@
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
 {
-  "format": "motion/4",
+  "format": "motion/5",
   "placement": "pl_00000000000000000000000001",
   "active": "tk_00000000000000000000000001",
   "takes": [
@@ -121,8 +121,8 @@
   ]
 }
 === scenes/sc_00000000000000000000000001/placements.jsonl
-{"format":"placements/2"}
-{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
+{"format":"placements/3"}
+{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"q":{"e":[400,0,-20.5],"order":"ZYX"}}}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof","inheritScale":false},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2],"k":[0.2,0,0]},"pinned":true}
 === scenes/sc_00000000000000000000000001/scene.json
 {

@@ -12,6 +12,7 @@ mod facing;
 #[cfg(test)]
 mod facing_tests;
 mod film;
+mod fit;
 mod frame;
 mod kept;
 mod keys;
@@ -45,14 +46,15 @@ mod way;
 pub use alone::{above, evaluate_entity};
 pub use color::{chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of};
-pub use facing::{Axes, Looks, apply, turned_aside};
+pub use facing::{Axes, Looks, apply, looks_back, turned_aside};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
+pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use frame::{Frame, apart, leaning, swapped, times, undone};
 pub use kept::Kept;
 pub use keys::{cut, handles_as_now, keys_at, numbers_of};
-pub use layers::{LAYERS, Said, TIME, said, stays, wins};
+pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use path::SAME;
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
@@ -61,7 +63,8 @@ pub use scene::{
     shapes_in, whereabouts,
 };
 pub use stack::{
-    LayerNow, is_alone, laid_at, layers_now, place_for, that_count, that_lean, value_for,
+    LayerNow, angle_hidden, is_alone, laid_at, layers_now, looks, order_of, place_for, that_count,
+    that_lean, value_for,
 };
 pub use stand::{RigNow, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};

@@ -1,7 +1,9 @@
 //! Commands that anybody might give, in any order. They come from what every command says it
 //! needs, so a new one is in the tests by itself. `kino_session` uses this file too.
 
-use kino_document::{EntityId, Is, Json, Kept, LayerId, Own, Place, PlacementId, PointId, Project};
+use kino_document::{
+    ANGLES, EntityId, Is, Json, Kept, LayerId, Own, Place, PlacementId, PointId, Project,
+};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::{About, Shape, about, names};
@@ -223,7 +225,9 @@ fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(Placement
         let all: Vec<_> = project.placements.values().map(|(_, one)| one).collect();
         let one = dice.pick(&all)?;
         let fields = Own::of(one, project.entities.get(&one.entity)?).keyable();
-        let field = fields.get(dice.below(fields.len().max(1)))?.0.clone();
+        let fields = fields.into_iter().map(|(field, _)| field);
+        let fields: Vec<_> = fields.chain(ANGLES.map(String::from)).collect();
+        let field = fields.get(dice.below(fields.len()))?.clone();
         let frame = dice.below(200) as i64;
         return Some((
             one.id,
@@ -238,11 +242,18 @@ fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(Placement
     for ((_, of), motion) in &project.motions {
         let layers = motion.takes.iter().flat_map(|take| &take.layers);
         for channel in layers.flat_map(|layer| &layer.channels) {
-            all.extend(channel.keys.iter().map(|key| (*of, &channel.field, key.t)));
+            let field = &channel.field[..];
+            all.extend(channel.keys.iter().map(|key| (*of, field, key.t)));
+        }
+        let layers = motion.takes.iter().flat_map(|take| &take.layers);
+        for axes in layers.filter_map(|layer| layer.turning()) {
+            for (field, axis) in ANGLES.into_iter().zip(axes.all()) {
+                all.extend(axis.keys.iter().map(|key| (*of, field, key.t)));
+            }
         }
     }
     let (of, field, t) = dice.pick(&all)?;
-    Some((of, field.clone(), t))
+    Some((of, field.into(), t))
 }
 
 /// A camera, and what one level under it can do. By chance hardly any of that goes together.

@@ -218,6 +218,11 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   ],
   "motion.movePoints": [point2, { by: [0, 1, 0] }, ["0 1 0"]],
   "motion.setFacing": [box, picks("Looks", "stand"), ["As placed"]],
+  "motion.setRotationOrder": [
+    both(box, (page) => page.getByText("Precisely", { exact: true }).click()),
+    picks("Order of turning", "XYZ"),
+    ["XYZ"],
+  ],
   "motion.setPointShape": [point2, picks("Shape", "corner"), ["corner"]],
   "motion.insertPoint": [point2, { u: 0.5 }, ["0.5"]],
   "motion.deletePoints": [point2, key("Delete")],

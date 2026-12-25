@@ -401,7 +401,9 @@ fn what_another_version_wrote_is_said_and_not_written_over() {
     let (older, newer) = (copy("format-1"), copy("format-99"));
     let said = info(&older);
     assert!(
-        said.contains("older formats: entity/1, motion/1, placements/1, project/1 (files: 8)"),
+        said.contains(
+            "older formats: entity/1, motion/1, placements/1, project/1, shots/1 (files: 9)"
+        ),
         "{said}"
     );
     assert!(said.contains("calculated with: path 1, "), "{said}");
@@ -628,7 +630,7 @@ fn it_lists_every_frame_of_a_film() {
     };
     let live = r#""kind":"live","scene":"sc_01kdvdna02e008000000000002""#;
     let text = [
-        "{\"format\":\"shots/1\"}\n".into(),
+        "{\"format\":\"shots/2\"}\n".into(),
         shot(1, 29_400_000, live),
         shot(2, 2_940_000, live),
         shot(3, 29_400_000, r#""kind":"blank""#),
@@ -680,7 +682,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/7\",")
+            .starts_with(b"{\n  \"format\": \"set/8\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

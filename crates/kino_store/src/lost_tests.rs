@@ -65,8 +65,9 @@ fn an_empty_file_is_named_and_stays_as_it_is() {
             // What an older version wrote is a new file from then on, like that of the project.
             for (path, is) in &mut left {
                 let text = String::from_utf8_lossy(is);
-                let old = ["\"entity/1\"", "\"motion/1\"", "\"placements/1\""];
-                if path == "project.json" || old.iter().any(|one| text.contains(one)) {
+                let old =
+                    ["entity", "motion", "placements", "shots"].map(|kind| format!("\"{kind}/1\""));
+                if path == "project.json" || old.iter().any(|one| text.contains(one.as_str())) {
                     is.clone_from(&now[path]);
                 }
             }
@@ -144,7 +145,7 @@ fn an_empty_file_comes_back_from_the_journal() {
         let project = files.get_mut("project.json").unwrap();
         let text = String::from_utf8(project.clone()).unwrap();
         let is = format!(r#""facing":{facing}"#);
-        *project = text.replace(r#""facing":3"#, &is).into_bytes();
+        *project = text.replace(r#""facing":4"#, &is).into_bytes();
         let mut lost = ours(&files);
         let mut life = Life::new(Memory::new(files));
         life.run("project.rename", r#"{"name":"Later"}"#).unwrap();
@@ -224,7 +225,7 @@ fn thousands_that_are_gone_are_a_few_lines() {
     let mut files = two_shots();
     let path = files.keys().find(|path| path.ends_with("placements.jsonl"));
     let path = path.unwrap().clone();
-    let mut lines = String::from("{\"format\":\"placements/2\"}\n");
+    let mut lines = String::from("{\"format\":\"placements/3\"}\n");
     for n in 0..20_000 {
         lines += &format!("{{\"id\":\"pl_{n:026}\",\"entity\":\"en_{n:026}\",\"order\":\"a0\"}}\n");
         if n < 30 {

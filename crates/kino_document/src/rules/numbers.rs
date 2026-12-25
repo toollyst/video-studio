@@ -6,7 +6,7 @@ use crate::change::{Place, Step};
 use crate::field::Field;
 use crate::files::Project;
 use crate::json::{Is, Json};
-use crate::records::{Placement, Turn};
+use crate::records::{Placement, Turn, TurnAxes};
 use crate::value::Value;
 
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
@@ -18,6 +18,18 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         for (i, key) in layer.facing.iter().flat_map(|is| &is.keys).enumerate() {
             if let Some(wrong) = turn(key.v) {
                 say(way(&to, "facing.keys.#.v", &[i]), wrong);
+            }
+        }
+        let axes = layer.turning().into_iter().flat_map(TurnAxes::all);
+        for (axis, name) in axes.zip([
+            "facing.axes.x.keys.#",
+            "facing.axes.y.keys.#",
+            "facing.axes.z.keys.#",
+        ]) {
+            for (i, key) in axis.keys.iter().enumerate() {
+                if !TurnAxes::can_be_counted(key) {
+                    say(way(&to, name, &[i]), beyond());
+                }
             }
         }
         let at = layer.facing.as_ref().and_then(|is| is.at.as_ref());
@@ -97,7 +109,19 @@ fn each<T>(value: &Value<T>, look: &mut dyn FnMut(Option<usize>, &T)) {
     }
 }
 
-fn turn(Turn(q): Turn) -> Option<Wrong> {
+fn beyond() -> Wrong {
+    let say = "an angle is beyond a million degrees: that".into();
+    (say, "write one from -1000000 to 1000000", true)
+}
+
+fn turn(is: Turn) -> Option<Wrong> {
+    let q = match is {
+        Turn::Quat(q) => q,
+        Turn::Angles(e, _) => {
+            let fits = e.iter().all(|x| x.abs() <= TurnAxes::FAR);
+            return (!fits).then(beyond);
+        }
+    };
     let sum: f64 = q.iter().map(|x| x * x).sum();
     let length = sum.sqrt();
     let some = length > 0.0 && length.is_finite();

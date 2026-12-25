@@ -62,8 +62,8 @@ function write(page: Page, folder: string, files: Record<string, string>): Promi
 test("a project of an older version says so until it is saved", async ({ page }, info) => {
   await open(page, "format-1");
   await expect(note(page)).toHaveText(
-    "Made with an older format (entity/1 and 3 more). What is saved here is a copy in entity/2 " +
-      "and 3 more, which older versions may not open. The files it was opened from stay as they are.",
+    "Made with an older format (entity/1 and 4 more). What is saved here is a copy in entity/2 " +
+      "and 4 more, which older versions may not open. The files it was opened from stay as they are.",
   );
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const saved = Object.values(await filesIn(page, "kino"));
@@ -76,7 +76,7 @@ test("a project of an older version says so until it is saved", async ({ page },
   // The ones that are only for tests are not here.
   await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(5);
   const newer = ways.filter({ has: page.getByRole("button", { name: /^Use the new way/ }) });
-  await expect(newer).toHaveText(/^Where it looks.*Use the new way \(3\)$/);
+  await expect(newer).toHaveText(/^Where it looks.*Use the new way \(4\)$/);
   await page.screenshot({ path: info.outputPath("older.png"), fullPage: true });
   await page.getByRole("button", { name: "Box (prop)", exact: true }).click();
   const leans = 'Turn x and z show only in the new way of "Where it looks" (Ways of calculating)';
@@ -106,7 +106,7 @@ test("one that is saved where it was says what its first change does", async ({ 
     `Made with an older format (${from}). Your first change saves it as ${to}. ` +
     "Older versions may not open it then.";
   await expect(note(page)).toHaveText(
-    `${says("entity/1 and 3 more", "entity/2 and 3 more")} The old files stay in .history/old in the folder films.`,
+    `${says("entity/1 and 4 more", "entity/2 and 4 more")} The old files stay in .history/old in the folder films.`,
   );
   expect(await filesIn(page, "films")).toEqual(old);
   await page.getByText("Inside the project").click();

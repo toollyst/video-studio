@@ -732,7 +732,7 @@ export const TABLE = [
   {
     name: "motion.clear", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "움직임 지우기", en: "Make it stand still" },
-    help: "Takes away everything that moves something. It stands still from now on. Values that change with time go on doing that.",
+    help: "Takes away everything that moves something, and what turns it over time. It stands still from now on. Other values that change with time go on doing that.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What stands still." },
       { name: "p", is: "a list of 3, each a number", needed: false, help: "Where it stands, in meters. Without it where it stood before." },
@@ -800,6 +800,19 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "motion.gimbal", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "축이 겹치는 정도", en: "How much its axes overlap" },
+    help: "How much two of the three axes lie on each other around which something is turned: from 0 to 100. The more, the faster it can spin around where it goes from one moment to another.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
+      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: false, help: "How it would be in this order, the outermost axis first. Without it as it is." },
+      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
     name: "motion.insertPoint", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -986,6 +999,17 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"t\":705600000}",
   },
   {
+    name: "motion.setRotationOrder", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "도는 차례", en: "The order of the three angles" },
+    help: "Says in which order the three angles of something turn it, and gives it others with which it is turned as before at every moment. What changes with time gets the keys it needs for that: at any picture it is a tenth of a degree off at most.",
+    args: [
+      { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
+      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: true, help: "The outermost axis first. \"YXZ\" turns around z first and around y last. It is what USD, Maya and Blender call ZXY." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"order\":\"XYZ\"}",
+  },
+  {
     name: "motion.setSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "구간의 빠르기", en: "Say how fast it goes from a point" },
     help: "Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along.",
@@ -1016,7 +1040,7 @@ export const TABLE = [
   {
     name: "motion.setValueKey", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 순간의 값", en: "What a value is at this moment" },
-    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other.",
+    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
     args: [
       { name: "of", is: "pl_…", needed: true, help: "Whose value it is: something that stands in a scene. Only there it changes." },
       { name: "field", is: "a text", needed: true, help: "The way to the value. `value.overTime` lists all that can change." },
@@ -1095,14 +1119,16 @@ export const TABLE = [
   {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
-    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it.",
+    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
-      { name: "q", is: "a list of 4, each a number", needed: true, help: "Its new direction, as a quaternion." },
+      { name: "q", is: "a list of 4, each a number", needed: false, help: "Its new direction, as a quaternion. This or `e`." },
+      { name: "e", is: "a list of 3, each a number", needed: false, help: "The same as degrees around x, y and z. They stay as they are given, also when they go around more than once." },
+      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: false, help: "In which order these turn it, the outermost axis first. Without it as before, or YXZ: first around z, then x, then y." },
       { name: "alone", is: "true or false", needed: false, help: "Whether its path stays as it is. While it looks where that goes, only how it leans shows then, and while it looks at something, nothing does." },
     ],
     when: ["engine", "placement"],
-    example: "{\"placement\":\"pl_…\",\"q\":[1,1,1,1]}",
+    example: "{\"placement\":\"pl_…\"}",
   },
   {
     name: "placement.scale", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -1386,7 +1412,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false, help: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more." },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/7\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/8\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

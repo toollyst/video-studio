@@ -2,8 +2,8 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use kino_document::{Along, Facing, Layer, LookAt};
-use kino_math::{Quat, atan2, cos, cross, dot, length, sin, sqrt, subtract, unit};
+use kino_document::{Along, Facing, Layer, LookAt, Turn, TurnAxes};
+use kino_math::{AxisOrder, Quat, atan2, cos, cross, dot, length, sin, sqrt, subtract, unit};
 
 use crate::path::{Path, SAME};
 
@@ -26,6 +26,8 @@ pub enum Looks<'a> {
     Along(&'a Along),
     /// At something.
     At(&'a LookAt),
+    /// As its three angles say, each at its moments.
+    Turned(&'a TurnAxes),
 }
 
 impl<'a> Looks<'a> {
@@ -37,7 +39,7 @@ impl<'a> Looks<'a> {
             Some(Facing {
                 along: Some(along), ..
             }) => Self::Along(along),
-            _ => Self::Still,
+            _ => layer.turning().map_or(Self::Still, Self::Turned),
         }
     }
 }
@@ -258,6 +260,47 @@ fn around(q: Quat, up: Quat) -> [Quat; 2] {
     [left, heading(up * roll.back(), left)]
 }
 
+/// The three angles of something that looks where its path goes, before anybody wrote them down.
+/// Both ways to read them are the same turn. This one is turned aside like [`heading`], so that it
+/// goes on looking there when one of them changes.
+#[must_use]
+pub fn read_on_path(order: AxisOrder, q: Quat) -> [f64; 3] {
+    let e = order.read(q);
+    let turn = written_aside(&Turn::Angles(e, order));
+    if turn.is_none_or(|turn| !is_half_a_turn(turn, heading(q, LEVEL))) {
+        return e;
+    }
+    let other = |angle: f64| angle - 180.0_f64.copysign(angle);
+    [-other(e[0]), other(e[1]), other(e[2])]
+}
+
+/// How much of a direction is to the left or right, when that is an angle that somebody wrote
+/// down. In the usual order it is, and in the others it is found out.
+#[must_use]
+pub fn written_aside(is: &Turn) -> Option<Quat> {
+    match is {
+        Turn::Angles([_, y, _], order) if *order == AxisOrder::default() => {
+            Some(order.turn([0.0, *y, 0.0]))
+        }
+        _ => None,
+    }
+}
+
+/// Whether what looks where its path goes would look back when `old` is written like `new`,
+/// which is the same direction.
+#[must_use]
+pub fn looks_back(old: &Turn, new: &Turn) -> bool {
+    let [old, new] =
+        [old, new].map(|is| written_aside(is).unwrap_or_else(|| heading(Quat(is.q()), LEVEL)));
+    is_half_a_turn(old, new)
+}
+
+/// Whether two turns to the side are nearer to being opposite than to being the same.
+fn is_half_a_turn(a: Quat, b: Quat) -> bool {
+    let Quat([_, y, _, w]) = a * b.back();
+    y.abs() > w.abs()
+}
+
 /// Where the z axis of what is turned like `q` points, seen from above.
 fn from_above(Quat([x, y, z, w]): Quat) -> [f64; 2] {
     [2.0 * (x * z + w * y), w * w + z * z - x * x - y * y]
@@ -295,20 +338,32 @@ fn leans(Quat([x, _, z, _]): Quat) -> bool {
     x != 0.0 || z != 0.0
 }
 
-/// How something is turned after `s` metres that looks where its path goes. `q` is how it stands
-/// without a path: it leans like that on its way, too, from the third formula on. `None` when
-/// the path says nothing.
+/// How something stands without its path.
+pub struct Still {
+    pub q: Quat,
+    /// How much of that is to the left or right, when somebody wrote it down. Otherwise it is
+    /// found out.
+    pub aside: Option<Quat>,
+    /// What happens to a way in what it goes along with, when that does nothing to its shape.
+    pub bend: Option<Axes>,
+}
+
+/// How something is turned after `s` metres that looks where its path goes. It leans on its way
+/// like without a path, too, from the third formula on. `None` when the path says nothing.
 pub fn on_path(
     calc: i64,
     path: &Path,
     s: f64,
     along: &Along,
     front: [f64; 3],
-    q: Quat,
+    Still { q, aside, bend }: Still,
 ) -> Option<Axes> {
-    let lean = (calc >= 3 && leans(q)).then(|| heading(q, LEVEL));
+    let lean = (calc >= 3 && leans(q)).then(|| aside.unwrap_or_else(|| heading(q, LEVEL)));
     let still = lean.unwrap_or(q).to_axes()?;
     let way = way(calc, path, s, along, apply(&still, front))?;
+    let bent = bend.filter(|_| calc >= 4);
+    let bent = bent.and_then(|bend| unit(apply(&bend, way)));
+    let way = bent.unwrap_or(way);
     let on = turn(front, way, &still);
     match lean {
         Some(left) => Some((left.back() * q).to_axes()?.map(|axis| apply(&on, axis))),

@@ -10,7 +10,7 @@ use kino_document::{Placement, PlacementId, Project, SceneId};
 
 use crate::facing::Looks;
 use crate::layers::motion_of;
-use crate::stack::{looks, that_count};
+use crate::stack::{asks, that_count};
 
 /// What is done to get from a time to a picture. All up to the last two is done for one grain
 /// after another, and those for everything once that is known.
@@ -78,7 +78,7 @@ impl Needs {
         let heads = rigs
             .filter(|rig| rig.is_on("head"))
             .flat_map(|rig| &rig.head);
-        let looks = layers.filter_map(|layer| match looks(layer) {
+        let looks = layers.filter_map(|layer| match asks(layer) {
             Looks::At(at) => Some(at),
             _ => None,
         });

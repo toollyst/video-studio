@@ -21,6 +21,7 @@ mod scene;
 pub(crate) mod set;
 mod shot;
 mod shot_number;
+pub(crate) mod turning;
 mod value;
 
 use kino_document::Json;
@@ -40,7 +41,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent motion facing keys layer rig pace points shot cut data batch value
+    film project entity camera scene set placement parent motion facing turning keys layer rig pace points shot cut data batch value
 }
 
 const _: () = all_different(ABOUT);
