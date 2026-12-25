@@ -59,7 +59,10 @@ test.describe("what comes when it is needed", () => {
 
   /** How much of the picture has the color of bricks. Nothing else in this film has it. */
   async function bricks(page: Page) {
-    const png = (await page.locator("[data-panel=view] canvas").screenshot()).toString("base64");
+    // Without what lies over it. Some machines draw letters with colored edges.
+    const style = "* { visibility: hidden } [data-panel=view] canvas { visibility: visible }";
+    const canvas = page.locator("[data-panel=view] canvas");
+    const png = (await canvas.screenshot({ style })).toString("base64");
     return page.evaluate(async (png) => {
       const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
       const image = await createImageBitmap(blob);
