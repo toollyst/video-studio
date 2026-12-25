@@ -8,6 +8,7 @@ mod av1;
 mod codec;
 mod encoder;
 mod mp4;
+mod orientation;
 mod parts;
 mod picture_file;
 mod png;
@@ -18,6 +19,7 @@ pub use crate::av1::Av1;
 pub use crate::codec::Codec;
 pub use crate::encoder::{Encoder, Piece, Source};
 pub use crate::mp4::{Color, Mp4Head, Mp4Writer, Track, look_again, read_mp4_head};
+pub use crate::orientation::upright;
 pub use crate::parts::Parts;
 pub use crate::picture_file::{
     AboutPicture, LONGEST_SIDE, Marks, NoPicture, PictureFormat, Points, about_picture,

@@ -130,7 +130,7 @@ fn what_nobody_knows_is_a_grey_box_in_its_place() {
     };
     for n in 0..100 {
         let entity = format!(
-            "{{\n  \"format\": \"entity/1\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
+            "{{\n  \"format\": \"entity/2\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         lines += &format!(
@@ -204,7 +204,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
             _ => ("plane", format!(r#""size":[{a:?},{b:?}]"#)),
         };
         let entity = format!(
-            r#"{{"format":"entity/1","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
+            r#"{{"format":"entity/2","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         let [p, s] = [[-9.0, 9.0], [-2.0, 2.0]].map(|usual| [(); 3].map(|()| odd(usual)));

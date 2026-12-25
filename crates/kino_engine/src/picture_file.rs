@@ -7,6 +7,7 @@ use crate::answer::line;
 use crate::outline::{object, text};
 
 /// The answer to `picture.add`: what this file is, and where in a project it has to be kept.
+/// `width` and `height` are those of the picture when it stands upright.
 /// `space` is what its colors are taken for, and `guessed` that nothing in it says so.
 ///
 /// ```json
@@ -21,7 +22,7 @@ pub fn picture_file(name: &str, bytes: &[u8]) -> Result<(String, String), Refusa
         NoPicture::Bad(why) => Refusal::bad(format!("{name}: {why}")),
         NoPicture::Large(why) => Refusal::range(format!("{name}: {why}")),
     })?;
-    let ([width, height], (space, guessed)) = (asset.about.size, asset.space);
+    let ([width, height], (space, guessed)) = (asset.about.upright_size(), asset.space);
     let space = Space::ALL.iter().find(|(_, is)| *is == space);
     let is = object([
         ("asset", text(&asset.hash)),

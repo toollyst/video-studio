@@ -118,12 +118,15 @@ record! {
     /// space is what the file says. `size` is how large the picture is, where 1 is all of the
     /// shape, and it is turned by `turn` degrees around its middle and then moved. From the
     /// `sides`, it is in metres instead. `green` is where that points in a picture of normals.
+    /// `way` is how the file is read: 1 as its points stand in it, 2 upright, as it says itself.
+    /// It stays 1 where nothing is written, because such a picture may be turned by hand already.
     Map {
         asset: String = String::new(), name: String = String::new(), tiles: Vec<Tile> = vec![],
         uv: i64 = 0, channel: String = String::new(), space: String = String::new(),
         r#move as "move": Value<[f64; 2]> = Value::Fixed([0.0; 2]),
         size: Value<[f64; 2]> = Value::Fixed([1.0; 2]), turn: Value<f64> = Value::Fixed(0.0),
         repeat: String = "repeat".into(), lay: String = "uv".into(), green: String = "up".into(),
+        way: i64 = 1,
     }
     /// `tile` is 1001 for the first one, one more to the right and ten more upwards.
     Tile { tile: i64, asset: String, }

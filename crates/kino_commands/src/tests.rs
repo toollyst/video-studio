@@ -406,6 +406,53 @@ fn a_picture_changes_one_field_at_a_time() {
     }
 }
 
+/// One that was there before may be turned by hand, and a new one stands as its file says.
+#[test]
+fn only_a_new_file_stands_upright_by_itself() {
+    let mut world = World::new();
+    let shape = |(_, one): &(_, &kino_document::Entity)| matches!(one.body, Body::Box(_));
+    let entity = *world.project.entities.iter().find(shape).unwrap().0;
+    let [a, b] = ["0a", "0b"].map(|two| format!(r#""asset":"{}""#, two.repeat(32)));
+    let args = |given: &str| format!(r#"{{"entity":"{entity}","maps":{{"base_color":{given}}}}}"#);
+    let mut states = vec![world.project.to_files()];
+    for (given, way, turn) in [
+        (format!(r#"{{{a}}}"#), 2, 0.0),
+        (r#"{"way":1,"turn":-90}"#.into(), 1, -90.0),
+        (format!(r#"{{{a},"name":"found.jpg"}}"#), 1, -90.0),
+        (r#"{"size":[2,2]}"#.into(), 1, -90.0),
+        (format!(r#"{{{b},"way":1}}"#), 1, -90.0),
+        (format!(r#"{{{a}}}"#), 2, -90.0),
+        (r#"{"turn":5}"#.into(), 2, 5.0),
+        (r#"{"way":1}"#.into(), 1, 5.0),
+        (r#"{"way":2}"#.into(), 2, 5.0),
+    ] {
+        world.run("entity.setMaterial", &args(&given)).unwrap();
+        let map = &world.project.entities[&entity].materials["main"].maps["base_color"];
+        assert_eq!((map.way, map.turn.fixed()), (way, Some(&turn)), "{given}");
+        let files = world.project.to_files();
+        let text = String::from_utf8_lossy(&files[&format!("entities/{entity}.json")]).into_owned();
+        assert_eq!(text.contains("\"way\""), way != 1, "{text}");
+        states.push(files);
+    }
+    for (way, why) in [
+        ("3", "cannot be 3"),
+        ("0", "cannot be 0"),
+        ("\"up\"", "\"way\""),
+    ] {
+        let no = world.run("entity.setMaterial", &args(&format!(r#"{{"way":{way}}}"#)));
+        let no = no.unwrap_err();
+        assert!(no.code == Code::BadValue && no.say.contains(why), "{no:?}");
+        assert!(world.project.to_files() == *states.last().unwrap());
+    }
+    for (name, back) in [("history.undo", true), ("history.redo", false)] {
+        for n in 1..states.len() {
+            world.run(name, "{}").unwrap();
+            let n = if back { states.len() - 1 - n } else { n };
+            assert!(world.project.to_files() == states[n], "{name} {n}");
+        }
+    }
+}
+
 #[test]
 fn a_surface_takes_all_that_openpbr_has() {
     let mut world = World::new();

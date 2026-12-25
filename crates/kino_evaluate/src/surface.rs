@@ -38,16 +38,17 @@ impl Picture {
     #[must_use]
     pub fn of(name: &str, map: &Map) -> Option<Self> {
         let known = Property::named(name)?;
-        let wanted = match (known.sort, map.space.as_str()) {
-            (Sort::Direction, "srgb" | "p3") => "normal-curved",
-            (Sort::Direction, _) => "normal",
-            (Sort::Color, "") => "file",
-            (_, "srgb") => "srgb",
-            (_, "p3") => "p3",
-            (_, "linear") => "linear",
-            (_, "acescg") => "acescg",
-            _ => "data",
+        let [as_it_lies, upright] = match (known.sort, map.space.as_str()) {
+            (Sort::Direction, "srgb" | "p3") => ["normal-curved", "normal-curved-upright"],
+            (Sort::Direction, _) => ["normal", "normal-upright"],
+            (Sort::Color, "") => ["file", "file-upright"],
+            (_, "srgb") => ["srgb", "srgb-upright"],
+            (_, "p3") => ["p3", "p3-upright"],
+            (_, "linear") => ["linear", "linear-upright"],
+            (_, "acescg") => ["acescg", "acescg-upright"],
+            _ => ["data", "data-upright"],
         };
+        let wanted = if map.way == 1 { as_it_lies } else { upright };
         let asset = map.asset.clone();
         Some(Self { asset, wanted })
     }

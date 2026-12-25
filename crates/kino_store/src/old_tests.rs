@@ -163,7 +163,8 @@ fn the_first_change_makes_old_files_new_and_keeps_them() {
     let now = life.files();
     let kept = ".history/old/project-1/project.json";
     assert_eq!(now[kept], before["project.json"]);
-    assert_eq!(now.keys().filter(|path| path.contains("/old/")).count(), 1);
+    let old = |path: &&String| path.contains("/old/");
+    assert_eq!(now.keys().filter(old).count(), before.len());
     let text = String::from_utf8(now["project.json"].clone()).unwrap();
     assert!(text.contains("\"project/2\"") && text.contains("\"calc\""));
     life.again();
@@ -173,6 +174,9 @@ fn the_first_change_makes_old_files_new_and_keeps_them() {
     let states = [records(before.clone()), records(now)];
     let mut opened = states[0].clone();
     opened.insert("project.json".into(), states[1]["project.json"].clone());
+    let (path, text) = OLD[0];
+    let text = text.replace("entity/1", "entity/2");
+    opened.insert(path.into(), text.into_bytes());
     let mut dice = Dice(5);
     for point in 0..writes.len() {
         for _ in 0..20 {
@@ -286,6 +290,37 @@ fn a_journal_from_before_there_were_pieces_goes_on() {
     }
     assert_eq!(life.project.settings.name, "");
     assert!(life.project.scenes.is_empty() && life.project.data.is_empty());
+}
+
+/// A photo that was turned by hand last, and nobody had saved it yet.
+#[test]
+fn a_picture_of_an_older_journal_is_not_turned_again() {
+    let photo = r#"{"main":{"maps":{"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","name":"a.jpg","turn":-90}}}}"#;
+    let said = r#"{\"name\":\"entity.setMaterial\",\"args\":{},\"by\":\"script\"}"#;
+    let set = |is| format!(r#"[["set","en_01kdvdna01e008000000000001",["materials"],{is}]]"#);
+    let (to, back) = (set(photo), set("{}"));
+    let step = format!(r#"{{"n":3,"step":3,"said":"{said}","do":{to},"back":{back}}}"#);
+    let mut journal: String = OLD_JOURNAL.split_inclusive('\n').take(3).collect();
+    let step = line(&Json::read(&step, 1).unwrap());
+    journal += std::str::from_utf8(&step).unwrap();
+
+    let found = look(&Memory::new(old(&journal))).unwrap();
+    assert_eq!((found.missed, found.history.done().len()), (0, 3));
+    let mut life = Life::new(Memory::new(old(&journal)));
+    let map = |life: &Life<Memory>| {
+        let entity = life.project.entities.values().next().unwrap();
+        let map = entity.materials.get("main")?.maps.get("base_color")?;
+        Some((map.way, *map.turn.fixed().unwrap()))
+    };
+    assert_eq!(map(&life), Some((1, -90.0)));
+    let kept = ".history/old/entity-1/entities/en_01kdvdna01e008000000000001.json";
+    assert_eq!(life.files()[kept], OLD[0].1.as_bytes());
+    life.run("history.undo", "{}").unwrap();
+    assert_eq!(map(&life), None);
+    life.run("history.redo", "{}").unwrap();
+    life.rest();
+    life.again();
+    assert_eq!(map(&life), Some((1, -90.0)));
 }
 
 #[test]

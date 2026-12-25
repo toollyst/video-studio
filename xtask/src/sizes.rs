@@ -91,7 +91,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Choosing which way something looks, at something else too, turning over some metres where a path
 // comes back on itself, a second formula beside the first, and saying what looked at something that
 // goes away and when a set was made with other formulas took 14: 13 of the engine, 1 of the page.
-const EVERYTHING_KB: usize = 1204;
+// Photos that stand upright as their files say took 3.
+const EVERYTHING_KB: usize = 1205;
 
 /// What reads pictures. It is in the part that comes later, and in no other.
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];

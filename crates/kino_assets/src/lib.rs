@@ -15,7 +15,7 @@ pub use cache::{Found, cached};
 use kino_frame::{PictureKind, PictureShape};
 use kino_math::color::Space;
 pub use kino_media::{AboutPicture, NoPicture, PictureFormat};
-use kino_media::{about_picture, read_picture};
+use kino_media::{about_picture, read_picture, upright};
 pub use levels::Levels;
 use sha2::{Digest, Sha256};
 pub use space::said;
@@ -67,13 +67,16 @@ pub fn paths_of(hash: &str) -> [String; 3] {
 
 /// Gets a picture ready for what it is `wanted` for: `srgb`, `p3`, `linear` and `acescg` are
 /// colors, `file` is whichever of them it says itself, `data` are numbers, `normal` is which way
-/// a surface faces, and `normal-curved` the same along the curve of sRGB. The levels come one
-/// after another, the largest first.
+/// a surface faces, and `normal-curved` the same along the curve of sRGB. With `-upright` at its
+/// end the picture is first turned as its file says, and otherwise it is as its points stand
+/// there. The levels come one after another, the largest first.
 ///
 /// # Errors
 /// When it cannot be read, or nobody knows what `wanted` means.
 pub fn prepare(bytes: &[u8], wanted: &str) -> Result<(Found, Levels), String> {
     let about = about_picture(bytes).map_err(|no| no.why().to_string())?;
+    let turned = wanted.strip_suffix("-upright");
+    let wanted = turned.unwrap_or(wanted);
     let (space, guessed) = match wanted {
         "file" => {
             let (space, guessed) = said(&about.marks);
@@ -91,13 +94,16 @@ pub fn prepare(bytes: &[u8], wanted: &str) -> Result<(Found, Levels), String> {
         Some(Space::Srgb | Space::P3) => PictureKind::Curved8,
         _ => PictureKind::Flat8,
     };
-    let shape = PictureShape {
-        size: about.size,
-        kind,
-        space,
+    let size = match turned {
+        Some(_) => about.upright_size(),
+        None => about.size,
     };
+    let shape = PictureShape { size, kind, space };
     let curved = wanted == "normal-curved" || space.is_some_and(|space| !space.is_light());
-    let points = read_picture(bytes).map_err(|no| no.why().to_string())?;
+    let mut points = read_picture(bytes).map_err(|no| no.why().to_string())?;
+    if turned.is_some() {
+        points = upright(points, about.size, about.orientation);
+    }
     let levels = Levels::new(shape, points, curved, wanted.starts_with("normal"));
     Ok((Found { shape, guessed }, levels))
 }

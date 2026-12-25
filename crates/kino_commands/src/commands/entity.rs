@@ -240,17 +240,28 @@ fn changed_map(old: Option<Map>, given: Json) -> Done<Map> {
                 let why = format!("\"{field}\" cannot be \"{is}\"");
                 return Err(Refusal::bad(why).fix(format!("it is one of {}", words.join(", "))));
             }
+        } else if field == "way" {
+            let is: i64 = json.clone().to().map_err(|problem| problem.named(field))?;
+            if !(1..=2).contains(&is) {
+                let why = format!("\"way\" cannot be {is}");
+                return Err(Refusal::bad(why).fix("it is 1 or 2"));
+            }
         } else if !["asset", "name", "uv", "move", "size", "turn"].contains(&field.as_str()) {
             return Err(Refusal::bad(format!("a picture has no \"{field}\"")));
         }
     }
-    let of_old = old.unwrap_or_default().write();
-    let mut all = match of_old.is {
+    let says_way = given.iter().any(|(field, _)| field == "way");
+    let old = old.unwrap_or_default();
+    let mut all = match old.write().is {
         Is::Object(all) => all,
         _ => Group::new(),
     };
     put_over(&mut all, given);
-    let new: Map = Json::from(Is::Object(all)).to()?;
+    let mut new: Map = Json::from(Is::Object(all)).to()?;
+    // The same file may be turned by hand already, so only another one stands upright.
+    if !says_way && new.asset != old.asset {
+        new.way = 2;
+    }
     if !Map::is_asset(&new.asset) {
         let why = "\"asset\" should be the SHA-256 of a picture, 64 digits from 0 to f";
         return Err(Refusal::bad(why).fix("picture.add answers with it"));

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use kino_engine::{
     Camera, Engine, Files, Folder, Is, Json, Picture, Project, Small, Through, picture_file,
-    run_file, sum,
+    run_file, set_of, sum,
 };
 use kino_math::color::Space;
 use kino_media::PngWriter;
@@ -91,7 +91,7 @@ impl Shown {
         Some(Self { engine, folder })
     }
 
-    fn open(&mut self, shape: &str, values: &str, maps: &str) -> Project {
+    fn files(shape: &str, values: &str, maps: &str) -> Files {
         let lines = format!(
             r#"
 set = scene.create {{"name":"Scene 1"}}
@@ -104,14 +104,23 @@ film.setGrade {{"film":"$film","transform":"plain"}}
 entity.setMaterial {{"entity":"$wall","values":{{{values}}},"maps":{{{maps}}}}}
 "#
         );
-        let files = run_file(&Files::new(), &lines).unwrap().files;
+        run_file(&Files::new(), &lines).unwrap().files
+    }
+
+    fn open(&mut self, shape: &str, values: &str, maps: &str) -> Project {
+        let files = Self::files(shape, values, maps);
         self.engine.open(&files).unwrap();
         Project::open(&files).unwrap().0
     }
 
     /// Its middle from 4 metres away.
     fn draw(&mut self, shape: &str, values: &str, maps: &str, side: u32) -> Picture {
-        let project = self.open(shape, values, maps);
+        self.draw_files(&Self::files(shape, values, maps), side)
+    }
+
+    fn draw_files(&mut self, files: &Files, side: u32) -> Picture {
+        self.engine.open(files).unwrap();
+        let project = Project::open(files).unwrap().0;
         let view = Through::View(kino_engine::view(r#"{"p":[0,0,4]}"#).unwrap());
         let scene = *project.scenes.keys().next().unwrap();
         let picture = self
@@ -492,7 +501,7 @@ fn a_file_that_is_not_what_it_was_is_told_and_not_drawn() {
     let mut spoiled = red.clone();
     *spoiled.last_mut().unwrap() ^= 1;
     // Two values say it, in two ways.
-    let on = ["", r#","space":"data""#].map(|more| map(&asset, more));
+    let on = [r#","way":1"#, r#","way":1,"space":"data""#].map(|more| map(&asset, more));
     let on = format!(r#""emission_color":{},"base_color":{}"#, on[0], on[1]);
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("map-changed");
     let put = |path: &str, bytes: &[u8]| {
@@ -537,6 +546,132 @@ fn a_file_that_is_not_what_it_was_is_told_and_not_drawn() {
         assert_eq!(shown.engine.ask(question), none);
         assert_eq!(shown.engine.bad_pictures().len(), 0);
     }
+}
+
+/// A photo of a phone, and the same points in a file that does not say how they have to be turned.
+fn photo(n: u32) -> [Vec<u8>; 2] {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/pictures/turned");
+    let photo = fs::read(folder.join(format!("jpeg-{n}.jpg"))).unwrap();
+    let at = photo.windows(6).position(|is| is == b"Exif\0\0").unwrap();
+    let long = usize::from(u16::from_be_bytes([photo[at - 2], photo[at - 1]]));
+    let plain = [&photo[..at - 4], &photo[at - 2 + long..]].concat();
+    [photo, plain]
+}
+
+/// A film from before photos stood upright by themselves is what it was.
+#[test]
+fn what_was_turned_by_hand_is_not_turned_again() {
+    let Some(mut shown) = Shown::new("map-by-hand") else {
+        return;
+    };
+    for (n, more) in [(6, r#","turn":-90"#), (2, r#","size":[-1,1]"#)] {
+        let [photo, plain] = photo(n).map(|file| add(&shown.folder, &file));
+        let files = |asset, way| {
+            let on = map(asset, &format!(r#"{more},"way":{way}"#));
+            Shown::files(BOX, WHITE, &format!(r#""emission_color":{on}"#))
+        };
+        let before = shown.draw_files(&files(&plain, 1), 256);
+        let twice = shown.draw_files(&files(&photo, 2), 256);
+        assert!(different_points(&before, &twice) > 1000);
+
+        let mut old = files(&photo, 1);
+        for is in old.values_mut() {
+            let text = String::from_utf8(std::mem::take(is)).unwrap();
+            assert!(!text.contains("\"way\""));
+            *is = text.replace("\"entity/2\"", "\"entity/1\"").into_bytes();
+        }
+        let is = shown.draw_files(&old, 256);
+        assert_eq!(different_points(&before, &is), 0, "{n}");
+        assert_eq!(shown.engine.bad_pictures(), Default::default());
+
+        // Changed, saved and opened again. The same file is put there once more, as when it was
+        // lost.
+        let project = Project::open(&old).unwrap().0;
+        assert_eq!(project.formats.raised.len(), 2);
+        let wall = project.entities.values().find(|one| one.name == "Wall");
+        let wall = wall.unwrap().id;
+        let same = format!(r#"{{"asset":"{photo}","name":"found.jpg"}}"#);
+        let lines = format!(
+            r#"
+entity.rename {{"entity":"{wall}","name":"Wall 2"}}
+entity.setMaterial {{"entity":"{wall}","maps":{{"emission_color":{same}}}}}
+"#
+        );
+        let saved = run_file(&old, &lines).unwrap().files;
+        let text = String::from_utf8_lossy(&saved[&format!("entities/{wall}.json")]).into_owned();
+        assert!(text.contains("entity/2") && text.contains("found.jpg") && !text.contains("way"));
+        let is = shown.draw_files(&saved, 256);
+        assert_eq!(different_points(&before, &is), 0, "{n}");
+    }
+}
+
+/// The format before said with which formulas a set was made, and nothing about its pictures.
+#[test]
+fn a_photo_in_an_older_set_is_not_turned_again() {
+    let Some(mut shown) = Shown::new("map-in-set") else {
+        return;
+    };
+    let photo = add(&shown.folder, &photo(6)[0]);
+    let on = map(&photo, r#","turn":-90,"way":1"#);
+    let from = Shown::files(BOX, WHITE, &format!(r#""emission_color":{on}"#));
+    let before = shown.draw_files(&from, 256);
+    let set = set_of(&from, "Scene 1").unwrap().text;
+    assert!(set.contains("\"set/4\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
+    let set = set.replace("\"set/4\"", "\"set/3\"").replace('\n', " ");
+    let lines = format!(
+        r#"
+set = scene.create {{"name":"Scene 1"}}
+film = film.create {{"name":"Film"}}
+film.setGrade {{"film":"$film","transform":"plain"}}
+scene.applySet {{"scene":"$set","set":{set}}}
+"#
+    );
+    let to = run_file(&Files::new(), &lines).unwrap().files;
+    let is = shown.draw_files(&to, 256);
+    assert_eq!(different_points(&before, &is), 0);
+    assert_eq!(shown.engine.bad_pictures(), Default::default());
+}
+
+#[test]
+fn a_new_photo_stands_upright() {
+    let Some(mut shown) = Shown::new("map-upright") else {
+        return;
+    };
+    for n in 1..=8 {
+        let said = picture_file("a", &photo(n)[0]).unwrap().1;
+        assert!(said.contains(r#""width":48,"height":37,"#), "{n}: {said}");
+    }
+    let photo = add(&shown.folder, &photo(6)[0]);
+    let side = 384;
+    let [by_itself, by_hand] = ["", r#","way":1,"turn":-90"#].map(|more| {
+        let on = format!(r#""emission_color":{}"#, map(&photo, more));
+        shown.draw(BOX, WHITE, &on, side as u32)
+    });
+    let project = shown.open(
+        BOX,
+        WHITE,
+        &format!(r#""emission_color":{}"#, map(&photo, "")),
+    );
+    let said = shown.ask(&project, "material.values");
+    assert!(said.contains(r#""width":48,"height":37"#), "{said}");
+    // The box is seen this far to each side of the middle, and what is at its edge is mixed.
+    let half = Camera::default()
+        .scale(1.0)
+        .map(|x| x / 3.75 * f64::from(side) / 2.0);
+    let edge = |x: i32, half: f64| {
+        ((f64::from(x) + 0.5 - f64::from(side) / 2.0).abs() - half).abs() <= 2.0
+    };
+    let mut most = 0;
+    for (x, y) in (0..side).flat_map(|y| (0..side).map(move |x| (x, y))) {
+        if !edge(x, half[0]) && !edge(y, half[1]) {
+            let [a, b] = [&by_itself, &by_hand].map(|picture| at(picture, x as usize, y as usize));
+            most = most.max((0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap());
+        }
+    }
+    assert!(most <= 3, "{most}");
+    // The scene has red at its top left and blue at its bottom left.
+    let [top, below] = [[0.04, 0.04], [0.04, 0.96]].map(|place| on_box(&by_itself, place));
+    assert!(top[0] > 200 && below[2] > 200, "{top:?} {below:?}");
 }
 
 /// The project is the same before and after its file comes, and the small pictures are not.

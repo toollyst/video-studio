@@ -212,6 +212,52 @@ test("a picture is put on a box, changed, kept and taken out again", async ({ pa
   await expect(page.getByText("Preparing")).toHaveCount(0, { timeout: 60_000 });
 });
 
+/** Where the points of this picture of the page are, in the middle, that are so and were not. */
+const middles = (page: Page, before: Buffer, now: Buffer) =>
+  page.evaluate(
+    async (two) => {
+      const load = async (png: string) => {
+        const image = await createImageBitmap(await (await fetch(png)).blob());
+        const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+        canvas?.drawImage(image, 0, 0);
+        return canvas?.getImageData(0, 0, image.width, image.height).data ?? [];
+      };
+      const [was = [], is = []] = await Promise.all(two.map(load));
+      const width = (await createImageBitmap(await (await fetch(two[0] ?? "")).blob())).width;
+      const all = [0, 1, 2].map(() => ({ x: 0, y: 0, count: 0 }));
+      for (let i = 0; i < is.length; i += 4) {
+        const now = [...is.slice(i, i + 3)];
+        if (now.every((x, n) => Math.abs(x - (was[i + n] ?? 0)) < 8)) continue;
+        const most = Math.max(...now);
+        const middle = all[now.indexOf(most)];
+        if (!middle || now.filter((x) => x > 0.6 * most).length > 1) continue;
+        middle.x += (i / 4) % width;
+        middle.y += Math.floor(i / 4 / width);
+        middle.count++;
+      }
+      return all.map(({ x, y, count }) => ({ x: x / count, y: y / count, count }));
+    },
+    [before, now].map((png) => `data:image/png;base64,${png.toString("base64")}`),
+  );
+
+test("a photo that a phone took upright stands upright", async ({ page }, info) => {
+  await page.goto("/");
+  await project(page);
+  const without = await screen(page);
+  const add = page.getByLabel("Picture for base_color").first();
+  await choose(page, add, "tests/pictures/turned/jpeg-6.jpg");
+  await expect(page.getByText("jpeg-6.jpg 48 × 37")).toBeVisible();
+  await expect(page.getByText("Preparing")).toHaveCount(0);
+  await expect.poll(async () => (await screen(page)).equals(without)).toBe(false);
+  const now = await screen(page);
+  await page.screenshot({ path: info.outputPath("upright.png") });
+  // The scene has red at its top left, green at its top right and blue at its bottom left.
+  const [red, green, blue] = await middles(page, without, now);
+  expect(Math.min(red?.count ?? 0, green?.count ?? 0, blue?.count ?? 0)).toBeGreaterThan(100);
+  expect(red?.x).toBeLessThan((green?.x ?? 0) - 20);
+  expect(red?.y).toBeLessThan((blue?.y ?? 0) - 20);
+});
+
 test("one that is cancelled or left while it is read holds up no other", async ({ page }) => {
   // Nobody can say how long a large one takes, and this one is never read.
   const never = large(64);

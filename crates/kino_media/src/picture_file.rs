@@ -7,6 +7,8 @@ use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
+use crate::orientation::{exif_of_jpeg, exif_of_png, marks as marks_of, orientation};
+
 /// The longest side of a picture that is read.
 pub const LONGEST_SIDE: u32 = 16384;
 /// So many bytes can its points have, with 4 numbers each.
@@ -55,12 +57,27 @@ pub struct Marks {
 pub struct AboutPicture {
     /// What sort of file it is.
     pub format: PictureFormat,
-    /// Width and height.
+    /// Width and height, as its points stand in the file.
     pub size: [u32; 2],
+    /// How it has to be turned to stand upright: 1 to 8 as in EXIF, where 1 is not at all.
+    pub orientation: u8,
     /// How many bits each number is read with: 8 or 16.
     pub bits: u32,
     /// What it says about its colors.
     pub marks: Marks,
+}
+
+impl AboutPicture {
+    /// Width and height when it stands upright.
+    #[must_use]
+    pub fn upright_size(&self) -> [u32; 2] {
+        let [width, height] = self.size;
+        if self.orientation < 5 {
+            [width, height]
+        } else {
+            [height, width]
+        }
+    }
 }
 
 /// The points of a picture from the top left on: red, green, blue and opacity.
@@ -129,21 +146,26 @@ pub fn about_picture(bytes: &[u8]) -> Done<AboutPicture> {
         return Ok(AboutPicture {
             format: PictureFormat::Png,
             size,
+            orientation: exif_of_png(bytes).map_or(1, orientation),
             bits,
             marks,
         });
     }
-    let (format, size, icc) = if bytes.starts_with(&[0xff, 0xd8]) {
+    let (format, size, orientation, icc) = if bytes.starts_with(&[0xff, 0xd8]) {
         let (jpeg, size) = open_jpeg(bytes)?;
-        (PictureFormat::Jpeg, size, jpeg.icc_profile())
+        let turned = exif_of_jpeg(bytes).map_or(1, orientation);
+        (PictureFormat::Jpeg, size, turned, jpeg.icc_profile())
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         let (mut webp, size) = open_webp(bytes)?;
         // One that is too long says nothing that is known here.
-        (
-            PictureFormat::Webp,
-            size,
-            webp.icc_profile().unwrap_or_default(),
-        )
+        let icc = webp.icc_profile().unwrap_or_default();
+        let exif = webp.exif_metadata().unwrap_or_default().unwrap_or_default();
+        // Some programs leave what stands in front of it in a JPEG, even twice.
+        let mut exif = &exif[..];
+        while let Some(rest) = exif.strip_prefix(b"Exif\0\0") {
+            exif = rest;
+        }
+        (PictureFormat::Webp, size, orientation(exif), icc)
     } else {
         return Err(bad("this is no PNG, JPEG or WebP"));
     };
@@ -154,6 +176,7 @@ pub fn about_picture(bytes: &[u8]) -> Done<AboutPicture> {
     Ok(AboutPicture {
         format,
         size,
+        orientation,
         bits: 8,
         marks,
     })
@@ -281,23 +304,12 @@ fn open_jpeg(bytes: &[u8]) -> Done<(Jpeg<'_>, [u32; 2])> {
 
 /// How many bits its numbers have, and its size.
 fn frame_of_jpeg(bytes: &[u8]) -> Option<(u8, [u32; 2])> {
-    let mut at = 2;
-    loop {
-        let [mark, kind] = *bytes.get(at..)?.first_chunk()?;
-        if mark != 0xff || matches!(kind, 0xff | 0 | 1 | 0xd0..=0xd7) {
-            at += 1 + usize::from(mark == 0xff && kind != 0xff);
-            continue;
-        }
-        let part = bytes.get(at + 2..)?;
-        let long = u16::from_be_bytes(*part.first_chunk()?);
-        // Three others are among them that say nothing about the frame.
-        if matches!(kind, 0xc0..=0xcf) && !matches!(kind, 0xc4 | 0xc8 | 0xcc) {
-            let [_, _, bits, a, b, c, d] = *part.first_chunk()?;
-            let [height, width] = [[a, b], [c, d]].map(|x| u32::from(u16::from_be_bytes(x)));
-            return Some((bits, [width, height]));
-        }
-        at += 2 + usize::from(long);
-    }
+    // Three others are among them that say nothing about the frame.
+    let is_frame = |kind| matches!(kind, 0xc0..=0xcf) && !matches!(kind, 0xc4 | 0xc8 | 0xcc);
+    let (_, part) = marks_of(bytes).find(|(kind, _)| is_frame(*kind))?;
+    let [_, _, bits, a, b, c, d] = *part.first_chunk()?;
+    let [height, width] = [[a, b], [c, d]].map(|x| u32::from(u16::from_be_bytes(x)));
+    Some((bits, [width, height]))
 }
 
 type Webp<'a> = WebPDecoder<Cursor<&'a [u8]>>;

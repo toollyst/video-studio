@@ -15,7 +15,7 @@
 }
 === entities/en_00000000000000000000000001.json
 {
-  "format": "entity/1",
+  "format": "entity/2",
   "id": "en_00000000000000000000000001",
   "name": "상자 \"A\"",
   "order": "a0",
@@ -34,7 +34,8 @@
       "base": {
         "base_color": {"space":"srgb","v":[1,0,0]},
         "base_weight": 0.5
-      }
+      },
+      "maps": {"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","name":"a.jpg","way":2}}
     }
   },
   "added": [1.0,true,null],
@@ -42,7 +43,7 @@
 }
 === entities/en_00000000000000000000000002.json
 {
-  "format": "entity/1",
+  "format": "entity/2",
   "id": "en_00000000000000000000000002",
   "name": "Camera",
   "order": "a1",

@@ -321,6 +321,65 @@ fn sixteen_bits_stay_more_than_eight() {
     assert!(different.len() > 256, "{}", different.len());
 }
 
+fn turned(name: &str) -> Vec<u8> {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/pictures/turned/");
+    std::fs::read(folder.to_string() + name).unwrap()
+}
+
+/// The same scene, written in each of the eight ways.
+#[test]
+fn eight_photos_of_one_scene_all_stand_upright() {
+    let all = [1, 2, 3, 4, 5, 6, 7, 8].map(|n| turned(&format!("jpeg-{n}.jpg")));
+    let (first, wanted) = levels(&all[0], "srgb-upright");
+    let mut stored = std::collections::BTreeSet::new();
+    for (n, file) in (1..).zip(&all) {
+        let about = Asset::of(file).unwrap().about;
+        assert_eq!((about.orientation, about.upright_size()), (n, [48, 37]));
+        let (found, is) = levels(file, "srgb-upright");
+        assert_eq!((found, found.shape.size), (first, [48, 37]));
+        let apart = is[0].iter().zip(&wanted[0]).map(|(a, b)| a.abs_diff(*b));
+        let (most, sum) = apart.fold((0, 0), |(most, sum), x| (most.max(x), sum + usize::from(x)));
+        assert!(most < 24 && sum < 2 * is[0].len(), "{n}: {most} {sum}");
+
+        let (found, is) = levels(file, "srgb");
+        let size = if n < 5 { [48, 37] } else { [37, 48] };
+        assert_eq!(found.shape.size, size);
+        assert!(stored.insert(is.concat()), "{n}");
+    }
+}
+
+/// Not one number of it is another one, and the ways of a normal are those of the upright picture.
+#[test]
+fn an_upright_png_and_webp_are_what_they_show() {
+    let (upright, png, webp) = (
+        turned("upright.png"),
+        turned("png-6.png"),
+        turned("webp-6.webp"),
+    );
+    let find = |file: &[u8], name: &[u8]| file.windows(4).position(|is| is == name).unwrap();
+    // The same with it behind the points.
+    let (from, end) = (find(&png, b"eXIf") - 4, find(&png, b"IEND") - 4);
+    let to = from + 12 + u32::from_be_bytes(*png[from..].first_chunk().unwrap()) as usize;
+    let late = [&png[..from], &png[to..end], &png[from..to], &png[end..]].concat();
+    assert!(find(&late, b"eXIf") > find(&late, b"IDAT") && late.len() == png.len());
+    // The same as some programs write it.
+    let at = find(&webp, b"EXIF");
+    let mut long = webp.clone();
+    long.splice(at + 8..at + 8, *b"Exif\0\0");
+    for at in [4, at + 4] {
+        let was = u32::from_le_bytes(*long[at..].first_chunk().unwrap());
+        long[at..at + 4].copy_from_slice(&(was + 6).to_le_bytes());
+    }
+    for wanted in ["file", "srgb", "data", "normal", "normal-curved"] {
+        let is = levels(&upright, wanted);
+        for file in [&png, &late, &webp, &long] {
+            assert_eq!(levels(file, wanted).0.shape.size, [37, 48]);
+            assert!(levels(file, &format!("{wanted}-upright")) == is, "{wanted}");
+        }
+    }
+    assert!(prepare(&png, "upright").is_err() && prepare(&png, "file-upright-upright").is_err());
+}
+
 /// The browser reads the same files and is held to the same text, see `packages/editor/tests`.
 #[test]
 fn the_browser_makes_the_same_of_a_picture() {
@@ -336,6 +395,9 @@ fn the_browser_makes_the_same_of_a_picture() {
     for (name, file) in files {
         for wanted in ["file", "data", "linear", "normal-curved"] {
             let (found, levels) = levels(file, wanted);
+            // They say nothing of how they stand.
+            let upright = self::levels(file, &format!("{wanted}-upright"));
+            assert!(upright == (found, levels.clone()), "{name} {wanted}");
             let mut sum = Sha256::new_with_prefix(found.line());
             levels.iter().for_each(|level| sum.update(level));
             text += &format!("{name} {wanted} {:x}\n", sum.finalize());
