@@ -1,0 +1,13 @@
+Data
+  id *Id (an id that begins with "da_")
+  name text ""
+  mime text ""
+  item u32 1
+  word u32 1
+  parts [Piece] []
+  space text ""
+  import Json {}
+Piece
+  hash *SHA-256
+  bytes *u32
+  full *u32

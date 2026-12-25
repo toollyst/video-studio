@@ -102,9 +102,11 @@ pub fn raised(project: &Project) -> Json {
 /// is part of the row of what it moves. `None` when no list has such records.
 pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option<Json>)> {
     Some(match at {
-        Place::Row(..) | Place::Code(..) | Place::Within(..) | Place::WithinMotion(..) => {
-            return None;
-        }
+        Place::Row(..)
+        | Place::Code(..)
+        | Place::Within(..)
+        | Place::WithinMotion(..)
+        | Place::Data(_) => return None,
         Place::Project => {
             let settings = object([
                 ("name", text(&project.settings.name)),

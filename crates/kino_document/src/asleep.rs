@@ -246,6 +246,7 @@ impl Project {
             Place::WithinMotion(group, id) => {
                 Box::new(self.within_motions.get(&(group, id))?.clone())
             }
+            Place::Data(id) => Box::new(self.data.get(&id)?.clone()),
         })
     }
 
@@ -345,6 +346,7 @@ impl Project {
     fn by_file(&self) -> Vec<Place> {
         let mut places = self.pointing();
         places.extend(self.locations.keys().map(|id| Place::Location(*id)));
+        places.extend(self.data.keys().map(|id| Place::Data(*id)));
         let mut places: Vec<_> = places.into_iter().map(|at| (at.file(), at)).collect();
         kino_math::sort_by(&mut places, |a, b| a.cmp(b));
         places.into_iter().map(|(_, at)| at).collect()

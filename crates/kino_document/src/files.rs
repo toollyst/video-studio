@@ -4,10 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::change::{Place, wrong};
+use crate::data::Data;
 use crate::ends::Ends;
 use crate::entity_records::too_long;
 use crate::field::{Field, Notes, Unknown, made, object};
-use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, is_id};
+use crate::id::{
+    CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, is_id,
+};
 use crate::json::{self, Is, Json, Problem};
 use crate::old;
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
@@ -18,7 +21,7 @@ use crate::scene_records::{Home, Kind, Row, RowId};
 pub type Files = BTreeMap<String, Vec<u8>>;
 
 /// Every sort of file that has a format. A set is in no project, but goes into one.
-pub(crate) const KINDS: [&str; 28] = [
+pub(crate) const KINDS: [&str; 29] = [
     "project",
     "entity",
     "location",
@@ -46,6 +49,7 @@ pub(crate) const KINDS: [&str; 28] = [
     "tasks",
     "plates",
     "results",
+    "data",
     "set",
 ];
 
@@ -72,6 +76,7 @@ pub fn kind_at(path: &str) -> &str {
     match path.split('/').collect::<Vec<_>>()[..] {
         ["entities", _] => "entity",
         [_, _, "motion", _] => "motion",
+        ["data", _] => "data",
         _ => match Kind::at(path) {
             Some((_, kind, _)) => kind.format(),
             None => name.split_once('.').map_or(name, |(name, _)| name),
@@ -131,6 +136,8 @@ pub struct Project {
     /// What stands in a group instead of a scene, each with that group.
     pub within: BTreeMap<PlacementId, (EntityId, Placement)>,
     pub within_motions: BTreeMap<(EntityId, PlacementId), Motion>,
+    /// What is too big for a text, and in which pieces it is.
+    pub data: BTreeMap<DataId, Data>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
     /// The files this version does not know, and the programs that cannot be read.
     pub(crate) others: Files,
@@ -374,6 +381,7 @@ impl Project {
             }
             ["entities", id, name] => EntityId::parse(id).is_some() && code_id(name).is_some(),
             ["films", id, "film.json" | "shots.jsonl"] => FilmId::parse(id).is_some(),
+            ["data", name] => file_id(name, DataId::parse).is_some(),
             _ => Kind::at(path).is_some(),
         }
     }
@@ -473,6 +481,10 @@ impl Project {
                     notes.push(Problem::new(line, why));
                 }
                 self.films.insert(key, film);
+            }
+            ["data", name] if let Some((id, key)) = file_id(name, DataId::parse) => {
+                self.data
+                    .insert(key, made(one(bytes, found, "data", id)?, notes)?);
             }
             ["scenes", scene, "motion", name]
                 if let Some(scene) = SceneId::parse(scene)
@@ -620,7 +632,7 @@ impl Project {
         let moving = self.placements.len() + self.motions.len();
         let within = self.within.len() + self.within_motions.len();
         let films = self.films.len() + self.shots.len() + self.rows.len();
-        whole + moving + within + films + self.codes.len()
+        whole + moving + within + films + self.codes.len() + self.data.len()
     }
 
     /// Only these files, and `None` for each that the project does not have.
@@ -668,6 +680,9 @@ impl Project {
         }
         for (id, film) in &self.films {
             add(format!("films/{id}/film.json"), "film", film);
+        }
+        for (id, data) in &self.data {
+            add(Place::Data(*id).file(), "data", data);
         }
         let (alone, rows): (Vec<_>, Vec<_>) =
             self.rows.iter().partition(|(id, _)| id.kind().alone());

@@ -760,6 +760,7 @@ dependencies = [
 name = "kino_store"
 version = "0.0.0"
 dependencies = [
+ "flate2",
  "kino_commands",
  "kino_document",
  "kino_math",

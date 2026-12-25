@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { anglesOf, forwardOf, turnOf } from "../src/angles.ts";
 import type { Assets, Body, Eye, Outline, Packed, Turn } from "../src/bridge/messages.ts";
@@ -131,6 +132,48 @@ test("what cannot be read is not in the zip and is named, and the rest is there"
   const none = await texts({ all: [], lost: [{ path: "assets", why }] });
   expect(none.left).toEqual(["good.png", "bad.png", "gone.jpg"].map((name) => `${name}: ${why}`));
   expect(none.text).toContain("good.png");
+});
+
+test("pieces of data that are not in the zip are named with whose they are", async () => {
+  const root = new URL("../../../tests/projects/every-field/", import.meta.url);
+  const read = (path: string) => ({
+    path,
+    bytes: new Uint8Array(readFileSync(new URL(path, root))),
+  });
+  const data = read("data/da_00000000000000000000000d01.json");
+  const { parts } = JSON.parse(new TextDecoder().decode(data.bytes)) as {
+    parts: { hash: string }[];
+  };
+  const [first, second] = parts.map(({ hash }) => read(`assets/${hash.slice(0, 2)}/${hash}.part`));
+  if (!first || !second || parts.length !== 2) throw new Error("it should have two pieces");
+  const left = async (assets: Assets, files = [data]) => (await pack(files, assets)).left;
+  expect(await left({ all: [first, second], lost: [] })).toEqual([]);
+  expect(await left({ all: [first], lost: [] })).toEqual([
+    "Points: its file is missing (1 of its 2 pieces)",
+  ]);
+  const why = "no permission";
+  expect(await left({ all: [], lost: [{ path: first.path, why }] })).toEqual([
+    "Points: no permission (1 of its 2 pieces), its file is missing (1 of its 2 pieces)",
+  ]);
+  // It can also be found out only when it is put in.
+  const broken = Object.assign(new Blob(["bad"]), {
+    stream: () => new ReadableStream({ start: (it) => it.error(new Error(why)) }),
+  });
+  expect(await left({ all: [first, { path: second.path, bytes: broken }], lost: [] })).toEqual([
+    "Points: no permission (1 of its 2 pieces)",
+  ]);
+  // However many there are, it is said once, next to the pictures.
+  const many = Array.from({ length: 5000 }, (_, n) => ({ hash: n.toString(16).padStart(64, "0") }));
+  const text = JSON.stringify({ id: "da_x", name: "", parts: many }, null, 1);
+  const record = JSON.stringify({ main: { asset: "f".repeat(64), name: "brick.jpg" } });
+  const files = [text, record].map((is, n) => ({
+    path: `data/${n}.json`,
+    bytes: new TextEncoder().encode(is),
+  }));
+  expect(await left({ all: [], lost: [] }, files)).toEqual([
+    "da_x: its file is missing (5000 of its 5000 pieces)",
+    "brick.jpg: its file is missing",
+  ]);
 });
 
 test("only the Enter that ends a name counts", () => {

@@ -34,7 +34,7 @@ impl World {
             .unwrap_or_else(|refusal| panic!("{name} {args}: {refusal:?}"));
     }
 
-    fn undo_this(&mut self, id: impl ToString) -> Result<Vec<Place>, Refusal> {
+    pub fn undo_this(&mut self, id: impl ToString) -> Result<Vec<Place>, Refusal> {
         let args = format!(r#"{{"records":["{}"]}}"#, id.to_string());
         self.run("history.undoThis", &args)
     }
@@ -54,12 +54,14 @@ impl World {
         self.history.run(&mut self.project, Envelope::read(&text)?)
     }
 
-    fn asked(&self, question: &str) -> String {
+    pub fn asked(&self, question: &str) -> String {
         let mut line = String::new();
         let mut all = Args::new(Json::read(question, 1).unwrap()).unwrap();
         let name: String = all.take("name").unwrap();
         let args = all.raw("args").unwrap_or(Is::Object(Vec::new()).into());
-        let answer = self.history.ask(&name, Args::new(args).unwrap());
+        let answer = self
+            .history
+            .ask(&self.project, &name, Args::new(args).unwrap());
         answer.unwrap().write_line(&mut line);
         line
     }
@@ -459,7 +461,7 @@ fn the_newest_two_hundred_always_stay() {
         assert_eq!(world.run("history.undo", "{}"), Ok(vec![]));
         assert_eq!(world.history.bytes, counted(&world));
         let size = format!(
-            "{{\"bytes\":{},\"limit\":{limit},\"steps\":{left}}}\n",
+            "{{\"bytes\":{},\"limit\":{limit},\"steps\":{left},\"parts\":0}}\n",
             counted(&world)
         );
         assert_eq!(world.asked(r#"{"name":"history.size"}"#), size);

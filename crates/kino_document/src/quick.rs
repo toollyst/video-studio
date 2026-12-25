@@ -11,6 +11,9 @@ impl Project {
     /// it cannot be made this way. Then nothing has changed, and [`Project::slowly`] makes it or
     /// says what is wrong.
     pub(crate) fn quickly(&mut self, change: &Change) -> Option<(Change, bool)> {
+        if let Change::Parts { at, swaps } = change {
+            return self.swap(*at, swaps).ok();
+        }
         let (at, path) = (change.at(), change.path()?);
         // What is usual is left out of a file only behind the last list. So up to the last entry
         // of one everything is there.
@@ -62,6 +65,7 @@ impl Project {
                 (stands_in == group).then_some(placement)?
             }
             Place::WithinMotion(group, id) => self.within_motions.get_mut(&(*group, *id))?,
+            Place::Data(id) => self.data.get_mut(id)?,
             Place::Row(..) | Place::Code(..) => return None,
         })
     }

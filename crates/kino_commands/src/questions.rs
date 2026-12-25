@@ -1,4 +1,6 @@
-use kino_document::{Field, Is, Json, Place};
+use std::collections::BTreeMap;
+
+use kino_document::{Field, Hash, Is, Json, Place, Project};
 
 use crate::args::Args;
 use crate::envelope::Refusal;
@@ -18,14 +20,15 @@ impl History {
     ///  "turned":{"name":"history.undo", "by":"pe_me", "when":1767225609000}}]}
     ///
     /// {"name":"history.size"}
-    /// {"bytes":48210, "limit":67108864, "steps":137}
+    /// {"bytes":48210, "limit":67108864, "steps":137, "parts":1310720}
     /// ```
     ///
     /// `at` is the last step that is done, or 0. `more` says whether there are older ones.
+    /// `parts` are the bytes of the files that only these steps still need and not the project.
     ///
     /// # Errors
     /// When there is no such question.
-    pub fn ask(&self, name: &str, args: Args) -> Result<Json, Refusal> {
+    pub fn ask(&self, project: &Project, name: &str, args: Args) -> Result<Json, Refusal> {
         let last = match name {
             "history.list" => HistoryList::read(args)?.last,
             "history.size" => {
@@ -39,6 +42,7 @@ impl History {
                 ("bytes", number(self.bytes)),
                 ("limit", number(self.limit)),
                 ("steps", number(self.entries.len())),
+                ("parts", number(self.parts(project))),
             ]));
         }
         let older = self
@@ -55,6 +59,18 @@ impl History {
             ("more", (older > 0).write()),
             ("steps", Is::List(steps.collect()).into()),
         ]))
+    }
+
+    fn parts(&self, project: &Project) -> u64 {
+        let mut files: BTreeMap<Hash, u32> = BTreeMap::new();
+        for change in self.entries.iter().flat_map(|entry| &entry.other_way) {
+            change.pieces(&mut |piece| _ = files.insert(piece.hash, piece.bytes));
+        }
+        if !files.is_empty() {
+            let there = project.data.values().flat_map(|data| &data.parts);
+            there.for_each(|piece| _ = files.remove(&piece.hash));
+        }
+        files.into_values().map(u64::from).sum()
     }
 }
 

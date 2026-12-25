@@ -203,7 +203,7 @@ fn what_an_older_version_did_last_is_still_there() {
         let text = std::str::from_utf8(&files[JOURNAL]).unwrap();
         text.lines().next().unwrap().to_string()
     };
-    assert!(head(&files).contains("\"journal/2\""), "{}", head(&files));
+    assert!(head(&files).contains("\"journal/3\""), "{}", head(&files));
     // The path that it began in there is one of today.
     let motion = files.iter().find(|(path, _)| path.contains("/motion/"));
     let motion = std::str::from_utf8(motion.unwrap().1).unwrap();
@@ -224,7 +224,68 @@ fn what_an_older_version_did_last_is_still_there() {
     life.again();
     assert_eq!((name(&life).as_str(), life.history.last()), ("Later", 8));
     assert_eq!(life.history.done().len(), 8);
-    assert!(head(&life.files()).contains("\"journal/2\""));
+    assert!(head(&life.files()).contains("\"journal/3\""));
+}
+
+/// Made by the version before data had pieces: five commands that are in no file yet.
+const SECOND_JOURNAL: &str = include_str!("journal.2.txt");
+const SECOND_PROJECT: &str = r#"{
+  "format": "project/2",
+  "name": "Two",
+  "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1}
+}
+"#;
+
+#[test]
+fn a_journal_from_before_there_were_pieces_goes_on() {
+    let files = [("project.json", SECOND_PROJECT), (JOURNAL, SECOND_JOURNAL)];
+    let files = files.map(|(path, text)| (path.to_string(), text.as_bytes().to_vec()));
+    let mut life = Life::new(Memory::new(files.into()));
+    assert_eq!(life.project.settings.name, "Older");
+    assert_eq!(
+        (life.project.placements.len(), life.history.done().len()),
+        (1, 6)
+    );
+    let whole = life.project.to_files();
+    let head = |files: &Files| {
+        let text = String::from_utf8(files[JOURNAL].clone()).unwrap();
+        let (_, first) = text.lines().next().unwrap().split_once(' ').unwrap();
+        first.to_string()
+    };
+    assert!(head(&life.files()).contains("\"journal/3\""));
+
+    // The same one as the version before leaves it when all is in the files. Only looking at it
+    // changes nothing.
+    let mut files = life.files();
+    let first = head(&files);
+    let second = first
+        .replace("journal/3", "journal/2")
+        .replace("\"data\":1,", "");
+    assert_eq!(first.len(), second.len() + "\"data\":1,".len());
+    let text = String::from_utf8(files[JOURNAL].clone()).unwrap();
+    let (_, rest) = text.split_once('\n').unwrap();
+    let journal = [
+        line(&Json::read(&second, 1).unwrap()),
+        rest.as_bytes().to_vec(),
+    ]
+    .concat();
+    files.insert(JOURNAL.into(), journal);
+    let mut life = Life::new(Memory::new(files.clone()));
+    life.rest();
+    assert!(life.store.disk().take_writes().is_empty() && life.files() == files);
+    assert!(life.project.to_files() == whole);
+
+    let parts = r#"[{"hash":"HASH","bytes":13,"full":12}]"#.replace("HASH", &sum(b"a"));
+    let data = format!(r#"{{"id":"da_01kdvdna01e008000000000001","name":"A","parts":{parts}}}"#);
+    life.run("data.create", &data).unwrap();
+    assert!(head(&life.files()).contains("\"journal/3\""));
+    life.again();
+    assert_eq!((life.project.data.len(), life.history.done().len()), (1, 7));
+    for _ in 0..7 {
+        life.run("history.undo", "{}").unwrap();
+    }
+    assert_eq!(life.project.settings.name, "");
+    assert!(life.project.scenes.is_empty() && life.project.data.is_empty());
 }
 
 #[test]

@@ -85,7 +85,10 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // is there twice, and the page has to fetch the second one and say so. 194 less come first for it.
 // Naming the pictures that are not in a film took 2, together with holding on to what is typed when
 // something is pressed without a pointer.
-const EVERYTHING_KB: usize = 1175;
+// Data in pieces, swapping some of them as one small step, and counting what only the steps still
+// need took 13 of the engine, and what is said about that 1 of the page. Reading and writing the
+// pieces themselves is not in it yet.
+const EVERYTHING_KB: usize = 1190;
 
 /// What reads pictures. It is in the part that comes later, and in no other.
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];

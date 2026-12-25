@@ -153,7 +153,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(object([("at", under(&is, id).write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
-        "history.list" | "history.size" => around.history.ask(&name, args),
+        "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {
             args.end()?;
             Ok(outline(project, around.remarks))

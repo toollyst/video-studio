@@ -8,6 +8,8 @@ mod args;
 mod commands;
 #[cfg(test)]
 mod cut_tests;
+#[cfg(test)]
+mod data_tests;
 mod envelope;
 #[cfg(test)]
 mod film_tests;

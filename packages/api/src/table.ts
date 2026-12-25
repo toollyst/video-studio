@@ -102,6 +102,42 @@ export const TABLE = [
     example: "{\"color\":{\"space\":\"srgb\",\"v\":[1,0,0]},\"to\":\"srgb\"}",
   },
   {
+    name: "data.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "큰 자료 만들기", en: "Make data" },
+    help: "Makes a record for data that is too big for a text, such as the points of a model. Its pieces are files, and they are there before.",
+    args: [
+      { name: "id", is: "a new da_…", needed: true, help: "The new data." },
+      { name: "name", is: "a text", needed: true, help: "What it is called." },
+      { name: "mime", is: "a text", needed: false, help: "What sort of data it is." },
+      { name: "item", is: "a whole number from 1", needed: false, help: "So many bytes are never torn apart, like the 12 of a point." },
+      { name: "word", is: "a whole number from 1", needed: false, help: "After so many bytes comes something of the same kind. At most 255." },
+      { name: "parts", is: "a list, each Piece", needed: true, help: "The pieces, which are all of it one after another." },
+    ],
+    when: ["engine"],
+    example: "{\"id\":\"da_…\",\"name\":\"A\",\"mime\":\"application/octet-stream\",\"item\":12,\"word\":12,\"parts\":[{\"hash\":\"2fc5d97a1a5f779f72036bc4c09f6d95c2e902d6f390cc00bce6b685a97db6f4\",\"bytes\":13,\"full\":12}]}",
+  },
+  {
+    name: "data.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
+    title: { ko: "큰 자료 지우기", en: "Delete data" },
+    help: "Takes the record away. Its pieces stay, so that this can be taken back.",
+    args: [
+      { name: "data", is: "da_…", needed: true, help: "The data." },
+    ],
+    when: ["engine"],
+    example: "{\"data\":\"da_…\"}",
+  },
+  {
+    name: "data.swap", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "큰 자료의 조각 바꾸기", en: "Swap pieces of data" },
+    help: "Puts other pieces in the places of some, one after another. Whatever is done at once, like one stroke, is one step.",
+    args: [
+      { name: "data", is: "da_…", needed: true, help: "The data." },
+      { name: "swaps", is: "a list, each { index, from, to }", needed: true, help: "What is at an index now and what will be there. Only at the end there can be nothing." },
+    ],
+    when: ["engine"],
+    example: "{\"data\":\"da_…\",\"swaps\":[{\"index\":0,\"from\":{\"hash\":\"2fc5d97a1a5f779f72036bc4c09f6d95c2e902d6f390cc00bce6b685a97db6f4\",\"bytes\":13,\"full\":12},\"to\":{\"hash\":\"c52e6cf3be167d9581359ed1c852b487ccc55d5dbb3c0bf9d343c420d060e42d\",\"bytes\":25,\"full\":24}}]}",
+  },
+  {
     name: "drag.begin", kind: "drag", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "끌기 시작", en: "Begin to drag" },
     help: "Begins to drag. Until it ends, the project only looks changed.",

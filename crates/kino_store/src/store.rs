@@ -40,6 +40,8 @@ pub struct Store<D> {
     /// Whether the disk ever took something.
     works: bool,
     failed: Option<String>,
+    /// Why nothing may ever be written there.
+    read_only: Option<String>,
 }
 
 /// How a journal begins: with these steps, and with these files when there is no project.
@@ -75,6 +77,7 @@ impl<D: Disk> Store<D> {
             written: BTreeSet::new(),
             works: false,
             failed: None,
+            read_only: found.project.read_only(),
         };
         if found.kind != Kind::Project {
             let files = new.to_files();
@@ -83,7 +86,7 @@ impl<D: Disk> Store<D> {
                 files: Some(files),
                 ..Begin::default()
             });
-        } else if found.project.read_only().is_some() {
+        } else if store.read_only.is_some() {
             return Ok((store, found));
         } else if !behind.journal {
             store.begin = Some(Begin::default());
@@ -298,19 +301,29 @@ impl<D: Disk> Store<D> {
 
     /// Writes files, and removes those without bytes. When it comes back, the disk has them.
     fn replace(&mut self, files: &[(String, Option<Vec<u8>>)]) -> Result<()> {
-        let mut folders = BTreeSet::new();
         for (path, bytes) in files {
-            if let Some(bytes) = bytes {
-                self.disk.write(NEW, bytes)?;
-                self.disk.sync(NEW)?;
-                self.disk.rename(NEW, path)?;
-            } else {
-                self.disk.remove(path)?;
+            match bytes {
+                Some(bytes) => self.put(path, bytes)?,
+                None => self.disk.remove(path)?,
             }
+        }
+        self.put_names(files.iter().map(|(path, _)| path))
+    }
+
+    /// Writes one, which is only there for sure after [`Store::put_names`].
+    pub(crate) fn put(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
+        self.disk.write(NEW, bytes)?;
+        self.disk.sync(NEW)?;
+        self.disk.rename(NEW, path)
+    }
+
+    /// Before the disk has the names of new files, the old ones can still come back.
+    pub(crate) fn put_names<'a>(&mut self, paths: impl Iterator<Item = &'a String>) -> Result<()> {
+        let mut folders = BTreeSet::new();
+        for path in paths {
             folders.insert("");
             folders.extend(path.match_indices('/').map(|(at, _)| &path[..at]));
         }
-        // Before the disk has the new names, the old files can still come back.
         folders.iter().try_for_each(|folder| self.disk.sync(folder))
     }
 
@@ -342,6 +355,11 @@ impl<D: Disk> Store<D> {
         self.disk.rename(NEW, JOURNAL)?;
         self.disk.sync(".history")?;
         self.disk.sync("")
+    }
+
+    pub(crate) fn may_write(&self) -> Result<()> {
+        self.read_only.clone().map_or(Ok(()), Err)?;
+        self.works()
     }
 
     fn works(&self) -> Result<()> {

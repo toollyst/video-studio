@@ -113,13 +113,28 @@ export async function zip(files: Packed[]): Promise<{ parts: Parts; lost: Unread
 /** What files in `assets/` are called by: what is in them. */
 const hashOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).split(".", 1)[0] ?? "";
 
-/** The files that the records say something about, by their hash, and what they were called. */
-function named(records: string[]): Map<string, string> {
-  const all = new Map<string, string>();
+const HASH = /^[0-9a-f]{64}$/;
+
+/** What people call something in the records, and its files by their hash. */
+type Named = { name: string; hashes: string[] };
+
+/** All that has files: those with one by its hash, and data, which has many pieces, by its id. */
+function named(records: string[]): Map<string, Named> {
+  const all = new Map<string, Named>();
+  const add = (key: string, name: unknown, files: unknown[]) => {
+    const hashes = files.filter((is) => typeof is === "string").filter((is) => HASH.test(is));
+    const called = all.get(key)?.name || (typeof name === "string" ? name : "");
+    if (hashes.length > 0) all.set(key, { name: called, hashes });
+  };
   const look = (_: string, is: unknown): unknown => {
-    const { asset, name } = (is ?? {}) as { asset?: unknown; name?: unknown };
-    if (typeof asset === "string" && /^[0-9a-f]{64}$/.test(asset)) {
-      all.set(asset, all.get(asset) || (typeof name === "string" ? name : ""));
+    const { asset, id, name, parts } = (is ?? {}) as { [key: string]: unknown };
+    if (typeof asset === "string") add(asset, name, [asset]);
+    if (typeof id === "string" && Array.isArray(parts)) {
+      add(
+        id,
+        name,
+        parts.map((part) => part?.hash),
+      );
     }
     return is;
   };
@@ -135,7 +150,8 @@ function named(records: string[]): Map<string, string> {
 
 /**
  * A whole project as one file. `left` is what should be in there and is not, by name and with the
- * reason. Files that no record names are left over from what was taken back.
+ * reason, and pieces of the same data together. Files that no record names are left over from what
+ * was taken back.
  */
 export async function pack(
   files: ProjectFile[],
@@ -143,13 +159,23 @@ export async function pack(
 ): Promise<{ parts: Parts; left: string[] }> {
   const text = new TextDecoder();
   const records = files.map(({ bytes }) => text.decode(bytes));
-  const used = all.filter(({ path }) => records.some((text) => text.includes(hashOf(path))));
+  const hashes = new Set(records.flatMap((text) => text.match(/[0-9a-f]{64}/g) ?? []));
+  const used = all.filter(({ path }) => hashes.has(hashOf(path)));
   const packed = await zip([...files, ...used]);
   const whys = new Map([...lost, ...packed.lost].map(({ path, why }) => [hashOf(path), why]));
   const there = new Set(used.map(({ path }) => hashOf(path)).filter((hash) => !whys.has(hash)));
-  const gone = [...named(records)].filter(([hash]) => !there.has(hash));
   // When nobody can say what is in `assets` at all, that is why.
-  const why = whys.get("assets") ?? "its file is missing";
-  const left = gone.map(([hash, name]) => `${name || hash}: ${whys.get(hash) ?? why}`);
+  const none = whys.get("assets") ?? "its file is missing";
+  const left: string[] = [];
+  for (const [key, { name, hashes }] of named(records)) {
+    const gone = new Map<string, number>();
+    for (const hash of hashes.filter((hash) => !there.has(hash))) {
+      const why = whys.get(hash) ?? none;
+      gone.set(why, (gone.get(why) ?? 0) + 1);
+    }
+    const pieces = (count: number) => ` (${count} of its ${hashes.length} pieces)`;
+    const say = [...gone].map(([why, count]) => why + (HASH.test(key) ? "" : pieces(count)));
+    if (say.length > 0) left.push(`${name || key}: ${say.join(", ")}`);
+  }
   return { parts: packed.parts, left };
 }

@@ -14,8 +14,8 @@ pub const OLD: &str = ".history/old";
 pub const NEW: &str = ".history/new";
 
 // The second one also says which formats the changes in it are written for. In the first one all
-// of them had the number 1.
-const VERSION: u32 = 2;
+// of them had the number 1. The third one can swap pieces of data.
+const VERSION: u32 = 3;
 
 /// What was in files, or `None` where there was none.
 pub type Hashes = BTreeMap<String, Option<String>>;

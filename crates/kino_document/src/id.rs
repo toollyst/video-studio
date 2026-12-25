@@ -67,6 +67,7 @@ ids! {
     DrawingId b"dr"
     PlateId b"pp"
     ResultId b"re"
+    DataId b"da"
 }
 
 const LOW: u128 = 0x3fff_ffff_ffff_ffff;

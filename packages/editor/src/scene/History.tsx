@@ -14,6 +14,7 @@ type Props = {
 /** What was done. Pressing a line goes back or forth to when it was the last thing. */
 export function History({ engine, outline, last }: Props) {
   const list = useWatch(engine, "history.list", { last });
+  const size = useWatch(engine, "history.size", {});
   if (!list) return null;
 
   const line = (step: number, text: string, done: boolean) => (
@@ -28,6 +29,7 @@ export function History({ engine, outline, last }: Props) {
   return (
     <>
       <h2>History</h2>
+      {size && <p>Undo: {megabytes(size.bytes + size.parts)}</p>}
       {list.more && <Do name="history.more">Show older</Do>}
       <ol aria-label="History">
         {line(0, "Beginning", true)}
@@ -39,6 +41,10 @@ export function History({ engine, outline, last }: Props) {
       </ol>
     </>
   );
+}
+
+function megabytes(bytes: number): string {
+  return bytes < 1e6 ? "under 1 MB" : `${Math.round(bytes / 1e6)} MB`;
 }
 
 /** What people call the record with this id, as far as it is still there. */

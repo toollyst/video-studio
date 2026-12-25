@@ -459,6 +459,8 @@ pub(crate) const HISTORY_SIZE: Shape = Group(group![
     /// With more than this the oldest ones go.
     limit: Whole,
     steps: Whole,
+    /// How many bytes of files are kept only because one of these steps has them.
+    parts: Whole,
 ]);
 
 pub(crate) const PLAY_STATE: Shape = named!["PlayState":

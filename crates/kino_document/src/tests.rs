@@ -175,6 +175,8 @@ fn some_project(seed: u64, unknown: bool) -> Project {
         all.entities.insert(entity.id, entity);
         let location: Location = random.any();
         all.locations.insert(location.id, location);
+        let data: Data = random.any();
+        all.data.insert(data.id, data);
     }
     let mut lined = Vec::new();
     for _ in 0..1 + random.below(4) / 3 {
@@ -224,9 +226,11 @@ fn some_project(seed: u64, unknown: bool) -> Project {
 
 /// Every name a field has.
 fn names() -> Vec<&'static str> {
-    use crate::{entity_records, film_records, records, scene_records};
+    use crate::{data, entity_records, film_records, records, scene_records};
     let all = [records::NAMES, scene_records::NAMES, film_records::NAMES];
-    [all.concat(), entity_records::NAMES.to_vec()].concat()
+    let all = [&all.concat(), entity_records::NAMES, data::NAMES].concat();
+    // Which piece is swapped is only in the journal.
+    all.into_iter().filter(|name| *name != "index").collect()
 }
 
 #[test]
@@ -802,6 +806,40 @@ fn there_is_always_room_between_two_orders() {
     }
 }
 
+/// Some for pieces that are these now. One of a few cannot be done, and then none of them.
+fn some_swaps(parts: &[Piece], random: &mut Random) -> Vec<Swap> {
+    let mut parts = parts.to_vec();
+    let mut all = Vec::new();
+    for _ in 0..1 + random.below(4) {
+        let index = random.below(parts.len() + 1);
+        let from = parts.get(index).cloned();
+        let last = index + 1 == parts.len();
+        let to: Option<Piece> = (!last || random.below(2) == 0).then(|| random.any());
+        match &to {
+            Some(new) if index == parts.len() => parts.push(new.clone()),
+            Some(new) => parts[index] = new.clone(),
+            None => _ = parts.pop(),
+        }
+        let index = index as i64;
+        all.push(Swap {
+            index,
+            from,
+            to,
+            ..Swap::default()
+        });
+    }
+    if random.below(5) == 0 {
+        let one = random.below(all.len());
+        let wrong = &mut all[one];
+        match random.below(3) {
+            0 => wrong.index += 1,
+            1 => wrong.from = Some(random.any()),
+            _ => (wrong.from, wrong.to) = (None, None),
+        }
+    }
+    all
+}
+
 /// Any change to any record of the project, most of them possible.
 pub fn some_change(project: &Project, random: &mut Random) -> Change {
     let mut all = vec![Place::Project];
@@ -819,7 +857,14 @@ pub fn some_change(project: &Project, random: &mut Random) -> Change {
     all.extend(within.map(|(id, (group, _))| Place::Within(*group, *id)));
     let motions = project.within_motions.keys();
     all.extend(motions.map(|(group, id)| Place::WithinMotion(*group, *id)));
+    all.extend(project.data.keys().map(|id| Place::Data(*id)));
     let at = all[random.below(all.len())];
+    if let Place::Data(id) = at
+        && random.below(2) == 0
+    {
+        let swaps = some_swaps(&project.data[&id].parts, random);
+        return Change::Parts { at, swaps };
+    }
 
     // What is already in the record, so that numbers, texts and groups are of the right type.
     let (mut lists, mut values) = (Vec::new(), Vec::new());
@@ -906,7 +951,7 @@ pub fn some_change(project: &Project, random: &mut Random) -> Change {
 
 #[test]
 fn every_change_can_be_taken_back() {
-    let mut done = [0; 6];
+    let mut done = [0; 7];
     for seed in 0..120 {
         let mut project = some_project(seed, false);
         let mut random = Random {
@@ -923,6 +968,7 @@ fn every_change_can_be_taken_back() {
                 Change::Insert { .. } => 3,
                 Change::Remove { .. } => 4,
                 Change::Move { .. } => 5,
+                Change::Parts { .. } => 6,
             };
             let said = format!("{seed}: {change:?}");
             if let Ok(back) = project.apply(change) {
@@ -1085,7 +1131,7 @@ fn changes_that_are_easy_to_get_wrong() {
 
 #[test]
 fn a_change_is_the_same_after_being_written() {
-    let (mut kinds, mut emptied, known) = ([0; 6], [0; 2], names());
+    let (mut kinds, mut emptied, known) = ([0; 7], [0; 2], names());
     let mut places = std::collections::BTreeSet::new();
     for seed in 0..200 {
         // Fields nobody knows are only inside the values.
@@ -1120,7 +1166,9 @@ fn a_change_is_the_same_after_being_written() {
                 Change::Set { to: Some(to), .. } if to.is == Is::Nothing => emptied[1] += 1,
                 _ => {}
             }
-            let kind = ["create", "delete", "set", "insert", "remove", "move"];
+            let kind = [
+                "create", "delete", "set", "insert", "remove", "move", "parts",
+            ];
             kinds[kind
                 .iter()
                 .position(|kind| line[2..].starts_with(kind))
@@ -1131,7 +1179,7 @@ fn a_change_is_the_same_after_being_written() {
     }
     let mut all = kinds.iter().chain(&emptied);
     assert!(
-        all.all(|count| *count > 50) && places.len() == 20,
+        all.all(|count| *count > 50) && places.len() == 21,
         "{places:?}"
     );
 
@@ -1156,6 +1204,9 @@ fn a_change_is_the_same_after_being_written() {
         r#"["delete","fi_00000000000000000000000000/nt_00000000000000000000000000"]"#,
         r#"["remove","project",["name"],-1]"#,
         r#"["paint","project"]"#,
+        r#"["parts","da_00000000000000000000000000"]"#,
+        r#"["parts","da_00000000000000000000000000",[[0,null]]]"#,
+        r#"["parts","da_00000000000000000000000000",[[0,null,["00",1,1]]]]"#,
     ] {
         assert_eq!(Change::read(read(wrong, 1).unwrap()), None, "{wrong}");
     }
@@ -1226,6 +1277,83 @@ fn the_short_way_to_a_change_ends_where_the_long_way_does() {
     let all = [short, long, refused];
     assert!(all.iter().all(|count| *count > 1000), "{all:?}");
     assert!(same > 100, "{same}");
+}
+
+/// Ten thousand pieces are swapped, and more come and go at the end.
+#[test]
+fn swapped_pieces_come_back() {
+    let mut random = Random::new(35);
+    let mut project = Project::default();
+    let data: Data = random.any();
+    let at = Place::Data(data.id);
+    project.data.insert(data.id, data);
+    let begin = project.clone();
+    let (mut backs, mut swapped, mut refused) = (Vec::new(), 0, 0);
+    while swapped < 10_000 {
+        let swaps = some_swaps(&project.data.values().next().unwrap().parts, &mut random);
+        let (count, before) = (swaps.len(), project.clone());
+        let change = Change::Parts { at, swaps };
+        match project.change(&change) {
+            Ok((back, differs)) => {
+                assert_eq!(differs, project != before);
+                assert!(back.meets(&change) && change.heap() > 0);
+                backs.push(back);
+                swapped += count;
+            }
+            Err(why) => {
+                assert!(why.to_string().contains("not at") || why.to_string().contains(" now: "));
+                assert!(project == before);
+                refused += 1;
+            }
+        }
+    }
+    assert!(refused > 100, "{refused}");
+    backs.into_iter().rev().for_each(|back| {
+        project.apply(back).unwrap();
+    });
+    assert!(project == begin);
+}
+
+/// One change of pieces is about those pieces and no others, unless they move.
+#[test]
+fn only_changes_of_the_same_pieces_meet() {
+    let mut random = Random::new(1);
+    let at = Place::Data(DataId::default());
+    let mut parts = |indices: &[i64], grows: bool| {
+        let swap = |index: &i64| Swap {
+            index: *index,
+            from: (!grows).then(|| random.any()),
+            to: Some(random.any()),
+            ..Swap::default()
+        };
+        let swaps = indices.iter().map(swap).collect();
+        Change::Parts { at, swaps }
+    };
+    let (a, b) = (parts(&[1, 4], false), parts(&[2, 3], false));
+    let (both, longer) = (parts(&[3, 4], false), parts(&[9], true));
+    let set = |name| Change::Set {
+        at,
+        path: vec![Step::Field(name)],
+        to: None,
+    };
+    for (one, other, meet) in [
+        (&a, &a, true),
+        (&a, &b, false),
+        (&a, &both, true),
+        (&b, &both, true),
+        (&a, &longer, true),
+        (&a, &set("name"), false),
+        (&a, &set("parts"), true),
+        (&a, &Change::Delete { at }, true),
+    ] {
+        assert_eq!(one.meets(other), meet, "{one:?} {other:?}");
+        assert_eq!(other.meets(one), meet, "{one:?} {other:?}");
+    }
+    let Change::Parts { swaps, .. } = a.clone() else {
+        panic!()
+    };
+    let other = Place::Data(random.any());
+    assert!(!a.meets(&Change::Parts { at: other, swaps }));
 }
 
 #[test]

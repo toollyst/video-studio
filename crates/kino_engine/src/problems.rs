@@ -1,12 +1,13 @@
 //! What is wrong in a project, for the page and for the command line.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kino_assets::paths_of;
 use kino_document::{
-    Broken, Field, Files, Held, Is, Json, Place, Project, Rule, Step, lines_of, wrong_asset,
+    Broken, Data, Field, Files, Hash, Held, Is, Json, Piece, Place, Project, Rule, Step, lines_of,
+    wrong_asset,
 };
-use kino_store::sum;
+use kino_store::{open_piece, sum};
 
 use crate::engine::pictures::on;
 use crate::outline::{object, text};
@@ -124,12 +125,39 @@ pub fn check(
     let mut all: Vec<_> = held
         .map(|is| one(&is.file, is.line, Rule::Read, &is.say, fix_of(is)))
         .collect();
+    // The pieces of data by their files, each with whose it is and which of them, from 1 on.
+    let mut pieces: BTreeMap<String, Vec<(&Data, usize, &Piece)>> = BTreeMap::new();
+    for data in project.data.values() {
+        for (piece, at) in data.parts.iter().zip(1..) {
+            let of = pieces.entry(piece.hash.path()).or_default();
+            of.push((data, at, piece));
+        }
+    }
+    let mut lines = BTreeMap::new();
+    let mut look = |all_of: Vec<(&Data, usize, &Piece)>, bytes: Option<&[u8]>| {
+        for (data, at, piece) in all_of {
+            let Err(why) = open_piece(bytes, piece) else {
+                continue;
+            };
+            let (path, name) = (Place::Data(data.id).file(), &data.name);
+            let say = format!("piece {at} of \"{name}\" cannot be read: {why}");
+            let fix = "put the file back from a copy of the project";
+            let text = files.get(&path).map_or(&[][..], Vec::as_slice);
+            let lines = lines.entry(data.id).or_insert_with(|| hashes_of(text));
+            let line = lines.get(&piece.hash).copied().unwrap_or(1);
+            all.push(one(&path, line, Rule::Asset, &say, fix));
+        }
+    };
+    let mut wrong = Vec::new();
     let mut there = BTreeSet::new();
     for (path, bytes) in assets {
-        let wrong = wrong_asset(&path, &sum(&bytes));
-        all.extend(wrong.map(|is| one(&path, 1, is.rule, &is.say, &is.fix)));
+        look(pieces.remove(&path).unwrap_or_default(), Some(&bytes));
+        wrong.extend(wrong_asset(&path, &sum(&bytes)).map(|is| (path.clone(), is)));
         there.insert(path);
     }
+    pieces.into_values().for_each(|missing| look(missing, None));
+    let wrong = wrong.iter();
+    all.extend(wrong.map(|(path, is)| one(path, 1, is.rule, &is.say, &is.fix)));
     let mut broken = project.broken.to_vec();
     let mut told = BTreeSet::new();
     for on in on(project) {
@@ -154,9 +182,20 @@ pub fn check(
     (format!("{text}problems: {count}\n"), count)
 }
 
+/// The first line of a file on which every hash in it is.
+fn hashes_of(text: &[u8]) -> BTreeMap<Hash, u32> {
+    let mut all = BTreeMap::new();
+    for (line, at) in text.split(|byte| *byte == b'\n').zip(1..) {
+        let texts = line.split(|byte| *byte == b'"');
+        for hash in texts.filter_map(|is| Hash::parse(str::from_utf8(is).ok()?)) {
+            all.entry(hash).or_insert(at);
+        }
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::path::Path;
 
     use kino_document::{PlacementId, SceneId};
@@ -321,5 +360,41 @@ mod tests {
             (0..3).all(|i| took[1][i] < took[0][i] * 9)
         });
         assert!(fast, "{took:?}");
+    }
+
+    /// All pieces of large data are gone. Each is said with its own line, and four times as many
+    /// take about four times as long, and not sixteen times.
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn very_many_missing_pieces_do_not_make_it_slow() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects/two-shots");
+        let fine = look(&Folder::new(&folder)).unwrap().files;
+        let took = |many: usize| {
+            let id = "da_00000000000000000000000001";
+            let piece = |n| format!(r#"{{"hash":"{n:064x}","bytes":2,"full":1}}"#);
+            let parts: Vec<_> = (0..many).map(piece).collect();
+            let parts = parts.join(",\n");
+            let text = format!("{{\"format\":\"data/1\",\"id\":\"{id}\",\"parts\":[\n{parts}\n]}}");
+            let mut files = fine.clone();
+            files.insert(format!("data/{id}.json"), text.into_bytes());
+            let project = Project::open(&files).unwrap().0;
+            let start = std::time::Instant::now();
+            let (text, count) = check(&project, &files, std::iter::empty());
+            let took = start.elapsed();
+            assert_eq!(count, many);
+            for (line, at) in text.lines().step_by(2).zip(1..=many) {
+                let begin = format!("data/{id}.json, line {}: V-09 piece {at} of ", at + 1);
+                assert!(line.starts_with(&begin), "{line}");
+            }
+            took
+        };
+        // As above, the fastest counts.
+        let mut best = [std::time::Duration::MAX; 2];
+        let fast = (0..8).any(|_| {
+            best = [best[0].min(took(1_000)), best[1].min(took(4_000))];
+            println!("{best:?}");
+            best[1] < best[0] * 9
+        });
+        assert!(fast, "{best:?}");
     }
 }

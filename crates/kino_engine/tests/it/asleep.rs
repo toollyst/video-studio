@@ -33,6 +33,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     ("plates.jsonl", "all plate"),
     ("results.jsonl", "all result"),
+    ("data/", "space import"),
     ("location.json", "sky north latlong releases"),
     (
         "scene.json",
@@ -193,7 +194,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 132);
+    assert_eq!(wanted.len(), 134);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

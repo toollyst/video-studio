@@ -106,10 +106,10 @@ fn state(project: &Project, history: &History) -> State {
     }
 }
 
-fn list(history: &History) -> String {
+fn list(project: &Project, history: &History) -> String {
     let args = Args::new(Is::Object(Vec::new()).into()).unwrap();
     let mut text = String::new();
-    let all = history.ask("history.list", args).unwrap();
+    let all = history.ask(project, "history.list", args).unwrap();
     all.write_line(&mut text);
     text
 }
@@ -150,7 +150,7 @@ impl World {
         let is = state(&found.project, &found.history);
         Self {
             store,
-            list: list(&found.history),
+            list: list(&found.project, &found.history),
             project: found.project,
             history: found.history,
             now: 0,
@@ -248,7 +248,9 @@ impl World {
         if let Err(refusal) = done {
             self.refused += 1;
             same(Rule::Refused, &self.is)?;
-            if self.history.take_logged().is_some() || self.list != list(&self.history) {
+            if self.history.take_logged().is_some()
+                || self.list != list(&self.project, &self.history)
+            {
                 return Err((Rule::Refused, format!("{name}: the list is another one")));
             }
             let goes = ["history.undo", "history.redo", "history.goTo"];
@@ -257,7 +259,7 @@ impl World {
                 false => Ok(()),
             };
         }
-        self.list = list(&self.history);
+        self.list = list(&self.project, &self.history);
         if self.is.last > was.last {
             let step = self.is.last;
             self.before.insert(step, Rc::clone(&was.files));
@@ -405,7 +407,7 @@ impl World {
         (self.store, self.disk) = (store, disk);
         (self.project, self.history) = (found.project, found.history);
         self.is = state(&self.project, &self.history);
-        self.list = list(&self.history);
+        self.list = list(&self.project, &self.history);
         self.writes.clear();
         // What it wrote while it was opened. A sync of the journal is not among it.
         self.writes.extend(self.store.disk().take_writes());

@@ -259,6 +259,49 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   expect(errors).toEqual([]);
 });
 
+test("how much is kept to take things back is beside what was done", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  const size = page.getByText(/^Undo: /);
+  await expect(size).toHaveText("Undo: under 1 MB");
+  await page.locator(ENTITIES).nth(1).click();
+  await page.getByLabel("Name").fill("Crate");
+  await page.getByLabel("Name").press("Enter");
+  const lines = page.getByRole("list", { name: "History" }).getByRole("listitem");
+  await expect(lines).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(lines.first()).toHaveAttribute("aria-current", "step");
+  await expect(size).toHaveText("Undo: under 1 MB");
+  await size.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("undo.png") });
+
+  // Pieces that only a step has count too: these are said to be 3 and 2 MB.
+  await page.locator('[data-do="all.show"]').click();
+  const run = async (name: string, args: object) => {
+    await page.getByLabel("Command", { exact: true }).selectOption(name);
+    await page.getByLabel("Arguments").fill(JSON.stringify(args));
+    await page.getByRole("button", { name: "Do", exact: true }).click();
+  };
+  const piece = (letter: string, bytes: number) => {
+    return { hash: letter.repeat(64), bytes, full: 12 };
+  };
+  const data = "da_01kdvdna01e008000000000001";
+  const [from, to] = [piece("a", 3e6), piece("b", 2e6)];
+  await run("data.create", { id: data, name: "Points", item: 12, parts: [from] });
+  await expect(lines.nth(1)).toContainText("data.create");
+  await expect(size).toHaveText("Undo: under 1 MB");
+  await run("data.swap", { data, swaps: [{ index: 0, from, to }] });
+  await expect(size).toHaveText("Undo: 3 MB");
+  // It has no file here, and whoever takes the project along is told.
+  await page.locator('[data-do="project.download"]').first().click();
+  const said = "Not everything is in the zip. Points: its file is missing (1 of its 1 pieces)";
+  await expect(page.getByRole("alert")).toContainText(said);
+  await page.screenshot({ path: info.outputPath("zip.png") });
+  await run("data.delete", { data });
+  await expect(size).toHaveText("Undo: 5 MB");
+});
+
 test("what was done is a list to go through, and one thing can be taken back alone", async ({
   page,
 }) => {

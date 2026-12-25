@@ -3,6 +3,9 @@
 export type CommandName =
   | "batch"
   | "camera.createFromView"
+  | "data.create"
+  | "data.delete"
+  | "data.swap"
   | "entity.create"
   | "entity.rename"
   | "entity.resetMaterial"
@@ -205,6 +208,40 @@ export type Args = {
     to: "srgb" | "p3" | "acescg" | "linear";
     /** Whether something is made of it. Then it is never brighter than white. */
     surface?: boolean | null | undefined;
+  };
+  /** Makes a record for data that is too big for a text, such as the points of a model. Its pieces are files, and they are there before. */
+  "data.create": {
+    /** The new data. */
+    id: string;
+    /** What it is called. */
+    name: string;
+    /** What sort of data it is. */
+    mime?: string | null | undefined;
+    /** So many bytes are never torn apart, like the 12 of a point. */
+    item?: number | null | undefined;
+    /** After so many bytes comes something of the same kind. At most 255. */
+    word?: number | null | undefined;
+    /** The pieces, which are all of it one after another. */
+    parts: Piece[];
+  };
+  /** Takes the record away. Its pieces stay, so that this can be taken back. */
+  "data.delete": {
+    /** The data. */
+    data: string;
+  };
+  /** Puts other pieces in the places of some, one after another. Whatever is done at once, like one stroke, is one step. */
+  "data.swap": {
+    /** The data. */
+    data: string;
+    /** What is at an index now and what will be there. Only at the end there can be nothing. */
+    swaps: {
+      /** Its number, from 0 on. */
+      index: number;
+      /** What is there. Nothing only right behind the last one. */
+      from?: Piece | undefined;
+      /** What will be there. Nothing only for the last one. */
+      to?: Piece | undefined;
+    }[];
   };
   /** Begins to drag. Until it ends, the project only looks changed. */
   "drag.begin": {
@@ -1014,6 +1051,9 @@ export type Answers = {
     /** Red, green and blue as sRGB has them, from 0 to 1. */
     srgb: Point;
   } | Refused;
+  "data.create": Done | Refused;
+  "data.delete": Done | Refused;
+  "data.swap": Done | Refused;
   "drag.begin": Done | Refused;
   "drag.cancel": Done | Refused;
   "drag.commit": Done | Refused;
@@ -1053,6 +1093,8 @@ export type Answers = {
     /** With more than this the oldest ones go. */
     limit: number;
     steps: number;
+    /** How many bytes of files are kept only because one of these steps has them. */
+    parts: number;
   };
   "history.undo": Done | Refused;
   "history.undoThis": Done | Refused;
@@ -1498,6 +1540,15 @@ export type Picked = {
   camera: Sight | null;
   /** What a hand takes there of the paths that were asked about. */
   path: Held | null;
+};
+
+export type Piece = {
+  /** The SHA-256 of its file. */
+  hash: string;
+  /** How many bytes the file has. */
+  bytes: number;
+  /** How many come out of it. */
+  full: number;
 };
 
 export type PlacementRow = {

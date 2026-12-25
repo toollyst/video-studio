@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::data::Data;
 use crate::field::{Field, Record};
 use crate::files::{KINDS, version_of};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
@@ -67,6 +68,7 @@ fn of(kind: &str) -> String {
         "film" => Film::shape(to),
         "placements" => Placement::shape(to),
         "shots" => Shot::shape(to),
+        "data" => Data::shape(to),
         "set" => {
             let inside = [Entity::shape, Placement::shape, Motion::shape, Sky::shape];
             for one in inside {

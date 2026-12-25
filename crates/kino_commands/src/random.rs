@@ -143,6 +143,8 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
             "pl" => one_of(&project.placements, dice)?,
             "fi" => one_of(&project.films, dice)?,
             "sh" => one_of(&project.shots, dice)?,
+            // Hardly any project has some.
+            "da" => one_of(&project.data, dice).unwrap_or_else(|| dice.id(kind)),
             "pt" => match dice.pick(&points(project)) {
                 Some(point) => format!("\"{point}\""),
                 None => dice.id(kind),

@@ -289,6 +289,8 @@ test("what is typed about a surface stays when more comes at once", async ({ pag
 test("what a hand does right after comes after it", async ({ page }) => {
   const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
   await press("New: 3D");
+  // Until it is open the other one is still there, with a box of its own.
+  await expect(page.locator("[data-shot]")).toHaveCount(1);
   await press("+ Make");
   await press("Box");
   await field(page, "Name of the new one").press("Enter");

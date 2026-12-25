@@ -1,0 +1,14 @@
+{
+  "format": "data/1",
+  "id": "da_00000000000000000000000d01",
+  "name": "Points",
+  "mime": "application/octet-stream",
+  "item": 12,
+  "word": 12,
+  "parts": [
+    {"hash":"c52e6cf3be167d9581359ed1c852b487ccc55d5dbb3c0bf9d343c420d060e42d","bytes":25,"full":24},
+    {"hash":"2fc5d97a1a5f779f72036bc4c09f6d95c2e902d6f390cc00bce6b685a97db6f4","bytes":13,"full":12}
+  ],
+  "space": "srgb",
+  "import": {"scale":0.01}
+}

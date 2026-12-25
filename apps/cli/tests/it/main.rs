@@ -294,6 +294,48 @@ fn a_project_can_be_checked() {
     }
 }
 
+/// Every piece of data that cannot be read is named with whose it is and which one.
+#[test]
+fn pieces_that_are_gone_or_damaged_are_named() {
+    let project = fresh("pieces");
+    for (path, bytes) in files(&root().join("tests/projects/every-field")) {
+        fs::create_dir_all(project.join(&path).parent().unwrap()).unwrap();
+        fs::write(project.join(path), bytes).unwrap();
+    }
+    let first = "assets/c5/c52e6cf3be167d9581359ed1c852b487ccc55d5dbb3c0bf9d343c420d060e42d.part";
+    let second = "assets/2f/2fc5d97a1a5f779f72036bc4c09f6d95c2e902d6f390cc00bce6b685a97db6f4.part";
+    let mut bytes = fs::read(project.join(first)).unwrap();
+    bytes[3] ^= 1;
+    fs::write(project.join(first), bytes).unwrap();
+    fs::remove_file(project.join(second)).unwrap();
+    let before = files(&project);
+    let out = Command::new(env!("CARGO_BIN_EXE_kino"))
+        .args([Path::new("check"), &project])
+        .output()
+        .unwrap();
+    let answer = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{answer}");
+    let data = "data/da_00000000000000000000000d01.json";
+    for begin in [
+        format!("{first}, line 1: V-09 "),
+        format!(
+            "{data}, line 9: V-09 piece 1 of \"Points\" cannot be read: what is in {first} is not \
+             what it was\n  fix: "
+        ),
+        format!(
+            "{data}, line 10: V-09 piece 2 of \"Points\" cannot be read: {second} is missing\n  \
+             fix: "
+        ),
+    ] {
+        assert!(answer.contains(&begin), "{begin}\n{answer}");
+    }
+    // The fourth is a picture that this project never had.
+    assert!(
+        answer.ends_with("problems: 4\n") && files(&project) == before,
+        "{answer}"
+    );
+}
+
 #[test]
 fn what_another_version_wrote_is_said_and_not_written_over() {
     let folder = fresh("versions");

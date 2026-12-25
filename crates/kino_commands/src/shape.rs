@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use kino_document::{Field, Id, Json, Pace, View};
+use kino_document::{Field, Id, Json, Pace, Piece, Swap, View};
 use kino_math::Time;
 
 use crate::args::{Args, missing};
@@ -147,7 +147,24 @@ shaped! {
         /// In millimeters.
         sensor: PAIR => maybe,
     ]);
+    Piece = PIECE;
+    Swap = Shape::Group(group![
+        /// Its number, from 0 on.
+        index: Shape::Whole,
+        /// What is there. Nothing only right behind the last one.
+        from: PIECE => maybe,
+        /// What will be there. Nothing only for the last one.
+        to: PIECE => maybe,
+    ]);
 }
+const PIECE: Shape = named!["Piece":
+    /// The SHA-256 of its file.
+    hash: Shape::Text,
+    /// How many bytes the file has.
+    bytes: Shape::Count,
+    /// How many come out of it.
+    full: Shape::Count,
+];
 
 pub(crate) const PAIR: Shape = Shape::Row(2, &Shape::Number);
 pub(crate) const POINT: Shape = Shape::Row(3, &Shape::Number);

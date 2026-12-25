@@ -16,6 +16,10 @@ use crate::*;
 mod lost_tests;
 #[path = "old_tests.rs"]
 mod old_tests;
+#[path = "../examples/strokes/painter.rs"]
+mod painter;
+#[path = "parts_tests.rs"]
+mod parts_tests;
 #[allow(dead_code)]
 #[path = "../../kino_commands/src/random.rs"]
 mod random;
@@ -117,7 +121,7 @@ impl<D: Disk> Life<D> {
         let args = Args::new(Is::Object(Vec::new()).into()).unwrap();
         let mut text = String::new();
         self.history
-            .ask("history.list", args)
+            .ask(&self.project, "history.list", args)
             .unwrap()
             .write_line(&mut text);
         text

@@ -217,8 +217,10 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
 
 test("every command has its two ways here", () => {
   const all = TABLE.filter(({ kind }) => kind === "command").map(({ name }) => name);
-  // Everything can only be calculated in one way so far, so there is nothing to change to.
-  expect([...Object.keys(COMMANDS), "project.setCalc"].sort()).toEqual(all.sort());
+  // Everything can only be calculated in one way so far, so there is nothing to change to. And
+  // nothing on the page makes data in pieces yet, or could be asked which pieces.
+  const none = ["project.setCalc", "data.create", "data.swap", "data.delete"];
+  expect([...Object.keys(COMMANDS), ...none].sort()).toEqual(all.sort());
 });
 
 /**

@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::change::{Place, Step};
 use crate::files::{Files, Project, Remark, first, line_of};
-use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId};
+use crate::id::{
+    CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, StorySceneId,
+};
 use crate::records::{Entity, Placement};
 use crate::scene_records::{Home, Row, RowId};
 
@@ -23,6 +25,7 @@ impl Place {
             .or_else(|| ShotId::parse(id).map(|id| Self::Shot(FilmId::default(), id)))
             .or_else(|| RowId::parse(id).map(|id| Self::Row(Home::Project, id)))
             .or_else(|| CodeId::parse(id).map(|id| Self::Code(EntityId::default(), id)))
+            .or_else(|| DataId::parse(id).map(Self::Data))
     }
 
     /// Whether both have the same id, wherever they stand. A placement and its motion are one.
@@ -255,7 +258,7 @@ impl Project {
                     _ => {}
                 }
             }
-            Place::Project | Place::Location(_) => {}
+            Place::Project | Place::Location(_) | Place::Data(_) => {}
         }
     }
 
@@ -275,6 +278,7 @@ impl Project {
             Place::Code(entity, id) => self.codes.contains_key(&(entity, id)),
             Place::Within(group, id) => self.within.get(&id).is_some_and(|(is, _)| *is == group),
             Place::WithinMotion(group, id) => self.within_motions.contains_key(&(group, id)),
+            Place::Data(id) => self.data.contains_key(&id),
         }
     }
 }

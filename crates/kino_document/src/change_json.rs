@@ -6,11 +6,14 @@
 //! ["insert", "fi_…", ["list",0,"points"], 3, {}]
 //! ["set", "en_…", ["parts",["p2"],"size"], [1,2,1]]      a name somebody chose is a list
 //! ["remove", "fi_…", ["list"], 3]                ["move", "fi_…", ["list"], 3, 1]
+//! ["parts", "da_…", [[3, ["9f86…",181204,262140], ["03ac…",181000,262140]], …]]
+//!                                                what was there and what will be, or null
 //! ```
 
 use crate::change::{Change, Place, Step};
+use crate::data::{self, Swap};
 use crate::field::Plain;
-use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::id::{CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json};
 use crate::scene_records::{self, Home, RowId};
 use crate::{entity_records, film_records, records, value};
@@ -43,6 +46,7 @@ impl Place {
                 .or_else(|| LocationId::parse(id).map(Self::Location))
                 .or_else(|| SceneId::parse(id).map(Self::Scene))
                 .or_else(|| FilmId::parse(id).map(Self::Film))
+                .or_else(|| DataId::parse(id).map(Self::Data))
                 .or_else(|| Self::row(Home::Project, id))?,
             [in_, id] if let Some(entity) = EntityId::parse(in_) => CodeId::parse(id)
                 .map(|id| Self::Code(entity, id))
@@ -98,6 +102,7 @@ impl Place {
             Self::Code(entity, id) => format!("entities/{entity}/{id}.wgsl"),
             Self::Within(group, _) => format!("entities/{group}/placements.jsonl"),
             Self::WithinMotion(group, id) => format!("entities/{group}/motion/{id}.json"),
+            Self::Data(id) => format!("data/{id}.json"),
         }
     }
 }
@@ -137,6 +142,10 @@ impl Change {
                 "move",
                 vec![steps(path).into(), number(*from).into(), number(*to).into()],
             ),
+            Self::Parts { swaps, .. } => {
+                let all = swaps.iter().map(Swap::write_short).collect();
+                ("parts", vec![Is::List(all).into()])
+            }
         };
         let begin = [Is::Text(kind.into()), Is::Text(self.at().write())];
         let begin = begin.into_iter().map(Json::from);
@@ -178,6 +187,16 @@ impl Change {
                 from: index(&all.next()?)?,
                 to: index(&all.next()?)?,
             },
+            "parts" => {
+                let Is::List(swaps) = all.next()?.is else {
+                    return None;
+                };
+                let swaps = swaps.into_iter().map(Swap::read_short);
+                Self::Parts {
+                    at,
+                    swaps: swaps.collect::<Option<_>>()?,
+                }
+            }
             _ => return None,
         };
         all.next().is_none().then_some(change)
@@ -200,6 +219,7 @@ fn known(name: &str) -> Option<&'static str> {
         scene_records::NAMES,
         film_records::NAMES,
         entity_records::NAMES,
+        data::NAMES,
     ];
     let mut all = all.into_iter().flatten();
     all.find(|is| **is == name).copied()

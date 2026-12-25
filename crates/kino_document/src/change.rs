@@ -3,10 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use crate::data::{Data, Swap};
 use crate::entity_records::CodeText;
 use crate::field::{Field, Inside, Notes, made};
 use crate::files::{Project, kind_at};
-use crate::id::{CodeId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
+use crate::id::{CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json, Problem};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
 use crate::scene_records::{Home, RowId};
@@ -30,6 +31,8 @@ pub enum Place {
     /// What stands in a group, and how it moves there.
     Within(EntityId, PlacementId),
     WithinMotion(EntityId, PlacementId),
+    /// Something big, whose pieces are files of their own.
+    Data(DataId),
 }
 
 /// One step on the way to a value inside a record.
@@ -88,7 +91,15 @@ pub enum Change {
         from: usize,
         to: usize,
     },
+    /// Puts other pieces in the places of some of the pieces of data, one after another.
+    Parts {
+        at: Place,
+        swaps: Vec<Swap>,
+    },
 }
+
+/// What a change of pieces is about.
+static PARTS: [Step; 1] = [Step::Field("parts")];
 
 impl Change {
     /// Makes one that was written with these numbers of the formats what it is now. A format
@@ -116,7 +127,8 @@ impl Change {
             | Self::Set { at, .. }
             | Self::Insert { at, .. }
             | Self::Remove { at, .. }
-            | Self::Move { at, .. } => *at,
+            | Self::Move { at, .. }
+            | Self::Parts { at, .. } => *at,
         }
     }
 
@@ -125,14 +137,22 @@ impl Change {
     #[must_use]
     pub fn is_in_a_part(&self) -> bool {
         const PARENT: Step = Step::Field("parent");
-        let path = self.path().map_or(&[][..], |path| path);
+        let path = self.path().unwrap_or_default();
         matches!(path, [Step::Field("parts"), Step::Name(_), what, ..] if *what != PARENT)
     }
 
     /// Whether both are about the same value, or one is about a part of the other. What puts
-    /// into a list or takes out of it is about the whole list, because the others move.
+    /// into a list or takes out of it is about the whole list, because the others move. Pieces
+    /// of data only move when there are more or fewer.
     #[must_use]
     pub fn meets(&self, other: &Self) -> bool {
+        if let (Self::Parts { swaps: a, .. }, Self::Parts { swaps: b, .. }) = (self, other) {
+            let mut both = a.iter().chain(b);
+            let moves = both.any(|swap| swap.from.is_none() || swap.to.is_none());
+            let own = kino_math::set::<i64>(a.iter().map(|swap| swap.index));
+            let same = || b.iter().any(|swap| own.contains(&swap.index));
+            return self.at() == other.at() && (moves || same());
+        }
         let paths = self
             .path()
             .into_iter()
@@ -142,19 +162,23 @@ impl Change {
     }
 
     /// `None` stands for the whole record.
-    pub(crate) fn path(&self) -> Option<&Vec<Step>> {
+    pub(crate) fn path(&self) -> Option<&[Step]> {
         match self {
             Self::Create { .. } | Self::Delete { .. } => None,
             Self::Set { path, .. }
             | Self::Insert { path, .. }
             | Self::Remove { path, .. }
             | Self::Move { path, .. } => Some(path),
+            Self::Parts { .. } => Some(&PARTS),
         }
     }
 
     /// The bytes it holds besides itself.
     #[must_use]
     pub fn heap(&self) -> usize {
+        if let Self::Parts { swaps, .. } = self {
+            return size_of_val(&swaps[..]);
+        }
         let json = match self {
             Self::Create { is, .. } | Self::Insert { is, .. } => Some(is),
             Self::Set { to, .. } => to.as_ref(),
@@ -165,7 +189,7 @@ impl Change {
                 Step::Name(name) => name.len(),
                 _ => 0,
             });
-            path.capacity() * size_of::<Step>() + names.sum::<usize>()
+            size_of_val(path) + names.sum::<usize>()
         });
         path + json.map_or(0, Json::heap)
     }
@@ -200,6 +224,7 @@ impl Project {
     /// Writes, changes and reads the whole record.
     pub(crate) fn slowly(&mut self, change: Change) -> Result<Change, Problem> {
         match change {
+            Change::Parts { at, swaps } => Ok(self.swap(at, &swaps)?.0),
             Change::Create { at, is } => {
                 let taken = match at {
                     // These are found by their id alone, wherever they stand.
@@ -235,6 +260,7 @@ impl Project {
                     Place::WithinMotion(group, id) => {
                         _ = self.within_motions.remove(&(group, id));
                     }
+                    Place::Data(id) => _ = self.data.remove(&id),
                 }
                 self.ends.forget(&at);
                 Ok(Change::Create { at, is })
@@ -326,6 +352,7 @@ impl Project {
                 (stands_in == group).then(|| placement.write())?
             }
             Place::WithinMotion(group, id) => self.within_motions.get(&(*group, *id))?.write(),
+            Place::Data(id) => self.data.get(id)?.write(),
         })
     }
 
@@ -411,6 +438,11 @@ impl Project {
                 same(motion.placement == id)?;
                 self.within_motions.insert((group, id), motion);
             }
+            Place::Data(id) => {
+                let data: Data = made(json, notes)?;
+                same(data.id == id)?;
+                self.data.insert(id, data);
+            }
         }
         Ok(())
     }
@@ -438,6 +470,7 @@ impl Place {
             Self::Shot(_, id) => id.to_string(),
             Self::Row(_, id) => id.to_string(),
             Self::Code(_, id) => id.to_string(),
+            Self::Data(id) => id.to_string(),
         }
     }
 }
@@ -500,7 +533,9 @@ pub(crate) fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
 /// with its path from there on.
 pub(crate) fn inside(json: &mut Json, path: &[Step], change: Change) -> Result<Change, Problem> {
     Ok(match change {
-        Change::Create { .. } | Change::Delete { .. } => return Err(does_not_fit()),
+        Change::Create { .. } | Change::Delete { .. } | Change::Parts { .. } => {
+            return Err(does_not_fit());
+        }
         Change::Set { at, to, .. } => {
             let (mut path, to) = set(json, path, to)?;
             // Many of these are kept for a long time.

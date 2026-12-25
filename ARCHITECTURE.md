@@ -51,6 +51,8 @@ A picture stays exactly as it came. Its name is the SHA-256 of what is in it, `a
 
 A value of a surface that comes from a picture takes its place before the paint gets it. The same Rust code reads the files everywhere, so all computers get the same bytes: in the browser a worker for each picture does it, outside the engine itself. What a picture says about its colors is believed, `space` says otherwise, and where nothing is said it is a guess that is shown as one. Numbers and directions are never taken for colors.
 
+What is made here and too big for a text, such as the points of a model, is in pieces of about 256 KB: `data/<id>.json` says which ones in which order, and each piece is a file in `assets/` too, `9f86….part`. A change writes only the pieces that are different. First they are on the disk (`Store::put_parts`), and only then a command swaps their hashes (`data.swap`). So a step in the history is a few hashes, however much it changed, and taking it back writes no piece. What is in a file is compared with its name whenever it is read. How a piece is written is said by its first byte, and where the data was cut by the lengths in the record: both can change without a new format.
+
 ## From light to colors
 
 Everything is calculated with how much light there is, in the primaries of ACEScg, and a scene is drawn into a picture of its own that can hold any brightness. `kino_finish` makes the colors of a screen of it: first what the film says about brightness, white, strong colors and contrast, then its color transform. A film says which version of a transform it uses, and a formula that changes gets a new version, so a film looks the same forever.

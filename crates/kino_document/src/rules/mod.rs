@@ -264,12 +264,12 @@ impl Project {
     }
 
     /// What the rules need to know later of a record that is about to change. The long ones are
-    /// not written for that: of how something moves only that it is there, and of an entity or a
-    /// location its releases.
+    /// not written for that: of data and how something moves only that it is there, and of an
+    /// entity or a location its releases.
     #[must_use]
     pub fn was(&self, at: &Place) -> Option<Json> {
         let releases = match at {
-            Place::Motion(..) | Place::WithinMotion(..) | Place::Code(..) => {
+            Place::Motion(..) | Place::WithinMotion(..) | Place::Code(..) | Place::Data(_) => {
                 return self.has(*at).then(|| Is::Object(Vec::new()).into());
             }
             Place::Entity(id) => &self.entities.get(id)?.releases,
