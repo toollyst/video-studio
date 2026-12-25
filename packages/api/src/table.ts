@@ -896,11 +896,11 @@ export const TABLE = [
   {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
-    help: "Turns something that stands in a scene, and its path around it.",
+    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
       { name: "q", is: "a list of 4, each a number", needed: true, help: "Its new direction, as a quaternion." },
-      { name: "alone", is: "true or false", needed: false, help: "Whether its path stays as it is. While it looks where that goes, or at something, this does not show." },
+      { name: "alone", is: "true or false", needed: false, help: "Whether its path stays as it is. While it looks where that goes, only how it leans shows then, and while it looks at something, nothing does." },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"q\":[1,1,1,1]}",

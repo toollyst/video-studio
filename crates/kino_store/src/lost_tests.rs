@@ -139,12 +139,12 @@ fn an_empty_file_comes_back_from_the_journal() {
 
     // Nobody ever wrote down how these were made, and with which formulas. The name is all that a
     // project says. Of what stands in the scene, the journal has only the last one of many.
-    for facing in [1, 2] {
+    for facing in [1, 3] {
         let mut files = two_shots();
         let project = files.get_mut("project.json").unwrap();
         let text = String::from_utf8(project.clone()).unwrap();
         let is = format!(r#""facing":{facing}"#);
-        *project = text.replace(r#""facing":2"#, &is).into_bytes();
+        *project = text.replace(r#""facing":3"#, &is).into_bytes();
         let mut lost = ours(&files);
         let mut life = Life::new(Memory::new(files));
         life.run("project.rename", r#"{"name":"Later"}"#).unwrap();

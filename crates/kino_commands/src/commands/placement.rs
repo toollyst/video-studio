@@ -1,5 +1,6 @@
 use kino_document::{At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, Value};
-use kino_math::{Quat, add, subtract};
+use kino_evaluate::turned_aside;
+use kino_math::{Quat, add, atan2, subtract};
 
 use super::facing::look_there;
 use super::motion::{carry, has_path};
@@ -38,15 +39,16 @@ define! {
         p: [f64; 3],
     }
 
-    /// Turns something that stands in a scene, and its path around it.
+    /// Turns something that stands in a scene. Its path turns around it to the left and right,
+    /// and stays where it is when it leans.
     Command "placement.rotate" => rotate, Edit, Quick, ["돌리기", "Turn"],
     Rotate {
         /// What is turned.
         placement: PlacementId,
         /// Its new direction, as a quaternion.
         q: [f64; 4],
-        /// Whether its path stays as it is. While it looks where that goes, or at something,
-        /// this does not show.
+        /// Whether its path stays as it is. While it looks where that goes, only how it leans
+        /// shows then, and while it looks at something, nothing does.
         alone: Option<bool>,
     }
 
@@ -124,11 +126,15 @@ fn rotate(work: &mut Work, args: Rotate) -> Done {
     let (scene, placement) = work.placement(id)?;
     let (scene, at) = (*scene, placement.at.clone());
     if alone != Some(true) && has_path(work, scene, id) {
-        let middle = *at.p.fixed().ok_or_else(not_fixed)?;
-        let old = at.q.fixed().ok_or_else(not_fixed)?;
-        let turn = new * Quat(old.0).back();
-        let turned = |point| add(middle, turn.turn(subtract(point, middle)));
-        carry(work, scene, id, &turned)?;
+        let old = Quat(at.q.fixed().ok_or_else(not_fixed)?.0);
+        let turn = turned_aside(old, new);
+        let [_, y, _, w] = turn.0;
+        // Less is rounding, and would get into the points.
+        if atan2(y.abs(), w.abs()) * 2.0 > 1e-9 {
+            let middle = *at.p.fixed().ok_or_else(not_fixed)?;
+            let turned = |point| add(middle, turn.turn(subtract(point, middle)));
+            carry(work, scene, id, &turned)?;
+        }
     }
     work.set(Place::Placement(scene, id), &DIRECTION, &new.0)
 }

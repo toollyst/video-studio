@@ -76,8 +76,12 @@ test("a project of an older version says so until it is saved", async ({ page },
   // The ones that are only for tests are not here.
   await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(5);
   const newer = ways.filter({ has: page.getByRole("button", { name: /^Use the new way/ }) });
-  await expect(newer).toHaveText(/^Where it looks.*Use the new way \(2\)$/);
+  await expect(newer).toHaveText(/^Where it looks.*Use the new way \(3\)$/);
   await page.screenshot({ path: info.outputPath("older.png"), fullPage: true });
+  await page.getByRole("button", { name: "Box (prop)", exact: true }).click();
+  const leans = 'Turn x and z show only in the new way of "Where it looks" (Ways of calculating)';
+  await expect(page.getByText(leans)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("leans.png") });
 
   await expect(await change(page)).toHaveValue('"Crate"');
   await expect(page.locator("[data-saved]")).toHaveText(/^Saved/);

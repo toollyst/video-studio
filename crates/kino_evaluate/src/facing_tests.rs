@@ -7,7 +7,7 @@ use kino_math::{
     FLICKS_PER_SECOND, Quat, Time, atan2, cos, cross, dot, length, sin, subtract, unit,
 };
 
-use crate::facing::way;
+use crate::facing::{on_path, way};
 use crate::path::Path;
 use crate::tests::{BALL, BOX, CAMERA, Dice, World, at, bits};
 use crate::whereabouts;
@@ -418,6 +418,134 @@ fn what_cannot_be_looked_at_says_so() {
         match to {
             Some(to) => assert!(between(is.facing, subtract(to, is.p)) < 0.01, "{why}"),
             None => assert!(between(is.facing, Quat(q).turn(FRONT)) < 1e-6, "{why}"),
+        }
+    }
+}
+
+/// Three angles in degrees, like the page has them: it turns first around z, then x, then y.
+fn angles(x: f64, y: f64, z: f64) -> Quat {
+    let one = |axis, angle: f64| Quat::about(axis, angle.to_radians()).unwrap();
+    one([0.0, 1.0, 0.0], y) * one([1.0, 0.0, 0.0], x) * one(FRONT, z)
+}
+
+/// How far two are turned from each other, in degrees.
+fn apart(a: Quat, b: Quat) -> f64 {
+    let [x, y, z, w] = (a * b.back()).0;
+    (2.0 * atan2(length([x, y, z]), w.abs())).to_degrees()
+}
+
+/// On its way through these places, ten metres after the first one.
+fn after(calc: i64, places: &[[f64; 3]], along: &Along, front: [f64; 3], q: Quat) -> Quat {
+    let path = through(places, "auto");
+    let is = on_path(calc, &path, 10.0, along, front, q).unwrap();
+    assert!(is.as_flattened().iter().all(|x| x.is_finite()));
+    Quat::from_axes(is).unwrap()
+}
+
+const BACK: [f64; 3] = [0.0, 0.0, -1.0];
+const EAST: [[f64; 3]; 2] = [[0.0; 3], [20.0, 0.0, 0.0]];
+
+#[test]
+fn it_leans_on_its_way_as_it_stands() {
+    let (usual, leans) = (Along::default(), angles(30.0, 77.0, 20.0));
+    let backwards = Along {
+        backwards: true,
+        ..Along::default()
+    };
+    let uphill = [[0.0; 3], [20.0 * cos(PI / 6.0), 10.0, 0.0]];
+    for (places, along, expected) in [
+        (EAST, &usual, angles(30.0, 90.0, 20.0)),
+        (EAST, &backwards, angles(30.0, -90.0, 20.0)),
+        // Its front goes up by 30 degrees, and it leans on top of that.
+        (
+            uphill,
+            &usual,
+            angles(-30.0, 90.0, 0.0) * angles(30.0, 0.0, 20.0),
+        ),
+        // Straight up, how it stands says where its right is, and it leans only once.
+        (
+            [[0.0; 3], [0.0, 20.0, 0.0]],
+            &usual,
+            angles(-90.0, 77.0, 0.0) * angles(30.0, 0.0, 20.0),
+        ),
+    ] {
+        let is = after(3, &places, along, FRONT, leans);
+        assert!(apart(is, expected) < 1e-9, "{is:?} {expected:?}");
+        // Where it goes anyway, it is turned as it stands. A camera looks the other way.
+        let same = after(3, &places, along, FRONT, expected);
+        if places == EAST {
+            assert!(apart(same, expected) < 1e-9);
+            let camera = angles(0.0, 180.0, 0.0) * expected;
+            let is = after(3, &places, along, BACK, camera);
+            assert!(apart(is, camera) < 1e-9, "{is:?} {camera:?}");
+        }
+    }
+
+    // And so does a camera in a scene.
+    let mut world = World::new();
+    let q = angles(-10.0, -90.0, 15.0);
+    world.placement(CAMERA).at.q = Value::Fixed(Turn(q.0));
+    let mut seen = [None, Some(Along::default())].map(|along| {
+        world.moves(
+            CAMERA,
+            &[([0.0; 3], Some(0.0)), ([20.0, 0.0, 0.0], Some(4.0))],
+            along,
+        );
+        Quat(world.at(Some(CAMERA), at(2.0)).camera.unwrap().q)
+    });
+    assert!(apart(seen[0], q) < 1e-9 && apart(seen[1], q) < 1e-9);
+    // The formulas before show nothing of it.
+    for calc in [1, 2] {
+        world.0.settings.calc = world.0.settings.calc.with("facing", calc);
+        seen[1] = Quat(world.at(Some(CAMERA), at(2.0)).camera.unwrap().q);
+        assert!(apart(seen[1], angles(0.0, -90.0, 0.0)) < 1e-9, "{calc}");
+    }
+}
+
+#[test]
+fn what_does_not_lean_is_the_same_to_the_last_bit() {
+    let there_and_back = [[0.0, 1.0, 0.0], [6.0, 1.0, 1.0], [0.0, 1.0, 0.0]];
+    let up = [[0.0; 3], [0.0, 5.0, 0.0], [0.0; 3]];
+    let along = |tilt| Along {
+        tilt,
+        ..Along::default()
+    };
+    for (places, side) in [there_and_back, up]
+        .iter()
+        .flat_map(|places| [0.0, 77.0, 180.0, -135.0].map(|side| (places, side)))
+    {
+        let seen = [2, 3].map(|calc| {
+            let mut world = World::new();
+            world.0.settings.calc = world.0.settings.calc.with("facing", calc);
+            for number in [BOX, CAMERA] {
+                let points = [0, 1, 2].map(|i| (places[i], Some(2.0 * i as f64)));
+                world.moves(number, &points, Some(along(number == BOX)));
+                let Quat([_, y, _, w]) = angles(0.0, side, 0.0);
+                world.placement(number).at.q = Value::Fixed(Turn([0.0, y, -0.0, w]));
+            }
+            let frames = (-24..=120).map(|n| f64::from(n) / 24.0);
+            let all = frames.map(|t| {
+                let facing = world.ask(BOX, t).facing.map(f64::to_bits);
+                (facing, bits(&world.at(Some(CAMERA), at(t))))
+            });
+            all.collect::<Vec<_>>()
+        });
+        assert!(seen[0] == seen[1], "{places:?} {side}");
+    }
+}
+
+#[test]
+fn it_never_turns_around_while_it_is_leaned_more_and_more() {
+    for y in [0.0, 60.0] {
+        for lean in [
+            |angle, y| angles(angle, y, 0.0),
+            |angle, y| angles(0.0, y, angle),
+        ] {
+            let is = |i: i32| after(3, &EAST, &reach(2.0), FRONT, lean(f64::from(i), y));
+            for i in 0..180 {
+                let off = apart(is(i + 1), is(i));
+                assert!((off - 1.0).abs() < 1e-6, "{off} at {i} from {y}");
+            }
         }
     }
 }

@@ -3,7 +3,7 @@
 use std::f64::consts::{PI, TAU};
 
 use kino_document::{Along, Facing, Layer, LookAt};
-use kino_math::{atan2, cos, cross, dot, length, sin, sqrt, subtract, unit};
+use kino_math::{Quat, atan2, cos, cross, dot, length, sin, sqrt, subtract, unit};
 
 use crate::path::{Path, SAME};
 
@@ -177,6 +177,101 @@ fn averages(path: &Path, places: [f64; 2], half: f64, front: [f64; 3]) -> [(f64,
         }
     }
     sums
+}
+
+/// As it stands when nothing turned it.
+const LEVEL: Quat = Quat([0.0, 0.0, 0.0, 1.0]);
+
+/// How far something turns to the left or right from `old` to `new`, however it leans in either.
+#[must_use]
+pub fn turned_aside(old: Quat, new: Quat) -> Quat {
+    let up = |q: Quat| q.unit().is_some_and(|q| straight(from_above(q)));
+    let [from, to] = match [old, new].map(up) {
+        [false, true] => around(old, new),
+        [true, false] => {
+            let [to, from] = around(new, old);
+            [from, to]
+        }
+        _ => {
+            // On its head, each of the two is read like the other one.
+            let from = heading(old, heading(new, LEVEL));
+            [from, heading(new, from)]
+        }
+    };
+    to * from.back()
+}
+
+/// How far the two are turned to the left or right, where `up` looks straight up or down. There
+/// turning around y and around z is the same, and only `q` says how much of it is around z.
+fn around(q: Quat, up: Quat) -> [Quat; 2] {
+    let left = heading(q, LEVEL);
+    let Quat([x, y, z, w]) = left.back() * q;
+    // First around z, then x. Upside down, z and w are nothing but rounding.
+    let [z, w] = if z * z + w * w > x * x + y * y {
+        [z, w]
+    } else {
+        [-y, x]
+    };
+    let roll = Quat([0.0, 0.0, z, w]).unit().unwrap_or(LEVEL);
+    [left, heading(up * roll.back(), left)]
+}
+
+/// Where the z axis of what is turned like `q` points, seen from above.
+fn from_above(Quat([x, y, z, w]): Quat) -> [f64; 2] {
+    [2.0 * (x * z + w * y), w * w + z * z - x * x - y * y]
+}
+
+/// Whether that is straight up or down, to a thousandth of a degree.
+fn straight([left, ahead]: [f64; 2]) -> bool {
+    sqrt(left * left + ahead * ahead) < 1.75e-5
+}
+
+/// Only how far `q` is turned to the left or right: what is left of it without `x` and `z`, when
+/// it turns first around z, then x, then y. The rest is how it leans. The same `q` can be read in
+/// two ways, half a turn apart, and the one that leans less counts. When both lean as much,
+/// because it stands on its head, `near` says which. What does not lean stays as it is, to the
+/// last digit.
+fn heading(q: Quat, near: Quat) -> Quat {
+    let Some(Quat([x, y, z, w])) = q.unit().filter(|_| leans(q)) else {
+        return q;
+    };
+    let mut side = from_above(Quat([x, y, z, w]));
+    if straight(side) {
+        // There its x axis says it.
+        side = [2.0 * (w * y - x * z), 1.0 - 2.0 * (y * y + z * z)];
+    }
+    let off = |Quat([_, y, _, w])| side[0] * 2.0 * w * y + side[1] * (w * w - y * y);
+    let own = off(Quat([x, y, z, w]));
+    // Nothing is left of it on its head but rounding. It shrinks with the square of the angle.
+    let off = if own.abs() <= 1e-20 { off(near) } else { own };
+    let [left, ahead] = side.map(|part| if off < 0.0 { -part } else { part });
+    let half = atan2(left, ahead) / 2.0;
+    Quat([0.0, sin(half), 0.0, cos(half)])
+}
+
+fn leans(Quat([x, _, z, _]): Quat) -> bool {
+    x != 0.0 || z != 0.0
+}
+
+/// How something is turned after `s` metres that looks where its path goes. `q` is how it stands
+/// without a path: it leans like that on its way, too, from the third formula on. `None` when
+/// the path says nothing.
+pub fn on_path(
+    calc: i64,
+    path: &Path,
+    s: f64,
+    along: &Along,
+    front: [f64; 3],
+    q: Quat,
+) -> Option<Axes> {
+    let lean = (calc >= 3 && leans(q)).then(|| heading(q, LEVEL));
+    let still = lean.unwrap_or(q).to_axes()?;
+    let way = way(calc, path, s, along, apply(&still, front))?;
+    let on = turn(front, way, &still);
+    match lean {
+        Some(left) => Some((left.back() * q).to_axes()?.map(|axis| apply(&on, axis))),
+        None => Some(on),
+    }
 }
 
 /// The turn that makes what looks towards `front` look towards `way`, with its top as far up

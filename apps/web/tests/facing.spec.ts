@@ -13,9 +13,8 @@ const picture = (page: Page) =>
     style: "[data-panel=view] svg { visibility: hidden }",
   });
 
-test("a thing looks where it goes, stays as placed, or looks at something", async ({
-  page,
-}, info) => {
+/** While the box is on its way, half of it still ahead. */
+async function openTheBox(page: Page) {
   await page.goto("/");
   await expect(field(page, "Open a project folder")).toBeEnabled();
   await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
@@ -24,6 +23,12 @@ test("a thing looks where it goes, stays as placed, or looks at something", asyn
   await field(page, "Frame").fill("36");
   await page.keyboard.press("Enter");
   await expect(choice(page, "Looks")).toHaveValue("along");
+}
+
+test("a thing looks where it goes, stays as placed, or looks at something", async ({
+  page,
+}, info) => {
+  await openTheBox(page);
   await expect(field(page, "Turns over")).toHaveValue("2.5");
   await expect(page.getByText("It looks where it goes: turn y turns only the path")).toBeVisible();
   const begin = await history(page).count();
@@ -54,19 +59,21 @@ test("a thing looks where it goes, stays as placed, or looks at something", asyn
   await choice(page, "Looks").selectOption("Where it goes");
   await one("along");
   expect(first.equals(before)).toBe(true);
-  await choice(page, "Turns").selectOption("only the thing");
+  await choice(page, "Turn y turns").selectOption("only the thing");
   await expect(page.getByText("turn y does not show while it looks where it goes")).toBeVisible();
-  await choice(page, "Turns").selectOption("the whole path");
+  await choice(page, "Turn y turns").selectOption("the whole path");
 
   await choice(page, "Looks").selectOption("At something");
   await expect(history(page)).toHaveCount(steps);
   await choice(page, "At").selectOption("Ball");
   await one("at the ball");
-  await expect(page.getByText("It looks at Ball: turning it turns only the path")).toBeVisible();
+  await expect(
+    page.getByText("It looks at Ball: turn y turns only the path, turn x and z do not show"),
+  ).toBeVisible();
   await field(page, "turn y").fill("10");
   await page.keyboard.press("Enter");
   await one("the path is turned");
-  await choice(page, "Turns").selectOption("only the thing");
+  await choice(page, "Turn y turns").selectOption("only the thing");
   await expect(page.getByText("It looks at Ball: turning it does not show")).toBeVisible();
   await field(page, "turn y").fill("40");
   await page.keyboard.press("Enter");
@@ -89,4 +96,32 @@ test("a thing looks where it goes, stays as placed, or looks at something", asyn
   await expect(page.locator('[data-do="history.undo"]').first()).toBeDisabled();
   await expect(choice(page, "Looks")).toHaveValue("along");
   await expect.poll(async () => first.equals(await picture(page))).toBe(true);
+});
+
+test("a thing that leans keeps its path, and shows it on its way", async ({ page }, info) => {
+  await openTheBox(page);
+  await expect(page.getByText("in the new way")).toHaveCount(0);
+  const line = page.locator("[data-panel=view] [data-path]").first();
+  const path = await line.getAttribute("d");
+  const begin = await history(page).count();
+  const pictures = [await picture(page)];
+  for (const [i, [name, angle]] of [
+    ["turn x", "30"] as const,
+    ["turn z", "20"] as const,
+    // Lying flat, around z is the same as around y.
+    ["turn x", "90"] as const,
+  ].entries()) {
+    await field(page, name).fill(angle);
+    await page.keyboard.press("Enter");
+    await expect(history(page)).toHaveCount(begin + i + 1);
+    await expect.poll(async () => pictures[i]?.equals(await picture(page)), name).toBe(false);
+    await expect(field(page, name)).toHaveValue(angle);
+    pictures.push(await picture(page));
+    expect(path && (await line.getAttribute("d"))).toBe(path);
+    await page.screenshot({ path: info.outputPath(`${name} ${angle}.png`) });
+  }
+  for (const before of pictures.slice(0, -1).reverse()) {
+    await press(page, "Undo");
+    await expect.poll(async () => before?.equals(await picture(page))).toBe(true);
+  }
 });

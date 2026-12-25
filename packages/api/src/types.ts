@@ -743,13 +743,13 @@ export type Args = {
     /** Where it goes, in meters. */
     p: [number, number, number];
   };
-  /** Turns something that stands in a scene, and its path around it. */
+  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. */
   "placement.rotate": {
     /** What is turned. */
     placement: string;
     /** Its new direction, as a quaternion. */
     q: [number, number, number, number];
-    /** Whether its path stays as it is. While it looks where that goes, or at something, this does not show. */
+    /** Whether its path stays as it is. While it looks where that goes, only how it leans shows then, and while it looks at something, nothing does. */
     alone?: boolean | null | undefined;
   };
   /** Makes something in a scene bigger or smaller. Its path stays as it is. */

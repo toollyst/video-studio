@@ -111,7 +111,7 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
     let (new, mut old) = (two_shots(), two_shots());
     let project = old.get_mut("project.json").unwrap();
     let text = String::from_utf8(project.clone()).unwrap();
-    *project = text.replace(r#""facing":2"#, r#""facing":1"#).into_bytes();
+    *project = text.replace(r#""facing":3"#, r#""facing":1"#).into_bytes();
     let scene = Project::open(&old)
         .unwrap()
         .0
@@ -148,4 +148,29 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
             assert_eq!(said.contains("calcDiffers"), says, "{said}");
         }
     }
+}
+
+#[test]
+fn leaning_first_or_giving_it_a_path_first_is_the_same_picture() {
+    let Some(mut engine) = engine() else { return };
+    let files = two_shots();
+    let project = Project::open(&files).unwrap().0;
+    let frames = FilmFrames::of(&project, *project.films.keys().next().unwrap()).unwrap();
+    let of = format!(r#"{{"placement":"{}""#, placed(&files, "Box"));
+    let ids = r#""take":"tk_00000000000000000000000001","layer":"ly_00000000000000000000000001","point":"pt_00000000000000000000000001","start":"pt_00000000000000000000000002""#;
+    let path = format!(r#"{of},"t":1411200000,"p":[0,0.7,2],{ids}}}"#);
+    // As the page has it with "turn x" 30 and "turn z" 20.
+    let lean = format!(r#"{of},"q":[0.254887,-0.0449435,0.1677313,0.9512513]}}"#);
+    let [leans, goes] = [("placement.rotate", &lean), ("motion.setPointAt", &path)];
+    let pictures = [vec![leans, goes], vec![goes, leans], vec![goes]].map(|steps| {
+        engine.open(&files).unwrap();
+        run(&mut engine, "motion.clear", &format!("{of}}}"));
+        for (name, args) in steps {
+            run(&mut engine, name, args);
+        }
+        let is = engine.picture_of_film(&frames, 30, None, 160, 90);
+        pollster::block_on(is).unwrap().unwrap().0
+    });
+    assert!(pictures[0] == pictures[1]);
+    assert!(pictures[0] != pictures[2]);
 }

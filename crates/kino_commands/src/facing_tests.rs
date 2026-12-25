@@ -2,12 +2,13 @@
 //! nothing is left to look at.
 
 use kino_document::{PlacementId, Value};
-use kino_evaluate::{Whereabouts, whereabouts};
-use kino_math::{Time, length, subtract, unit};
+use kino_evaluate::{Whereabouts, evaluate_scene, whereabouts};
+use kino_math::{Quat, Time, add, atan2, length, subtract, unit};
 
-use crate::path_tests::{Moving, SECOND, part};
+use crate::path_tests::{Moving, SECOND, Three, every_second, part};
 use crate::random::Dice;
 use crate::tests::World;
+use crate::work::tidy;
 use crate::{Code, looking_at};
 
 /// Half of a right angle to the left, and a right angle.
@@ -279,4 +280,244 @@ fn that_it_looks_somewhere_can_be_taken_back_after_it_was_moved() {
     let undo = format!(r#"{{"records":["{ball}"]}}"#);
     world.run("history.undoThis", &undo).unwrap();
     assert!(world.project.to_files() == begin);
+}
+
+/// Around x, y and z.
+const AXES: [Three; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+/// Three angles in degrees, like the page has them: it turns first around z, then x, then y.
+fn turned(angles: Three) -> Quat {
+    let one = |i: usize| Quat::about(AXES[i], angles[i].to_radians()).unwrap();
+    one(1) * one(0) * one(2)
+}
+
+/// The three angles that the page reads from it.
+fn angles_of(q: Quat) -> Three {
+    let [x, y, z] = q.to_axes().unwrap();
+    let up = atan2(-z[1], z[0].hypot(z[2])).to_degrees();
+    if up.abs() > 89.999 {
+        return [up, atan2(-x[2], x[0]).to_degrees(), 0.0];
+    }
+    [
+        up,
+        atan2(z[0], z[2]).to_degrees(),
+        atan2(x[1], y[1]).to_degrees(),
+    ]
+}
+
+/// The file with the paths.
+fn paths(world: &World) -> Vec<u8> {
+    let mut files = world.project.to_files().into_iter();
+    files.find(|(path, _)| path.contains("/motion/")).unwrap().1
+}
+
+impl Moving {
+    /// Its path bends, and is half a metre up all along.
+    fn level() -> Self {
+        let mut moving = Self::new();
+        let places =
+            [[-8, 0], [-3, 4], [2, -1], [9, 3]].map(|[x, z]| [f64::from(x), 0.5, f64::from(z)]);
+        let mut points = every_second(&places);
+        points[2].shape = "free".into();
+        (points[2].r#in, points[2].out) = (Some([-1.0, 0.0, -2.0]), Some([2.0, 0.0, 1.0]));
+        moving.put(&points);
+        moving
+    }
+
+    fn turn(&mut self, q: Quat, more: &str) {
+        let args = format!(r#","q":{:?}{more}"#, q.0);
+        self.world.does(self.id, "placement.rotate", &args).unwrap();
+    }
+
+    fn q(&self) -> Quat {
+        let at = &self.world.project.placements[&self.id].1.at;
+        Quat(at.q.fixed().unwrap().0)
+    }
+
+    /// Everything about it in every frame, from before its path to after it.
+    fn seen(&self) -> Vec<(Whereabouts, String)> {
+        let one = |n| {
+            let (t, scene) = (n * SECOND / 24, self.world.project.placements[&self.id].0);
+            let all = evaluate_scene(&self.world.project, scene, None, Time::from_flicks(t));
+            (self.world.is(self.id, t), format!("{:?}", all.moment))
+        };
+        (-24..=96).map(one).collect()
+    }
+}
+
+#[test]
+fn leaning_it_leaves_its_path_where_it_is() {
+    let mut moving = Moving::level();
+    // A metre above its middle, so where it is drawn says exactly where its top is.
+    let entity = moving.world.project.placements[&moving.id].1.entity;
+    let entity = moving.world.project.entities.get_mut(&entity).unwrap();
+    entity.pivot = [0.0, -1.0, 0.0];
+    let (path, begin) = (paths(&moving.world), moving.world.project.to_files());
+    for (angles, leans) in [
+        ([30.0, 0.0, 0.0], 30.0),
+        ([-30.0, 0.0, 0.0], 30.0),
+        ([0.0; 3], 0.0),
+        ([0.0, 0.0, 30.0], 30.0),
+        ([0.0, 0.0, -30.0], 30.0),
+    ] {
+        moving.turn(turned(angles), "");
+        assert!(paths(&moving.world) == path, "{angles:?}");
+        let scene = moving.world.project.placements[&moving.id].0;
+        for n in 0..=72 {
+            let t = Time::from_flicks(n * SECOND / 24);
+            let is = whereabouts(&moving.world.project, moving.id, t).unwrap();
+            assert!((is.p[1] - 0.5).abs() < 1e-9, "{is:?}");
+            let all = evaluate_scene(&moving.world.project, scene, None, t);
+            let number = all.numbers.iter().position(|id| *id == moving.id).unwrap();
+            let mut things = all.moment.things.iter();
+            let drawn = things
+                .find(|thing| thing.number as usize == number)
+                .unwrap();
+            let [x, up, z] = subtract(drawn.place.at, is.p);
+            let off = atan2(x.hypot(z), up).to_degrees() - leans;
+            assert!(off.abs() < 1e-6, "{off} {angles:?}");
+        }
+    }
+    // All of it can be taken back.
+    let end = moving.world.project.to_files();
+    for (name, files) in [("history.undo", begin), ("history.redo", end)] {
+        for _ in 0..5 {
+            moving.world.run(name, "{}").unwrap();
+        }
+        assert!(moving.world.project.to_files() == files, "{name}");
+    }
+}
+
+/// One angle after the other, as the page does it: the others are what it reads.
+#[test]
+fn no_way_of_leaning_turns_the_path() {
+    let steps: [&[(usize, f64)]; 11] = [
+        &[(0, 30.0), (2, 30.0), (0, -30.0), (2, 0.0), (0, 0.0)],
+        &[(0, 100.0), (0, 30.0), (0, 0.0), (2, 170.0), (2, 0.0)],
+        &[(0, 180.0), (0, 150.0), (0, 0.0)],
+        &[(2, 180.0), (2, 150.0), (2, 0.0)],
+        &[(0, 90.0), (0, 180.0), (0, -90.0), (0, 0.0)],
+        // Straight up or down, around z is the same as around y, and the page reads all as y.
+        &[(2, 20.0), (0, 90.0), (0, 0.0)],
+        &[(2, 90.0), (0, 90.0), (0, 0.0)],
+        &[(0, 40.0), (2, -20.0), (0, -90.0), (0, 90.0), (0, 80.0)],
+        &[(2, 180.0), (0, 90.0), (0, 30.0), (0, 0.0)],
+        // And so close to it that nobody sees the difference.
+        &[(2, 20.0), (0, 89.9995), (0, -89.0), (0, 0.0)],
+        &[(2, 20.0), (0, 89.999), (0, 0.0), (0, -90.001), (0, 45.0)],
+    ];
+    for side in [0.0, 40.0, 100.0, 130.0, -130.0] {
+        for steps in steps {
+            let mut moving = Moving::level();
+            moving.turn(turned([0.0, side, 0.0]), "");
+            let path = paths(&moving.world);
+            for (axis, angle) in steps {
+                let mut angles = angles_of(moving.q());
+                angles[*axis] = *angle;
+                moving.turn(turned(angles), "");
+                assert!(paths(&moving.world) == path, "{side} {steps:?} {angle}");
+            }
+        }
+    }
+}
+
+/// All three angles at once. Only what is around y turns the path.
+#[test]
+fn leaning_it_and_turning_it_at_once_turns_the_path_to_the_side() {
+    for (from, to) in [
+        ([0.0, 0.0, 0.0], [90.0, 50.0, 0.0]),
+        ([0.0, 10.0, 20.0], [90.0, 60.0, 20.0]),
+        ([90.0, -30.0, 20.0], [15.0, 20.0, 20.0]),
+        ([0.0, 0.0, 180.0], [90.0, 130.0, 180.0]),
+        ([90.0, 0.0, 0.0], [-90.0, 50.0, 0.0]),
+        ([90.0, 0.0, 0.0], [90.0, -130.0, 0.0]),
+        ([0.0, 0.0, 0.0], [30.0, 50.0, 20.0]),
+    ] {
+        let [is, expected] = [(from, to), ([0.0; 3], [0.0, to[1] - from[1], 0.0])].map(|(a, b)| {
+            let mut moving = Moving::level();
+            moving.turn(turned(a), r#","alone":true"#);
+            moving.turn(turned(b), "");
+            moving.points()
+        });
+        for (is, expected) in is.iter().zip(&expected) {
+            let off = length(subtract(is.p, expected.p));
+            assert!(off < 1e-5, "{off} {from:?} {to:?}");
+        }
+    }
+}
+
+#[test]
+fn what_does_not_lean_turns_its_path_as_it_always_did() {
+    let mut moving = Moving::level();
+    let middle = *moving.world.project.placements[&moving.id]
+        .1
+        .at
+        .p
+        .fixed()
+        .unwrap();
+    for angle in [30.0, 90.0, -170.0] {
+        let new = turned([0.0, angle, 0.0]);
+        let turn = new * moving.q().back();
+        let to = |p| add(middle, turn.turn(subtract(p, middle)));
+        let mut expected = moving.points();
+        for point in &mut expected {
+            let p = point.p;
+            let handle = |handle| tidy(subtract(to(add(p, handle)), to(p)));
+            (point.r#in, point.out) = (point.r#in.map(handle), point.out.map(handle));
+            point.p = tidy(to(p));
+        }
+        moving.turn(new, "");
+        assert_eq!(format!("{:?}", moving.points()), format!("{expected:?}"));
+    }
+}
+
+#[test]
+fn leaning_first_or_giving_it_a_path_first_is_the_same() {
+    let [one, other] = [true, false].map(|leans_first| {
+        let mut moving = Moving::new();
+        moving.id = moving.world.called("Ball");
+        let lean = |moving: &mut Moving| {
+            moving.turn(turned([30.0, 0.0, 0.0]), "");
+            moving.turn(turned([30.0, 0.0, 20.0]), "");
+        };
+        if leans_first {
+            lean(&mut moving);
+        }
+        for (t, p) in [(1, "[4,1,3]"), (3, "[-5,1,2]")] {
+            let point = format!(
+                r#","t":{},"p":{p},{NEW},"point":"pt_0000000000000000000000000{t}","start":"pt_00000000000000000000000009""#,
+                t * SECOND
+            );
+            moving.world.does(moving.id, "motion.setPointAt", &point).unwrap();
+        }
+        if !leans_first {
+            lean(&mut moving);
+        }
+        (moving.world.project.to_files(), moving.seen())
+    });
+    assert!(one.0 == other.0);
+    assert_eq!(one.1, other.1);
+}
+
+#[test]
+fn leaning_leaves_alone_what_it_should() {
+    let lean = turned([30.0, 0.0, 0.0]);
+    let mut moving = Moving::level();
+    let path = paths(&moving.world);
+    for q in [lean, turned([0.0, 30.0, 0.0])] {
+        moving.turn(q, r#","alone":true"#);
+        assert_eq!((moving.q(), paths(&moving.world) == path), (q, true));
+    }
+    // Looking at something says all there is about how it is turned.
+    let ball = moving.world.called("Ball");
+    let at = format!(r#""kind":"at","target":"{ball}""#);
+    moving.world.looks(moving.id, &at).unwrap();
+    let (path, seen) = (paths(&moving.world), moving.seen());
+    moving.turn(turned([30.0, 30.0, 0.0]), "");
+    assert!(paths(&moving.world) == path);
+    assert_eq!(moving.seen(), seen);
+    // Without a path there is only the thing.
+    moving.id = ball;
+    moving.turn(lean, "");
+    assert_eq!((moving.q(), paths(&moving.world) == path), (lean, true));
 }

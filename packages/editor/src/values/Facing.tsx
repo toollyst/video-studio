@@ -38,6 +38,7 @@ export function targetsOf(
 export function Direction({ engine, outline, placement, run }: Props) {
   const { id, moves } = placement;
   const said = useWatch(engine, "motion.facing", { placement: id });
+  const ways = useWatch(engine, "project.calc")?.ways;
   const is = said && "kind" in said ? said : undefined;
   /** "At something" was chosen, and not yet at what. */
   const [asks, setAsks] = useState(false);
@@ -53,12 +54,19 @@ export function Direction({ engine, outline, placement, run }: Props) {
   /** What turning it by hand does not do, because something else decides that. */
   let hidden: string | undefined;
   if (is?.kind === "at") {
-    const looks = `It looks at ${name || "something"}: turning it`;
-    hidden = moves && !only ? `${looks} turns only the path` : `${looks} does not show`;
+    const looks = `It looks at ${name || "something"}:`;
+    hidden =
+      moves && !only
+        ? `${looks} turn y turns only the path, turn x and z do not show`
+        : `${looks} turning it does not show`;
   } else if (is?.kind === "along" && moves) {
     hidden = only
       ? "turn y does not show while it looks where it goes"
       : "It looks where it goes: turn y turns only the path";
+    const way = ways?.find((way) => way.name === "facing");
+    if (way && way.is < 3) {
+      hidden += `. Turn x and z show only in the new way of "${way.title}" (Ways of calculating)`;
+    }
   }
   const names: [string, string][] = [["", "…"], ...targetsOf(outline, placement)];
   return (
@@ -66,7 +74,7 @@ export function Direction({ engine, outline, placement, run }: Props) {
       <Angles placement={placement} alone={only} run={run} />
       {moves && (
         <Choice
-          label="Turns"
+          label="Turn y turns"
           does="placement.rotate"
           value={alone ? "alone" : "whole"}
           options={[

@@ -45,8 +45,9 @@ pub const WAYS: [Way; 6] = [
     },
     Way {
         // 2 turns around over some metres where a path comes back on itself. 1 does it at once.
-        new: 2,
-        knows: &[1, 2],
+        // 3 also shows how something leans that looks where its path goes.
+        new: 3,
+        knows: &[1, 2, 3],
         ..first("facing", ["보는 방향", "Where it looks"])
     },
     first("layers", ["층을 더하는 법", "How layers add up"]),

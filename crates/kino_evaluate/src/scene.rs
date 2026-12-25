@@ -489,21 +489,22 @@ fn stands(
     let is = spot(tracks, hand, placement, time)?;
     let (p, speed) = (is.p, is.speed);
     say.extend(is.held);
-    let way = match is.layer.map_or(Looks::Still, Looks::of) {
+    let turn = match is.layer.map_or(Looks::Still, Looks::of) {
         Looks::Still => None,
         Looks::Along(along) => is.on.and_then(|(track, s)| {
             let calc = &tracks.project.settings.calc;
             let (_, path, _) = track.walk(calc, time)?;
-            facing::way(calc.way("facing"), path, s, along, apply(&still, front))
+            facing::on_path(calc.way("facing"), path, s, along, front, Quat(q))
         }),
         Looks::At(at) => {
             let (to, why) = aim(tracks, scene, placement.id, at, time);
             say.extend(why);
             let way = to.map(|to| subtract(to, p));
-            way.filter(|way| length(*way) >= SAME).and_then(unit)
+            let way = way.filter(|way| length(*way) >= SAME).and_then(unit);
+            way.map(|way| facing::turn(front, way, &still))
         }
     };
-    let turn = way.map_or(still, |way| facing::turn(front, way, &still));
+    let turn = turn.unwrap_or(still);
 
     let turned = Some(turn).filter(|turn| *turn != still);
     let q = turned
