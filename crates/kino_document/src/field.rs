@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use kino_math::Time;
 
 use crate::json::{Is, Json, Problem};
+use crate::kept::Kept;
 use crate::keyable::Keyed;
 #[cfg(test)]
 use crate::{shape::Shapes, tests::Random};
@@ -17,19 +18,23 @@ pub type Unknown = BTreeMap<String, Json>;
 /// What was read but is not calculated yet.
 pub type Notes = Vec<Problem>;
 
+/// Whether something could be read. The problem is behind a pointer because every type passes
+/// this on, and most of the time there is none.
+pub type Read = Result<(), Box<Problem>>;
+
 /// Something that can be written to a file and read back. Records use it as `dyn Field`, so
 /// that a new record costs a list of names and not another copy of the code.
 pub trait Field {
-    /// Becomes what `json` says.
+    /// Becomes what `json` says. What that does not say stays.
     ///
     /// # Errors
     /// When that is no such value.
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem>;
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read;
     /// Becomes what `json` says and nothing else: what it does not say has its usual value then.
     ///
     /// # Errors
     /// When that is no such value. Then nothing has changed.
-    fn anew(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+    fn anew(&mut self, json: Json, notes: &mut Notes) -> Read {
         self.read(json, notes)
     }
     /// As it stands in a file.
@@ -67,7 +72,7 @@ pub enum Inside<'a> {
     /// The same, and they say how the value changes with time.
     Changing(&'a mut dyn Record),
     /// A list, each with something inside.
-    List(Vec<&'a mut dyn Field>),
+    List(&'a mut dyn List),
     /// Names that anybody can choose, each with fields that are known.
     Named(&'a mut dyn Named),
     /// Names that anybody can choose. A change replaces all of it.
@@ -131,7 +136,7 @@ macro_rules! called {
 pub(crate) use called;
 
 impl<T: Plain> Field for T {
-    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Read {
         *self = T::of(&json.is).ok_or_else(|| should_be(T::wanted(), json.line))?;
         Ok(())
     }
@@ -151,15 +156,57 @@ impl<T: Plain> Field for T {
     }
 }
 
-/// The fields of a record in the order of the file: the name, whether it has to be there, and
-/// the value.
-pub type Fields<'a> = Vec<(&'static str, bool, &'a dyn Field)>;
-/// Before the value, also whether it is only kept: nothing happens because of it yet.
+/// What a record says of one of its fields, whatever is in it.
+pub struct Column {
+    pub name: &'static str,
+    /// Whether it has to be there.
+    pub needed: bool,
+    /// Whether it is only kept: nothing happens because of it yet.
+    pub asleep: bool,
+}
+
+/// The fields of a record in the order of the file: the name, whether it has to be there,
+/// whether it is only kept, and the value.
 pub type FieldsMut<'a> = Vec<(&'static str, bool, bool, &'a mut dyn Field)>;
 
+/// All that a record has of its own. There are many of them, so whatever works for every record
+/// is a function that takes a `dyn Record`, and is there once.
 pub trait Record {
-    fn fields(&self) -> (Fields<'_>, &Unknown);
-    fn fields_mut(&mut self) -> (FieldsMut<'_>, &mut Unknown);
+    fn columns(&self) -> &'static [Column];
+    /// Puts the values into `to`, in the order of the columns. Gives what is unknown.
+    fn values<'a>(&'a self, to: &mut Vec<&'a dyn Field>) -> &'a Unknown;
+    fn values_mut<'a>(&'a mut self, to: &mut Vec<&'a mut dyn Field>) -> &'a mut Unknown;
+    /// Another one with nothing in it.
+    fn usual(&self) -> Box<dyn Record>;
+}
+
+impl dyn Record + '_ {
+    pub fn fields_mut(&mut self) -> (FieldsMut<'_>, &mut Unknown) {
+        let columns = self.columns();
+        let mut all = Vec::with_capacity(columns.len());
+        let unknown = self.values_mut(&mut all);
+        let both = columns.iter().zip(all);
+        let all = both.map(|(is, field)| (is.name, is.needed, is.asleep, field));
+        (all.collect(), unknown)
+    }
+
+    /// The values alone.
+    pub fn all(&self) -> (Vec<&dyn Field>, &Unknown) {
+        let mut all = Vec::with_capacity(self.columns().len());
+        let unknown = self.values(&mut all);
+        (all, unknown)
+    }
+}
+
+/// Puts one value to the others. A record has many, so this is there once for every type of them.
+#[inline(never)]
+pub fn give<'a, T: Field>(to: &mut Vec<&'a dyn Field>, one: &'a T) {
+    to.push(one);
+}
+
+#[inline(never)]
+pub fn give_mut<'a, T: Field>(to: &mut Vec<&'a mut dyn Field>, one: &'a mut T) {
+    to.push(one);
 }
 
 pub fn object(json: Json) -> Result<Vec<(String, Json)>, Problem> {
@@ -169,33 +216,56 @@ pub fn object(json: Json) -> Result<Vec<(String, Json)>, Problem> {
     }
 }
 
-pub fn read_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+/// Reads one with a name, and says that name of every note about it.
+fn read_named(to: &mut dyn Field, name: &str, json: Json, notes: &mut Notes) -> Read {
+    let noted = notes.len();
+    to.read(json, notes)?;
+    for note in &mut notes[noted..] {
+        note.name.get_or_insert_with(|| name.into());
+    }
+    Ok(())
+}
+
+pub fn read_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Read {
     let line = json.line;
     let mut from: Unknown = kino_math::map(object(json)?);
-    let (fields, unknown) = to.fields_mut();
-    for (name, needed, _, field) in fields {
-        let noted = notes.len();
-        match from.remove(name).filter(|json| json.is != Is::Nothing) {
-            Some(json) => field.read(json, notes).map_err(|p| p.named(name))?,
-            None if needed => return Err(Problem::new(line, "is missing").named(name)),
+    let columns = to.columns();
+    let mut fields = Vec::with_capacity(columns.len());
+    let unknown = to.values_mut(&mut fields);
+    for (Column { name, needed, .. }, field) in columns.iter().zip(fields) {
+        match from.remove(*name).filter(|json| json.is != Is::Nothing) {
+            Some(json) => read_named(field, name, json, notes).map_err(|p| p.named(name))?,
+            None if *needed => return Err(Problem::new(line, "is missing").named(name).into()),
             None => {}
-        }
-        for note in &mut notes[noted..] {
-            note.name.get_or_insert_with(|| name.into());
         }
     }
     *unknown = from;
     Ok(())
 }
 
-/// `usual` is the same record with nothing in it.
-pub fn write_record(record: &dyn Record, usual: &dyn Record) -> Json {
-    let (fields, unknown) = record.fields();
+/// See [`Field::anew`].
+pub fn renew_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Read {
+    let mut new = to.usual();
+    read_record(&mut *new, json, notes)?;
+    // It could be read, so nothing is wrong with any of its fields.
+    let (mut fields, mut there) = (Vec::new(), Vec::new());
+    let (own, unknown) = (to.values_mut(&mut fields), new.values(&mut there));
+    for (field, new) in fields.into_iter().zip(there) {
+        field.anew(new.write(), &mut Notes::new())?;
+    }
+    *own = same(unknown);
+    Ok(())
+}
+
+/// See [`Field::write`]. What is usual is left out.
+pub fn write_record(record: &dyn Record) -> Json {
+    let usual = record.usual();
+    let ((fields, unknown), (usual, _)) = (record.all(), usual.all());
     let mut to = Vec::new();
-    for ((name, needed, field), (_, _, usual)) in fields.into_iter().zip(usual.fields().0) {
+    for ((column, field), usual) in record.columns().iter().zip(fields).zip(usual) {
         let json = field.write();
-        if needed || json != usual.write() {
-            to.push((name.into(), json));
+        if column.needed || json != usual.write() {
+            to.push((column.name.into(), json));
         }
     }
     to.extend(
@@ -205,6 +275,13 @@ pub fn write_record(record: &dyn Record, usual: &dyn Record) -> Json {
     );
     to.shrink_to_fit();
     Is::Object(to).into()
+}
+
+/// A copy of a value in a record. In the browser it is there once for every type, because all
+/// records are copied somewhere, and what is smaller comes sooner.
+#[cfg_attr(target_family = "wasm", inline(never))]
+pub fn same<T: Clone>(value: &T) -> T {
+    value.clone()
 }
 
 /// Writes down records once: the fields in the order of the file, each with its usual value.
@@ -222,46 +299,64 @@ macro_rules! record {
         pub const NAMES: &[&str] = &[$($(record!(@name $field $($name)?),)*)*];
         $(
         $(#[$about])*
-        #[derive(Clone, Debug, PartialEq)]
+        #[derive(Debug, PartialEq)]
         #[allow(missing_docs)]
         pub struct $record $(<$t>)? {
             $(pub $field: $type,)*
             pub unknown: $crate::field::Unknown,
         }
+        impl $(<$t: Clone>)? Clone for $record $(<$t>)? {
+            fn clone(&self) -> Self {
+                Self {
+                    $($field: $crate::field::same(&self.$field),)*
+                    unknown: $crate::field::same(&self.unknown),
+                }
+            }
+        }
         impl $(<$t: Default>)? Default for $record $(<$t>)? {
+            // Whoever needs a new one calls this instead of having all of it in itself.
+            #[inline(never)]
             fn default() -> Self {
                 Self { $($field: record!(@usual $($usual)?),)* unknown: Default::default() }
             }
         }
-        impl $(<$t: $crate::field::Field + Default>)? $crate::field::Record for $record $(<$t>)? {
-            fn fields(&self) -> ($crate::field::Fields<'_>, &$crate::field::Unknown) {
-                let all: $crate::field::Fields<'_> = vec![$((
-                    record!(@name $field $($name)?), record!(@needed $($usual)?), &self.$field,
-                ),)*];
-                (all, &self.unknown)
+        impl $(<$t: $crate::field::Field + Default + 'static>)? $crate::field::Record for $record $(<$t>)? {
+            fn columns(&self) -> &'static [$crate::field::Column] {
+                &[$($crate::field::Column {
+                    name: record!(@name $field $($name)?),
+                    needed: record!(@needed $($usual)?),
+                    asleep: record!(@asleep $($asleep)?),
+                },)*]
             }
-            fn fields_mut(&mut self) -> ($crate::field::FieldsMut<'_>, &mut $crate::field::Unknown) {
-                let all: $crate::field::FieldsMut<'_> = vec![$((
-                    record!(@name $field $($name)?), record!(@needed $($usual)?),
-                    record!(@asleep $($asleep)?), &mut self.$field,
-                ),)*];
-                (all, &mut self.unknown)
+            fn values<'a>(
+                &'a self, to: &mut Vec<&'a dyn $crate::field::Field>,
+            ) -> &'a $crate::field::Unknown {
+                $($crate::field::give(to, &self.$field);)*
+                &self.unknown
+            }
+            fn values_mut<'a>(
+                &'a mut self, to: &mut Vec<&'a mut dyn $crate::field::Field>,
+            ) -> &'a mut $crate::field::Unknown {
+                $($crate::field::give_mut(to, &mut self.$field);)*
+                &mut self.unknown
+            }
+            fn usual(&self) -> Box<dyn $crate::field::Record> {
+                Box::new(Self::default())
             }
         }
-        impl $(<$t: $crate::field::Field + Default>)? $crate::field::Field for $record $(<$t>)? {
+        impl $(<$t: $crate::field::Field + Default + 'static>)? $crate::field::Field for $record $(<$t>)? {
             fn read(
                 &mut self, json: $crate::json::Json, notes: &mut $crate::field::Notes,
-            ) -> Result<(), $crate::json::Problem> {
+            ) -> $crate::field::Read {
                 $crate::field::read_record(self, json, notes)
             }
             fn anew(
                 &mut self, json: $crate::json::Json, notes: &mut $crate::field::Notes,
-            ) -> Result<(), $crate::json::Problem> {
-                *self = $crate::field::made(json, notes)?;
-                Ok(())
+            ) -> $crate::field::Read {
+                $crate::field::renew_record(self, json, notes)
             }
             fn write(&self) -> $crate::json::Json {
-                $crate::field::write_record(self, &Self::default())
+                $crate::field::write_record(self)
             }
             fn inside(&mut self) -> $crate::field::Inside<'_> {
                 $crate::field::Inside::Record(self)
@@ -293,7 +388,7 @@ pub(crate) use record;
 
 /// Kept as it is, not understood.
 impl Field for Json {
-    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Read {
         *self = json;
         Ok(())
     }
@@ -314,12 +409,17 @@ impl Field for Json {
 }
 
 impl<T: Field + Default> Field for Option<T> {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
-        self.insert(T::default()).read(json, notes)
-    }
-    fn anew(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
-        *self = made(json, notes)?;
-        Ok(())
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
+        if json.is == Is::Nothing {
+            *self = None;
+            return Ok(());
+        }
+        let mut new = T::default();
+        let is = new.read(json, notes);
+        if is.is_ok() {
+            *self = Some(new);
+        }
+        is
     }
     fn is_there(&self) -> bool {
         self.is_some()
@@ -346,22 +446,69 @@ impl<T: Field + Default> Field for Option<T> {
     }
 }
 
+/// What a list has of its own, whatever is in it.
+pub trait List {
+    /// A new entry behind the others. `left` are those that still come, with this one.
+    fn add(&mut self, left: usize) -> &mut dyn Field;
+    fn one(&self, at: usize) -> Option<&dyn Field>;
+    fn one_mut(&mut self, at: usize) -> Option<&mut dyn Field>;
+}
+
+impl<T: Field + Default> List for Vec<T> {
+    fn add(&mut self, left: usize) -> &mut dyn Field {
+        // For all of them at once, so that there is no room left in the end.
+        self.reserve_exact(left);
+        self.push_mut(T::default())
+    }
+    fn one(&self, at: usize) -> Option<&dyn Field> {
+        self.get(at).map(|one| one as _)
+    }
+    fn one_mut(&mut self, at: usize) -> Option<&mut dyn Field> {
+        self.get_mut(at).map(|one| one as _)
+    }
+}
+
+impl dyn List + '_ {
+    pub fn each(&mut self, mut see: impl FnMut(usize, &mut dyn Field)) {
+        let mut at = 0;
+        while let Some(one) = self.one_mut(at) {
+            see(at, one);
+            at += 1;
+        }
+    }
+}
+
+fn read_list(to: &mut dyn List, json: Json, notes: &mut Notes) -> Read {
+    let Is::List(all) = json.is else {
+        return Err(Problem::new(json.line, "should be a list in [ ]").into());
+    };
+    let mut left = all.len();
+    for json in all {
+        to.add(left).read(json, notes)?;
+        left -= 1;
+    }
+    Ok(())
+}
+
+fn write_list(from: &dyn List) -> Json {
+    let all = (0..).map_while(|at| from.one(at));
+    Is::List(all.map(Field::write).collect()).into()
+}
+
 impl<T: Field + Default> Field for Vec<T> {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
-        let Is::List(all) = json.is else {
-            return Err(Problem::new(json.line, "should be a list in [ ]"));
-        };
-        *self = all
-            .into_iter()
-            .map(|one| made(one, notes))
-            .collect::<Result<_, _>>()?;
-        Ok(())
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
+        let mut new = Self::new();
+        let is = read_list(&mut new, json, notes);
+        if is.is_ok() {
+            *self = new;
+        }
+        is
     }
     fn write(&self) -> Json {
-        Is::List(self.iter().map(Field::write).collect()).into()
+        write_list(self)
     }
     fn inside(&mut self) -> Inside<'_> {
-        Inside::List(self.iter_mut().map(|one| one as _).collect())
+        Inside::List(self)
     }
     #[cfg(test)]
     fn shape(to: &mut Shapes) -> String {
@@ -378,43 +525,67 @@ impl<T: Field + Default> Field for Vec<T> {
     }
 }
 
-/// Names that anybody can choose, each with the same type of value.
-impl<T: Field + Default> Field for BTreeMap<String, T> {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
-        let mut one = |(name, one): (String, Json)| {
-            let noted = notes.len();
-            let one = made(one, notes)?;
-            for note in &mut notes[noted..] {
-                note.name.get_or_insert_with(|| name.clone());
-            }
-            Ok((name, one))
-        };
-        let all: Result<Vec<_>, Problem> = object(json)?.into_iter().map(&mut one).collect();
-        *self = kino_math::map(all?);
-        Ok(())
-    }
-    fn write(&self) -> Json {
-        let all = self.iter().map(|(name, one)| (name.clone(), one.write()));
-        Is::Object(all.collect()).into()
-    }
-    fn inside(&mut self) -> Inside<'_> {
-        Inside::Free
-    }
-    #[cfg(test)]
-    fn shape(to: &mut Shapes) -> String {
-        format!("{{{}}}", T::shape(to))
-    }
-    #[cfg(test)]
-    fn scramble(&mut self, random: &mut Random) {
-        self.clear();
-        for name in 0..=random.below(2) {
-            self.insert(format!("n{name}"), random.any());
-        }
-    }
+/// What a table with names has of its own.
+trait Table {
+    /// A new value, in the place of one with this name.
+    fn add(&mut self, name: String) -> &mut dyn Field;
 }
 
-/// The same, but a change can go on into each of them, because there can be thousands. It can
-/// also hold what somebody worked out from all of them, until one of them can be different.
+fn read_table(to: &mut dyn Table, json: Json, notes: &mut Notes) -> Read {
+    let mut all = object(json)?.into_iter();
+    all.try_for_each(|(name, json)| read_named(to.add(name.clone()), &name, json, notes))
+}
+
+fn write_table(all: Vec<(&String, &dyn Field)>) -> Json {
+    let all = all
+        .into_iter()
+        .map(|(name, one)| (name.clone(), one.write()));
+    Is::Object(all.collect()).into()
+}
+
+/// Names that anybody can choose, each with the same type of value. [`Kept`] is for records.
+macro_rules! table {
+    ($($map:ident)*) => { $(
+        impl<T: Field + Default> Table for $map<String, T> {
+            fn add(&mut self, name: String) -> &mut dyn Field {
+                self.remove(&name);
+                self.entry(name).or_default()
+            }
+        }
+        impl<T: Field + Default> Field for $map<String, T> {
+            fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
+                let mut new = Self::default();
+                let is = read_table(&mut new, json, notes);
+                if is.is_ok() {
+                    *self = new;
+                }
+                is
+            }
+            fn write(&self) -> Json {
+                write_table(self.iter().map(|(name, one)| (name, one as _)).collect())
+            }
+            fn inside(&mut self) -> Inside<'_> {
+                Inside::Free
+            }
+            #[cfg(test)]
+            fn shape(to: &mut Shapes) -> String {
+                format!("{{{}}}", T::shape(to))
+            }
+            #[cfg(test)]
+            fn scramble(&mut self, random: &mut Random) {
+                self.clear();
+                for name in 0..=random.below(2) {
+                    self.insert(format!("n{name}"), random.any());
+                }
+            }
+        }
+    )* };
+}
+table! { BTreeMap Kept }
+
+/// The same, but a change can go on into each of them, because there can be thousands. All of
+/// them are looked at after a change, so they lie side by side and not in a [`Kept`]. It can also
+/// hold what somebody worked out from all of them, until one of them can be different.
 #[derive(Debug)]
 pub struct Names<T> {
     all: BTreeMap<String, T>,
@@ -497,7 +668,7 @@ impl<T: Field + Default> Named for Names<T> {
 }
 
 impl<T: Field + Default> Field for Names<T> {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
         self.open().read(json, notes)
     }
     fn write(&self) -> Json {

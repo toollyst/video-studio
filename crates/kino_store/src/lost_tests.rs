@@ -148,7 +148,7 @@ fn an_empty_file_comes_back_from_the_journal() {
         let mut lost = ours(&files);
         let mut life = Life::new(Memory::new(files));
         life.run("project.rename", r#"{"name":"Later"}"#).unwrap();
-        let (_, (scene, one)) = life.project.placements.first_key_value().unwrap();
+        let (_, (scene, one)) = life.project.placements.iter().next().unwrap();
         let id = "pl_00000000000000000000000001";
         let drop = format!(
             r#"{{"id":"{id}","scene":"{scene}","entity":"{}"}}"#,
@@ -200,7 +200,8 @@ fn what_is_gone_is_named_and_stays_pointed_at() {
 
     // One record of a file that is there.
     let mut life = Life::new(Memory::new(files.clone()));
-    let (id, (scene, _)) = life.project.placements.pop_last().unwrap();
+    let id = *life.project.placements.keys().next_back().unwrap();
+    let (scene, _) = life.project.placements.remove(&id).unwrap();
     let path = format!("scenes/{scene}/placements.jsonl");
     let all = points(&life.project.to_files());
     assert_eq!(all, [format!("it points at {id}, which is not in {path}")]);

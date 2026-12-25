@@ -84,7 +84,7 @@ fn find<'a>(mut field: &'a mut dyn Field, path: &[Step]) -> Option<&'a mut dyn F
                 fields.find(|(is, ..)| is == name)?.3
             }
             (Inside::Named(all), Step::Name(name)) => all.found(name)?,
-            (Inside::List(all), Step::At(at)) => all.into_iter().nth(*at)?,
+            (Inside::List(all), Step::At(at)) => all.one_mut(*at)?,
             _ => return None,
         };
     }

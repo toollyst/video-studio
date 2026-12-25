@@ -1,10 +1,9 @@
 //! What is done in one life of a project that is shaken.
 
-use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use kino_commands::{About, Envelope, History, about, names};
-use kino_document::Project;
+use kino_document::{Kept, Project};
 
 use crate::here_tests::random::{Dice, envelope, some_args, some_command};
 
@@ -111,7 +110,7 @@ impl Theme {
         all
     }
 
-    fn keep<K: Copy + Ord + ToString, V>(&self, all: &mut BTreeMap<K, V>) {
+    fn keep<K: Copy + Ord + ToString, V>(&self, all: &mut Kept<K, V>) {
         let sum = |sum: u64, letter| (sum ^ u64::from(letter)).wrapping_mul(0x0100_0000_01b3);
         let place = |id: &K| (id.to_string().bytes().fold(self.salt, sum), *id);
         let mut order: Vec<_> = all.keys().map(place).collect();

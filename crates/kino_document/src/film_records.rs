@@ -2,17 +2,16 @@
 //! on top, how it sounds, and what people decided and wrote about it. All of it is only kept so
 //! far. The rules for names and ids are those of `scene_records`.
 
-use std::collections::BTreeMap;
-
 use kino_math::Time;
 
-use crate::field::{Field, Inside, Notes, Said, record};
+use crate::field::{Field, Inside, Notes, Read, Said, record};
 use crate::id::{
     AlternateId, ApprovalId, BusId, EditionId, EntityId, FilmId, GradeId, LayerRowId, LineId,
     LocationId, MarkerId, NoteId, ParkId, PlacementId, SceneId, ScoreId, SectionId, ShotId,
     ShotLayerId, SoundId, SourceId, StorySceneId, TaskId, TitleId, TrackId, TransitionId, VoiceId,
 };
-use crate::json::{Json, Problem};
+use crate::json::Json;
+use crate::kept::Kept;
 use crate::order::Order;
 use crate::records::{Content, Span, Speed, Turn, empty, usual_time};
 use crate::scene_records::{Anchor, Target, Words, none};
@@ -208,10 +207,10 @@ record! {
 
 /// What a line is in each language, `{"ko":{},"en":{}}`.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Says(pub BTreeMap<String, Spoken>);
+pub struct Says(pub Kept<String, Spoken>);
 
 impl Field for Says {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
         self.0.read(json, notes)
     }
     fn write(&self) -> Json {
@@ -225,7 +224,7 @@ impl Field for Says {
     }
     #[cfg(test)]
     fn shape(to: &mut crate::shape::Shapes) -> String {
-        BTreeMap::<String, Spoken>::shape(to)
+        Kept::<String, Spoken>::shape(to)
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {

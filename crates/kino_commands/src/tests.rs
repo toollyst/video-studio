@@ -555,7 +555,7 @@ fn every_command_does_what_it_says() {
         shot.add {"film":"$film","scene":"$set","length":1,"after":"sh_01kdvdna0pe00800000000000p"}
         "##,
     );
-    let film = project.films.values().last().unwrap();
+    let film = project.films.values().next_back().unwrap();
     assert_eq!((film.size, film.fps), ([1080, 1920], [25, 1]));
     assert_eq!(
         (film.name.as_str(), film.start_timecode.as_str()),
@@ -589,7 +589,7 @@ fn every_command_does_what_it_says() {
     );
     let places = project.locations.values().map(|l| l.name.as_str());
     assert_eq!(places.collect::<Vec<_>>(), ["Stage", "Street"]);
-    let at = &project.placements.values().last().unwrap().1.at;
+    let at = &project.placements.values().next_back().unwrap().1.at;
     assert_eq!(at.p.fixed(), Some(&[0.123457, 0.0, 0.0]));
     assert_eq!(at.q.fixed().unwrap().0, [0.0, 0.6, 0.0, 0.8]);
     assert_eq!(at.s.fixed(), Some(&[1.0, 2.0, -3.0]));
@@ -606,7 +606,7 @@ fn every_command_does_what_it_says() {
         ("002-0010", 34),
     ];
     assert_eq!(shots.collect::<Vec<_>>(), expected);
-    assert_eq!(project.shots.values().last().unwrap().1.camera, None);
+    assert_eq!(project.shots.values().next_back().unwrap().1.camera, None);
 
     // Nothing is left of the scene but what does not depend on the camera and the box.
     let mut world = World::new();

@@ -542,7 +542,7 @@ fn files_look_exactly_like_this() {
         );
     }
     assert_eq!(again.len(), full().len());
-    let placement = &project.placements.values().last().unwrap().1;
+    let placement = &project.placements.values().next_back().unwrap().1;
     assert_eq!(
         (placement.at.p.fixed(), placement.at.s.fixed()),
         (None, Some(&[2.0; 3]))
@@ -1499,4 +1499,44 @@ fn what_a_newer_version_wrote_can_only_be_read() {
         "it is made with \"progress\" 99, which is not known here, so positions may differ. \
          What you see may differ"
     );
+}
+
+/// Reads `right`, then `wrong` over it, which is only wrong at its end.
+fn stays<T: Field + Default + PartialEq + std::fmt::Debug>(right: &str, wrong: &str, why: &str) {
+    let json = |text| Json::read(text, 1).unwrap();
+    let (mut is, mut was) = (T::default(), T::default());
+    is.anew(json(right), &mut Notes::new()).unwrap();
+    was.anew(json(right), &mut Notes::new()).unwrap();
+    assert_ne!(is, T::default());
+    let problem = is.anew(json(wrong), &mut Notes::new()).unwrap_err();
+    assert_eq!((problem.why.as_str(), is), (why, was), "{wrong}");
+}
+
+#[test]
+fn what_cannot_be_read_changes_nothing() {
+    let missing = "is missing";
+    let (key, short) = (r#"{"t":1,"v":2}"#, r#"{"t":3}"#);
+    stays::<Vec<Key<f64>>>(&format!("[{key}]"), &format!("[{key},{short}]"), missing);
+    stays::<Key<f64>>(key, short, missing);
+    stays::<Option<Key<f64>>>(key, short, missing);
+    let text = "should be a text";
+    let (parts, wrong) = (
+        r#"{"a":{"name":"A"}}"#,
+        r#"{"b":{"name":"B"},"c":{"name":3}}"#,
+    );
+    stays::<Names<Part>>(parts, wrong, text);
+    stays::<Kept<String, Part>>(parts, wrong, text);
+    stays::<std::collections::BTreeMap<String, String>>(r#"{"a":"A"}"#, r#"{"b":"B","c":3}"#, text);
+}
+
+#[test]
+fn of_two_with_one_name_the_last_one_counts() {
+    let part = |text| ("a".into(), Json::read(text, 1).unwrap());
+    // No text can say that.
+    let all = [r#"{"name":"A","kind":"bone"}"#, r#"{"name":"B"}"#].map(part);
+    let mut parts = Names::<Part>::default();
+    let json = Is::Object(all.into()).into();
+    parts.read(json, &mut Notes::new()).unwrap();
+    assert_eq!(parts.len(), 1);
+    assert_eq!((&*parts["a"].name, &*parts["a"].kind), ("B", "part"));
 }

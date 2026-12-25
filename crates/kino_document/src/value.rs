@@ -1,6 +1,6 @@
 use kino_math::{Time, color::Space};
 
-use crate::field::{Field, Inside, Notes, Plain, made, record};
+use crate::field::{Field, Inside, Notes, Plain, Read, made, record};
 use crate::json::{Is, Json, Problem};
 use crate::keyable::{KEYS, Keyed};
 use crate::scene_records::Anchor;
@@ -76,8 +76,8 @@ fn change(json: &Json, notes: &mut Notes) -> Result<Option<&'static str>, Proble
     Ok(Some(kind))
 }
 
-impl<T: Field + Default> Field for Value<T> {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+impl<T: Field + Default + 'static> Field for Value<T> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
         *self = match change(&json, notes)? {
             None => Self::Fixed(made(json, notes)?),
             Some("keys") => Self::Keys(made(json, notes)?),

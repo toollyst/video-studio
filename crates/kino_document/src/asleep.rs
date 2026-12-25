@@ -67,7 +67,7 @@ fn follow<'a>(at: Place, record: &'a mut dyn Field, path: &[Json]) -> Result<Way
             }
             (Inside::List(all), Is::Number(_)) => {
                 let nth = index(name).ok_or_else(does_not_fit)?;
-                let one = all.into_iter().nth(nth).ok_or_else(|| nothing_at(nth))?;
+                let one = all.one_mut(nth).ok_or_else(|| nothing_at(nth))?;
                 (Step::At(nth), one)
             }
             (Inside::Free, _) => {
@@ -167,11 +167,12 @@ fn sleeping(
         }
         Inside::List(fields) => {
             let written = json.is.list().unwrap_or_default();
-            for (nth, (field, json)) in fields.into_iter().zip(written).enumerate() {
+            fields.each(|nth, field| {
+                let Some(json) = written.get(nth) else { return };
                 path.push(Is::Number(nth.to_string()).into());
                 sleeping(at, field, json, path, all);
                 path.pop();
-            }
+            });
         }
         _ => {}
     }
@@ -194,9 +195,7 @@ fn texts(field: &mut dyn Field, path: &mut Vec<Json>, found: &mut dyn FnMut(&[Js
             }
         }
         Inside::List(fields) => {
-            for (at, field) in fields.into_iter().enumerate() {
-                go(Is::Number(at.to_string()), field);
-            }
+            fields.each(|at, field| go(Is::Number(at.to_string()), field));
         }
         _ => {}
     }
@@ -216,7 +215,7 @@ pub fn own_ids<T: Field + Clone>(of: &T) -> Vec<String> {
                     }
                 }
             }
-            Inside::List(fields) => fields.into_iter().for_each(|one| find(one, all)),
+            Inside::List(fields) => fields.each(|_, one| find(one, all)),
             Inside::Named(it) => it.all().into_iter().for_each(|(_, one)| find(one, all)),
             _ => {}
         }

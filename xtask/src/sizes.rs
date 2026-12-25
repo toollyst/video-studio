@@ -1,7 +1,7 @@
 //! What a visitor downloads: what comes before the first picture, which never gets more, and
 //! everything, which may grow, but only on purpose.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -104,7 +104,18 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // that are kept, and saying a place anew so that nothing jumps.
 // Keeping a project whole that several tabs have open, or that another program changes in its
 // folder, took 6.
-const EVERYTHING_KB: usize = 1299;
+// Reading, writing, keeping and copying every record with the same code gave 72 of the engine back.
+const EVERYTHING_KB: usize = 1227;
+
+/// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
+/// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
+/// something into `record!`, or into a list or a table of anything, that every one of them gets a
+/// copy of: put it into a function that takes a `dyn Record` or a `dyn Field` instead.
+const RECORD_BYTES: usize = 3360;
+/// What every record looks like, see `crates/kino_document/src/shape.rs`.
+const SHAPES: &str = "crates/kino_document/src/shapes";
+/// These have a shape too, but only a few functions of their own and no fields.
+const NO_RECORDS: [&str; 4] = ["Body", "Calc", "Set", "Value"];
 
 /// What reads pictures. It is in the part that comes later, and in no other.
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];
@@ -142,6 +153,9 @@ pub fn check() -> Outcome {
         text += &format!("\n{}", table(name, &functions));
         inside.push(functions);
     }
+    let shapes = shapes()?;
+    let record = ten_fields(&inside[0], &shapes).ok_or("the engine has no records in it")?;
+    text += &format!("\na record with ten fields costs {record} bytes of {RECORD_BYTES}\n");
     println!("\n{text}");
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         let written = fs::OpenOptions::new()
@@ -163,6 +177,12 @@ pub fn check() -> Outcome {
         let readers = readers.join(", ");
         return Err(format!(
             "the engine has {readers} in it, which belongs into the later part (kino_wasm_media)"
+        ));
+    }
+    if record > RECORD_BYTES {
+        return Err(format!(
+            "every record costs more than it did: {record} bytes for ten fields, and \
+             RECORD_BYTES in xtask/src/sizes.rs is {RECORD_BYTES}"
         ));
     }
     if first > FIRST_KB {
@@ -318,6 +338,62 @@ fn table(name: &str, functions: &Functions) -> String {
     text
 }
 
+/// The newest text about every sort of file.
+fn shapes() -> Outcome<Vec<String>> {
+    let folder = root().join(SHAPES);
+    let problem = |e: std::io::Error| format!("{SHAPES}: {e}");
+    let mut newest = BTreeMap::new();
+    for entry in fs::read_dir(&folder).map_err(problem)? {
+        let name = entry.map_err(problem)?.file_name();
+        let name = name.to_string_lossy();
+        let mut parts = name.split('.');
+        if let (Some(kind), Some(Ok(number))) = (parts.next(), parts.next().map(str::parse::<u32>))
+        {
+            let last = newest.entry(kind.to_string()).or_default();
+            *last = number.max(*last);
+        }
+    }
+    let read = |(kind, number)| fs::read_to_string(folder.join(format!("{kind}.{number}.txt")));
+    newest
+        .into_iter()
+        .map(|one| read(one).map_err(problem))
+        .collect()
+}
+
+/// How many bytes ten fields of a record have in functions that are there for one record alone,
+/// on average over all of them. What a table of names and pointers has in it does not count, and
+/// neither do the rules about what may be in a record.
+fn ten_fields(functions: &Functions, shapes: &[String]) -> Option<usize> {
+    let bare = |name: &str| name.split('<').next().unwrap_or_default().to_string();
+    let mut records = BTreeMap::new();
+    for shape in shapes {
+        let mut record = "";
+        for line in shape.lines() {
+            if !line.starts_with(' ') {
+                record = line;
+            } else if !NO_RECORDS.contains(&&*bare(record)) {
+                let fields: &mut BTreeSet<&str> = records.entry(record).or_default();
+                fields.extend(line.split_whitespace().next());
+            }
+        }
+    }
+    let fields: usize = records.values().map(BTreeSet::len).sum();
+    let names: BTreeSet<String> = records.keys().map(|name| bare(name)).collect();
+
+    let is_of_one = |name: &str| {
+        let mut types = name.split("kino_document::").skip(1).map(|rest| {
+            let end = rest.find(|c: char| !c.is_alphanumeric() && c != '_' && c != ':');
+            rest[..end.unwrap_or(rest.len())].rsplit("::").next()
+        });
+        owner(name) == "kino_document"
+            && !name.contains("kino_document::rules::")
+            && types.any(|one| one.is_some_and(|one| names.contains(one)))
+    };
+    let own = functions.iter().filter(|(name, _)| is_of_one(name));
+    let bytes: usize = own.map(|(_, size)| size).sum();
+    (bytes * 10).checked_div(fields).filter(|bytes| *bytes > 0)
+}
+
 fn readers(functions: &Functions) -> Vec<&'static str> {
     let is_there = |reader: &&str| {
         let mut names = functions.iter().map(|(name, _)| name);
@@ -408,5 +484,38 @@ mod tests {
         assert_eq!(readers(&all), ["png"]);
         assert_eq!(functions(&wasm[..wasm.len() - 1]), None);
         assert_eq!(functions(b"<!doctype html>"), None);
+    }
+
+    #[test]
+    fn only_what_is_there_for_one_record_counts() {
+        let functions = [
+            (
+                "<kino_document::records::At as kino_document::field::Record>::values",
+                30,
+            ),
+            (
+                "<alloc::vec::Vec<kino_document::value::Key<f64>> as Clone>::clone",
+                70,
+            ),
+            // For all of them, for none of them, a rule, and in another crate.
+            ("kino_document::field::read_record", 1000),
+            ("<kino_document::value::Value<f64> as Clone>::clone", 1000),
+            (
+                "kino_document::rules::of::<kino_document::records::At>",
+                1000,
+            ),
+            ("kino_engine::<kino_document::records::At>::draw", 1000),
+        ];
+        let functions = functions
+            .map(|(name, size)| (name.to_string(), size))
+            .into();
+        // The second text has one of them again.
+        let shapes = [
+            "At\n  p Value<f64> 0\n  q *Turn\nKey<f64>\n  t *Time\n",
+            "At\n  p x\n",
+        ];
+        let shapes = [shapes[0], shapes[1], "Value<f64>\n  f64, keys: Keys\n"].map(String::from);
+        assert_eq!(ten_fields(&functions, &shapes), Some(100 * 10 / 3));
+        assert_eq!(ten_fields(&Vec::new(), &shapes), None);
     }
 }

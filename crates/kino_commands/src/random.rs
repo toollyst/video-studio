@@ -1,9 +1,7 @@
 //! Commands that anybody might give, in any order. They come from what every command says it
 //! needs, so a new one is in the tests by itself. `kino_session` uses this file too.
 
-use std::collections::BTreeMap;
-
-use kino_document::{EntityId, Is, Json, Own, Place, PlacementId, PointId, Project};
+use kino_document::{EntityId, Is, Json, Kept, Own, Place, PlacementId, PointId, Project};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::{About, Shape, about, names};
@@ -235,7 +233,7 @@ pub fn envelope(project: &Project, name: &str, args: &str) -> String {
     format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"{seen}}}"#)
 }
 
-fn one_of<K: ToString, V>(all: &BTreeMap<K, V>, dice: &mut Dice) -> Option<String> {
+fn one_of<K: ToString, V>(all: &Kept<K, V>, dice: &mut Dice) -> Option<String> {
     let at = (!all.is_empty()).then(|| dice.below(all.len()))?;
     Some(format!("\"{}\"", all.keys().nth(at)?.to_string()))
 }

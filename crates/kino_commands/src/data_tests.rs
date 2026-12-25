@@ -106,7 +106,7 @@ fn a_file_of_commands_can_name_data_and_swap_and_delete_it() {
     let written = |text: &str| {
         let made = run_file(&Files::new(), text).unwrap();
         let project = Project::open(&made.files).unwrap().0;
-        let all = project.data.into_values();
+        let all = project.data.values().cloned();
         all.map(|data| (data.name, data.parts)).collect::<Vec<_>>()
     };
     let text = format!("{make}\n{swap}\n");

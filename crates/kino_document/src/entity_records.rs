@@ -14,6 +14,7 @@ use crate::id::{
     ResultId, SceneId, ShotId,
 };
 use crate::json::{Is, Json};
+use crate::kept::Kept;
 use crate::openpbr::Property;
 use crate::records::{Body, Entity, empty};
 use crate::scene_records::{Override, Surface, Target};
@@ -93,9 +94,9 @@ record! {
     /// How a surface looks. The names in `base` are those of [`crate::OPENPBR`], and the layers
     /// lie on top of it, the last one uppermost.
     Material {
-        base: BTreeMap<String, Any> = BTreeMap::new(),
+        base: Kept<String, Any> = Kept::default(),
         layers: Vec<MaterialLayer> = vec![] => asleep,
-        maps: BTreeMap<String, Map> = BTreeMap::new(), look: Option<DrawnLook> = None => asleep,
+        maps: Kept<String, Map> = Kept::default(), look: Option<DrawnLook> = None => asleep,
     }
     /// `in` is the layer that holds it, when that is a group. `blend` is `mix`, or `layer` when
     /// only the light that got through it reaches what is below.
@@ -103,8 +104,8 @@ record! {
         id: MaterialLayerId, name: String = String::new(), kind: String = String::new(),
         r#in as "in": Option<MaterialLayerId> = None, on: bool = true, locked: bool = false,
         weight: Value<f64> = Value::Fixed(1.0), blend: String = "mix".into(),
-        values: BTreeMap<String, Any> = BTreeMap::new(),
-        maps: BTreeMap<String, Map> = BTreeMap::new(), mask: Vec<LayerMask> = vec![],
+        values: Kept<String, Any> = Kept::default(),
+        maps: Kept<String, Map> = Kept::default(), mask: Vec<LayerMask> = vec![],
         code: Option<CodeId> = None,
     }
     LayerMask {
@@ -146,7 +147,7 @@ record! {
     /// the same names of colors.
     DrawingBody {
         rate: [u32; 2] = [24, 1], drawings: Vec<Drawing> = vec![], sheet: Vec<Exposed> = vec![],
-        palettes: BTreeMap<String, BTreeMap<String, Json>> = BTreeMap::new(),
+        palettes: Kept<String, BTreeMap<String, Json>> = Kept::default(),
         palette: String = String::new(),
     }
     /// One with many strokes has them in the asset.

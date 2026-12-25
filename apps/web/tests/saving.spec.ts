@@ -258,8 +258,17 @@ const inFolder = (page: Page, name: string): Promise<Record<string, string>> =>
         } else await walk(one as FileSystemDirectoryHandle, `${inside}${name}/`);
       }
     };
-    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(name), "");
-    return all;
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+    // While the project is saved, a file can go after it was listed. Then all is read again.
+    for (let left = 5; ; left--) {
+      try {
+        await walk(folder, "");
+        return all;
+      } catch (error) {
+        if (!left || (error as Error).name !== "NotFoundError") throw error;
+        for (const path in all) delete all[path];
+      }
+    }
   }, name);
 
 const records = (all: Record<string, string>) =>

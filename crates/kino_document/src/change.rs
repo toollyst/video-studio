@@ -526,7 +526,7 @@ pub(crate) fn spell(field: &mut dyn Field, json: &mut Json, path: &[Step]) {
             }
         }
         (Step::At(at), Inside::List(fields), Is::List(all)) => {
-            if let Some((field, json)) = fields.into_iter().zip(all).nth(*at) {
+            if let Some((field, json)) = fields.one_mut(*at).zip(all.get_mut(*at)) {
                 spell(field, json, rest);
             }
         }

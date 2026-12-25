@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::change::{Change, Place, wrong};
-use crate::field::{Field, Notes, Plain, record};
+use crate::field::{Field, Notes, Plain, Read, record};
 use crate::files::Project;
 use crate::id::DataId;
 use crate::json::{Is, Json, Problem};
@@ -59,7 +59,7 @@ impl fmt::Display for Hash {
 }
 
 impl Field for Hash {
-    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Read {
         let hash = json.is.text().and_then(Self::parse);
         *self = hash.ok_or_else(|| Problem::new(json.line, "should be a SHA-256 of 64 digits"))?;
         Ok(())

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::field::{Field, Notes, Plain, object};
+use crate::field::{Field, Notes, Plain, Read, object};
 use crate::json::{Is, Json, Problem};
 
 /// Something that is calculated, and could be in another way.
@@ -139,7 +139,7 @@ impl Calc {
 }
 
 impl Field for Calc {
-    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Read {
         let mut all: BTreeMap<_, _> = WAYS.iter().map(|way| (way.name.to_string(), 1)).collect();
         for (name, json) in object(json)? {
             let is = i64::of(&json.is).filter(|is| *is > 0).ok_or_else(|| {

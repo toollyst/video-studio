@@ -12,6 +12,7 @@ use crate::id::{
     CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, is_id,
 };
 use crate::json::{self, Is, Json, Problem};
+use crate::kept::Kept;
 use crate::keyable::calculated;
 use crate::marks::Marks;
 use crate::old;
@@ -125,24 +126,24 @@ pub struct Newer {
 #[allow(missing_docs)]
 pub struct Project {
     pub settings: Settings,
-    pub entities: BTreeMap<EntityId, Entity>,
-    pub locations: BTreeMap<LocationId, Location>,
-    pub scenes: BTreeMap<SceneId, Scene>,
+    pub entities: Kept<EntityId, Entity>,
+    pub locations: Kept<LocationId, Location>,
+    pub scenes: Kept<SceneId, Scene>,
     /// Each with the scene it stands in.
-    pub placements: BTreeMap<PlacementId, (SceneId, Placement)>,
-    pub motions: BTreeMap<(SceneId, PlacementId), Motion>,
-    pub films: BTreeMap<FilmId, Film>,
+    pub placements: Kept<PlacementId, (SceneId, Placement)>,
+    pub motions: Kept<(SceneId, PlacementId), Motion>,
+    pub films: Kept<FilmId, Film>,
     /// Each with the film it belongs to.
-    pub shots: BTreeMap<ShotId, (FilmId, Shot)>,
+    pub shots: Kept<ShotId, (FilmId, Shot)>,
     /// Each with whose it is.
-    pub rows: BTreeMap<RowId, (Home, Row)>,
+    pub rows: Kept<RowId, (Home, Row)>,
     /// The texts of the programs of entities, each as it is in its file.
     pub codes: BTreeMap<(EntityId, CodeId), String>,
     /// What stands in a group instead of a scene, each with that group.
-    pub within: BTreeMap<PlacementId, (EntityId, Placement)>,
-    pub within_motions: BTreeMap<(EntityId, PlacementId), Motion>,
+    pub within: Kept<PlacementId, (EntityId, Placement)>,
+    pub within_motions: Kept<(EntityId, PlacementId), Motion>,
     /// What is too big for a text, and in which pieces it is.
-    pub data: BTreeMap<DataId, Data>,
+    pub data: Kept<DataId, Data>,
     pub(crate) lines: BTreeMap<String, KeptLines>,
     /// The files this version does not know, and the programs that cannot be read.
     pub(crate) others: Files,

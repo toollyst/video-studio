@@ -113,8 +113,9 @@ fn is_usual(is: &Frame) -> bool {
 
 /// Over how much of its path it looks, and the points of that. Both are there.
 fn path_of(world: &mut World, id: PlacementId) -> (&mut f64, &mut Vec<Point>) {
-    let mut motions = world.project.motions.iter_mut();
-    let (_, motion) = motions.find(|((_, one), _)| *one == id).unwrap();
+    let motions = &mut world.project.motions;
+    let of = *motions.keys().find(|(_, one)| *one == id).unwrap();
+    let motion = motions.get_mut(&of).unwrap();
     let layer = &mut motion.takes[0].layers[0];
     let along = layer.facing.as_mut().unwrap().along.as_mut().unwrap();
     let path = layer.position.as_mut().unwrap().path.as_mut().unwrap();

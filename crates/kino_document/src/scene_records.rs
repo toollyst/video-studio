@@ -11,7 +11,7 @@ use kino_math::Time;
 
 use crate::change::Place;
 use crate::entity_records::{Calculated, Plate};
-use crate::field::{Field, Inside, Notes, Said, made, record};
+use crate::field::{Field, Inside, Notes, Read, Said, made, record};
 use crate::film_records::{
     Approval, Edition, Line, Marker, Note, Score, Sound, Task, Title, Transition,
 };
@@ -211,7 +211,7 @@ impl Default for Words {
 }
 
 impl Field for Words {
-    fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
         *self = match &json.is {
             Is::Object(_) => Self::Each(made(json, notes)?),
             _ => Self::One(made(json, notes)?),

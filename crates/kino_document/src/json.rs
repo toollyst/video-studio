@@ -104,6 +104,12 @@ impl Problem {
     }
 }
 
+impl From<Box<Self>> for Problem {
+    fn from(problem: Box<Self>) -> Self {
+        *problem
+    }
+}
+
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.name {
@@ -166,7 +172,9 @@ impl<'a> Lines<'a> {
             [b'{', ..] => {
                 let mut reader = serde_json::Deserializer::from_str(raw);
                 let all = reader.deserialize_map(Fields).map_err(wrong)?;
-                let all = all.into_iter().map(|(name, one)| Ok((name, read(one)?)));
+                let all = all
+                    .into_iter()
+                    .map(|(name, one)| Ok::<_, Problem>((name, read(one)?)));
                 let all: Vec<(String, Json)> = all.collect::<Result<_, _>>()?;
                 let mut names: Vec<_> = all.iter().map(|(name, v)| (name, v.line)).collect();
                 kino_math::sort_by(&mut names, Ord::cmp);

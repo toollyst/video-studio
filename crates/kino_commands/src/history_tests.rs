@@ -686,3 +686,33 @@ fn a_round(world: &mut World, dice: &mut Dice) -> [Duration; 3] {
     times.sort();
     [500, 990, 999].map(|at| times[at])
 }
+
+/// Half of all times for what goes through every record of a big project. Run by hand, like the
+/// one above, to compare two versions with each other.
+#[test]
+#[ignore = "measures time"]
+#[allow(clippy::disallowed_methods)]
+fn how_long_all_records_of_a_big_project_take() {
+    let project = big();
+    let files = project.to_files();
+    let id = *project.placements.keys().nth(5000).unwrap();
+    let half = |name: &str, rounds: usize, run: &mut dyn FnMut(usize)| {
+        let mut times: Vec<Duration> = Vec::new();
+        for round in 0..rounds {
+            let start = Instant::now();
+            run(round);
+            times.push(start.elapsed());
+        }
+        times.sort();
+        println!("{name}: {:?}", times[rounds / 2]);
+    };
+    half("open", 20, &mut |_| drop(Project::open(&files).unwrap()));
+    half("save", 20, &mut |_| drop(project.to_files()));
+    half("copy", 20, &mut |_| drop(project.clone()));
+    let history = History::default();
+    let mut world = World { project, history };
+    half("change", 400, &mut |x| {
+        let args = format!(r#"{{"of":"{id}","path":["at","p"],"to":[{x},1,2]}}"#);
+        world.did("value.set", &args);
+    });
+}

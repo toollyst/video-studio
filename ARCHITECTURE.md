@@ -83,6 +83,8 @@ What an older version wrote opens as it was, and what a newer one wrote is never
 4. Neither the type nor the usual value ever changes, and the name of a field that is gone is not used again.
 5. `id` is only what a record calls itself. To point at another one, say `of`, `placement` or `entity`.
 
+There are more than a hundred records, and there will be many more, so whatever is there again for each of them makes the engine larger. `record!` gives a record a list with the names of its fields and a way to each value; reading, writing and changing one alone are functions that are there once, for a `dyn Record` or a `dyn Field`. A table of records is a `Kept`, which only knows where they are, and not a `BTreeMap`, which has them in it and is there again for every type. Only the parts and materials of an entity are in one, because all of them are looked at after every change.
+
 `=> asleep` in `record!` marks a field that is kept and does nothing yet. Whoever makes it work takes the mark away. `project.sleeping` lists all of them in a project.
 
 An entity is one file, `entities/<id>.json`, however many parts it has. What would be too long in it, or is easier to edit alone, is beside it:
@@ -163,4 +165,4 @@ All tests of a crate that live outside its code are one program (`tests/it/main.
 
 - **On your disk:** debug information is cut to what a readable backtrace needs. `cargo xtask` clears `target` when Rust gets a new version, and when it grows too big.
 - **In CI:** only main writes to the cache, and only what others made, not our own results. A change to texts alone skips everything but the check for private files and typos.
-- **For visitors:** what comes before the first picture and everything together each have a budget in `xtask/src/sizes.rs`. The first is never raised. Whatever is large and not needed at once goes into a later part, like `kino_wasm_media`, which the page fetches by itself. CI shows every file's size, how much of the engine each crate is, and stops when it is over.
+- **For visitors:** what comes before the first picture and everything together each have a budget in `xtask/src/sizes.rs`. The first is never raised. Whatever is large and not needed at once goes into a later part, like `kino_wasm_media`, which the page fetches by itself. CI shows every file's size, how much of the engine each crate is and how much a record costs, and stops when it is over.

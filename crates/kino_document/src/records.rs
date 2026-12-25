@@ -8,7 +8,7 @@ use crate::calc::Calc;
 use crate::entity_records::{
     CameFrom, Code, DrawingBody, Edit, Material, Part, Physics, Standin, Variants, Wearing,
 };
-use crate::field::{Field, Inside, Names, Notes, Plain, called, made, record};
+use crate::field::{Field, Inside, Names, Notes, Plain, Read, called, made, record};
 use crate::film_records::{
     Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, Panel, Parked, Performed, Pin,
     Print, Section, ShotLayer, Source, StoryPart,
@@ -18,6 +18,7 @@ use crate::id::{
     StorySceneId, TakeId,
 };
 use crate::json::{Is, Json, Problem};
+use crate::kept::Kept;
 use crate::keyable::KEYS;
 use crate::order::Order;
 use crate::scene_records::{
@@ -84,7 +85,7 @@ record! {
         id: PlacementId, entity: EntityId, order: Order, label: Option<String> = None,
         parent: Option<Parent> = None, at: At = At::default(), pinned: bool = false,
         release: Option<i64> = None => asleep, was: Option<EntityId> = None => asleep,
-        states: BTreeMap<String, Value<Json>> = BTreeMap::new() => asleep,
+        states: Kept<String, Value<Json>> = Kept::default() => asleep,
         show: Show = Show::default(), clock: Clock = Clock::default() => asleep,
         overrides: Vec<Override> = vec![] => asleep,
     }
@@ -118,8 +119,8 @@ record! {
         mask: Vec<String> = vec![] => asleep, on: bool = true => asleep,
         solo: bool = false => asleep, locked: bool = false => asleep,
         acts: Vec<Act> = vec![] => asleep, clips: Vec<Clip> = vec![] => asleep,
-        body: BTreeMap<String, Keys<Json>> = BTreeMap::new() => asleep,
-        face: BTreeMap<String, Keys<Json>> = BTreeMap::new() => asleep,
+        body: Kept<String, Keys<Json>> = Kept::default() => asleep,
+        face: Kept<String, Keys<Json>> = Kept::default() => asleep,
         channels: Vec<Channel> = vec![], rig: Option<Rig> = None => asleep,
         focus: Vec<Focus> = vec![] => asleep,
     }
@@ -296,7 +297,7 @@ impl Default for Body {
 }
 
 impl Field for Body {
-    fn read(&mut self, json: Json, _: &mut Notes) -> Result<(), Problem> {
+    fn read(&mut self, json: Json, _: &mut Notes) -> Read {
         *self = Self::Other(json);
         Ok(())
     }

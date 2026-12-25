@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use crate::change::Place;
+use crate::change::{Place, does_not_fit};
 use crate::entity_records::Material;
 use crate::field::{Field, Inside, Names, Notes, Record};
 use crate::files::Project;
@@ -228,7 +228,11 @@ impl<'a> Own<'a> {
             })
         } else {
             let (keyed, field) = self.find(path).ok_or("it has no such value")?;
-            to(keyed).map_or(Ok(()), |to| field.anew(to, &mut Notes::new()))
+            to(keyed).map_or(Ok(()), |to| match to.is {
+                // In a file that would be the same as no value.
+                Is::Nothing => Err(does_not_fit()),
+                _ => Ok(field.anew(to, &mut Notes::new())?),
+            })
         };
         made.map_err(|_: Problem| "what is written there cannot be read")
     }
@@ -252,10 +256,9 @@ impl Channel {
 pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dyn Record) -> bool {
     let names: Vec<_> = path.iter().filter_map(|name| name.is.text()).collect();
     let is_keys = inside
-        .fields()
-        .0
+        .columns()
         .first()
-        .is_some_and(|(name, ..)| *name == "keys");
+        .is_some_and(|one| one.name == "keys");
     matches!(at, Place::Placement(..) | Place::Entity(_))
         && is_keys
         && keyed.is_some()

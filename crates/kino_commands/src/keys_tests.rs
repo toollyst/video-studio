@@ -80,7 +80,7 @@ fn a_value_begins_to_change_and_stops_again() {
             world.set(ball, field, t * SECOND, v);
         }
         assert_eq!(world.channels(ball)[0].keys.len(), 3);
-        let range = world.project.motions.values().last().unwrap().takes[0].range;
+        let range = world.project.motions.values().next_back().unwrap().takes[0].range;
         assert_eq!(range.map(Time::flicks), [SECOND, 3 * SECOND]);
         assert_eq!(world.value(ball, field, 9 * SECOND), v);
         world

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::calc::Calc;
 use crate::data::Data;
-use crate::field::{Field, Record};
+use crate::field::{Column, Field, Record};
 use crate::files::{KINDS, version_of};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
 use crate::scene_records::{Row, Sky};
@@ -29,13 +29,14 @@ impl Shapes {
         // It can be inside itself.
         self.0.insert(name.clone(), String::new());
         let mut lines = String::new();
-        for ((field, needed, usual), is) in usual.fields().0.into_iter().zip(types(self)) {
-            lines += &if needed {
-                format!("  {field} *{is}")
+        let both = usual.columns().iter().zip(usual.all().0);
+        for ((Column { name, needed, .. }, usual), is) in both.zip(types(self)) {
+            lines += &if *needed {
+                format!("  {name} *{is}")
             } else {
-                format!("  {field} {is} ")
+                format!("  {name} {is} ")
             };
-            if !needed {
+            if !*needed {
                 usual.write().write_line(&mut lines);
             }
             lines = lines.trim_end().to_string() + "\n";
