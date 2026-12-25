@@ -41,14 +41,14 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     (
         "placements.jsonl",
-        "release was states show clock overrides",
+        "release was states show/shadow show/mirror show/holdout show/catcher clock overrides",
     ),
     (
         "/motion/",
         "takes/*/performance takes/*/stars takes/*/status takes/*/locked \
          takes/*/layers/*/weight takes/*/layers/*/mask takes/*/layers/*/on takes/*/layers/*/solo \
          takes/*/layers/*/locked takes/*/layers/*/acts takes/*/layers/*/clips \
-         takes/*/layers/*/body takes/*/layers/*/face takes/*/layers/*/channels \
+         takes/*/layers/*/body takes/*/layers/*/face takes/*/layers/*/channels/*/keys \
          takes/*/layers/*/rig takes/*/layers/*/focus takes/*/layers/*/position/axes \
          takes/*/layers/*/position/raw takes/*/layers/*/position/follow \
          takes/*/layers/*/position/spans takes/*/layers/*/position/path/points/*/anchor \
@@ -196,7 +196,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 137);
+    assert_eq!(wanted.len(), 140);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {
@@ -229,7 +229,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     assert!(seen[0].0 == seen[1].0, "{} {}", seen[0].0, seen[1].0);
     assert!(seen[0].1 == seen[1].1);
 
-    // A value that would change with time is known, but not calculated.
+    // Where something is changes along a path, and not with keys, which are known all the same.
     engine.open(&two_shots()).unwrap();
     assert!(asleep(&mut engine).is_empty());
     let keys = r#"{"keys":[{"t":0,"v":[0,0,0]}]}"#;

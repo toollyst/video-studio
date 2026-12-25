@@ -1,12 +1,80 @@
 //! V-04: the moments on a path follow each other, at least a millisecond after it has left the
-//! one before.
+//! one before. So do those of keys.
 
-use super::{Broken, MOMENT, Rule, field, layers, motion, seconds, way};
+use super::{Broken, MOMENT, Rule, field, layers, motion, placed, seconds, way};
 use crate::change::{Place, Step};
 use crate::files::Project;
-use crate::records::{Motion, Point};
+use crate::records::{Body, Motion, Point};
+use crate::value::{Key, Value};
+
+/// Keys that come too early are left out, so nothing stops because of them.
+fn keys<T>(all: &[Key<T>], project: &Project, at: Place, to: Vec<Step>, out: &mut Vec<Broken>) {
+    for (i, two) in all.windows(2).enumerate() {
+        let next = two[0].t.flicks().saturating_add(MOMENT);
+        if two[1].t.flicks() < next {
+            let (who, t, before) = (project.call(at), seconds(two[1].t), seconds(two[0].t));
+            let say = format!("a key of {who} is at {t}, but the one before is at {before}");
+            let next = seconds(kino_math::Time::from_flicks(next));
+            let fix = format!("give it a time of {next} or later, or take it out");
+            let path = [&to[..], &[Step::At(i + 1), field("t")]].concat();
+            out.push(Broken::new(Rule::Times, at, path, say, fix));
+        }
+    }
+}
+
+/// The same for keys that stand in a field itself.
+fn own<T>(value: &Value<T>, project: &Project, at: Place, to: &'static str, out: &mut Vec<Broken>) {
+    if let Value::Keys(is) = value {
+        keys(&is.keys, project, at, way(&[], to, &[]), out);
+    }
+}
 
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
+    for (_, to, layer) in motion(project, at).into_iter().flat_map(layers) {
+        for (n, channel) in layer.channels.iter().enumerate() {
+            let to = way(&to, "channels.#.keys", &[n]);
+            keys(&channel.keys, project, at, to, out);
+        }
+    }
+    match at {
+        Place::Placement(..) => {
+            if let Some(is) = placed(project, at) {
+                own(&is.at.s, project, at, "at.s.keys", out);
+            }
+        }
+        Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
+            match &entity.body {
+                Body::Box(is) => own(&is.params.size, project, at, "body.params.size.keys", out),
+                Body::Ball(is) => own(
+                    &is.params.radius,
+                    project,
+                    at,
+                    "body.params.radius.keys",
+                    out,
+                ),
+                Body::Plane(is) => own(&is.params.size, project, at, "body.params.size.keys", out),
+                Body::Sun(is) => own(&is.params.power, project, at, "body.params.power.keys", out),
+                Body::Camera(is) => own(&is.lens, project, at, "body.lens.keys", out),
+                Body::Drawing(_) | Body::Other(_) => {}
+            }
+            for (slot, material) in entity.materials.iter() {
+                for value in material.base.values() {
+                    if let Value::Keys(is) = value {
+                        let mut to = vec![field("materials"), Step::Name(slot.as_str().into())];
+                        // Further in there are names that anybody can choose.
+                        to.push(field("base"));
+                        let mut found = Vec::new();
+                        keys(&is.keys, project, at, Vec::new(), &mut found);
+                        out.extend(found.into_iter().map(|one| Broken {
+                            path: to.clone(),
+                            ..one
+                        }));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
     for (path, points, _) in motion(project, at).map(paths).unwrap_or_default() {
         let mut last: Option<i64> = None;
         for (i, point) in points.iter().enumerate() {

@@ -1,0 +1,21 @@
+# What changes with time besides where something is. Comes after `two-shots.txt`.
+motion.setValueKey {"of":"$moving","field":"materials.main.base.base_color","t":0,"v":{"space":"srgb","v":[0.9,0.1,0.1]}}
+motion.setValueKey {"of":"$moving","field":"materials.main.base.base_color","t":1411200000,"v":{"space":"srgb","v":[0.9,0.8,0.1]}}
+motion.setValueKey {"of":"$moving","field":"materials.main.base.base_color","t":2822400000,"v":{"space":"p3","v":[0.1,0.3,0.9]}}
+
+growing = placement.drop {"scene":"$set","entity":"$ball","p":[-3,1.5,3]}
+motion.setValueKey {"of":"$growing","field":"at.s","t":0,"v":[0,0,0]}
+motion.setValueKey {"of":"$growing","field":"at.s","t":2469600000,"v":[1.5,1.5,1.5]}
+motion.setKeyShape {"of":"$growing","field":"at.s","t":0,"shape":"free"}
+motion.setKeyShape {"of":"$growing","field":"at.s","t":2469600000,"in":{"t":-1234800000,"v":[0.5,0.5,0.5]}}
+motion.setValueKey {"of":"$growing","field":"body.params.radius","t":705600000,"v":1}
+motion.setValueKey {"of":"$growing","field":"body.params.radius","t":2116800000,"v":0.6}
+motion.setKeyShape {"of":"$growing","field":"body.params.radius","t":705600000,"shape":"line"}
+
+sign = placement.drop {"scene":"$set","entity":"$floor","p":[3,3,-2],"q":[0.7071067811865476,0,0,0.7071067811865476],"s":[0.1,0.1,0.1]}
+motion.setValueKey {"of":"$sign","field":"show.picture","t":705600000,"v":true}
+motion.setValueKey {"of":"$sign","field":"show.picture","t":1411200000,"v":false}
+motion.setValueKey {"of":"$sign","field":"show.picture","t":2116800000,"v":true}
+
+motion.setValueKey {"of":"$wide","field":"body.lens","t":0,"v":35}
+motion.setValueKey {"of":"$wide","field":"body.lens","t":1764000000,"v":50}

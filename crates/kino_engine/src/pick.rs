@@ -7,7 +7,7 @@ use kino_evaluate::{
     PIECES, SceneMoment, Shape, Through, corner_of, evaluate_film, evaluate_scene, way_of,
 };
 use kino_frame::Thing;
-use kino_math::{add, dot, on_curve, subtract, unit};
+use kino_math::{Mat3, add, cross, dot, on_curve, subtract, unit};
 use kino_session::{Grip, Hand, take};
 
 use crate::ask::there;
@@ -170,6 +170,20 @@ pub fn under(is: &SceneMoment, id: PlacementId) -> Option<[f64; 3]> {
     (far <= down(own)? * 1.1 + 0.02).then(|| [at[0], at[1] - far, at[2]])
 }
 
+/// What is flat gets a bit of thickness, so that there are directions to go into.
+fn with_thickness(turn: Mat3) -> Mat3 {
+    let [x, y, z] = turn.columns();
+    let flat = |axis: [f64; 3]| axis == [0.0; 3];
+    let thin = |a, b| unit(cross(a, b)).map_or([0.0; 3], |up| up.map(|x| x * 1e-6));
+    let columns = match [flat(x), flat(y), flat(z)] {
+        [true, false, false] => [thin(y, z), y, z],
+        [false, true, false] => [x, thin(z, x), z],
+        [false, false, true] => [x, y, thin(x, y)],
+        _ => return turn,
+    };
+    Mat3(columns.map(|column| column.map(|x| x as f32)))
+}
+
 /// How far along the ray the box around a thing is met. Its near side does not count where
 /// nothing is seen yet: whoever stands in a room sees the wall on the other side.
 fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64) -> Option<f64> {
@@ -179,7 +193,8 @@ fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64)
         Shape::Plane([x, z]) => [x, 0.0, z],
     };
     // Into the directions of the thing itself, where the box is straight.
-    let (rows, volume) = (thing.place.turn.cofactors(), thing.place.turn.determinant());
+    let turn = with_thickness(thing.place.turn);
+    let (rows, volume) = (turn.cofactors(), turn.determinant());
     let way = subtract(from, thing.place.at);
     let (mut first, mut last) = (f64::NEG_INFINITY, f64::INFINITY);
     for (row, size) in rows.into_iter().zip(size) {

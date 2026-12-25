@@ -112,6 +112,7 @@ fn every_answer_looks_as_described() {
         let (first, (film, shot)) = engine.project.shots.iter().next().unwrap();
         let half = format!("sh_{:026}", 100 + round);
         let camera = shot.camera.unwrap();
+        let key = format!(r#""of":"{placement}","field":"at.s","t":0"#);
         let some = [
             ("drag.begin", r#"{"name":"placement.move"}"#),
             ("drag.update", &MOVE.replace("PL", &placement)),
@@ -129,6 +130,16 @@ fn every_answer_looks_as_described() {
                 "shot.join",
                 &format!(r#"{{"front":"{first}","back":"{half}"}}"#),
             ),
+            // By chance nothing has keys that these could be about.
+            (
+                "motion.setValueKey",
+                &format!(r#"{{{key},"take":"tk_{round:026}","layer":"ly_{round:026}"}}"#),
+            ),
+            (
+                "motion.setKeyShape",
+                &format!(r#"{{{key},"shape":"line"}}"#),
+            ),
+            ("motion.deleteKeys", &format!("{{{key}}}")),
             // By chance the shots or the cameras are mostly gone before.
             (
                 "shot.cutTo",

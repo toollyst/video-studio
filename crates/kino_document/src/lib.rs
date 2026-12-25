@@ -20,6 +20,7 @@ mod files;
 mod film_records;
 mod id;
 mod json;
+mod keyable;
 mod links;
 mod old;
 mod openpbr;
@@ -54,6 +55,7 @@ pub use film_records::{
 };
 pub use id::*;
 pub use json::{Is, Json, Problem};
+pub use keyable::{Keyed, NOT_KEYED, Own};
 pub use old::{fits, raise};
 pub use openpbr::{OPENPBR, Property, Sort};
 pub use order::Order;

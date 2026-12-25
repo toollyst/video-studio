@@ -1,8 +1,8 @@
 //! Questions about a project. They change nothing and leave no step to take back.
 
 use kino_commands::others::{
-    Convert, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf,
-    PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
+    Convert, Explain, FacingOf, FieldsOf, FramesOf, LegsOf, MaterialNotDrawn, MaterialValues,
+    MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
@@ -20,6 +20,7 @@ use crate::answer::{line, refused};
 use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
+use crate::keys::{explain, over_time};
 use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
@@ -129,7 +130,7 @@ pub struct Around<'a> {
 /// into the other space is cut off, and `srgb` is what the color looks like. With `linear` and
 /// `acescg` it can be brighter than 1, but not when `surface` is true, because no thing sends
 /// back more light than it gets. The answer to
-/// `project.outline` is in `outline.rs`, those about surfaces are in `material.rs`, that to `play.state` in `engine/play.rs`, that to
+/// `project.outline` is in `outline.rs`, those about surfaces are in `material.rs`, those about values that change with time in `keys.rs`, that to `play.state` in `engine/play.rs`, that to
 /// `engine.views` in `engine/views.rs`, and `kino_commands::History::ask` has those about what
 /// was done.
 pub fn ask(project: &Project, around: &Around, question: &str) -> String {
@@ -157,6 +158,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             there(project, id)?;
             Ok(facing(project, id))
         }
+        "value.explain" => explain(project, Explain::read(args)?),
+        "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, Pick::read(args)?),
         "under" => {
             let Under { placement: id, t } = Under::read(args)?;
@@ -248,7 +251,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, motion.legs, motion.facing, view.pick, under, film.frames, history.list, \
-                         history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, \
+                         history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))

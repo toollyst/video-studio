@@ -389,7 +389,7 @@ fn a_number_that_two_shots_have_can_be_given_up_by_either() {
 fn the_new_one_is_said() {
     let (q, s) = (
         format!("{POT} at.q [0,0,0,2]"),
-        format!("{POT} at.s [1,0,1]"),
+        format!("{POT} at.s [0,0,1]"),
     );
     for (before, then) in [(&q, &s), (&s, &q)] {
         let (name, args) = command(then);

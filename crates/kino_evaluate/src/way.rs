@@ -17,8 +17,13 @@ pub fn by_hand(motion: &Motion) -> Option<(&Layer, &[Point])> {
         return None;
     };
     let layer = &motion.takes[take].layers[layer];
+    Some((layer, points_of(layer)))
+}
+
+/// The points of the path in a layer.
+pub(crate) fn points_of(layer: &Layer) -> &[Point] {
     let path = layer.position.as_ref().and_then(|p| p.path.as_ref());
-    Some((layer, path.map_or(&[], |path| &path.points)))
+    path.map_or(&[], |path| &path.points)
 }
 
 /// Whether there is a point with a moment. Without one nothing goes anywhere.

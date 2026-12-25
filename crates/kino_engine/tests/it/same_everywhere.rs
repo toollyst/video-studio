@@ -4,11 +4,13 @@ use crate::maps::small_pictures;
 use crate::projects::two_shots;
 
 const COMMANDS: &str = include_str!("../../../../tests/commands/two-shots.txt");
+const KEYS: &str = include_str!("../../../../tests/commands/keys.txt");
 
 #[test]
 fn this_system_calculates_like_every_other() {
     let expected = include_str!("../../../../tests/same-everywhere.txt").trim();
-    let number = same_everywhere(&two_shots(), COMMANDS, &small_pictures());
+    let commands = [COMMANDS, KEYS].concat();
+    let number = same_everywhere(&two_shots(), &commands, &small_pictures());
     assert_eq!(number.unwrap(), expected);
 }
 

@@ -4,6 +4,8 @@ use std::fmt::Write;
 use kino_document::{
     Body, Field, Files, FilmId, Is, Json, Place, PlacementId, Project, SceneId, SeedId, Value,
 };
+use kino_evaluate::by_hand;
+use kino_math::Time;
 
 use crate::random::{Dice, some_command};
 use crate::tests::World;
@@ -396,6 +398,57 @@ fn the_camera_that_is_there_goes_to_where_the_set_has_its_own() {
     ] {
         let said = put(&mut world, scene, SMALL, &given(id)).unwrap_err().say;
         assert!(said.contains(why), "{said}");
+        assert!(world.project.to_files() == before);
+    }
+}
+
+/// Only its lens changes with time, and it goes nowhere.
+#[test]
+fn a_camera_with_another_lens_later_goes_into_a_set_and_keeps_its_keys() {
+    let mut world = World::new();
+    let scene = *world.project.scenes.keys().next().unwrap();
+    let camera = *world.project.placements.keys().nth(3).unwrap();
+    let new = r#","take":"tk_00000000000000000000000009","layer":"ly_00000000000000000000000009""#;
+    let args = format!(r#"{{"of":"{camera}","field":"body.lens","t":9,"v":50{new}}}"#);
+    world.run("motion.setValueKey", &args).unwrap();
+    let before = world.project.to_files();
+    let hand = |world: &World| {
+        let motion = &world.project.motions[&(scene, camera)];
+        let (layer, points) = by_hand(motion).unwrap();
+        let fields: Vec<_> = layer.channels.iter().map(|one| one.field.clone()).collect();
+        (
+            motion.takes[0].range,
+            points.len(),
+            fields,
+            layer.channels[0].clone(),
+        )
+    };
+    let (_, _, _, lens) = hand(&world);
+    // One of the set that stands still, and one with a path and keys of its own.
+    let row = |field: &str, v: &str| format!(r#"{{"field":"{field}","keys":[{{"t":0,"v":{v}}}]}}"#);
+    let (own, sensor) = (row("body.lens", "20"), row("body.sensor", "[36,24]"));
+    let path = r#""position":{"path":{"points":[{"id":"pt_00000000000000000000000001","p":[1,2,3],"t":705600000},{"id":"pt_00000000000000000000000002","p":[4,2,3],"t":1411200000}]}}"#;
+    let moves = format!(
+        r#""motions":[{{"placement":"pl_00000000000000000000000002","takes":[{{"id":"tk_00000000000000000000000001","range":[705600000,1411200000],"layers":[{{"id":"ly_00000000000000000000000001",{path},"channels":[{own},{sensor}]}}]}}]}},"#
+    );
+    let moving = SMALL.replace(r#""motions":["#, &moves);
+    let time = Time::from_flicks;
+    for (set, range, points, fields) in [
+        (SMALL, [time(9); 2], 0, vec!["body.lens"]),
+        (
+            &moving,
+            [time(0), time(1_411_200_000)],
+            2,
+            vec!["body.lens", "body.sensor"],
+        ),
+    ] {
+        let given = format!(r#"{},"camera":"{camera}""#, with(SEED));
+        put(&mut world, scene, set, &given).unwrap();
+        let at = world.project.placements[&camera].1.at.p.clone();
+        assert_eq!(at, Value::Fixed([1.0, 2.0, 3.0]));
+        let fields = fields.into_iter().map(String::from).collect();
+        assert_eq!(hand(&world), (range, points, fields, lens.clone()));
+        world.run("history.undo", "{}").unwrap();
         assert!(world.project.to_files() == before);
     }
 }

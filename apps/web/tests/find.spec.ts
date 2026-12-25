@@ -143,6 +143,11 @@ const how = (value: string, then: string) =>
     await second(page).getByRole("combobox", { name: "How" }).selectOption(value);
     await expect(second(page).getByLabel(then, { exact: true })).toBeVisible();
   });
+/** The size of the box has one moment, at the beginning. */
+const sized = both(box, async (page) => {
+  await field(page, "Size over time").click();
+  await expect(field(page, "Size: take this key away")).toBeVisible();
+});
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -201,6 +206,13 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "motion.setArrive": [how("own", "In"), typesThere("In", "9"), ["9"]],
   "motion.setLeave": [how("own", "Out"), typesThere("Out", "9"), ["9"]],
   "motion.setStay": [how("stops", "Stays"), typesThere("Stays", "2"), ["2"]],
+  "motion.setValueKey": [box, { v: undefined }, ["Size", "1"]],
+  "motion.setKeyShape": [
+    sized,
+    { t: 0, shape: "line", in: undefined, out: undefined },
+    ["Size", "0", "line"],
+  ],
+  "motion.deleteKeys": [sized, { t: 0 }, ["Size", "0"]],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],
   "shot.delete": [shot, presses("Take out")],

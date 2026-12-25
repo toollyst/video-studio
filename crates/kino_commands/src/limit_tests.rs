@@ -21,6 +21,8 @@ camera.createFromView: sensor lens
 scene.create scene.setSky: sky.color sky.nits sky.least sky.most
 entity.setMaterial: value.color value.nits value.least value.most value.number value.switch
 entity.setMaterial: value.factor value.direction value.range picture
+motion.setValueKey: power sensor lens
+motion.setValueKey: value.color value.nits value.least value.most value.number value.range
 film.setGrade: grade.bright grade.contrast grade.temperature grade.tint
 film.setFormat: timecode
 motion.setFacing: reach

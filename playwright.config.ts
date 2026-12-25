@@ -50,6 +50,7 @@ export default defineConfig({
         "formats",
         "inside",
         "jobs",
+        "keys",
         "leave",
         "make",
         "mesh",

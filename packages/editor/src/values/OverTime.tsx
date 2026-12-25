@@ -1,0 +1,341 @@
+import { useState } from "react";
+import type { Engine } from "../bridge/engine.ts";
+import { newId } from "../bridge/id.ts";
+import type { Color, Command, Name, ValueKey, ValueOverTime } from "../bridge/messages.ts";
+import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { Choice } from "../Choice.tsx";
+import { ColorField } from "../ColorField.tsx";
+import { Do } from "../Do.tsx";
+import type { Moment } from "../move/hand.ts";
+import { useWatch, useWatchEach } from "../use.ts";
+import { Fields, numberIn } from "./Fields.tsx";
+
+/** The moment that is on screen, and how to go to another one. */
+export type Now = {
+  /** The scene that is seen, and the moment in it. Nothing as long as it plays. */
+  scene: string | undefined;
+  t: number | undefined;
+  /** What a command says about it. */
+  moment: Moment | undefined;
+  /** The frames of the film in which the shot on screen is seen, when a film is. */
+  film: { id: string; first: number; last: number } | undefined;
+  toFrame: (n: number) => void;
+  toSeconds: (seconds: number) => void;
+};
+type Run = (command: Command) => Promise<boolean>;
+type Row = ValueOverTime;
+
+export const BELOW = "changes with time, see below";
+const NOTHING: Row[] = [];
+
+/** All that can change of these placements. While it plays, what it was when that began. */
+export function useOverTime(engine: Engine | undefined, ids: string[], now: Now): Row[][] {
+  const [t, setT] = useState(now.t);
+  if (now.t !== undefined && now.t !== t) setT(now.t);
+  const said = useWatchEach(
+    engine,
+    "value.overTime",
+    t === undefined ? [] : ids.map((of) => ({ of, t })),
+  );
+  // What somebody types in stays there until the new numbers have come.
+  const key = ids.join();
+  const [last, setLast] = useState({ key, said });
+  if (said !== last.said && said.length === ids.length && said.every((one) => one))
+    setLast({ key, said });
+  return ids.map((_, at) => {
+    const one = last.key === key ? last.said[at] : undefined;
+    return one && "all" in one ? one.all : NOTHING;
+  });
+}
+
+const LABELS: Record<string, string> = {
+  "at.s": "Size",
+  "show.picture": "Seen",
+  "body.lens": "Lens",
+  "materials.main.base.base_color": "Color",
+  "materials.main.base.specular_roughness": "Roughness",
+  "materials.main.base.base_metalness": "Metal",
+  "materials.main.base.coat_weight": "Coat",
+  "materials.main.base.emission_luminance": "Glow",
+};
+/** The usual name, or else the last word of the way to it. */
+const labelOf = (field: string) =>
+  LABELS[field] ?? (field.split(".").at(-1) ?? field).replaceAll("_", " ");
+const isFirst = ({ field, keys }: Row) =>
+  keys !== null || field in LABELS || !field.startsWith("materials.");
+
+const FROM: Record<Row["from"], string> = {
+  moment: "only this moment",
+  shot: "only this shot",
+  time: "over time",
+  scene: "only this scene",
+  placement: "here in the scene",
+  variant: "of the version",
+  entity: "of the entity",
+  usual: "usual",
+};
+const SHAPES = { auto: "Auto", line: "Straight", step: "Step", free: "By hand" };
+
+// A file can say anything, and what nobody can read has no numbers.
+const isColor = (value: unknown): value is Color =>
+  typeof value === "object" &&
+  value !== null &&
+  "v" in value &&
+  Array.isArray(value.v) &&
+  value.v.every((x) => typeof x === "number");
+/** The numbers in a value, and the same value with others. */
+const numbersIn = (value: unknown): number[] =>
+  isColor(value) ? value.v : [value].flat().filter((x) => typeof x === "number");
+const withNumbers = (value: unknown, all: number[]) =>
+  isColor(value) ? { ...value, v: all } : Array.isArray(value) ? all : all[0];
+const short = (x: number) => String(Math.round(x * 1000) / 1000 + 0);
+const isOn = (value: unknown) => value === true || value === 1;
+function say({ kind }: Row, value: unknown): string {
+  if (kind === "switch") return isOn(value) ? "yes" : "no";
+  const all = numbersIn(value).map(short).join(", ");
+  return all ? `${isColor(value) ? `${value.space} ` : ""}${all}` : "is not known";
+}
+const seconds = (t: number) => (t / FLICKS_PER_SECOND).toFixed(3);
+
+type Props = {
+  engine: Engine | undefined;
+  placement: string;
+  scene: string;
+  rows: Row[];
+  now: Now;
+  run: Run;
+};
+
+/** Every value of something in a scene that can be another one at another time. */
+export function OverTime(props: Props) {
+  const { placement, scene, rows, now, run } = props;
+  const [open, setOpen] = useState(false);
+  if (rows.length === 0) return null;
+  const seen = rows.find(({ field }) => field === "show.picture");
+  const row = (is: Row) => <Value key={is.field} {...props} is={is} />;
+  const others = rows.filter((is) => !isFirst(is));
+  return (
+    <>
+      {seen && (
+        <label>
+          <input
+            type="checkbox"
+            data-do="value.set"
+            checked={isOn(seen.value)}
+            disabled={seen.keys !== null}
+            onChange={({ target: { checked: to } }) => {
+              const path = ["show", "picture"];
+              run({ name: "value.set", args: { of: placement, path, to } });
+            }}
+          />
+          Visible {seen.keys && BELOW}
+        </label>
+      )}
+      <fieldset aria-label="Over time">
+        <legend>Over time</legend>
+        {now.scene !== scene ? (
+          <p>Another scene is seen</p>
+        ) : (
+          <>
+            {rows.filter(isFirst).map(row)}
+            {others.length > 0 && (
+              <details onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
+                <summary data-do="value.overTime">All that can change</summary>
+                {open && others.map(row)}
+              </details>
+            )}
+          </>
+        )}
+      </fieldset>
+    </>
+  );
+}
+
+function Value({ engine, placement: of, is, now, run }: Props & { is: Row }) {
+  const { field, kind, unit, value, keys, off } = is;
+  const ends = useEnds(engine, now);
+  const label = labelOf(field);
+  const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
+  const ask = (name: Name, more: object = {}) =>
+    run({ name, args: { of, field, ...when, ...more }, seenShot } as Command);
+  const set = (v?: unknown) =>
+    ask("motion.setValueKey", { v, take: newId("tk"), layer: newId("ly") });
+  const does: Name = keys ? "motion.deleteKeys" : "motion.setValueKey";
+  // As far apart as two moments of the scene are in two frames, half of that is the same one.
+  const near = Math.max(ends.step / 2, FLICKS_PER_SECOND / 1000 - 1);
+  const t = now.t ?? 0;
+  const here = keys?.find((key) => Math.abs(key.t - t) <= near);
+  const before = keys?.findLast((key) => key.t < t - near);
+  const after = keys?.find((key) => key.t > t + near);
+  const from = here ?? before;
+  const to = (key: ValueKey | undefined, name: string, sign: string) => (
+    <Do
+      name={now.film ? "view.frame" : "view.time"}
+      aria-label={`${label}: ${name} key`}
+      off={key ? ends.why(key.t) : `There is no ${name} key`}
+      onClick={() => key && ends.go(key.t)}
+    >
+      {sign}
+    </Do>
+  );
+  return (
+    <div data-field={field}>
+      <label>
+        <input
+          type="checkbox"
+          data-do={does}
+          aria-label={`${label} over time`}
+          checked={keys !== null}
+          onChange={() => (keys ? ask(does, { all: true }) : set())}
+        />
+      </label>
+      {keys ? <Typed {...{ engine, is, label, set }} /> : `${label} ${say(is, value)}`} {unit}{" "}
+      {keys && (
+        <>
+          {to(before, "previous", "◀")}
+          <Do
+            name={here ? "motion.deleteKeys" : "motion.setValueKey"}
+            aria-label={here ? `${label}: take this key away` : `${label}: key here`}
+            onClick={() => (here ? ask("motion.deleteKeys") : set())}
+          >
+            {here ? "◆" : "◇"}
+          </Do>
+          {to(after, "next", "▶")}{" "}
+          {kind !== "switch" && from && (
+            <Choice
+              label={`${label} goes on`}
+              does="motion.setKeyShape"
+              value={from.shape in SHAPES ? from.shape : "auto"}
+              options={Object.entries(SHAPES)}
+              choose={(shape) => {
+                const args = { of, field, t: from.t, shape };
+                return run({ name: "motion.setKeyShape", args, seenShot } as Command);
+              }}
+            />
+          )}{" "}
+          off: {say(is, off)}
+        </>
+      )}{" "}
+      <span data-from={is.from}>● {FROM[is.from]}</span>
+      {kind !== "switch" && from?.shape === "free" && (
+        <Handles {...{ of, field, label, from, run, seenShot }} to={after} />
+      )}
+    </div>
+  );
+}
+
+type TypedProps = Pick<Props, "engine"> & {
+  is: Row;
+  label: string;
+  set: (v: unknown) => Promise<boolean>;
+};
+
+/** The value at this moment, which another one replaces only here. */
+function Typed({ engine, is, label, set }: TypedProps) {
+  const { kind, value } = is;
+  const does = "motion.setValueKey";
+  if (kind === "switch") {
+    const change = () => set(typeof value === "boolean" ? !value : +!isOn(value));
+    return (
+      <label>
+        <input type="checkbox" data-do={does} checked={isOn(value)} onChange={change} />
+        {label}
+      </label>
+    );
+  }
+  if (isColor(value)) {
+    return <ColorField {...{ engine, label, does }} color={value} surface enter={set} />;
+  }
+  const all = numbersIn(value);
+  // One number is enough for something that is as large in all directions.
+  const one = is.field === "at.s" && all.every((x) => x === all[0]);
+  const names = all.length === 1 || one ? [label] : all.map((_, at) => `${label} ${"xyz"[at]}`);
+  return (
+    <Fields
+      labels={names}
+      values={(one ? all.slice(0, 1) : all).map(short)}
+      does={does}
+      enter={(texts) => {
+        // What was not touched stays as exact as it is.
+        const exact = texts.map((text, at) =>
+          text === short(all[at] ?? 0) ? (all[at] ?? 0) : numberIn(text),
+        );
+        return set(withNumbers(value, one ? all.map(() => exact[0] ?? 0) : exact));
+      }}
+    />
+  );
+}
+
+type HandlesProps = {
+  of: string;
+  field: string;
+  label: string;
+  from: ValueKey;
+  to: ValueKey | undefined;
+  seenShot: string | undefined;
+  run: Run;
+};
+
+/** How far the two handles between two keys are from these: in seconds, and in what it is. */
+function Handles({ of, field, label, from, to, seenShot, run }: HandlesProps) {
+  const one = (side: "in" | "out", key: ValueKey | undefined) => {
+    const handle = key?.[side];
+    if (!key || !handle) return null;
+    const all = numbersIn(handle.v);
+    const names = all.map((_, at) => `${label} ${side} by${all.length > 1 ? ` ${at + 1}` : ""}`);
+    return (
+      <Fields
+        labels={[`${label} ${side} after s`, ...names]}
+        values={[seconds(handle.t), ...all.map(short)]}
+        does="motion.setKeyShape"
+        enter={([t = "", ...texts]) => {
+          const v = withNumbers(handle.v, texts.map(numberIn));
+          const is = { t: t === seconds(handle.t) ? handle.t : flicks(numberIn(t)), v };
+          const args = { of, field, t: key.t, [side]: is };
+          return run({ name: "motion.setKeyShape", args, seenShot } as Command);
+        }}
+      />
+    );
+  };
+  return (
+    <div>
+      {one("out", from)}
+      {one("in", to)}
+    </div>
+  );
+}
+
+/** How to go to a moment of the scene, and why not when this shot does not show it. */
+function useEnds(engine: Engine | undefined, now: Now) {
+  const { film } = now;
+  const frame = (n: number) => ({ film: film?.id, n, point: [0, 0], aspect: 1 });
+  const at = (said: object | undefined) => (said && "t" in said ? (said.t as number) : undefined);
+  const first = at(useWatch(film && engine, "view.pick", frame(film?.first ?? 0)));
+  const last = at(useWatch(film && engine, "view.pick", frame(film?.last ?? 0)));
+  const known = film !== undefined && first !== undefined && last !== undefined;
+  const step = known ? Math.abs(last - first) / Math.max(1, film.last - film.first) : 0;
+  const why = (t: number) => {
+    if (!film) return undefined;
+    if (!known) return "Not known yet";
+    const [from, to] = [Math.min(first, last), Math.max(first, last)];
+    const isIn = t >= from - step / 2 && t <= to + step / 2;
+    return isIn ? undefined : "This shot does not show that moment";
+  };
+  const go = async (t: number) => {
+    if (!film) return now.toSeconds(t / FLICKS_PER_SECOND);
+    if (!known) return;
+    // Time only goes one way in a shot, so that halving finds the picture.
+    const tOf = async (n: number) => at(await engine?.ask("view.pick", frame(n))) ?? t;
+    let [low, high] = [film.first, film.last];
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      const is = await tOf(middle);
+      if (last < first ? is <= t : is >= t) high = middle;
+      else low = middle + 1;
+    }
+    const earlier = Math.max(film.first, low - 1);
+    const [a, b] = [await tOf(earlier), await tOf(low)];
+    now.toFrame(Math.abs(a - t) < Math.abs(b - t) ? earlier : low);
+  };
+  return { step, why, go };
+}

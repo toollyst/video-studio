@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use kino_document::{EntityId, Is, Json, Place, PointId, Project};
-use kino_math::FLICKS_PER_SECOND;
+use kino_document::{EntityId, Is, Json, Own, Place, PlacementId, PointId, Project};
+use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::{About, Shape, about, names};
 
@@ -55,7 +55,17 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
 /// Arguments for this one. Nothing when it needs something the project does not have.
 pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> Option<String> {
     let mut all = Vec::new();
+    let key = some_key(of.name, project, dice);
     for arg in of.args {
+        match (arg.name, &key) {
+            ("of", Some((of, ..))) => all.push(format!(r#""of":"{of}""#)),
+            ("field", Some((_, field, _))) => all.push(format!(r#""field":{field:?}"#)),
+            ("t", Some((.., t))) => all.push(format!(r#""t":{}"#, t.flicks())),
+            _ => {}
+        }
+        if key.is_some() && ["of", "field", "t", "T"].contains(&arg.name) {
+            continue;
+        }
         if !arg.needed && dice.below(2) == 0 {
             continue;
         }
@@ -185,6 +195,35 @@ fn points(project: &Project) -> Vec<PointId> {
     let paths = layers.filter_map(|layer| layer.position.as_ref()?.path.as_ref());
     let points = paths.flat_map(|path| &path.points);
     points.map(|point| point.id).collect()
+}
+
+/// A value that can change and a moment, or one that has a key already when that is needed. By
+/// chance hardly any command would be about one.
+fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(PlacementId, String, Time)> {
+    if name == "motion.setValueKey" {
+        let all: Vec<_> = project.placements.values().map(|(_, one)| one).collect();
+        let one = dice.pick(&all)?;
+        let fields = Own::of(one, project.entities.get(&one.entity)?).keyable();
+        let field = fields.get(dice.below(fields.len().max(1)))?.0.clone();
+        let frame = dice.below(200) as i64;
+        return Some((
+            one.id,
+            field,
+            Time::from_flicks(frame * FLICKS_PER_SECOND / 24),
+        ));
+    }
+    if !["motion.setKeyShape", "motion.deleteKeys"].contains(&name) {
+        return None;
+    }
+    let mut all = Vec::new();
+    for ((_, of), motion) in &project.motions {
+        let layers = motion.takes.iter().flat_map(|take| &take.layers);
+        for channel in layers.flat_map(|layer| &layer.channels) {
+            all.extend(channel.keys.iter().map(|key| (*of, &channel.field, key.t)));
+        }
+    }
+    let (of, field, t) = dice.pick(&all)?;
+    Some((of, field.clone(), t))
 }
 
 /// The whole command as one line. What is about a moment of a film needs a shot on screen.

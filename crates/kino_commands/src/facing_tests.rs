@@ -17,7 +17,7 @@ const NEW: &str =
     r#""take":"tk_00000000000000000000000001","layer":"ly_00000000000000000000000001""#;
 
 impl World {
-    fn called(&self, name: &str) -> PlacementId {
+    pub fn called(&self, name: &str) -> PlacementId {
         let mut all = self.project.placements.iter();
         let found = all.find(|(_, (_, one))| self.project.entities[&one.entity].name == name);
         *found.unwrap().0

@@ -318,6 +318,15 @@ impl Project {
         never
     }
 
+    /// Whether this record breaks this rule.
+    #[must_use]
+    pub fn breaks(&self, at: Place, rule: Rule) -> bool {
+        let found = self
+            .broken
+            .binary_search_by_key(&(at, rule), |one| (one.at, one.rule));
+        found.is_ok()
+    }
+
     /// Why this is not calculated, if it is not.
     #[must_use]
     pub fn stops(&self, at: Place) -> Option<&Broken> {

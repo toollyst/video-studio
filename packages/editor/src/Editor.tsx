@@ -1049,6 +1049,16 @@ export function Editor() {
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
   const says = moment(n)?.says;
+  const inShot = seen.frames?.shots.find((one) => "shot" in look && one.shot === look.shot);
+  const overTime = {
+    scene: inView,
+    t: playing ? undefined : "t" in look ? look.t : at,
+    moment: moment(n),
+    film: film &&
+      inShot && { id: film.id, first: inShot.first, last: inShot.first + inShot.frames - 1 },
+    toFrame: goInFilm,
+    toSeconds: (seconds: number) => go({ seconds }),
+  };
   const quiet = quietCamera(outline, inView)?.entity;
   const seeCamera = (camera: string) => {
     setFree(undefined);
@@ -1570,6 +1580,7 @@ export function Editor() {
                 on={on}
                 less={less}
                 gone={gone}
+                now={overTime}
                 drag={startDrag}
                 run={run}
               >

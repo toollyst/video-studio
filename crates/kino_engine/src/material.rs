@@ -6,7 +6,7 @@ use kino_document::{
     Entity, EntityId, Field, Is, Json, Map, OPENPBR, Project, Property, Sort, Value,
 };
 use kino_evaluate::{Picture, maps_not_drawn, not_drawn};
-use kino_math::color::{Space, on_screen};
+use kino_math::color::Space;
 
 use crate::ask::Around;
 use crate::engine::pictures::said_smaller;
@@ -86,12 +86,19 @@ fn picture(around: &Around, name: &str, map: &Map, why: Option<&'static str>) ->
 }
 
 fn row(known: &Property, is: Option<&Value<Json>>, map: Option<Json>) -> Json {
-    let usual = usual(known);
+    let usual = known.usually();
     let value = is.map_or_else(|| usual.clone(), Field::write);
-    let why = is.and_then(|is| match is.fixed() {
-        None => Some("changes"),
-        Some(json) if known.read(json).is_none() => Some("badValue"),
-        Some(_) => None,
+    let why = is.and_then(|is| match is {
+        Value::Keys(is) => {
+            let bad = is.keys.iter().any(|key| known.read(&key.v).is_none());
+            if known.drawn {
+                bad.then_some("badValue")
+            } else {
+                Some("changes")
+            }
+        }
+        Value::Fixed(json) => known.read(json).is_none().then_some("badValue"),
+        _ => Some("changes"),
     });
     let kind = match known.sort {
         Sort::Number => "number",
@@ -124,21 +131,6 @@ fn row(known: &Property, is: Option<&Value<Json>>, map: Option<Json>) -> Json {
 fn grouped(all: Vec<(&str, Json)>) -> Json {
     let all = all.into_iter().map(|(name, json)| (name.into(), json));
     Is::Object(all.collect()).into()
-}
-
-/// What it is when nobody says anything. The usual colors are all grey, so the numbers of the
-/// screen are easy to say.
-fn usual(known: &Property) -> Json {
-    match (known.sort, known.usual) {
-        (Sort::Direction, _) | (_, []) => Is::Nothing.into(),
-        (Sort::Number | Sort::Switch, [x, ..]) => x.write(),
-        (Sort::Factor, all) => all.to_vec().write(),
-        (Sort::Color, all) => {
-            let shown = |x: &f64| (on_screen(*x) * 1e6).round() / 1e6;
-            let v: Vec<f64> = all.iter().map(shown).collect();
-            object([("space", text("srgb")), ("v", v.write())])
-        }
-    }
 }
 
 /// The answer to `material.notDrawn`, by entity and name.

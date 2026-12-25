@@ -347,7 +347,12 @@ impl Entity {
         for (slot, material) in self.materials.iter() {
             for (name, value) in &material.base {
                 let drawn = Property::named(name).is_some_and(|known| known.drawn);
-                if !drawn || value.fixed().is_none() {
+                let counts = match value {
+                    Value::Fixed(_) => true,
+                    Value::Keys(_) => slot == "main",
+                    _ => false,
+                };
+                if !drawn || !counts {
                     all.push(path(&["materials", slot, "base", name]));
                 }
             }

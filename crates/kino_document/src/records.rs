@@ -18,6 +18,7 @@ use crate::id::{
     StorySceneId, TakeId,
 };
 use crate::json::{Is, Json, Problem};
+use crate::keyable::KEYS;
 use crate::order::Order;
 use crate::scene_records::{
     Act, Anchor, Axes, Channel, Clip, Clock, FacingSpan, Focus, Fog, Follow, LookAt, Override,
@@ -84,7 +85,7 @@ record! {
         parent: Option<Parent> = None, at: At = At::default(), pinned: bool = false,
         release: Option<i64> = None => asleep, was: Option<EntityId> = None => asleep,
         states: BTreeMap<String, Value<Json>> = BTreeMap::new() => asleep,
-        show: Show = Show::default() => asleep, clock: Clock = Clock::default() => asleep,
+        show: Show = Show::default(), clock: Clock = Clock::default() => asleep,
         overrides: Vec<Override> = vec![] => asleep,
     }
     /// Another placement that this one goes along with, or a part of it.
@@ -113,7 +114,7 @@ record! {
         acts: Vec<Act> = vec![] => asleep, clips: Vec<Clip> = vec![] => asleep,
         body: BTreeMap<String, Keys<Json>> = BTreeMap::new() => asleep,
         face: BTreeMap<String, Keys<Json>> = BTreeMap::new() => asleep,
-        channels: Vec<Channel> = vec![] => asleep, rig: Option<Rig> = None => asleep,
+        channels: Vec<Channel> = vec![], rig: Option<Rig> = None => asleep,
         focus: Vec<Focus> = vec![] => asleep,
     }
     Position {
@@ -373,7 +374,11 @@ impl Body {
 impl Entity {
     /// Reads the body, which is possible only when the kind is known.
     pub(crate) fn read_body(&mut self, notes: &mut Notes) -> Result<(), Problem> {
-        self.body = Body::made(&self.kind, self.body.write(), notes)?;
+        let mut own = Notes::new();
+        self.body = Body::made(&self.kind, self.body.write(), &mut own)?;
+        // The keys of a drawing do not count yet, and all others do.
+        own.retain(|note| note.why != KEYS || matches!(self.body, Body::Drawing(_)));
+        notes.extend(own);
         Ok(())
     }
 }

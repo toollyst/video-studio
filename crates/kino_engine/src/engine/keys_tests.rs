@@ -1,0 +1,521 @@
+//! Values that change with time: what they are in a picture, on every frame and in answers.
+
+use std::path::Path;
+
+use kino_document::{
+    Body, Channel, Color, EntityId, Field, Handle, Is, Key, Keyed, Layer, Motion, Own, Place, Take,
+    Value,
+};
+use kino_evaluate::said;
+use kino_frame::Light;
+
+use super::play::tests::engine;
+use super::*;
+use crate::here_tests::Dice;
+use crate::outline::{object, text};
+use crate::{Folder, look};
+
+const SECOND: i64 = FLICKS_PER_SECOND;
+const BOX: &str = "pl_01kdvdna0ae00800000000000a";
+const BALL: &str = "pl_01kdvdna0be00800000000000b";
+const CAMERA: &str = "pl_01kdvdna0ce00800000000000c";
+const COLOR: &str = "materials.main.base.base_color";
+
+fn placement(id: &str) -> PlacementId {
+    PlacementId::parse(id).unwrap()
+}
+
+fn json(text: &str) -> Json {
+    Json::read(text, 1).unwrap()
+}
+
+fn project(name: &str) -> Project {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects");
+    look(&Folder::new(&root.join(name))).unwrap().project
+}
+
+/// Gives a field these keys, `(t, v)`, each going on in the same way.
+fn keys(project: &mut Project, id: PlacementId, field: &str, shape: &str, all: &[(i64, Json)]) {
+    let key = |(t, v): &(i64, Json)| Key {
+        t: Time::from_flicks(*t),
+        v: v.clone(),
+        shape: shape.into(),
+        ..Key::default()
+    };
+    let (field, keys) = (field.into(), all.iter().map(key).collect());
+    let channel = Channel {
+        field,
+        keys,
+        ..Channel::default()
+    };
+    let motion = project.motions.entry((project.placements[&id].0, id));
+    let motion = motion.or_insert_with(|| {
+        let take = Take {
+            layers: vec![Layer::default()],
+            ..Take::default()
+        };
+        Motion {
+            placement: id,
+            takes: vec![take],
+            ..Motion::default()
+        }
+    });
+    let (take, layer) = motion.hand_layer();
+    motion.takes[take.unwrap()].layers[layer.unwrap()]
+        .channels
+        .push(channel);
+}
+
+/// Writes a value down, or takes it away.
+fn write(project: &mut Project, id: PlacementId, field: &str, to: Option<Json>) {
+    let (scene, placement) = &project.placements[&id];
+    let place = match field.starts_with("at.") || field.starts_with("show.") {
+        true => Place::Placement(*scene, id),
+        false => Place::Entity(placement.entity),
+    };
+    let path: Vec<_> = field.split('.').map(text).collect();
+    let change = project.change_of(place, &path, to).unwrap();
+    project.apply(change).unwrap();
+    project.check();
+}
+
+/// All that can change of what stands there.
+fn fields(project: &Project, id: PlacementId) -> Vec<(String, Keyed)> {
+    let placement = &project.placements[&id].1;
+    let entity = project.entities.get(&placement.entity);
+    entity.map_or(Vec::new(), |entity| Own::of(placement, entity).keyable())
+}
+
+fn seen(project: &Project, id: PlacementId, t: i64) -> SceneMoment {
+    let scene = project.placements[&id].0;
+    let camera = Some(id).filter(|id| fields(project, *id)[0].0.starts_with("body"));
+    evaluate_scene(project, scene, camera, Time::from_flicks(t))
+}
+
+fn value(project: &Project, id: PlacementId, field: &str, t: i64) -> (&'static str, Json) {
+    said(project, id, field, Time::from_flicks(t))
+        .unwrap()
+        .value()
+}
+
+/// Two values of a sort, and the numbers of what is in the middle between them.
+fn ends(keyed: Keyed) -> ([Json; 2], Vec<f64>) {
+    let list = |count| {
+        (
+            [0.25_f64, 0.75].map(|x| vec![x; count].write()),
+            vec![0.5; count],
+        )
+    };
+    match keyed {
+        Keyed::Number => ([0.25_f64, 0.75].map(|x| x.write()), vec![0.5]),
+        Keyed::Numbers(count) => list(count),
+        Keyed::Switch => ([true, false].map(|x| x.write()), Vec::new()),
+        Keyed::Color => {
+            let red = json(r#"{"space":"acescg","v":[1,0,0.25]}"#);
+            let blue = json(r#"{"space":"acescg","v":[0,0,0.75]}"#);
+            ([red, blue], vec![0.5, 0.0, 0.5])
+        }
+    }
+}
+
+#[test]
+fn between_two_keys_it_is_as_if_that_were_written_there() {
+    let mut met = Vec::new();
+    for name in ["every-field", "two-shots"] {
+        let mut plain = project(name);
+        // Everything has an entity of its own, so that another value of it is seen only there.
+        for (n, (_, placement)) in plain.placements.values_mut().enumerate() {
+            if let Some(mut entity) = plain.entities.get(&placement.entity).cloned() {
+                entity.id = EntityId::new(n as u64 + 1, [9; 10]);
+                placement.entity = entity.id;
+                plain.entities.insert(placement.entity, entity);
+            }
+        }
+        plain.check();
+        for (id, (field, keyed)) in plain.placements.keys().flat_map(|id| {
+            fields(&plain, *id)
+                .into_iter()
+                .map(move |field| (*id, field))
+        }) {
+            let ([a, b], middle) = ends(keyed);
+            let mut moving = plain.clone();
+            // What has a path already has only this instead of it.
+            moving.motions.retain(|(_, one), _| *one != id);
+            let (mut still, mut inside) = (moving.clone(), moving.clone());
+            // A row without any key says nothing.
+            keys(&mut moving, id, &field, "line", &[]);
+            assert!(
+                seen(&moving, id, 0) == seen(&still, id, 0),
+                "{field} without keys"
+            );
+            // Most values can have their keys right where they stand, and then everywhere.
+            let can = !["show.picture", "body.sensor"].contains(&field.as_str());
+            if can {
+                let row = [(0, &a), (2 * SECOND, &b)].map(|(t, v)| {
+                    let t = Time::from_flicks(t).write();
+                    object([("t", t), ("v", v.clone()), ("shape", text("line"))])
+                });
+                let is = object([("keys", Is::List(row.into()).into())]);
+                write(&mut inside, id, &field, Some(is));
+            }
+            keys(
+                &mut moving,
+                id,
+                &field,
+                "line",
+                &[(0, a.clone()), (2 * SECOND, b.clone())],
+            );
+            keys(&mut moving, id, "not.there", "line", &[]);
+            for (t, end) in [(0, Some(&a)), (SECOND, None), (2 * SECOND, Some(&b))] {
+                let (from, is) = value(&moving, id, &field, t);
+                assert_eq!(from, "time", "{field}");
+                if let Some(end) = end.or((keyed == Keyed::Switch).then_some(&a)) {
+                    assert_eq!(is, *end, "{field}");
+                } else {
+                    let numbers = match keyed {
+                        Keyed::Color => Color::of(&is).unwrap().v.to_vec(),
+                        Keyed::Number => vec![is.clone().to().unwrap()],
+                        _ => is.clone().to().unwrap(),
+                    };
+                    let far = numbers
+                        .iter()
+                        .zip(&middle)
+                        .map(|(is, was)| (is - was).abs());
+                    assert!(
+                        far.fold(0.0, f64::max) < 1e-9,
+                        "{field} {numbers:?} {middle:?}"
+                    );
+                    assert_eq!(numbers.len(), middle.len());
+                }
+                // The picture is that of a project in which just this is written down.
+                write(&mut still, id, &field, Some(is));
+                let still = seen(&still, id, t);
+                assert!(seen(&moving, id, t) == still, "{name} {field} {t}");
+                assert!(
+                    !can || seen(&inside, id, t) == still,
+                    "{name} {field} {t} in its place"
+                );
+            }
+            met.push(field);
+        }
+    }
+    for one in [
+        "at.s",
+        "show.picture",
+        "body.lens",
+        "body.params.power",
+        "body.params.size",
+        COLOR,
+    ] {
+        assert!(met.iter().any(|field| field == one), "{one} of {met:?}");
+    }
+}
+
+#[test]
+fn a_hand_that_goes_too_far_still_leaves_a_picture() {
+    let mut project = project("two-shots");
+    let (scene, camera) = (project.placements[&placement(CAMERA)].0, placement(CAMERA));
+    let sun = placement(BOX);
+    let light = project.placements[&sun].1.entity;
+    let light = project.entities.get_mut(&light).unwrap();
+    light.kind = "light".into();
+    light.body = Body::of("light", json(r#"{"shape":"sun"}"#)).unwrap();
+    // Half of the way it is as far below 0 as three quarters of this.
+    let away = [
+        (camera, "body.lens", "35", "-100"),
+        (camera, "body.sensor", "[36,24]", "[-100,-100]"),
+        (sun, "body.params.power", "1000", "-200000"),
+    ];
+    for (id, field, usual, away) in away {
+        keys(
+            &mut project,
+            id,
+            field,
+            "free",
+            &[(0, json(usual)), (SECOND, json(usual))],
+        );
+        let motion = project.motions.get_mut(&(scene, id)).unwrap();
+        let row = motion.takes[0].layers[0].channels.last_mut().unwrap();
+        let hand = |t| {
+            let (t, v) = (Time::from_flicks(t), json(away));
+            Some(Handle {
+                t,
+                v,
+                ..Handle::default()
+            })
+        };
+        (row.keys[0].out, row.keys[1].r#in) = (hand(SECOND / 3), hand(-SECOND / 3));
+        let middle = value(&project, id, field, SECOND / 2).1;
+        let mut text = String::new();
+        middle.write_line(&mut text);
+        assert!(text.contains('-'), "{field} is never below 0: {text}");
+    }
+    for n in 0..=24 {
+        let is = seen(&project, camera, n * SECOND / 24);
+        assert_eq!(is.left_out, [], "{n}");
+        assert!(is.camera.is_some() && is.moment.camera.axes().is_some());
+        let [Light::Sun { lux, .. }] = is.moment.lights[..] else {
+            panic!("there is one sun");
+        };
+        assert!(lux >= 0.0, "{n}: {lux}");
+        let is_end = is.camera.unwrap().lens == 35.0 && lux == 1000.0;
+        assert_eq!(is_end, n % 24 == 0);
+    }
+    // A lens that is written down like that is named as before.
+    project.motions.clear();
+    write(&mut project, camera, "body.lens", Some(json("0")));
+    let why = &seen(&project, camera, 0).left_out[0].1;
+    assert!(why.contains("no size"), "{why}");
+}
+
+#[test]
+fn what_is_only_on_or_off_changes_with_the_frame_of_its_key() {
+    let id = placement(BALL);
+    for (rate, shape) in [
+        ([24, 1], "auto"),
+        ([30_000, 1001], "line"),
+        ([60, 1], "step"),
+    ] {
+        let rate = FrameRate::new(rate[0], rate[1]).unwrap();
+        // One is made on a frame, and one is somewhere.
+        for key in [rate.start_of(31).flicks(), SECOND + 1] {
+            let mut project = project("two-shots");
+            let row = [(0, true.write()), (key, false.write())];
+            keys(&mut project, id, "show.picture", shape, &row);
+            for n in 0..180 {
+                let t = rate.start_of(n).flicks();
+                let is = seen(&project, id, t);
+                let number = is.numbers.iter().position(|one| *one == id).unwrap() as u32;
+                let mut things = is.moment.things.iter();
+                let ball = things.find(|one| one.number == number).unwrap();
+                assert_eq!(ball.seen, t < key, "{n} {shape}");
+            }
+        }
+    }
+}
+
+#[test]
+fn whoever_jumps_sees_the_same_as_whoever_plays() {
+    let mut project = project("two-shots");
+    let mut dice = Dice(4);
+    let all: Vec<_> = project.placements.keys().copied().collect();
+    for id in all {
+        for (field, keyed) in fields(&project, id) {
+            let (ends, _) = ends(keyed);
+            let row: Vec<_> = (0..5)
+                .map(|n| (n * SECOND, ends[dice.below(2)].clone()))
+                .collect();
+            let shape = dice.pick(&["auto", "line", "free"]).unwrap();
+            keys(&mut project, id, &field, shape, &row);
+        }
+    }
+    let frame = |n: i64| seen(&project, placement(CAMERA), n * SECOND / 24);
+    let all: Vec<_> = (0..96).map(frame).collect();
+    assert!(all.windows(2).filter(|two| two[0] != two[1]).count() > 70);
+    for n in 0..96 {
+        assert!(frame(n * 77 % 96) == all[(n * 77 % 96) as usize], "{n}");
+    }
+}
+
+fn ask(engine: &mut Engine, project: &Project, name: &str, args: &str) -> Json {
+    engine.project = Arc::new(project.clone());
+    json(&engine.ask(&format!(r#"{{"name":"{name}","args":{{{args}}}}}"#)))
+}
+
+fn draw(engine: &mut Engine, project: &Project, t: i64) -> Picture {
+    let camera = placement(CAMERA);
+    engine.project = Arc::new(project.clone());
+    let (scene, t) = (project.placements[&camera].0, Time::from_flicks(t));
+    pollster::block_on(engine.picture_of_scene(scene, Some(camera), t, 64, 36))
+        .unwrap()
+        .0
+}
+
+#[test]
+fn it_says_who_says_what_a_value_is() {
+    let Some(mut engine) = engine() else { return };
+    let id = placement(BALL);
+    for (field, written, usual, layer) in [
+        ("at.s", "[3,3,3]", "[1,1,1]", "placement"),
+        ("show.picture", "false", "true", "placement"),
+        ("body.params.radius", "3", "0.5", "entity"),
+        (
+            "materials.main.base.specular_roughness",
+            "0.5",
+            "0.3",
+            "entity",
+        ),
+    ] {
+        for (has_keys, is_written) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut project = project("two-shots");
+            write(&mut project, id, field, is_written.then(|| json(written)));
+            if has_keys {
+                let row = [(0, json(usual)), (2 * SECOND, json(written))];
+                keys(&mut project, id, field, "line", &row);
+            }
+            let without = json(if is_written { written } else { usual });
+            let (from, used) = value(&project, id, field, SECOND);
+            let (expected, off) = match (has_keys, is_written, layer) {
+                (true, _, "placement") => ("time", used.clone()),
+                (true, ..) => ("time", without),
+                (_, true, _) => (layer, Is::Nothing.into()),
+                _ => ("usual", Is::Nothing.into()),
+            };
+            assert_eq!(from, expected, "{field}");
+            let args = format!(r#""of":"{id}","field":"{field}","t":{SECOND}"#);
+            let explained = ask(&mut engine, &project, "value.explain", &args);
+            let args = format!(r#""of":"{id}","t":{SECOND}"#);
+            let all = ask(&mut engine, &project, "value.overTime", &args);
+            let mut rows = all.get("all").unwrap().is.list().unwrap().iter();
+            let row = rows
+                .find(|row| row.get("field") == Some(&text(field)))
+                .unwrap();
+            for said in [&explained, row] {
+                assert_eq!(said.get("from"), Some(&text(from)), "{field}");
+                assert_eq!(said.get("value"), Some(&used), "{field}");
+                assert_eq!(said.get("keys").unwrap().is != Is::Nothing, has_keys);
+            }
+            assert_eq!(row.get("off"), Some(&off), "{field}");
+            let layers = explained.get("layers").unwrap().is.list().unwrap().len();
+            assert_eq!(layers, usize::from(has_keys) + usize::from(is_written));
+        }
+    }
+    let no = format!(r#""of":"{id}","field":"at.p","t":0"#);
+    let said = ask(&mut engine, &project("two-shots"), "value.explain", &no);
+    assert!(said.get("refused").is_some(), "{said:?}");
+}
+
+#[test]
+fn what_is_flat_is_seen_and_what_has_no_size_only_waits() {
+    let Some(mut engine) = engine() else { return };
+    let (id, camera) = (placement(BOX), placement(CAMERA));
+    let mut plain = project("two-shots");
+    plain.motions.clear();
+    plain.placements.retain(|one, _| [id, camera].contains(one));
+    // In the middle of the picture.
+    plain.placements.get_mut(&id).unwrap().1.at.p = Value::Fixed([0.0, 2.2, 0.0]);
+    let scene = plain.placements[&id].0;
+    let mut nothing = plain.clone();
+    nothing.placements.remove(&id);
+    let nothing = draw(&mut engine, &nothing, 0);
+    let mut is_there = |project: &Project, t: i64| {
+        let args = format!(
+            r#""scene":"{scene}","camera":"{camera}","t":{t},"point":[0.5,0.5],"aspect":1.7778"#
+        );
+        let hits = ask(&mut engine, project, "view.pick", &args);
+        let hits = hits.get("hits").unwrap().is.list().unwrap().len();
+        [draw(&mut engine, project, t) != nothing, hits == 1]
+    };
+    for (s, size, there) in [
+        ("[1,1,1]", "[2,1.4,4.2]", true),
+        ("[1,1,0]", "[2,1.4,4.2]", true),
+        ("[1,1,1]", "[2,1.4,0]", true),
+        ("[1,0,0]", "[2,1.4,4.2]", false),
+        ("[1,1,1]", "[2,0,0]", false),
+        ("[1,1,0]", "[0,1.4,4.2]", false),
+    ] {
+        let mut project = plain.clone();
+        write(&mut project, id, "at.s", Some(json(s)));
+        write(&mut project, id, "body.params.size", Some(json(size)));
+        assert_eq!(is_there(&project, 0), [there; 2], "{s} {size}");
+        assert_eq!(
+            seen(&project, id, 0).left_out.is_empty(),
+            there,
+            "{s} {size}"
+        );
+    }
+
+    let row = [(0, json("[0,0,0]")), (SECOND, json("[1,1,1]"))];
+    keys(&mut plain, id, "at.s", "auto", &row);
+    assert_eq!(
+        [0, SECOND].map(|t| is_there(&plain, t)),
+        [[false; 2], [true; 2]]
+    );
+    assert_eq!(seen(&plain, id, 0).left_out, []);
+    // Keys of what it is not are named, and it is there all the same.
+    keys(
+        &mut plain,
+        id,
+        "body.params.radius",
+        "auto",
+        &[(0, json("1"))],
+    );
+    let why = &seen(&plain, id, SECOND).left_out[0].1;
+    assert!(why.contains("body.params.radius"), "{why}");
+    assert_eq!(is_there(&plain, SECOND), [true; 2]);
+}
+
+/// What is not calculated yet has a grey box with its name, and only as long as it is shown.
+#[test]
+fn what_is_hidden_has_no_grey_box() {
+    let (mut project, id) = (project("two-shots"), placement(BALL));
+    let entity = project.placements[&id].1.entity;
+    let cone = Body::of("shape", json(r#"{"shape":"cone"}"#)).unwrap();
+    project.entities.get_mut(&entity).unwrap().body = cone;
+    let row = [(0, true.write()), (SECOND, false.write())];
+    keys(&mut project, id, "show.picture", "step", &row);
+    let boxes = |t| seen(&project, id, t).boxes.contains_key(&id);
+    assert_eq!([boxes(0), boxes(SECOND)], [true, false]);
+}
+
+#[test]
+fn a_ball_that_grows_leaves_nothing_on_the_card() {
+    let Some(mut engine) = engine() else { return };
+    let mut project = project("two-shots");
+    let row = [(0, json("0")), (13 * SECOND, json("4"))];
+    keys(
+        &mut project,
+        placement(BALL),
+        "body.params.radius",
+        "auto",
+        &row,
+    );
+    let first = draw(&mut engine, &project, SECOND);
+    for n in 0..300 {
+        draw(&mut engine, &project, n * SECOND / 24);
+        let count = engine.meshes.size().0;
+        assert!(count <= 20, "{n}: {count}");
+    }
+    assert!(engine.lost_card().is_none());
+    assert!(draw(&mut engine, &project, SECOND) == first);
+    assert!(draw(&mut engine, &project, 12 * SECOND) != first);
+}
+
+/// `nice -n -20 cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_thousand`
+#[test]
+#[ignore = "measures time"]
+#[allow(clippy::disallowed_methods)]
+fn a_thousand_that_change_are_soon_there() {
+    let mut project = project("two-shots");
+    let (scene, one) = project.placements[&placement(BALL)].clone();
+    let ids: Vec<_> = (1..=1000).map(|n| PlacementId::new(n, [3; 10])).collect();
+    for id in &ids {
+        let placement = kino_document::Placement {
+            id: *id,
+            ..one.clone()
+        };
+        project.placements.insert(*id, (scene, placement));
+    }
+    let took = |project: &Project| {
+        let mut all = [0.0; 100];
+        for (n, took) in (0..).zip(&mut all) {
+            let begun = std::time::Instant::now();
+            let time = Time::from_flicks(n * SECOND / 24);
+            std::hint::black_box(evaluate_scene(project, scene, None, time));
+            *took = begun.elapsed().as_secs_f64() * 1000.0;
+        }
+        all.sort_by(f64::total_cmp);
+        all[50]
+    };
+    let plain = took(&project);
+    for id in &ids {
+        for (field, keyed) in [("at.s", Keyed::Numbers(3)), (COLOR, Keyed::Color)] {
+            let [a, b] = ends(keyed).0;
+            keys(&mut project, *id, field, "auto", &[(0, a), (5 * SECOND, b)]);
+        }
+    }
+    project.check();
+    let moving = took(&project);
+    println!("{plain:.3} ms without keys, {moving:.3} ms with them");
+    assert!(moving < 8.0);
+}

@@ -5,6 +5,7 @@ import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import { useStillWhy, useWatch } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
+import { BELOW } from "./OverTime.tsx";
 import { AddPicture, PictureOf } from "./Picture.tsx";
 import type { Does } from "./Values.tsx";
 
@@ -12,6 +13,8 @@ type Props = Pick<Does, "drag"> & {
   engine: Engine | undefined;
   entity: string;
   run: (command: Command) => Promise<boolean>;
+  /** What changes with time wherever it stands. */
+  changes: Set<string>;
 };
 
 /** Those that are always there. The others are behind them. */
@@ -28,7 +31,7 @@ const DOES = "entity.setMaterial";
 const isDrawn = ({ drawn, picture, map }: SurfaceValue) => drawn || (picture && map !== undefined);
 
 /** What the surface of a shape is like. All names and how far they go come from the engine. */
-export function Surface({ engine, entity, run, drag }: Props) {
+export function Surface({ engine, entity, run, drag, changes }: Props) {
   const said = useWatch(engine, "material.values", { entity });
   const [open, setOpen] = useState(false);
   /** Why the picture that was chosen last could not be used. */
@@ -47,7 +50,13 @@ export function Surface({ engine, entity, run, drag }: Props) {
   const picture = (one: SurfaceValue) => (map: object | null) =>
     change({ entity, maps: { [one.name]: map } });
   const value = (one: SurfaceValue, label: string) =>
-    one.map ? <PictureOf is={one} label={label} set={picture(one)} /> : written(one, label);
+    changes.has(`materials.main.base.${one.name}`) ? (
+      `${label}: ${BELOW}`
+    ) : one.map ? (
+      <PictureOf is={one} label={label} set={picture(one)} />
+    ) : (
+      written(one, label)
+    );
   const written = (one: SurfaceValue, label: string) => (
     <>
       <Value

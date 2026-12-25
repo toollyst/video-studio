@@ -53,6 +53,8 @@ export type {
   Steps,
   SurfaceValue,
   Turn,
+  ValueKey,
+  ValueOverTime,
   Views,
   Where,
 } from "@kopfkino/api";

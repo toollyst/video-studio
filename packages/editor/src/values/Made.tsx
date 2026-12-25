@@ -1,5 +1,6 @@
 import type { Body, Color, Command, Outline } from "../bridge/messages.ts";
 import { Fields, numberIn } from "./Fields.tsx";
+import { BELOW } from "./OverTime.tsx";
 
 type Props = {
   entity: Outline["entities"][number];
@@ -21,10 +22,16 @@ export function measures(body: Body | null | undefined) {
 }
 
 /** What an entity is made of, everywhere it stands. */
-export function Made({ entity: { id, body }, run }: Props) {
+export function Made({ entity: { id, body }, changes, run }: Props & { changes: Set<string> }) {
   const all = measures(body);
   if (!all) return null;
   const { labels, values, params } = all;
+  if (changes.has(`body.params.${"radius" in params([]) ? "radius" : "size"}`))
+    return (
+      <p>
+        {labels.join(", ")}: {BELOW}
+      </p>
+    );
   return (
     <p>
       {values ? (

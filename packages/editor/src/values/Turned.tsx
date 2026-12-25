@@ -1,6 +1,7 @@
 import { anglesOf, turnOf } from "../angles.ts";
 import type { Command, Outline, Point, Turn } from "../bridge/messages.ts";
 import { Fields, numberIn } from "./Fields.tsx";
+import { BELOW } from "./OverTime.tsx";
 
 type Props = {
   placement: Outline["placements"][number];
@@ -38,7 +39,8 @@ export function Angles({ placement: { id, q }, alone, run }: Props & { alone: bo
 }
 
 /** How many times bigger it is. One number when it is the same in all directions. */
-export function Size({ placement: { id, s }, run }: Props) {
+export function Size({ placement: { id, s }, changes, run }: Props & { changes: boolean }) {
+  if (changes) return <p>size: {BELOW}</p>;
   if (!s) return <p>size: not a fixed value</p>;
   if (s.some((x) => x !== s[0])) return <p>size {s.join(", ")}</p>;
   return (

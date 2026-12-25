@@ -1,0 +1,389 @@
+//! Which fields can have another value at another time. The list comes from `record!` alone, so
+//! a number, a color or a switch that begins to do something is in it at once.
+
+use std::borrow::Cow;
+
+use crate::change::Place;
+use crate::entity_records::Material;
+use crate::field::{Field, Inside, Names, Notes, Record};
+use crate::files::Project;
+use crate::id::PlacementId;
+use crate::json::{Is, Json, Problem};
+use crate::openpbr::{OPENPBR, Property, Sort};
+use crate::records::{Body, Entity, Placement};
+use crate::scene_records::{Channel, Target};
+
+/// What sort of value it is, and so what can be between two keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keyed {
+    /// A number.
+    Number,
+    /// So many of them, each for itself.
+    Numbers(usize),
+    /// How much light.
+    Color,
+    /// Yes or no, with nothing between.
+    Switch,
+}
+
+impl Keyed {
+    /// What it is called in answers.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Numbers(_) => "numbers",
+            Self::Color => "color",
+            Self::Switch => "switch",
+        }
+    }
+}
+
+/// What does not change with keys though it could, and why.
+pub const NOT_KEYED: [(&str, &str); 7] = [
+    ("at.p", "its path says where it is"),
+    ("at.q", "its path or what it looks at says how it is turned"),
+    ("pinned", "it is nothing that a picture shows"),
+    ("forward", "it says which side of the entity is its front"),
+    ("pivot", "it says around what the entity turns"),
+    ("cruise", "nothing uses it yet"),
+    (
+        "scale",
+        "it says in which unit the entity was made, and at.s is how large it is",
+    ),
+];
+
+/// What a value made of keys says of itself where they do not count.
+pub(crate) const KEYS: &str = "is made of keys, which is not calculated yet";
+
+/// The way to the values of the only surface that is drawn.
+const SURFACE: &str = "materials.main.base.";
+
+/// All fields in `field` that keys can change, after the way to it.
+fn walk(field: &mut dyn Field, path: &str, all: &mut Vec<(String, Keyed)>) {
+    if let Some(keyed) = field.keyed() {
+        if NOT_KEYED.iter().all(|(not, _)| *not != path) {
+            all.push((path.into(), keyed));
+        }
+    } else if let Inside::Record(record) = field.inside() {
+        for (name, _, asleep, field) in record.fields_mut().0 {
+            if !asleep {
+                let dot = if path.is_empty() { "" } else { "." };
+                walk(field, &format!("{path}{dot}{name}"), all);
+            }
+        }
+    }
+}
+
+impl Property {
+    /// What keys can make of it, when pictures show it.
+    #[must_use]
+    pub fn keyed(&self) -> Option<Keyed> {
+        self.drawn.then_some(())?;
+        match self.sort {
+            Sort::Number => Some(Keyed::Number),
+            Sort::Factor => Some(Keyed::Numbers(3)),
+            Sort::Color => Some(Keyed::Color),
+            Sort::Switch => Some(Keyed::Switch),
+            Sort::Direction => None,
+        }
+    }
+}
+
+/// One thing that stands somewhere, as far as time can change it. Only what does change is
+/// copied.
+#[derive(Clone, Debug)]
+#[allow(missing_docs)]
+pub struct Own<'a> {
+    pub placement: Cow<'a, Placement>,
+    pub entity: &'a Entity,
+    pub body: Cow<'a, Body>,
+    pub materials: Cow<'a, Names<Material>>,
+}
+
+impl<'a> Own<'a> {
+    /// As it is written.
+    #[must_use]
+    pub fn of(placement: &'a Placement, entity: &'a Entity) -> Self {
+        Self {
+            placement: Cow::Borrowed(placement),
+            entity,
+            body: Cow::Borrowed(&entity.body),
+            materials: Cow::Borrowed(&entity.materials),
+        }
+    }
+
+    fn has_surface(&self) -> bool {
+        matches!(
+            self.entity.body,
+            Body::Box(_) | Body::Ball(_) | Body::Plane(_)
+        )
+    }
+
+    /// Nobody sees a camera or a light itself, and they have no size.
+    fn is_seen(&self) -> bool {
+        !["camera", "light"].contains(&self.entity.kind.as_str())
+    }
+
+    /// Every field that keys can change, by the way to it, and what sort of value it is.
+    #[must_use]
+    pub fn keyable(&self) -> Vec<(String, Keyed)> {
+        let mut all = Vec::new();
+        if self.is_seen() {
+            walk(&mut self.placement.clone().into_owned(), "", &mut all);
+        }
+        if !matches!(self.entity.body, Body::Drawing(_) | Body::Other(_)) {
+            walk(&mut self.body.clone().into_owned(), "body", &mut all);
+        }
+        if self.has_surface() {
+            let drawn = OPENPBR.iter().filter_map(|one| Some((one, one.keyed()?)));
+            all.extend(drawn.map(|(one, keyed)| (format!("{SURFACE}{}", one.name), keyed)));
+        }
+        all
+    }
+
+    /// What a value of the surface is called there, when keys can change it.
+    fn on_surface<'b>(&self, path: &'b str) -> Option<(&'b str, Keyed)> {
+        let name = path.strip_prefix(SURFACE).filter(|_| self.has_surface())?;
+        Some((name, Property::named(name)?.keyed()?))
+    }
+
+    /// Any other field itself, in a copy. `None` when keys cannot change it.
+    fn find(&mut self, path: &str) -> Option<(Keyed, &mut dyn Field)> {
+        if NOT_KEYED.iter().any(|(not, _)| *not == path) {
+            return None;
+        }
+        let is_body = path.starts_with("body.");
+        let plain = matches!(self.entity.body, Body::Drawing(_) | Body::Other(_));
+        let is_none = if is_body { plain } else { !self.is_seen() };
+        if is_none {
+            return None;
+        }
+        let (mut field, rest): (&mut dyn Field, _) = match path.strip_prefix("body.") {
+            Some(rest) => (self.body.to_mut(), rest),
+            None => (self.placement.to_mut(), path),
+        };
+        for name in rest.split('.') {
+            let Inside::Record(record) = field.inside() else {
+                return None;
+            };
+            let mut fields = record.fields_mut().0.into_iter();
+            field = fields.find(|(is, _, asleep, _)| *is == name && !asleep)?.3;
+        }
+        Some((field.keyed()?, field))
+    }
+
+    /// What sort of value it is. `None` when keys cannot change it.
+    #[must_use]
+    pub fn keyed(&self, path: &str) -> Option<Keyed> {
+        let surface = self.on_surface(path).map(|(_, keyed)| keyed);
+        surface.or_else(|| Some(self.clone().find(path)?.0))
+    }
+
+    /// What is written there, and `None` when nothing is. Then it is [`Self::usual`].
+    #[must_use]
+    pub fn written(&self, path: &str) -> Option<Json> {
+        let (whole, rest) = match path.split_once('.') {
+            Some(("body", rest)) => (self.body.write(), rest),
+            Some(("materials", rest)) => (self.materials.write(), rest),
+            _ => (self.placement.write(), path),
+        };
+        let mut names = rest.split('.');
+        names.try_fold(whole, |is, name| is.get(name).cloned())
+    }
+
+    /// What it is when nobody says anything.
+    #[must_use]
+    pub fn usual(&self, path: &str) -> Option<Json> {
+        if let Some(name) = path.strip_prefix(SURFACE) {
+            return Property::named(name).map(Property::usually);
+        }
+        Some(self.clone().find(path)?.1.write())
+    }
+
+    /// Makes it what `to` says here, if that says something.
+    ///
+    /// # Errors
+    /// When keys cannot change it, or it cannot be that. Then it is as it was.
+    pub fn change(
+        &mut self,
+        path: &str,
+        to: impl FnOnce(Keyed) -> Option<Json>,
+    ) -> Result<(), &'static str> {
+        let made = if let Some((name, keyed)) = self.on_surface(path) {
+            // Often nobody has written it, and an empty one would be a value that is wrong.
+            to(keyed).map_or(Ok(()), |to| {
+                let value = to.to()?;
+                let main = self.materials.to_mut().entry("main".into()).or_default();
+                main.base.insert(name.into(), value);
+                Ok(())
+            })
+        } else {
+            let (keyed, field) = self.find(path).ok_or("it has no such value")?;
+            to(keyed).map_or(Ok(()), |to| field.anew(to, &mut Notes::new()))
+        };
+        made.map_err(|_: Problem| "what is written there cannot be read")
+    }
+}
+
+impl Channel {
+    /// Whether it is about all of the placement that its motion moves, and not only a part.
+    #[must_use]
+    pub fn is_about(&self, own: PlacementId) -> bool {
+        self.on.as_ref().is_none_or(|on| {
+            let whole = Target {
+                placement: Some(own),
+                ..Target::default()
+            };
+            *on == whole
+        })
+    }
+}
+
+/// Whether the keys in this field count, which is at the end of `path`.
+pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dyn Record) -> bool {
+    let names: Vec<_> = path.iter().filter_map(|name| name.is.text()).collect();
+    let is_keys = inside
+        .fields()
+        .0
+        .first()
+        .is_some_and(|(name, ..)| *name == "keys");
+    matches!(at, Place::Placement(..) | Place::Entity(_))
+        && is_keys
+        && keyed.is_some()
+        && NOT_KEYED.iter().all(|(not, _)| *not != names.join("."))
+}
+
+/// Takes back that the keys of a field with this name do not count.
+pub(crate) fn calculated(notes: &mut Notes, from: usize, name: &str) {
+    let about = |one: &crate::Problem| one.name.as_deref() == Some(name) && one.why == KEYS;
+    if let Some(at) = notes[from..].iter().position(about) {
+        notes.remove(from + at);
+    }
+}
+
+impl Project {
+    /// The keys in a motion that nothing comes of: they are about a part, or a field that they
+    /// cannot change.
+    pub(crate) fn idle_keys(&self, at: Place) -> Vec<Vec<Json>> {
+        let Place::Motion(scene, id) = at else {
+            return Vec::new();
+        };
+        let (motion, there) = (self.motions.get(&(scene, id)), self.placements.get(&id));
+        let entity = there.and_then(|(_, is)| self.entities.get(&is.entity));
+        let own = there
+            .zip(entity)
+            .map(|((_, is), entity)| Own::of(is, entity));
+        let mut all = Vec::new();
+        for (t, take) in motion.iter().flat_map(|is| is.takes.iter().enumerate()) {
+            for (l, layer) in take.layers.iter().enumerate() {
+                for (c, channel) in layer.channels.iter().enumerate() {
+                    let keyed = own.as_ref().and_then(|own| own.keyed(&channel.field));
+                    let counts = keyed.is_some() && channel.is_about(id);
+                    if !counts && !channel.keys.is_empty() {
+                        let name = |name: &str| Json::from(Is::Text(name.into()));
+                        let number = |at: usize| Json::from(Is::Number(at.to_string()));
+                        all.push(vec![
+                            name("takes"),
+                            number(t),
+                            name("layers"),
+                            number(l),
+                            name("channels"),
+                            number(c),
+                            name("keys"),
+                        ]);
+                    }
+                }
+            }
+        }
+        all
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::field::record;
+    use crate::value::Value;
+
+    record! {
+        /// One that begins to do something is in the list without another word.
+        Sample {
+            number: f64 = 0.0, two: Value<[f64; 2]> = Value::Fixed([0.0; 2]), yes: bool = false,
+            maybe: Option<f64> = None, name: String = String::new(), later: f64 = 0.0 => asleep,
+        }
+    }
+
+    fn list(kind: &str, body: &str) -> Vec<String> {
+        let body = Json::read(body, 1).unwrap();
+        let entity = Entity {
+            kind: kind.into(),
+            body: Body::of(kind, body).unwrap(),
+            ..Entity::default()
+        };
+        let placement = Placement::default();
+        let own = Own::of(&placement, &entity);
+        let all = own.keyable();
+        for (path, keyed) in &all {
+            assert_eq!(own.keyed(path), Some(*keyed), "{path}");
+            assert!(own.usual(path).is_some(), "{path}");
+        }
+        for (path, why) in NOT_KEYED {
+            assert!(own.keyed(path).is_none() && !why.is_empty(), "{path}");
+        }
+        let names = all
+            .into_iter()
+            .map(|(path, keyed)| format!("{path} {}", keyed.name()));
+        names.collect()
+    }
+
+    #[test]
+    fn the_list_comes_from_the_definitions() {
+        let mut all = Vec::new();
+        assert_eq!(NAMES.len(), 6);
+        walk(&mut Sample::default(), "", &mut all);
+        let is: Vec<_> = all
+            .iter()
+            .map(|(path, keyed)| (path.as_str(), *keyed))
+            .collect();
+        let two = Keyed::Numbers(2);
+        assert_eq!(
+            is,
+            [
+                ("number", Keyed::Number),
+                ("two", two),
+                ("yes", Keyed::Switch),
+                ("maybe", Keyed::Number)
+            ]
+        );
+
+        let here = ["at.s numbers", "show.picture switch"];
+        let drawn = OPENPBR
+            .iter()
+            .filter(|one| one.drawn && one.sort != Sort::Direction);
+        let drawn: Vec<_> = drawn.map(|one| one.name).collect();
+        assert!(drawn.len() > 8, "{drawn:?}");
+        for (body, own) in [
+            (r#"{"shape":"box"}"#, "body.params.size numbers"),
+            (r#"{"shape":"ball"}"#, "body.params.radius number"),
+            (r#"{"shape":"plane"}"#, "body.params.size numbers"),
+        ] {
+            let is = list("shape", body);
+            assert_eq!(is[..3], [here[0], here[1], own]);
+            let names = is[3..]
+                .iter()
+                .map(|one| one.split([' ', '.']).nth(3).unwrap());
+            assert_eq!(names.collect::<Vec<_>>(), drawn);
+        }
+        assert_eq!(
+            list("camera", "{}"),
+            ["body.sensor numbers", "body.lens number"]
+        );
+        assert_eq!(
+            list("light", r#"{"shape":"sun"}"#),
+            ["body.params.power number"]
+        );
+        // What only a newer version knows takes everything, and so nothing.
+        assert_eq!(list("shape", r#"{"shape":"cone","size":1}"#), here);
+    }
+}

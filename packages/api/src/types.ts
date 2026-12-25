@@ -17,12 +17,14 @@ export type CommandName =
   | "film.setGrade"
   | "motion.clear"
   | "motion.clearPointTime"
+  | "motion.deleteKeys"
   | "motion.deletePoints"
   | "motion.evenSpeed"
   | "motion.insertPoint"
   | "motion.movePoints"
   | "motion.setArrive"
   | "motion.setFacing"
+  | "motion.setKeyShape"
   | "motion.setLeave"
   | "motion.setPointAt"
   | "motion.setPointName"
@@ -30,6 +32,7 @@ export type CommandName =
   | "motion.setPointTime"
   | "motion.setSpeed"
   | "motion.setStay"
+  | "motion.setValueKey"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -88,7 +91,9 @@ export type QuestionName =
   | "project.sleeping"
   | "project.tryCalc"
   | "under"
+  | "value.explain"
   | "value.fields"
+  | "value.overTime"
   | "view.pick"
   | "where"
   | "words.missing";
@@ -480,7 +485,7 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
   };
-  /** Takes away everything that moves something. It stands still from now on. */
+  /** Takes away everything that moves something. It stands still from now on. Values that change with time go on doing that. */
   "motion.clear": {
     /** What stands still. */
     placement: string;
@@ -493,6 +498,19 @@ export type Args = {
     placement: string;
     /** The point: neither the first nor the last one with a moment. */
     point: string;
+  };
+  /** Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last. */
+  "motion.deleteKeys": {
+    /** Whose value it is. */
+    of: string;
+    /** The way to the value. */
+    field: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** Whether all go away, and not only this one. It stays as it is at this moment then. */
+    all?: boolean | null | undefined;
   };
   /** Takes points out of a path. When the first or the last one goes, the one that is at that end now gets the moment at which it was passed. */
   "motion.deletePoints": {
@@ -572,6 +590,23 @@ export type Args = {
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
+  };
+  /** Says how a value goes on from a moment to the next one. */
+  "motion.setKeyShape": {
+    /** Whose value it is. */
+    of: string;
+    /** The way to the value. */
+    field: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing. */
+    shape?: "auto" | "line" | "step" | "free" | null | undefined;
+    /** How far from here the handle is on the way in. */
+    in?: unknown;
+    /** The same on the way out. */
+    out?: unknown;
   };
   /** Says how fast something leaves a point. */
   "motion.setLeave": {
@@ -657,6 +692,23 @@ export type Args = {
     stay: number;
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
+  };
+  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. */
+  "motion.setValueKey": {
+    /** Whose value it is: something that stands in a scene. Only there it changes. */
+    of: string;
+    /** The way to the value. `value.overTime` lists all that can change. */
+    field: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The value. Without it what it is then anyway. */
+    v?: unknown;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
@@ -950,12 +1002,28 @@ export type Args = {
     /** The moment of the scene. */
     t: number;
   };
+  /** What a value is at a moment, and who says so. */
+  "value.explain": {
+    /** Whose value it is: something that stands in a scene. */
+    of: string;
+    /** The way to the value. */
+    field: string;
+    /** The moment of the scene. */
+    t: number;
+  };
   /** Every field of a record, or of a group or list in it, also those that are not written. */
   "value.fields": {
     /** The id of the record, `pl_…/motion` for how something moves, or `project`. */
     of: string;
     /** Names and numbers that lead to the group. The first entry of a list is 0. Without it the whole record. */
     path?: unknown[] | null | undefined;
+  };
+  /** Every value of something in a scene that can change with time, and what it is at a moment. */
+  "value.overTime": {
+    /** Whose values: something that stands in a scene. */
+    of: string;
+    /** The moment of the scene. */
+    t: number;
   };
   /** Puts a value into any field of any record. */
   "value.set": {
@@ -1146,6 +1214,7 @@ export type Answers = {
   "material.values": SurfaceValues | Refused;
   "motion.clear": Done | Refused;
   "motion.clearPointTime": Done | Refused;
+  "motion.deleteKeys": Done | Refused;
   "motion.deletePoints": Done | Refused;
   "motion.evenSpeed": Done | Refused;
   "motion.facing": Facing | Refused;
@@ -1157,6 +1226,7 @@ export type Answers = {
   } | Refused;
   "motion.setArrive": Done | Refused;
   "motion.setFacing": Done | Refused;
+  "motion.setKeyShape": Done | Refused;
   "motion.setLeave": Done | Refused;
   "motion.setPointAt": Done | Refused;
   "motion.setPointName": Done | Refused;
@@ -1164,6 +1234,7 @@ export type Answers = {
   "motion.setPointTime": Done | Refused;
   "motion.setSpeed": Done | Refused;
   "motion.setStay": Done | Refused;
+  "motion.setValueKey": Done | Refused;
   "part.fetch": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
@@ -1216,7 +1287,9 @@ export type Answers = {
   "under": {
     at: Point | null;
   } | Refused;
+  "value.explain": Explained | Refused;
   "value.fields": Fields | Refused;
+  "value.overTime": ValuesOverTime | Refused;
   "value.set": Done | Refused;
   "view.back": Record<string, never> | Refused;
   "view.camera": Record<string, never> | Refused;
@@ -1371,6 +1444,18 @@ export type EntityRow = {
   color: Color | null;
 };
 
+export type Explained = {
+  value: unknown;
+  from: From;
+  /** All that say something, the one that counts first. */
+  layers: {
+    layer: From;
+    value: unknown;
+  }[];
+  /** `null` when it does not change with time. */
+  keys: ValueKey[] | null;
+};
+
 export type Facing = {
   /** `stand` is as it was turned by hand, `along` where its path goes, and `at` at something. */
   kind: "stand" | "along" | "at";
@@ -1445,6 +1530,8 @@ export type FilmRow = {
     compress: boolean;
   };
 };
+
+export type From = "moment" | "shot" | "time" | "scene" | "placement" | "variant" | "entity" | "usual";
 
 export type Held = {
   /** A point, or its handle on the way in or out. */
@@ -1845,6 +1932,35 @@ export type SurfaceValues = {
 
 export type Turn = [number, number, number, number];
 
+export type ValueHandle = {
+  t: number;
+  v: unknown;
+};
+
+export type ValueKey = {
+  /** In flicks, in the time of the scene. */
+  t: number;
+  v: unknown;
+  /** How it goes on to the next one: `auto`, `line`, `step` or `free`. */
+  shape: string;
+  /** Where the handles are, counted from here. */
+  in: ValueHandle | null;
+  out: ValueHandle | null;
+};
+
+export type ValueOverTime = {
+  /** The way to it, as the commands about keys take it. */
+  field: string;
+  kind: "number" | "numbers" | "color" | "switch";
+  unit: string;
+  value: unknown;
+  from: From;
+  /** `null` when it does not change with time. */
+  keys: ValueKey[] | null;
+  /** What it is when its keys go away now, or `null` when it has none. */
+  off: unknown;
+};
+
 export type ValuePicture = {
   /** What is written about it. What is missing is as usual. */
   is: unknown;
@@ -1858,6 +1974,10 @@ export type ValuePicture = {
   state: "ready" | "waiting" | "wrong";
   /** Why it is not drawn, or not as it is written. */
   why?: string;
+};
+
+export type ValuesOverTime = {
+  all: ValueOverTime[];
 };
 
 export type Views = {

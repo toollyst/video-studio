@@ -159,10 +159,8 @@ fn what_is_written_and_not_drawn_is_said() {
         .map(|name| (name, "notYet"))
         .collect();
     assert_eq!(wanted.len(), 28);
-    wanted.extend([
-        ("base_metalness", "changes"),
-        ("specular_roughness", "changes"),
-    ]);
+    // One of them has keys, which are calculated, and one is an expression.
+    wanted.push(("specular_roughness", "changes"));
     wanted.extend([("base_colour", "unknown"), ("coat_ior", "badValue")]);
     wanted.sort_unstable();
     let row =
@@ -177,8 +175,12 @@ fn what_is_written_and_not_drawn_is_said() {
     let asleep = engine.ask(r#"{"name":"project.sleeping"}"#);
     for known in OPENPBR.iter().filter(|known| known.name != "coat_ior") {
         let there = asleep.contains(&format!("\"{}\"]", known.name));
-        let fixed = !matches!(known.name, "base_metalness" | "specular_roughness");
-        assert!(there != known.drawn || !fixed, "{} {asleep}", known.name);
+        let is_expression = known.name == "specular_roughness";
+        assert!(
+            there != known.drawn || is_expression,
+            "{} {asleep}",
+            known.name
+        );
     }
     let said = engine.ask(&format!(
         r#"{{"name":"material.values","args":{{"entity":"{id}"}}}}"#
@@ -188,7 +190,7 @@ fn what_is_written_and_not_drawn_is_said() {
     let bad = r#""value":"?","set":true,"drawn":true,"picture":true,"why":"badValue"}"#;
     assert_eq!(
         (said.matches(bad).count(), said.matches("\"why\":").count()),
-        (1, 4)
+        (1, 3)
     );
     let rough = r#"{"name":"specular_weight","kind":"number","unit":"","default":1,"min":0,"value":1.5,"set":true,"drawn":true,"picture":true}"#;
     let grey =

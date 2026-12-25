@@ -12,6 +12,8 @@ mod facing;
 #[cfg(test)]
 mod facing_tests;
 mod film;
+mod keys;
+mod layers;
 mod legs;
 mod path;
 #[cfg(test)]
@@ -31,6 +33,8 @@ pub use facing::Looks;
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
 };
+pub use keys::{handles_as_now, keys_at, numbers_of};
+pub use layers::{LAYERS, Said, TIME, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use path::SAME;
 pub use scene::{

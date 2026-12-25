@@ -10,6 +10,7 @@ import { useSteady } from "../use.ts";
 import { Direction } from "./Facing.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 import { Made, measures } from "./Made.tsx";
+import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
@@ -34,14 +35,31 @@ type ValuesProps = Does & {
   less: Less[] | undefined;
   /** How many things looked at what the last command took away. */
   gone: number;
+  /** The moment that is on screen. */
+  now: Moment;
   children: ReactNode;
 };
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, where, paths, on, less, gone, children } = props;
+  const { engine, outline, run, drag, chosen, where, paths, on, less, gone, now, children } = props;
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
+  const filming = shot && byId(outline.placements, shot.camera ?? "");
+  const change = entity ? placements : filming ? [filming] : [];
+  const ids = change.map(({ id }) => id);
+  const rows = useOverTime(engine, ids, now);
+  // Where a value has no keys it is still what the entity says, so that counts there.
+  const others = outline.placements.filter((one) => one.entity === entity?.id);
+  const ask = others.flatMap(({ id }) => (ids.includes(id) || !keyedIn(rows).size ? [] : [id]));
+  const changes = keyedIn([...rows, ...useOverTime(engine, ask, now)]);
+  const overTime = ({ id, scene }: Outline["placements"][number]) => (
+    <OverTime
+      {...{ engine, scene, now, run }}
+      placement={id}
+      rows={rows[change.findIndex((one) => one.id === id)] ?? []}
+    />
+  );
   const undo = <Do name="history.undoThis">Undo only this</Do>;
   return (
     <Panel is="values" label="Values">
@@ -55,6 +73,7 @@ export function Values(props: ValuesProps) {
         <fieldset>
           <legend>Shot</legend>
           <ShotValues key={shot.id} shot={shot} run={run} />
+          {filming && overTime(filming)}
           {undo}
         </fieldset>
       )}
@@ -73,15 +92,20 @@ export function Values(props: ValuesProps) {
             />
             {entity.kind} · {entity.category}
           </p>
-          <Made key={entity.id} entity={entity} run={run} />
-          {placements.map((placement) => (
+          <Made key={entity.id} entity={entity} run={run} changes={changes} />
+          {placements.map((placement, at) => (
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />
               <Direction {...{ engine, outline, placement, run }} />
               {entity.kind !== "camera" && entity.kind !== "light" && (
-                <Size placement={placement} run={run} />
+                <Size
+                  placement={placement}
+                  run={run}
+                  changes={rows[at]?.some((one) => one.field === "at.s" && one.keys) ?? false}
+                />
               )}
               <Now id={placement.id} is={where[placement.id]} />
+              {overTime(placement)}
               {placement.moves && (
                 <Points
                   engine={engine}
@@ -95,7 +119,11 @@ export function Values(props: ValuesProps) {
             </div>
           ))}
           {measures(entity.body) && (
-            <Surface key={`${entity.id} surface`} {...{ engine, run, drag }} entity={entity.id} />
+            <Surface
+              key={`${entity.id} surface`}
+              {...{ engine, run, drag, changes }}
+              entity={entity.id}
+            />
           )}
           {undo}
         </fieldset>
@@ -104,6 +132,12 @@ export function Values(props: ValuesProps) {
       {!entity && !shot && <p>Nothing is chosen</p>}
     </Panel>
   );
+}
+
+/** The values that have keys in every one of these. */
+function keyedIn(all: ReturnType<typeof useOverTime>): Set<string> {
+  const has = all.map((rows) => rows.flatMap(({ field, keys }) => (keys ? [field] : [])));
+  return new Set(has[0]?.filter((field) => has.every((one) => one.includes(field))));
 }
 
 // Rounded first, so that nothing is ever shown as -0.00.

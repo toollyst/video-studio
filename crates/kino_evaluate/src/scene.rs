@@ -5,8 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use kino_document::{
-    Body, Entity, Layer, LookAt, Place as At, Placement, PlacementId, Project, SceneId, Turn,
-    Value, View,
+    Body, Entity, Field, Layer, LookAt, Material, Names, Place as At, Placement, PlacementId,
+    Project, SceneId, Turn, Value, View,
 };
 use kino_frame::{
     Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
@@ -15,9 +15,11 @@ use kino_math::{Mat3, Quat, Time, length, subtract, unit};
 
 use crate::color::{chosen_finish, grey, shown};
 use crate::facing::{self, Axes, Looks, apply};
+use crate::keys::value_at;
+use crate::layers::{hand, own_at};
 use crate::path::SAME;
 use crate::surface::{Picture, Pictured, surface_of};
-use crate::way::{Track, Tracks, by_hand, is_whole};
+use crate::way::{Track, Tracks, is_whole, points_of};
 
 /// A scene at one moment.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -159,10 +161,13 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
         match stands.what {
             What::Shape(shape, surface, pictured, say) => {
                 if let Some(why) = no_picture(shape, &stands.place) {
-                    all.left_out.push((*id, why.into()));
+                    // What keys make so small for a while is as somebody wants it.
+                    if stands.seen && !stands.sized {
+                        all.left_out.push((*id, why.into()));
+                    }
                     continue;
                 }
-                if let Some((why, instead)) = say {
+                if let Some((why, instead)) = say.filter(|(_, instead)| stands.seen || !instead) {
                     all.left_out.push((*id, why));
                     if instead {
                         all.boxes.insert(*id, stands.place.at);
@@ -177,7 +182,7 @@ fn seen_through(project: &Project, scene: SceneId, through: Through, time: Time)
                     surface,
                     maps,
                     paint: PaintKey::default(),
-                    seen: true,
+                    seen: stands.seen,
                 });
             }
             What::Camera(lens) if camera == Some(*id) => {
@@ -283,14 +288,16 @@ fn no_picture(shape: Shape, place: &Place) -> Option<&'static str> {
     let size = match shape {
         Shape::Block(size) => size,
         Shape::Ball(radius) => [radius; 3],
-        Shape::Plane([x, z]) => [x, 1.0, z],
+        Shape::Plane([x, z]) => [x, 0.0, z],
     };
     let columns = place.turn.columns();
     if !size.iter().chain(columns.as_flattened()).all(|x| fits(*x)) {
         return Some("it is too large to be drawn");
     }
-    let flat = size.iter().any(|x| *x as f32 <= 0.0) || place.turn.determinant() == 0.0;
-    flat.then_some("it has no thickness in one direction")
+    // As flat as a photo it can be seen, and as thin as a line it cannot.
+    let none = |axis: &usize| size[*axis] as f32 <= 0.0 || columns[*axis] == [0.0; 3];
+    let flat = (0..3).filter(none).count() > 1;
+    flat.then_some("it has no size in two directions")
 }
 
 /// Where the placement `id` is at `time`.
@@ -323,6 +330,10 @@ struct Stands {
     /// How it is turned, to the last digit of what stands in the file when nothing turns it.
     q: [f64; 4],
     whereabouts: Whereabouts,
+    /// Whether the camera sees it.
+    seen: bool,
+    /// Whether keys say how large, long or bright it is.
+    sized: bool,
     /// Why it stands still when it would move, or does not look where it would.
     say: Vec<String>,
 }
@@ -350,23 +361,20 @@ struct Spot<'a> {
 
 fn spot<'a>(
     tracks: &Tracks<'a>,
-    scene: SceneId,
+    (layer, held): (Option<&'a Layer>, Option<String>),
     placement: &Placement,
     time: Time,
 ) -> Result<Spot<'a>, String> {
     let project = tracks.project;
-    let held = project.stops(At::Motion(scene, placement.id));
-    let held = held.map(|broken| broken.say.clone());
-    let motion = project.motions.get(&(scene, placement.id));
-    let hand = motion.filter(|_| held.is_none()).and_then(by_hand);
     let mut spot = Spot {
         p: [0.0; 3],
         speed: 0.0,
-        layer: hand.map(|(layer, _)| layer),
+        layer,
         on: None,
         held,
     };
-    if let Some((layer, points)) = hand.filter(|(_, points)| !points.is_empty()) {
+    let path = layer.map(|layer| (layer, points_of(layer)));
+    if let Some((layer, points)) = path.filter(|(_, points)| !points.is_empty()) {
         is_whole(layer)?;
         let track = tracks.track(placement.id, points);
         // A path without any moment does not move anything.
@@ -415,7 +423,8 @@ fn aim(
         return (None, say("it cannot look at itself"));
     }
     let stands = entity_of(tracks.project, scene, other);
-    match stands.and_then(|_| spot(tracks, scene, other, time)) {
+    let hand = || hand(tracks.project, scene, other.id);
+    match stands.and_then(|_| spot(tracks, hand(), other, time)) {
         Ok(is) => {
             let part = target.part.as_ref();
             let part = part.map(|_| "it looks at the whole of it, and not at the part yet");
@@ -452,7 +461,21 @@ fn stands(
     time: Time,
 ) -> Result<Stands, String> {
     let entity = entity_of(tracks.project, scene, placement)?;
-    let what = what(entity)?;
+    let (hand, mut say) = (hand(tracks.project, scene, placement.id), Vec::new());
+    let is = (placement, entity);
+    let keyed = own_at(tracks.project, scene, is, hand.0, time, &mut say);
+    let (placement, body, materials, sized) = match keyed.as_deref() {
+        Some((own, sized)) => (&*own.placement, &*own.body, &*own.materials, *sized),
+        None => (placement, &entity.body, &entity.materials, false),
+    };
+    let sized = sized || placement.at.s.fixed().is_none() || !measured(&entity.body);
+    let mut what = what(entity, body, materials, time)?;
+    // Handles can lead below any lens and any light. What is written down like that stays.
+    match &mut what {
+        What::Camera(lens) if sized => *lens = lens.with_some_lens(),
+        What::Sun(lux) if sized => *lux = lux.max(0.0),
+        _ => {}
+    }
     let is_shape = matches!(what, What::Shape(..));
     // A camera always looks along its own -z, and light goes along it.
     let front = if is_shape {
@@ -463,9 +486,9 @@ fn stands(
     let Turn(q) = *fixed(&placement.at.q, "direction")?;
     let still = Quat(q).to_axes().ok_or("its direction is none")?;
 
-    let is = spot(tracks, scene, placement, time)?;
+    let is = spot(tracks, hand, placement, time)?;
     let (p, speed) = (is.p, is.speed);
-    let mut say: Vec<String> = is.held.into_iter().collect();
+    say.extend(is.held);
     let way = match is.layer.map_or(Looks::Still, Looks::of) {
         Looks::Still => None,
         Looks::Along(along) => is.on.and_then(|(track, s)| {
@@ -487,7 +510,7 @@ fn stands(
         .and_then(Quat::from_axes)
         .map_or(q, |turned| turned.0);
 
-    let size = fixed(&placement.at.s, "size")?.map(|x| x * entity.scale);
+    let size = now(&placement.at.s, "size", time)?.map(|x| x * entity.scale);
     let size = if is_shape { size } else { [1.0; 3] };
     let axes: Axes = [0, 1, 2].map(|i| turn[i].map(|x| x * size[i]));
     let place = Place {
@@ -510,36 +533,63 @@ fn stands(
         place,
         q,
         whereabouts: Whereabouts { p, facing, speed },
+        seen: placement.show.picture,
+        sized,
         say,
     })
+}
+
+/// Whether the measures of a shape, a lens or a light are written down as they are.
+fn measured(body: &Body) -> bool {
+    match body {
+        Body::Box(body) => body.params.size.fixed().is_some(),
+        Body::Ball(body) => body.params.radius.fixed().is_some(),
+        Body::Plane(body) => body.params.size.fixed().is_some(),
+        Body::Camera(body) => body.lens.fixed().is_some(),
+        Body::Sun(body) => body.params.power.fixed().is_some(),
+        _ => true,
+    }
 }
 
 /// The keys of all shapes that the entities of a project have now.
 #[must_use]
 pub fn shapes_in(project: &Project) -> BTreeSet<MeshKey> {
     let all = project.entities.values();
+    let what = |is: &Entity| what(is, &is.body, &is.materials, Time::default());
     kino_math::set(all.filter_map(|entity| match what(entity) {
         Ok(What::Shape(shape, ..)) => Some(shape.key()),
         _ => None,
     }))
 }
 
-pub(crate) fn what(entity: &Entity) -> Result<What, String> {
+/// What an entity is at `time` with this body and these materials.
+pub(crate) fn what(
+    entity: &Entity,
+    body: &Body,
+    materials: &Names<Material>,
+    time: Time,
+) -> Result<What, String> {
+    // What goes below 0 between two keys is gone for a while.
+    let some = |x: f64| x.max(0.0);
     let shape = |shape| {
-        let (surface, is_read, pictured) = surface_of(entity);
+        let (surface, is_read, pictured) = surface_of(materials, time);
         let say = (!is_read).then(|| ("its color cannot be read, so it is grey".into(), false));
         What::Shape(shape, surface, pictured, say)
     };
-    Ok(match &entity.body {
-        Body::Box(body) => shape(Shape::Block(*fixed(&body.params.size, "shape")?)),
-        Body::Ball(body) => shape(Shape::Ball(*fixed(&body.params.radius, "shape")?)),
-        Body::Plane(body) => shape(Shape::Plane(*fixed(&body.params.size, "shape")?)),
+    Ok(match body {
+        Body::Box(body) => shape(Shape::Block(
+            now(&body.params.size, "shape", time)?.map(some),
+        )),
+        Body::Ball(body) => shape(Shape::Ball(some(now(&body.params.radius, "shape", time)?))),
+        Body::Plane(body) => shape(Shape::Plane(
+            now(&body.params.size, "shape", time)?.map(some),
+        )),
         Body::Camera(body) => What::Camera(Camera {
-            focal_mm: *fixed(&body.lens, "lens")?,
+            focal_mm: now(&body.lens, "lens", time)?,
             sensor_mm: body.sensor,
             ..Camera::default()
         }),
-        Body::Sun(body) => What::Sun(*fixed(&body.params.power, "brightness")?),
+        Body::Sun(body) => What::Sun(now(&body.params.power, "brightness", time)?),
         Body::Drawing(_) | Body::Other(_) => {
             let kind = &entity.kind;
             if NOTHING_TO_SEE.contains(&kind.as_str()) {
@@ -560,6 +610,13 @@ pub(crate) fn what(entity: &Entity) -> Result<What, String> {
 }
 
 fn fixed<'a, T>(value: &'a Value<T>, name: &str) -> Result<&'a T, String> {
-    let why = || format!("its {name} changes with time or is calculated, which is not done yet");
-    value.fixed().ok_or_else(why)
+    value.fixed().ok_or_else(|| not_yet(name))
+}
+
+fn now<T: Field + Default + Clone>(value: &Value<T>, name: &str, time: Time) -> Result<T, String> {
+    value_at(value, time).ok_or_else(|| not_yet(name))
+}
+
+fn not_yet(name: &str) -> String {
+    format!("its {name} changes with time or is calculated, which is not done yet")
 }

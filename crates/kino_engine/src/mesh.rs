@@ -3,7 +3,7 @@
 use kino_commands::{Refusal, tidy};
 use kino_document::{Body, Entity, EntityId, Field, Is, Json, Project};
 use kino_evaluate::Shape;
-use kino_mesh::Model;
+use kino_mesh::{Mesh, Model};
 
 use crate::answer::line;
 
@@ -14,6 +14,15 @@ pub fn model(shape: Shape) -> Model {
         Shape::Ball(radius) => Model::ball(radius as f32, 64, 32),
         Shape::Plane(size) => Model::plane(size.map(|x| x as f32)),
     }
+}
+
+/// What is drawn of it. A block that is flat in one direction is still seen, like a photo.
+pub fn drawn(shape: Shape) -> Mesh {
+    let shape = match shape {
+        Shape::Block(size) => Shape::Block(size.map(|x| x.max(1e-9))),
+        other => other,
+    };
+    model(shape).draw(0).mesh
 }
 
 /// The answer to `entity.mesh`.

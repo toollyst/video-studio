@@ -1,5 +1,6 @@
 power | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"sun","params":{"power":-1}}} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
 power | entity.setBody {"entity":"$sun","body":{"shape":"sun","params":{"power":-1}}} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
+power | motion.setValueKey {"of":"$shining","field":"body.params.power","t":0,"v":-1} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
 size.box | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.box | entity.setBody {"entity":"$box","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.plane | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"plane","params":{"size":[-2,1]}}} | {"of":"$floor","path":["body"],"to":{"shape":"plane","params":{"size":[-2,1]}}}
@@ -9,9 +10,11 @@ radius | entity.setBody {"entity":"$ball","body":{"shape":"ball","params":{"radi
 sensor | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"sensor":[24,0]}} | {"of":"$lens","path":["body"],"to":{"sensor":[24,0]}}
 sensor | entity.setBody {"entity":"$lens","body":{"sensor":[24,0]}} | {"of":"$lens","path":["body"],"to":{"sensor":[24,0]}}
 sensor | camera.createFromView {"id":"$new_pl","newEntity":"$new_en","scene":"$scene","name":"New","view":{"p":[0,1,2],"sensor":[24,0]}} | {"of":"$lens","path":["body"],"to":{"sensor":[24,0]}}
+sensor | motion.setValueKey {"of":"$looking","field":"body.sensor","t":0,"v":[24,0]} | {"of":"$lens","path":["body"],"to":{"sensor":[24,0]}}
 lens | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"lens":0}} | {"of":"$lens","path":["body"],"to":{"lens":0}}
 lens | entity.setBody {"entity":"$lens","body":{"lens":0}} | {"of":"$lens","path":["body"],"to":{"lens":0}}
 lens | camera.createFromView {"id":"$new_pl","newEntity":"$new_en","scene":"$scene","name":"New","view":{"p":[0,1,2],"lens":-50}} | {"of":"$lens","path":["body"],"to":{"lens":-50}}
+lens | motion.setValueKey {"of":"$looking","field":"body.lens","t":0,"v":0} | {"of":"$lens","path":["body"],"to":{"lens":-50}}
 sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0]}}}
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
@@ -21,14 +24,20 @@ sky.least | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space
 sky.most | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}}
 sky.most | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[2,0,0]}}
 value.color | entity.setMaterial {"entity":"$box","values":{"base_color":"red"}} | {"of":"$box","path":["materials","main","base"],"to":{"base_color":"red"}}
+value.color | motion.setValueKey {"of":"$moving","field":"materials.main.base.base_color","t":0,"v":"red"} | {"of":"$box","path":["materials","main","base"],"to":{"base_color":"red"}}
 value.nits | entity.setMaterial {"entity":"$box","values":{"emission_color":{"space":"srgb","v":[1,0,0],"nits":-3}}} | {"of":"$box","path":["materials","main","base"],"to":{"emission_color":{"space":"srgb","v":[1,0,0],"nits":-3}}}
+value.nits | motion.setValueKey {"of":"$moving","field":"materials.main.base.emission_color","t":0,"v":{"space":"srgb","v":[1,0,0],"nits":-3}} | {"of":"$box","path":["materials","main","base"],"to":{"emission_color":{"space":"srgb","v":[1,0,0],"nits":-3}}}
 value.least | entity.setMaterial {"entity":"$box","values":{"emission_color":{"space":"linear","v":[4,2,-0.5]}}} | {"of":"$box","path":["materials","main","base"],"to":{"emission_color":{"space":"linear","v":[4,2,-0.5]}}}
+value.least | motion.setValueKey {"of":"$moving","field":"materials.main.base.emission_color","t":0,"v":{"space":"linear","v":[4,2,-0.5]}} | {"of":"$box","path":["materials","main","base"],"to":{"emission_color":{"space":"linear","v":[4,2,-0.5]}}}
 value.most | entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"linear","v":[4,2,0.5]}}} | {"of":"$box","path":["materials","main","base"],"to":{"base_color":{"space":"linear","v":[4,2,0.5]}}}
+value.most | motion.setValueKey {"of":"$moving","field":"materials.main.base.base_color","t":0,"v":{"space":"linear","v":[4,2,0.5]}} | {"of":"$box","path":["materials","main","base"],"to":{"base_color":{"space":"linear","v":[4,2,0.5]}}}
 value.number | entity.setMaterial {"entity":"$box","values":{"base_weight":"much"}} | {"of":"$box","path":["materials","main","base"],"to":{"base_weight":"much"}}
+value.number | motion.setValueKey {"of":"$moving","field":"materials.main.base.base_weight","t":0,"v":"much"} | {"of":"$box","path":["materials","main","base"],"to":{"base_weight":"much"}}
 value.switch | entity.setMaterial {"entity":"$box","values":{"geometry_thin_walled":0.5}} | {"of":"$box","path":["materials","main","base"],"to":{"geometry_thin_walled":0.5}}
 value.factor | entity.setMaterial {"entity":"$box","values":{"subsurface_radius_scale":[1,1]}} | {"of":"$box","path":["materials","main","base"],"to":{"subsurface_radius_scale":[1,1]}}
 value.direction | entity.setMaterial {"entity":"$box","values":{"geometry_normal":1}} | {"of":"$box","path":["materials","main","base"],"to":{"geometry_normal":1}}
 value.range | entity.setMaterial {"entity":"$box","values":{"base_metalness":1.5}} | {"of":"$box","path":["materials","main","base"],"to":{"base_metalness":1.5}}
+value.range | motion.setValueKey {"of":"$moving","field":"materials.main.base.base_metalness","t":0,"v":1.5} | {"of":"$box","path":["materials","main","base"],"to":{"base_metalness":1.5}}
 picture | entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"$asset","size":[0,1]}}} | {"of":"$box","path":["materials","main","maps"],"to":{"base_color":{"asset":"$asset","size":[0,1]}}}
 grade.bright | film.setGrade {"film":"$film","bright":21} | {"of":"$film","path":["grade","bright"],"to":21}
 grade.contrast | film.setGrade {"film":"$film","contrast":-0.5} | {"of":"$film","path":["grade","contrast"],"to":-0.5}
@@ -54,9 +63,11 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 - | film.create | its values are the usual ones
 - | motion.clear | "p" can be anywhere
 - | motion.clearPointTime | it only takes a moment away
+- | motion.deleteKeys | what it leaves behind is a value that was there
 - | motion.deletePoints | what it writes comes from the path that was there
 - | motion.evenSpeed | too little time is about all points, and no value of one
 - | motion.setArrive | "to" is a word or a number, and one below 0 is 0
+- | motion.setKeyShape | a handle can go beyond every limit, and what it leads to is cut off where it is used
 - | motion.setLeave | "to" is a word or a number, and one below 0 is 0
 - | motion.setPointAt | V-15 itself looks at how far away the point is
 - | motion.setPointName | a name can be anything
@@ -85,6 +96,7 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 - | value.set | it is the other way that is tried in every line above
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
+@ commands/keys.rs | 2 | what grows can begin with a size of 0, and moments of handles
 @ commands/pace.rs | 3 | moments of all points of a path
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames

@@ -3,8 +3,10 @@
 //! These are the names, units, usual values and ranges of OpenPBR Surface 1.1. One thing is
 //! different: a material that does not say its `base_color` is grey, 0.5, and not 0.8.
 
-use crate::field::Plain;
-use crate::json::Json;
+use kino_math::color::on_screen;
+
+use crate::field::{Field, Plain};
+use crate::json::{Is, Json};
 use crate::value::Color;
 
 /// What sort of value it is.
@@ -65,6 +67,23 @@ impl Property {
             Sort::Color => Color::of(json)?.v,
             Factor | Direction => Plain::of(&json.is)?,
         })
+    }
+
+    /// What it is when nobody says anything, as a file would have it. The usual colors are all
+    /// grey, so the numbers of the screen are easy to say.
+    #[must_use]
+    pub fn usually(&self) -> Json {
+        match (self.sort, self.usual) {
+            (Direction, _) | (_, []) => Is::Nothing.into(),
+            (Number | Switch, [x, ..]) => x.write(),
+            (Factor, all) => all.to_vec().write(),
+            (Sort::Color, all) => {
+                let shown = |x: &f64| (on_screen(*x) * 1e6).round() / 1e6;
+                let v: Vec<f64> = all.iter().map(shown).collect();
+                let space = Json::from(Is::Text("srgb".into()));
+                Is::Object(vec![("space".into(), space), ("v".into(), v.write())]).into()
+            }
+        }
     }
 
     /// The number itself, or the end of the range that it is beyond.

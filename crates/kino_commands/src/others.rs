@@ -7,9 +7,9 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS, MESH, MISSING,
-    NOT_DRAWN, NOTHING, OUTLINE, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS,
-    REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
+    CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, HISTORY_SIZE, LEGS,
+    MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE,
+    PLAYS, PROBLEMS, PROJECTS, REFUSED, SLEEPING, STEPS, SURFACE, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -181,6 +181,28 @@ define! {
         /// Names and numbers that lead to the group. The first entry of a list is 0. Without it
         /// the whole record.
         path: Option<Vec<Json>> => ["[]"],
+    }
+
+    /// What a value is at a moment, and who says so.
+    Question "value.explain" -> Either(&[EXPLAINED, REFUSED]), See, Quick,
+        ["왜 이 값인가", "Why a value is what it is"],
+    Explain {
+        /// Whose value it is: something that stands in a scene.
+        of: PlacementId,
+        /// The way to the value.
+        field: String => ["\"at.s\"", "\"body.lens\""],
+        /// The moment of the scene.
+        t: Time,
+    }
+
+    /// Every value of something in a scene that can change with time, and what it is at a moment.
+    Question "value.overTime" -> Either(&[OVER_TIME, REFUSED]), See, Quick,
+        ["시간마다 바뀌는 값 모두", "All values that can change with time"],
+    OverTime {
+        /// Whose values: something that stands in a scene.
+        of: PlacementId,
+        /// The moment of the scene.
+        t: Time,
     }
 
     /// Where something is wrong in the project, and what to do about it.

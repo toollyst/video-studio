@@ -97,7 +97,7 @@ fn what_is_refused_leaves_no_trace() {
     );
     let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
     let mut total = 0;
-    while total < 26_000 {
+    while total < 28_000 {
         let (name, args) = some_command(&world.project, &mut dice).unwrap();
         // Something in it goes wrong, sometimes only after a part of a batch is done.
         let args = match dice.below(4) {

@@ -661,6 +661,56 @@ pub(crate) const FIELDS: Shape = Either(&[
     REFUSED,
 ]);
 
+/// Who can say what a value is, the one that counts first, and `usual` when nobody does.
+const FROM: Shape = Named(
+    "From",
+    &Word(&[
+        "moment",
+        "shot",
+        "time",
+        "scene",
+        "placement",
+        "variant",
+        "entity",
+        "usual",
+    ]),
+);
+const VALUE_KEY: Shape = named!["ValueKey":
+    /// In flicks, in the time of the scene.
+    t: Whole,
+    v: Any,
+    /// How it goes on to the next one: `auto`, `line`, `step` or `free`.
+    shape: Text,
+    /// Where the handles are, counted from here.
+    in: OrNull(&VALUE_HANDLE),
+    out: OrNull(&VALUE_HANDLE),
+];
+const VALUE_HANDLE: Shape = named!["ValueHandle": t: Whole, v: Any];
+
+pub(crate) const EXPLAINED: Shape = named!["Explained":
+    value: Any,
+    from: FROM,
+    /// All that say something, the one that counts first.
+    layers: List(&Group(group![layer: FROM, value: Any])),
+    /// `null` when it does not change with time.
+    keys: OrNull(&List(&VALUE_KEY)),
+];
+
+pub(crate) const OVER_TIME: Shape = named!["ValuesOverTime":
+    all: List(&Named("ValueOverTime", &Group(group![
+        /// The way to it, as the commands about keys take it.
+        field: Text,
+        kind: Word(&["number", "numbers", "color", "switch"]),
+        unit: Text,
+        value: Any,
+        from: FROM,
+        /// `null` when it does not change with time.
+        keys: OrNull(&List(&VALUE_KEY)),
+        /// What it is when its keys go away now, or `null` when it has none.
+        off: Any,
+    ]))),
+];
+
 pub(crate) const SLEEPING: Shape = named!["Sleeping":
     all: List(&Group(group![
         /// The id of the record, or that with `/motion`.

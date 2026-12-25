@@ -44,6 +44,18 @@ impl Camera {
         [sideways, sideways * aspect]
     }
 
+    /// The same with a lens and a sensor that are at least a thousandth of a millimetre long, so
+    /// that they can take a picture.
+    #[must_use]
+    pub fn with_some_lens(self) -> Self {
+        let some = |mm: f64| mm.max(1e-3);
+        Self {
+            focal_mm: some(self.focal_mm),
+            sensor_mm: self.sensor_mm.map(some),
+            ..self
+        }
+    }
+
     /// Its right, up and back, at right angles and with length 1. `None` when it cannot take
     /// a picture: a value is not a number, the lens is not longer than nothing, or it looks
     /// nowhere.

@@ -80,8 +80,8 @@ record! {
     /// is not a shadow: what is mirrored, bent and sent back. `holdout` cuts a hole and
     /// `catcher` shows only the shadows on it, both only where `picture` is.
     Show {
-        picture: bool = true, shadow: bool = true, mirror: bool = true, holdout: bool = false,
-        catcher: bool = false,
+        picture: bool = true, shadow: bool = true => asleep, mirror: bool = true => asleep,
+        holdout: bool = false => asleep, catcher: bool = false => asleep,
     }
     /// How time goes for one placement alone.
     Clock {
@@ -121,7 +121,8 @@ record! {
         r#in as "in": Time = Time::default(), out: Time = Time::default(),
         shape: String = String::new(), mirror: bool = false,
     }
-    /// Any other field that changes with time.
+    /// Any other field that changes with time: one of the placement such as `at.s`, or one of its
+    /// entity such as `materials.main.base.base_color`, which is different only here then.
     Channel { on: Option<Target> = None, field: String, keys: Vec<Key<Json>> = vec![], }
     /// What a camera stands on, from the ground to the hand.
     Rig {

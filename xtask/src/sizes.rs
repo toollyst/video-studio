@@ -96,7 +96,10 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // what a shape is made of took 11. Reading and writing the file of a shape is not in it.
 // Looking at every number for what nothing can have, however it is written, and saying what can be
 // there instead, took 5 of the engine.
-const EVERYTHING_KB: usize = 1221;
+// Sizes, colors, lenses and all other values that change with time took 39 of the engine: which of
+// them can, what they are between two moments, who says what one is, and three commands about that.
+// Seeing and changing them is 3 of the page.
+const EVERYTHING_KB: usize = 1263;
 
 /// What reads pictures. It is in the part that comes later, and in no other.
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];

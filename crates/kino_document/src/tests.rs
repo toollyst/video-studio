@@ -556,11 +556,10 @@ fn files_look_exactly_like_this() {
         said,
         [
             (
-                "entities/",
-                10,
-                format!("\"lens\" is made of keys{not}").as_str()
+                "scenes/sc",
+                3,
+                format!("\"p\" is an expression{not}").as_str()
             ),
-            ("scenes/sc", 3, &format!("\"p\" is an expression{not}")),
             ("scenes/sc", 3, &format!("\"q\" comes from a rule{not}")),
         ]
     );

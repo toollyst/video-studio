@@ -1,0 +1,372 @@
+use kino_document::{
+    Change, Channel, Field, Handle, Is, Json, Key, Keyed, Layer, LayerId, Own, Place, PlacementId,
+    SceneId, Step, TakeId, Value, range,
+};
+use kino_evaluate::{handles_as_now, numbers_of, said, stays};
+use kino_math::Time;
+
+use super::entity::check_value;
+use super::facing::says_nothing_but;
+use super::motion::{New, Spot, When, add_layer, widen};
+use crate::about::define;
+use crate::args::within;
+use crate::envelope::Refusal;
+use crate::work::{Done, Work};
+
+define! {
+    /// Says what a value is at a moment, and so makes it change with time. Between two such
+    /// moments it goes from the one to the other.
+    Command "motion.setValueKey" => set_value_key, Edit, Quick,
+        ["이 순간의 값", "What a value is at this moment"] when ["placement"],
+    SetValueKey {
+        /// Whose value it is: something that stands in a scene. Only there it changes.
+        of: PlacementId,
+        /// The way to the value. `value.overTime` lists all that can change.
+        field: String => ["\"at.s\"", "\"body.lens\"", "\"materials.main.base.base_color\""],
+        /// The moment of the scene.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// The value. Without it what it is then anyway.
+        v: Option<Json> => ["[2,2,2]"],
+        /// Needed when nothing moves it yet.
+        take: Option<TakeId> = new,
+        /// Needed when nobody moved it by hand yet.
+        layer: Option<LayerId> = new,
+    }
+
+    /// Takes the moment away at which a value was said, or all of them. Then the value does not
+    /// change with time any more. The size, and whether it is seen, stay as they were last.
+    Command "motion.deleteKeys" => delete_keys, Edit, Quick,
+        ["이 순간의 값 지우기", "Forget a value at this moment"] when ["placement"],
+    DeleteKeys {
+        /// Whose value it is.
+        of: PlacementId,
+        /// The way to the value.
+        field: String => ["\"at.s\""],
+        /// The moment of the scene.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// Whether all go away, and not only this one. It stays as it is at this moment then.
+        all: Option<bool>,
+    }
+
+    /// Says how a value goes on from a moment to the next one.
+    Command "motion.setKeyShape" => set_key_shape, Edit, Quick,
+        ["다음 값까지 어떻게", "How a value goes on from here"] when ["placement"],
+    SetKeyShape {
+        /// Whose value it is.
+        of: PlacementId,
+        /// The way to the value.
+        field: String => ["\"at.s\""],
+        /// The moment of the scene.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and
+        /// `free` goes where the handles say. It begins with those that change nothing.
+        shape: Option<String> where ["auto", "line", "step", "free"],
+        /// How far from here the handle is on the way in.
+        r#in as "in": Option<Json> => ["{\"t\":-235200000,\"v\":[0,0,0]}"],
+        /// The same on the way out.
+        out: Option<Json> => ["{\"t\":235200000,\"v\":[0,0,0]}"],
+    }
+}
+
+/// A value that can change, and where its keys are if it has any.
+struct Row {
+    scene: SceneId,
+    id: PlacementId,
+    field: String,
+    keyed: Keyed,
+    spot: Option<Spot>,
+    /// How many values change in the layer, and which of them this is.
+    count: Option<usize>,
+    index: Option<usize>,
+    keys: Vec<Key<Json>>,
+}
+
+impl Row {
+    fn of(work: &Work, id: PlacementId, field: String) -> Done<Self> {
+        let (scene, placement) = work.placement(id)?;
+        let own = Own::of(placement, work.entity(placement.entity)?);
+        let keyed = own.keyed(&field).ok_or_else(|| {
+            let why = format!("\"{field}\" of {id} cannot change with keys");
+            Refusal::bad(why).fix(match field.as_str() {
+                "at.p" => "motion.setPointAt says where something is at a moment",
+                "at.q" => "placement.rotate turns it, motion.setFacing says where it looks",
+                _ => "value.overTime lists all that can",
+            })
+        })?;
+        let is = own.written(&field).unwrap_or_default();
+        if is.get("f").or(is.get("from")).is_some() {
+            let why = format!("\"{field}\" is an expression or comes from a rule");
+            return Err(Refusal::bad(why).fix("give it a fixed value first"));
+        }
+        let motion = work.project.motions.get(&(*scene, id));
+        let spot = motion.and_then(Spot::of);
+        let layer = motion.zip(spot).and_then(|(motion, spot)| spot.is(motion));
+        let all = layer.map_or(&[][..], |layer| &layer.channels);
+        // Of two the last one counts, and one without keys never.
+        let index = all
+            .iter()
+            .rposition(|one| one.field == field && one.is_about(id) && !one.keys.is_empty());
+        Ok(Self {
+            scene: *scene,
+            id,
+            field,
+            keyed,
+            spot,
+            count: layer.map(|layer| layer.channels.len()),
+            index,
+            keys: index.map_or(Vec::new(), |index| all[index].keys.clone()),
+        })
+    }
+
+    fn at(&self) -> Place {
+        Place::Motion(self.scene, self.id)
+    }
+
+    /// The key at this moment.
+    fn key(&self, when: &When) -> Option<usize> {
+        let all = self.keys.iter().enumerate();
+        let all = all.filter(|(_, key)| when.is(key.t));
+        let far = |key: &Key<Json>| key.t.flicks().abs_diff(when.t.flicks());
+        Some(all.min_by_key(|(_, key)| far(key))?.0)
+    }
+
+    fn needed(&self, when: &When) -> Done<usize> {
+        self.key(when).ok_or_else(|| {
+            let (field, id) = (&self.field, self.id);
+            Refusal::unknown(match self.keys.is_empty() {
+                true => format!("\"{field}\" of {id} does not change with time"),
+                false => format!("nobody said what \"{field}\" of {id} is at this moment"),
+            })
+        })
+    }
+
+    /// The way to the rows of all values that change.
+    fn channels(&self) -> Vec<Step> {
+        let layer = self.spot.map_or(Vec::new(), |spot| spot.layer().to_vec());
+        [layer, vec![Step::Field("channels")]].concat()
+    }
+
+    /// The way to its keys.
+    fn way(&self) -> Vec<Step> {
+        let index = Step::At(self.index.unwrap_or_default());
+        [self.channels(), vec![index, Step::Field("keys")]].concat()
+    }
+
+    /// The way into one of them.
+    fn to(&self, key: usize, name: &'static str) -> Vec<Step> {
+        [self.way(), vec![Step::At(key), Step::Field(name)]].concat()
+    }
+
+    /// What it is at this moment, whoever says so.
+    fn now(&self, work: &Work, t: Time) -> Option<Json> {
+        said(work.project, self.id, &self.field, t).map(|said| said.value().1)
+    }
+
+    /// Whether it can be this. It is as for the command that says it for all time, only that
+    /// what grows can begin with nothing.
+    fn check(&self, work: &Work, v: &Json) -> Done {
+        if let Some(name) = self.field.strip_prefix("materials.main.base.") {
+            if !matches!(v.clone().to(), Ok(Value::<Json>::Fixed(_))) {
+                return Err(Refusal::bad("\"v\" should be a value that is fixed"));
+            }
+            return check_value(name, v);
+        }
+        let numbers = numbers_of(self.keyed, v, false);
+        let fits = match self.keyed {
+            Keyed::Switch => matches!(v.is, Is::Bool(_)),
+            _ => numbers.is_some(),
+        };
+        if !fits {
+            let what = match self.keyed {
+                Keyed::Number => "a number".into(),
+                Keyed::Numbers(count) => format!("a list of {count} numbers"),
+                Keyed::Color => "a color".into(),
+                Keyed::Switch => "true or false".into(),
+            };
+            return Err(Refusal::bad(format!("\"{}\" should be {what}", self.field)));
+        }
+        let Some(path) = self.field.strip_prefix("body.") else {
+            return Ok(());
+        };
+        if ["params.size", "params.radius"].contains(&path) {
+            let below = numbers.unwrap_or_default().iter().any(|x| *x < 0.0);
+            let why = || Refusal::range(format!("\"{}\" has to be 0 or more", self.field));
+            return if below { Err(why()) } else { Ok(()) };
+        }
+        let (_, placement) = work.placement(self.id)?;
+        let mut own = Own::of(placement, work.entity(placement.entity)?);
+        own.change(&self.field, |_| Some(v.clone()))
+            .map_err(Refusal::bad)?;
+        // What else is wrong with the body has nothing to do with this value.
+        let mut all = range::body(&own.body);
+        all.retain(|one| {
+            let names = one.path.iter().map(|step| match step {
+                Step::Field(name) => name,
+                _ => "",
+            });
+            path.split('.').eq(names)
+        });
+        within(all)
+    }
+
+    /// How far a handle is from the key `at`, which goes to its neighbor at most.
+    fn handle(&self, at: usize, name: &str, json: Json) -> Done<Handle<Json>> {
+        let handle: Handle<Json> = json.to().map_err(|problem| problem.named(name))?;
+        let is_in = name == "in";
+        let other = if is_in {
+            at.checked_sub(1)
+        } else {
+            Some(at + 1)
+        };
+        let other = other.and_then(|at| self.keys.get(at));
+        let long = other.map_or(0, |other| {
+            other.t.flicks().saturating_sub(self.keys[at].t.flicks())
+        });
+        let there = if is_in { long..=0 } else { 0..=long };
+        if !there.contains(&handle.t.flicks()) {
+            let why = "goes back in time or beyond the next moment";
+            return Err(Refusal::range(format!("the handle \"{name}\" {why}")));
+        }
+        if numbers_of(self.keyed, &handle.v, true).is_none() {
+            let why = format!("\"v\" of the handle \"{name}\" is another sort of value");
+            return Err(Refusal::bad(why));
+        }
+        Ok(handle)
+    }
+}
+
+fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
+    let row = Row::of(work, args.of, args.field)?;
+    let when = When::of(work, args.t, args.film_t)?;
+    if let Some(v) = &args.v {
+        row.check(work, v)?;
+    }
+    let there = row.key(&when);
+    let v = match (args.v, there) {
+        (Some(v), _) => v,
+        (None, Some(_)) => return Ok(()),
+        (None, None) => row.now(work, when.t).ok_or_else(|| {
+            let why = format!("nobody knows what \"{}\" is at this moment", row.field);
+            Refusal::bad(why)
+        })?,
+    };
+    if let Some(key) = there {
+        return work.set(row.at(), &row.to(key, "v"), &v);
+    }
+    let after = row.keys.iter().take_while(|key| key.t <= when.t).count();
+    let before = after.checked_sub(1).map(|at| row.keys[at].shape.as_str());
+    let key = Key {
+        t: when.t,
+        v,
+        shape: before.filter(|is| *is != "free").unwrap_or("auto").into(),
+        ..Key::default()
+    };
+    let (path, index, is) = if row.index.is_some() {
+        (row.way(), after, key.write())
+    } else {
+        let channel = Channel {
+            field: row.field.clone(),
+            keys: vec![key],
+            ..Channel::default()
+        };
+        let Some(count) = row.count else {
+            let motion = work.project.motions.get(&(row.scene, row.id));
+            let (new, ids) = (New::of(motion), (args.take, args.layer));
+            let layer = Layer {
+                channels: vec![channel],
+                ..Layer::default()
+            };
+            return add_layer(work, row.at(), layer, [when.t; 2], new, ids);
+        };
+        (row.channels(), count, channel.write())
+    };
+    let at = row.at();
+    work.change(Change::Insert {
+        at,
+        path,
+        index,
+        is,
+    })?;
+    row.spot.map_or(Ok(()), |spot| widen(work, at, spot.take))
+}
+
+fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
+    let row = Row::of(work, args.of, args.field)?;
+    let when = When::of(work, args.t, args.film_t)?;
+    let at = row.at();
+    let last = if args.all == Some(true) && !row.keys.is_empty() {
+        row.now(work, when.t)
+    } else {
+        let index = row.needed(&when)?;
+        if row.keys.len() > 1 {
+            let path = row.way();
+            return work.change(Change::Remove { at, path, index });
+        }
+        Some(row.keys[index].v.clone())
+    };
+    let (path, index) = (row.channels(), row.index.unwrap_or_default());
+    work.change(Change::Remove { at, path, index })?;
+    let motion = work.project.motions.get(&(row.scene, row.id));
+    if motion.is_some_and(|motion| says_nothing_but(motion, &[])) {
+        work.delete(at)?;
+    }
+    let Some(last) = last.filter(|v| stays(&row.field, row.keyed, v)) else {
+        return Ok(());
+    };
+    let name = |name: &str| Is::Text(name.into()).into();
+    let path: Vec<Json> = row.field.split('.').map(name).collect();
+    let at = Place::Placement(row.scene, row.id);
+    let change = work.project.change_of(at, &path, Some(last))?;
+    work.change(change)
+}
+
+fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {
+    let row = Row::of(work, args.of, args.field)?;
+    let when = When::of(work, args.t, args.film_t)?;
+    let key = row.needed(&when)?;
+    if let Some(shape) = &args.shape {
+        let fix = "auto, line, step or free";
+        if !["auto", "line", "step", "free"].contains(&shape.as_str()) {
+            return Err(Refusal::bad(format!("there is no \"{shape}\"")).fix(fix));
+        }
+        if row.keyed == Keyed::Switch && shape != "step" {
+            let why = format!("there is nothing between on and off for \"{}\"", row.field);
+            return Err(Refusal::bad(why).fix("step"));
+        }
+    } else if args.r#in.is_none() && args.out.is_none() {
+        return Err(Refusal::bad(
+            "\"shape\", \"in\" or \"out\" says what to change",
+        ));
+    }
+    let (into, out) = (args.r#in, args.out);
+    let mut handles = [(key, "in", into), (key, "out", out)]
+        .into_iter()
+        .filter_map(|(at, name, json)| Some((at, name, row.handle(at, name, json?))))
+        .map(|(at, name, handle)| Ok((at, name, handle?)))
+        .collect::<Done<Vec<_>>>()?;
+    if args.shape.as_deref() == Some("free") && row.keys[key].shape != "free" {
+        let [out, into] =
+            handles_as_now(&row.keys, row.keyed, key).map_or([None, None], |both| both.map(Some));
+        let said = handles.iter().any(|(_, name, _)| *name == "out");
+        let next = row.keys.get(key + 1);
+        if let Some(out) = out.filter(|_| !said && row.keys[key].out.is_none()) {
+            handles.push((key, "out", out));
+        }
+        if let Some(into) = into.filter(|_| next.is_some_and(|next| next.r#in.is_none())) {
+            handles.push((key + 1, "in", into));
+        }
+    }
+    if let Some(shape) = &args.shape {
+        work.set(row.at(), &row.to(key, "shape"), shape)?;
+    }
+    for (at, name, handle) in handles {
+        work.set(row.at(), &row.to(at, name), &handle)?;
+    }
+    Ok(())
+}

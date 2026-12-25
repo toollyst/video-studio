@@ -2,7 +2,7 @@
 
 use kino_document::{EntityId, PlacementId, Project, SceneId};
 use kino_frame::{Camera, PaintKey, Place, Thing};
-use kino_math::{Mat3, cross, sqrt, unit};
+use kino_math::{Mat3, Time, cross, sqrt, unit};
 
 use crate::color::{chosen_finish, grey};
 use crate::scene::{SceneMoment, Shape, What, what};
@@ -76,7 +76,8 @@ pub fn evaluate_entity(project: &Project, id: EntityId, aspect: f64) -> SceneMom
 
 fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Result<(), String> {
     let entity = project.entities.get(&id).ok_or("it is not there")?;
-    let What::Shape(shape, surface, pictured, say) = what(entity)? else {
+    let what = what(entity, &entity.body, &entity.materials, Time::default())?;
+    let What::Shape(shape, surface, pictured, say) = what else {
         return Err("it has no shape".into());
     };
     let nowhere = PlacementId::default();

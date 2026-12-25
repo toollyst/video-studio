@@ -308,7 +308,7 @@ fn change_material(
 
 /// Whether this can be written about a surface. What changes with time or is calculated goes
 /// everywhere, and a fixed value has to be of the right sort and in its range.
-fn check_value(name: &str, json: &Json) -> Done {
+pub fn check_value(name: &str, json: &Json) -> Done {
     let known = property(name, "values")?;
     let value: Value<Json> = json.clone().to().map_err(|problem| problem.named(name))?;
     value

@@ -1,4 +1,5 @@
-//! V-06: directions have length 1, nothing has the size 0, and no number is endless.
+//! V-06: directions have length 1, nothing has the size 0 in two directions for good, and no
+//! number is endless.
 
 use super::{Broken, Rule, layers, motion, placed, way};
 use crate::change::{Place, Step};
@@ -52,7 +53,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
 /// What it is, what to do, and whether nothing can be calculated with it.
 type Wrong = (String, &'static str, bool);
 
-const NO_SIZE: &str = "give it a size that is not 0 in any direction";
+const NO_SIZE: &str = "give it a size that is 0 in one direction at most";
 
 fn stands(is: &Placement, say: &mut dyn FnMut(Vec<Step>, Wrong)) {
     let at = |name, i: Option<usize>| match i {
@@ -64,11 +65,10 @@ fn stands(is: &Placement, say: &mut dyn FnMut(Vec<Step>, Wrong)) {
             say(at("at.q", i), wrong);
         }
     });
-    each(&is.at.s, &mut |i, s| {
-        if let Some(wrong) = size(*s) {
-            say(at("at.s", i), wrong);
-        }
-    });
+    // What grows or goes away has no size for a moment.
+    if let Some(wrong) = is.at.s.fixed().and_then(|s| size(*s)) {
+        say(at("at.s", None), wrong);
+    }
 }
 
 /// The value, or every one that it has at some moment and the number of that.
@@ -97,8 +97,9 @@ fn turn(Turn(q): Turn) -> Option<Wrong> {
 }
 
 fn size(s: [f64; 3]) -> Option<Wrong> {
-    let say = || "a size is 0 in one direction: that".to_string();
-    s.contains(&0.0).then(|| (say(), NO_SIZE, true))
+    let none = s.iter().filter(|x| **x == 0.0).count();
+    let say = || "a size is 0 in more than one direction: that".to_string();
+    (none > 1).then(|| (say(), NO_SIZE, true))
 }
 
 fn value(name: &str, value: &Json) -> Option<Wrong> {
@@ -116,7 +117,6 @@ fn value(name: &str, value: &Json) -> Option<Wrong> {
     }
     match name {
         "at.q" => turn(value.clone().to().ok()?),
-        "at.s" => size(value.clone().to().ok()?),
         _ => None,
     }
 }

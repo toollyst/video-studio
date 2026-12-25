@@ -10,7 +10,8 @@ use kino_mesh::Model;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
 /// project would look different on the two. `files` is a project to open and write again, and to
 /// look at through each of its cameras for 240 moments, as it is and with paths that climb.
-/// `commands` is a text that makes a new one, and `pictures` are made ready for every use.
+/// `commands` is a text that makes a new one, which is looked at in the same way, and `pictures`
+/// are made ready for every use.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
@@ -51,6 +52,7 @@ pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Resul
     sum.cameras(&climbs);
     let again = project.to_files();
     let made = run_file(&Files::new(), commands)?.files;
+    sum.cameras(&Project::open(&made)?.0);
     for (path, bytes) in again.into_iter().chain(made) {
         sum.add(path.as_bytes());
         sum.add(&bytes);
@@ -141,6 +143,8 @@ impl Sum {
         for thing in &moment.things {
             self.add(&thing.number.to_le_bytes());
             self.add(&thing.mesh.0.to_le_bytes());
+            self.add(&[u8::from(thing.seen)]);
+            self.numbers(thing.surface.base_color.map(f64::from));
         }
         for Place { at, turn } in moment.things.iter().map(|thing| thing.place).chain([place]) {
             self.numbers(at);

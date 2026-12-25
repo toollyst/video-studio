@@ -2,9 +2,13 @@
 
 use std::sync::Arc;
 
-use kino_document::{Color, Entity, Json, Map, Material, OPENPBR, Property, Sort, Value};
+use std::borrow::Cow;
+
+use kino_document::{Color, Entity, Json, Map, Material, Names, OPENPBR, Property, Sort, Value};
 use kino_frame::{Maps, PictureKey, Repeat, Slot, Surface, Take};
-use kino_math::{cos, sin};
+use kino_math::{Time, cos, sin};
+
+use crate::keys::surface_value;
 
 /// The part of a basic shape that has a material. There is no other.
 const MAIN: &str = "main";
@@ -68,17 +72,25 @@ pub struct Pictured {
 /// range the nearest that is not: see [`not_drawn`].
 ///
 /// Every thing in every picture asks for this, so it stays with the materials until they change.
-pub fn surface_of(entity: &Entity) -> (Surface, bool, Option<Pictured>) {
+pub fn surface_of(materials: &Names<Material>, time: Time) -> (Surface, bool, Option<Pictured>) {
     let usual = || (Surface::default(), true, None);
-    if entity.materials.is_empty() {
+    if materials.is_empty() {
         return usual();
     }
     // Not even looked for, because ten thousand things are ten thousand walks through memory.
-    let materials = &entity.materials;
-    materials.remember(|| materials.get(MAIN).map_or_else(usual, worked_out))
+    let always = materials.remember(|| match materials.get(MAIN) {
+        Some(main) if main.base.values().any(|is| matches!(is, Value::Keys(_))) => None,
+        Some(main) => Some(worked_out(main, time)),
+        None => Some(usual()),
+    });
+    always.unwrap_or_else(|| {
+        materials
+            .get(MAIN)
+            .map_or_else(usual, |is| worked_out(is, time))
+    })
 }
 
-fn worked_out(material: &Material) -> (Surface, bool, Option<Pictured>) {
+fn worked_out(material: &Material, time: Time) -> (Surface, bool, Option<Pictured>) {
     let mut all = Surface::default();
     let (mut weight, mut luminance, mut shines) = (1.0, 0.0, [1.0; 3]);
     let mut is_read = true;
@@ -89,9 +101,13 @@ fn worked_out(material: &Material) -> (Surface, bool, Option<Pictured>) {
         let Some(known) = Property::named(name).filter(|known| known.drawn) else {
             continue;
         };
-        let json = value.fixed();
+        let json = match value.fixed() {
+            Some(json) => Some(Cow::Borrowed(json)),
+            None => surface_value(known, value, time).map(Cow::Owned),
+        };
         if known.sort == Sort::Color {
-            let light = json.and_then(Color::of).map(|color| light(color, known));
+            let light = json.as_deref().and_then(Color::of);
+            let light = light.map(|color| light_of(color, known));
             match name.as_str() {
                 "base_color" => {
                     is_read = light.is_some();
@@ -101,7 +117,7 @@ fn worked_out(material: &Material) -> (Surface, bool, Option<Pictured>) {
             }
             continue;
         }
-        let Some([x, ..]) = json.and_then(|json| known.read(json)) else {
+        let Some([x, ..]) = json.and_then(|json| known.read(&json)) else {
             continue;
         };
         let x = known.within(x);
@@ -228,7 +244,7 @@ fn placed(map: &Map) -> [[f32; 3]; 2] {
 }
 
 /// How much light a color of a material is, in ACEScg.
-fn light(Color { space, v, .. }: Color, known: &Property) -> [f64; 3] {
+fn light_of(Color { space, v, .. }: Color, known: &Property) -> [f64; 3] {
     // Only what counts light can be more than a screen shows.
     let most = if space.is_light() { f64::MAX } else { 1.0 };
     let light = space.to_acescg(v.map(|x| known.within(x).min(most)));
@@ -244,12 +260,17 @@ pub fn not_drawn(entity: &Entity) -> Vec<(&str, &str, &'static str)> {
     for (slot, material) in entity.materials.iter() {
         for (name, value) in &material.base {
             let known = Property::named(name).filter(|_| slot == MAIN);
-            let why = match (known, value.fixed()) {
-                (None, _) => "unknown",
-                (Some(known), _) if !known.drawn => "notYet",
-                (Some(known), Some(json)) if known.read(json).is_some() => continue,
-                (Some(_), Some(_)) => "badValue",
-                (Some(_), None) => "changes",
+            let read = |known: &Property| match value {
+                Value::Keys(is) => is.keys.iter().all(|key| known.read(&key.v).is_some()),
+                _ => value.fixed().is_some_and(|json| known.read(json).is_some()),
+            };
+            let changes = !matches!(value, Value::Fixed(_) | Value::Keys(_));
+            let why = match known {
+                None => "unknown",
+                Some(known) if !known.drawn => "notYet",
+                Some(_) if changes => "changes",
+                Some(known) if read(known) => continue,
+                Some(_) => "badValue",
             };
             all.push((slot.as_str(), name.as_str(), why));
         }
@@ -298,7 +319,7 @@ mod tests {
     #[test]
     fn a_value_is_read_kept_in_its_range_or_the_usual_one() {
         let usual = (Surface::default(), true, None);
-        assert_eq!(surface_of(&Entity::default()), usual);
+        assert_eq!(surface_of(&Names::default(), Time::default()), usual);
         let same = |x: &str| {
             let one = |known: &Property| match (known.sort, known.usual) {
                 (Sort::Color, [y, ..]) if x.is_empty() => {
@@ -311,9 +332,13 @@ mod tests {
             let all = OPENPBR.iter().filter(|known| !known.usual.is_empty());
             painted(&all.map(one).collect::<Vec<_>>().join(","))
         };
-        assert_eq!(surface_of(&same("")), usual);
+        assert_eq!(surface_of(&same("").materials, Time::default()), usual);
         for x in [r#""x""#, "null", "1e999", r#"{"space":"srgb","v":"x"}"#] {
-            assert_eq!(surface_of(&same(x)), (usual.0, false, None), "{x}");
+            assert_eq!(
+                surface_of(&same(x).materials, Time::default()),
+                (usual.0, false, None),
+                "{x}"
+            );
         }
         let far = painted(
             r#""base_color":{"space":"linear","v":[9,9,9]},"base_weight":0.5,"base_metalness":-1,
@@ -330,7 +355,10 @@ mod tests {
             emission: [0.0, 5.0, 40.0],
             ..usual.0
         };
-        assert_eq!(surface_of(&far), (near, true, None));
+        assert_eq!(
+            surface_of(&far.materials, Time::default()),
+            (near, true, None)
+        );
     }
 
     /// It is done again whenever a material changes. The two are timed side by side, and the
@@ -357,7 +385,10 @@ mod tests {
             let read = start.elapsed().as_secs_f64();
             let start = Instant::now();
             for _ in 0..20 {
-                std::hint::black_box(worked_out(std::hint::black_box(&all.materials[MAIN])));
+                std::hint::black_box(worked_out(
+                    std::hint::black_box(&all.materials[MAIN]),
+                    Time::default(),
+                ));
             }
             let took = start.elapsed().as_secs_f64();
             least = [least[0].min(read), least[1].min(took)];
@@ -388,9 +419,16 @@ mod tests {
                     }
                 }
             }
-            let new = entity.materials.get(MAIN).map(worked_out);
+            let new = entity
+                .materials
+                .get(MAIN)
+                .map(|is| worked_out(is, Time::default()));
             let usual = (Surface::default(), true, None);
-            assert_eq!(surface_of(&entity), new.unwrap_or(usual), "{round}");
+            assert_eq!(
+                surface_of(&entity.materials, Time::default()),
+                new.unwrap_or(usual),
+                "{round}"
+            );
         }
     }
 

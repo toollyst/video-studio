@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use kino_math::Time;
 
 use crate::json::{Is, Json, Problem};
+use crate::keyable::Keyed;
 #[cfg(test)]
 use crate::{shape::Shapes, tests::Random};
 
@@ -45,6 +46,10 @@ pub trait Field {
     fn said(&self) -> Option<Said> {
         None
     }
+    /// What keys can make of it. `None` when it cannot change with time.
+    fn keyed(&self) -> Option<Keyed> {
+        None
+    }
     /// Says what it looks like in a file, and tells of all records in it.
     #[cfg(test)]
     fn shape(to: &mut Shapes) -> String
@@ -59,7 +64,7 @@ pub trait Field {
 pub enum Inside<'a> {
     /// Fields that are known by name.
     Record(&'a mut dyn Record),
-    /// The same, and they say how the value changes with time, which is not calculated yet.
+    /// The same, and they say how the value changes with time.
     Changing(&'a mut dyn Record),
     /// A list, each with something inside.
     List(Vec<&'a mut dyn Field>),
@@ -97,6 +102,8 @@ fn should_be(wanted: String, line: u32) -> Problem {
 
 /// A value without fields of its own.
 pub trait Plain: Sized {
+    /// See [`Field::keyed`].
+    const KEYED: Option<Keyed> = None;
     /// The end of "should be …".
     const WANTED: &str = "";
     fn wanted() -> String {
@@ -130,6 +137,9 @@ impl<T: Plain> Field for T {
     }
     fn write(&self) -> Json {
         self.to().into()
+    }
+    fn keyed(&self) -> Option<Keyed> {
+        T::KEYED
     }
     #[cfg(test)]
     fn shape(_: &mut Shapes) -> String {
@@ -323,6 +333,9 @@ impl<T: Field + Default> Field for Option<T> {
     fn said(&self) -> Option<Said> {
         self.as_ref()?.said()
     }
+    fn keyed(&self) -> Option<Keyed> {
+        T::default().keyed()
+    }
     #[cfg(test)]
     fn shape(to: &mut Shapes) -> String {
         format!("Option<{}>", T::shape(to))
@@ -368,8 +381,15 @@ impl<T: Field + Default> Field for Vec<T> {
 /// Names that anybody can choose, each with the same type of value.
 impl<T: Field + Default> Field for BTreeMap<String, T> {
     fn read(&mut self, json: Json, notes: &mut Notes) -> Result<(), Problem> {
-        let one = |(name, one)| Ok((name, made(one, notes)?));
-        let all: Result<Vec<_>, Problem> = object(json)?.into_iter().map(one).collect();
+        let mut one = |(name, one): (String, Json)| {
+            let noted = notes.len();
+            let one = made(one, notes)?;
+            for note in &mut notes[noted..] {
+                note.name.get_or_insert_with(|| name.clone());
+            }
+            Ok((name, one))
+        };
+        let all: Result<Vec<_>, Problem> = object(json)?.into_iter().map(&mut one).collect();
         *self = kino_math::map(all?);
         Ok(())
     }
@@ -509,6 +529,7 @@ impl Plain for String {
 
 impl Plain for bool {
     called!("bool");
+    const KEYED: Option<Keyed> = Some(Keyed::Switch);
     const WANTED: &str = "true or false";
     fn of(is: &Is) -> Option<Self> {
         if let Is::Bool(yes) = is {
@@ -524,6 +545,7 @@ impl Plain for bool {
 
 impl Plain for f64 {
     called!("f64");
+    const KEYED: Option<Keyed> = Some(Keyed::Number);
     const WANTED: &str = "a number below 1.8e308";
     fn of(is: &Is) -> Option<Self> {
         let value: f64 = is.number()?.parse().ok()?;
@@ -591,6 +613,10 @@ impl Plain for Time {
 }
 
 impl<T: Plain, const N: usize> Plain for [T; N] {
+    const KEYED: Option<Keyed> = match T::KEYED {
+        Some(Keyed::Number) => Some(Keyed::Numbers(N)),
+        _ => None,
+    };
     #[cfg(test)]
     fn called() -> String {
         format!("[{}; {N}]", T::called())

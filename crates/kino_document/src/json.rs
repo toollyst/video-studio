@@ -49,7 +49,9 @@ impl Is {
             None
         }
     }
-    pub(crate) fn list(&self) -> Option<&[Json]> {
+    /// The entries, when it is a list.
+    #[must_use]
+    pub fn list(&self) -> Option<&[Json]> {
         if let Self::List(all) = self {
             Some(all)
         } else {

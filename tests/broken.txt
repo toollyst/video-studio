@@ -43,6 +43,8 @@ V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.poi
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.1.stay 1410494401 | takes.0.layers.0.position.path.points.2.t
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.path.points [{"id":"pt_00000000000000000000000008","p":[0,0,0],"t":5},{"id":"pt_00000000000000000000000007","p":[0,0,0]},{"id":"pt_00000000000000000000000009","p":[0,0,0],"t":4}] | takes.0.layers.0.position.spans.0.path.points.2.t
 V-04 | pl_00000000000000000000000301/motion | takes [{"id":"tk_00000000000000000000000008","range":[0,9],"layers":[{"id":"ly_00000000000000000000000008","position":{"path":{"points":[{"id":"pt_00000000000000000000000008","p":[0,0,0],"t":5},{"id":"pt_00000000000000000000000009","p":[0,0,0],"t":5}]}}}]}] & pl_00000000000000000000000301/motion active - | takes.0.layers.0.position.path.points.1.t
+V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.channels [{"field":"at.s","keys":[{"t":0,"v":[1,1,1]},{"t":705599,"v":[1,1,1]}]}] | takes.0.layers.0.channels.0.keys.1.t
+V-04 | pl_01kdvdna0be00800000000000b | at.s {"keys":[{"t":5,"v":[1,1,1]},{"t":0,"v":[1,1,2]}]} | at.s.keys.1.t
 V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.0.t -
 V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points [{"id":"pt_00000000000000000000000008","p":[0,0,0]}] | takes.0.layers.0.position.path.points.0.t
 V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.path.points.0.t -
@@ -50,11 +52,10 @@ V-05 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.
 V-05 | pl_00000000000000000000000301/motion | takes [{"id":"tk_00000000000000000000000008","range":[0,9],"layers":[{"id":"ly_00000000000000000000000008","position":{"path":{"points":[{"id":"pt_00000000000000000000000008","p":[0,0,0]}]}}}]}] & pl_00000000000000000000000301/motion active - | takes.0.layers.0.position.path.points.0.t
 V-06 | pl_01kdvdna0be00800000000000b | at.q [0,0,0,2]
 V-06 | pl_01kdvdna0be00800000000000b | at.q [0,0,0,0]
-V-06 | pl_01kdvdna0be00800000000000b | at.s [1,0,1]
+V-06 | pl_01kdvdna0be00800000000000b | at.s [0,0,1]
 V-06 | pl_00000000000000000000000301 | at.q [0,0,1,0.00142]
 V-06 | sh_01kdvdna0qe00800000000000q | framing.0.q [0,1,0,1]
 V-06 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.facing.keys.0.v [0,0,0,3]
-V-06 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.channels [{"field":"at.s","keys":[{"t":0,"v":[1,1,0]}]}] | takes.0.layers.0.channels.0.keys.0.v
 V-06 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.channels [{"field":"light","keys":[{"t":0,"v":[1,1e999]}]}] | takes.0.layers.0.channels.0.keys.0.v
 V-07 | sc_01kdvdna02e008000000000002 | sky.sun "pl_01kdvdna0be00800000000000b"
 V-07 | sc_01kdvdna02e008000000000002 | sky.sun "pl_01kdvdna0ce00800000000000c"

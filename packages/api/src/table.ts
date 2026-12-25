@@ -566,7 +566,7 @@ export const TABLE = [
   {
     name: "motion.clear", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "움직임 지우기", en: "Make it stand still" },
-    help: "Takes away everything that moves something. It stands still from now on.",
+    help: "Takes away everything that moves something. It stands still from now on. Values that change with time go on doing that.",
     args: [
       { name: "placement", is: "pl_…", needed: true, help: "What stands still." },
       { name: "p", is: "a list of 3, each a number", needed: false, help: "Where it stands, in meters. Without it where it stood before." },
@@ -584,6 +584,20 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\"}",
+  },
+  {
+    name: "motion.deleteKeys", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "이 순간의 값 지우기", en: "Forget a value at this moment" },
+    help: "Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last.",
+    args: [
+      { name: "of", is: "pl_…", needed: true, help: "Whose value it is." },
+      { name: "field", is: "a text", needed: true, help: "The way to the value." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "all", is: "true or false", needed: false, help: "Whether all go away, and not only this one. It stays as it is at this moment then." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000}",
   },
   {
     name: "motion.deletePoints", kind: "command", permission: "delete", cost: "quick", cancel: false,
@@ -693,6 +707,22 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"kind\":\"stand\",\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
   },
   {
+    name: "motion.setKeyShape", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "다음 값까지 어떻게", en: "How a value goes on from here" },
+    help: "Says how a value goes on from a moment to the next one.",
+    args: [
+      { name: "of", is: "pl_…", needed: true, help: "Whose value it is." },
+      { name: "field", is: "a text", needed: true, help: "The way to the value." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "shape", is: "\"auto\" or \"line\" or \"step\" or \"free\"", needed: false, help: "`auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing." },
+      { name: "in", is: "as in the example", needed: false, help: "How far from here the handle is on the way in." },
+      { name: "out", is: "as in the example", needed: false, help: "The same on the way out." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000,\"in\":{\"t\":-235200000,\"v\":[0,0,0]},\"out\":{\"t\":235200000,\"v\":[0,0,0]}}",
+  },
+  {
     name: "motion.setLeave", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "떠나는 빠르기", en: "Say how fast it leaves a point" },
     help: "Says how fast something leaves a point.",
@@ -786,6 +816,22 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"stay\":705600000}",
+  },
+  {
+    name: "motion.setValueKey", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "이 순간의 값", en: "What a value is at this moment" },
+    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other.",
+    args: [
+      { name: "of", is: "pl_…", needed: true, help: "Whose value it is: something that stands in a scene. Only there it changes." },
+      { name: "field", is: "a text", needed: true, help: "The way to the value. `value.overTime` lists all that can change." },
+      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
+      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "v", is: "as in the example", needed: false, help: "The value. Without it what it is then anyway." },
+      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
+      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000,\"v\":[2,2,2],\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
   },
   {
     name: "part.fetch", kind: "app", permission: "see", cost: "long", cancel: false,
@@ -1301,6 +1347,18 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
+    name: "value.explain", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "왜 이 값인가", en: "Why a value is what it is" },
+    help: "What a value is at a moment, and who says so.",
+    args: [
+      { name: "of", is: "pl_…", needed: true, help: "Whose value it is: something that stands in a scene." },
+      { name: "field", is: "a text", needed: true, help: "The way to the value." },
+      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000}",
+  },
+  {
     name: "value.fields", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "칸 모두", en: "All fields of something" },
     help: "Every field of a record, or of a group or list in it, also those that are not written.",
@@ -1310,6 +1368,17 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"of\":\"project\",\"path\":[]}",
+  },
+  {
+    name: "value.overTime", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "시간마다 바뀌는 값 모두", en: "All values that can change with time" },
+    help: "Every value of something in a scene that can change with time, and what it is at a moment.",
+    args: [
+      { name: "of", is: "pl_…", needed: true, help: "Whose values: something that stands in a scene." },
+      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"of\":\"pl_…\",\"t\":705600000}",
   },
   {
     name: "value.set", kind: "command", permission: "edit", cost: "quick", cancel: false,

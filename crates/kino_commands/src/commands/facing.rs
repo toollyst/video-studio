@@ -120,7 +120,7 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
             (args.take, args.layer),
         );
     };
-    if empty && motion.is_some_and(says_nothing_else) {
+    if empty && motion.is_some_and(|motion| says_nothing_but(motion, &["facing"])) {
         return work.delete(at);
     }
     let path = [&spot.layer()[..], &[Step::Field("facing")]].concat();
@@ -135,15 +135,15 @@ fn says_only(is: &Json, names: &[&str]) -> bool {
     matches!(&is.is, Is::Object(all) if all.iter().all(|(name, _)| names.contains(&name.as_str())))
 }
 
-/// Whether nothing at all would be left of a motion without the way it looks.
-fn says_nothing_else(motion: &Motion) -> bool {
+/// Whether nothing at all would be left of a motion without these fields of its only layer.
+pub fn says_nothing_but(motion: &Motion, names: &[&str]) -> bool {
     let [take] = &motion.takes[..] else {
         return false;
     };
     let [layer] = &take.layers[..] else {
         return false;
     };
-    says_only(&layer.write(), &["id", "facing"])
+    says_only(&layer.write(), &[&["id"], names].concat())
         && says_only(&take.write(), &["id", "range", "layers"])
 }
 

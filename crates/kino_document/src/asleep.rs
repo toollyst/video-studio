@@ -7,6 +7,7 @@ use crate::entity_records::CodeText;
 use crate::field::{Field, Inside, Said};
 use crate::files::Project;
 use crate::json::{Is, Json, Problem};
+use crate::keyable::counts;
 use crate::records::Entity;
 
 /// One field of a group or one entry of a list.
@@ -41,14 +42,14 @@ struct Way<'a> {
 }
 
 /// Ends early in front of names that anybody can choose.
-fn follow<'a>(record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Problem> {
+fn follow<'a>(at: Place, record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Problem> {
     let (mut steps, mut asleep) = (Vec::new(), false);
     // Only written where it ends, because a record can be long.
     let mut json = Json::default();
     if path.is_empty() {
         json = record.write();
     }
-    let mut inside = record.inside();
+    let (mut inside, mut keyed) = (record.inside(), None);
     for (n, name) in path.iter().enumerate() {
         let (step, field) = match (inside, &name.is) {
             (Inside::Record(record), Is::Text(name)) => {
@@ -57,17 +58,17 @@ fn follow<'a>(record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Probl
                 (step, field)
             }
             (Inside::Changing(record), Is::Text(name)) => {
+                asleep |= !counts(at, &path[..n], keyed, record);
                 let (step, _, field) = named(record.fields_mut().0, name)?;
-                asleep = true;
                 (step, field)
             }
             (Inside::Named(all), Is::Text(name)) => {
                 (Step::Name(name.as_str().into()), all.one(name))
             }
             (Inside::List(all), Is::Number(_)) => {
-                let at = index(name).ok_or_else(does_not_fit)?;
-                let one = all.into_iter().nth(at).ok_or_else(|| nothing_at(at))?;
-                (Step::At(at), one)
+                let nth = index(name).ok_or_else(does_not_fit)?;
+                let one = all.into_iter().nth(nth).ok_or_else(|| nothing_at(nth))?;
+                (Step::At(nth), one)
             }
             (Inside::Free, _) => {
                 inside = Inside::Free;
@@ -80,6 +81,7 @@ fn follow<'a>(record: &'a mut dyn Field, path: &[Json]) -> Result<Way<'a>, Probl
         if n + 1 == path.len() || matches!(field.inside(), Inside::Free) {
             json = field.write();
         }
+        keyed = field.keyed();
         inside = field.inside();
     }
     Ok(Way {
@@ -133,8 +135,16 @@ fn put(json: &mut Json, path: &[Json], to: Option<Json>) -> Result<(), Problem> 
 }
 
 /// The whole paths of what is written and asleep.
-fn sleeping(field: &mut dyn Field, json: &Json, path: &mut Vec<Json>, all: &mut Vec<Vec<Json>>) {
+fn sleeping(
+    at: Place,
+    field: &mut dyn Field,
+    json: &Json,
+    path: &mut Vec<Json>,
+    all: &mut Vec<Vec<Json>>,
+) {
+    let keyed = field.keyed();
     match field.inside() {
+        Inside::Changing(record) if counts(at, path, keyed, record) => {}
         Inside::Changing(_) => all.push(path.clone()),
         Inside::Record(record) => {
             for (name, _, asleep, field) in record.fields_mut().0 {
@@ -142,7 +152,7 @@ fn sleeping(field: &mut dyn Field, json: &Json, path: &mut Vec<Json>, all: &mut 
                 path.push(Is::Text(name.into()).into());
                 match asleep {
                     true => all.push(path.clone()),
-                    false => sleeping(field, json, path, all),
+                    false => sleeping(at, field, json, path, all),
                 }
                 path.pop();
             }
@@ -151,15 +161,15 @@ fn sleeping(field: &mut dyn Field, json: &Json, path: &mut Vec<Json>, all: &mut 
             for (name, field) in all_named.all() {
                 let Some(json) = json.get(name) else { continue };
                 path.push(Is::Text(name.into()).into());
-                sleeping(field, json, path, all);
+                sleeping(at, field, json, path, all);
                 path.pop();
             }
         }
         Inside::List(fields) => {
             let written = json.is.list().unwrap_or_default();
-            for (at, (field, json)) in fields.into_iter().zip(written).enumerate() {
-                path.push(Is::Number(at.to_string()).into());
-                sleeping(field, json, path, all);
+            for (nth, (field, json)) in fields.into_iter().zip(written).enumerate() {
+                path.push(Is::Number(nth.to_string()).into());
+                sleeping(at, field, json, path, all);
                 path.pop();
             }
         }
@@ -257,11 +267,11 @@ impl Project {
     /// When there is no such record, or it has no such path.
     pub fn inside(&self, at: Place, path: &[Json]) -> Result<Vec<Inner>, Problem> {
         let mut record = self.copy(at).ok_or_else(does_not_fit)?;
-        let way = follow(&mut *record, path)?;
+        let way = follow(at, &mut *record, path)?;
         // The rest of it is in a field that does something.
         let more = match at {
             Place::Entity(id) => self.entities.get(&id).map_or(Vec::new(), Entity::asleep),
-            _ => Vec::new(),
+            _ => self.idle_keys(at),
         };
         let asleep = way.asleep || at.sleeps() || more.iter().any(|one| path.starts_with(one));
         let sleeps = |name: &str| {
@@ -270,13 +280,20 @@ impl Project {
         };
         if let Inside::Record(record) | Inside::Changing(record) = way.inside {
             let (fields, unknown) = record.fields_mut();
-            let known = fields.into_iter().map(|(name, _, own, field)| Inner {
-                name: name.into(),
-                is: way.json.get(name).cloned(),
-                asleep: asleep
-                    || sleeps(name)
-                    || own
-                    || matches!(field.inside(), Inside::Changing(_)),
+            let known = fields.into_iter().map(|(name, _, own, field)| {
+                let keyed = field.keyed();
+                let changes = match field.inside() {
+                    Inside::Changing(record) => {
+                        let path = [path, &[Is::Text(name.into()).into()]].concat();
+                        !counts(at, &path, keyed, record)
+                    }
+                    _ => false,
+                };
+                Inner {
+                    name: name.into(),
+                    is: way.json.get(name).cloned(),
+                    asleep: asleep || sleeps(name) || own || changes,
+                }
             });
             let unknown = unknown.iter().map(|(name, json)| Inner {
                 name: name.clone(),
@@ -310,7 +327,7 @@ impl Project {
     /// When there is no such record, or it has no such path.
     pub fn change_of(&self, at: Place, path: &[Json], to: Option<Json>) -> Result<Change, Problem> {
         let mut record = self.copy(at).ok_or_else(does_not_fit)?;
-        let mut steps = follow(&mut *record, path)?.steps;
+        let mut steps = follow(at, &mut *record, path)?.steps;
         // How the rest of a body was written cannot be brought back piece by piece.
         if let (Place::Entity(_), Some(Step::Field("body"))) = (at, steps.first()) {
             if let Some(Step::Field(name @ "id")) = steps.last() {
@@ -322,7 +339,7 @@ impl Project {
         let to = if free.is_empty() {
             to
         } else {
-            let mut whole = follow(&mut *record, known)?.json;
+            let mut whole = follow(at, &mut *record, known)?.json;
             put(&mut whole, free, to)?;
             Some(whole)
         };
@@ -384,13 +401,16 @@ impl Project {
                 _ if at.sleeps() => all.push(Vec::new()),
                 (_, Some(mut record)) => {
                     let json = record.write();
-                    sleeping(&mut *record, &json, &mut Vec::new(), &mut all);
+                    sleeping(at, &mut *record, &json, &mut Vec::new(), &mut all);
                 }
                 _ => {}
             }
             if let Place::Entity(id) = at {
                 all.extend(self.entities.get(&id).map_or(Vec::new(), Entity::asleep));
             }
+            let idle = self.idle_keys(at);
+            all.retain(|path| !idle.iter().any(|one| path.starts_with(one)));
+            all.extend(idle);
             found.extend(all.into_iter().map(|path| (at, path)));
         }
         found

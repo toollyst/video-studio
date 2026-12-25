@@ -382,17 +382,18 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
         return Err(|skipped| &mut skipped.not_a_number);
     }
     let mesh = meshes.get(thing.mesh);
-    if turn.determinant() == 0.0 || matches!(mesh, Some(None)) {
-        return Err(|skipped| &mut skipped.no_size);
-    }
-    if mesh.is_none() {
-        return Err(|skipped| &mut skipped.no_mesh);
-    }
     let cofactors = turn.cofactors();
     let largest = cofactors
         .iter()
         .flatten()
         .fold(0.0, |largest: f64, x| largest.max(x.abs()));
+    // As flat as a photo it is seen, and as thin as a line it is not.
+    if largest == 0.0 || matches!(mesh, Some(None)) {
+        return Err(|skipped| &mut skipped.no_size);
+    }
+    if mesh.is_none() {
+        return Err(|skipped| &mut skipped.no_mesh);
+    }
     let [nx, ny, nz] = cofactors.map(|column| seen_from(axes, column.map(|x| x / largest)));
     Ok(Ready {
         paint: thing.paint,

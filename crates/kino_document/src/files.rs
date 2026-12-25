@@ -12,10 +12,13 @@ use crate::id::{
     CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId, is_id,
 };
 use crate::json::{self, Is, Json, Problem};
+use crate::keyable::calculated;
 use crate::old;
+use crate::openpbr::Property;
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
 use crate::rules::{Breaks, Held};
 use crate::scene_records::{Home, Kind, Row, RowId};
+use crate::value::Value;
 
 /// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
 pub type Files = BTreeMap<String, Vec<u8>>;
@@ -425,6 +428,13 @@ impl Project {
             }
             ["entities", name] if let Some((id, key)) = file_id(name, EntityId::parse) => {
                 let mut entity: Entity = made(one(bytes, found, "entity", id)?, notes)?;
+                let main = entity.materials.get("main").into_iter();
+                for (name, value) in main.flat_map(|material| &material.base) {
+                    let drawn = Property::named(name).is_some_and(|known| known.drawn);
+                    if drawn && matches!(value, Value::Keys(_)) {
+                        calculated(notes, 0, name);
+                    }
+                }
                 entity.read_body(notes)?;
                 self.entities.insert(key, entity);
             }
@@ -496,7 +506,11 @@ impl Project {
             }
             ["scenes", id, "placements.jsonl"] if let Some(scene) = SceneId::parse(id) => {
                 self.read_lines(path, bytes, found, "pl_", notes, |project, json, notes| {
+                    let noted = notes.len();
                     let placement: Placement = made(json, notes)?;
+                    if matches!(placement.at.s, Value::Keys(_)) {
+                        calculated(notes, noted, "s");
+                    }
                     project.is_new(Place::Placement(scene, placement.id))?;
                     project.placements.insert(placement.id, (scene, placement));
                     Ok(())

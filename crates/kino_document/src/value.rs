@@ -2,9 +2,10 @@ use kino_math::{Time, color::Space};
 
 use crate::field::{Field, Inside, Notes, Plain, made, record};
 use crate::json::{Is, Json, Problem};
+use crate::keyable::{KEYS, Keyed};
 use crate::scene_records::Anchor;
 
-/// A value that may change with time. Only the fixed one is calculated so far.
+/// A value that may change with time. An expression or a rule is not calculated yet.
 #[derive(Clone, Debug, PartialEq)]
 #[allow(missing_docs)]
 pub enum Value<T> {
@@ -23,8 +24,8 @@ record! {
     /// where that was found last.
     Key<T> {
         t: Time, v: T, r#in as "in": Option<Handle<T>> = None, out: Option<Handle<T>> = None,
-        kind: String = "key".into(), shape: String = "auto".into(), pose: Option<String> = None,
-        anchor: Option<Anchor> = None,
+        kind: String = "key".into() => asleep, shape: String = "auto".into(),
+        pose: Option<String> = None => asleep, anchor: Option<Anchor> = None => asleep,
     }
     Handle<T> { t: Time, v: T, }
     /// An expression such as `sin(t*2)*0.3`. Its text is not checked yet.
@@ -52,11 +53,12 @@ impl<T: Default> Default for Value<T> {
 }
 
 /// Which field says how a value changes, if it does, and notes that this is not calculated yet.
+/// Whoever knows whose keys they are takes that back, see [`crate::keyable::calculated`].
 fn change(json: &Json, notes: &mut Notes) -> Result<Option<&'static str>, Problem> {
     let kinds = [
-        ("keys", "is made of keys"),
-        ("f", "is an expression"),
-        ("from", "comes from a rule"),
+        ("keys", KEYS),
+        ("f", "is an expression, which is not calculated yet"),
+        ("from", "comes from a rule, which is not calculated yet"),
     ];
     let has =
         |kind| matches!(&json.is, Is::Object(all) if all.iter().any(|(name, _)| name == kind));
@@ -70,10 +72,7 @@ fn change(json: &Json, notes: &mut Notes) -> Result<Option<&'static str>, Proble
             "should have only one of keys, f and from",
         ));
     }
-    notes.push(Problem::new(
-        json.line,
-        format!("{what}, which is not calculated yet"),
-    ));
+    notes.push(Problem::new(json.line, what));
     Ok(Some(kind))
 }
 
@@ -95,6 +94,10 @@ impl<T: Field + Default> Field for Value<T> {
             Self::Formula(formula) => formula.write(),
             Self::Rule(rule) => rule.write(),
         }
+    }
+
+    fn keyed(&self) -> Option<Keyed> {
+        T::default().keyed()
     }
 
     fn inside(&mut self) -> Inside<'_> {

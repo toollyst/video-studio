@@ -107,7 +107,8 @@ define! {
         name: String,
     }
 
-    /// Takes away everything that moves something. It stands still from now on.
+    /// Takes away everything that moves something. It stands still from now on. Values that
+    /// change with time go on doing that.
     Command "motion.clear" => clear, Delete, Quick, ["움직임 지우기", "Make it stand still"] when ["placement", "moves"],
     Clear {
         /// What stands still.
@@ -119,8 +120,18 @@ define! {
 
 fn clear(work: &mut Work, Clear { placement: id, p }: Clear) -> Done {
     let scene = work.placement(id)?.0;
-    if work.project.motions.contains_key(&(scene, id)) {
-        work.delete(Place::Motion(scene, id))?;
+    if let Some(motion) = work.project.motions.get(&(scene, id)) {
+        let (at, mut takes) = (Place::Motion(scene, id), motion.takes.clone());
+        let mut layers = takes.iter_mut().flat_map(|take| &mut take.layers);
+        let changes = layers.any(|layer| !layer.channels.is_empty());
+        for layer in takes.iter_mut().flat_map(|take| &mut take.layers) {
+            (layer.position, layer.facing) = (None, None);
+        }
+        if changes {
+            work.set(at, &[Step::Field("takes")], &takes)?;
+        } else {
+            work.delete(at)?;
+        }
     }
     match p {
         Some(p) => work.set(Place::Placement(scene, id), &POSITION, &tidy(p)),
@@ -159,7 +170,7 @@ impl When {
         }
     }
 
-    fn is(&self, t: Time) -> bool {
+    pub fn is(&self, t: Time) -> bool {
         (self.same[0]..=self.same[1]).contains(&t)
     }
 }
@@ -383,17 +394,25 @@ fn begin(work: &mut Work, ask: &Ask, mut new: New) -> Done {
     let range = [early.t, late.t].map(|t| t.unwrap_or(ask.when.t));
     let ends = (vec![early], vec![late]);
     let points = [ends.0, there.to_vec(), ends.1].concat();
+    let entity = work.project.entities.get(&placement.entity);
+    // A camera keeps looking where it looks.
+    let turns = entity.is_none_or(|entity| entity.kind != "camera");
     if let Some(spot) = spot.filter(|spot| spot.layer.is_some()) {
+        let layer = motion.and_then(|motion| spot.is(motion));
+        // Up to now only its values changed, and nobody said which way it looks.
+        let new = layer.is_some_and(|is| is.facing.is_none() && !is.channels.is_empty());
         work.set(at, &spot.points(), &points)?;
+        if new && turns {
+            let path = [&spot.layer()[..], &["facing", "along"].map(Step::Field)].concat();
+            work.set(at, &path, &Along::default())?;
+        }
         return widen(work, at, spot.take);
     }
 
     let mut layer = Layer::default();
     let path = &mut layer.position.get_or_insert_default().path;
     path.get_or_insert_default().points = points;
-    let entity = work.project.entities.get(&placement.entity);
-    // A camera keeps looking where it looks.
-    if entity.is_none_or(|entity| entity.kind != "camera") {
+    if turns {
         layer.facing.get_or_insert_default().along = Some(Along::default());
     }
     add_layer(work, at, layer, range, new, (ask.take, ask.layer))
@@ -538,7 +557,7 @@ impl Spot {
     }
 }
 
-/// Makes the take reach from its first point to its last one. It never gets shorter.
+/// Makes the take reach from its first point or key to its last one. It never gets shorter.
 pub fn widen(work: &mut Work, at: Place, take: usize) -> Done {
     let Place::Motion(scene, id) = at else {
         return Ok(());
@@ -552,6 +571,10 @@ pub fn widen(work: &mut Work, at: Place, take: usize) -> Done {
         if let (Some(t), Some(leaves)) = (point.t, point.leaves()) {
             (from, to) = (from.min(t), to.max(leaves));
         }
+    }
+    let channels = spot.is(motion).into_iter().flat_map(|is| &is.channels);
+    for key in channels.flat_map(|channel| &channel.keys) {
+        (from, to) = (from.min(key.t), to.max(key.t));
     }
     let path = [Step::Field("takes"), Step::At(take), Step::Field("range")];
     work.set(at, &path, &[from, to])

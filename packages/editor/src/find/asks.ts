@@ -92,6 +92,19 @@ const pace = (here: Here): Step[] => {
   const as = (text: string) => (Number.isNaN(Number(text)) ? text : Number(text) / 3.6);
   return [aPoint(here), { arg: "to", label: "auto, even, slow or km/h", type: "text", as }];
 };
+/** Which value of what is chosen, and when. */
+const aValue = (here: Here): Step[] => {
+  const { entity } = meant(here);
+  const surface = ["base_color", "specular_roughness", "base_metalness", "emission_luminance"];
+  const isShape = measures(entity?.body) !== undefined;
+  const all: Options = [
+    ...(entity?.kind === "camera" ? [["body.lens", "Lens"] as const] : []),
+    ...(entity?.kind === "light" ? [["body.params.power", "Brightness"] as const] : []),
+    ...(isShape ? [["at.s", "Size"] as const, ["show.picture", "Seen"] as const] : []),
+    ...(isShape ? surface.map((name) => [`materials.main.base.${name}`, name] as const) : []),
+  ].map(([field, label]) => [field, label]);
+  return [pick("field", "Which value", all), inSeconds("t", "When")];
+};
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 /** Everything else about these follows from what is seen and chosen, or is pressed there. */
 const nothing = () => [];
@@ -193,6 +206,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "motion.setArrive": pace,
   "motion.setLeave": pace,
   "motion.setStay": (here) => [aPoint(here), inSeconds("stay", "How long")],
+  "motion.setValueKey": aValue,
+  "motion.deleteKeys": aValue,
+  "motion.setKeyShape": (here) => [
+    ...aValue(here),
+    pick("shape", "How it goes on", words(["auto", "line", "step", "free"])),
+  ],
   "point.choose": (here) => [aPoint(here)],
   "shot.reorder": (here) => {
     const { shot } = meant(here);

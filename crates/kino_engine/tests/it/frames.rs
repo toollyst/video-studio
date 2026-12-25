@@ -200,7 +200,9 @@ fn bad_moment(dice: &mut Dice) -> (Moment, Skipped) {
             thing.place.turn = Mat3([[1e30, 0.0, 0.0], [0.0, 1e-30, 0.0], [0.0, 0.0, -1.0]]);
         }
         if flat {
+            // As flat as a photo it is seen, and as thin as a line it is not.
             thing.place.turn.0[i] = [0.0; 3];
+            thing.place.turn.0[j] = [0.0; 3];
         }
         if broken {
             match dice.below(3) {
@@ -217,7 +219,7 @@ fn bad_moment(dice: &mut Dice) -> (Moment, Skipped) {
             skipped.hidden += 1;
         } else if broken {
             skipped.not_a_number += 1;
-        } else if flat || empty {
+        } else if (flat && i != j) || empty {
             skipped.no_size += 1;
         } else if unknown {
             skipped.no_mesh += 1;
