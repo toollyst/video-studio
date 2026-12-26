@@ -501,7 +501,10 @@ test("the list is read once at a time, and says how it is in the end", async ({ 
   await list(page);
   const id = await idOf(page, "Open now");
   for (let n = 1; n <= 6; n++) {
-    await rename(page, "long".repeat(100 * n));
+    const by = page.getByLabel("Made by", { exact: true });
+    await by.fill("long".repeat(100 * n));
+    await by.press("Enter");
+    await expect(steps(page)).toHaveCount(2 + n);
     await expect(saved(page)).toHaveText("Saved");
     await page.waitForTimeout(250);
   }

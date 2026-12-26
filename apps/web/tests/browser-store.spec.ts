@@ -271,11 +271,24 @@ test("without any room it says so, and nothing is broken", async ({ page: first 
     const quotaSize = more === undefined ? {} : { quotaSize: usage + more };
     await session.send("Storage.overrideQuotaForOrigin", { origin, ...quotaSize });
   };
-  const n = async () => Number(/^n(\d+)/.exec((await entity(page).textContent()) ?? "")?.[1]);
+  // A name cannot be that long.
+  const by = () => page.getByLabel("Made by", { exact: true });
+  const fillWith = async (text: string) => {
+    await entity(page).click();
+    await by().fill(text);
+    await by().press("Enter");
+    await expect(by()).not.toHaveAttribute("data-unsent");
+    await expect(by()).toHaveValue(text);
+  };
+  const n = async () => {
+    await entity(page).click();
+    await expect(by()).toHaveValue(/^n/);
+    return Number(/^n(\d+)/.exec(await by().inputValue())?.[1]);
+  };
   /** Goes on until it cannot be saved. Gives the last number that was. */
   const fill = async (from: number) => {
     for (let n = from; n < from + 40; n++) {
-      await rename(page, long(n));
+      await fillWith(long(n));
       await expect(saved(page)).not.toHaveText("Saving…");
       if ((await saved(page).getAttribute("data-saved")) === "failed") return n - 1;
     }
@@ -287,15 +300,15 @@ test("without any room it says so, and nothing is broken", async ({ page: first 
   await expect(notice(page, "full")).toBeVisible({ timeout: 1000 });
   await expect(saved(page)).toHaveText("Could not save: there is no room left");
   const files = [...(await download(page, info.outputPath("full"))).values()];
-  const name = Buffer.from(`"${long(last + 1)}"`).toString("hex");
-  expect(files.some((file) => file.includes(name))).toBe(true);
+  const text = Buffer.from(`"${long(last + 1)}"`).toString("hex");
+  expect(files.some((file) => file.includes(text))).toBe(true);
 
   // The engine stops, and what is only in memory is still there.
   await again(page, () => worker(page, "worker").evaluate(() => self.close()));
   expect(await n()).toBe(last + 1);
 
   await only();
-  await rename(page, long(last + 2));
+  await fillWith(long(last + 2));
   await expect(saved(page)).toHaveText("Saved");
   await expect(notice(page, "full")).toHaveCount(0);
   page = await comeBack(page);

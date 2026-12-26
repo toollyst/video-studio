@@ -3,43 +3,41 @@ import { use, useState } from "react";
 import type { Outline } from "../bridge/messages.ts";
 import { Do, DoingContext } from "../Do.tsx";
 import { nextName } from "../names.ts";
+import { CATEGORIES, KINDS, type Kind, madeOf } from "./kinds.ts";
 
-/** Everything that can be made, with the usual measures. */
-export const KINDS = {
-  Box: { kind: "shape", body: { shape: "box" } },
-  Ball: { kind: "shape", body: { shape: "ball" } },
-  Cylinder: { kind: "shape", body: { shape: "cylinder" } },
-  Cone: { kind: "shape", body: { shape: "cone" } },
-  Plane: { kind: "shape", body: { shape: "plane" } },
-  Capsule: { kind: "shape", body: { shape: "capsule" } },
-  Stairs: { kind: "shape", body: { shape: "stairs" } },
-  Ramp: { kind: "shape", body: { shape: "ramp" } },
-  Point: { kind: "point" },
-  Sun: { kind: "light" },
-  Camera: { kind: "camera" },
-} as const;
-type Kind = keyof typeof KINDS;
+/** These are made of a shape, and the last two are what they are. */
+const FIRST = [...CATEGORIES.filter(({ as }) => as), "Sun", "Camera"] as const;
+const SHAPES = (Object.keys(KINDS) as Kind[]).filter((kind) => !/Sun|Camera/.test(kind));
 
 const focus = (input: HTMLInputElement | null) => input?.focus();
 
-/** Makes an entity: what it is, then what it is called. */
+/** Makes an entity: what it is, what stands for it, and what it is called. */
 export function Make({ outline }: { outline: Outline }) {
   const doing = use(DoingContext);
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<Kind>();
+  const [is, setIs] = useState<{ kind: Kind; of?: (typeof CATEGORIES)[number] }>();
   const [typed, setTyped] = useState("");
-  const names = outline.entities.map(({ name }) => name);
-  const usual = kind && nextName(kind, names);
+  const usual =
+    is &&
+    nextName(
+      is.of?.one ?? is.kind,
+      outline.entities.map(({ name }) => name),
+    );
   const close = () => {
-    setKind(undefined);
+    setIs(undefined);
     setTyped("");
     setOpen(false);
   };
-  function make(kind: Kind, name: string) {
+  function make({ kind, of }: NonNullable<typeof is>, name: string) {
     // Closed at once, so that a second Enter makes no second one.
     close();
-    doing?.act("entity.create", { name, ...KINDS[kind] });
+    doing?.act("entity.create", { name, ...madeOf(kind, of) });
   }
+  const pick = (name: string, pressed: boolean, next: NonNullable<typeof is>) => (
+    <Do key={name} name="entity.create" aria-pressed={pressed} onClick={() => setIs(next)}>
+      {name}
+    </Do>
+  );
   return (
     <div>
       <Do
@@ -49,20 +47,27 @@ export function Make({ outline }: { outline: Outline }) {
       >
         + Make
       </Do>
-      {open &&
-        (Object.keys(KINDS) as Kind[]).map((one) => (
-          <Do
-            key={one}
-            name="entity.create"
-            aria-pressed={one === kind}
-            onClick={() => setKind(one)}
-          >
-            {one}
-          </Do>
-        ))}
-      {open && kind && usual && (
+      {open && (
+        <div>
+          {FIRST.map((one) =>
+            typeof one === "string"
+              ? pick(one, is?.kind === one, { kind: one })
+              : pick(one.one, is?.of === one, { kind: one.as ?? "Box", of: one }),
+          )}
+        </div>
+      )}
+      {open && (
+        <div>
+          {SHAPES.map((kind) => {
+            // A point is nobody, whatever was chosen before.
+            const of = kind === "Point" ? undefined : is?.of;
+            return pick(kind, is?.kind === kind, { kind, ...(of && { of }) });
+          })}
+        </div>
+      )}
+      {is && usual && (
         <input
-          key={kind}
+          key={`${is.of?.is} ${is.kind}`}
           ref={focus}
           aria-label="Name of the new one"
           placeholder={usual}
@@ -71,7 +76,7 @@ export function Make({ outline }: { outline: Outline }) {
           value={typed}
           onChange={({ target }) => setTyped(target.value)}
           onKeyDown={({ nativeEvent }) => {
-            if (entered(nativeEvent)) make(kind, typed.trim() || usual);
+            if (entered(nativeEvent)) make(is, typed.trim() || usual);
             else if (nativeEvent.key === "Escape" && !nativeEvent.isComposing) close();
           }}
         />

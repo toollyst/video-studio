@@ -11,6 +11,7 @@ use kino_evaluate::{
 };
 use kino_math::{Quat, Time, add, length, subtract};
 
+use super::facing::is_in;
 use super::follow::way_to;
 use super::motion::{Rounding, Spot, When, carried};
 use super::placement::not_fixed;
@@ -549,9 +550,17 @@ fn by_themselves(work: &mut Work, all: &[PlacementId], from: Option<Frame>, t: T
     hold(work, &held, t)
 }
 
-/// Before this one goes away: whatever goes along with it goes by itself.
-pub fn let_go(work: &mut Work, id: PlacementId, t: Option<Time>, film: Option<Time>) -> Done {
+/// Before this one goes away: whatever goes along with it goes by itself, but for `gone`, which
+/// goes away too.
+pub fn let_go(
+    work: &mut Work,
+    id: PlacementId,
+    gone: &[PlacementId],
+    t: Option<Time>,
+    film: Option<Time>,
+) -> Done {
     let all = work.project.placements.iter();
+    let all = all.filter(|(id, _)| !is_in(gone, **id));
     let along = all.filter(|(_, (_, one))| one.parent.as_ref().is_some_and(|p| p.placement == id));
     let along: Vec<_> = along.map(|(id, _)| *id).collect();
     if along.is_empty() {

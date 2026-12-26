@@ -511,7 +511,10 @@ fn two_hundred_steps_are_small_beside_a_big_project() {
         let mut dice = Dice(seed);
         while world.steps().0 < 200 {
             let (name, args) = some_command(&world.project, &mut dice).unwrap();
-            _ = world.run(name, &args);
+            // A hundred placements go with it, and all of them have to be there to come back.
+            if name != "entity.delete" {
+                _ = world.run(name, &args);
+            }
         }
         let share = world.history.bytes as f64 / files as f64;
         println!("{share:.4} of {files} bytes");

@@ -57,6 +57,7 @@ export default defineConfig({
         "keys",
         "layers",
         "leave",
+        "library",
         "list",
         "make",
         "mesh",

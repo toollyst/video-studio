@@ -82,8 +82,11 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | camera.setRig | V-04 looks at the moments, and an arm can have any length
 - | camera.setShake | as for camera.setRig
 - | data.delete | it only takes a record away
-- | entity.rename | a name can be anything
+- | entity.delete | it only takes records away
+- | entity.duplicate | what it writes comes from the entity that was there
+- | entity.rename | a name can be anything that has up to 200 letters
 - | entity.resetMaterial | it only takes values away
+- | entity.setCategory | a newer version can know more words
 - | entity.setSourceInfo | "made" is a word, and a newer version can know more of them
 - | film.create | its values are the usual ones
 - | layer.add | V-15 looks at nothing in a layer that is empty

@@ -4,7 +4,7 @@ use kino_document::{
 use kino_evaluate::{angles_of, only_follows, order_of, that_lean, turned_aside};
 use kino_math::{AxisOrder, Quat, Time, add, atan2, subtract};
 
-use super::facing::look_there;
+use super::facing::{is_in, look_there, looked_at, those};
 use super::motion::{carry, has_path};
 use super::parent::let_go;
 use super::turning::{change_angles, covers_with_angles, order_named, too_far};
@@ -268,23 +268,51 @@ fn scale(work: &mut Work, Scale { placement: id, s }: Scale) -> Done {
 }
 
 fn delete(work: &mut Work, args: Remove) -> Done {
-    let id = args.placement;
-    let scene = work.placement(id)?.0;
-    let project = &work.project;
-    let shots = project.shots.iter();
-    let shots = shots.filter(|(_, (_, shot))| shot.camera == Some(id));
-    let shots: Vec<Place> = shots
-        .map(|(id, (film, _))| Place::Shot(*film, *id))
-        .collect();
-    look_there(work, scene, id)?;
+    work.placement(args.placement)?;
+    take_out(work, &[args.placement], args.t, args.film_t)
+}
+
+/// Takes all of these away, and leaves everything else as it is at that moment. The project is
+/// only looked through once for all of them, because there can be thousands. They come in the order
+/// of their ids.
+pub fn take_out(work: &mut Work, all: &[PlacementId], t: Option<Time>, film: Option<Time>) -> Done {
+    let project = &*work.project;
+    let looked = looked_at(project, all);
+    let shots = project.shots.iter().filter_map(|(id, (film, shot))| {
+        let filmed = shot.camera.is_some_and(|camera| is_in(all, camera));
+        filmed.then_some(Place::Shot(*film, *id))
+    });
+    let shots: Vec<Place> = shots.collect();
+    let on = those(all, |found| {
+        for (id, (_, one)) in &project.placements {
+            if let Some(parent) = &one.parent
+                && !is_in(all, *id)
+            {
+                found(parent.placement);
+            }
+        }
+    });
+    // A moment of the film says nothing about scenes that are not on screen then.
+    let seen = work.seen.and_then(|shot| project.shots.get(&shot));
+    let seen = seen.and_then(|(_, shot)| shot.scene);
+    for id in looked {
+        look_there(work, work.placement(id)?.0, id)?;
+    }
     for shot in shots {
         work.clear(shot, "camera")?;
     }
-    let_go(work, id, args.t, args.film_t)?;
-    if work.project.motions.contains_key(&(scene, id)) {
-        work.delete(Place::Motion(scene, id))?;
+    for id in on {
+        let here = seen.is_none_or(|seen| work.project.placements[&id].0 == seen);
+        let_go(work, id, all, t, film.filter(|_| here))?;
     }
-    work.delete(Place::Placement(scene, id))
+    for id in all {
+        let scene = work.placement(*id)?.0;
+        if work.project.motions.contains_key(&(scene, *id)) {
+            work.delete(Place::Motion(scene, *id))?;
+        }
+        work.delete(Place::Placement(scene, *id))?;
+    }
+    Ok(())
 }
 
 /// Below 0 is mirrored.

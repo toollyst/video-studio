@@ -1,11 +1,16 @@
 use kino_document::{
-    Body, CameFrom, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Place, Property,
-    Step, Value, range,
+    Body, CameFrom, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR,
+    Place, Project, Property, Step, Value, range,
 };
+use kino_math::Time;
+
+use super::placement::take_out;
+use super::set::born_again;
 
 use crate::about::define;
 use crate::args::{missing, within};
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::work::{Done, Work, between};
 
 type Group = Vec<(String, Json)>;
@@ -17,7 +22,7 @@ define! {
         /// The new entity.
         id: EntityId = new,
         /// What it is called.
-        name: String,
+        name: Called,
         /// What sort of thing it is.
         kind: String where ["shape", "point", "camera", "light"],
         /// What it is made of, with its measures in meters. A shape needs one. `origin` says
@@ -39,7 +44,9 @@ define! {
             r#"{"shape":"sun","params":{"power":50000}}"#,
         ],
         /// Where it is found in the library. Without one, what its kind says.
-        category: Option<String>,
+        category: Option<String> where [
+            "person", "vehicle", "prop", "background", "light", "camera", "sound", "title", "point"
+        ],
     }
 
     /// Gives an entity another name.
@@ -48,7 +55,47 @@ define! {
         /// The entity.
         entity: EntityId,
         /// What it is called from now on.
-        name: String,
+        name: Called,
+    }
+
+    /// Says what an entity is for whoever makes the film. It is found under that in the library.
+    Command "entity.setCategory" => set_category, Edit, Quick,
+        ["종류 바꾸기", "Change what an entity counts as"],
+    SetCategory {
+        /// The entity.
+        entity: EntityId,
+        /// What it counts as from now on.
+        category: String where [
+            "person", "vehicle", "prop", "background", "light", "camera", "sound", "title", "point"
+        ],
+    }
+
+    /// Makes another entity that is the same, right after it in the library. From then on
+    /// neither changes with the other one. It stands nowhere yet.
+    Command "entity.duplicate" => duplicate, Edit, Quick,
+        ["엔티티 복제", "Duplicate an entity"],
+    Duplicate {
+        /// The new entity.
+        id: EntityId = new,
+        /// The one that it becomes the same as.
+        entity: EntityId,
+        /// What the new one is called. Without it as the old one, with the next number.
+        name: Option<Called>,
+    }
+
+    /// Takes an entity out of the project, everywhere it stands and with all its motions. What
+    /// looked at it goes on looking where it was last. What went along with it goes by itself,
+    /// from where that is. A shot that it filmed has no camera then.
+    Command "entity.delete" => delete, Delete, Quick, ["엔티티 지우기", "Delete an entity"],
+    Remove {
+        /// What goes away.
+        entity: EntityId,
+        /// The moment of its scenes at which nothing else moves by this. Without one the
+        /// beginning.
+        t: Option<Time>,
+        /// Instead of `t` the moment of the film, as the shot on screen shows it. In all other
+        /// scenes it is the beginning.
+        film_t as "T": Option<Time>,
     }
 
     /// Changes what an entity is made of. Only what is given changes. A new shape starts with
@@ -159,9 +206,12 @@ fn create(work: &mut Work, args: Create) -> Done {
             return Err(Refusal::bad(why).fix("the kinds are shape, point, camera and light"));
         }
     };
-    let category = category.unwrap_or_else(|| category_of_kind.to_string());
+    let category = match category {
+        Some(category) => counted(category)?,
+        None => category_of_kind.into(),
+    };
     let body = known(&kind, body)?;
-    add(work, id, name, kind, category, body)
+    add(work, id, name.0, kind, category, body)
 }
 
 pub fn add(
@@ -186,7 +236,114 @@ pub fn add(
 
 fn rename(work: &mut Work, Rename { entity: id, name }: Rename) -> Done {
     work.entity(id)?;
-    work.set(Place::Entity(id), &[Step::Field("name")], &name)
+    work.set(Place::Entity(id), &[Step::Field("name")], &name.0)
+}
+
+/// What there is to be found in the library.
+const CATEGORIES: [&str; 9] = [
+    "person",
+    "vehicle",
+    "prop",
+    "background",
+    "light",
+    "camera",
+    "sound",
+    "title",
+    "point",
+];
+
+fn counted(category: String) -> Done<String> {
+    if CATEGORIES.contains(&&*category) {
+        return Ok(category);
+    }
+    let why = format!("nothing counts as \"{category}\"");
+    let known = CATEGORIES.join(", ");
+    Err(Refusal::bad(why).fix(format!("these are known: {known}")))
+}
+
+fn set_category(work: &mut Work, args: SetCategory) -> Done {
+    work.entity(args.entity)?;
+    let category = counted(args.category)?;
+    let at = Place::Entity(args.entity);
+    work.set(at, &[Step::Field("category")], &category)
+}
+
+fn duplicate(work: &mut Work, args: Duplicate) -> Done {
+    let Duplicate {
+        id,
+        entity: old,
+        name,
+    } = args;
+    let entity = work.entity(old)?;
+    let project = &*work.project;
+    if project.within.values().any(|(group, _)| *group == old) {
+        let why = format!(
+            "\"{}\" is a group, which cannot be duplicated yet",
+            entity.name
+        );
+        return Err(Refusal::bad(why));
+    }
+    let orders = project.entities.values().map(|one| &one.order);
+    let after = orders.filter(|order| **order > entity.order).min();
+    let order = between(Some(&entity.order), after)?;
+    let name = name.map_or_else(|| next_name(project, &entity.name), |name| name.0);
+    let mut json = entity.write();
+    let ids = born_again(&mut json, &id.to_string(), &|n, kind| id.nth(n, kind));
+    let new = Entity {
+        name,
+        order,
+        ..json.to()?
+    };
+    let codes = project.codes.iter().filter(|((of, _), _)| *of == old);
+    let codes = codes.filter_map(|((_, code), text)| {
+        let new = CodeId::parse(ids.get(&code.to_string())?)?;
+        let is = Is::Object(vec![("text".into(), text.write())]).into();
+        let at = Place::Code(id, new);
+        Some(Change::Create { at, is })
+    });
+    let codes: Vec<_> = codes.collect();
+    work.create(Place::Entity(id), &new)?;
+    for code in codes {
+        work.change(code)?;
+    }
+    Ok(())
+}
+
+/// "Box 2" after "Box" and after "Box 1", or the first number above that which is still free.
+fn next_name(project: &Project, name: &str) -> String {
+    let number = |text: &str| text.parse::<u32>().ok().filter(|n| *n < u32::MAX);
+    let split = name.rsplit_once(' ');
+    let split = split.and_then(|(name, last)| Some((name, number(last)?)));
+    let (name, mut n) = split.unwrap_or((name, 1));
+    loop {
+        n += 1;
+        let next = format!("{name} {n}");
+        if project.entities.values().all(|one| one.name != next) || n == u32::MAX {
+            return next;
+        }
+    }
+}
+
+fn delete(work: &mut Work, args: Remove) -> Done {
+    let id = args.entity;
+    work.entity(id)?;
+    let all = work.project.placements.iter();
+    let all = all.filter(|(_, (_, one))| one.entity == id);
+    let all: Vec<_> = all.map(|(id, _)| *id).collect();
+    take_out(work, &all, args.t, args.film_t)?;
+    let project = &*work.project;
+    // What stands in a group is a part of it.
+    let moves = project.within_motions.keys().filter(|(of, _)| *of == id);
+    let moves = moves.map(|(of, one)| Place::WithinMotion(*of, *one));
+    let inside = project.within.iter().filter(|(_, (of, _))| *of == id);
+    let inside = inside.map(|(one, _)| Place::Within(id, *one));
+    let codes = project.codes.keys().filter(|(of, _)| *of == id);
+    let codes = codes.map(|(of, code)| Place::Code(*of, *code));
+    let its: Vec<Place> = moves.chain(inside).chain(codes).collect();
+    for at in its {
+        work.delete(at)?;
+    }
+    work.delete(Place::Entity(id))
 }
 
 fn set_body(
