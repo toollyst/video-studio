@@ -149,8 +149,9 @@ const EVERYTHING_KB: usize = 1503;
 /// something into `record!`, or into a list or a table of anything, that every one of them gets a
 /// copy of: put it into a function that takes a `dyn Record` or a `dyn Field` instead.
 ///
-/// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too.
-const RECORD_BYTES: usize = 3250;
+/// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too, and
+/// by 20 for those over the keys of each axis.
+const RECORD_BYTES: usize = 3270;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.

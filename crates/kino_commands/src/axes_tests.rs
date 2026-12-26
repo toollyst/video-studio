@@ -405,3 +405,34 @@ fn a_path_says_it_before_any_axis_does() {
     assert!(world.project.to_files() == now);
     world.run("motion.setValueKey", &key).unwrap();
 }
+
+/// It looks where its path goes, and its time runs so that it is seen days after that path.
+#[test]
+fn what_is_seen_long_after_its_path_does_not_take_as_long() {
+    let along = r#""facing":{"along":{}}"#;
+    let layer = format!("{COVERS},{},{along}", path(&THROWN));
+    let (mut world, scene, id) = world(these(&[&layer]), false, "");
+    let far = 9_007_199_254_740_993_i64;
+    let clock = format!(r#"{{"placement":"{id}","shift":{far},"rate":[-1,1]}}"#);
+    world.run("clock.set", &clock).unwrap();
+    let was = world.project.clone();
+    let args = format!(r#"{{"placement":"{id}"}}"#);
+    world.run("motion.toAxes", &args).unwrap();
+    for t in [0, SECOND, 2 * SECOND] {
+        let of = |project| Kept::default().frame_at(project, id, Time::from_flicks(t));
+        let [is, before] = [&world.project, &was].map(|project| of(project).unwrap());
+        assert!(length(subtract(is.p, before.p)) < 1e-6);
+        for (a, b) in is.turn.into_iter().zip(before.turn) {
+            assert!(length(subtract(a, b)) < 1e-4, "{is:?} {before:?}");
+        }
+    }
+
+    // It goes on for days itself, and says so at once.
+    world.run("history.undo", "{}").unwrap();
+    let motion = world.project.motions.get_mut(&(scene, id)).unwrap();
+    let path = motion.takes[0].layers[0].position.as_mut().unwrap();
+    let points = &mut path.path.as_mut().unwrap().points;
+    points.last_mut().unwrap().t = Some(Time::from_flicks(far));
+    let why = world.run("motion.toAxes", &args).unwrap_err();
+    assert!(why.say.contains("too long"), "{why:?}");
+}

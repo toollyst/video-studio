@@ -118,7 +118,13 @@ fn everything_can_be_taken_back_and_done_again() {
             _ => {
                 // What does not go together is refused, so it is thrown again. That takes long when
                 // a motion is written anew to see whether it would be the same.
-                let anew = ["layer.convert", "layer.mergeDown"].contains(&name);
+                let anew = [
+                    "layer.convert",
+                    "layer.mergeDown",
+                    "motion.toAxes",
+                    "motion.toPath",
+                ];
+                let anew = anew.contains(&name);
                 let (mut ok, mut last) = (world.run(name, &args).is_ok(), args);
                 for _ in 0..if anew { 3 } else { 30 } {
                     let again = some_args(of, &world.project, &mut dice, 0);

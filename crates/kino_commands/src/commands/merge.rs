@@ -331,6 +331,8 @@ struct Plan {
 /// so often more for each moment.
 const LOOKS: usize = 2_000;
 const LOOKS_EACH: usize = 60;
+/// Room for two keys, so that something can wait and jump.
+const ROOM: i64 = FLICKS_PER_SECOND / 500;
 
 /// How something moves, before and after its layers change.
 struct Job<'a> {
@@ -567,14 +569,26 @@ impl Job<'_> {
         is: &dyn Fn(i64, [f64; 3]) -> Quat,
     ) -> TurnAxes {
         let mut starts = Vec::new();
-        for layer in &self.layers[of] {
+        for layer in &self.layers[of.clone()] {
             starts.extend(moments(layer, Some(About::Place)));
             starts.extend(turned_at(layer));
+        }
+        if self.layers[of.clone()].iter().any(follows) {
             // Before and after its path it can look elsewhere than at its ends.
-            if follows(layer) {
-                let own = &self.times.own;
-                starts.extend([own[0], own[own.len() - 1]]);
+            let own = &self.times.own;
+            let [mut first, mut last] = [own[0], own[own.len() - 1]];
+            // It always looks there then, unless that is at something which goes on moving. What
+            // is seen can be days away from that.
+            if !self.layers[of].iter().any(looks_at)
+                && let (Some(from), Some(to)) = (starts.iter().min(), starts.iter().max())
+            {
+                let [from, to] = [from.saturating_sub(ROOM), to.saturating_add(ROOM)];
+                let before = own.partition_point(|t| *t <= from).checked_sub(1);
+                first = before.map_or(first, |at| own[at]);
+                let after = own.partition_point(|t| *t < to);
+                last = own.get(after).copied().unwrap_or(last);
             }
+            starts.extend([first, last]);
         }
         let axes = bake_turn(&self.fit(starts, true), order, adds, was, is);
         self.spins.set(self.spins.get() || axes.is_none());

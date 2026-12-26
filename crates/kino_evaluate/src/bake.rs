@@ -644,11 +644,15 @@ pub fn bake_turn(
         between(is(a, e).0, is(b, f).0).max(if turns > 180.0 { turns } else { 0.0 }) / off
     };
     let all = fit.spans(&far, &mut |ends| {
+        // There can be days between two moments.
+        if !fit.can_walk(ends) {
+            return None;
+        }
         // From the beginning on, so that all of it is counted in one way.
         for t in between_ends(ends, LOOK) {
             walk.at(t);
         }
-        if walk.left == 0 || !fit.can_walk(ends) {
+        if walk.left == 0 {
             return None;
         }
         let of = ends.map(|t| fit.of(t));
