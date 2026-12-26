@@ -26,7 +26,7 @@ const on = (page: Page) => ({
 async function setLength(page: Page, shot: Locator, seconds: number) {
   const id = await shot.getAttribute("data-shot");
   const args = JSON.stringify({ of: id, path: ["length"], to: seconds * 705_600_000 });
-  await page.locator('[data-do="all.choose"]').selectOption("value.set");
+  await page.locator('select[data-do="all.choose"]').selectOption("value.set");
   await page.locator('[data-do="all.type"]').fill(args);
   await page.locator('[data-do="all.do"]').click();
   await expect(shot).toContainText(`${seconds} s · ${seconds * 24} f`);

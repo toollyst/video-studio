@@ -1,3 +1,5 @@
+import type { Letter } from "@kopfkino/ui";
+
 const INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
 const FINALS = [..." ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"];
 /** A keyboard makes one letter of two that are typed one after the other. */
@@ -33,6 +35,48 @@ function growing(syllable: string): string {
   const [stays, goes = is] = PAIRS[is] ?? "";
   const before = goes === is ? open : open + FINALS.indexOf(stays ?? "");
   return `(?:${syllable}|${String.fromCharCode(before)}${beginning(goes)})`;
+}
+
+const VOWELS = "ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ".split(
+  " ",
+);
+/** What a Korean keyboard writes where a Latin one has A to Z, and what it does with Shift. */
+const PLACES = "ㅁㅠㅊㅇㄷㄹㅎㅗㅑㅓㅏㅣㅡㅜㅐㅔㅂㄱㄴㅅㅕㅍㅈㅌㅛㅋ";
+const SHIFTED: Record<string, string> = {
+  ...{ ㅂ: "ㅃ", ㅈ: "ㅉ", ㄷ: "ㄸ", ㄱ: "ㄲ", ㅅ: "ㅆ" },
+  ...{ ㅐ: "ㅒ", ㅔ: "ㅖ" },
+};
+
+/** The keys that write a text, one after the other, without any space. */
+function spelled(text: string): string {
+  return text.toLowerCase().replace(/\s|[가-힣]/g, (letter) => {
+    const at = letter.charCodeAt(0) - GA;
+    if (at < 0) return "";
+    const final = FINALS[at % SAME_VOWEL] ?? "";
+    return [
+      INITIALS[Math.floor(at / SAME_INITIAL)],
+      VOWELS[Math.floor((at % SAME_INITIAL) / SAME_VOWEL)],
+      PAIRS[final] ?? final.trim(),
+    ].join("");
+  });
+}
+
+/**
+ * The first of the texts that begins with these keys, or -1. When none does, somebody may have
+ * the other keyboard on: then what is written at their places counts.
+ */
+export function typedAt(texts: string[], typed: Letter[]): number {
+  const latin = typed.map(({ key, code }) => /^Key([A-Z])$/.exec(code)?.[1]?.toLowerCase() ?? key);
+  const korean = latin.map((letter, at) => {
+    const is = PLACES[letter.charCodeAt(0) - 97] ?? letter;
+    return typed[at]?.shiftKey ? (SHIFTED[is] ?? is) : is;
+  });
+  const all = texts.map(spelled);
+  for (const keys of [typed.map(({ key }) => key), korean, latin]) {
+    const at = all.findIndex((text) => text.startsWith(spelled(keys.join(""))));
+    if (at >= 0) return at;
+  }
+  return -1;
 }
 
 /** What was typed lately, ready to look for. */

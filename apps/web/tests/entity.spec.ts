@@ -93,6 +93,6 @@ test("what nobody knows is a grey box with its name, and can be chosen", async (
   await expect(page.getByText('Smoke: "새것" is not known here')).toBeVisible();
   const { x = 0, y = 0, width = 0, height = 0 } = (await boxes.nth(1).boundingBox()) ?? {};
   await page.mouse.click(x + width / 2, y + height / 2);
-  const smoke = list(page, "In this scene").getByRole("button", { name: "Smoke" });
-  await expect(smoke).toHaveAttribute("aria-pressed", "true");
+  const smoke = page.getByRole("treeitem", { name: "Smoke" });
+  await expect(smoke).toHaveAttribute("aria-selected", "true");
 });

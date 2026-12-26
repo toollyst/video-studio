@@ -144,7 +144,7 @@ const onPicture = async (page: Page) => {
   await canvas(page).click({ position: { x: width / 2, y: (height * 5) / 9 } });
 };
 const box = presses("Box (prop)");
-const aCamera = (page: Page) => row(page, "Camera A").getByRole("button").first().click();
+const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
 const precisely = both(box, (page) => page.getByText("Precisely", { exact: true }).click());
@@ -172,7 +172,7 @@ const follows = (page: Page) => {
   return call(page, "camera.follow", { placement: CAMERA, target: BOX, t: 0, ...ids });
 };
 const row = (page: Page, name: string) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("listitem").filter({ hasText: name });
+  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem").filter({ hasText: name });
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -533,7 +533,7 @@ test("with the finder alone a box is made, put there, and seen by another camera
   await through(page, "make box", "Crate");
   await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
   await through(page, "씬에 떨구기");
-  await expect(page.getByRole("list", { name: "In this scene" })).toContainText("Crate");
+  await expect(page.getByRole("tree", { name: "In this scene" })).toContainText("Crate");
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
   const crate = await canvas(page).screenshot();
   await through(page, "camera of a shot", "2");

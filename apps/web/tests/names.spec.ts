@@ -37,7 +37,7 @@ async function call(page: Page, name: string, change?: (example: object) => obje
 const pressed = (page: Page) =>
   page.evaluate(() => {
     const plain =
-      "button, input, select, textarea, summary, a[href], [role=menuitem], [role=option]";
+      "button, input, select, textarea, summary, a[href], [role=menuitem], [role=option], [role=treeitem]";
     const handler = /^on(Click|Change|Input|Pointer|Mouse|Key|Drag|Drop|Wheel|DoubleClick)/;
     return [...document.querySelectorAll<HTMLElement>("body *")].flatMap((one) => {
       // What React keeps on an element. When it calls this something else, nothing is found.
