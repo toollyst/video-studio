@@ -8,14 +8,16 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Look, Outline, Path } from "../bridge/messages.ts";
+import type { Answers, Args, Look, Outline, Path } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import type { Spot } from "../move/plane.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
+import { useValue } from "../use.ts";
 import { type Around, nearer, turned } from "./around.ts";
+import { type Place, useBelow } from "./below.ts";
 import { shapeOf } from "./Canvas.tsx";
 import { Overlay } from "./Overlay.tsx";
 
@@ -50,6 +52,8 @@ type Props = {
   press: (touched: Touched | undefined, more: boolean, twice: boolean) => void;
   /** Begins to move what is chosen, when that is what was touched. */
   grab: (touched: Touched, keys: Keys, turn: Turn) => Moving | undefined;
+  /** What is seen there now, or nothing while that is another thing in every picture. */
+  pick: (at: Place) => Promise<Answers["view.pick"]> | undefined;
   /** Whether the next press says where something has to be. */
   placing: boolean;
   engine: Engine | undefined;
@@ -96,6 +100,9 @@ export function View(props: Props) {
   const last = useRef<{ at: Spot; when: number }>({ at: [0, 0], when: Number.NEGATIVE_INFINITY });
   const [said, setSaid] = useState<{ spot: Spot; text: string }>();
   const { film, films, scene, cameras, camera } = seen;
+  const below = useBelow((at) => (filmed && !hand.current ? props.pick(at) : undefined));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: then something else is there
+  useEffect(() => void below.again(), [look, filmed]);
 
   const go = useSteady((is: Hand) => {
     if (is.over || !is.known) return;
@@ -149,7 +156,15 @@ export function View(props: Props) {
     };
     touched.then(known, () => known());
   };
+  const over = ({ currentTarget, clientX, clientY }: PointerEvent) => {
+    const box = currentTarget.querySelector("canvas")?.getBoundingClientRect();
+    if (!box?.height) return;
+    const spot: Spot = [(clientX - box.x) / box.width, (clientY - box.y) / box.height];
+    const isIn = spot.every((x) => x >= 0 && x <= 1);
+    below.over(isIn ? { spot, aspect: box.width / box.height } : undefined);
+  };
   const move = (up: boolean) => (event: PointerEvent) => {
+    over(event);
     const is = hand.current;
     if (!is || is.up) return;
     Object.assign(is, { at: [event.clientX, event.clientY], up });
@@ -187,7 +202,7 @@ export function View(props: Props) {
     ...is,
     name: outline ? placementName(outline, is.placement) : "",
   }));
-  const over = filmed && (
+  const lines = filmed && (
     <Overlay
       sight={look.camera}
       size={size}
@@ -209,9 +224,10 @@ export function View(props: Props) {
         onPointerMove={move(false)}
         onPointerUp={move(true)}
         onPointerCancel={cancel}
+        onPointerLeave={() => below.over(undefined)}
         onWheel={({ deltaY }) => lookAround((from) => nearer(from, deltaY))}
       >
-        {canvas(over)}
+        {canvas(lines)}
       </div>
       <footer>
         <Choice
@@ -259,6 +275,7 @@ export function View(props: Props) {
             Free view <Do name="view.back">Back</Do>
           </span>
         )}
+        <Below hit={below.hit} outline={outline} />
         <Surfaces engine={engine} />
         {outline &&
           (film || scene) &&
@@ -270,6 +287,23 @@ export function View(props: Props) {
           ))}
       </footer>
     </Panel>
+  );
+}
+
+/** What the mouse is over, which side of it, and how far that is. */
+function Below({
+  hit,
+  outline,
+}: { hit: ReturnType<typeof useBelow>["hit"] } & Pick<Props, "outline">) {
+  const is = useValue(hit);
+  if (!is || !outline) return null;
+  const { placement, side, distance } = is;
+  const far = distance < 100 ? distance.toFixed(1) : Math.round(distance).toLocaleString("en");
+  return (
+    <span data-below={placement}>
+      {" "}
+      {placementName(outline, placement)} · {side} · {far} m
+    </span>
   );
 }
 

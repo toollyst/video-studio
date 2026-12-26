@@ -720,10 +720,11 @@ export function Editor() {
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
     const isOne = name === "placement.setParent" || name === "placement.delete";
-    if (!isOne && name !== "entity.delete") return inLayer(command);
+    const isSome = name === "placement.toGround";
+    if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
-    const id = "placement" in args ? args.placement : args.entity;
-    const isSeen = chosenIn(outline, id).placements.some(({ scene }) => scene === inView);
+    const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
+    const isSeen = chosenIn(outline, id ?? "").placements.some(({ scene }) => scene === inView);
     if (!now || !isSeen || "t" in args || "T" in args) return command;
     return { ...command, args: { ...args, ...now.when }, seenShot: now.shot } as Command;
   });
@@ -1062,7 +1063,7 @@ export function Editor() {
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
     const deletes = pressed?.does === "shot.delete" && on !== undefined;
-    const always = deletes || /^(history|motion|find|help)/.test(pressed?.does ?? "");
+    const always = deletes || /^(history|motion|placement|find|help)/.test(pressed?.does ?? "");
     return always || (ready && filmId) ? pressed : undefined;
   }
 
@@ -1458,6 +1459,8 @@ export function Editor() {
     "history.undoThis": undoThis,
     "motion.setPointAt": placeHere,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
+    "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
+      command("placement.toGround", { placements, ...more }),
     "scene.applySet": ({ scene, set, seed }) =>
       outline && later && put(later.putIn(outline, scene, set as SetFile, seed)),
     "shot.add": addShot,
@@ -1756,6 +1759,11 @@ export function Editor() {
             lookAround={lookAround}
             free={isFree}
             touch={touchAt}
+            pick={(at) => {
+              const { spot: point, aspect } = at;
+              if (playing || !seenNow) return;
+              return engine?.ask("view.pick", { ...seenNow.ask, point, aspect });
+            }}
             press={pressAt}
             grab={grab}
             placing={here !== undefined}

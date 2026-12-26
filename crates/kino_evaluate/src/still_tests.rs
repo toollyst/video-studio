@@ -379,7 +379,7 @@ fn what_can_be_another_one_at_another_moment_moves() {
 
 /// So many shapes of other sizes that stand still, and some that move. When there are more than
 /// a few, one in four goes along with one before it, and one in four looks at one.
-fn crowd(still: u64, moving: u64) -> (Project, SceneId, Vec<PlacementId>) {
+pub fn crowd(still: u64, moving: u64) -> (Project, SceneId, Vec<PlacementId>) {
     let mut project = Project::default();
     let scene = SceneId::new(0, [0; 10]);
     project.scenes.insert(scene, Scene::default());

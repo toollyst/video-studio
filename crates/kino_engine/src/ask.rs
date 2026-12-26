@@ -90,7 +90,8 @@ pub struct Around<'a> {
 /// {"now":-1, "always":{"target":"pl_…", …}, "spans":[], "away":6.02, "late":0.3, "why":null}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
-/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}, "path":null}
+/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4], "normal":[0,1,0], "distance":3.2, "face":2,
+///           "side":"top"}], "t":1411200000, "camera":{}, "path":null}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778,
 ///                              "paths":["pl_…"], "open":"pt_…"}}
@@ -202,7 +203,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             let scene = project.placements[&id].0;
             let mut kept = around.kept.borrow_mut();
             let is = kept.evaluate_scene(project, scene, Through::Camera(None), t);
-            Ok(object([("at", under(&is, id).write())]))
+            let at = under(&mut kept, project, (scene, &is), id);
+            Ok(object([("at", at.write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),

@@ -64,6 +64,7 @@ export type CommandName =
   | "placement.rotate"
   | "placement.scale"
   | "placement.setParent"
+  | "placement.toGround"
   | "project.rename"
   | "project.setCalc"
   | "project.setShotNumbers"
@@ -1298,6 +1299,15 @@ export type Args = {
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
   };
+  /** Puts each of these on what is right under it, with all that goes along with it. It goes straight down from its middle until the lowest of it stands on the first surface there. What it is sunk into it comes out of. What is all inside of something, as in a room, stands on the floor of that. They never stand on each other, and what goes along with another one of them only goes with that. A path comes along as a whole. What has nothing under it stays where it is. */
+  "placement.toGround": {
+    /** What goes there, all in one scene. */
+    placements: string[];
+    /** The moment of the scene at which it stands there. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** Goes to a moment of a film, also while it plays. */
   "play.seek": {
     /** The film. */
@@ -1840,6 +1850,7 @@ export type Answers = {
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
   "placement.setParent": Done | Refused;
+  "placement.toGround": Done | Refused;
   "play.seek": PlayState | Refused;
   "play.state": PlayState;
   "play.stop": PlayState | Refused;
@@ -2325,7 +2336,7 @@ export type Layers = {
 export type Left = {
   /** Whose it is. */
   placement: string;
-  what: "target" | "value" | "camera" | "focus" | "path" | "parent";
+  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground";
   /** For people. */
   why: string;
 };
@@ -2490,6 +2501,14 @@ export type Picked = {
   hits: {
     placement: string;
     at: Point;
+    /** Which way the surface looks there, on the side from which it is seen, with length 1. */
+    normal: Point;
+    /** How far that is from the camera, in meters. */
+    distance: number;
+    /** The number of the face. */
+    face: number;
+    /** Which side of the entity that is, seen from its front. */
+    side: "front" | "back" | "left" | "right" | "top" | "bottom";
   }[];
   /** The moment of the scene. */
   t: number;

@@ -123,7 +123,7 @@ pub fn put(work: &mut Work, id: PlacementId, scene: SceneId, entity: EntityId, a
     work.create(Place::Placement(scene, id), &placement)
 }
 
-fn go_to(work: &mut Work, Move { placement: id, p }: Move) -> Done {
+pub fn go_to(work: &mut Work, Move { placement: id, p }: Move) -> Done {
     let p = tidy(p);
     let (scene, placement) = work.placement(id)?;
     let (scene, old) = (*scene, placement.at.p.fixed().copied());
