@@ -277,15 +277,15 @@ fn offset_then(project: &Project, id: PlacementId, held: &Held, t: Time) -> Opti
 }
 
 /// How this one has to stand in the second frame, to be at `t` where it is in the first one.
-/// Without a frame it is seen from the world. `still` is how it stands there without keys, when
-/// that is not how this one does. What it follows then can only have it there once all that is so.
+/// Without a frame it is seen from the world. `still` is how it stands there without keys, and
+/// where, when that is not how this one does. What it follows then can only have it there once all that is so.
 fn seen_from(
     work: &Work,
     (scene, is): (SceneId, &Placement),
     [from, to]: [Option<Frame>; 2],
     parent: Option<&Parent>,
     t: Time,
-    still: Option<&Turn>,
+    still: Option<(&Turn, [f64; 3])>,
 ) -> Done<(Seen, Vec<Held>)> {
     let project = &work.project;
     let mut at = is.at.clone();
@@ -325,6 +325,7 @@ fn seen_from(
             same: 1e-5 / stretch,
             longer: longer([from, to]),
             shifts: false,
+            stands: [p, still.map_or_else(|| place(p), |(_, p)| p)],
         };
         carried(takes, &place, &rounding)?;
         let own = Now::of(&is.clock, t);
@@ -348,6 +349,8 @@ fn seen_from(
         if let (Some(was), Some(is)) = (there(motion, p), there(&now, place(p))) {
             shift = subtract(place(was), is);
             (rounding.longer, rounding.shifts) = (1.0, true);
+            let [_, stands] = rounding.stands;
+            rounding.stands = [stands, still.map_or_else(|| add(stands, shift), |_| stands)];
             carried(takes, &|p| add(p, shift), &rounding)?;
         }
         held = followed(project, is, [motion, &now], (&place, shift), t);
@@ -416,7 +419,8 @@ fn seen_from(
             still: &written,
         };
         if turns_anything(was, &to) {
-            *axes = fit(was, axes.order, still.unwrap_or(&new), &to).ok_or_else(too_far)?;
+            *axes =
+                fit(was, axes.order, still.map_or(&new, |(q, _)| q), &to).ok_or_else(too_far)?;
         }
     }
     at.q = Value::Fixed(new);
@@ -453,7 +457,8 @@ pub fn takes_for(
 ) -> Done<(Vec<Take>, bool)> {
     let [from, into] = [&is.parent, &to.parent].map(|parent| frame_of(work, parent.as_ref(), t));
     let frames = [from?, into?];
-    let still = to.at.q.fixed().ok_or_else(not_fixed)?;
+    let still = to.at.q.fixed().zip(to.at.p.fixed().copied());
+    let still = still.ok_or_else(not_fixed)?;
     let parent = to.parent.as_ref();
     let ((_, takes), _) = seen_from(work, (scene, is), frames, parent, t, Some(still))?;
     let [from, into] = frames.map(|frame| {

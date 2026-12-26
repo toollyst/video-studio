@@ -93,9 +93,11 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
     writeFileSync(to, other(readFileSync(`${TWO_SHOTS}/scenes/${file}`, "utf8")));
   }
   await openWithBox(page, project);
-  await expect(page.getByRole("list", { name: "Points" })).toHaveCount(2);
+  // The one that is on screen comes first.
+  await expect(page.getByRole("list", { name: "Points" })).toHaveCount(1);
   let steps = await howMany(history(page));
-  for (const seen of [0, 1]) {
+  for (const seen of [1, 0]) {
+    if (!seen) await press(page, "Next");
     const its = page.locator(`[data-placement^=pl_01kdvdn${seen ? "a" : "b"}]`);
     await its.getByRole("button", { name: "Choose point 2" }).click();
     const points = its.getByRole("list", { name: "Points" });

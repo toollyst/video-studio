@@ -1,21 +1,25 @@
-//! Two layers become one, or one that adds becomes one that covers, and all is seen as before.
+//! Two layers become one, one that adds becomes one that covers, or a path becomes keys for each
+//! axis, and all is seen as before.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use kino_document::{
-    Early, Facing, Field, Is, Json, Key, Keyed, Keys, Layer, LayerId, Motion, Own, Pace, Place,
-    PlacementId, Point, Position, Project, Rule, Turn, TurnAxes, Value,
+    Axes, Early, Facing, Field, Is, Json, Key, Keyed, Keys, Layer, LayerId, Motion, Own, Pace,
+    Place, PlacementId, Point, Position, Project, Rule, Turn, TurnAxes, Value,
 };
 use kino_evaluate::{
-    About, Fit, Four, Looks, Off, Sight, Times, Which, adds, bake_keys, bake_path, bake_turn,
-    end_of, is_read, just_within, mapped, mapped_path, new_point, order_of, path_in, reach, tells,
+    About, Fit, Four, Goes, Looks, Off, Sight, Times, Which, adds, bake_axes, bake_keys, bake_path,
+    bake_turn, end_of, is_read, just_within, mapped, mapped_axes, mapped_path, new_point, order_of,
+    path_in, reach, tells,
 };
 use kino_math::{AxisOrder, FLICKS_PER_SECOND, Quat, Time};
 
 use super::layer::{ADD_BY, MODE, One, known};
+use super::motion::Spot;
 use crate::about::define;
 use crate::envelope::{Code, Refusal};
+use crate::others::TryAs;
 use crate::work::{Done, Work};
 
 define! {
@@ -46,6 +50,29 @@ define! {
         /// each to the same one below. Without it `layer`.
         add_by as "addBy": Option<String> where ["layer", "axes"],
     }
+
+    /// Makes keys for each axis out of a path, so that something can go up and down in another way
+    /// than to the side. All is seen as before at every picture. What looks where the path goes
+    /// gets keys for its angles, too.
+    Command "motion.toAxes" => to_axes, Edit, Long,
+        ["축마다 따로", "Move along each axis alone"] when ["placement", "moves"],
+    ToAxes {
+        /// What moves.
+        placement: PlacementId,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
+    /// Makes a path out of the keys for each axis, with as many points as that needs. All is seen
+    /// as before at every picture.
+    Command "motion.toPath" => to_path, Edit, Long,
+        ["다시 동선으로", "Move along a path"] when ["placement", "moves"],
+    ToPath {
+        /// What moves.
+        placement: PlacementId,
+        /// The layer that says so. Without it the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
 }
 
 fn bad(why: impl Into<String>) -> Refusal {
@@ -71,6 +98,11 @@ fn path(layer: &Layer) -> &[Point] {
     } else {
         &[]
     }
+}
+
+/// Its keys for each axis, when no path says where it is.
+fn going(layer: &Layer) -> Option<&Axes> {
+    layer.going().filter(|_| tells(layer, "position"))
 }
 
 fn path_of(layer: &Layer) -> Option<&kino_document::Path> {
@@ -106,7 +138,7 @@ fn looks_at(layer: &Layer) -> bool {
 
 fn says(layer: &Layer, about: About) -> bool {
     match about {
-        About::Place => !path(layer).is_empty(),
+        About::Place => !path(layer).is_empty() || going(layer).is_some(),
         About::Field(field, _) => !row(layer, field).is_empty(),
     }
 }
@@ -114,6 +146,9 @@ fn says(layer: &Layer, about: About) -> bool {
 /// Whether what it says about that changes with time.
 fn varies(layer: &Layer, about: About) -> bool {
     match about {
+        About::Place if let Some(axes) = going(layer) => {
+            !axes.all().iter().all(|axis| are_still(&axis.keys))
+        }
         About::Place => {
             let all = path(layer);
             let same = |point: &Point| point.p == all[0].p;
@@ -140,6 +175,7 @@ fn moments(layer: &Layer, about: Option<About>) -> Vec<i64> {
             all.extend(point.t.map(Time::flicks));
             all.extend(point.leaves().map(Time::flicks));
         }
+        all.extend(placed_at(layer));
         // While it follows something it has no path to look along.
         for span in layer.position.iter().flat_map(|is| &is.spans) {
             let (from, blend) = (span.range.from.flicks(), span.blend.flicks());
@@ -160,6 +196,12 @@ fn moments(layer: &Layer, about: Option<About>) -> Vec<i64> {
         all.extend(early.map(Time::flicks));
     }
     all
+}
+
+/// The moments at which it has keys for where it is along an axis.
+fn placed_at(layer: &Layer) -> impl Iterator<Item = i64> {
+    let axes = going(layer).into_iter();
+    axes.flat_map(|axes| axes.moments().map(Time::flicks).collect::<Vec<_>>())
 }
 
 /// The moments at which its angles have keys.
@@ -188,10 +230,14 @@ fn seen(project: &Project, id: PlacementId, layer: &Layer) -> Done<(Layer, Vec<S
         return Err(bad(why).fix("let it stop following first, or keep the layer"));
     }
     // Whatever else can say where it is or how it is turned.
-    let place = layer
-        .position
-        .clone()
-        .map(|is| Position { path: None, ..is });
+    let place = layer.position.clone().map(|is| Position {
+        path: None,
+        // Keys beside a path say nothing, and nobody would know when they are gone.
+        axes: is
+            .axes
+            .filter(|axes| going(layer).is_none() && *axes != Axes::default()),
+        ..is
+    });
     if place.is_some_and(|is| is.write() != Position::default().write()) {
         return no("\"position\"");
     }
@@ -262,13 +308,15 @@ fn seen(project: &Project, id: PlacementId, layer: &Layer) -> Done<(Layer, Vec<S
         }
         counts && !one.keys.is_empty()
     });
-    is.position = is.position.filter(|is| is.path.is_some());
+    is.position = is
+        .position
+        .filter(|is| is.path.is_some() || is.axes.is_some());
     is.fields = Vec::new();
     Ok((is, gone))
 }
 
 fn is_empty(layer: &Layer) -> bool {
-    let has = path(layer).is_empty() && !turns(layer) && layer.channels.is_empty();
+    let has = !says(layer, About::Place) && !turns(layer) && layer.channels.is_empty();
     has && layer.rig.is_none() && layer.focus.is_empty()
 }
 
@@ -326,6 +374,7 @@ struct Want<'a> {
 
 enum Made {
     Path(Vec<Point>),
+    Axes(Axes),
     Keys(Vec<Key<Json>>),
 }
 
@@ -452,6 +501,12 @@ impl Job<'_> {
             let all = at(t, Some((k, [1.0; 4])));
             let much = [0, 1, 2, 3].map(|i| all[i] - none[i]);
             match about {
+                About::Place if let Some(axes) = going(from).filter(|_| much[0] != 0.0) => {
+                    let still = [adds(from), want.adds].map(|adds| self.stands(adds));
+                    let [x, y, z, _] = none;
+                    let axes = mapped_axes(axes, still, [x, y, z], much[0]);
+                    return Ok((Made::Axes(axes), true));
+                }
                 About::Place if much[0] != 0.0 => {
                     let [x, y, z, _] = none;
                     let points = mapped_path(path(from), [x, y, z], much[0]);
@@ -480,6 +535,12 @@ impl Job<'_> {
                     let [x, y, z, _] = is(t);
                     [x, y, z]
                 };
+                // Keys for each axis stay that, but whatever comes from a path becomes one.
+                let mut all = self.layers[want.of.clone()].iter();
+                if all.all(|layer| path(layer).is_empty()) {
+                    let axes = bake_axes(&fit, self.stands(want.adds), &at);
+                    return Ok((Made::Axes(axes), false));
+                }
                 Made::Path(bake_path(&fit, &self.was.settings.calc, id, &at))
             }
             About::Field(_, keyed) => {
@@ -488,6 +549,12 @@ impl Job<'_> {
             }
         };
         Ok((made, false))
+    }
+
+    /// Where something is along an axis without keys.
+    fn stands(&self, adds: bool) -> [f64; 3] {
+        let p = self.was.placements[&self.id].1.at.p.fixed().copied();
+        p.filter(|_| !adds).unwrap_or_default()
     }
 
     /// The angles that turn it as `is` does.
@@ -562,6 +629,12 @@ impl Job<'_> {
             (Made::Path(points), _) => {
                 let mut position = plan.layer.position.take().unwrap_or_default();
                 position.path.get_or_insert_default().points = points;
+                position.axes = None;
+                plan.layer.position = Some(position);
+            }
+            (Made::Axes(axes), _) => {
+                let mut position = plan.layer.position.take().unwrap_or_default();
+                (position.path, position.axes) = (None, Some(axes));
                 plan.layer.position = Some(position);
             }
             (Made::Keys(mut keys), About::Field(field, keyed)) => {
@@ -727,7 +800,17 @@ impl Job<'_> {
                 adds: adding,
             };
             Self::put(&mut plan, about, self.write(&want)?);
-            if shines(&|layer| says(layer, about)) || which.alone != adding {
+            // An axis without keys is where it stands, and one with keys is not any more.
+            let open = |layer: &Layer| {
+                let axes = going(layer).filter(|_| about == About::Place && !adds(layer));
+                axes.map_or([false; 3], |axes| {
+                    axes.all().map(|axis| axis.keys.is_empty())
+                })
+            };
+            let mut were = self.layers[which.from..which.to].iter().map(open);
+            let is = open(&plan.layer);
+            let less = were.any(|was| (0..3).any(|i| was[i] && !is[i]));
+            if shines(&|layer| says(layer, about)) || which.alone != adding || less {
                 plan.froze.push(name(about).into());
             }
         }
@@ -978,6 +1061,59 @@ impl Job<'_> {
     }
 }
 
+impl Job<'_> {
+    /// The layer `n` with keys for each axis instead of a path, or the other way around. `full` is
+    /// what is seen when all of it counts.
+    fn written_anew(&self, n: usize, full: &Sight, per_axis: bool) -> Done<Plan> {
+        let old = &self.layers[n];
+        let mut plan = Plan {
+            layer: old.clone(),
+            exact: true,
+            froze: Vec::new(),
+        };
+        let (still, calc) = (self.stands(adds(old)), &self.was.settings.calc);
+        let goes = Goes::of(old, still, calc).ok_or_else(|| bad("it goes nowhere"))?;
+        let at = |t| {
+            let p = goes.at(t);
+            let largest = p.iter().fold(self.large.get(), |most, x| most.max(x.abs()));
+            self.large.set(largest);
+            p
+        };
+        let fit = self.fit(moments(old, Some(About::Place)), true);
+        let made = match per_axis {
+            true => Made::Axes(bake_axes(&fit, still, &at)),
+            false => Made::Path(bake_path(&fit, calc, old.id, &at)),
+        };
+        Self::put(&mut plan, About::Place, (made, false));
+        let looks = |at: usize| {
+            let layer = &self.layers[at];
+            (at == n || !adds(layer)) && layer.on && !path(layer).is_empty()
+        };
+        let along = |facing: &Facing| facing.at.is_none() && facing.along.is_some();
+        if !old.facing.as_ref().is_some_and(along) {
+            return Ok(plan);
+        }
+        if per_axis && follows(old) {
+            // It looked where a path goes that is gone then.
+            let unit = Quat([0.0, 0.0, 0.0, 1.0]);
+            let q = |t| self.known(full.turn(n + 1, t).map(|(q, _)| q), unit);
+            let begins = self.order().near(q(self.times.own[0]), [0.0; 3]);
+            let axes = self.turn(0..n + 1, self.order(), false, &|_| begins, &|t, _| q(t));
+            Self::put_turn(&mut plan, axes);
+            plan.froze.push("facing".into());
+        } else if !per_axis && !(0..=n).any(looks) {
+            // There was no path to look along up to now, so it goes on not doing so.
+            plan.layer.facing = plan.layer.facing.map(|facing| Facing {
+                along: None,
+                ..facing
+            });
+            let is_some = |facing: &Facing| facing.write() != Facing::default().write();
+            plan.layer.facing = plan.layer.facing.filter(is_some);
+        }
+        Ok(plan)
+    }
+}
+
 /// Angles near which those of a turn are that go the nearer way around as one, so that a part of
 /// them is a part of that.
 fn nearer_way(order: AxisOrder, q: Quat) -> [f64; 3] {
@@ -1167,6 +1303,79 @@ fn convert(work: &mut Work, args: Convert) -> Done {
     )
 }
 
+fn to_axes(work: &mut Work, args: ToAxes) -> Done {
+    write_anew(work, args.placement, args.into, true)
+}
+
+fn to_path(work: &mut Work, args: ToPath) -> Done {
+    write_anew(work, args.placement, args.into, false)
+}
+
+/// The answer to `motion.tryAs`: what `baked` says of the command that would do it.
+///
+/// # Errors
+/// When it cannot be done, or is like that already.
+pub fn try_as(project: &Project, args: TryAs) -> Done<Json> {
+    let per_axis = match args.r#as.as_str() {
+        "axes" => true,
+        "path" => false,
+        other => return Err(bad(format!("there is no \"{other}\"")).fix("axes or path")),
+    };
+    let mut other = project.clone();
+    let mut work = Work::new(&mut other, None);
+    write_anew(&mut work, args.placement, args.into, per_axis)?;
+    work.baked
+        .pop()
+        .ok_or_else(|| bad("it moves like that already"))
+}
+
+/// Changes how a layer says where something is, and nothing else.
+fn write_anew(work: &mut Work, id: PlacementId, into: Option<LayerId>, per_axis: bool) -> Done {
+    let scene = work.placement(id)?.0;
+    let motion = work.project.motions.get(&(scene, id));
+    let spot = Spot::into(motion, into)?;
+    let layer = motion.zip(spot).and_then(|(motion, spot)| spot.is(motion));
+    let layer = layer.ok_or_else(|| bad(format!("nothing moves {id}")))?.id;
+    let one = begin(work, id, layer)?;
+    is_free(&one.is)?;
+    if per_axis && one.is.going().is_some() {
+        return Ok(());
+    }
+    seen(work.project, id, &one.is)?;
+    let has = match per_axis {
+        true => !path(&one.is).is_empty(),
+        false => going(&one.is).is_some(),
+    };
+    if !has {
+        return match per_axis {
+            false if !path(&one.is).is_empty() => Ok(()),
+            true => Err(bad("this layer has no path").fix(
+                "motion.setValueKey with place.x, \
+                 place.y or place.z begins with keys for one axis",
+            )),
+            false => Err(bad("this layer has no keys for where it is along an axis")),
+        };
+    }
+    let n = one.index;
+    let all = layers_of(work.project, one.at);
+    let mut was = all.clone();
+    was[n].on = true;
+    let mut full = was.clone();
+    full.iter_mut().for_each(|layer| layer.solo = false);
+    full[n].weight = Value::Fixed(1.0);
+    let full = with(work.project, &one, &full)?;
+    let full = Sight::of(&full, id).ok_or_else(|| bad("it does not move"))?;
+    let solo = one.is.solo;
+    settle(
+        work,
+        &one,
+        (id, n..n + 1),
+        (was, all, Vec::new()),
+        (solo, false),
+        &|job| job.written_anew(n, &full, per_axis),
+    )
+}
+
 /// The names of the points of some layers that have one.
 fn named(layers: &[Layer]) -> Vec<&String> {
     let paths = layers.iter().filter_map(path_of);
@@ -1215,6 +1424,7 @@ fn strange(own: &Own, layer: &Layer) -> Vec<(String, Json)> {
         _ => None,
     });
     let axes = layer.turning().into_iter().flat_map(|axes| axes.all());
+    let axes = axes.chain(layer.going().into_iter().flat_map(|axes| axes.all()));
     for key in values.chain(axes).flat_map(|is| &is.keys) {
         word(&key.shape, ways);
     }
@@ -1428,7 +1638,8 @@ fn count(layer: &Layer) -> i64 {
         _ => 0,
     };
     let rows = layer.channels.iter().map(|one| one.keys.len());
-    (points + turned_at(layer).len() + weights + rows.sum::<usize>()) as i64
+    let turned = turned_at(layer).len() + placed_at(layer).count();
+    (points + turned + weights + rows.sum::<usize>()) as i64
 }
 
 /// Whether two moments are too close to each other for a key at each.
@@ -1472,13 +1683,13 @@ fn lasts(layer: &mut Layer, t: Time, back: bool) -> bool {
         points.insert(if back { at } else { at + 1 }, new);
         return true;
     }
-    let axes = layer.facing.as_mut().and_then(|is| is.axes.as_mut());
-    let axes = axes.and_then(|axes| {
-        axes.all_mut()
-            .into_iter()
-            .find(|axis| !axis.keys.is_empty())
-    });
-    if let Some(axis) = axes {
+    let axes = layer.position.as_mut().and_then(|is| is.axes.as_mut());
+    let turns = layer.facing.as_mut().and_then(|is| is.axes.as_mut());
+    let axes = axes.into_iter().flat_map(Axes::all_mut);
+    let mut axes = axes.chain(turns.into_iter().flat_map(TurnAxes::all_mut));
+    let axis = axes.find(|axis| !axis.keys.is_empty());
+    drop(axes);
+    if let Some(axis) = axis {
         let at = if back { 0 } else { axis.keys.len() - 1 };
         if is_close(axis.keys[at].t, t) {
             axis.keys[at].t = t;

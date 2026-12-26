@@ -1,9 +1,10 @@
+import { useTyped } from "@kopfkino/ui";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { byId } from "../names.ts";
 import { timeOf } from "../timeline/Blocks.tsx";
 import { lengthOf } from "../timeline/Strip.tsx";
-import { Fields, useTyped } from "./Fields.tsx";
+import { ValueRows } from "./ValueRows.tsx";
 
 type Props = {
   outline: Outline;
@@ -21,22 +22,7 @@ export function ShotValues({ outline, shot, run }: Props) {
   return (
     <>
       {film && <p data-time>{timeOf(shot.length, start, film)}</p>}
-      <p>
-        <Fields
-          labels={["Number"]}
-          values={[shot.number]}
-          does="shot.setNumber"
-          enter={([number = ""]) => run({ name: "shot.setNumber", args: { ...is, number } })}
-        />
-      </p>
-      <p>
-        <Fields
-          labels={["Name"]}
-          values={[shot.name]}
-          does="shot.rename"
-          enter={([name = ""]) => run({ name: "shot.rename", args: { ...is, name } })}
-        />
-      </p>
+      <ValueRows kind="shot" of={{ id: shot.id, shot }} />
       <p>
         <label>
           Note <textarea aria-label="Note" data-do="shot.setNote" {...note} />

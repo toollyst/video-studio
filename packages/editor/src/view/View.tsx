@@ -1,3 +1,4 @@
+import { Choice, useSteady } from "@kopfkino/ui";
 import {
   type PointerEvent,
   type ReactNode,
@@ -8,14 +9,12 @@ import {
 } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Look, Outline, Path } from "../bridge/messages.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import type { Spot } from "../move/plane.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
-import { useSteady } from "../use.ts";
 import { type Around, nearer, turned } from "./around.ts";
 import { shapeOf } from "./Canvas.tsx";
 import { Overlay } from "./Overlay.tsx";

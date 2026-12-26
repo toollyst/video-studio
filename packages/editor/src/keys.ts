@@ -81,12 +81,7 @@ export function takesText(target: EventTarget | null): boolean {
 }
 
 /**
- * Whether this is the Enter that ends what was typed. While a syllable or a sign is being put
- * together it belongs to the keyboard, and Safari only says so by the number 229.
+ * Fields with something in them that would be gone with the page. What begins something new is
+ * only typed for the button beside it.
  */
-export function entered(
-  event: Pick<KeyboardEvent, "key" | "isComposing" | "keyCode">,
-  key = "Enter",
-): boolean {
-  return event.key === key && !event.isComposing && event.keyCode !== 229;
-}
+export const UNSENT = '[data-unsent]:not([data-do="entity.create"], [data-do="all.type"])';

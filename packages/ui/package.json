@@ -1,0 +1,14 @@
+{
+  "name": "@kopfkino/ui",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./same": "./src/same.ts"
+  },
+  "dependencies": {
+    "react": "19.3.1"
+  }
+}

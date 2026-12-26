@@ -1,15 +1,15 @@
+import { Choice, useSame, useSteady } from "@kopfkino/ui";
 import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Args, Command, Name, Outline, RigLevel, RigSpan } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import type { Chosen } from "../move/layer.ts";
-import { useSame, useSteady, useWatch } from "../use.ts";
+import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { short as exact, type How, Numbers, useAmount } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
 type Props = {
@@ -23,7 +23,10 @@ type Props = {
 };
 type Level = Args["camera.setRig"]["level"];
 type Options = [id: string, name: string][];
-type Tell = (name: Name, args: object, then?: boolean) => Promise<boolean>;
+type Said = object | undefined | Promise<object | undefined>;
+type Tell = (name: Name, args: Said, then?: boolean) => Promise<boolean>;
+/** The arguments of a command about this camera. */
+type About = (args: object, how: How) => object;
 
 const CALLED: Record<Level, string> = {
   base: "Dolly",
@@ -47,9 +50,8 @@ const FIRST: Record<Level, string> = {
   hand: "shake",
   fix: "add",
 };
-const seconds = (time: number) => String(Math.round((time / FLICKS_PER_SECOND) * 1000) / 1000);
 const short = (time: number) => (time / FLICKS_PER_SECOND).toFixed(1);
-const round = (x: number) => String(Math.round(x * 1e6) / 1e6);
+const round = (x: number) => exact(x, 6);
 /** What begins at a moment of a time that runs back is there then, and ends this much later. */
 const MOMENT = FLICKS_PER_SECOND / 1000;
 /** When a part begins and stops on screen, in its own time. `null` is never. */
@@ -69,8 +71,11 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
   const clock = useClock(engine, placement.id);
   if (said && said !== last) setLast(said);
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
-  /** `then` is whether it is about the moment on screen. */
-  const tell = useSteady((name: Name, args: object, then = false) => {
+  const about: About = useSteady((args, { ids }) => ({ placement: placement.id, ...args, ...ids }));
+  /** `then` is whether it is about the moment on screen now, however long the arguments take. */
+  const tell = useSteady(async (name: Name, says: Said, then = false) => {
+    const args = await says;
+    if (!args) return false;
     const ids = name === "camera.deleteSpan" ? {} : { take: newId("tk"), layer: newId("ly") };
     const stays = !then && "kind" in args && args.kind === "stay";
     const here = stays && ("T" in when ? { nowT: when.T } : { now: when.t });
@@ -87,22 +92,23 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
         <p>These are of another layer than the one that changes go into</p>
       )}
       {last.levels.map((one) => (
-        <Row key={one.level} {...{ one, targets, tell }} back={(clock?.speed ?? 1) < 0} />
+        <Row key={one.level} {...{ one, targets, tell, about }} back={(clock?.speed ?? 1) < 0} />
       ))}
     </fieldset>
   );
 }
 
 /** `back` is whether its own time runs back. */
-type RowProps = { one: RigLevel; targets: Options; tell: Tell; back: boolean };
+type RowProps = { one: RigLevel; targets: Options; tell: Tell; about: About; back: boolean };
 
 /** One level. It is only drawn again when it does something else itself. */
-const Row = memo(function Row({ one, targets, tell, back }: RowProps) {
+const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
   const { on, spans, why } = one;
   const level = one.level as Level;
   const called = CALLED[level];
   const [chosen, choose] = useState(0);
   const [blend, setBlend] = useState("0.5");
+  const amountOf = useAmount();
   // One that is added comes between those that begin before and after it. It is chosen then.
   const [before, setBefore] = useState<RigSpan[]>();
   if (before && spans.length > before.length) {
@@ -131,16 +137,20 @@ const Row = memo(function Row({ one, targets, tell, back }: RowProps) {
     return { kind: way };
   };
   const [next, setNext] = useState<string>();
-  const set = (args: object) =>
-    tell("camera.setRig", { level, ...(span ? { span: at } : {}), ...args });
+  const its = { level, ...(span ? { span: at } : {}) };
+  const set = (args: object) => tell("camera.setRig", { ...its, ...args });
   const values = (span?.values ?? {}) as Record<string, number>;
   const numbers = Object.entries(NUMBERS[kind] ?? {});
   const place = kind === "stay" || kind === "add";
   const add = async () => {
     const p = kind === "add" && span?.p ? { p: span.p } : {};
-    const begun = { ...does(next ?? way), ...p, values, blend: flicks(numberIn(blend)) };
+    const begun = async () => {
+      const within = await amountOf(blend, "duration");
+      if (within === undefined) return undefined;
+      return { level, ...does(next ?? way), ...p, values, blend: flicks(within) };
+    };
     setBefore(spans);
-    if (!(await tell("camera.addSpan", { level, ...begun }, true))) setBefore(undefined);
+    if (!(await tell("camera.addSpan", begun(), true))) setBefore(undefined);
   };
   const named = (span: RigSpan) => {
     const name = targets.find(([id]) => id === span.target)?.[1] ?? "something that is gone";
@@ -188,43 +198,51 @@ const Row = memo(function Row({ one, targets, tell, back }: RowProps) {
         />
       )}{" "}
       {place && (
-        <Fields
+        <Numbers
+          about={String(at)}
+          as="length"
           labels={["x", "y", "z"].map((axis) => `${called} ${axis} m`)}
-          values={(span?.p ?? [0, 0, 0]).map(round)}
+          values={span?.p ?? [0, 0, 0]}
+          show={round}
+          unit=""
           does="camera.setRig"
-          enter={(texts) => set({ p: texts.map(numberIn) })}
+          args={(p, how) => about({ ...its, p }, how)}
         />
       )}
       {numbers.map(([name, label]) => (
-        <Fields
+        <Numbers
           key={name}
+          about={String(at)}
+          as={name === "length" ? "length" : "angle"}
           labels={[`${called} ${label}`]}
-          values={[round(values[name] ?? 0)]}
+          values={[values[name] ?? 0]}
+          show={round}
+          unit=""
           does="camera.setRig"
-          enter={([text = ""]) => set({ values: { [name]: numberIn(text) } })}
+          args={([to], how) => about({ ...its, values: { [name]: to } }, how)}
         />
       ))}
-      {kind === "shake" && <Shake {...{ span, values, tell }} />}
+      {kind === "shake" && <Shake {...{ span, values, about }} />}
       {span && (
-        <Fields
+        <Numbers
+          about={String(at)}
+          as="duration"
           labels={["from s", "for s", "blend s"].map((label) => `${called} ${label}`)}
-          values={[
-            ...[begins, lasts].map((time) => (time === null ? "" : seconds(time))),
-            seconds(span.blend),
-          ]}
+          values={[begins, lasts, span.blend].map((time) =>
+            time === null ? Number.NaN : time / FLICKS_PER_SECOND,
+          )}
+          show={exact}
+          unit=""
+          empty
           does="camera.setRig"
-          enter={async ([from = "", long = "", blend = ""]) => {
-            const time = (text: string) => flicks(numberIn(text));
-            // An end or a beginning would go away with what is not a number.
-            const isWrong = (text: string) => text.trim() !== "" && !Number.isFinite(time(text));
-            if (isWrong(from) || isWrong(long)) return false;
-            // What is shown is rounded. What nobody changed stays what it is.
-            const is = (text: string, was: number | null) =>
-              text === (was === null ? "" : seconds(was));
-            if (is(from, begins) && is(long, lasts)) return set({ blend: time(blend) });
-            const own = is(from, begins) ? begins : time(from);
-            const ends = long.trim() ? { len: time(long) } : { always: true };
-            return set({ ...(from.trim() ? { own } : {}), ...ends, blend: time(blend) });
+          args={([from = 0, long = 0, blend = 0], how) => {
+            const its = { level, span: at, blend: flicks(blend) };
+            if (Number.isNaN(blend)) return undefined;
+            // An empty end or beginning is none.
+            if (how.at === 2) return about(its, how);
+            const own = Number.isNaN(from) ? {} : { own: flicks(from) };
+            const ends = Number.isNaN(long) ? { always: true } : { len: flicks(long) };
+            return about({ ...its, ...own, ...ends }, how);
           }}
         />
       )}
@@ -262,10 +280,10 @@ const Row = memo(function Row({ one, targets, tell, back }: RowProps) {
   );
 });
 
-type ShakeProps = { span: RigSpan | undefined; values: Record<string, number>; tell: Tell };
+type ShakeProps = { span: RigSpan | undefined; values: Record<string, number>; about: About };
 
 /** How a hand holds it. */
-function Shake({ span, values, tell }: ShakeProps) {
+function Shake({ span, values, about }: ShakeProps) {
   const fields = [
     ["size", "Hand size % of the picture", (values.size ?? 0) * 100, 100],
     ["roll", "Hand roll °", values.roll ?? 0, 1],
@@ -273,15 +291,17 @@ function Shake({ span, values, tell }: ShakeProps) {
     ["seed", "Hand seed", span?.seed ?? 0, 1],
   ] as const;
   return fields.map(([name, label, is, by]) => (
-    <Fields
+    <Numbers
       key={name}
+      about={String(span?.span ?? 0)}
+      as={name === "roll" ? "angle" : "number"}
       labels={[label]}
-      values={[span ? round(is) : ""]}
+      values={[span ? is : Number.NaN]}
+      show={round}
+      unit=""
+      {...(name === "seed" && { step: 1 })}
       does="camera.setShake"
-      enter={([text = ""]) => {
-        const which = span ? { span: span.span } : {};
-        return tell("camera.setShake", { ...which, [name]: numberIn(text) / by });
-      }}
+      args={([to = 0], how) => about({ ...(span && { span: span.span }), [name]: to / by }, how)}
     />
   ));
 }

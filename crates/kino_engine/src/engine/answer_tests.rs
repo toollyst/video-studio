@@ -150,6 +150,7 @@ fn every_answer_looks_as_described() {
                     ["film", "start"][round / 2 % 2]
                 ),
             ),
+            ("amount.read", r#"{"text":"3.2+50cm","as":"length"}"#),
             // By chance two shots hardly ever belong together.
             (
                 "shot.split",
@@ -211,7 +212,14 @@ fn every_answer_looks_as_described() {
             let id = format!("ly_{:026}", 100 + round);
             (name, format!(r#"{{{path},"layer":"{id}"{more}}}"#))
         });
-        let bent = bent.into_iter().chain(layers);
+        let turned = [
+            ("motion.setFacing", r#","kind":"along""#),
+            ("motion.tryAs", r#","as":"axes""#),
+            ("motion.toAxes", ""),
+            ("motion.toPath", ""),
+        ];
+        let turned = turned.map(|(name, more)| (name, format!("{{{path}{more}}}")));
+        let bent = bent.into_iter().chain(layers).chain(turned);
         let paced = [
             ("setPointTime", r#""point":"PT","t":1000000000"#),
             ("setSpeed", r#""from":"PT","speed":1e9"#),

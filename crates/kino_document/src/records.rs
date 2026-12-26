@@ -134,8 +134,11 @@ record! {
         channels: Vec<Channel> = vec![], rig: Option<Rig> = None,
         focus: Vec<Focus> = vec![],
     }
+    /// Only one of these counts: what it follows, before a path that has a moment, before `axes`,
+    /// which are meters along x, y and z, each with keys of its own. An axis without keys is as it
+    /// stands, or 0 in a layer that adds.
     Position {
-        path: Option<Path> = None, axes: Option<Axes> = None => asleep,
+        path: Option<Path> = None, axes: Option<Axes> = None,
         raw: Option<Raw> = None => asleep, follow: Option<Follow> = None,
         spans: Vec<PositionSpan> = vec![],
     }
@@ -648,6 +651,42 @@ impl Plain for AxisOrder {
 /// What commands call the three angles of a direction, each of which can change with time.
 pub const ANGLES: [&str; 3] = ["turn.x", "turn.y", "turn.z"];
 
+/// The same for where something is along each of the three axes.
+pub const PLACES: [&str; 3] = ["place.x", "place.y", "place.z"];
+
+/// What x, y and z have in common, whatever they are about.
+macro_rules! three {
+    ($name:ident) => {
+        impl $name {
+            /// The keys of x, y and z.
+            #[must_use]
+            pub fn all(&self) -> [&Keys<f64>; 3] {
+                [&self.x, &self.y, &self.z]
+            }
+
+            /// The same, to change them.
+            pub fn all_mut(&mut self) -> [&mut Keys<f64>; 3] {
+                [&mut self.x, &mut self.y, &mut self.z]
+            }
+
+            /// The moments of all its keys, one axis after the other.
+            pub fn moments(&self) -> impl Iterator<Item = Time> {
+                let keys = self.all().into_iter().flat_map(|axis| &axis.keys);
+                keys.map(|key| key.t)
+            }
+
+            /// Whether there is a key for any of the three.
+            #[must_use]
+            pub fn say_something(&self) -> bool {
+                self.all().iter().any(|axis| !axis.keys.is_empty())
+            }
+        }
+    };
+}
+
+three!(Axes);
+three!(TurnAxes);
+
 impl TurnAxes {
     /// No angle goes further than this, in degrees. Beyond it there are too few digits left for
     /// the turn itself, and nobody can count how often it goes around.
@@ -660,32 +699,20 @@ impl TurnAxes {
         let mut all = handles.map(|handle| handle.v).chain([key.v]);
         all.all(|x| x.abs() <= Self::FAR)
     }
-
-    /// The keys around x, y and z.
-    #[must_use]
-    pub fn all(&self) -> [&Keys<f64>; 3] {
-        [&self.x, &self.y, &self.z]
-    }
-
-    /// The same, to change them.
-    pub fn all_mut(&mut self) -> [&mut Keys<f64>; 3] {
-        [&mut self.x, &mut self.y, &mut self.z]
-    }
-
-    /// The moments of all its keys, one axis after the other.
-    pub fn moments(&self) -> impl Iterator<Item = Time> {
-        let keys = self.all().into_iter().flat_map(|axis| &axis.keys);
-        keys.map(|key| key.t)
-    }
-
-    /// Whether there is a key for any of the three.
-    #[must_use]
-    pub fn say_something(&self) -> bool {
-        self.all().iter().any(|axis| !axis.keys.is_empty())
-    }
 }
 
 impl Layer {
+    /// What it says about where something is along each axis, when that is something and no path
+    /// says it.
+    #[must_use]
+    pub fn going(&self) -> Option<&Axes> {
+        let position = self.position.as_ref()?;
+        let points = position.path.iter().flat_map(|path| &path.points);
+        let has_moments = points.into_iter().any(|point| point.t.is_some());
+        let axes = position.axes.as_ref()?;
+        (!has_moments && axes.say_something()).then_some(axes)
+    }
+
     /// What it says about the three angles, when that is something.
     #[must_use]
     pub fn turning(&self) -> Option<&TurnAxes> {

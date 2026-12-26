@@ -1,0 +1,131 @@
+import type { Lists, Name, ValueOverTime } from "../bridge/messages.ts";
+import type { As } from "./Numbers.tsx";
+
+/** What is looked at, with all that the rows below can need. */
+export type Of = {
+  /** The record that the values are written in. */
+  id: string;
+  shot?: Lists["shots"][number] | undefined;
+  scene?: Lists["scenes"][number] | undefined;
+  entity?: Lists["entities"][number] | undefined;
+  placement?: Lists["placements"][number] | undefined;
+  /** Whether turning it leaves its path as it is. */
+  alone?: boolean;
+  /** What it is at the moment on screen, for what changes with time. */
+  rows?: ValueOverTime[];
+};
+
+/** A value that can be seen and changed. */
+export type ValueRow = {
+  /** Several are sent together. */
+  label: string | string[];
+  /** Where it is written, when that can be something else than a fixed value. */
+  path?: string;
+  as: As | "text";
+  /** Only for the hand. What is typed can go further, and the engine says when it is too far. */
+  min?: number;
+  max?: number;
+  /** How much one pixel is, when that is not usual. */
+  step?: number;
+  does: Name;
+  /**
+   * `null` is something else than a fixed value. A text is all there is to say. Without anything
+   * it has no such value.
+   */
+  read: (of: Of) => (number | string)[] | string | null | undefined;
+  args: (of: Of, values: (number | string)[], touched: number) => object;
+  /** Whether something else changes it over time while these numbers stay. */
+  moves?: (of: Of) => boolean;
+};
+
+const size = (label: string[], read: ValueRow["read"]): ValueRow => ({
+  label,
+  path: "body.params.size",
+  as: "length",
+  min: 0,
+  does: "entity.setBody",
+  read,
+  args: ({ id }, size) => ({ entity: id, body: { params: { size } } }),
+});
+const shape = ({ entity }: Pick<Of, "entity">) =>
+  entity?.body && "shape" in entity.body ? entity.body : undefined;
+const sizeOf = (of: Of) => {
+  const is = shape(of);
+  return is && "size" in is ? is.size : undefined;
+};
+const text = (label: string, does: Name, of: "shot" | "entity" | "scene", name: string) =>
+  ({
+    label,
+    as: "text",
+    does,
+    read: (is) => [String((is[of] as Record<string, unknown> | undefined)?.[name] ?? "")],
+    args: ({ id }, [text]) => ({ [of]: id, [name]: text }),
+  }) satisfies ValueRow;
+
+/** What is shown of each kind of thing. A line here is all that another value needs. */
+export const TABLE: Record<string, ValueRow[]> = {
+  shot: [
+    text("Number", "shot.setNumber", "shot", "number"),
+    text("Name", "shot.rename", "shot", "name"),
+  ],
+  scene: [text("Scene number", "scene.setNumber", "scene", "number")],
+  entity: [text("Name", "entity.rename", "entity", "name")],
+  "shape.box": [size(["width", "height", "depth"], sizeOf)],
+  "shape.plane": [size(["width", "depth"], sizeOf)],
+  "shape.ball": [
+    {
+      label: "radius",
+      path: "body.params.radius",
+      as: "length",
+      min: 0,
+      does: "entity.setBody",
+      read: (of) => {
+        const is = shape(of);
+        if (!is || !("radius" in is)) return undefined;
+        return is.radius === null ? null : [is.radius];
+      },
+      args: ({ id }, [radius]) => ({ entity: id, body: { params: { radius } } }),
+    },
+  ],
+  placement: [
+    {
+      label: ["x", "y", "z"],
+      path: "at.p",
+      as: "length",
+      does: "placement.move",
+      read: ({ placement }) => placement?.p,
+      args: ({ id }, p) => ({ placement: id, p }),
+      moves: ({ placement }) => placement?.moves ?? false,
+    },
+    {
+      label: ["turn x", "turn y", "turn z"],
+      path: "at.q",
+      as: "angle",
+      does: "placement.rotate",
+      read: ({ placement }) => placement && (placement.turn?.e ?? null),
+      // Only `turn y` can turn a path.
+      args: ({ id, placement, alone }, e, touched) => {
+        const path = placement?.moves && !placement.follows;
+        return { placement: id, e, ...((alone || (path && touched !== 1)) && { alone: true }) };
+      },
+      moves: ({ rows }) => rows?.some((one) => one.field.startsWith("turn.") && one.keyed) ?? false,
+    },
+    {
+      label: "size",
+      path: "at.s",
+      as: "number",
+      does: "placement.scale",
+      read: ({ entity, placement }) => {
+        if (!placement || /^(camera|light)$/.test(entity?.kind ?? "")) return undefined;
+        const { s } = placement;
+        return s?.every((x) => x === s[0]) ? s.slice(0, 1) : (s?.join(", ") ?? null);
+      },
+      args: ({ id }, [x]) => ({ placement: id, s: [x, x, x] }),
+    },
+  ],
+};
+
+/** The kind of a shape in `TABLE`. */
+export const shapeOf = (entity: Of["entity"]) => `shape.${shape({ entity })?.shape}`;
+/** The measures of a shape. A sun and whatever else is no shape has none. */
+export const measuresOf = (entity: Of["entity"]) => TABLE[shapeOf(entity)];

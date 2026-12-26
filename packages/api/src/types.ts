@@ -53,6 +53,8 @@ export type CommandName =
   | "motion.setValueKey"
   | "motion.shift"
   | "motion.stretch"
+  | "motion.toAxes"
+  | "motion.toPath"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -93,6 +95,7 @@ export type DragName =
   | "drag.update";
 
 export type QuestionName =
+  | "amount.read"
   | "camera.explain"
   | "clock.of"
   | "color.convert"
@@ -110,6 +113,7 @@ export type QuestionName =
   | "motion.layers"
   | "motion.legs"
   | "motion.path"
+  | "motion.tryAs"
   | "play.state"
   | "project.calc"
   | "project.outline"
@@ -205,6 +209,17 @@ export type Args = {
   "all.type": {
     /** As JSON. */
     text: string;
+  };
+  /** How much somebody means who types an amount: `3.2+0.5`, `50cm`, `(1+2)/4`, `50km/h`. `+12` is 12 more than now, and `-5` is 5 below 0. */
+  "amount.read": {
+    /** What was typed. */
+    text: string;
+    /** What it is of. The answer is in metres, degrees, millimetres of a lens, kelvins, metres in a second, or seconds. Without a unit it is in the same, but a speed in km/h. */
+    as: "length" | "angle" | "lens" | "temperature" | "speed" | "duration" | "number";
+    /** How much it is now, in the unit of the answer. `+` goes on from there. */
+    now?: number | null | undefined;
+    /** The film whose frames are counted in `12f`. */
+    film?: string | null | undefined;
   };
   /** Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is. */
   "batch": {
@@ -1127,7 +1142,7 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
-  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
+  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `place.x`, `place.y` and `place.z` are where something is along each axis, in meters, when no path says that. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
   "motion.setValueKey": {
     /** Whose value it is: something that stands in a scene. Only there it changes. */
     of: string;
@@ -1159,6 +1174,29 @@ export type Args = {
     placement: string;
     /** How many times as long it takes: 2 is twice as long, and so half as fast. */
     rate: number;
+  };
+  /** Makes keys for each axis out of a path, so that something can go up and down in another way than to the side. All is seen as before at every picture. What looks where the path goes gets keys for its angles, too. */
+  "motion.toAxes": {
+    /** What moves. */
+    placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** Makes a path out of the keys for each axis, with as many points as that needs. All is seen as before at every picture. */
+  "motion.toPath": {
+    /** What moves. */
+    placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be off at most, and how many keys or points it would have. */
+  "motion.tryAs": {
+    /** What moves. */
+    placement: string;
+    /** What it would become: keys for each axis, or a path. */
+    as: "axes" | "path";
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
@@ -1639,6 +1677,7 @@ export type Answers = {
   "all.do": Record<string, never> | Refused;
   "all.show": Record<string, never> | Refused;
   "all.type": Record<string, never> | Refused;
+  "amount.read": AmountRead | Refused;
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
   "camera.addSpan": Done | Refused;
@@ -1752,6 +1791,9 @@ export type Answers = {
   "motion.setValueKey": Done | Refused;
   "motion.shift": Done | Refused;
   "motion.stretch": Done | Refused;
+  "motion.toAxes": Done | Refused;
+  "motion.toPath": Done | Refused;
+  "motion.tryAs": Baked | Refused;
   "part.fetch": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
@@ -1830,6 +1872,11 @@ export type Answers = {
   } | Refused;
   "window.second": Record<string, never> | Refused;
   "words.missing": Missing | Refused;
+};
+
+export type AmountRead = {
+  /** In the unit that belongs to `as`. */
+  value: number;
 };
 
 export type Baked = {

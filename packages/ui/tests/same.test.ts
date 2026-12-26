@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { same } from "../src/bridge/same.ts";
+import { same } from "../src/same.ts";
 
 const rows = (...names: string[]) => names.map((id) => ({ id, at: { p: [1, 2, 3] }, name: id }));
 

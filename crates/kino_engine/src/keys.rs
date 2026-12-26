@@ -3,7 +3,7 @@
 use kino_commands::others::{Explain, Gimbal, OverTime};
 use kino_commands::{Refusal, order_named, too_far};
 use kino_document::{
-    ANGLES, Clock, Field, Is, Json, Layer, Own, Project, Property, Turn, TurnAxes,
+    ANGLES, Clock, Field, Is, Json, Layer, Own, PLACES, Project, Property, Turn, TurnAxes,
 };
 use kino_evaluate::{
     LAYERS, Said, TIME, Turning, angles_of, apart_at_most, fit, layer_of, said, stays,
@@ -122,7 +122,9 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
     let entity = project.entities.get(&placement.entity);
     let fields = entity.map_or(Vec::new(), |entity| Own::of(placement, entity).keyable());
     let fields = fields.into_iter().map(|(field, _)| field);
-    let fields = fields.chain(ANGLES.map(String::from));
+    let fields = fields
+        .chain(PLACES.map(String::from))
+        .chain(ANGLES.map(String::from));
     let all = fields.filter_map(|field| {
         let said = said(project, id, &field, own, into, true)?;
         let (from, value) = said.value();
@@ -160,7 +162,7 @@ fn unit(field: &str) -> &'static str {
         "body.lens" | "body.sensor" => "mm",
         _ if is_angle(field) => "°",
         "body.params.power" => "lux",
-        _ if field.starts_with("body.params.") => "m",
+        _ if field.starts_with("body.params.") || field.starts_with("place.") => "m",
         _ => {
             let name = field.rsplit('.').next().unwrap_or(field);
             Property::named(name).map_or("", |known| known.unit)

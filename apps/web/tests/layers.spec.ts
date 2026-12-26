@@ -238,10 +238,12 @@ test("what has keys in one layer is not written below another one", async ({ pag
   await choose(page, "Box");
   const below = page.getByText("changes with time, see below");
   const names = ["Size", "Seen", "Color", "size"];
+  // Numbers show what they are now, and what is typed is a key.
   for (const [n, name] of names.entries()) {
     await turn(page, `${name} over time`, true);
-    await expect(below).toHaveCount(n + 1);
+    await expect(below).toHaveCount([0, 1, 2, 2][n] ?? 0);
   }
+  for (const name of ["size", "width"]) await expect(field(page, name)).toHaveCount(1);
   await expect(page.getByLabel(/^Visible/)).toBeDisabled();
 
   await press(page, "New layer");

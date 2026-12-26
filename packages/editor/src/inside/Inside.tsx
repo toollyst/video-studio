@@ -1,3 +1,4 @@
+import { useTyped } from "@kopfkino/ui";
 import { type ReactNode, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Command, Outline } from "../bridge/messages.ts";
@@ -5,7 +6,6 @@ import { Do } from "../Do.tsx";
 import { byId, placementName } from "../names.ts";
 import { nameOf } from "../scene/History.tsx";
 import { useWatch, useWatchEach } from "../use.ts";
-import { useTyped } from "../values/Fields.tsx";
 import { Calc } from "./Calc.tsx";
 
 /** A record, and the way to a group inside it. */

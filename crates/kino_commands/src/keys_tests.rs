@@ -195,7 +195,8 @@ fn what_cannot_be_is_refused_and_changes_nothing() {
         let args = format!(r#"{{"of":"{ball}","field":"at.p"{more}}}"#);
         world.run("motion.setValueKey", &args).unwrap_err().fix
     };
-    let where_ = "motion.setPointAt says where something is at a moment";
+    let where_ = "motion.setPointAt says where something is at a moment, and place.x, place.y \
+                  and place.z are the same for each axis";
     assert_eq!(fix(&mut world, r#","t":0"#).as_deref(), Some(where_));
     assert_eq!(world.project.to_files(), before);
 

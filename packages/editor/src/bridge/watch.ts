@@ -1,4 +1,4 @@
-import { same } from "./same.ts";
+import { same } from "@kopfkino/ui/same";
 
 /** A value from the engine, and a way to hear when it is another one. */
 export type Watched<T> = {

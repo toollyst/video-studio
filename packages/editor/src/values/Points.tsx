@@ -1,13 +1,13 @@
+import { Choice, Texts } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Command, Legs, Less, Path } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { Numbers } from "./Numbers.tsx";
 
 type Props = {
   engine: Engine | undefined;
@@ -57,7 +57,7 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
               >
                 {at + 1}
               </Do>
-              <Fields
+              <Texts
                 labels={[`Point ${at + 1}`]}
                 values={[name ?? ""]}
                 does="motion.setPointName"
@@ -66,17 +66,17 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
                 }
               />
               {t === null && (row?.passes === null ? "never reached " : "bends only ")}
-              <Fields
+              <Numbers
+                as="duration"
                 labels={["Arrives"]}
-                values={[t === null ? "" : seconds(t)]}
+                values={[t === null ? Number.NaN : t / FLICKS_PER_SECOND]}
                 hint={row?.passes == null ? undefined : seconds(row.passes)}
                 does="motion.setPointTime"
-                enter={([text = ""], alone) => {
-                  const args = { placement, point: id, t: flicks(numberIn(text)), ...only(alone) };
-                  return run({ name: "motion.setPointTime", args });
-                }}
+                args={([t = 0], { alone }) => ({
+                  ...{ placement, point: id, t: flicks(t) },
+                  ...only(alone),
+                })}
               />
-              s{" "}
               {all && row && t !== null && <Passes {...{ placement, row, run }} legs={all.legs} />}
               {on?.points[0] === id && (
                 <div>
@@ -103,7 +103,7 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
                   </Do>
                 </div>
               )}
-              {row && leg && <Between {...{ placement, row, leg, run }} />}
+              {row && leg && <Between {...{ placement, row, leg }} />}
             </li>
           );
         })}
@@ -155,65 +155,59 @@ function Passes({ placement, row, legs, run }: PassesProps) {
     return run({ name: "batch", args: { name, commands } } as Command);
   };
   const own = (label: string, does: "motion.setArrive" | "motion.setLeave", speed: number) => (
-    <Fields
+    <Numbers
+      as="speed"
       labels={[label]}
-      values={[inKmh(speed)]}
+      values={[speed]}
       does={does}
-      enter={([text = ""]) =>
-        run({ name: does, args: { placement, point, to: numberIn(text) / KMH } })
-      }
+      args={([to]) => ({ placement, point, to })}
     />
   );
   return (
     <>
       <Choice label="How" does="motion.setArrive" value={how} options={HOWS} choose={choose} />{" "}
       {how === "stops" && (
-        <Fields
+        <Numbers
+          as="duration"
           labels={["Stays"]}
-          values={[seconds(stay)]}
+          values={[stay / FLICKS_PER_SECOND]}
           does="motion.setStay"
-          enter={([text = ""], alone) => {
-            const args = { placement, point, stay: flicks(numberIn(text)), ...only(alone) };
-            return run({ name: "motion.setStay", args });
-          }}
+          args={([stay = 0], { alone }) => ({
+            ...{ placement, point, stay: flicks(stay) },
+            ...only(alone),
+          })}
         />
       )}
       {how === "own" && comes && own("In", "motion.setArrive", row.in)}
       {how === "own" && leaves && own("Out", "motion.setLeave", row.out)}
-      {how === "own" && "km/h"}
     </>
   );
 }
 
 /** The way from a point to the next one with a moment. */
-function Between({ placement, row, leg, run }: Omit<PassesProps, "legs"> & { leg: Leg }) {
+function Between({ placement, row, leg }: Pick<PassesProps, "placement" | "row"> & { leg: Leg }) {
   const left = (row.own ?? 0) + row.stay;
   return (
     <div>
       {leg.meters.toFixed(1)} m ·{" "}
-      <Fields
+      <Numbers
+        as="duration"
         labels={["Takes"]}
-        values={[seconds(leg.time)]}
+        values={[leg.time / FLICKS_PER_SECOND]}
         does="motion.setPointTime"
-        enter={([text = ""], alone) => {
-          const own = left + flicks(numberIn(text));
-          return run({
-            name: "motion.setPointTime",
-            args: { placement, point: leg.to, own, ...only(alone) },
-          });
-        }}
+        args={([time = 0], { alone }) => ({
+          ...{ placement, point: leg.to, own: left + flicks(time) },
+          ...only(alone),
+        })}
       />
-      s ·{" "}
-      <Fields
+      ·{" "}
+      <Numbers
+        as="speed"
         labels={["Speed"]}
-        values={[leg.kmh.toFixed(1)]}
+        values={[leg.kmh / KMH]}
         does="motion.setSpeed"
-        enter={([text = ""], alone) => {
-          const args = { placement, from: leg.from, speed: numberIn(text) / KMH, ...only(alone) };
-          return run({ name: "motion.setSpeed", args });
-        }}
+        args={([speed], { alone }) => ({ placement, from: leg.from, speed, ...only(alone) })}
       />
-      km/h
     </div>
   );
 }

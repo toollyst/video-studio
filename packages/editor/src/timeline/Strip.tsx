@@ -1,11 +1,10 @@
+import { Choice, useSteady } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { byId, camerasIn, shotAt } from "../names.ts";
 import type { Seen } from "../seen.ts";
-import { useSteady } from "../use.ts";
 import { Blocks, type Joint } from "./Blocks.tsx";
 import type { Time } from "./Timeline.tsx";
 
