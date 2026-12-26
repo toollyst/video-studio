@@ -62,7 +62,7 @@ function write(page: Page, folder: string, files: Record<string, string>): Promi
 test("a project of an older version says so until it is saved", async ({ page }, info) => {
   await open(page, "format-1");
   await expect(note(page)).toHaveText(
-    "Made with an older format (entity/1 and 4 more). What is saved here is a copy in entity/2 " +
+    "Made with an older format (entity/1 and 4 more). What is saved here is a copy in entity/3 " +
       "and 4 more, which older versions may not open. The files it was opened from stay as they are.",
   );
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
@@ -106,7 +106,7 @@ test("one that is saved where it was says what its first change does", async ({ 
     `Made with an older format (${from}). Your first change saves it as ${to}. ` +
     "Older versions may not open it then.";
   await expect(note(page)).toHaveText(
-    `${says("entity/1 and 4 more", "entity/2 and 4 more")} The old files stay in .history/old in the folder films.`,
+    `${says("entity/1 and 4 more", "entity/3 and 4 more")} The old files stay in .history/old in the folder films.`,
   );
   expect(await filesIn(page, "films")).toEqual(old);
   await page.getByText("Inside the project").click();

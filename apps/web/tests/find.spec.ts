@@ -218,7 +218,16 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.scale": [box, types("size", "2"), ["2"]],
   "placement.setParent": [box, (page) => row(page, "Box").dragTo(row(page, "Ball")), ["Ball"]],
   "placement.delete": [box, {}],
-  "motion.clear": [box, {}],
+  "motion.clear": [box, { keep: undefined, t: undefined, p: undefined }],
+  "motion.paste": [
+    both(box, presses("Copy motion")),
+    both((page) => field(page, "Onto Ball").check(), presses("Paste onto these")),
+    ["Ball"],
+  ],
+  "motion.reverse": [box, presses("Reverse")],
+  "motion.mirror": [box, presses("Mirror left and right")],
+  "motion.stretch": [box, types("Length %", "50"), ["50"]],
+  "motion.shift": [box, types("Motion later by", "2"), ["2"]],
   "motion.setPointAt": [box, both(clicks('[data-do="motion.setPointAt"]'), onPicture), onPicture],
   "motion.setPointName": [
     both(box, (page) => expect(field(page, "Point 1")).toBeVisible()),

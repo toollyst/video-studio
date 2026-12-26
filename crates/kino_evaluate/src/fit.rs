@@ -129,6 +129,7 @@ impl Walk<'_> {
                 t: [a, b],
                 e: [a, b].map(|t| self.at(t)),
                 slopes: [self.slope(a, b), self.slope(b, a)],
+                shape: "free",
             };
             let step = self.look.min((b - a) / 8).max(1);
             let first = a - a.rem_euclid(step) + step;
@@ -159,8 +160,9 @@ impl Walk<'_> {
 struct Part {
     t: [i64; 2],
     e: [[f64; 3]; 2],
-    /// Nothing when it waits and jumps.
+    /// Nothing when it waits, or is there at once.
     slopes: [[f64; 3]; 2],
+    shape: &'static str,
 }
 
 impl Part {
@@ -209,31 +211,43 @@ pub fn fit(
         known: BTreeMap::new(),
     };
     let mut parts: Vec<Part> = Vec::new();
+    // Whether it is somewhere else one flick later.
     let jumps = |walk: &Walk, t: i64| {
-        let [before, there] = [t - 1, t].map(|t| walk.was.at(t));
-        (0..3).any(|i| (before[i] - there[i]).abs() > 1e-3)
+        let [there, after] = [t, t + 1].map(|t| walk.was.at(t));
+        (0..3).any(|i| (there[i] - after[i]).abs() > 1e-3)
     };
     for pair in times.windows(2) {
         let [a, b] = [pair[0], pair[1]];
-        if !jumps(&walk, b) {
-            walk.part(a, b, &mut parts);
-            continue;
-        }
-        // It goes on until just before that, and waits there.
-        let moves = (1..8).any(|n| walk.was.at(a + (b - a) * n / 8) != walk.was.at(a));
-        let wait = if moves && b - a >= 2 * CLOSE {
-            b - CLOSE
-        } else {
-            a
+        let [first, last] = [a, b - 1].map(|t| jumps(&walk, t));
+        let rest = walk.was.at(a + i64::from(first));
+        let moves = (1..8).any(|n| walk.was.at(a + (b - a) * n / 8) != rest);
+        let long = b - a >= 2 * CLOSE;
+        // Where it goes on after a jump, and until when it does before the next one.
+        let begin = match first {
+            true if long && (moves || last) => a + CLOSE,
+            true => b,
+            false => a,
         };
-        if wait > a {
-            walk.part(a, wait, &mut parts);
-        }
-        parts.push(Part {
-            t: [wait, b],
-            e: [wait, b].map(|t| walk.at(t)),
+        let wait = match last {
+            true if long && moves => b - CLOSE,
+            true => begin,
+            false => b,
+        };
+        let jump = |walk: &mut Walk, shape, t: [i64; 2]| Part {
+            t,
+            e: t.map(|t| walk.at(t)),
             slopes: [[f64::NAN; 3]; 2],
-        });
+            shape,
+        };
+        if begin > a {
+            parts.push(jump(&mut walk, "jump", [a, begin]));
+        }
+        if wait > begin {
+            walk.part(begin, wait, &mut parts);
+        }
+        if b > wait {
+            parts.push(jump(&mut walk, "step", [wait, b]));
+        }
     }
     let base = still.angles(order);
     let mut new = TurnAxes {
@@ -276,9 +290,8 @@ pub fn fit(
             let Some(last) = axis.keys.last_mut() else {
                 continue;
             };
-            if part.slopes[0][i].is_nan() {
-                last.shape = "step".into();
-            } else {
+            last.shape = part.shape.into();
+            if part.shape == "free" {
                 let third = Time::from_flicks((part.t[1] - part.t[0]) / 3);
                 let back = Time::from_flicks(-third.flicks());
                 let [out, into] = part.handles().map(|by| by[i]);
@@ -289,7 +302,6 @@ pub fn fit(
                         ..Handle::default()
                     })
                 };
-                last.shape = "free".into();
                 (last.out, next.r#in) = (handle(third, out), handle(back, into));
             }
             axis.keys.push(next);

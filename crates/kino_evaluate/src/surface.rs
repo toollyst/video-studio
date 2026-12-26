@@ -8,6 +8,7 @@ use kino_document::{Color, Entity, Json, Map, Material, Names, OPENPBR, Property
 use kino_frame::{Maps, PictureKey, Repeat, Slot, Surface, Take};
 use kino_math::{Time, cos, sin};
 
+use crate::drawn::slows;
 use crate::keys::surface_value;
 use crate::moves::material_moves;
 
@@ -120,7 +121,7 @@ fn worked_out(material: &Material, time: Time) -> (Surface, bool, Option<Picture
     let mut is_read = true;
     // Numbers that a graphics card can still multiply, however large they are in the file.
     let small = |x: f64| x.min(1e18) as f32;
-    let slows = |x: f64| x.clamp(1e-3, 1e6) as f32;
+    let slows = |x: f64| slows(x) as f32;
     for (name, value) in &material.base {
         let Some(known) = Property::named(name).filter(|known| known.drawn) else {
             continue;
@@ -268,7 +269,7 @@ fn placed(map: &Map) -> [[f32; 3]; 2] {
 }
 
 /// How much light a color of a material is, in ACEScg.
-fn light_of(Color { space, v, .. }: Color, known: &Property) -> [f64; 3] {
+pub(crate) fn light_of(Color { space, v, .. }: Color, known: &Property) -> [f64; 3] {
     // Only what counts light can be more than a screen shows.
     let most = if space.is_light() { f64::MAX } else { 1.0 };
     let light = space.to_acescg(v.map(|x| known.within(x).min(most)));

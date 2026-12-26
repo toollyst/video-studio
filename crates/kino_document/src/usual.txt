@@ -1,8 +1,8 @@
 === entities/en_00000000000000000000000001.json
-{"format":"entity/2","id":"en_00000000000000000000000001","name":"Box","order":"a0","kind":"shape","category":"prop","body":{"shape":"box","params":{"size":[1,1,1]}},"forward":[-0,0,1.0],"pivot":[0,0,0],"scale":1e0,"cruise":null,"materials":{}}
+{"format":"entity/3","id":"en_00000000000000000000000001","name":"Box","order":"a0","kind":"shape","category":"prop","body":{"shape":"box","params":{"size":[1,1,1]}},"forward":[-0,0,1.0],"pivot":[0,0,0],"scale":1e0,"cruise":null,"materials":{}}
 --->
 {
-  "format": "entity/2",
+  "format": "entity/3",
   "id": "en_00000000000000000000000001",
   "name": "Box",
   "order": "a0",
@@ -11,10 +11,10 @@
   "body": {"shape":"box"}
 }
 === entities/en_00000000000000000000000002.json
-{"format":"entity/2","id":"en_00000000000000000000000002","name":"Ball","order":"a1","kind":"shape","category":"prop","body":{"shape":"ball","params":{"radius":0.5}}}
+{"format":"entity/3","id":"en_00000000000000000000000002","name":"Ball","order":"a1","kind":"shape","category":"prop","body":{"shape":"ball","params":{"radius":0.5}}}
 --->
 {
-  "format": "entity/2",
+  "format": "entity/3",
   "id": "en_00000000000000000000000002",
   "name": "Ball",
   "order": "a1",
@@ -23,10 +23,10 @@
   "body": {"shape":"ball"}
 }
 === entities/en_00000000000000000000000003.json
-{"format":"entity/2","id":"en_00000000000000000000000003","name":"Plane","order":"a2","kind":"shape","category":"prop","body":{"shape":"plane","params":{"size":[1,1]}}}
+{"format":"entity/3","id":"en_00000000000000000000000003","name":"Plane","order":"a2","kind":"shape","category":"prop","body":{"shape":"plane","params":{"size":[1,1]}}}
 --->
 {
-  "format": "entity/2",
+  "format": "entity/3",
   "id": "en_00000000000000000000000003",
   "name": "Plane",
   "order": "a2",
@@ -35,10 +35,10 @@
   "body": {"shape":"plane"}
 }
 === entities/en_00000000000000000000000004.json
-{"format":"entity/2","id":"en_00000000000000000000000004","name":"Camera","order":"a3","kind":"camera","category":"camera","body":{"sensor":[36.0,20.25],"lens":35}}
+{"format":"entity/3","id":"en_00000000000000000000000004","name":"Camera","order":"a3","kind":"camera","category":"camera","body":{"sensor":[36.0,20.25],"lens":35}}
 --->
 {
-  "format": "entity/2",
+  "format": "entity/3",
   "id": "en_00000000000000000000000004",
   "name": "Camera",
   "order": "a3",
@@ -47,10 +47,10 @@
   "body": {}
 }
 === entities/en_00000000000000000000000005.json
-{"format":"entity/2","id":"en_00000000000000000000000005","name":"Sun","order":"a4","kind":"light","category":"light","body":{"shape":"sun","params":{"power":100000}}}
+{"format":"entity/3","id":"en_00000000000000000000000005","name":"Sun","order":"a4","kind":"light","category":"light","body":{"shape":"sun","params":{"power":100000}}}
 --->
 {
-  "format": "entity/2",
+  "format": "entity/3",
   "id": "en_00000000000000000000000005",
   "name": "Sun",
   "order": "a4",
@@ -84,10 +84,10 @@
   "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1}
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
-{"format":"motion/9","placement":"pl_00000000000000000000000001","active":null,"takes":[{"id":"tk_00000000000000000000000001","name":"","range":[0,1],"layers":[{"id":"ly_00000000000000000000000001","from":"hand","mode":"over","position":null,"facing":null,"weight":1,"fields":[],"on":true,"solo":false,"locked":false},{"id":"ly_00000000000000000000000002","position":{"path":{"points":[]}},"facing":{"along":{"reach":2.5,"backwards":false,"tilt":true}}},{"id":"ly_00000000000000000000000003","position":{"path":{"points":[{"id":"pt_00000000000000000000000001","name":null,"p":[0,0,0],"t":null}]}}}]},{"id":"tk_00000000000000000000000002","range":[0,1],"layers":[]}]}
+{"format":"motion/10","placement":"pl_00000000000000000000000001","active":null,"takes":[{"id":"tk_00000000000000000000000001","name":"","range":[0,1],"layers":[{"id":"ly_00000000000000000000000001","from":"hand","mode":"over","position":null,"facing":null,"weight":1,"fields":[],"on":true,"solo":false,"locked":false},{"id":"ly_00000000000000000000000002","position":{"path":{"points":[]}},"facing":{"along":{"reach":2.5,"backwards":false,"tilt":true}}},{"id":"ly_00000000000000000000000003","position":{"path":{"points":[{"id":"pt_00000000000000000000000001","name":null,"p":[0,0,0],"t":null}]}}}]},{"id":"tk_00000000000000000000000002","range":[0,1],"layers":[]}]}
 --->
 {
-  "format": "motion/9",
+  "format": "motion/10",
   "placement": "pl_00000000000000000000000001",
   "takes": [
     {
@@ -116,18 +116,18 @@
   ]
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000002.json
-{"format":"motion/9","placement":"pl_00000000000000000000000002","takes":[]}
+{"format":"motion/10","placement":"pl_00000000000000000000000002","takes":[]}
 --->
 {
-  "format": "motion/9",
+  "format": "motion/10",
   "placement": "pl_00000000000000000000000002"
 }
 === scenes/sc_00000000000000000000000001/placements.jsonl
-{"format":"placements/4"}
+{"format":"placements/5"}
 {"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","label":null,"parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1],"k":[0,0,0]},"pinned":false}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001","part":null,"inheritScale":true}}
 --->
-{"format":"placements/4"}
+{"format":"placements/5"}
 {"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001"}}
 === scenes/sc_00000000000000000000000001/scene.json

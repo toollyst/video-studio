@@ -13,6 +13,7 @@ import type {
   Done,
   FilmLook,
   InTheWay,
+  Left,
   Less,
   Projects as Listed,
   Look,
@@ -235,6 +236,8 @@ export function Editor() {
   const [less, setLess] = useState<Less[]>();
   /** How many things looked at what it took away. */
   const [gone, setGone] = useState(0);
+  /** What it could not do, and why. */
+  const [leftOut, setLeftOut] = useState<Left[]>();
   /** Something is on its way into a scene. Until it is there, a second press waits. */
   const [putting, setPutting] = useState(false);
   /** What is looked for, since when, and in which window. */
@@ -711,6 +714,7 @@ export function Editor() {
         setRecount(said.frames);
         setLess(said.less);
         setGone(said.targetGone?.length ?? 0);
+        setLeftOut(said.left);
         return said;
       } catch (error) {
         refuse(error);
@@ -1721,6 +1725,7 @@ export function Editor() {
                 chooseLayer={setWanted}
                 less={less}
                 gone={gone}
+                left={leftOut}
                 now={overTime}
                 drag={startDrag}
                 run={run}

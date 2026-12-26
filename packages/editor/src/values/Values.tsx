@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Command, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
+import type { Command, Left, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
@@ -22,6 +22,7 @@ import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
 import { Surface } from "./Surface.tsx";
 import { Size } from "./Turned.tsx";
+import { Whole } from "./Whole.tsx";
 
 export type Does = {
   outline: Outline;
@@ -44,6 +45,8 @@ type ValuesProps = Does & {
   less: Less[] | undefined;
   /** How many things looked at what the last command took away. */
   gone: number;
+  /** What the last command could not do, and why. */
+  left: Left[] | undefined;
   /** The moment that is on screen. */
   now: Moment;
   children: ReactNode;
@@ -51,8 +54,11 @@ type ValuesProps = Does & {
 
 /** What there is to know and to change about what is chosen. */
 export function Values(props: ValuesProps) {
-  const { engine, outline, run, drag, chosen, where, paths, on, less, gone, now, children } = props;
+  const { engine, outline, run, drag, chosen, where, paths, on, less, gone, left, now, children } =
+    props;
   const { layer, chooseLayer: choose } = props;
+  /** What the motion of was copied. It is read when it is pasted. */
+  const [copied, copy] = useState<string>();
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline.shots, chosen);
   const filming = shot && byId(outline.placements, shot.camera ?? "");
@@ -79,6 +85,11 @@ export function Values(props: ValuesProps) {
           {gone} {gone === 1 ? "thing" : "things"} looked at it. They look where it was.
         </p>
       )}
+      {left?.map(({ placement, what, why }) => (
+        <p key={`${placement} ${what} ${why}`} role="status">
+          {placementName(outline, placement)}: {why}
+        </p>
+      ))}
       {shot && (
         <fieldset>
           <legend>Shot</legend>
@@ -132,6 +143,10 @@ export function Values(props: ValuesProps) {
                   moves={placement.moves}
                 />
               )}
+              <Whole
+                {...{ outline, placement, copied, copy, now, run }}
+                moves={placement.moves || (rows[at]?.some(({ keyed }) => keyed) ?? false)}
+              />
               {now.scene === placement.scene && entity.kind === "camera" && (
                 <Rig {...{ engine, outline, placement, now, layer, run }} />
               )}

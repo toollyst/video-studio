@@ -182,7 +182,7 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
   const again = await set(() => fromFile.setInputFiles(file), "from-file");
   expect(again.equals(now)).toBe(true);
 
-  writeFileSync(file, readFileSync(file, "utf8").replace("set/13", "set/14"));
+  writeFileSync(file, readFileSync(file, "utf8").replace(/set\/\d+/, "set/99"));
   await fromFile.setInputFiles(file);
   await expect(page.getByRole("alert")).toContainText("a newer version made this set");
   writeFileSync(file, "{");

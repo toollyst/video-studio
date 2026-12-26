@@ -77,6 +77,7 @@ export default defineConfig({
         "surface",
         "two-tabs",
         "views",
+        "whole",
       ].map((it) => `${it}.spec.ts`),
       use: {
         launchOptions: {

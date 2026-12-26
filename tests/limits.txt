@@ -5,6 +5,7 @@ size.box | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"sh
 size.box | entity.setBody {"entity":"$box","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.plane | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"plane","params":{"size":[-2,1]}}} | {"of":"$floor","path":["body"],"to":{"shape":"plane","params":{"size":[-2,1]}}}
 size.plane | entity.setBody {"entity":"$floor","body":{"shape":"plane","params":{"size":[-2,1]}}} | {"of":"$floor","path":["body"],"to":{"shape":"plane","params":{"size":[-2,1]}}}
+size.keys | motion.setValueKey {"of":"$moving","field":"body.params.size","t":0,"v":[1,-1,1]} | {"of":"$moving/motion","path":["takes",0,"layers",2,"channels"],"to":[{"field":"body.params.size","keys":[{"t":0,"v":[1,-1,1]}]}]}
 radius | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"ball","params":{"radius":0}}} | {"of":"$ball","path":["body"],"to":{"shape":"ball","params":{"radius":0}}}
 radius | entity.setBody {"entity":"$ball","body":{"shape":"ball","params":{"radius":0}}} | {"of":"$ball","path":["body"],"to":{"shape":"ball","params":{"radius":0}}}
 sensor | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"sensor":[24,0]}} | {"of":"$lens","path":["body"],"to":{"sensor":[24,0]}}
@@ -79,6 +80,9 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | motion.deleteKeys | what it leaves behind is a value that was there
 - | motion.deletePoints | what it writes comes from the path that was there
 - | motion.evenSpeed | too little time is about all points, and no value of one
+- | motion.mirror | V-15 looks at how far away its points are
+- | motion.paste | V-15 looks at what comes along, and the path is carried like any other
+- | motion.reverse | what it writes was there, at other moments
 - | motion.setArrive | "to" is a word or a number, and one below 0 is 0
 - | motion.setKeyShape | a handle can go beyond every limit, and what it leads to is cut off where it is used
 - | motion.setLeave | "to" is a word or a number, and one below 0 is 0
@@ -87,6 +91,8 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | motion.setPointTime | V-04 looks at moments that do not follow each other
 - | motion.setRotationOrder | what it writes turns things as the angles did that were there
 - | motion.setSpeed | the speed is not written, only the moments that it leads to
+- | motion.shift | V-04 looks at the moments
+- | motion.stretch | V-04 looks at the moments, and so does the command itself
 - | placement.delete | it only takes a record away
 - | placement.drop | V-06 looks at "q" and "s"
 - | placement.scale | V-06 looks at "s"
@@ -113,14 +119,15 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
 @ commands/follow.rs | 1 | how long it takes to change over
-@ commands/keys.rs | 2 | what grows can begin with a size of 0, and moments of handles
+@ commands/keys.rs | 1 | moments of handles
 @ commands/layer.rs | 2 | a weight without an end, and how long it takes to go away
 @ commands/motion.rs | 2 | how fast it goes along a path in something much smaller, and a place among the layers
 @ commands/pace.rs | 3 | moments of all points of a path
-@ commands/parent.rs | 1 | what it goes along with has no size in some direction
+@ commands/parent.rs | 2 | what it goes along with has no size in some direction, also for a place in it
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
 @ commands/rig.rs | 4 | numbers without an end, a hand that stands still, and moments of a part
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames
 @ commands/turning.rs | 1 | angles that go around too often to be counted
 @ commands/value.rs | 1 | a line of code, which is also looked at when a project is opened
+@ commands/whole.rs | 3 | how long it takes, moments after the last one that can be written down, and how fast it goes then
 @ work.rs | 1 | no room between two in a row

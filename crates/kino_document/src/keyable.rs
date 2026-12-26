@@ -65,7 +65,7 @@ pub const NOT_KEYED: [(&str, &str); 9] = [
 pub(crate) const KEYS: &str = "is made of keys, which is not calculated yet";
 
 /// The way to the values of the only surface that is drawn.
-const SURFACE: &str = "materials.main.base.";
+pub(crate) const SURFACE: &str = "materials.main.base.";
 
 /// All fields in `field` that keys can change, after the way to it.
 fn walk(field: &mut dyn Field, path: &str, all: &mut Vec<(String, Keyed)>) {

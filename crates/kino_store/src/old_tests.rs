@@ -175,7 +175,7 @@ fn the_first_change_makes_old_files_new_and_keeps_them() {
     let mut opened = states[0].clone();
     opened.insert("project.json".into(), states[1]["project.json"].clone());
     let (path, text) = OLD[0];
-    let text = text.replace("entity/1", "entity/2");
+    let text = text.replace("entity/1", "entity/3");
     opened.insert(path.into(), text.into_bytes());
     let mut dice = Dice(5);
     for point in 0..writes.len() {
@@ -211,7 +211,7 @@ fn what_an_older_version_did_last_is_still_there() {
     // The path that it began in there is one of today.
     let motion = files.iter().find(|(path, _)| path.contains("/motion/"));
     let motion = std::str::from_utf8(motion.unwrap().1).unwrap();
-    assert!(motion.contains("\"motion/9\""), "{motion}");
+    assert!(motion.contains("\"motion/10\""), "{motion}");
     let kept = ".history/old/project-1/project.json";
     assert_eq!(files[kept], OLD[1].1.as_bytes());
 

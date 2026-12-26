@@ -225,7 +225,7 @@ fn thousands_that_are_gone_are_a_few_lines() {
     let mut files = two_shots();
     let path = files.keys().find(|path| path.ends_with("placements.jsonl"));
     let path = path.unwrap().clone();
-    let mut lines = String::from("{\"format\":\"placements/4\"}\n");
+    let mut lines = String::from("{\"format\":\"placements/5\"}\n");
     for n in 0..20_000 {
         lines += &format!("{{\"id\":\"pl_{n:026}\",\"entity\":\"en_{n:026}\",\"order\":\"a0\"}}\n");
         if n < 30 {

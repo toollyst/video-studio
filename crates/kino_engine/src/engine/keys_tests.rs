@@ -213,33 +213,42 @@ fn between_two_keys_it_is_as_if_that_were_written_there() {
     }
 }
 
-#[test]
-fn a_hand_that_goes_too_far_still_leaves_a_picture() {
+/// What keys lead to beyond all that a picture can use, half a second after the beginning, and
+/// what is used then.
+const TOO_FAR: [(&str, &str, &str, &str); 7] = [
+    (CAMERA, "body.lens", "35", "-100"),
+    (CAMERA, "body.sensor", "[36,24]", "[-100,-100]"),
+    (BOX, "body.params.power", "1000", "-200000"),
+    (BALL, "body.params.radius", "1", "-9"),
+    (BALL, "materials.main.base.specular_roughness", "0.5", "9"),
+    (BALL, "materials.main.base.specular_ior", "1.5", "-90"),
+    (BALL, COLOR, "[0.5,0.5,0.5]", "[-9,0.5,0.5]"),
+];
+
+/// Two shots with a sun in place of the box, and with all these keys.
+fn too_far() -> Project {
     let mut project = project("two-shots");
-    let (scene, camera) = (project.placements[&placement(CAMERA)].0, placement(CAMERA));
-    let sun = placement(BOX);
-    let light = project.placements[&sun].1.entity;
+    let scene = project.placements[&placement(CAMERA)].0;
+    let light = project.placements[&placement(BOX)].1.entity;
     let light = project.entities.get_mut(&light).unwrap();
     light.kind = "light".into();
     light.body = Body::of("light", json(r#"{"shape":"sun"}"#)).unwrap();
-    // Half of the way it is as far below 0 as three quarters of this.
-    let away = [
-        (camera, "body.lens", "35", "-100"),
-        (camera, "body.sensor", "[36,24]", "[-100,-100]"),
-        (sun, "body.params.power", "1000", "-200000"),
-    ];
-    for (id, field, usual, away) in away {
-        keys(
-            &mut project,
-            id,
-            field,
-            "free",
-            &[(0, json(usual)), (SECOND, json(usual))],
-        );
+    for (id, field, usual, away) in TOO_FAR {
+        let id = placement(id);
+        let [usual, away] = [usual, away].map(|v| match field == COLOR {
+            true => json(&format!(r#"{{"space":"acescg","v":{v}}}"#)),
+            false => json(v),
+        });
+        let all = [(0, usual.clone()), (SECOND, usual)];
+        keys(&mut project, id, field, "free", &all);
         let motion = project.motions.get_mut(&(scene, id)).unwrap();
-        let row = motion.takes[0].layers[0].channels.last_mut().unwrap();
+        let row = motion.takes[0]
+            .layers
+            .iter_mut()
+            .find(|is| !is.channels.is_empty());
+        let row = row.unwrap().channels.last_mut().unwrap();
         let hand = |t| {
-            let (t, v) = (Time::from_flicks(t), json(away));
+            let (t, v) = (Time::from_flicks(t), away.clone());
             Some(Handle {
                 t,
                 v,
@@ -247,11 +256,13 @@ fn a_hand_that_goes_too_far_still_leaves_a_picture() {
             })
         };
         (row.keys[0].out, row.keys[1].r#in) = (hand(SECOND / 3), hand(-SECOND / 3));
-        let middle = value(&project, id, field, SECOND / 2).1;
-        let mut text = String::new();
-        middle.write_line(&mut text);
-        assert!(text.contains('-'), "{field} is never below 0: {text}");
     }
+    project
+}
+
+#[test]
+fn a_hand_that_goes_too_far_still_leaves_a_picture() {
+    let (mut project, camera) = (too_far(), placement(CAMERA));
     for n in 0..=24 {
         let is = seen(&project, camera, n * SECOND / 24);
         assert_eq!(is.left_out, [], "{n}");
@@ -672,4 +683,76 @@ motion.setRotationOrder {{{its},"order":"ZXY"}}"#
     let more = format!(r#","order":"XYZ","into":"{}""#, layers[0]);
     let refused = ask(&project, &more).unwrap_err();
     assert_eq!(refused.code, kino_commands::Code::OutOfRange);
+}
+
+/// Whoever presses the button for a key where keys lead too far gets what is seen there.
+#[test]
+fn a_key_where_the_others_lead_too_far_is_what_the_picture_uses() {
+    let Some(mut engine) = engine() else { return };
+    let half = Time::from_flicks(SECOND / 2);
+    for (id, field, ..) in TOO_FAR {
+        let id = placement(id);
+        for written in [false, true] {
+            if written && field == "body.sensor" {
+                // Only a layer can change that.
+                continue;
+            }
+            let mut project = too_far();
+            if written {
+                // The same keys where the value itself is written.
+                let motion = project.motions.get_mut(&(project.placements[&id].0, id));
+                let layers = motion.unwrap().takes[0].layers.iter_mut();
+                let mut row = None;
+                for layer in layers {
+                    let at = layer.channels.iter().position(|row| row.field == field);
+                    row = at.map(|at| layer.channels.remove(at)).or(row);
+                }
+                let keys = object([("keys", row.unwrap().keys.write())]);
+                write(&mut project, id, field, Some(keys));
+            }
+            let is = said(&project, id, field, half, None, true).unwrap();
+            assert!(
+                is.say.as_ref().unwrap().starts_with("its keys say "),
+                "{field}"
+            );
+            let (_, value) = is.value();
+            let of = format!(r#""of":"{id}","t":{}"#, SECOND / 2);
+            let args = format!(r#"{of},"field":"{field}""#);
+            let explained = ask(&mut engine, &project, "value.explain", &args);
+            assert_eq!(explained.get("value"), Some(&value), "{field}");
+            assert_eq!(explained.get("say"), Some(&text(is.say.as_ref().unwrap())));
+            let all = ask(&mut engine, &project, "value.overTime", &of);
+            let mut all = all.get("all").unwrap().is.list().unwrap().iter();
+            let row = all.find(|row| row.get("field") == Some(&text(field)));
+            assert_eq!(row.unwrap().get("value"), Some(&value), "{field}");
+            if written {
+                continue;
+            }
+
+            let before = seen(&project, placement(CAMERA), SECOND / 2);
+            let said = engine.run(&format!(
+                r#"{{"name":"motion.setValueKey","by":"pe_me","args":{{{args}}}}}"#
+            ));
+            assert!(said.contains("changed"), "{said}");
+            let project = &*engine.project;
+            let scene = project.placements[&id].0;
+            let rows = project.motions[&(scene, id)].takes[0].layers.iter();
+            let mut rows = rows.flat_map(|layer| &layer.channels);
+            let row = rows.find(|row| row.field == field).unwrap();
+            assert_eq!((row.keys.len(), &row.keys[1].v), (3, &value), "{field}");
+            assert!(
+                seen(project, placement(CAMERA), SECOND / 2) == before,
+                "{field}"
+            );
+        }
+    }
+}
+
+/// A color that a picture can use as it is keeps every letter.
+#[test]
+fn a_key_of_what_can_be_seen_is_what_was_there() {
+    let red = json(r##"{"space":"srgb","v":[1,0.25,0.1]}"##);
+    for (field, v) in [(COLOR, red), ("body.params.radius", json("0"))] {
+        assert_eq!(kino_evaluate::as_drawn(field, &v), v);
+    }
 }

@@ -6,6 +6,7 @@ use kino_document::{
 };
 use kino_math::{AxisOrder, Quat, Time};
 
+use crate::drawn::as_drawn;
 use crate::facing::read_on_path;
 use crate::fit::angles_at;
 use crate::keys::numbers_of;
@@ -146,6 +147,13 @@ pub fn stays(field: &str, keyed: Keyed, now: &Json) -> bool {
     is_here(field) && sizes.iter().filter(|x| **x == 0.0).count() < 2
 }
 
+/// As a file has it.
+fn line(json: &Json) -> String {
+    let mut line = String::new();
+    json.write_line(&mut line);
+    line.trim_end().into()
+}
+
 /// Whether it is written with the placement, and not with the entity.
 fn is_here(field: &str) -> bool {
     !field.starts_with("body.") && !field.starts_with("materials.")
@@ -176,23 +184,36 @@ pub fn said(
     let laid = |stack: &[Laid]| value(project, of, stack, (field, keyed), own_time, &below, None);
     let layer = motion.and_then(|motion| layer_of(motion, into));
     let channel = layer.and_then(|layer| row(layer, id, field)).cloned();
+    // Keys can lead beyond what a picture can use, and nothing else can without being told.
+    let mut say = None;
+    let mut drawn = |is: Json| {
+        let drawn = as_drawn(field, &is);
+        if drawn != is && say.is_none() {
+            let why = format!("its keys say {}, and the picture uses", line(&is));
+            say = Some(format!("{why} {}", line(&drawn)));
+        }
+        drawn
+    };
     let mut all = [const { None }; 7];
-    all[TIME] = laid(&stack);
-    all[if is_here(field) { PLACEMENT } else { ENTITY }] =
-        own.written(field).map(|is| plain(is, keyed, own_time));
+    all[TIME] = laid(&stack).map(&mut drawn);
+    all[if is_here(field) { PLACEMENT } else { ENTITY }] = own.written(field).map(|written| {
+        let has_keys = written.get("keys").is_some();
+        let is = plain(written, keyed, own_time);
+        if has_keys { drawn(is) } else { is }
+    });
     stack.retain(|laid| layer.is_none_or(|layer| laid.layer.id != layer.id));
     Some(Said {
         keyed,
         all,
         usual: own.usual(field)?,
         channel,
-        without: laid(&stack),
+        without: laid(&stack).map(|is| as_drawn(field, &is)),
         alone: motion
             .zip(layer)
             .is_none_or(|(motion, layer)| is_alone(motion, layer)),
         has_keys: motion
             .is_some_and(|motion| that_count(motion).any(|one| row(one, id, field).is_some())),
-        say: None,
+        say,
     })
 }
 

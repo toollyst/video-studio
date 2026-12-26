@@ -1,6 +1,7 @@
 //! V-15: no fixed value is one that nothing can have. Commands ask here too, so that whatever one
-//! of them does not take cannot be written in another way either. Values that change with time are
-//! not looked at, and neither is what only a newer version can know.
+//! of them does not take cannot be written in another way either. Of values that change with time
+//! only the keys in layers are looked at, not what comes out between them. What only a newer
+//! version can know is not looked at either.
 
 use kino_math::Time;
 use kino_math::color::Space;
@@ -11,7 +12,8 @@ use crate::data::Piece;
 use crate::entity_records::Map;
 use crate::field::Field;
 use crate::files::Project;
-use crate::json::Json;
+use crate::json::{Is, Json};
+use crate::keyable::{Own, SURFACE};
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
 use crate::scene_records::{Clock, Follow};
@@ -34,10 +36,11 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 34] = [
+pub const LIMITS: [&str; 35] = [
     "power",
     "size.box",
     "size.plane",
+    "size.keys",
     "radius",
     "sensor",
     "lens",
@@ -159,6 +162,40 @@ pub fn body(body: &Body) -> Vec<Limit> {
             limit("power", "params.power", 0, bad, say, "write 0 or more")
         }
         Body::Drawing(_) | Body::Other(_) => Vec::new(),
+    }
+}
+
+/// The value of a key in `field`. It is as for a fixed one, only that what grows can begin with
+/// nothing.
+#[must_use]
+pub fn key(field: &str, json: &Json) -> Vec<Limit> {
+    if let Some(name) = field.strip_prefix(SURFACE) {
+        let known = Property::named(name);
+        let known = known.filter(|known| !(known.sort == Sort::Color && is_newer(json)));
+        return known.map_or(Vec::new(), |known| value(known, json));
+    }
+    let all: Vec<f64> = match &json.is {
+        Is::List(all) => all.iter().filter_map(|x| x.clone().to().ok()).collect(),
+        _ => json.clone().to().into_iter().collect(),
+    };
+    let last = field.rsplit('.').next().unwrap_or_default();
+    let above_0 = |name| {
+        let bad = those(&all, &|x| x <= 0.0);
+        let say = format!("\"{last}\" has to be more than 0");
+        limit(name, "", 0, bad, &say, "write only numbers above 0")
+    };
+    let from_0 = |name, say: &str| {
+        let bad = those(&all, &|x| x < 0.0);
+        limit(name, "", 0, bad, say, "write 0 or more")
+    };
+    match field {
+        "body.sensor" => above_0("sensor"),
+        "body.lens" => above_0("lens"),
+        "body.params.power" => from_0("power", "\"power\" cannot be below 0"),
+        "body.params.size" | "body.params.radius" => {
+            from_0("size.keys", &format!("\"{field}\" has to be 0 or more"))
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -425,20 +462,44 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             say(&[field("clock")], clock(&is.clock));
         }
         _ if let Some(motion) = motion(project, at) => {
-            for (_, to, layer) in super::layers(motion) {
+            for (take, to, layer) in super::layers(motion) {
                 let along = layer.facing.as_ref().and_then(|is| is.along.as_ref());
                 if let Some(along) = along {
                     say(&way(&to, "facing.along.reach", &[]), reach(along.reach));
                 }
-                let Some(position) = &layer.position else {
+                if let Some(position) = &layer.position {
+                    if let Some(is) = &position.follow {
+                        say(&way(&to, "position.follow", &[]), follow(is));
+                    }
+                    for (n, span) in position.spans.iter().enumerate() {
+                        if let Some(is) = &span.follow {
+                            say(&way(&to, "position.spans.#.follow", &[n]), follow(is));
+                        }
+                    }
+                }
+                // What is added to something else can be anything, and so can what is only a part
+                // of what is seen.
+                let is_part = layer.mode == "add" || layer.weight != Value::Fixed(1.0);
+                let own = placed(project, at).filter(|_| !is_part);
+                let own = own.and_then(|is| Some((is.id, project.entities.get(&is.entity)?, is)));
+                let Some((id, entity, placement)) = own else {
                     continue;
                 };
-                if let Some(is) = &position.follow {
-                    say(&way(&to, "position.follow", &[]), follow(is));
-                }
-                for (n, span) in position.spans.iter().enumerate() {
-                    if let Some(is) = &span.follow {
-                        say(&way(&to, "position.spans.#.follow", &[n]), follow(is));
+                for (n, channel) in layer.channels.iter().enumerate() {
+                    let known = Own::of(placement, entity).keyed(&channel.field);
+                    let above = motion.takes[take].layers.iter().rev();
+                    let above = above.take_while(|one| !std::ptr::eq(*one, layer));
+                    let mut above = above.filter(|one| one.on).flat_map(|one| &one.channels);
+                    let is_part = above.any(|one| one.field == channel.field);
+                    if known.is_none() || !channel.is_about(id) || is_part {
+                        continue;
+                    }
+                    for (i, one) in channel.keys.iter().enumerate() {
+                        let all = key(&channel.field, &one.v);
+                        if !all.is_empty() {
+                            let to = way(&to, "channels.#.keys", &[n]);
+                            say(&[&to[..], &[Step::At(i), field("v")]].concat(), all);
+                        }
                     }
                 }
             }

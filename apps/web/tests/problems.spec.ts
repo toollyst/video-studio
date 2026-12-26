@@ -23,7 +23,7 @@ test("what is wrong is listed, found and corrected", async ({ page }, info) => {
   };
   const nowhere = '"entity":"en_00000000000000000000000009"';
   change(PLACEMENTS, '"entity":"en_01kdvdna06e008000000000006"', nowhere);
-  change(PLACEMENTS, '{"format":"placements/4"}', '{"format":"placements/1"}\nwhat?');
+  change(PLACEMENTS, '{"format":"placements/5"}', '{"format":"placements/1"}\nwhat?');
   change(SHOTS, '"length":1764000000', '"length":1764000000,"time":[{"u":5,"t":0}]');
 
   await page.goto("/");

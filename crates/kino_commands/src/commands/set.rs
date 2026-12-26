@@ -33,7 +33,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/13", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/14", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -147,8 +147,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/13","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/13","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/14","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/14","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,
@@ -357,12 +357,15 @@ fn moves(motion: &Motion) -> bool {
 }
 
 /// The motion of a camera that went nowhere, now that it goes where the one of a set does. What
-/// already changes with time stays as it is.
+/// already changes with time stays as it is. The takes of the set that do not count there come
+/// too, and do not count here either.
 fn led(mut own: Motion, set: Motion) -> Motion {
     let (Some(take), layer) = own.hand_layer() else {
         return set;
     };
     let theirs = set.layers();
+    let others = (0..set.takes.len()).filter(|at| Some(*at) != set.hand_layer().0);
+    let others = others.map(|at| set.takes[at].clone());
     let layers = &mut own.takes[take].layers;
     // Two that each say all there is become one, and anything else lies on top as it is.
     let plain = |layer: &Layer| {
@@ -391,6 +394,7 @@ fn led(mut own: Motion, set: Motion) -> Motion {
         }
         _ => layers.extend(theirs.iter().cloned()),
     }
+    own.takes.extend(others);
     own
 }
 

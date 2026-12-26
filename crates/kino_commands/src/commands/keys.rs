@@ -3,8 +3,8 @@ use kino_document::{
     Place, PlacementId, SceneId, Step, TakeId, Value, range,
 };
 use kino_evaluate::{
-    Looks, TIME, handles_as_now, is_alone, keys_at, layers_now, looks, numbers_of, order_of, said,
-    stays, value_for,
+    Looks, TIME, as_drawn, handles_as_now, is_alone, keys_at, layers_now, looks, numbers_of,
+    order_of, said, stays, value_for,
 };
 use kino_math::{AxisOrder, Time};
 
@@ -78,9 +78,10 @@ define! {
         film_t as "T": Option<Time>,
         /// Instead of both the moment of its own time, as `value.overTime` lists it too.
         own: Option<Time>,
-        /// `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and
-        /// `free` goes where the handles say. It begins with those that change nothing.
-        shape: Option<String> where ["auto", "line", "step", "free"],
+        /// `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, `jump`
+        /// jumps at once and waits, and `free` goes where the handles say. It begins with those
+        /// that change nothing.
+        shape: Option<String> where ["auto", "line", "step", "jump", "free"],
         /// How far from here the handle is on the way in.
         r#in as "in": Option<Json> => ["{\"t\":-235200000,\"v\":[0,0,0]}"],
         /// The same on the way out.
@@ -106,6 +107,14 @@ struct Row {
     /// Which of the three angles it is, and their order. The keys of those stand with what says
     /// where something looks.
     axis: Option<(usize, AxisOrder)>,
+}
+
+/// Whether it is a value of this sort.
+pub fn fits(keyed: Keyed, v: &Json) -> bool {
+    match keyed {
+        Keyed::Switch => matches!(v.is, Is::Bool(_)),
+        _ => numbers_of(keyed, v, false).is_some(),
+    }
 }
 
 impl Row {
@@ -275,19 +284,14 @@ impl Row {
 
     /// Whether it can be this. It is as for the command that says it for all time, only that
     /// what grows can begin with nothing.
-    fn check(&self, work: &Work, v: &Json) -> Done {
+    fn check(&self, v: &Json) -> Done {
         if let Some(name) = self.field.strip_prefix("materials.main.base.") {
             if !matches!(v.clone().to(), Ok(Value::<Json>::Fixed(_))) {
                 return Err(Refusal::bad("\"v\" should be a value that is fixed"));
             }
             return check_value(name, v);
         }
-        let numbers = numbers_of(self.keyed, v, false);
-        let fits = match self.keyed {
-            Keyed::Switch => matches!(v.is, Is::Bool(_)),
-            _ => numbers.is_some(),
-        };
-        if !fits {
+        if !fits(self.keyed, v) {
             let what = match self.keyed {
                 Keyed::Number => "a number".into(),
                 Keyed::Numbers(count) => format!("a list of {count} numbers"),
@@ -296,28 +300,7 @@ impl Row {
             };
             return Err(Refusal::bad(format!("\"{}\" should be {what}", self.field)));
         }
-        let Some(path) = self.field.strip_prefix("body.") else {
-            return Ok(());
-        };
-        if ["params.size", "params.radius"].contains(&path) {
-            let below = numbers.unwrap_or_default().iter().any(|x| *x < 0.0);
-            let why = || Refusal::range(format!("\"{}\" has to be 0 or more", self.field));
-            return if below { Err(why()) } else { Ok(()) };
-        }
-        let (_, placement) = work.placement(self.id)?;
-        let mut own = Own::of(placement, work.entity(placement.entity)?);
-        own.change(&self.field, |_| Some(v.clone()))
-            .map_err(Refusal::bad)?;
-        // What else is wrong with the body has nothing to do with this value.
-        let mut all = range::body(&own.body);
-        all.retain(|one| {
-            let names = one.path.iter().map(|step| match step {
-                Step::Field(name) => name,
-                _ => "",
-            });
-            path.split('.').eq(names)
-        });
-        within(all)
+        within(range::key(&self.field, v))
     }
 
     /// How far a handle is from the key `at`, which goes to its neighbor at most.
@@ -350,7 +333,7 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
     let when = When::own(work, row.id, args.t, args.film_t)?;
     if let Some(v) = &args.v {
-        row.check(work, v)?;
+        row.check(v)?;
     }
     let there = row.key(&when);
     if there.is_none() {
@@ -365,7 +348,12 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
         (Some(v), None) => row.says(work, when.t, &v)?,
         // The layer goes on saying what it says.
         (None, None) if !row.keys.is_empty() => {
-            keys_at(&row.keys, row.keyed, when.t, false).unwrap_or_default()
+            let v = keys_at(&row.keys, row.keyed, when.t, false).unwrap_or_default();
+            // As the picture shows it, when nothing else has a say.
+            match row.layer {
+                Some((_, true)) => as_drawn(&row.field, &v),
+                _ => v,
+            }
         }
         (None, None) => {
             let v = row.now(work, when.t).ok_or_else(|| {
@@ -377,10 +365,15 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     };
     let after = row.keys.iter().take_while(|key| key.t <= when.t).count();
     let before = after.checked_sub(1).map(|at| row.keys[at].shape.as_str());
+    let shape = match (row.keyed, before) {
+        (Keyed::Switch, Some("jump")) => "jump",
+        (Keyed::Switch, _) => "step",
+        (_, before) => before.filter(|is| *is != "free").unwrap_or("auto"),
+    };
     let key = Key {
         t: when.t,
         v,
-        shape: before.filter(|is| *is != "free").unwrap_or("auto").into(),
+        shape: shape.into(),
         ..Key::default()
     };
     let (path, index, is) = if row.index.is_some() {
@@ -490,13 +483,13 @@ fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {
     let when = When::said(work, row.id, [args.t, args.film_t, args.own])?;
     let key = row.needed(work, &when)?;
     if let Some(shape) = &args.shape {
-        let fix = "auto, line, step or free";
-        if !["auto", "line", "step", "free"].contains(&shape.as_str()) {
+        let fix = "auto, line, step, jump or free";
+        if !["auto", "line", "step", "jump", "free"].contains(&shape.as_str()) {
             return Err(Refusal::bad(format!("there is no \"{shape}\"")).fix(fix));
         }
-        if row.keyed == Keyed::Switch && shape != "step" {
+        if row.keyed == Keyed::Switch && !["step", "jump"].contains(&shape.as_str()) {
             let why = format!("there is nothing between on and off for \"{}\"", row.field);
-            return Err(Refusal::bad(why).fix("step"));
+            return Err(Refusal::bad(why).fix("step or jump"));
         }
     } else if args.r#in.is_none() && args.out.is_none() {
         return Err(Refusal::bad(

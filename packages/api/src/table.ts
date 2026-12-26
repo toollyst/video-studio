@@ -736,10 +736,13 @@ export const TABLE = [
     title: { ko: "움직임 지우기", en: "Make it stand still" },
     args: [
       { name: "placement", is: "pl_…", needed: true },
+      { name: "keep", is: "\"now\" or \"start\"", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
       { name: "p", is: "a list of 3, each a number", needed: false },
     ],
     when: ["engine", "placement", "moves"],
-    example: "{\"placement\":\"pl_…\"}",
+    example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
     name: "motion.clearPointTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -856,6 +859,16 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\"}",
   },
   {
+    name: "motion.mirror", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "좌우 뒤집기", en: "Mirror left and right" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "axis", is: "\"x\" or \"y\" or \"z\"", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
+  },
+  {
     name: "motion.movePoints", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "지점 옮기기", en: "Move points of a path" },
     args: [
@@ -868,6 +881,18 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"points\":[\"pt_…\"],\"by\":[1,1,1]}",
   },
   {
+    name: "motion.paste", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "움직임 붙이기", en: "Paste a motion" },
+    args: [
+      { name: "from", is: "pl_…", needed: true },
+      { name: "to", is: "a list, each pl_…", needed: true },
+      { name: "place", is: "\"start\" or \"keep\"", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"from\":\"pl_…\",\"to\":[\"pl_…\"],\"seed\":\"sd_…\"}",
+  },
+  {
     name: "motion.path", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "움직이는 길", en: "The path of something" },
     args: [
@@ -876,6 +901,15 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "motion.reverse", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "거꾸로 움직이기", en: "Reverse" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
   },
   {
     name: "motion.setArrive", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -916,7 +950,7 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: false },
       { name: "T", is: "a time in flicks", needed: false },
       { name: "own", is: "a time in flicks", needed: false },
-      { name: "shape", is: "\"auto\" or \"line\" or \"step\" or \"free\"", needed: false },
+      { name: "shape", is: "\"auto\" or \"line\" or \"step\" or \"jump\" or \"free\"", needed: false },
       { name: "in", is: "as in the example", needed: false },
       { name: "out", is: "as in the example", needed: false },
       { name: "into", is: "ly_…", needed: false },
@@ -1045,6 +1079,26 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000,\"v\":[2,2,2],\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
+  },
+  {
+    name: "motion.shift", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "움직임 밀기", en: "Move it later" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "by", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"by\":705600000}",
+  },
+  {
+    name: "motion.stretch", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "움직임 늘이기", en: "Make it take longer" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "rate", is: "a number", needed: true },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\",\"rate\":2}",
   },
   {
     name: "part.fetch", kind: "app", permission: "see", cost: "long", cancel: false,
@@ -1367,7 +1421,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/13\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/14\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

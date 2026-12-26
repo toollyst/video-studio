@@ -138,6 +138,55 @@ fn what_is_wrong_is_found_where_it_is_and_nothing_else() {
     }
 }
 
+/// Every key of a layer that covers is looked at, and what comes out between them is not.
+#[test]
+fn a_key_says_only_what_there_can_be() {
+    let camera = "pl_01kdvdna0ce00800000000000c";
+    let boxes = "pl_01kdvdna0ae00800000000000a";
+    for (id, field, v, mode, is_wrong) in [
+        (camera, "body.lens", "0", "over", true),
+        (camera, "body.lens", "-10", "add", false),
+        (camera, "body.sensor", "[36,0]", "over", true),
+        (boxes, "body.params.size", "[1,-1,1]", "over", true),
+        (boxes, "body.params.size", "[1,0,1]", "over", false),
+        (
+            boxes,
+            "materials.main.base.specular_roughness",
+            "2",
+            "over",
+            true,
+        ),
+        (
+            boxes,
+            "materials.main.base.specular_roughness",
+            "1",
+            "over",
+            false,
+        ),
+        // It does not have this at all, so nothing uses it.
+        (boxes, "body.lens", "0", "over", false),
+    ] {
+        let mut files = files_of("two-shots");
+        let motion = format!(
+            r#"{{"format":"motion/10","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","mode":"{mode}","channels":[{{"field":"{field}","keys":[{{"t":0,"v":0.5}},{{"t":705600000,"v":{v}}}]}}]}}]}}]}}"#
+        );
+        let place = files.keys().find(|path| path.contains("/motion/")).unwrap();
+        let place = format!("{}/{id}.json", place.rsplit_once('/').unwrap().0);
+        files.insert(place, motion.into_bytes());
+        let project = Project::open(&files).unwrap().0;
+        let all = &project.broken;
+        let path = path_of("takes.0.layers.0.channels.0.keys.1.v");
+        let there = all.iter().filter(|one| one.path.starts_with(&path));
+        let there = there.filter(|one| one.rule == Rule::Range);
+        assert_eq!(
+            (there.count(), all.len()),
+            (usize::from(is_wrong), usize::from(is_wrong)),
+            "{:?}",
+            said(all)
+        );
+    }
+}
+
 #[test]
 fn an_asset_is_what_its_name_says() {
     let sum = "ab".to_string() + &"0".repeat(62);
@@ -539,7 +588,7 @@ fn a_clock_says_when_two_wait_for_each_other() {
             }
             let range = ranges[at].map(|frame| frame * FRAME);
             let motion = format!(
-                r#"{{"format":"motion/9","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","facing":{{"spans":[{{"range":{range:?},"at":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
+                r#"{{"format":"motion/10","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","facing":{{"spans":[{{"range":{range:?},"at":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
             );
             all.insert(format!("{scene}/motion/{id}.json"), motion.into_bytes());
         }

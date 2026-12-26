@@ -120,6 +120,7 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
     Object.assign(all, { placement: { id: placement }, point, after: point, from: point });
   // Values change where something stands.
   if (name.startsWith("motion.")) all.of = all.placement;
+  if (name === "motion.paste") all.from = all.placement;
   const args = about(name)?.args ?? [];
   return Object.fromEntries(
     args.flatMap(({ name, is, needed }) => {

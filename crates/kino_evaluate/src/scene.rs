@@ -13,6 +13,7 @@ use kino_frame::{
 use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
+use crate::drawn::from_0;
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
@@ -592,8 +593,6 @@ pub(crate) fn what(
     materials: &Names<Material>,
     time: Time,
 ) -> Result<What, String> {
-    // What goes below 0 between two keys is gone for a while.
-    let some = |x: f64| x.max(0.0);
     let shape = |shape| {
         let (surface, is_read, pictured) = surface_of(materials, time);
         let say = (!is_read).then(|| ("its color cannot be read, so it is grey".into(), false));
@@ -601,11 +600,15 @@ pub(crate) fn what(
     };
     Ok(match body {
         Body::Box(body) => shape(Shape::Block(
-            now(&body.params.size, "shape", time)?.map(some),
+            now(&body.params.size, "shape", time)?.map(from_0),
         )),
-        Body::Ball(body) => shape(Shape::Ball(some(now(&body.params.radius, "shape", time)?))),
+        Body::Ball(body) => shape(Shape::Ball(from_0(now(
+            &body.params.radius,
+            "shape",
+            time,
+        )?))),
         Body::Plane(body) => shape(Shape::Plane(
-            now(&body.params.size, "shape", time)?.map(some),
+            now(&body.params.size, "shape", time)?.map(from_0),
         )),
         Body::Camera(body) => What::Camera(Camera {
             focal_mm: now(&body.lens, "lens", time)?,

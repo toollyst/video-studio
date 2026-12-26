@@ -454,6 +454,43 @@ fn a_camera_with_another_lens_later_goes_into_a_set_and_keeps_its_keys() {
     }
 }
 
+/// The set shows its second one of three.
+#[test]
+fn all_takes_of_a_set_come_to_a_camera_that_already_changes() {
+    let mut world = World::new();
+    let scene = *world.project.scenes.keys().next().unwrap();
+    let camera = *world.project.placements.keys().nth(3).unwrap();
+    let new = r#","take":"tk_00000000000000000000000009","layer":"ly_00000000000000000000000009""#;
+    let args = format!(r#"{{"of":"{camera}","field":"body.lens","t":9,"v":50{new}}}"#);
+    world.run("motion.setValueKey", &args).unwrap();
+    let own = world.project.motions[&(scene, camera)].clone();
+    let take = |n: usize| {
+        let id = format!("00000000000000000000000{n:03}");
+        let path = format!(r#"[{{"id":"pt_{id}","p":[{n},2,3],"t":0}}]"#);
+        let layer = format!(r#"{{"id":"ly_{id}","position":{{"path":{{"points":{path}}}}}}}"#);
+        format!(r#"{{"id":"tk_{id}","name":"{n}","range":[0,9],"layers":[{layer}]}}"#)
+    };
+    let takes = [1, 2, 3].map(take).join(",");
+    let moves = format!(
+        r#""motions":[{{"placement":"pl_00000000000000000000000002","active":"tk_00000000000000000000000002","takes":[{takes}]}},"#
+    );
+    let set = SMALL.replace(r#""motions":["#, &moves);
+    let given = format!(r#"{},"camera":"{camera}""#, with(SEED));
+    put(&mut world, scene, &set, &given).unwrap();
+    let new = &world.project.motions[&(scene, camera)];
+    let all = new.takes.iter().map(|take| {
+        let path = take.layers[0].position.as_ref().unwrap().path.as_ref();
+        (take.name.clone(), path.unwrap().points[0].p[0])
+    });
+    let all: Vec<_> = all.collect();
+    // What it had goes on in its own one, together with what the set shows.
+    let name = own.takes[0].name.clone();
+    assert_eq!(all, [(name, 2.0), ("1".into(), 1.0), ("3".into(), 3.0)]);
+    assert_eq!((new.active, new.takes[0].id), (own.active, own.takes[0].id));
+    let ids: BTreeSet<_> = new.takes.iter().map(|take| take.id).collect();
+    assert_eq!((ids.len(), world.project.broken().len()), (3, 0));
+}
+
 #[test]
 fn a_set_of_a_version_before_is_the_same_one() {
     let is = version_of("set");
@@ -474,7 +511,7 @@ fn a_set_that_is_wrong_leaves_nothing_behind() {
     let before = world.project.to_files();
     // What it says when the first is the second instead.
     let wrong = r#"
-set/1 | set/14 | a newer version made this set
+set/1 | set/99 | a newer version made this set
 set/1 | project/1 | this is not a set
 pl_#2 | pl_#1 | pl_#1 is in the set twice
 "entity":"en_#1" | "entity":"en_#9" | in the set, pl_#1 needs en_#9
@@ -508,7 +545,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/13"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/14"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();

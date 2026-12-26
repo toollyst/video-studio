@@ -84,7 +84,7 @@ const FROM: Record<Row["from"], string> = {
   entity: "of the entity",
   usual: "usual",
 };
-const SHAPES = { auto: "Auto", line: "Straight", step: "Step", free: "By hand" };
+const SHAPES = { auto: "Auto", line: "Straight", step: "Step", jump: "Jump", free: "By hand" };
 
 // A file can say anything, and what nobody can read has no numbers.
 const isColor = (value: unknown): value is Color =>

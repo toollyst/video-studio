@@ -7,6 +7,7 @@ use kino_document::{
 use kino_frame::{Camera, Place};
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
 
+use crate::drawn::from_0;
 use crate::facing::{self, Axes, Looks, Still, apply};
 use crate::fit::angles_at;
 use crate::follow::follows;
@@ -136,6 +137,62 @@ impl Kept {
         look(&standing, number)
     }
 
+    /// How something has to stand to be seen as it is at `time` of the scene when it loses its
+    /// paths, what it follows and what turns it. What a camera stands on is not lost, and does its part again.
+    ///
+    /// # Errors
+    /// When there is no such placement, or nobody can say. The text says why.
+    pub fn rests_at(
+        &mut self,
+        project: &Project,
+        id: PlacementId,
+        time: Time,
+    ) -> Result<Rests, String> {
+        self.until_known(project, |kept| kept.rests(project, id, time))
+    }
+
+    fn rests(&mut self, project: &Project, id: PlacementId, time: Time) -> Result<Rests, String> {
+        let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
+        let order = Order::up_to(project, *scene, id);
+        let number = order.number(id).ok_or("it is not there")?;
+        let part = Part::all(&order);
+        // The head turns it once more, and so does the hand.
+        let found = |one: usize| {
+            let mut found = Found::of(project, *scene, order.needs[one].0);
+            if one == number {
+                found.levels = 2;
+            }
+            found
+        };
+        let all = Standing::new(self, (project, *scene), (&order, &part), time, found);
+        let (is, _) = all.is(number)?;
+        let turned = all.all[number].turned.as_ref().map_err(Clone::clone)?;
+        let along = all.along(is)?.map(|frame| frame.turn);
+        let own = fixed(&is.at.q, "direction")?.q();
+        let own = Quat(own).to_axes().ok_or("its direction is none")?;
+        let still = along.map_or(own, |along| times(&along, &own));
+        let turn = turned.frame.turn;
+        let q = (turn != still).then(|| along.map_or(turn, |to| times(&swapped(&to), &turn)));
+
+        let found = |one: usize| Found::of(project, *scene, order.needs[one].0);
+        let all = Standing::new(self, (project, *scene), (&order, &part), time, found);
+        let mut spot = all.own_spot(self, number, is)?;
+        let mut stack = all.all[number].stack.iter();
+        let goes = spot.on.iter().any(Option::is_some) || stack.any(|laid| follows(laid.layer));
+        all.on_rig(self, number, is, &mut spot)?;
+        let seen = |lies| match all.all[number].rig {
+            Some(rig) => {
+                let on = rig.place(lies, || Ok(lies), all.all[number].time).ok()?;
+                Some(on.map_or(lies, |[_, p]| p))
+            }
+            None => Some(lies),
+        };
+        Ok(Rests {
+            p: goes.then(|| back(spot.p, seen)).flatten(),
+            q: q.and_then(Quat::from_axes),
+        })
+    }
+
     /// What a camera stands on at `time`, and what each level of that does. The levels are those
     /// of the layer that counts, or else of the one that would be changed.
     ///
@@ -190,6 +247,15 @@ impl Kept {
         }
         now.ok_or_else(String::new)
     }
+}
+
+/// How something stands. What is `None` is as it is written.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rests {
+    /// Where, in what it goes along with.
+    pub p: Option<[f64; 3]>,
+    /// How it is turned there.
+    pub q: Option<Quat>,
 }
 
 /// What a camera stands on at a moment.
@@ -721,7 +787,7 @@ impl<'a> Standing<'a> {
         match &mut what {
             _ if !sized && measured(&entity.body) => {}
             What::Camera(lens) => *lens = lens.with_some_lens(),
-            What::Sun(lux) => *lux = lux.max(0.0),
+            What::Sun(lux) => *lux = from_0(*lux),
             What::Shape(..) => {}
         }
         Ok(what)

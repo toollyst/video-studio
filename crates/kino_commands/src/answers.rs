@@ -51,9 +51,19 @@ pub(crate) const DONE: Shape = Either(&[
         /// Only after `scene.applySet`: the formulas with which what moves in the set was made
         /// otherwise than what is in this project. It can move a little otherwise here.
         calcDiffers: List(&Text) => maybe,
+        /// What the command left as it was, if there is anything.
+        left: List(&LEFT) => maybe,
     ],
     REFUSED,
 ]);
+
+const LEFT: Shape = named!["Left":
+    /// Whose it is.
+    placement: Text,
+    what: Word(&["target", "value", "camera", "focus", "path", "parent"]),
+    /// For people.
+    why: Text,
+];
 
 const LESS: Shape = named!["Less":
     /// The point that it comes to or leaves.

@@ -7,7 +7,7 @@ use crate::args::Args;
 use crate::commands;
 use crate::envelope::{Code, Envelope, Refusal};
 use crate::others::GoTo;
-use crate::work::{Work, Worked};
+use crate::work::{Left, Work, Worked};
 
 /// So many steps always stay, however big they are.
 const KEPT: usize = 200;
@@ -25,6 +25,7 @@ pub struct History {
     pub(crate) bytes: usize,
     pub(crate) limit: usize,
     logged: Option<Logged>,
+    left: Vec<Left>,
 }
 
 /// What a command changed, for whoever keeps a journal.
@@ -48,6 +49,7 @@ impl Default for History {
             bytes: 0,
             limit: LIMIT,
             logged: None,
+            left: Vec::new(),
         }
     }
 }
@@ -96,6 +98,7 @@ impl History {
         envelope: Envelope,
     ) -> Result<Vec<Place>, Refusal> {
         self.logged = None;
+        self.left.clear();
         sees(project, &envelope)?;
         let to = match envelope.name.as_str() {
             "history.undo" | "history.redo" => {
@@ -230,6 +233,11 @@ impl History {
         self.logged.take()
     }
 
+    /// What the last command left as it was, once.
+    pub fn take_left(&mut self) -> Vec<Left> {
+        std::mem::take(&mut self.left)
+    }
+
     /// The number of the newest step there ever was.
     #[must_use]
     pub fn last(&self) -> u64 {
@@ -259,6 +267,7 @@ impl History {
     /// Adds a step, which ends what could be done again. Gives back the records it changed.
     pub(crate) fn push(&mut self, entry: Entry, done: Worked) -> Vec<Place> {
         let touched = done.touched;
+        self.left = done.left;
         if done.back.is_empty() {
             return touched;
         }

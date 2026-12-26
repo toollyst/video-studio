@@ -33,7 +33,10 @@ export type CommandName =
   | "motion.deletePoints"
   | "motion.evenSpeed"
   | "motion.insertPoint"
+  | "motion.mirror"
   | "motion.movePoints"
+  | "motion.paste"
+  | "motion.reverse"
   | "motion.setArrive"
   | "motion.setFacing"
   | "motion.setKeyShape"
@@ -46,6 +49,8 @@ export type CommandName =
   | "motion.setSpeed"
   | "motion.setStay"
   | "motion.setValueKey"
+  | "motion.shift"
+  | "motion.stretch"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -784,7 +789,13 @@ export type Args = {
   "motion.clear": {
     /** What stands still. */
     placement: string;
-    /** Where it stands, in meters. Without it where it stood before. */
+    /** `now` leaves it where it is seen at a moment, and turned like that. `start` is where it was placed, which is usual. */
+    keep?: "now" | "start" | null | undefined;
+    /** The moment of the scene, for `now`. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** Instead of `keep` where it stands, in meters. */
     p?: [number, number, number] | null | undefined;
   };
   /** Takes the moment of a point away. It only bends the path from now on, and nothing else has another moment. */
@@ -885,6 +896,13 @@ export type Args = {
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
+  /** Lets something move as in a mirror that stands where it begins. Twice is as before. What it follows and what a camera stands on stay as they are, and the answer says so under `left`. */
+  "motion.mirror": {
+    /** What moves. */
+    placement: string;
+    /** Which way is turned around, as seen from what it goes along with. `x` is left and right, which is usual, `y` up and down, and `z` front and back. */
+    axis?: "x" | "y" | "z" | null | undefined;
+  };
   /** Moves points of a path. Each keeps its moment and its handles. */
   "motion.movePoints": {
     /** What moves along the path. */
@@ -896,12 +914,28 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
+  /** Gives others all that moves something: its path, where it looks, its values, its layers and what a camera stands on. Whatever moved them before goes away. What one of them cannot have is left out, and the answer says so under `left`. */
+  "motion.paste": {
+    /** What moves like that already. It stays as it is. */
+    from: string;
+    /** What moves like that from now on. It can stand in another scene. */
+    to: string[];
+    /** `start` begins where each of them stands, which is usual, and `keep` goes where the other one goes. */
+    place?: "start" | "keep" | null | undefined;
+    /** The ids of all that is new come from this. */
+    seed: string;
+  };
   /** The points where things have to be and when, and the way through them. */
   "motion.path": {
     /** What moves. */
     placements: string[];
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
+  };
+  /** Lets something move the other way around in the same time: from where it ended to where it began. Twice is as before. What it follows, what a camera stands on for a while, and how far away it is sharp, stay as they are, and the answer says so under `left`. */
+  "motion.reverse": {
+    /** What moves. */
+    placement: string;
   };
   /** Says how fast something comes to a point. */
   "motion.setArrive": {
@@ -949,8 +983,8 @@ export type Args = {
     T?: number | null | undefined;
     /** Instead of both the moment of its own time, as `value.overTime` lists it too. */
     own?: number | null | undefined;
-    /** `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing. */
-    shape?: "auto" | "line" | "step" | "free" | null | undefined;
+    /** `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, `jump` jumps at once and waits, and `free` goes where the handles say. It begins with those that change nothing. */
+    shape?: "auto" | "line" | "step" | "jump" | "free" | null | undefined;
     /** How far from here the handle is on the way in. */
     in?: unknown;
     /** The same on the way out. */
@@ -1084,6 +1118,20 @@ export type Args = {
     layer?: string | null | undefined;
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
+  };
+  /** Lets something do all that it does later or earlier. */
+  "motion.shift": {
+    /** What moves. */
+    placement: string;
+    /** How much later. Below 0 it is earlier. */
+    by: number;
+  };
+  /** Lets something take more or less time for all that it does. It begins when it did. */
+  "motion.stretch": {
+    /** What moves. */
+    placement: string;
+    /** How many times as long it takes: 2 is twice as long, and so half as fast. */
+    rate: number;
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
@@ -1643,10 +1691,13 @@ export type Answers = {
   "motion.insertPoint": Done | Refused;
   "motion.layers": Layers | Refused;
   "motion.legs": Legs | Refused;
+  "motion.mirror": Done | Refused;
   "motion.movePoints": Done | Refused;
+  "motion.paste": Done | Refused;
   "motion.path": {
     paths: (Path | Refused)[];
   } | Refused;
+  "motion.reverse": Done | Refused;
   "motion.setArrive": Done | Refused;
   "motion.setFacing": Done | Refused;
   "motion.setKeyShape": Done | Refused;
@@ -1659,6 +1710,8 @@ export type Answers = {
   "motion.setSpeed": Done | Refused;
   "motion.setStay": Done | Refused;
   "motion.setValueKey": Done | Refused;
+  "motion.shift": Done | Refused;
+  "motion.stretch": Done | Refused;
   "part.fetch": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
@@ -1869,6 +1922,8 @@ export type Done = {
   targetGone?: string[];
   /** Only after `scene.applySet`: the formulas with which what moves in the set was made otherwise than what is in this project. It can move a little otherwise here. */
   calcDiffers?: string[];
+  /** What the command left as it was, if there is anything. */
+  left?: Left[];
 };
 
 export type EntityRow = {
@@ -2082,6 +2137,14 @@ export type LayerNow = {
 
 export type Layers = {
   all: LayerNow[];
+};
+
+export type Left = {
+  /** Whose it is. */
+  placement: string;
+  what: "target" | "value" | "camera" | "focus" | "path" | "parent";
+  /** For people. */
+  why: string;
 };
 
 export type Legs = {

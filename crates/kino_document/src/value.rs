@@ -20,8 +20,9 @@ record! {
     Keys<T> { keys: Vec<Key<T>>, }
     /// The value `v` at the moment `t`. `in` and `out` are handles, as far from the key as they
     /// say. `kind` is what the key is for: `key`, `between` or `hold`. `shape` is how it goes on
-    /// from here to the next one: `auto`, `line`, `step` or `free`. With an `anchor`, `t` is
-    /// where that was found last.
+    /// from here to the next one: `auto`, `line`, `step`, `jump` or `free`. `step` waits and is
+    /// the next value when its moment comes, `jump` is it right after this moment. With an
+    /// `anchor`, `t` is where that was found last.
     Key<T> {
         t: Time, v: T, r#in as "in": Option<Handle<T>> = None, out: Option<Handle<T>> = None,
         kind: String = "key".into() => asleep, shape: String = "auto".into(),

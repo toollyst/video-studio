@@ -5,16 +5,16 @@ use kino_document::{
     PointId, SceneId, Shot, Step, Take, TakeId, TurnAxes, range,
 };
 use kino_evaluate::{
-    FilmFrames, Now, SAME, corner_of, curves_of, handles_of, is_alone, laid_at, place_for,
-    place_in_path, rests, scene_time, time_in_shot, under_rig,
+    FilmFrames, Kept, Now, Rests, SAME, corner_of, curves_of, handles_of, is_alone, laid_at,
+    place_for, place_in_path, rests, scene_time, time_in_shot, under_rig,
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, atan2, length, split, subtract, unit};
 
 use super::follow::{all_of, pull, says_where};
-use super::placement::{POSITION, not_fixed};
+use super::placement::{DIRECTION, POSITION, not_fixed};
 use crate::about::define;
 use crate::args::{missing, within};
-use crate::envelope::Refusal;
+use crate::envelope::{Code, Refusal};
 use crate::work::{Done, Work, there, tidy};
 
 /// The points of a path in a layer.
@@ -214,30 +214,82 @@ define! {
     Clear {
         /// What stands still.
         placement: PlacementId,
-        /// Where it stands, in meters. Without it where it stood before.
+        /// `now` leaves it where it is seen at a moment, and turned like that. `start` is where it
+        /// was placed, which is usual.
+        keep: Option<String> where ["now", "start"],
+        /// The moment of the scene, for `now`.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// Instead of `keep` where it stands, in meters.
         p: Option<[f64; 3]>,
     }
 }
 
-fn clear(work: &mut Work, Clear { placement: id, p }: Clear) -> Done {
-    let scene = work.placement(id)?.0;
+/// Whether there is anything at all in a layer.
+pub fn says_something(layer: &Layer) -> bool {
+    layer.position.is_some()
+        || layer.facing.is_some()
+        || !layer.channels.is_empty()
+        || layer.rig.is_some()
+        || !layer.focus.is_empty()
+        || !(layer.acts.is_empty() && layer.clips.is_empty())
+        || !(layer.body.is_empty() && layer.face.is_empty())
+}
+
+fn clear(work: &mut Work, args: Clear) -> Done {
+    let id = args.placement;
+    let (scene, is) = work.placement(id)?;
+    let (scene, q) = (*scene, is.at.q.fixed().copied());
+    let mut stays = Rests {
+        p: args.p.map(tidy),
+        q: None,
+    };
+    match args.keep.as_deref() {
+        Some(_) if args.p.is_some() => {
+            return Err(Refusal::bad(
+                "either \"keep\" or \"p\" says where it stands, not both",
+            ));
+        }
+        Some("now") => {
+            let t = When::of(work, args.t, args.film_t)?.t;
+            let why = |why| Refusal::bad(format!("nobody knows where {id} is then: {why}"));
+            let all = &mut Kept::default();
+            stays = all.rests_at(work.project, id, t).map_err(why)?;
+        }
+        None | Some("start") => {}
+        Some(other) => {
+            return Err(Refusal::bad(format!("there is no \"{other}\"")).fix("now or start"));
+        }
+    }
     if let Some(motion) = work.project.motions.get(&(scene, id)) {
         let (at, mut takes) = (Place::Motion(scene, id), motion.takes.clone());
-        let mut layers = takes.iter_mut().flat_map(|take| &mut take.layers);
-        let changes = layers.any(|layer| {
-            !layer.channels.is_empty() || layer.rig.is_some() || !layer.focus.is_empty()
-        });
-        for layer in takes.iter_mut().flat_map(|take| &mut take.layers) {
-            (layer.position, layer.facing) = (None, None);
+        let mut layers = takes.iter().flat_map(|take| &take.layers);
+        if let Some(layer) = layers.find(|layer| layer.locked) {
+            let why = format!("the layer \"{}\" of what moves {id} is locked", layer.name);
+            return Err(Refusal::new(Code::Locked, why).fix("let it go first with layer.set"));
         }
-        if changes {
+        for take in &mut takes {
+            for layer in &mut take.layers {
+                (layer.position, layer.facing) = (None, None);
+            }
+            // One that is alone hides others, also when nothing is in it.
+            take.layers
+                .retain(|layer| layer.solo || says_something(layer));
+        }
+        let mut layers = takes.iter().flat_map(|take| &take.layers);
+        if layers.any(says_something) {
             work.set(at, &[Step::Field("takes")], &takes)?;
         } else {
             work.delete(at)?;
         }
     }
-    match p {
-        Some(p) => work.set(Place::Placement(scene, id), &POSITION, &tidy(p)),
+    let at = Place::Placement(scene, id);
+    if let Some(p) = stays.p {
+        work.set(at, &POSITION, &p)?;
+    }
+    match q.zip(stays.q) {
+        Some((q, new)) => work.set(at, &DIRECTION, &q.changed_to(new)),
         None => Ok(()),
     }
 }

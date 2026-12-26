@@ -38,6 +38,7 @@ export type {
   Follow,
   Frame,
   Held,
+  Left,
   Legs,
   Less,
   Name,

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use kino_commands::{Envelope, History, Refusal, calc_differs, looking_at};
+use kino_commands::{Envelope, History, Left, Refusal, calc_differs, looking_at};
 use kino_document::{Field, Files, FilmId, Is, Json, Place, PlacementId, Project};
 use kino_evaluate::FilmFrames;
 use kino_session::Drag;
@@ -35,7 +35,12 @@ use crate::problems::count;
 /// ```
 ///
 /// `placement.delete` says what looked at it, as `"targetGone":["pl_…"]`, and `scene.applySet`
-/// which formulas the set was made with otherwise, as `"calcDiffers":["facing"]`.
+/// which formulas the set was made with otherwise, as `"calcDiffers":["facing"]`. What a command
+/// on a whole motion left as it was is in `left`:
+///
+/// ```json
+/// {"left":[{"placement":"pl_…", "what":"value", "why":"it has no \"body.lens\""}]}
+/// ```
 pub fn answer(
     project: &mut Project,
     history: &mut History,
@@ -68,6 +73,22 @@ pub fn answer(
         if !calc.is_empty() {
             let calc = calc.into_iter().map(text).collect();
             all.push(("calcDiffers".into(), Is::List(calc).into()));
+        }
+        let left = history.take_left();
+        if !left.is_empty() {
+            let left = left.into_iter().map(|one| {
+                let Left {
+                    placement,
+                    what,
+                    why,
+                } = one;
+                object([
+                    ("placement", text(placement)),
+                    ("what", text(what)),
+                    ("why", text(why)),
+                ])
+            });
+            all.push(("left".into(), Is::List(left.collect()).into()));
         }
         Ok(Is::Object(all).into())
     });

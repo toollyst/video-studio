@@ -57,12 +57,17 @@ impl Camera {
     /// that they can take a picture.
     #[must_use]
     pub fn with_some_lens(self) -> Self {
-        let some = |mm: f64| mm.max(1e-3);
         Self {
-            focal_mm: some(self.focal_mm),
-            sensor_mm: self.sensor_mm.map(some),
+            focal_mm: Self::some(self.focal_mm),
+            sensor_mm: self.sensor_mm.map(Self::some),
             ..self
         }
+    }
+
+    /// The nearest length of a lens or a sensor with which there is a picture.
+    #[must_use]
+    pub fn some(mm: f64) -> f64 {
+        mm.max(1e-3)
     }
 
     /// Its right, up and back, at right angles and with length 1. `None` when it cannot take

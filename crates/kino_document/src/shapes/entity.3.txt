@@ -1,0 +1,315 @@
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Axis
+  name *text
+  values [text] []
+BallSize
+  radius Value<f64> 0.5
+Body
+  shape box: ShapeBody<BoxSize>, shape ball: ShapeBody<BallSize>, shape plane: ShapeBody<PlaneSize>, camera: CameraBody, light sun: ShapeBody<SunBody>, drawing: DrawingBody, other: Json
+BoxSize
+  size Value<[f64; 3]> [1,1,1]
+CameFrom
+  by text ""
+  license text ""
+  url text ""
+  date text ""
+  from text ""
+  release Option<i64> null
+  made text "unknown"
+  notice text ""
+  changed bool false
+CameraBody
+  sensor [f64; 2] [36,20.25]
+  lens Value<f64> 35
+Code
+  id *Id (an id that begins with "cd_")
+  name text ""
+  seat text ""
+  slot text ""
+  lang text "wgsl/1"
+  knobs [Knob] []
+  steps Option<Json> null
+  reads [text] []
+  from text ""
+Drawing
+  id *Id (an id that begins with "dr_")
+  name text ""
+  asset text ""
+  strokes [Stroke] []
+DrawingBody
+  rate [u32; 2] [24,1]
+  drawings [Drawing] []
+  sheet [Exposed] []
+  palettes {{Json}} {}
+  palette text ""
+DrawnLine
+  width Value<f64> 1
+  color Option<Json> null
+  taper f64 0
+DrawnLook
+  kind text ""
+  shades [Shade] []
+  shadow text ""
+  lines Lines {}
+Edit
+  id *Id (an id that begins with "md_")
+  name text ""
+  slot *text
+  op text ""
+  opVersion i64 1
+  value Json {}
+  seed i64 0
+  target Option<Pick> null
+  on bool true
+  weight Value<f64> 1
+  scope Option<Scope> null
+  map text ""
+Entity
+  id *Id (an id that begins with "en_")
+  name *text
+  order *Order (a place in a row, such as "a0")
+  kind *text
+  category *text
+  body *Body
+  forward [f64; 3] [0,0,1]
+  pivot [f64; 3] [0,0,0]
+  scale f64 1
+  cruise Option<f64> null
+  materials {Material} {}
+  parts {Part} {}
+  edits [Edit] []
+  releases [Release] []
+  variants Variants {}
+  wearing [Wearing] []
+  rigMap {text} {}
+  standin Option<Standin> null
+  physics Option<Physics> null
+  locked bool false
+  source CameFrom {}
+  code [Code] []
+Exposed
+  layer text ""
+  drawings [text] []
+  hold u32 1
+  repeat u32 1
+  marks [Mark] []
+Formula
+  f *text
+FromRule
+  from *text
+Handle<Json>
+  t *Time
+  v *Json
+Handle<[f64; 2]>
+  t *Time
+  v *[f64; 2]
+Handle<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+Handle<f64>
+  t *Time
+  v *f64
+Key<Json>
+  t *Time
+  v *Json
+  in Option<Handle<Json>> null
+  out Option<Handle<Json>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<[f64; 2]>
+  t *Time
+  v *[f64; 2]
+  in Option<Handle<[f64; 2]>> null
+  out Option<Handle<[f64; 2]>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<[f64; 3]>
+  t *Time
+  v *[f64; 3]
+  in Option<Handle<[f64; 3]>> null
+  out Option<Handle<[f64; 3]>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<Json>
+  keys *[Key<Json>]
+Keys<[f64; 2]>
+  keys *[Key<[f64; 2]>]
+Keys<[f64; 3]>
+  keys *[Key<[f64; 3]>]
+Keys<f64>
+  keys *[Key<f64>]
+Knob
+  id *Id (an id that begins with "kn_")
+  name text ""
+  kind text "number"
+  min Option<f64> null
+  max Option<f64> null
+  unit text ""
+  def *Value<Json>
+  value Option<Value<Json>> null
+LayerMask
+  id *Id (an id that begins with "ms_")
+  kind text ""
+  in Option<Id (an id that begins with "ms_")> null
+  on bool true
+  weight Value<f64> 1
+  blend text "mix"
+  value Json {}
+Lines
+  outer Option<DrawnLine> null
+  crease Option<DrawnLine> null
+  material Option<DrawnLine> null
+  shadow Option<DrawnLine> null
+Map
+  asset text ""
+  name text ""
+  tiles [Tile] []
+  uv i64 0
+  channel text ""
+  space text ""
+  move Value<[f64; 2]> [0,0]
+  size Value<[f64; 2]> [1,1]
+  turn Value<f64> 0
+  repeat text "repeat"
+  lay text "uv"
+  green text "up"
+  way i64 1
+Mark
+  at *i64
+  kind *text
+Material
+  base {Value<Json>} {}
+  layers [MaterialLayer] []
+  maps {Map} {}
+  look Option<DrawnLook> null
+MaterialLayer
+  id *Id (an id that begins with "ml_")
+  name text ""
+  kind text ""
+  in Option<Id (an id that begins with "ml_")> null
+  on bool true
+  locked bool false
+  weight Value<f64> 1
+  blend text "mix"
+  values {Value<Json>} {}
+  maps {Map} {}
+  mask [LayerMask] []
+  code Option<Id (an id that begins with "cd_")> null
+Override
+  id *Id (an id that begins with "ch_")
+  on Option<Target> null
+  field text ""
+  how text "value"
+  value Option<Json> null
+Part
+  name text ""
+  kind text "part"
+  parent Option<text> null
+  size Option<[f64; 3]> null
+Physics
+  mass Option<Value<f64>> null
+  friction Option<Value<f64>> null
+  bounce Option<Value<f64>> null
+Pick
+  rule Json {}
+  spots [Spot] []
+  lost bool false
+PlaneSize
+  size Value<[f64; 2]> [1,1]
+Release
+  number *i64
+  hash *text
+  note text ""
+  by text ""
+  at text ""
+Scope
+  shot Option<Id (an id that begins with "sh_")> null
+  scene Option<Id (an id that begins with "sc_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  variant {text} {}
+  at Option<Time> null
+  in Time 0
+  out Time 0
+Shade
+  at *f64
+  color Option<Json> null
+ShapeBody<BallSize>
+  shape *text
+  params BallSize {}
+ShapeBody<BoxSize>
+  shape *text
+  params BoxSize {}
+ShapeBody<PlaneSize>
+  shape *text
+  params PlaneSize {}
+ShapeBody<SunBody>
+  shape *text
+  params SunBody {}
+Spot
+  at *Surface
+  lost bool false
+Standin
+  build text ""
+  color Option<Json> null
+Stroke
+  layer text "line"
+  color text ""
+  width f64 0.005
+  points [Dot (a list of 2 to 7 numbers)] []
+SunBody
+  power Value<f64> 100000
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null
+Tile
+  tile *i64
+  asset *text
+Value<Json>
+  Json, keys: Keys<Json>, f: Formula, from: FromRule
+Value<[f64; 2]>
+  [f64; 2], keys: Keys<[f64; 2]>, f: Formula, from: FromRule
+Value<[f64; 3]>
+  [f64; 3], keys: Keys<[f64; 3]>, f: Formula, from: FromRule
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule
+VariantSet
+  when {text} {}
+  changes [Override] []
+Variants
+  axes [Axis] []
+  sets [VariantSet] []
+Wearing
+  slot *text
+  entity *Id (an id that begins with "en_")
+  order i64 0
+  release Option<i64> null

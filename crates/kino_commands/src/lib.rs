@@ -62,6 +62,8 @@ mod turning_tests;
 mod undo_this;
 #[cfg(test)]
 mod value_tests;
+#[cfg(test)]
+mod whole_tests;
 mod work;
 
 pub use about::{About, Cost, Kind, Permission};
@@ -76,4 +78,4 @@ pub use history::{Entry, History, Logged, Turned, newer};
 pub use new_project::new_project;
 pub use script::{Ran, Wrong, run_file, run_text};
 pub use shape::{Part, Shape};
-pub use work::tidy;
+pub use work::{Left, tidy};

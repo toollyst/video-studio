@@ -128,10 +128,10 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
         let (from, value) = said.value();
         let off = said.channel.as_ref().map(|_| {
             let without = said.without_keys().value();
-            let stays = |now: &Json| match said.say {
-                // One of the three angles, which are no field of their own.
-                Some(_) => false,
-                None => said.alone && (is_angle(&field) || stays(&field, said.keyed, now)),
+            // One of the three angles, which are no field of their own, can be hidden.
+            let stays = |now: &Json| match is_angle(&field) {
+                true => said.alone && said.say.is_none(),
+                false => said.alone && stays(&field, said.keyed, now),
             };
             match said.all[TIME].as_ref().filter(|_| without.0 != "time") {
                 // What lies on others leaves it to them, whatever it said last.

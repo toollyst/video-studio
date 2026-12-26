@@ -224,8 +224,16 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "motion.deleteKeys": aValue,
   "motion.setKeyShape": (here) => [
     ...aValue(here),
-    pick("shape", "How it goes on", words(["auto", "line", "step", "free"])),
+    pick("shape", "How it goes on", words(["auto", "line", "step", "jump", "free"])),
   ],
+  "motion.paste": (here) => {
+    const others = targetsOf(here.outline, meant(here).placement);
+    return [pick("to", "Onto what", others, undefined, (id: string) => [id])];
+  },
+  "motion.stretch": () => [
+    { arg: "rate", label: "Length, in %", type: "number", usual: 100, as: (x: number) => x / 100 },
+  ],
+  "motion.shift": () => [inSeconds("by", "How much later")],
   "point.choose": (here) => [aPoint(here)],
   "shot.reorder": (here) => {
     const { shot } = meant(here);

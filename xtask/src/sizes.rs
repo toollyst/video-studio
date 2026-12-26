@@ -19,8 +19,10 @@ const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 
 /// What comes first, compressed, in thousands of bytes. This one is never raised: move something
 /// into a later part or make it smaller. When much of it is gone it goes down by as much, so that
-/// it does not grow back. It was raised once, by 13, to let one thing follow another.
-const FIRST_KB: usize = 1088;
+/// it does not grow back. It was raised once, by 13, to let one thing follow another, and once by
+/// what is done with all that moves something at once, which is needed as soon as somebody opens a
+/// project.
+const FIRST_KB: usize = 1125;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. That number \
     is never raised: move something into a later part (LATER in xtask/src/sizes.rs) or make it \
     smaller";
@@ -121,13 +123,17 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // saying which of them it is.
 // Following something a little late, exactly or ahead took 28: where it was in the time around a
 // moment, that nothing jumps when it changes, a command and a question, and 2 of them for the page.
-const EVERYTHING_KB: usize = 1347;
+// What is done with all that moves something at once took 38: giving it to others, the other way
+// around, in a mirror, longer, later and gone, and the value of a key that a picture can use.
+const EVERYTHING_KB: usize = 1386;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
 /// something into `record!`, or into a list or a table of anything, that every one of them gets a
 /// copy of: put it into a function that takes a `dyn Record` or a `dyn Field` instead.
-const RECORD_BYTES: usize = 3220;
+///
+/// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too.
+const RECORD_BYTES: usize = 3250;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.

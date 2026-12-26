@@ -519,7 +519,10 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Takes away everything that moves something, and what turns it over time. It stands still from now on. Other values that change with time go on doing that.",
     args: {
       placement: "What stands still.",
-      p: "Where it stands, in meters. Without it where it stood before.",
+      keep: "`now` leaves it where it is seen at a moment, and turned like that. `start` is where it was placed, which is usual.",
+      t: "The moment of the scene, for `now`.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      p: "Instead of `keep` where it stands, in meters.",
     },
   },
   "motion.clearPointTime": {
@@ -606,6 +609,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
+  "motion.mirror": {
+    help: "Lets something move as in a mirror that stands where it begins. Twice is as before. What it follows and what a camera stands on stay as they are, and the answer says so under `left`.",
+    args: {
+      placement: "What moves.",
+      axis: "Which way is turned around, as seen from what it goes along with. `x` is left and right, which is usual, `y` up and down, and `z` front and back.",
+    },
+  },
   "motion.movePoints": {
     help: "Moves points of a path. Each keeps its moment and its handles.",
     args: {
@@ -615,11 +625,26 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
+  "motion.paste": {
+    help: "Gives others all that moves something: its path, where it looks, its values, its layers and what a camera stands on. Whatever moved them before goes away. What one of them cannot have is left out, and the answer says so under `left`.",
+    args: {
+      from: "What moves like that already. It stays as it is.",
+      to: "What moves like that from now on. It can stand in another scene.",
+      place: "`start` begins where each of them stands, which is usual, and `keep` goes where the other one goes.",
+      seed: "The ids of all that is new come from this.",
+    },
+  },
   "motion.path": {
     help: "The points where things have to be and when, and the way through them.",
     args: {
       placements: "What moves.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "motion.reverse": {
+    help: "Lets something move the other way around in the same time: from where it ended to where it began. Twice is as before. What it follows, what a camera stands on for a while, and how far away it is sharp, stay as they are, and the answer says so under `left`.",
+    args: {
+      placement: "What moves.",
     },
   },
   "motion.setArrive": {
@@ -654,7 +679,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene, as `value.overTime` lists it.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
       own: "Instead of both the moment of its own time, as `value.overTime` lists it too.",
-      shape: "`auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing.",
+      shape: "`auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, `jump` jumps at once and waits, and `free` goes where the handles say. It begins with those that change nothing.",
       in: "How far from here the handle is on the way in.",
       out: "The same on the way out.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
@@ -753,6 +778,20 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       take: "Needed when nothing moves it yet.",
       layer: "Needed when nobody moved it by hand yet.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.shift": {
+    help: "Lets something do all that it does later or earlier.",
+    args: {
+      placement: "What moves.",
+      by: "How much later. Below 0 it is earlier.",
+    },
+  },
+  "motion.stretch": {
+    help: "Lets something take more or less time for all that it does. It begins when it did.",
+    args: {
+      placement: "What moves.",
+      rate: "How many times as long it takes: 2 is twice as long, and so half as fast.",
     },
   },
   "part.fetch": {

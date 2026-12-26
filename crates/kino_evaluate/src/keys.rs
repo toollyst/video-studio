@@ -169,7 +169,7 @@ impl Part {
         let ends = [read(at)?, read(at + 1)?];
         let way = match from.shape.as_str() {
             "line" => Way::Line,
-            "step" => Way::Step,
+            "step" | "jump" => Way::Step,
             "free" => Way::Free,
             _ => Way::Auto,
         };
@@ -339,6 +339,9 @@ pub fn keys_at<T: Field>(keys: &[Key<T>], keyed: Keyed, time: Time, sorted: bool
     if time <= from.t || at + 1 == keys.len() || from.shape == "step" {
         return Some(from.v.write());
     }
+    if from.shape == "jump" {
+        return Some(keys[at + 1].v.write());
+    }
     let part = Part::of(&keys, at, keyed);
     Some(part.map_or_else(
         || from.v.write(),
@@ -350,7 +353,7 @@ pub fn keys_at<T: Field>(keys: &[Key<T>], keyed: Keyed, time: Time, sorted: bool
 }
 
 /// The handles between a key and the next one with which `free` goes where these keys go now: the
-/// one out of the key `at` and the one into the next. After `step` they go where `auto` does.
+/// one out of the key `at` and the one into the next. After `step` and `jump` they go where `auto` does.
 #[must_use]
 pub fn handles_as_now(keys: &[Key<Json>], keyed: Keyed, at: usize) -> Option<[Handle<Json>; 2]> {
     let all = in_turn(keys);
@@ -390,7 +393,8 @@ pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize
     // What goes by itself looks at the keys around it. So it gets handles that say the same.
     let ends = after + usize::from(there.is_none());
     for at in after.saturating_sub(2)..=ends {
-        let goes_on = |shape: &str| at + 1 < keys.len() && !["line", "step"].contains(&shape);
+        let goes_on =
+            |shape: &str| at + 1 < keys.len() && !["line", "step", "jump"].contains(&shape);
         if !keys.get(at).is_some_and(|key| goes_on(&key.shape)) {
             continue;
         }
@@ -436,7 +440,8 @@ pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize
 
 /// The value at `time`, when it is written down or made of keys.
 #[inline]
-pub(crate) fn value_at<T: Field + Default + Clone>(value: &Value<T>, time: Time) -> Option<T> {
+#[must_use]
+pub fn value_at<T: Field + Default + Clone>(value: &Value<T>, time: Time) -> Option<T> {
     match value {
         Value::Fixed(value) => Some(value.clone()),
         Value::Keys(Keys { keys, .. }) => {
@@ -559,6 +564,68 @@ mod tests {
                 let after = now.long * f64::from(n) / 9.0;
                 let far = now.at(after)[0] - before.at(after)[0];
                 assert!(far.abs() <= width * 1e-9, "{shape}: {far} of {width}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_jumps_is_the_next_one_right_after_its_own_moment() {
+        let key = |t, v: Json, shape: &str| Key {
+            t: Time::from_flicks(t),
+            v,
+            shape: shape.into(),
+            ..Key::default()
+        };
+        let numbers = [
+            (0, 1.0, "jump"),
+            (10, 3.0, "jump"),
+            (20, 5.0, "step"),
+            (30, 7.0, "jump"),
+        ];
+        let numbers = numbers.map(|(t, v, shape)| key(t, v.write(), shape));
+        let switch = [
+            (0, true, "jump"),
+            (10, false, "jump"),
+            (20, true, "step"),
+            (30, false, "auto"),
+        ];
+        let switch = switch.map(|(t, v, shape)| key(t, v.write(), shape));
+        for (t, v, on) in [
+            (-5, 1.0, true),
+            (0, 1.0, true),
+            (1, 3.0, false),
+            (9, 3.0, false),
+            (10, 3.0, false),
+            (11, 5.0, true),
+            (20, 5.0, true),
+            (25, 5.0, true),
+            (30, 7.0, false),
+            (31, 7.0, false),
+        ] {
+            let time = Time::from_flicks(t);
+            for sorted in [false, true] {
+                let is = keys_at(&numbers, Keyed::Number, time, sorted).unwrap();
+                assert_eq!(is, v.write(), "{t}");
+                let is = keys_at(&switch, Keyed::Switch, time, sorted).unwrap();
+                assert_eq!(is, on.write(), "{t}");
+            }
+        }
+        // Wherever it is cut, it is the same, also when all before that or all after it is gone.
+        for (keys, keyed) in [(numbers, Keyed::Number), (switch, Keyed::Switch)] {
+            let is = |keys: &[Key<Json>], t| keys_at(keys, keyed, Time::from_flicks(t), true);
+            for at in -2..34 {
+                let mut new = keys.to_vec();
+                let n = cut(&mut new, keyed, Time::from_flicks(at), 0);
+                for t in -5..40 {
+                    let was = is(&keys, t);
+                    assert_eq!(is(&new, t), was, "{at} {t}");
+                    if t <= at {
+                        assert_eq!(is(&new[..=n], t), was, "until {at}: {t}");
+                    }
+                    if t >= at {
+                        assert_eq!(is(&new[n..], t), was, "from {at}: {t}");
+                    }
+                }
             }
         }
     }

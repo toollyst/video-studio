@@ -147,9 +147,9 @@ fn what_a_newer_version_wrote_is_shown() {
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
         for (kind, is) in [
-            ("motion", 9),
-            ("entity", 2),
-            ("placements", 4),
+            ("motion", 10),
+            ("entity", 3),
+            ("placements", 5),
             ("shots", 2),
         ] {
             text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
@@ -161,7 +161,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/9","files":1},{"from":"placements/1","to":"placements/4","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/3","files":5},{"from":"motion/1","to":"motion/10","files":1},{"from":"placements/1","to":"placements/5","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 
@@ -173,7 +173,7 @@ fn an_old_clock_is_what_was_written() {
     let now = String::from_utf8(files[path].clone()).unwrap();
     for was in ["placements/2", "placements/3"] {
         let old = now
-            .replace("placements/4", was)
+            .replace("placements/5", was)
             .replace(r#"{"every":3},"#, "")
             .replace(r#","fps":[25,1]"#, "");
         let mut files = files.clone();
@@ -184,7 +184,7 @@ fn an_old_clock_is_what_was_written() {
         let clock = clocks.find(|clock| !clock.step.is_empty()).unwrap();
         assert_eq!((clock.step[0].every, clock.step[0].fps), (2, [24, 1]));
         let saved = String::from_utf8(project.to_files()[path].clone()).unwrap();
-        assert_eq!(saved, old.replace(was, "placements/4"));
+        assert_eq!(saved, old.replace(was, "placements/5"));
     }
 }
 
@@ -262,7 +262,7 @@ fn angles_that_were_never_added_still_are_not() {
         let motion = files.iter_mut().find(|(path, _)| path.contains("/motion/"));
         let is = motion.unwrap().1;
         let text = String::from_utf8(is.clone()).unwrap();
-        *is = text.replace("motion/9", format).into_bytes();
+        *is = text.replace("motion/10", format).into_bytes();
         Project::open(&files).unwrap().0
     };
     let why = |project: &Project| {
@@ -270,7 +270,7 @@ fn angles_that_were_never_added_still_are_not() {
         all.last().unwrap().why.clone().unwrap_or_default()
     };
     let old = with("", "motion/6");
-    let later = with(r#","addBy":"later""#, "motion/9");
+    let later = with(r#","addBy":"later""#, "motion/10");
     for (project, says) in [
         (&old, "nobody said how its turns add"),
         (&later, "\"later\""),
@@ -281,6 +281,6 @@ fn angles_that_were_never_added_still_are_not() {
     let saved = later.to_files().into_values();
     let mut saved = saved.map(|is| String::from_utf8(is).unwrap());
     assert!(saved.any(|text| text.contains(r#""addBy": "later""#)));
-    let now = with(r#","addBy":"layer""#, "motion/9");
+    let now = with(r#","addBy":"layer""#, "motion/10");
     assert!(lines("", &now) != lines("", &first) && why(&now).is_empty());
 }

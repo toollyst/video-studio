@@ -2,13 +2,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 
 use kino_document::{
-    Breaks, Broken, Change, Entity, EntityId, Field, Film, FilmId, Order, Place, Placement,
+    Breaks, Broken, Change, Entity, EntityId, Field, Film, FilmId, Motion, Order, Place, Placement,
     PlacementId, Project, Rule, Scene, SceneId, Shot, ShotId, Step, Was,
 };
 
 use crate::envelope::{Code, Refusal};
 
 pub type Done<T = ()> = Result<T, Refusal>;
+
+/// Something that a command did not do, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Left {
+    /// Whose it is.
+    pub placement: PlacementId,
+    /// `target`, `value`, `camera`, `focus`, `path` or `parent`.
+    pub what: &'static str,
+    /// For people.
+    pub why: String,
+}
 
 /// A project while one command changes it.
 pub struct Work<'a> {
@@ -24,6 +35,7 @@ pub struct Work<'a> {
     in_parts: BTreeSet<Place>,
     /// What was broken before.
     broken: Breaks,
+    left: Vec<Left>,
 }
 
 /// What became of the work of one command.
@@ -33,6 +45,8 @@ pub struct Worked {
     pub forth: Vec<Change>,
     /// The records it changed.
     pub touched: Vec<Place>,
+    /// What it left as it was.
+    pub left: Vec<Left>,
 }
 
 impl<'a> Work<'a> {
@@ -47,6 +61,7 @@ impl<'a> Work<'a> {
             changed,
             in_parts: BTreeSet::new(),
             broken,
+            left: Vec::new(),
         }
     }
 
@@ -74,6 +89,7 @@ impl<'a> Work<'a> {
             back: self.back,
             forth: self.forth,
             touched: self.changed.into_iter().map(|(at, _)| at).collect(),
+            left: self.left,
         }
     }
 
@@ -94,8 +110,62 @@ impl<'a> Work<'a> {
         }
         let never = self.project.check_changed(&self.changed, &self.in_parts);
         let never = never.into_iter().next();
-        let new = never.or_else(|| new(&self.broken, self.project.broken()).cloned());
+        let had = |one: &Broken| self.had(one);
+        let new = || new(&self.broken, self.project.broken(), &had).cloned();
+        let new = never.or_else(new);
         new.map_or(Ok(()), |one| Err(refused(one)))
+    }
+
+    /// Whether what is wrong is a key that was there before, in the same layer. It can have been
+    /// right for as much of it as was seen until then.
+    fn had(&self, one: &Broken) -> bool {
+        let [
+            _,
+            Step::At(take),
+            _,
+            Step::At(layer),
+            Step::Field("channels"),
+            Step::At(row),
+            _,
+            Step::At(key),
+            ..,
+        ] = one.path[..]
+        else {
+            return false;
+        };
+        let mut before = self.project.clone();
+        for change in self.back.iter().rev() {
+            if before.apply(change.clone()).is_err() {
+                return false;
+            }
+        }
+        let motion = |project: &Project| project.record(&one.at)?.to::<Motion>().ok();
+        let Some((now, was)) = motion(self.project).zip(motion(&before)) else {
+            return false;
+        };
+        let layer = &now.takes[take].layers[layer];
+        let row = &layer.channels[row];
+        let layers = was.takes.iter().flat_map(|take| &take.layers);
+        let rows = layers.filter(|is| is.id == layer.id);
+        let rows = rows.flat_map(|is| &is.channels);
+        let mut keys = rows.filter(|is| is.field == row.field && is.on == row.on);
+        keys.any(|is| {
+            let (is, key) = (&is.keys, &row.keys[key]);
+            is.iter().any(|is| is.t == key.t && is.v == key.v)
+        })
+    }
+
+    /// Notes what the command leaves as it is, once.
+    pub fn left(&mut self, placement: PlacementId, what: &'static str, why: impl Into<String>) {
+        let why = why.into();
+        let one = Left {
+            placement,
+            what,
+            why,
+        };
+        if !self.left.contains(&one) {
+            self.left.push(one);
+        }
     }
 
     pub fn touched(&self) -> Vec<Place> {
@@ -179,7 +249,7 @@ impl<'a> Work<'a> {
 /// The first that is broken now and was not before. The number of a point or an edit moves when
 /// one before it goes, so it only counts how often a record breaks a rule. A knot that got
 /// smaller is the old one, whatever is said about it.
-fn new<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
+fn new<'a>(before: &Breaks, now: &'a Breaks, had: &dyn Fn(&Broken) -> bool) -> Option<&'a Broken> {
     let old = |one: &Broken| {
         let first = one.knot.iter().take(1).flat_map(|at| before.knots(*at));
         let mut same = first.filter(|old| old.rule == one.rule);
@@ -199,15 +269,20 @@ fn new<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
         was.next_if(|was| key(was) == key(one)).is_none()
     });
     let Some(one) = one else {
-        return new_number(before, now);
+        return new_number(before, now, had);
     };
     let mut same = now.iter().filter(|other| key(other) == key(one));
     same.find(|one| !before.contains(one)).or(Some(one))
 }
 
 /// The same for numbers that nothing can have. There it counts which ones they are, so that one
-/// that was wrong can neither become another one nor hide it.
-fn new_number<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
+/// that was wrong can neither become another one nor hide it. `had` knows what was there and
+/// nobody looked at.
+fn new_number<'a>(
+    before: &Breaks,
+    now: &'a Breaks,
+    had: &dyn Fn(&Broken) -> bool,
+) -> Option<&'a Broken> {
     fn numbers(one: &Broken) -> impl Iterator<Item = (Place, &str, &str)> {
         one.bad.iter().map(|bad| (one.at, one.name, &**bad))
     }
@@ -222,7 +297,8 @@ fn new_number<'a>(before: &Breaks, now: &'a Breaks) -> Option<&'a Broken> {
         }
         _ => false,
     };
-    now.iter().find(|one| !numbers(one).all(&mut is_old))
+    now.iter()
+        .find(|one| !numbers(one).all(&mut is_old) && !had(one))
 }
 
 fn refused(one: Broken) -> Refusal {

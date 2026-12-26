@@ -1,5 +1,6 @@
 use kino_document::{
-    At, Field, Follow, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Value,
+    At, Field, Follow, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Turn,
+    Value,
 };
 use kino_evaluate::{
     Axes, Frame, Kept, Now, Turning, angles_at, apart, apply, fit, has_no_size, leaning, on_rig_at,
@@ -70,7 +71,7 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
         frame_of(work, was.as_ref(), t)?,
         frame_of(work, Some(&parent), t)?,
     ];
-    let seen = seen_from(work, (*scene, is), frames, Some(&parent), t)?;
+    let seen = seen_from(work, (*scene, is), frames, Some(&parent), t, None)?;
     put(work, at, seen, Some(parent))
 }
 
@@ -97,13 +98,15 @@ fn put(work: &mut Work, at: Place, (stands, takes): Seen, parent: Option<Parent>
 }
 
 /// How this one has to stand in the second frame, to be at `t` where it is in the first one.
-/// Without a frame it is seen from the world.
+/// Without a frame it is seen from the world. `still` is how it stands there without keys, when
+/// that is not how this one does.
 fn seen_from(
     work: &Work,
     (scene, is): (SceneId, &Placement),
     [from, to]: [Option<Frame>; 2],
     parent: Option<&Parent>,
     t: Time,
+    still: Option<&Turn>,
 ) -> Done<Seen> {
     let project = &work.project;
     let mut at = is.at.clone();
@@ -233,7 +236,7 @@ fn seen_from(
             still: &written,
         };
         if turns_anything(was, &to) {
-            *axes = fit(was, axes.order, &new, &to).ok_or_else(too_far)?;
+            *axes = fit(was, axes.order, still.unwrap_or(&new), &to).ok_or_else(too_far)?;
         }
     }
     at.q = Value::Fixed(new);
@@ -257,6 +260,49 @@ fn seen_from(
         }
     }
     Ok((at, takes))
+}
+
+/// How something has to move that goes along with something else than this one does, to be where
+/// this one is. That is so at `t`, and always when neither of what they go along with moves. Also
+/// whether what is up for the one is not so for the other.
+pub fn takes_for(
+    work: &Work,
+    (scene, is): (SceneId, &Placement),
+    to: &Placement,
+    t: Time,
+) -> Done<(Vec<Take>, bool)> {
+    let [from, into] = [&is.parent, &to.parent].map(|parent| frame_of(work, parent.as_ref(), t));
+    let frames = [from?, into?];
+    let still = to.at.q.fixed().ok_or_else(not_fixed)?;
+    let parent = to.parent.as_ref();
+    let (_, takes) = seen_from(work, (scene, is), frames, parent, t, Some(still))?;
+    let [from, into] = frames.map(|frame| {
+        frame.map_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], |is| {
+            is.turn
+        })
+    });
+    let up = apply(&swapped(&into), apply(&from, [0.0, 1.0, 0.0]));
+    let leans = length(subtract(up, [0.0, 1.0, 0.0])) > 1e-9;
+    Ok((takes.unwrap_or_default(), leans))
+}
+
+/// A place in what one goes along with, as seen from what another one goes along with.
+pub fn carried_over(
+    work: &Work,
+    from: &Placement,
+    to: &Placement,
+    t: Time,
+    p: [f64; 3],
+) -> Done<[f64; 3]> {
+    let [from, into] = [from, to].map(|is| frame_of(work, is.parent.as_ref(), t));
+    let p = from?.map_or(p, |from| from.place(p));
+    let Some(into) = into? else {
+        return Ok(p);
+    };
+    let back = undone(&into.axes()).ok_or_else(|| {
+        Refusal::range("what it goes along with has no size in some direction at that moment")
+    })?;
+    Ok(apply(&back, subtract(p, into.p)))
 }
 
 /// Whether `to` makes another direction of any at which it has a key.
@@ -299,7 +345,7 @@ fn frame_of(work: &Work, parent: Option<&Parent>, t: Time) -> Done<Option<Frame>
 fn by_itself(work: &mut Work, id: PlacementId, from: Option<Frame>, t: Time) -> Done {
     let (scene, is) = work.placement(id)?;
     let (scene, at) = (*scene, Place::Placement(*scene, id));
-    let stays = from.and_then(|_| seen_from(work, (scene, is), [from, None], None, t).ok());
+    let stays = from.and_then(|_| seen_from(work, (scene, is), [from, None], None, t, None).ok());
     match stays {
         Some(stays) => put(work, at, stays, None),
         None => work.clear(at, "parent"),
