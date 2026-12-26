@@ -37,7 +37,13 @@ export function pathInWorld(within: Within, path: Path): Path {
   const { p, axes } = within;
   const place = (at: Point) => sum(p, by(axes, at));
   const points = path.points.map((is) => {
-    return { ...is, p: place(is.p), in: by(axes, is.in), out: by(axes, is.out) };
+    return {
+      ...is,
+      p: place(is.p),
+      middle: place(is.middle),
+      in: by(axes, is.in),
+      out: by(axes, is.out),
+    };
   });
   return { points, line: path.line.map(place) };
 }

@@ -4,7 +4,8 @@ import { metersOf, pieceOf, type Spot, spotOf } from "../move/plane.ts";
 type Props = {
   sight: Sight | null;
   size: Size;
-  paths: Path[];
+  /** The paths of what is chosen, whose lines are in the picture, and where it is right now. */
+  paths: { id: string; name: string; path: Path; now: Point | undefined }[];
   /** What is only a grey box, and the middle of that. */
   boxes: { id: string; name: string; p: Point }[];
   marks: (Mark & { name: string })[];
@@ -61,8 +62,8 @@ function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">)
 }
 
 /**
- * The paths of what is chosen, points, and the names of grey boxes, over the picture. They are in
- * no picture that is given out.
+ * The points of the paths of what is chosen, other points, and names, over the picture. They are
+ * in no picture that is given out.
  */
 export function Overlay(props: Props) {
   const { sight, paths, boxes, marks, all, box, chosen, open, hand } = props;
@@ -70,25 +71,11 @@ export function Overlay(props: Props) {
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
   const [side, letters] = [width / 120, width / 60];
-  const line = ({ line }: Path) =>
-    line.slice(1).map((to, i) => {
-      const piece = pieceOf(sight, line[i] ?? to, to);
-      return piece ? `M${at(piece[0])}L${at(piece[1])}` : "";
-    });
-  const points = paths.flatMap(({ points }) => points);
+  const inside = (p: Point) => spotOf(sight, p)?.every((x) => x >= 0 && x <= 1);
+  const points = paths.flatMap(({ path }) => path.points);
   return (
     <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill="#fff" fontSize={letters}>
-      {paths.map((path) => (
-        <path
-          key={path.points[0]?.id}
-          data-path={path.points.length}
-          d={line(path).join("")}
-          fill="none"
-          stroke="#fff"
-          strokeWidth={width / 640}
-        />
-      ))}
-      {points.map(({ id, name, p, t, ...handles }) => {
+      {points.map(({ id, name, middle: p, t, ...handles }) => {
         const spot = spotOf(sight, p);
         if (!spot) return null;
         const [x, y] = at(spot);
@@ -119,6 +106,23 @@ export function Overlay(props: Props) {
             <text x={x + side} y={y - side}>
               {name}
             </text>
+          </g>
+        );
+      })}
+      {paths.map(({ id, name, path, now }) => {
+        const isSeen = now && inside(now);
+        // Else its name is where its line comes into the picture.
+        const by = isSeen ? now : path.line.find(inside);
+        const spot = by && spotOf(sight, by);
+        const [x, y] = spot ? at(spot) : [];
+        return (
+          <g key={id} data-path={path.points.length}>
+            {isSeen && <circle data-dot cx={x} cy={y} r={side / 3} fill="#fa0" stroke="#000" />}
+            {spot && (
+              <text x={(x ?? 0) + side} y={(y ?? 0) + letters} {...OUTLINED(letters)}>
+                {name}
+              </text>
+            )}
           </g>
         );
       })}

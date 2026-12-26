@@ -165,6 +165,16 @@ impl Track {
         Some((part.points.clone(), path, far))
     }
 
+    /// Which of the points it has come to at `time`, and how much of the curve to the next one it
+    /// has behind it. `None` when no point has a moment.
+    pub fn reached(&self, points: &[Point], calc: &Calc, time: Time) -> Option<f64> {
+        let (part, path, (s, _)) = self.walk(points, calc, time)?;
+        let come = path.stops.partition_point(|far| *far <= s).max(1) - 1;
+        let is_there = come + 1 == path.stops.len();
+        let more = if is_there { 0.0 } else { path.part(come, s) };
+        Some((part.start + come) as f64 + more)
+    }
+
     /// From when on something looks along it that is not told, and when it begins to lead
     /// somewhere: not while it only stands where it begins. `None` when it never does.
     fn begins(&self, points: &[Point], calc: &Calc) -> Option<[Time; 2]> {
@@ -298,7 +308,7 @@ pub fn place_at(calc: &Calc, points: &[Point], time: Time) -> Option<[f64; 3]> {
 }
 
 /// A path as somebody sees it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Way {
     /// In their order.
     pub points: Vec<Point>,

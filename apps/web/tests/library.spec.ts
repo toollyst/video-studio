@@ -158,6 +158,10 @@ function thousand(info: TestInfo): string {
     const is = { ...JSON.parse(box), id, name: `Star ${n}`, order: `c${end}` };
     writeFileSync(`${folder}/entities/${id}.json`, JSON.stringify(is));
   }
+  // It has to play for as long as a slow machine needs to look at it.
+  const film = `${folder}/films/fi_01kdvdna01e008000000000001/shots.jsonl`;
+  const shots = readFileSync(film, "utf8");
+  writeFileSync(film, shots.replace('"length":1764000000', '"length":42336000000'));
   return folder;
 }
 

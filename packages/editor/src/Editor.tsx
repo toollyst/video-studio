@@ -432,16 +432,16 @@ export function Editor() {
   const at = flicks(time.seconds);
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
-    const placements = placementsOf(outline, all).map(({ id }) => id);
+    const marked = { placements: placementsOf(outline, all).map(({ id }) => id), layer: layerId };
     const draw = async () => {
       if (filmId) {
         const { n, t } = head();
         // When this fails, the picture does too.
         if (still !== undefined) engine.play("play.seek", { film: filmId, t }).catch(() => {});
-        return engine.lookFilm({ film: filmId, n, placements });
+        return engine.lookFilm({ film: filmId, n, ...marked });
       }
       if (sceneId) {
-        const view = { scene: sceneId, camera: cameraId, eye, flicks: at, placements };
+        const view = { scene: sceneId, camera: cameraId, eye, flicks: at, ...marked };
         return engine.look({ ...view, film: filmNow || undefined });
       }
       await engine.showSample(at);
@@ -453,7 +453,21 @@ export function Editor() {
     draw()
       .then((seen) => seen && setLook((old) => same(old, seen)), fail)
       .finally(() => setDrawn(true));
-  }, [ready, engine, outline, waiting, all, filmId, still, sceneId, cameraId, filmNow, eye, at]);
+  }, [
+    ready,
+    engine,
+    outline,
+    waiting,
+    all,
+    layerId,
+    filmId,
+    still,
+    sceneId,
+    cameraId,
+    filmNow,
+    eye,
+    at,
+  ]);
   // Once, when nobody waits for a picture any more, nor for a film that begins to play by itself.
   const isBusy = !drawn || begins || (playing && n === 0);
   useEffect(() => {
@@ -1814,7 +1828,7 @@ export function Editor() {
             all={every.map(({ id }) => id)}
             placing={here !== undefined}
             engine={engine}
-            paths={seenPaths.map(([, path]) => path)}
+            paths={seenPaths}
             points={seenOn?.points ?? []}
             open={bent}
           />

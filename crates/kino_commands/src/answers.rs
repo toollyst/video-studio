@@ -375,6 +375,8 @@ const PLACEMENT: Shape = named!["PlacementRow":
 pub(crate) const WHERE: Shape = named!["Where":
     /// In meters.
     p: POINT,
+    /// Where the middle of what is seen of it is. That is also `p` when nothing is seen of it.
+    middle: POINT,
     /// A direction of length 1.
     facing: POINT,
     /// In meters per second.
@@ -568,6 +570,8 @@ const PATH: Shape = named!["Path":
         id: Text,
         name: OrNull(&Text),
         p: POINT,
+        /// Where the middle of what is seen of it is when it goes through the point.
+        middle: POINT,
         /// The moment of the scene. Without one a point only bends the way.
         t: OrNull(&Whole),
         /// The same in its own time, which is how it is written.
@@ -580,7 +584,7 @@ const PATH: Shape = named!["Path":
         /// The same on the way out.
         out: POINT,
     ])),
-    /// The way through the points, in 16 pieces from each to the next.
+    /// The way of that middle, in 16 pieces from each point to the next.
     line: List(&POINT),
 ];
 

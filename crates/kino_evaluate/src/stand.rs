@@ -5,7 +5,7 @@ use kino_document::{
     PlacementId, Project, Rig, Rule, SceneId, Turn, TurnAxes,
 };
 use kino_frame::{Camera, Place};
-use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
+use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, add, length, subtract, unit};
 
 use crate::drawn::from_0;
 use crate::facing::{self, Axes, Looks, Still, apply};
@@ -985,6 +985,10 @@ impl<'a> Standing<'a> {
             at: subtract(p, apply(&axes, entity.pivot)),
             turn: Mat3(axes.map(|axis| axis.map(|x| x as f32))),
         };
+        let middle = match &what {
+            What::Shape(shape, ..) => add(place.at, apply(&axes, shape.middle())),
+            _ => p,
+        };
         let numbers = p.iter().chain(&place.at).chain(&facing).chain([&speed]);
         let sizes = place.turn.0.as_flattened();
         if !(numbers.into_iter().all(|x| x.is_finite()) && sizes.iter().all(|x| x.is_finite())) {
@@ -1001,6 +1005,7 @@ impl<'a> Standing<'a> {
             q: turned.q,
             whereabouts: Whereabouts {
                 p,
+                middle,
                 facing,
                 speed,
                 within,

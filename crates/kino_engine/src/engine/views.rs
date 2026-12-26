@@ -12,7 +12,7 @@ use kino_evaluate::{Kept, SceneMoment, above, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Meshes, Pictures, Skipped, TestCard, WrongPaint};
+use kino_render::{Marked, Meshes, Pictures, Skipped, TestCard, WrongPaint};
 
 use super::{Drawing, Engine, fitting, line_at};
 use crate::outline::{object, or_nothing, text};
@@ -279,7 +279,7 @@ impl OnScreen {
     fn draw(
         &mut self,
         gpu: &Gpu,
-        moment: (&Moment, Vec<u32>),
+        moment: (&Moment, Marked),
         meshes: &Meshes,
         pictures: &Pictures,
     ) -> Result<bool, GpuError> {
@@ -445,7 +445,7 @@ impl Engine {
         self.still = None;
         let pictures = &self.album.borrow().on_card;
         self.views.show(|one| {
-            let bare = (moment, Vec::new());
+            let bare = (moment, Marked::default());
             one.on.draw(&self.gpu, bare, &self.meshes, pictures)
         });
     }
@@ -460,7 +460,7 @@ impl Engine {
     ) {
         self.still = None;
         self.views.evaluated += 1;
-        let marked = self.marked(&all.numbers);
+        let marked = self.marked(&all.numbers, scene, shot);
         let at = &mut all.moment;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
         let mut all: Vec<_> = self.drag.look(project, |project, _| {
@@ -490,7 +490,7 @@ impl Engine {
                     at.camera = *camera;
                     (&*at, marked.clone())
                 }
-                Shows::Alone(alone) => (&alone.moment, Vec::new()),
+                Shows::Alone(alone) => (&alone.moment, Marked::default()),
             };
             on.draw(&self.gpu, moment, &self.meshes, pictures)
         });
