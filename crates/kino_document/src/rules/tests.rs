@@ -168,7 +168,7 @@ fn a_key_says_only_what_there_can_be() {
     ] {
         let mut files = files_of("two-shots");
         let motion = format!(
-            r#"{{"format":"motion/10","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","mode":"{mode}","channels":[{{"field":"{field}","keys":[{{"t":0,"v":0.5}},{{"t":705600000,"v":{v}}}]}}]}}]}}]}}"#
+            r#"{{"format":"motion/11","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","mode":"{mode}","channels":[{{"field":"{field}","keys":[{{"t":0,"v":0.5}},{{"t":705600000,"v":{v}}}]}}]}}]}}]}}"#
         );
         let place = files.keys().find(|path| path.contains("/motion/")).unwrap();
         let place = format!("{}/{id}.json", place.rsplit_once('/').unwrap().0);
@@ -588,7 +588,7 @@ fn a_clock_says_when_two_wait_for_each_other() {
             }
             let range = ranges[at].map(|frame| frame * FRAME);
             let motion = format!(
-                r#"{{"format":"motion/10","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","facing":{{"spans":[{{"range":{range:?},"at":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
+                r#"{{"format":"motion/11","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","facing":{{"spans":[{{"range":{range:?},"at":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
             );
             all.insert(format!("{scene}/motion/{id}.json"), motion.into_bytes());
         }

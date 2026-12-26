@@ -33,7 +33,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/14", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/15", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -147,8 +147,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/14","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/14","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/15","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/15","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,

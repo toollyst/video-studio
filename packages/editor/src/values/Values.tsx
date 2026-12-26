@@ -120,7 +120,7 @@ export function Values(props: ValuesProps) {
             <div key={placement.id} data-placement={placement.id}>
               <Position {...placement} outline={outline} run={run} drag={drag} />
               <Attached placement={placement} outline={outline} run={run} />
-              <Direction {...{ engine, outline, placement, layer, run }} />
+              <Direction {...{ engine, outline, placement, now, layer, run }} />
               {now.scene === placement.scene && (
                 <Follow {...{ engine, outline, placement, now, layer, run, drag }} />
               )}

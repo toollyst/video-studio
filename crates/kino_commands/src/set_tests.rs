@@ -545,7 +545,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/14"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/15"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();

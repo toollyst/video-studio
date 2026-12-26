@@ -12,6 +12,8 @@ mod commands;
 mod cut_tests;
 #[cfg(test)]
 mod data_tests;
+#[cfg(test)]
+mod early_tests;
 mod envelope;
 #[cfg(test)]
 mod facing_tests;
@@ -70,6 +72,7 @@ mod work;
 
 pub use about::{About, Cost, Kind, Permission};
 pub use args::Args;
+pub use commands::early::early_of;
 pub use commands::facing::looking_at;
 pub use commands::project::other_calc;
 pub use commands::set::{Set, calc_differs, set_of};

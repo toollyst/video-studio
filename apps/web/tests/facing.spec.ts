@@ -168,3 +168,44 @@ test("a thing on its head can lean further and come back, and its path stays", a
     await expect(field(page, name)).toHaveValue(angle);
   }
 });
+
+test("a thing that begins later waits as it will go, or as somebody says", async ({
+  page,
+}, info) => {
+  await openTheBox(page);
+  const before = choice(page, "Before it starts");
+  const facing = page.locator("[data-panel=values]").getByText(/^now: .* facing /);
+  const go = async (frame: string) => {
+    await field(page, "Frame").fill(frame);
+    await page.keyboard.press("Enter");
+  };
+  await go("0");
+  const looks = async () => (await facing.textContent())?.split("facing ")[1]?.split(" · ")[0];
+  const begins = await looks();
+  const begin = await howMany(history(page));
+  await field(page, "Later by").fill("1");
+  await page.keyboard.press("Enter");
+  await expect(history(page)).toHaveCount(begin + 1);
+  const waits = await before.inputValue();
+  await go("12");
+  await expect.poll(looks).toBe(begins);
+  await page.screenshot({ path: info.outputPath(`later, ${waits}.png`) });
+
+  await before.selectOption("As placed");
+  await expect.poll(looks).toBe("0.00, 0.00, 1.00");
+  await expect(before).toHaveValue("start");
+  await page.screenshot({ path: info.outputPath("as placed.png") });
+  await press(page, "Looks there from here on");
+  await expect.poll(looks).toBe(begins);
+  await expect(before).toHaveValue("here");
+  await expect(before.locator("option:checked")).toHaveText("Where it will go, from 0.5 s on");
+  await go("11");
+  await expect.poll(looks).toBe("0.00, 0.00, 1.00");
+  await page.screenshot({ path: info.outputPath("from here on.png") });
+  await before.selectOption("Where it will go");
+  await expect.poll(looks).toBe(begins);
+  await expect(history(page)).toHaveCount(begin + 4);
+  for (let n = 0; n < 4; n++) await press(page, "Undo");
+  await go("0");
+  await expect.poll(looks).toBe(begins);
+});

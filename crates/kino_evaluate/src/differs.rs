@@ -45,6 +45,8 @@ fn own_moments(motion: &Motion) -> Vec<Time> {
     let mut all = Vec::new();
     for layer in that_count(motion) {
         all.extend(points_of(layer).iter().filter_map(|point| point.t));
+        let path = layer.position.as_ref().and_then(|is| is.path.as_ref());
+        all.extend(path.and_then(kino_document::Path::early_at));
         if let Some(angles) = layer.turning() {
             all.extend(TurnAxes::moments(angles));
         }

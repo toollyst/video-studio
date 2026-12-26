@@ -14,6 +14,7 @@ use kino_evaluate::{
 };
 use kino_math::{AxisOrder, Time, add, length, subtract};
 
+use super::early::keeps_looking;
 use super::follow::says_where;
 use super::keys::fits;
 use super::motion::{BRIEF, Rounding, carried, points, says_something};
@@ -489,11 +490,16 @@ fn stretch(work: &mut Work, Stretch { placement, rate }: Stretch) -> Done {
         return Err(Refusal::range(why).fix("2 is twice as long, 0.5 half as long"));
     }
     let first = moments(whole.take(), true).map_or(0, |[first, _]| first.flicks());
-    whole.retimed(work, Retime::Longer(first, rate))
+    keeps_looking(work, placement, |work| {
+        whole.retimed(work, Retime::Longer(first, rate))
+    })
 }
 
 fn shift(work: &mut Work, Shift { placement, by }: Shift) -> Done {
-    Whole::of(work, placement)?.retimed(work, Retime::Later(by.flicks()))
+    let whole = Whole::of(work, placement)?;
+    keeps_looking(work, placement, |work| {
+        whole.retimed(work, Retime::Later(by.flicks()))
+    })
 }
 
 /// The other side of a number, when `sum` is what both are together. What is written with so many

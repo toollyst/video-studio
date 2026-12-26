@@ -353,6 +353,11 @@ pub(crate) const FACING: Shape = named!["Facing":
         backwards: Yes,
         /// Whether it looks up and down with the path.
         tilt: Yes,
+        /// From when on, while its path has not begun: only when that begins, from the beginning,
+        /// or from a moment on. `null` without a path that leads somewhere.
+        early: OrNull(&Word(&["start", "always", "here"])),
+        /// The moment of the scene for `here`.
+        from: OrNull(&Whole),
     ])),
     at: OrNull(&Group(group![
         /// The id of what it looks at.

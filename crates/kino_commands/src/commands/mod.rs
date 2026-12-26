@@ -6,6 +6,7 @@ mod camera;
 mod clock;
 mod cut;
 mod data;
+pub(crate) mod early;
 mod entity;
 pub(crate) mod facing;
 mod film;

@@ -4,6 +4,7 @@ use kino_document::{Clock, LayerId, Pace, PlacementId, Point, PointId, range};
 use kino_evaluate::{FilmFrames, Leg, handles_of, legs_of, passes_at, scene_time, time_in_shot};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
+use super::early::keeps_looking;
 use super::motion::{BRIEF, When, widen};
 use super::points::{Line, soon};
 use crate::about::define;
@@ -258,6 +259,10 @@ fn push(points: &mut [Point], by: i128) -> Done {
 }
 
 fn set_point_time(work: &mut Work, args: SetPointTime) -> Done {
+    keeps_looking(work, args.placement, |work| comes_at(work, args))
+}
+
+fn comes_at(work: &mut Work, args: SetPointTime) -> Done {
     let mut line = Line::of(work, args.placement, args.into)?;
     let (index, handles) = (line.find(args.point)?, handles_of(&line.points));
     let when = When::said(work, args.placement, [args.t, args.film_t, args.own])?;

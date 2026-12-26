@@ -981,6 +981,12 @@ export type Args = {
     backwards?: boolean | null | undefined;
     /** Only for `along`: whether it looks up and down with the path. */
     tilt?: boolean | null | undefined;
+    /** Only for `along`: from when on, while its path has not begun. `start` is only when that begins, `always` from the beginning, and `here` from a moment on. `usual` is `always` for a path that begins at 0 of its own time, and else `start`. */
+    early?: "usual" | "start" | "always" | "here" | null | undefined;
+    /** Only for `early` `here`: the moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
     /** Only for `at`: at what. */
     target?: string | null | undefined;
     /** Only for `at`: a part of that. So far it looks at the whole of it. */
@@ -2018,6 +2024,10 @@ export type Facing = {
     backwards: boolean;
     /** Whether it looks up and down with the path. */
     tilt: boolean;
+    /** From when on, while its path has not begun: only when that begins, from the beginning, or from a moment on. `null` without a path that leads somewhere. */
+    early: "start" | "always" | "here" | null;
+    /** The moment of the scene for `here`. */
+    from: number | null;
   } | null;
   at: {
     /** The id of what it looks at. */

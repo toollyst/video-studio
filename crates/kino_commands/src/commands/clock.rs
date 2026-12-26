@@ -3,6 +3,7 @@
 use kino_document::{Hold, Place, PlacementId, Speed, Step, Stepped, range};
 use kino_math::Time;
 
+use super::early::keeps_looking;
 use super::motion::{BRIEF, When};
 use crate::about::define;
 use crate::args::within;
@@ -48,6 +49,10 @@ fn way(field: &'static str) -> [Step; 2] {
 }
 
 fn set(work: &mut Work, args: SetClock) -> Done {
+    keeps_looking(work, args.placement, |work| change(work, args))
+}
+
+fn change(work: &mut Work, args: SetClock) -> Done {
     let id = args.placement;
     let (scene, is) = work.placement(id)?;
     let (at, mut clock) = (Place::Placement(*scene, id), is.clock.clone());

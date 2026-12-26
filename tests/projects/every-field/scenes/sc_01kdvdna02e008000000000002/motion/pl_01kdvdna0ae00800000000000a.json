@@ -1,5 +1,5 @@
 {
-  "format": "motion/10",
+  "format": "motion/11",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -16,7 +16,8 @@
                 {"id":"pt_01kdvdna0he00800000000000h","p":[-10,0.7,0],"t":0},
                 {"id":"pt_01kdvdna0ge00800000000000g","name":"Crossing","p":[0,0.7,2],"t":1411200000,"stay":705600000,"arrive":"even","leave":2.5,"shape":"free","in":[-1,0,0],"out":[1.5,0,0.4],"anchor":{"to":"event","of":"ev_00000000000000000000000001","spot":"step","offset":5,"lost":true}},
                 {"id":"pt_01kdvdna0me00800000000000m","p":[10,0.7,-2],"t":2822400000}
-              ]
+              ],
+              "early": 0
             },
             "axes": {
               "x": {
@@ -63,7 +64,8 @@
                 "path": {
                   "points": [
                     {"id":"pt_00000000000000000000000103","name":"Door","p":[0,0,1],"t":0,"stay":9,"arrive":"slow","leave":1.5,"shape":"corner","in":[0,1,0],"out":[1,0,0],"anchor":{"to":"event","of":"ev_00000000000000000000000001","spot":"step","offset":5,"lost":true}}
-                  ]
+                  ],
+                  "early": "start"
                 },
                 "axes": {
                   "x": {

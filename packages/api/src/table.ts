@@ -954,6 +954,9 @@ export const TABLE = [
       { name: "reach", is: "a number", needed: false },
       { name: "backwards", is: "true or false", needed: false },
       { name: "tilt", is: "true or false", needed: false },
+      { name: "early", is: "\"usual\" or \"start\" or \"always\" or \"here\"", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
       { name: "target", is: "pl_…", needed: false },
       { name: "part", is: "a text", needed: false },
       { name: "take", is: "a new tk_…", needed: false },
@@ -1443,7 +1446,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/14\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/15\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

@@ -139,7 +139,9 @@ record! {
         raw: Option<Raw> = None => asleep, follow: Option<Follow> = None,
         spans: Vec<PositionSpan> = vec![],
     }
-    Path { points: Vec<Point> = vec![], }
+    /// What looks along it does so from when it begins to lead somewhere, or from the beginning
+    /// when that is at 0. `early` says something else.
+    Path { points: Vec<Point> = vec![], early: Option<Early> = None, }
     /// Without a time the path only bends here. `t` is when it comes, `stay` how long it stands
     /// there then, and `arrive` and `leave` are how fast it comes and goes. With an `anchor`, `t`
     /// is where that was found last. `shape` is `auto`, `corner` or `free`. Only then `in` and
@@ -492,6 +494,59 @@ impl Plain for Pace {
         match self {
             Self::Word(word) => Is::Text(word.clone()),
             Self::Speed(speed) => speed.to(),
+        }
+    }
+}
+
+/// From when on something looks along a path that has not begun yet: `start` is only when it does,
+/// `always` from the beginning, and a time is from that moment of its own on. Any other word is
+/// kept and counts as if there was none.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub enum Early {
+    Word(String),
+    At(Time),
+}
+
+impl Default for Early {
+    fn default() -> Self {
+        Self::Word(Self::START.into())
+    }
+}
+
+impl Early {
+    /// Only when the path begins.
+    pub const START: &str = "start";
+    /// From the beginning.
+    pub const ALWAYS: &str = "always";
+}
+
+impl Path {
+    /// The moment from which on something looks along it, when `early` says one. One after the
+    /// path says nothing.
+    #[must_use]
+    pub fn early_at(&self) -> Option<Time> {
+        let last = self.points.iter().filter_map(|point| point.t).max();
+        match self.early {
+            Some(Early::At(t)) => Some(t).filter(|t| Some(*t) < last),
+            _ => None,
+        }
+    }
+}
+
+impl Plain for Early {
+    called!("Early" +);
+    const WANTED: &str = "\"start\", \"always\" or a time";
+    fn of(is: &Is) -> Option<Self> {
+        match is {
+            Is::Text(text) => Some(Self::Word(text.clone())),
+            _ => Plain::of(is).map(Self::At),
+        }
+    }
+    fn to(&self) -> Is {
+        match self {
+            Self::Word(word) => Is::Text(word.clone()),
+            Self::At(t) => t.to(),
         }
     }
 }

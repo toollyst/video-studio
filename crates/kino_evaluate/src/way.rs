@@ -3,7 +3,7 @@
 use std::cell::OnceCell;
 use std::ops::Range;
 
-use kino_document::{Calc, Layer, LayerId, Motion, PlacementId, Point, Project};
+use kino_document::{Calc, During, Early, Layer, LayerId, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
 use crate::follow::follows;
@@ -162,6 +162,58 @@ impl Track {
         let far = progress(calc.way("progress"), stops, time);
         Some((part.points.clone(), path, far))
     }
+
+    /// From when on something looks along it that is not told, and when it begins to lead
+    /// somewhere: not while it only stands where it begins. `None` when it never does.
+    fn begins(&self, points: &[Point], calc: &Calc) -> Option<[Time; 2]> {
+        let first = self.first?;
+        let from = self.parts.iter().map(|part| part.from.unwrap_or(first));
+        let mut long = from.filter(|from| {
+            let part = self.walk(points, calc, *from);
+            part.is_some_and(|(_, path, _)| path.length() > 0.0)
+        });
+        let starts = long.next()?;
+        // With 5, what only waits for its own time to begin already looks where it will go.
+        let waits = starts == Time::default() && calc.way("facing") > 4;
+        let waits = waits && starts == first;
+        Some([if waits { During::NO_BEGINNING } else { starts }, starts])
+    }
+
+    /// The moment of its way at which something looks along it at `time`: later than that while
+    /// it waits for the path to begin. `None` as long as it does not look along it.
+    pub fn looked_at(
+        &self,
+        points: &[Point],
+        calc: &Calc,
+        early: Option<&Early>,
+        time: Time,
+    ) -> Option<Time> {
+        let on_its_way = |(_, path, _): (_, &Path, _)| path.length() > 0.0;
+        if self.first? <= time && self.walk(points, calc, time).is_some_and(on_its_way) {
+            return Some(time);
+        }
+        let [usual, starts] = self.begins(points, calc)?;
+        (time >= looks(early, usual, starts)).then(|| time.max(starts))
+    }
+}
+
+/// From when on something looks along a path that begins to lead somewhere at `starts`.
+fn looks(early: Option<&Early>, usual: Time, starts: Time) -> Time {
+    match early {
+        Some(Early::At(t)) => (*t).min(starts),
+        Some(Early::Word(word)) if word == Early::ALWAYS => During::NO_BEGINNING,
+        Some(Early::Word(word)) if word == Early::START => starts,
+        _ => usual,
+    }
+}
+
+/// From when on of its own time something looks along a path, the same if nobody had said it, and
+/// when the path begins to lead somewhere. The beginning of all time is `During::NO_BEGINNING`.
+/// `None` when it never leads anywhere.
+#[must_use]
+pub fn looks_from(calc: &Calc, path: &kino_document::Path) -> Option<[Time; 3]> {
+    let [usual, starts] = Track::of(&path.points).begins(&path.points, calc)?;
+    Some([looks(path.early.as_ref(), usual, starts), usual, starts])
 }
 
 /// When it comes to a point that only bends the path. `None` when it never does.
