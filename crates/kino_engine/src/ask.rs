@@ -10,7 +10,7 @@ use kino_commands::others::{
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
     Broken, Color, Field, Files, Home, Is, Json, LayerId, Place, Placement, PlacementId, Project,
-    Remark, Value, WAYS,
+    Remark, SceneId, ShotId, Value, WAYS,
 };
 use kino_evaluate::{
     Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, differs, layer_of,
@@ -428,7 +428,16 @@ fn convert(args: Convert) -> Result<Json, Refusal> {
 fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Result<Json, Refusal> {
     let within = |is: Frame| object([("p", is.p.write()), ("axes", is.axes().to_vec().write())]);
     let where_one = |id| {
-        let is = kept.borrow_mut().whereabouts(project, id, args.t)?;
+        let stands_in = |scene| {
+            project
+                .placements
+                .get(&id)
+                .is_none_or(|(is, _)| *is == scene)
+        };
+        shows(project, args.shot, stands_in).map_err(|why| why.say)?;
+        let mut kept = kept.borrow_mut();
+        let (kept, project) = kept.in_shot(project, args.shot);
+        let is = kept.whereabouts(project, id, args.t)?;
         Ok(object([
             ("p", is.p.write()),
             ("facing", is.facing.write()),
@@ -443,6 +452,23 @@ fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Resul
         _ => Err(Refusal::bad(
             "either \"placement\" or \"placements\", not both",
         )),
+    }
+}
+
+/// That there is this shot, if there is to be one, and that it shows the right scene.
+pub fn shows(
+    project: &Project,
+    shot: Option<ShotId>,
+    is_right: impl Fn(SceneId) -> bool,
+) -> Result<(), Refusal> {
+    let Some(id) = shot else {
+        return Ok(());
+    };
+    let shot = project.shots.get(&id);
+    let (_, shot) = shot.ok_or_else(|| Refusal::unknown(format!("there is no {id}")))?;
+    match shot.scene.is_some_and(is_right) {
+        true => Ok(()),
+        false => Err(Refusal::bad("the shot shows another scene")),
     }
 }
 

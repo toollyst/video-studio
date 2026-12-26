@@ -25,7 +25,7 @@ const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1239;
+const FIRST_KB: usize = 1247;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -142,7 +142,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // dragged took 7: 4 of the engine for reading them and 3 of the page.
 // Keys for where something is along each axis took 19: with layers, whatever it is attached to and
 // all that is done with a whole motion, and making a path of them and the other way around.
-const EVERYTHING_KB: usize = 1503;
+// What is different in one shot alone took 7: a scene of its own for it, which keeps up with
+// whatever changes, and layers that lie on top of all others.
+const EVERYTHING_KB: usize = 1511;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
@@ -150,8 +152,9 @@ const EVERYTHING_KB: usize = 1503;
 /// copy of: put it into a function that takes a `dyn Record` or a `dyn Field` instead.
 ///
 /// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too, and
-/// by 20 for those over the keys of each axis.
-const RECORD_BYTES: usize = 3270;
+/// by 20 for those over the keys of each axis, and by 50 for those over what is different in one shot
+/// alone.
+const RECORD_BYTES: usize = 3320;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.

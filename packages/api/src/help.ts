@@ -1261,6 +1261,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       n: "The number of its frame. The first one is 0.",
       scene: "Or the scene.",
       t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
       camera: "The camera in the scene that it is seen through.",
       view: "Or from where it is seen.",
       point: "From (0, 0) at the top left to (1, 1).",
@@ -1309,6 +1310,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placement: "What stands in the scene.",
       placements: "Instead of `placement` several at once.",
       t: "The moment of the scene.",
+      shot: "The shot in which it is seen, because something can be different there alone.",
     },
   },
   "window.second": {

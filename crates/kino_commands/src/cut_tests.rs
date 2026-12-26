@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::thread;
 
-use kino_document::{Field, Order, Place, Project, Shot, ShotId, Span, Speed};
+use kino_document::{ChangeId, Field, Order, Override, Place, Project, Shot, ShotId, Span, Speed};
 use kino_evaluate::{FilmFrames, FilmMoment, evaluate_film, scene_time};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
@@ -373,6 +373,29 @@ fn two_shots_with_something_in_between_say_so() {
         };
         says(&mut world, c, Code::NotContinuous, &say);
     }
+    // What is different in one of them alone would get lost, or into the other one.
+    let id = ChangeId::new(1, [0; 10]);
+    let line = Override {
+        id,
+        how: "layer".into(),
+        ..Override::default()
+    };
+    for one in [a, c] {
+        world.project = begin.clone();
+        world.project.shots.get_mut(&one).unwrap().1.changes = vec![line.clone()];
+        let say = "something is different in shot 001-0017 alone or in shot 001-0010 alone, and \
+                   one would lose that";
+        says(&mut world, c, Code::NotContinuous, say);
+    }
+    // Both parts of a shot have what was different in it, so they are one again.
+    world.project = begin.clone();
+    world.project.shots.get_mut(&a).unwrap().1.changes = vec![line];
+    let was = world.project.shots.clone();
+    split(&mut world, new, FRAME).unwrap();
+    assert_eq!(world.project.shots[&new].1.changes.len(), 1);
+    join(&mut world, a, new).unwrap();
+    assert!(world.project.shots == was);
+
     // One that is off is not in the way, and stays.
     world.project = begin;
     world.project.shots.get_mut(&c).unwrap().1.skip = time(12 * FRAME);

@@ -32,6 +32,7 @@ pub const LAYERS: [&str; 7] = [
 ];
 /// The number of the keys among them, and of what is written about a placement and an entity.
 pub const TIME: usize = 2;
+const SHOT: usize = 1;
 const PLACEMENT: usize = 4;
 const ENTITY: usize = 6;
 
@@ -60,16 +61,18 @@ pub(crate) fn written_at(own: &Own, field: &str, keyed: Keyed, time: Time) -> Op
 
 /// A placement as its keys make it at `time`, and whether its size comes from keys. Notes in `say`
 /// which keys do nothing. `None` when it has none, because most have none and a copy takes time.
+/// The second stack is what lies on top in one shot alone.
 pub(crate) fn own_at<'a>(
     project: &Project,
     scene: SceneId,
     (placement, entity): (&'a Placement, &'a Entity),
-    stack: &[Laid],
+    [stack, on_top]: [&[Laid]; 2],
     time: Time,
     say: &mut Vec<String>,
 ) -> Option<Box<(Own<'a>, bool)>> {
     let is_about = |one: &&Channel| !one.keys.is_empty() && one.is_about(placement.id);
-    let rows = stack.iter().flat_map(|laid| &laid.layer.channels);
+    let rows = stack.iter().chain(on_top);
+    let rows = rows.flat_map(|laid| &laid.layer.channels);
     let mut fields: Vec<&str> = Vec::new();
     for one in rows.filter(is_about) {
         let field = one.field.as_str();
@@ -90,6 +93,10 @@ pub(crate) fn own_at<'a>(
             // Whatever else is written is in the copy already.
             let mut all = [const { None }; 7];
             all[TIME] = value(project, at, stack, (field, keyed), time, &below, None);
+            if !on_top.is_empty() {
+                let below = || all[TIME].clone().or_else(below);
+                all[SHOT] = value(project, at, on_top, (field, keyed), time, &below, None);
+            }
             wins(all).map(|(_, says)| says)
         });
         sized |= field == "at.s" || field.starts_with("body.");

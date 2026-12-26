@@ -21,6 +21,9 @@ mod follow;
 #[cfg(test)]
 mod follow_tests;
 mod frame;
+mod in_shot;
+#[cfg(test)]
+mod in_shot_tests;
 mod kept;
 mod keys;
 mod layers;

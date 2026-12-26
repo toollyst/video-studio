@@ -1600,6 +1600,8 @@ export type Args = {
     scene?: string | null | undefined;
     /** The moment of the scene. */
     t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
     /** The camera in the scene that it is seen through. */
     camera?: string | null | undefined;
     /** Or from where it is seen. */
@@ -1658,6 +1660,8 @@ export type Args = {
     placements?: string[] | null | undefined;
     /** The moment of the scene. */
     t: number;
+    /** The shot in which it is seen, because something can be different there alone. */
+    shot?: string | null | undefined;
   };
   /** Opens a second window that shows one of these, or closes it. */
   "window.second": {

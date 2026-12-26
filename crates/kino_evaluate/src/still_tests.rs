@@ -20,11 +20,11 @@ const BENDS: &str = r#","position":{"path":{"points":[{"id":"pt_0000000000000000
 /// What only a camera stands on: a hand that shakes.
 const SHAKES: &str = r#","rig":{"hand":[{"kind":"shake","values":{"size":1,"roll":5}}]}"#;
 
-fn json<T: Field + Default + 'static>(text: &str) -> T {
+pub fn json<T: Field + Default + 'static>(text: &str) -> T {
     Json::read(text, 1).unwrap().to().unwrap()
 }
 
-fn looks_at(id: PlacementId) -> String {
+pub fn looks_at(id: PlacementId) -> String {
     format!(r#","facing":{{"at":{{"target":{{"placement":"{id}"}}}}}}"#)
 }
 
@@ -44,7 +44,7 @@ fn entity(id: EntityId, kind: &str, body: &str, materials: &str) -> Entity {
     }
 }
 
-fn on(placement: PlacementId) -> Option<Parent> {
+pub fn on(placement: PlacementId) -> Option<Parent> {
     Some(Parent {
         placement,
         ..Parent::default()
@@ -90,14 +90,14 @@ fn check(
 }
 
 /// Writes another record in the place of one, or takes it away.
-fn put(project: &Project, at: Place, is: Option<Json>) -> Vec<Change> {
+pub fn put(project: &Project, at: Place, is: Option<Json>) -> Vec<Change> {
     let there = project.record(&at).map(|_| Change::Delete { at });
     let new = is.map(|is| Change::Create { at, is });
     there.into_iter().chain(new).collect()
 }
 
 /// Makes all of them, and gives those that undo it.
-fn apply(project: &mut Project, all: Vec<Change>) -> Vec<Change> {
+pub fn apply(project: &mut Project, all: Vec<Change>) -> Vec<Change> {
     let back = all.into_iter().map(|one| project.apply(one).unwrap());
     let mut back: Vec<_> = back.collect();
     back.reverse();
@@ -127,7 +127,7 @@ fn some_layer(dice: &mut Dice, other: PlacementId) -> Layer {
 }
 
 /// One of all that somebody can do to a scene, also what no command would.
-fn some_change(project: &Project, scene: SceneId, dice: &mut Dice) -> (usize, Vec<Change>) {
+pub fn some_change(project: &Project, scene: SceneId, dice: &mut Dice) -> (usize, Vec<Change>) {
     let ids: Vec<PlacementId> = project.placements.keys().copied().collect();
     let entities: Vec<EntityId> = project.entities.keys().copied().collect();
     let [id, other] = [(); 2].map(|()| ids[dice.below(ids.len() as u64) as usize]);

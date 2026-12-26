@@ -267,6 +267,16 @@ pub fn that_count(motion: &Motion) -> impl Iterator<Item = &Layer> + Clone {
     all.filter(|layer| layer.on && layer.mask.is_empty())
 }
 
+/// Those that lie on top of all others in one shot alone.
+pub(crate) fn on_top<'a>(
+    project: &Project,
+    motion: &'a Motion,
+) -> impl Iterator<Item = (usize, &'a Layer)> + Clone {
+    let all = motion.layers().iter().enumerate();
+    let all = all.filter(|(_, layer)| layer.is_of_shot());
+    all.take(if project.is_for_shot() { usize::MAX } else { 0 })
+}
+
 /// Those that count at `time`, from below. `solo` is whether only the ones are seen that say so,
 /// when there are any. What cannot be calculated is noted in `say`.
 pub(crate) fn stack<'a>(
@@ -277,6 +287,14 @@ pub(crate) fn stack<'a>(
 ) -> Vec<Laid<'a>> {
     let solo = solo && by_hand(motion).any(|(_, layer)| layer.on && layer.solo);
     let all = by_hand(motion).filter(|(_, layer)| !solo || layer.solo);
+    that_weigh(&mut { all }, time, say)
+}
+
+pub(crate) fn that_weigh<'a>(
+    all: &mut dyn Iterator<Item = (usize, &'a Layer)>,
+    time: Time,
+    say: &mut Vec<String>,
+) -> Vec<Laid<'a>> {
     let all = all.filter_map(|(at, layer)| match weight(layer, time) {
         Ok(w) => Some(Laid { at, layer, w: w? }),
         Err(why) => {

@@ -239,7 +239,7 @@ fn shows(
     if !entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
         return Err("the camera of this shot is not a camera".into());
     }
-    let at = kept.evaluate_scene(project, scene, Some(camera), t);
+    let at = kept.evaluate_in_shot(project, Some(shot.id), (scene, t), Some(camera));
     Ok((Some(scene), at))
 }
 

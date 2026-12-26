@@ -22,6 +22,7 @@ mod field;
 mod files;
 mod film_records;
 mod id;
+mod in_shot;
 mod json;
 mod kept;
 mod keyable;

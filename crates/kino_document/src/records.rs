@@ -212,7 +212,7 @@ record! {
         content: Content = Content::default(), name: String = String::new(),
         note: String = String::new(), off: bool = false,
         camera_clock as "cameraClock": String = "scene".into() => asleep,
-        changes: Vec<Override> = vec![] => asleep, pins: Vec<Pin> = vec![] => asleep,
+        changes: Vec<Override> = vec![], pins: Vec<Pin> = vec![] => asleep,
         takes: Vec<Performed> = vec![] => asleep, stage: String = String::new() => asleep,
         status: String = String::new() => asleep, sketch: Vec<Panel> = vec![] => asleep,
         lead: Json = empty() => asleep, tail: Json = empty() => asleep,

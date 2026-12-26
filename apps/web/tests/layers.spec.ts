@@ -1,3 +1,4 @@
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 
 // The picture has room for exactly 960 × 540 then.
@@ -386,4 +387,42 @@ test("two layers become one, and nothing looks different", async ({ page }, info
   await merge.click();
   await expect(page.getByRole("alert").first()).toContainText("is locked");
   await expect(layers(page)).toHaveCount(2);
+});
+
+test("what is different in one shot alone is seen and told there", async ({ page }, info) => {
+  const folder = info.outputPath("one-shot");
+  cpSync("tests/projects/two-shots", folder, { recursive: true });
+  const file = `${folder}/films/fi_01kdvdna01e008000000000001/shots.jsonl`;
+  const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+  const one = (n: number, placement: string, more: object) => ({
+    id: `ch_0000000000000000000000000${n}`,
+    ...{ on: { placement }, how: "layer" },
+    value: { id: `ly_0000000000000000000000000${n}`, mode: "add", ...more },
+  });
+  const up = { position: { axes: { y: { keys: [{ t: 0, v: 1.5 }] } } } };
+  const changes = [
+    one(1, "pl_01kdvdna0be00800000000000b", up),
+    one(2, "pl_01kdvdna0ae00800000000000a", { ...up, rig: {}, from: "hand" }),
+  ];
+  lines[2] = JSON.stringify({ ...JSON.parse(lines[2] ?? ""), changes });
+  writeFileSync(file, `${lines.join("\n")}\n`);
+
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await field(page, "Open a project folder").setInputFiles(folder);
+  await choose(page, "Ball");
+  await isAt(page, [3, 1, -4]);
+  // The second one begins there.
+  for (const [frame, y] of [
+    ["59", 1],
+    ["60", 2.5],
+    ["80", 2.5],
+    ["0", 1],
+  ] as const) {
+    await field(page, "Frame").fill(frame);
+    await field(page, "Frame").press("Enter");
+    await isAt(page, [3, y, -4]);
+    const why = page.getByText(/what is different in this shot is left out: it comes from "hand"/);
+    await expect(why.first()).toBeVisible({ visible: y > 1 });
+  }
 });

@@ -409,7 +409,7 @@ impl Engine {
         all.moment.finish = self
             .drag
             .look(project, |project, _| chosen_finish(project, film));
-        self.show_moment(&mut all.moment, Some((scene, time)));
+        self.show_moment(&mut all.moment, Some((scene, time)), None);
         seen(&all, self.views.aspect())
     }
 
@@ -443,7 +443,7 @@ impl Engine {
     fn show_film_moment(&mut self, is: Option<&mut FilmMoment>) {
         if let Some(is) = is {
             let scene = is.scene.map(|scene| (scene, is.t));
-            self.show_moment(&mut is.at.moment, scene);
+            self.show_moment(&mut is.at.moment, scene, Some(is.shot));
         }
     }
 
@@ -481,7 +481,8 @@ impl Engine {
                 let scene = scene_of(project, &project.shots.get(&is.shot)?.1);
                 if let (Some(_), Some(scene)) = (camera, scene) {
                     let finish = is.at.moment.finish;
-                    is.at = kept.evaluate_scene(project, scene, camera, is.t);
+                    let shot = Some(is.shot);
+                    is.at = kept.evaluate_in_shot(project, shot, (scene, is.t), camera);
                     is.at.moment.finish = finish;
                     (is.scene, is.nothing) = (Some(scene), None);
                 }
