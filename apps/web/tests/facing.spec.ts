@@ -179,9 +179,12 @@ test("a thing that begins later waits as it will go, or as somebody says", async
     await field(page, "Frame").fill(frame);
     await page.keyboard.press("Enter");
   };
-  await go("0");
   const looks = async () => (await facing.textContent())?.split("facing ")[1]?.split(" · ")[0];
-  const begins = await looks();
+  // Where it looks in the first frame. In the one before it is on its way.
+  const begins = "0.98, 0.00, 0.21";
+  await expect.poll(looks).not.toBe(begins);
+  await go("0");
+  await expect.poll(looks).toBe(begins);
   const begin = await howMany(history(page));
   await field(page, "Later by").fill("1");
   await page.keyboard.press("Enter");
