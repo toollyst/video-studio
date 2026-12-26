@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { entered } from "@kopfkino/ui";
 import { expect, test } from "vitest";
 import { anglesOf, forwardOf, turnOf } from "../src/angles.ts";
-import type { Assets, Body, Eye, Outline, Packed, Turn } from "../src/bridge/messages.ts";
+import type { Assets, Body, Eye, Outline, Packed, Point, Turn } from "../src/bridge/messages.ts";
 import { pack, zip } from "../src/bridge/zip.ts";
 import { cameraNames, nextName } from "../src/names.ts";
 import { placeOf } from "../src/place.ts";
@@ -59,10 +59,14 @@ test("going around keeps what is in the middle and how far it is", () => {
   expect(up).toMatchObject({ middle: [1, 2, -2], far: 5 });
 });
 
+type Without<T> = T extends { origin: string } ? Omit<T, "origin"> : never;
+type Shape = Without<Body>;
+
 test("a new thing goes where one looks, and stands on the floor", () => {
   const entity = (kind: string, body: Body | null) =>
     ({ kind, body }) as Outline["entities"][number];
-  const box = entity("shape", { shape: "box", size: [1, 3, 1] });
+  const cube: Shape = { shape: "box", size: [1, 3, 1], round: 0, roundSteps: 4 };
+  const box = entity("shape", { ...cube, origin: "middle" } as Body);
   const from = (y: number, x: number): Eye => ({
     ...START,
     p: [1.234, y, 0],
@@ -71,12 +75,26 @@ test("a new thing goes where one looks, and stands on the floor", () => {
   expect(placeOf(box, from(2, -45))).toEqual({ p: [1.23, 1.5, -2] });
   expect(placeOf(box, from(2, 10))).toEqual({ p: [0, 1.5, 0] });
   expect(placeOf(box, from(60, -30))).toEqual({ p: [0, 1.5, 0] });
-  expect(placeOf(entity("shape", { shape: "ball", radius: 0.5 }), null)).toEqual({
-    p: [0, 0.5, 0],
-  });
-  expect(placeOf(entity("shape", { shape: "plane", size: [1, 1] }), null)).toEqual({
-    p: [0, 0.01, 0],
-  });
+  const pieces = { around: 64, up: 32 };
+  const [round, size] = [{ radius: 0.5, ...pieces }, [2, 1, 3] as Point];
+  const shapes: [Shape, number][] = [
+    [cube, 1.5],
+    [{ shape: "ball", ...round }, 0.5],
+    [{ shape: "cylinder", height: 3, ...round }, 1.5],
+    [{ shape: "cone", height: null, ...round }, 0],
+    [{ shape: "capsule", length: 3, ...round }, 2],
+    [{ shape: "stairs", size, steps: 5 }, 0.5],
+    [{ shape: "ramp", size }, 0.5],
+  ];
+  for (const [shape, high] of shapes) {
+    const at = (origin: "middle" | "floor") =>
+      placeOf(entity("shape", { ...shape, origin } as Body), null).p?.[1];
+    expect([at("middle"), at("floor")]).toEqual([high, 0]);
+  }
+  expect(placeOf(entity("shape", { shape: "plane", size: [1, 1], origin: "floor" }), null)).toEqual(
+    { p: [0, 0.01, 0] },
+  );
+  expect(placeOf(entity("point", { form: "cross", color: null }), null).p).toEqual([0, 0, 0]);
   const eye = from(2, 10);
   expect(placeOf(entity("camera", null), eye)).toEqual({ p: eye.p, q: eye.q });
   const sun = placeOf(entity("light", null), eye);

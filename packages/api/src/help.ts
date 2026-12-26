@@ -249,7 +249,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new entity.",
       name: "What it is called.",
       kind: "What sort of thing it is.",
-      body: "What it is made of, with its measures in meters. A shape needs one.",
+      body: "What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture.",
       category: "Where it is found in the library. Without one, what its kind says.",
     },
   },
@@ -274,7 +274,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "entity.setBody": {
-    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size.",
+    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did.",
     args: {
       entity: "The entity.",
       body: "The part of its body that changes.",

@@ -107,12 +107,18 @@ fn one_layer_is_what_it_always_was() {
             // This has every digit of every number.
             let is = format!("{:?}", seen(&world, &world.0, dice.part() * 4.0));
             let is = is.replace(", focus_m: None", "");
-            for byte in is.bytes() {
-                sum = (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            // How a shape is written down is nothing to a layer.
+            let (first, rest) = is.split_once("shapes: {").unwrap();
+            let rest = &rest[rest.find("pictures: ").unwrap()..];
+            for part in [first, rest].concat().split("MeshKey(") {
+                let digits = part.find(|x: char| !x.is_ascii_digit());
+                for byte in part[digits.unwrap()..].bytes() {
+                    sum = (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+                }
             }
         }
     }
-    assert_eq!(sum, 10_846_276_542_058_698_717);
+    assert_eq!(sum, 11_029_625_415_535_354_883);
 }
 
 /// Some more layers for all three, that cover or add, and weigh whatever they like.

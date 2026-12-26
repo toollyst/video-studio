@@ -1,11 +1,11 @@
 {
-  "format": "entity/3",
+  "format": "entity/4",
   "id": "en_01kdvdna06e008000000000006",
   "name": "Ball",
   "order": "a2",
   "kind": "shape",
   "category": "prop",
-  "body": {"shape":"ball","params":{"radius":1}},
+  "body": {"shape":"ball","origin":"floor","params":{"radius":1,"around":48,"up":24}},
   "releases": [
     {"number":1,"hash":"ab06"}
   ]

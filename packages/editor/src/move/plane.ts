@@ -41,6 +41,11 @@ export function spotOf(sight: Sight, at: Point): Spot | undefined {
   return is[2] >= NEAR ? spot(is) : undefined;
 }
 
+/** How many meters there take so much of the height of the picture. */
+export function metersOf(sight: Sight, at: Point, part: number): number {
+  return 2 * part * from(sight, at)[2] * Math.hypot(...sight.up);
+}
+
 /** The part of a straight line that is in front of the camera. */
 export function pieceOf(sight: Sight, a: Point, b: Point): [Spot, Spot] | undefined {
   const [one, two] = [from(sight, a), from(sight, b)];

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use kino_commands::{About, Args, Cost, Envelope, History, about};
 use kino_document::{Files, Is, Json, Place, PlacementId, Project};
-use kino_evaluate::{FilmFrames, SceneMoment, Shape, evaluate_film, evaluate_scene, whereabouts};
+use kino_evaluate::{FilmFrames, SceneMoment, evaluate_film, evaluate_scene, whereabouts};
 use kino_frame::{Behind, Camera, Light};
 use kino_math::{FLICKS_PER_SECOND, Time, length, subtract};
 use kino_store::{Found, Memory, Store, Write};
@@ -591,9 +591,9 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         )?;
     }
     at.boxes.values().try_for_each(|at| all("a grey box", at))?;
-    at.all_shapes().try_for_each(|(_, shape)| match shape {
-        Shape::Block(size) => all("a block", size),
-        Shape::Ball(radius) => all("a ball", &[*radius]),
-        Shape::Plane(size) => all("a plane", size),
-    })
+    let points = at.overlays.iter();
+    let mut points = points.map(|(_, is)| [is.place.at, is.facing, is.color.map(f64::from)]);
+    points.try_for_each(|is| all("a point", is.as_flattened()))?;
+    let mut shapes = at.all_shapes();
+    shapes.try_for_each(|(_, is)| all("a shape", &[&is.size[..], &[is.part]].concat()))
 }

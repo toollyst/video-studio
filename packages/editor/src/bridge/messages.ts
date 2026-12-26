@@ -94,12 +94,26 @@ export type SceneView = {
 };
 
 /**
+ * A point in a scene, which is in no picture that is given out: where it is, where its axes and
+ * its front go, and its color in sRGB from 0 to 1.
+ */
+export type Mark = {
+  placement: string;
+  form: "cross" | "ball" | "arrow";
+  p: Point;
+  axes: [Point, Point, Point];
+  front: Point;
+  color: Point;
+};
+
+/**
  * What is not in the picture and why, or where the middle of the grey box is that stands there
- * instead, from where it is seen when it shows something, and for
- * every placement that was asked for where it is.
+ * instead, the points that are shown over it, from where it is seen when it shows something, and
+ * for every placement that was asked for where it is.
  */
 export type Look = {
   leftOut: { placement: string; say: string; box?: Point }[];
+  overlays: Mark[];
   camera: Sight | null;
   where: Record<string, Where | Refused>;
 };

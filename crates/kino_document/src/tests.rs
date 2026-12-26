@@ -165,6 +165,12 @@ fn some_project(seed: u64, unknown: bool) -> Project {
             Body::Box(body) => ("shape", Some((&mut body.shape, "box"))),
             Body::Ball(body) => ("shape", Some((&mut body.shape, "ball"))),
             Body::Plane(body) => ("shape", Some((&mut body.shape, "plane"))),
+            Body::Cylinder(body) => ("shape", Some((&mut body.shape, "cylinder"))),
+            Body::Cone(body) => ("shape", Some((&mut body.shape, "cone"))),
+            Body::Capsule(body) => ("shape", Some((&mut body.shape, "capsule"))),
+            Body::Stairs(body) => ("shape", Some((&mut body.shape, "stairs"))),
+            Body::Ramp(body) => ("shape", Some((&mut body.shape, "ramp"))),
+            Body::Point(_) => ("point", None),
             Body::Camera(_) => ("camera", None),
             Body::Sun(body) => ("light", Some((&mut body.shape, "sun"))),
             Body::Drawing(_) => ("drawing", None),
@@ -973,7 +979,7 @@ pub fn some_change(project: &Project, random: &mut Random) -> Change {
 #[test]
 fn every_change_can_be_taken_back() {
     let mut done = [0; 7];
-    for seed in 0..125 {
+    for seed in 0..150 {
         let mut project = some_project(seed, false);
         let mut random = Random {
             state: seed,

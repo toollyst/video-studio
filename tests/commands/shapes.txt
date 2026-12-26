@@ -1,0 +1,41 @@
+# All shapes that are only numbers, on a floor, and a point that only an editor shows.
+seed 1767225600000
+project.rename {"name":"Shapes"}
+film = film.create {"name":"Film"}
+film.setGrade {"film":"$film","transform":"plain"}
+set = scene.create {"name":"Scene 1","locationName":"Stage"}
+
+floor = entity.create {"name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[40,40]}}}
+box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box","origin":"floor","params":{"size":[1.6,1.2,1.2],"round":0.15,"roundSteps":6}}}
+ball = entity.create {"name":"Ball","kind":"shape","body":{"shape":"ball","origin":"floor","params":{"radius":0.8}}}
+pillar = entity.create {"name":"Cylinder","kind":"shape","body":{"shape":"cylinder","params":{"radius":0.5,"height":1.8}}}
+roof = entity.create {"name":"Cone","kind":"shape","body":{"shape":"cone","params":{"radius":0.8,"height":1.8}}}
+sheet = entity.create {"name":"Plane","kind":"shape","body":{"shape":"plane","params":{"size":[1.6,1.6]}}}
+post = entity.create {"name":"Capsule","kind":"shape","body":{"shape":"capsule","params":{"radius":0.45,"length":0.9}}}
+steps = entity.create {"name":"Stairs","kind":"shape","body":{"shape":"stairs","params":{"size":[1.6,1.4,2.2],"steps":6}}}
+slope = entity.create {"name":"Ramp","kind":"shape","body":{"shape":"ramp","params":{"size":[1.6,1,2.2]}}}
+goal = entity.create {"name":"Goal","kind":"point"}
+a = entity.create {"name":"Camera","kind":"camera"}
+
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0.85,0.3,0.25]}}}
+entity.setMaterial {"entity":"$ball","values":{"base_color":{"space":"srgb","v":[0.9,0.6,0.2]}}}
+entity.setMaterial {"entity":"$pillar","values":{"base_color":{"space":"srgb","v":[0.85,0.8,0.3]}}}
+entity.setMaterial {"entity":"$roof","values":{"base_color":{"space":"srgb","v":[0.4,0.7,0.35]}}}
+entity.setMaterial {"entity":"$sheet","values":{"base_color":{"space":"srgb","v":[0.3,0.7,0.7]}}}
+entity.setMaterial {"entity":"$post","values":{"base_color":{"space":"srgb","v":[0.3,0.5,0.85]}}}
+entity.setMaterial {"entity":"$steps","values":{"base_color":{"space":"srgb","v":[0.55,0.4,0.8]}}}
+entity.setMaterial {"entity":"$slope","values":{"base_color":{"space":"srgb","v":[0.8,0.4,0.65]}}}
+
+placement.drop {"scene":"$set","entity":"$floor"}
+placement.drop {"scene":"$set","entity":"$box","p":[-3.6,0,-1.6],"q":[0,0.2588190451025207,0,0.9659258262890683]}
+placement.drop {"scene":"$set","entity":"$ball","p":[-1.2,0,-1.6]}
+placement.drop {"scene":"$set","entity":"$pillar","p":[1.2,0,-1.6]}
+placement.drop {"scene":"$set","entity":"$roof","p":[3.6,0,-1.6]}
+placement.drop {"scene":"$set","entity":"$sheet","p":[-3.6,0.6,1.8],"q":[0.3826834323650898,0,0,0.9238795325112867]}
+placement.drop {"scene":"$set","entity":"$post","p":[-1.2,0,1.8]}
+placement.drop {"scene":"$set","entity":"$steps","p":[1.2,0,1.8],"q":[0,0.2588190451025207,0,0.9659258262890683]}
+placement.drop {"scene":"$set","entity":"$slope","p":[3.6,0,1.8],"q":[0,0.2588190451025207,0,0.9659258262890683]}
+placement.drop {"scene":"$set","entity":"$goal","p":[0,1.4,3.4]}
+wide = placement.drop {"scene":"$set","entity":"$a","p":[0,5.2,10.5],"q":[-0.2164396139381029,0,0,0.9762960071199334]}
+
+shot.add {"film":"$film","scene":"$set","camera":"$wide","length":1411200000}

@@ -463,8 +463,8 @@ fn what_is_flat_is_seen_and_what_has_no_size_only_waits() {
 fn what_is_hidden_has_no_grey_box() {
     let (mut project, id) = (project("two-shots"), placement(BALL));
     let entity = project.placements[&id].1.entity;
-    let cone = Body::of("shape", json(r#"{"shape":"cone"}"#)).unwrap();
-    project.entities.get_mut(&entity).unwrap().body = cone;
+    let torus = Body::of("shape", json(r#"{"shape":"torus"}"#)).unwrap();
+    project.entities.get_mut(&entity).unwrap().body = torus;
     let row = [(0, true.write()), (SECOND, false.write())];
     keys(&mut project, id, "show.picture", "step", &row);
     let boxes = |t| seen(&project, id, t).boxes.contains_key(&id);

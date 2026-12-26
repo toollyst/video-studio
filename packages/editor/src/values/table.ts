@@ -38,21 +38,35 @@ export type ValueRow = {
   moves?: (of: Of) => boolean;
 };
 
-const size = (label: string[], read: ValueRow["read"]): ValueRow => ({
-  label,
-  path: "body.params.size",
-  as: "length",
-  min: 0,
-  does: "entity.setBody",
-  read,
-  args: ({ id }, size) => ({ entity: id, body: { params: { size } } }),
-});
 const shape = ({ entity }: Pick<Of, "entity">) =>
   entity?.body && "shape" in entity.body ? entity.body : undefined;
-const sizeOf = (of: Of) => {
-  const is = shape(of);
-  return is && "size" in is ? is.size : undefined;
-};
+/** One measure of a shape, as the engine calls it. */
+const measure = (
+  name: string,
+  label: string | string[],
+  as: "length" | "number" = "length",
+): ValueRow => ({
+  label,
+  path: `body.params.${name}`,
+  as,
+  min: 0,
+  does: "entity.setBody",
+  read: (of) => {
+    const is = (shape(of) as Record<string, unknown> | undefined)?.[name];
+    return typeof is === "number" ? [is] : (is as number[] | null | undefined);
+  },
+  args: ({ id }, values) => {
+    // A hand and a calculation can end between two numbers of pieces.
+    const all = as === "number" ? values.map((x) => Math.round(Number(x))) : values;
+    return { entity: id, body: { params: { [name]: typeof label === "string" ? all[0] : all } } };
+  },
+  ...(as === "number" && { step: 1 }),
+});
+const SIZE = measure("size", ["width", "height", "depth"]);
+const RADIUS = measure("radius", "radius");
+const HEIGHT = measure("height", "height");
+const AROUND = measure("around", "pieces around", "number");
+const UP = measure("up", "pieces up", "number");
 const text = (label: string, does: Name, of: "shot" | "entity" | "scene", name: string) =>
   ({
     label,
@@ -70,23 +84,18 @@ export const TABLE: Record<string, ValueRow[]> = {
   ],
   scene: [text("Scene number", "scene.setNumber", "scene", "number")],
   entity: [text("Name", "entity.rename", "entity", "name")],
-  "shape.box": [size(["width", "height", "depth"], sizeOf)],
-  "shape.plane": [size(["width", "depth"], sizeOf)],
-  "shape.ball": [
-    {
-      label: "radius",
-      path: "body.params.radius",
-      as: "length",
-      min: 0,
-      does: "entity.setBody",
-      read: (of) => {
-        const is = shape(of);
-        if (!is || !("radius" in is)) return undefined;
-        return is.radius === null ? null : [is.radius];
-      },
-      args: ({ id }, [radius]) => ({ entity: id, body: { params: { radius } } }),
-    },
+  "shape.box": [
+    SIZE,
+    measure("round", "round edges"),
+    measure("roundSteps", "pieces of an edge", "number"),
   ],
+  "shape.plane": [measure("size", ["width", "depth"])],
+  "shape.ball": [RADIUS, AROUND, UP],
+  "shape.cylinder": [RADIUS, HEIGHT, AROUND],
+  "shape.cone": [RADIUS, HEIGHT, AROUND],
+  "shape.capsule": [RADIUS, measure("length", "straight part"), AROUND, UP],
+  "shape.stairs": [SIZE, measure("steps", "steps", "number")],
+  "shape.ramp": [SIZE],
   placement: [
     {
       label: ["x", "y", "z"],

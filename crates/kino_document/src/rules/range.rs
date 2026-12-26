@@ -36,12 +36,16 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 35] = [
+pub const LIMITS: [&str; 39] = [
     "power",
     "size.box",
     "size.plane",
     "size.keys",
     "radius",
+    "height",
+    "length",
+    "round",
+    "count",
     "sensor",
     "lens",
     "sky.color",
@@ -131,38 +135,54 @@ fn those(all: &[f64], wrong: &dyn Fn(f64) -> bool) -> Vec<String> {
 /// What an entity is made of.
 #[must_use]
 pub fn body(body: &Body) -> Vec<Limit> {
-    let one = std::slice::from_ref;
-    let above_0 = |name, path, field, all: Option<&[f64]>| {
-        let bad = those(all.unwrap_or_default(), &|x| x <= 0.0);
-        let say = format!("\"{field}\" has to be more than 0");
-        limit(name, path, 0, bad, &say, "write only numbers above 0")
+    let mut out = Vec::new();
+    let mut length = |name, path: &'static str, all: &[f64], from_0: bool| {
+        let field = path.rsplit('.').next().unwrap_or_default();
+        let bad = those(all, &|x| x < 0.0 || x == 0.0 && !from_0);
+        let (say, fix) = match from_0 {
+            true => (format!("\"{field}\" cannot be below 0"), "write 0 or more"),
+            false => {
+                let say = format!("\"{field}\" has to be more than 0");
+                (say, "write only numbers above 0")
+            }
+        };
+        out.extend(limit(name, path, 0, bad, &say, fix));
     };
-    match body {
-        Body::Box(is) => {
-            let size = is.params.size.fixed().map(|all| &all[..]);
-            above_0("size.box", "params.size", "size", size)
-        }
-        Body::Plane(is) => {
-            let size = is.params.size.fixed().map(|all| &all[..]);
-            above_0("size.plane", "params.size", "size", size)
-        }
-        Body::Ball(is) => {
-            let radius = is.params.radius.fixed().map(one);
-            above_0("radius", "params.radius", "radius", radius)
-        }
-        Body::Camera(is) => {
-            let mut all = above_0("sensor", "sensor", "sensor", Some(&is.sensor));
-            all.extend(above_0("lens", "lens", "lens", is.lens.fixed().map(one)));
-            all
-        }
-        Body::Sun(is) => {
-            let power = is.params.power.fixed().map(one).unwrap_or_default();
-            let bad = those(power, &|x| x < 0.0);
-            let say = "\"power\" cannot be below 0";
-            limit("power", "params.power", 0, bad, say, "write 0 or more")
-        }
-        Body::Drawing(_) | Body::Other(_) => Vec::new(),
+    if let Body::Camera(is) = body {
+        length("sensor", "sensor", &is.sensor, false);
     }
+    for (path, is) in body.lengths().into_iter().flatten() {
+        let all = is.fixed().unwrap_or_default();
+        let (name, from_0) = match path {
+            "params.size" if all.len() == 2 => ("size.plane", false),
+            "params.size" => ("size.box", false),
+            "params.radius" => ("radius", false),
+            "params.height" => ("height", false),
+            "params.length" => ("length", true),
+            "params.round" => ("round", true),
+            "params.power" => ("power", true),
+            _ => ("lens", false),
+        };
+        length(name, path, all, from_0);
+    }
+    for (path, is, [least, most]) in body.counts().into_iter().flatten() {
+        let bad = Vec::from_iter((is < least || is > most).then(|| is.to_string()));
+        let field = path.rsplit('.').next().unwrap_or_default();
+        let say = format!("\"{field}\" is a whole number from {least} to {most}");
+        let fix = format!("write a number from {least} to {most}");
+        out.extend(limit("count", path, 0, bad, &say, &fix));
+    }
+    if let Body::Point(is) = body
+        && is.color.is_some()
+    {
+        let names = ["value.color", "value.nits", "value.least", "value.most"];
+        let all = color(names, "color", is.color.as_ref(), true).into_iter();
+        out.extend(all.map(|one| {
+            let path = [&[field("color")], &one.path[..]].concat();
+            Limit { path, ..one }
+        }));
+    }
+    out
 }
 
 /// The value of a key in `field`. It is as for a fixed one, only that what grows can begin with
@@ -192,7 +212,7 @@ pub fn key(field: &str, json: &Json) -> Vec<Limit> {
         "body.sensor" => above_0("sensor"),
         "body.lens" => above_0("lens"),
         "body.params.power" => from_0("power", "\"power\" cannot be below 0"),
-        "body.params.size" | "body.params.radius" => {
+        _ if field.starts_with("body.params.") => {
             from_0("size.keys", &format!("\"{field}\" has to be 0 or more"))
         }
         _ => Vec::new(),

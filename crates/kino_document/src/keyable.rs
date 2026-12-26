@@ -122,10 +122,7 @@ impl<'a> Own<'a> {
     }
 
     fn has_surface(&self) -> bool {
-        matches!(
-            self.entity.body,
-            Body::Box(_) | Body::Ball(_) | Body::Plane(_)
-        )
+        self.entity.body.origin().is_some()
     }
 
     /// Nobody sees a camera or a light itself, and they have no size.
@@ -379,18 +376,28 @@ mod tests {
             .filter(|one| one.drawn && one.sort != Sort::Direction);
         let drawn: Vec<_> = drawn.map(|one| one.name).collect();
         assert!(drawn.len() > 8, "{drawn:?}");
-        for (body, own) in [
-            (r#"{"shape":"box"}"#, "body.params.size numbers"),
-            (r#"{"shape":"ball"}"#, "body.params.radius number"),
-            (r#"{"shape":"plane"}"#, "body.params.size numbers"),
+        for (shape, own) in [
+            ("box", &["size numbers", "round number"][..]),
+            ("ball", &["radius number"]),
+            ("cylinder", &["radius number", "height number"]),
+            ("cone", &["radius number", "height number"]),
+            ("plane", &["size numbers"]),
+            ("capsule", &["radius number", "length number"]),
+            ("stairs", &["size numbers"]),
+            ("ramp", &["size numbers"]),
         ] {
-            let is = list("shape", body);
-            assert_eq!(is[..3], [here[0], here[1], own]);
-            let names = is[3..]
+            assert!(Body::SHAPES.contains(&shape));
+            let is = list("shape", &format!(r#"{{"shape":"{shape}"}}"#));
+            assert_eq!(is[..2], here);
+            let (sizes, surface) = is[2..].split_at(own.len());
+            let own = own.iter().map(|one| format!("body.params.{one}"));
+            assert_eq!(sizes, own.collect::<Vec<_>>());
+            let names = surface
                 .iter()
                 .map(|one| one.split([' ', '.']).nth(3).unwrap());
             assert_eq!(names.collect::<Vec<_>>(), drawn);
         }
+        assert_eq!(list("point", "{}"), here);
         assert_eq!(
             list("camera", "{}"),
             ["body.sensor numbers", "body.lens number"]
@@ -400,6 +407,6 @@ mod tests {
             ["body.params.power number"]
         );
         // What only a newer version knows takes everything, and so nothing.
-        assert_eq!(list("shape", r#"{"shape":"cone","size":1}"#), here);
+        assert_eq!(list("shape", r#"{"shape":"torus","size":1}"#), here);
     }
 }

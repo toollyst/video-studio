@@ -7,7 +7,7 @@ use super::{Broken, MOMENT, Rule, field, layers, motion, placed, rigged, seconds
 use crate::change::{Place, Step};
 use crate::field::During;
 use crate::files::Project;
-use crate::records::{Body, Motion, Point, TurnAxes};
+use crate::records::{Length, Motion, Point, TurnAxes};
 use crate::scene_records::Axes;
 use crate::value::{Key, Value};
 
@@ -27,9 +27,10 @@ fn keys<T>(all: &[Key<T>], project: &Project, at: Place, to: Vec<Step>, out: &mu
 }
 
 /// The same for keys that stand in a field itself.
-fn own<T>(value: &Value<T>, project: &Project, at: Place, to: &'static str, out: &mut Vec<Broken>) {
+fn own<T>(value: &Value<T>, project: &Project, at: Place, to: Vec<Step>, out: &mut Vec<Broken>) {
     if let Value::Keys(is) = value {
-        keys(&is.keys, project, at, way(&[], to, &[]), out);
+        let to = [&to[..], &[field("keys")]].concat();
+        keys(&is.keys, project, at, to, out);
     }
 }
 
@@ -137,7 +138,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
     match at {
         Place::Placement(..) | Place::Within(..) if let Some(is) = placed(project, at) => {
             if let Place::Placement(..) = at {
-                own(&is.at.s, project, at, "at.s.keys", out);
+                own(&is.at.s, project, at, way(&[], "at.s", &[]), out);
             }
             for (n, step) in is.clock.step.iter().enumerate() {
                 if step.range.is_some_and(|[from, end]| end <= from) {
@@ -151,19 +152,13 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             }
         }
         Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
-            match &entity.body {
-                Body::Box(is) => own(&is.params.size, project, at, "body.params.size.keys", out),
-                Body::Ball(is) => own(
-                    &is.params.radius,
-                    project,
-                    at,
-                    "body.params.radius.keys",
-                    out,
-                ),
-                Body::Plane(is) => own(&is.params.size, project, at, "body.params.size.keys", out),
-                Body::Sun(is) => own(&is.params.power, project, at, "body.params.power.keys", out),
-                Body::Camera(is) => own(&is.lens, project, at, "body.lens.keys", out),
-                Body::Drawing(_) | Body::Other(_) => {}
+            for (path, is) in entity.body.lengths().into_iter().flatten() {
+                let to = way(&[field("body")], path, &[]);
+                match is {
+                    Length::One(is) => own(is, project, at, to, out),
+                    Length::Two(is) => own(is, project, at, to, out),
+                    Length::Three(is) => own(is, project, at, to, out),
+                }
             }
             for (slot, material) in entity.materials.iter() {
                 for value in material.base.values() {
