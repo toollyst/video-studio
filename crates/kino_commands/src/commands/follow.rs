@@ -346,7 +346,7 @@ fn take_away(
 }
 
 /// The way to one that a layer follows.
-fn way_to(spot: Spot, span: Option<usize>) -> Vec<Step> {
+pub fn way_to(spot: Spot, span: Option<usize>) -> Vec<Step> {
     let mut path = [&spot.layer()[..], &[Step::Field("position")]].concat();
     if let Some(n) = span {
         path.extend([Step::Field("spans"), Step::At(n)]);

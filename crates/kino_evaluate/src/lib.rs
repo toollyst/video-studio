@@ -72,6 +72,7 @@ pub use kept::Kept;
 pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
+pub use order::in_order;
 pub use path::SAME;
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};

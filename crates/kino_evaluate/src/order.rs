@@ -204,6 +204,14 @@ impl Order {
     }
 }
 
+/// All of a scene, each after everything that has a say in where it is.
+#[must_use]
+pub fn in_order(project: &Project, scene: SceneId) -> Vec<PlacementId> {
+    let Order { needs, row, .. } = Order::of(project, scene);
+    let places = row.iter().filter(|(grain, _)| !grain.turn);
+    places.map(|(grain, _)| needs[grain.number].0).collect()
+}
+
 fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {
     needs.binary_search_by_key(&id, |(id, _)| *id).ok()
 }

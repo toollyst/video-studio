@@ -1,8 +1,8 @@
 //! Following something, and what every other command makes of that.
 
-use kino_document::{Follow, Layer, PlacementId, Project};
-use kino_evaluate::Kept;
-use kino_math::{FLICKS_PER_SECOND, Time, add, cos, dot, length, subtract};
+use kino_document::{Files, Follow, Layer, PlacementId, Project};
+use kino_evaluate::{Kept, apply, undone};
+use kino_math::{FLICKS_PER_SECOND, Time, add, cos, dot, length, pow, subtract};
 
 use crate::commands::follow::all_of;
 use crate::envelope::Code;
@@ -548,5 +548,226 @@ fn who_waits_for_whom_is_seen_before_it_is_so() {
         let args = format!(r#"{{"placement":"{car}","target":"{camera}","side":""{more}}}"#);
         let why = world.run("camera.follow", &args).unwrap_err();
         assert_eq!(why.code, Code::Cycle, "{why:?}");
+    }
+}
+
+/// Nobody sees a hundredth of a millimeter.
+const SEEN: f64 = 1e-5;
+const FLOOR: usize = 0;
+const TURNED: [f64; 4] = [0.3, 0.5, -0.2, 0.7];
+
+/// The floor and the ball move, lean and are stretched, and the camera comes late after the box.
+fn late(lines: &str, size: [f64; 3]) -> (World, [PlacementId; 3]) {
+    let mut world = world(&format!("{ALL_MOVE}{lines}\n"));
+    let all = [FLOOR, BOX, BALL].map(|n| world.number(n));
+    world.leans(all[0], TURNED, size);
+    world.leans(all[2], TURNED, size);
+    let args = format!(r#""target":"{}","soft":1"#, all[1]);
+    world.follow(&args).unwrap();
+    (world, all)
+}
+
+impl World {
+    fn leans(&mut self, one: PlacementId, q: [f64; 4], s: [f64; 3]) {
+        for (t, p) in [(1, [4.0, 1.0, -3.0]), (3, [-5.0, 2.5, 6.0])] {
+            let (n, new, t) = (self.steps().0, self.new_ids(), t * SECOND);
+            let new = format!(r#"{new},"point":"pt_{n:025}1","start":"pt_{n:025}2""#);
+            let args = format!(r#"{{"placement":"{one}","t":{t},"p":{p:?}{new}}}"#);
+            self.run("motion.setPointAt", &args).unwrap();
+        }
+        let q = format!(r#"{{"placement":"{one}","q":{q:?}}}"#);
+        self.run("placement.rotate", &q).unwrap();
+        let s = format!(r#"{{"placement":"{one}","s":{s:?}}}"#);
+        self.run("placement.scale", &s).unwrap();
+    }
+
+    fn spot(&self, one: PlacementId, t: i64) -> [f64; 3] {
+        let is = Kept::default().whereabouts(&self.project, one, Time::from_flicks(t));
+        is.unwrap().p
+    }
+
+    /// How far all of these are at `t` from where they were, once that is done there.
+    fn pushed(&mut self, all: &[PlacementId], t: i64, name: &str, args: &str) -> f64 {
+        let was: Vec<_> = all.iter().map(|one| self.spot(*one, t)).collect();
+        let args = format!(r#"{{"t":{t},"placement":{args}}}"#);
+        self.run(name, &args).unwrap();
+        let far = |(one, was): (&_, _)| length(subtract(self.spot(*one, t), was));
+        all.iter().zip(was).map(far).fold(0.0, f64::max)
+    }
+
+    /// The same when the camera goes along with that, or by itself.
+    fn joined(&mut self, to: Option<PlacementId>, t: i64) -> f64 {
+        let (to, wide) = (to.map(|to| format!(r#""{to}""#)), self.wide());
+        let args = format!(r#""{wide}","parent":{}"#, to.unwrap_or("null".into()));
+        self.pushed(&[wide], t, "placement.setParent", &args)
+    }
+
+    fn is_one_step(&mut self, before: &Files) {
+        let after = self.project.to_files();
+        self.run("history.undo", "{}").unwrap();
+        assert!(self.project.to_files() == *before);
+        self.run("history.redo", "{}").unwrap();
+        assert!(self.project.to_files() == after);
+    }
+}
+
+#[test]
+fn whoever_comes_late_stays_where_it_is_when_it_goes_along_with_that() {
+    for t in [SECOND, 0] {
+        let (mut world, [_, target, _]) = late("", [1.0; 3]);
+        let (was, before) = (world.followed(), world.project.to_files());
+        let far = world.joined(Some(target), t);
+        assert!(far < SEEN, "{far} at {t}");
+        world.is_one_step(&before);
+        // Only from where it follows is said anew. In there it is not late any more.
+        let mut is = world.followed();
+        is[0].offset = was[0].offset;
+        assert_eq!(is, was);
+        let away = |t| length(subtract(world.eye(t)[0], world.spot(target, t)));
+        assert!((away(t) - away(2 * SECOND)).abs() < SEEN, "{t}");
+    }
+}
+
+#[test]
+fn whoever_comes_late_stays_where_it_is_when_it_is_let_go() {
+    for is_deleted in [false, true] {
+        let (mut world, [floor, ..]) = late("", [2.0, 0.5, 3.0]);
+        world.joined(Some(floor), 0);
+        let before = world.project.to_files();
+        let (wide, gone) = (world.wide(), format!(r#""{floor}""#));
+        let far = match is_deleted {
+            true => world.pushed(&[wide], SECOND, "placement.delete", &gone),
+            false => world.joined(None, SECOND),
+        };
+        assert!(far < SEEN, "{far}, deleted: {is_deleted}");
+        assert!(world.project.broken().is_empty());
+        world.is_one_step(&before);
+    }
+}
+
+#[test]
+fn who_follow_each_other_stay_when_what_they_go_along_with_is_gone() {
+    // Each follows the next one. Who follows is before or after that, or goes along with it. With
+    // three of them the first can only be right once the one in the middle is.
+    let rows: [(&[usize], _); 4] = [
+        (&[3, BOX], FLOOR),
+        (&[BOX, 3], FLOOR),
+        (&[3, BOX], BOX),
+        (&[BALL, 3, BOX], FLOOR),
+    ];
+    // Also when the first one does so in a layer that is switched off by then.
+    for (n, (row, with)) in rows.into_iter().chain(rows).enumerate() {
+        let mut world = world(ALL_MOVE);
+        let with = world.number(with);
+        let row: Vec<_> = row.iter().map(|n| world.number(*n)).collect();
+        let all: Vec<_> = row.iter().copied().filter(|id| *id != with).collect();
+        if all.len() > 1 {
+            world.leans(with, TURNED, [2.0, 0.5, 3.0]);
+        }
+        for two in row.windows(2) {
+            let (one, other, new) = (two[0], two[1], world.new_ids());
+            let args = format!(r#"{{"placement":"{one}","target":"{other}","soft":1{new}}}"#);
+            world.run("camera.follow", &args).unwrap();
+        }
+        for one in &all {
+            let args = format!(r#"{{"placement":"{one}","parent":"{with}"}}"#);
+            world.run("placement.setParent", &args).unwrap();
+        }
+        let (scene, first) = (world.project.placements[&with].0, row[0]);
+        let layer = world.project.motions[&(scene, first)].layers()[0].id;
+        let turn = |world: &mut World, on: bool| {
+            let args = format!(r#"{{"placement":"{first}","layer":"{layer}","on":{on}}}"#);
+            world.run("layer.set", &args).unwrap();
+        };
+        let was = world.spot(first, SECOND);
+        turn(&mut world, n < rows.len());
+        let far = world.pushed(&all, SECOND, "placement.delete", &format!(r#""{with}""#));
+        turn(&mut world, true);
+        let far = far.max(length(subtract(world.spot(first, SECOND), was)));
+        assert!(far < SEEN, "{far} in {n}: {row:?} {with}");
+    }
+}
+
+#[test]
+fn whatever_follows_in_any_way_stays_where_it_is() {
+    let (mut dice, mut count) = (Dice(44), [0; 3]);
+    for round in 0..240 {
+        let mut world = world(ALL_MOVE);
+        let [floor, target] = [FLOOR, BOX].map(|n| world.number(n));
+        for one in [floor, target] {
+            let q = [0; 4].map(|_: i32| dice.number());
+            let s = [0; 3].map(|_: i32| pow(10.0, dice.number() / 20.0));
+            world.leans(one, q, s);
+        }
+        let when = dice.below(3);
+        count[when] += 1;
+        let args = format!(
+            r#""target":"{target}","when":"{}","side":"{}","distance":{},"offset":[0.5,1.5,1],"soft":{},"limit":{}"#,
+            ["late", "early", "exact"][when],
+            ["", "back", "front", "left", "right"][dice.below(5)],
+            2 + dice.below(9),
+            dice.below(31) as f64 / 10.0,
+            ["null", "0.4", "2"][dice.below(3)],
+        );
+        world.follow(&args).unwrap();
+        let (t, wide) = (dice.below(97) as i64 * SECOND / 24, world.wide());
+        if round % 5 > 1 {
+            world.joined(Some(floor), 0);
+        }
+        let was = world.left_out(t);
+        let far = match round % 5 {
+            0 | 2 => world.joined(Some(target), t),
+            1 => world.joined(Some(floor), t),
+            3 => world.joined(None, t),
+            _ => {
+                let args = format!(r#""{wide}","parent":"{floor}","inheritScale":false"#);
+                world.pushed(&[wide], t, "placement.setParent", &args)
+            }
+        };
+        assert!(far < SEEN, "{far} in {round} at {t}: {args}");
+        assert_eq!(world.left_out(t), was);
+    }
+    assert!(count[0] >= 50 && count[1] >= 50, "{count:?}");
+}
+
+#[test]
+fn while_it_changes_over_it_stays_where_it_is() {
+    // How much of the second one has come in, and whether that follows something.
+    for (part, goes) in [(1.5, true), (0.5, true), (0.01, true), (1.5, false)] {
+        let (mut world, [floor, _, ball]) = late("", [2.0, 0.5, 3.0]);
+        let to = goes.then(|| format!(r#""target":"{ball}""#));
+        let next = to.unwrap_or(r#""kind":"world""#.into());
+        let args = format!(r#"{next},"soft":1,"fromHere":true,"t":{SECOND},"blend":{SECOND}"#);
+        world.follow(&args).unwrap();
+        let t = SECOND + (part * SECOND as f64) as i64;
+        let was = world.followed()[0].offset.unwrap();
+        let frame = Kept::default().frame_at(&world.project, floor, Time::from_flicks(t));
+        let far = world.joined(Some(floor), t);
+        assert!(far < SEEN, "{far} at {part}");
+        // What is not heard then is only turned and stretched.
+        let only = apply(&undone(&frame.unwrap().axes()).unwrap(), was);
+        let far = length(subtract(world.followed()[0].offset.unwrap(), only));
+        assert_eq!(far < 1e-12, part > 1.0, "{far} at {part}");
+    }
+}
+
+#[test]
+fn whatever_a_camera_stands_on_it_stays_where_it_is() {
+    // Only where the path below bends is it moved by something else than the arm is.
+    let bend = r#"
+motion.setPointAt {"placement":"$wide","t":1411200000,"p":[9,5,2]}"#;
+    let arm = r#"
+camera.setRig {"placement":"$wide","level":"arm","values":{"length":2,"raise":30,"swing":20}}"#;
+    let stay = r#"
+camera.addSpan {"placement":"$wide","level":"base","t":352800000,"blend":705600000,"kind":"stay","p":[1,3,10]}"#;
+    let half = r#"
+layer.add {"placement":"$wide","layer":"ly_00000000000000000000000077","mode":"over"}
+layer.set {"placement":"$wide","layer":"ly_00000000000000000000000077","weight":0.5}
+camera.setRig {"placement":"$wide","level":"base","on":false,"into":"ly_00000000000000000000000077"}
+camera.setRig {"placement":"$wide","level":"arm","values":{"length":3},"into":"ly_00000000000000000000000077"}"#;
+    for on in ["", stay, half] {
+        let (mut world, [floor, ..]) = late(&format!("{bend}{arm}{on}"), [1.0, 1.0, 4.0]);
+        let far = world.joined(Some(floor), SECOND);
+        assert!(far < SEEN, "{far} on {on}");
     }
 }

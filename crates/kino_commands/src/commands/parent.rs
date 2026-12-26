@@ -1,14 +1,18 @@
+use std::ptr;
+
 use kino_document::{
-    At, Field, Follow, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Turn,
-    Value,
+    At, Field, Follow, Layer, Motion, Parent, Place, Placement, PlacementId, Position, Project,
+    SceneId, Step, Take, Turn, Value,
 };
 use kino_evaluate::{
-    Axes, Frame, Kept, Now, Turning, angles_at, apart, apply, fit, has_no_size, leaning, on_rig_at,
-    swapped, times, undone,
+    Axes, Frame, Heard, Kept, Now, Turning, angles_at, apart, apply, fit, has_no_size, heard,
+    in_order, leaning, limit_of, offset_for, on_rig_at, said_at, swapped, that_count, times,
+    under_rig, undone,
 };
 use kino_math::{Quat, Time, add, length, subtract};
 
-use super::motion::{Rounding, When, carried};
+use super::follow::way_to;
+use super::motion::{Rounding, Spot, When, carried};
 use super::placement::not_fixed;
 use super::turning::{angles_in, too_far};
 use crate::about::define;
@@ -51,7 +55,7 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
         is.at.p.fixed().and(is.at.q.fixed()).ok_or_else(not_fixed)?;
         let t = moment(work, args.t, args.film_t)?;
         let from = frame_of(work, was.as_ref(), t).ok().flatten();
-        return by_itself(work, id, from, t);
+        return by_themselves(work, &[id], from, t);
     };
     if work.placement(placement)?.0 != *scene {
         let why = format!("{placement} stands in another scene");
@@ -71,8 +75,9 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
         frame_of(work, was.as_ref(), t)?,
         frame_of(work, Some(&parent), t)?,
     ];
-    let seen = seen_from(work, (*scene, is), frames, Some(&parent), t, None)?;
-    put(work, at, seen, Some(parent))
+    let (seen, held) = seen_from(work, (*scene, is), frames, Some(&parent), t, None)?;
+    put(work, at, seen, Some(parent))?;
+    hold(work, &[(id, held)], t)
 }
 
 /// Which moment of the scene is meant. Without any it is the beginning.
@@ -86,6 +91,15 @@ fn moment(work: &Work, t: Option<Time>, film: Option<Time>) -> Done<Time> {
 /// How a placement stands, and its takes when they say where it is.
 type Seen = (At, Option<Vec<Take>>);
 
+/// Something that it follows at a moment, and where that has to have it then.
+struct Held {
+    spot: Spot,
+    span: Option<usize>,
+    /// Whether others see that, or it is switched off or in another take.
+    counts: bool,
+    p: [f64; 3],
+}
+
 fn put(work: &mut Work, at: Place, (stands, takes): Seen, parent: Option<Parent>) -> Done {
     if let (Some(takes), Place::Placement(scene, id)) = (takes, at) {
         work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)?;
@@ -97,9 +111,134 @@ fn put(work: &mut Work, at: Place, (stands, takes): Seen, parent: Option<Parent>
     }
 }
 
+/// A layer in which it only follows that.
+fn only(follow: &Follow) -> Layer {
+    let position = Position {
+        follow: Some(follow.clone()),
+        ..Position::default()
+    };
+    Layer {
+        position: Some(position),
+        ..Layer::default()
+    }
+}
+
+/// All that it follows at `t`, and where each has to have it in the new frame so that it stays.
+/// `place` leads there. What a camera stands on is said anew before, and also moved by `shift`.
+fn followed(
+    project: &Project,
+    is: &Placement,
+    [was, new]: [&Motion; 2],
+    (place, shift): (&dyn Fn([f64; 3]) -> [f64; 3], [f64; 3]),
+    t: Time,
+) -> Vec<Held> {
+    let now = Now::of(&is.clock, t);
+    let mut all = Vec::new();
+    for spot in Spot::every(was) {
+        let Some(layer) = spot.is(was).filter(|layer| layer.mode == "over") else {
+            continue;
+        };
+        let Some(position) = &layer.position else {
+            continue;
+        };
+        let counts = that_count(was).any(|one| ptr::eq(one, layer));
+        let mut heard = heard(position, now.own);
+        heard.retain(|one| one.follow.target.placement.is_some());
+        for Heard { span, follow, .. } in heard {
+            // Without a place there is nowhere to stay.
+            if let Ok(p) = said_at(project, is.id, (spot.number(), &only(follow)), t) {
+                let p = place(p);
+                all.push(Held {
+                    spot,
+                    span,
+                    counts,
+                    p,
+                });
+            }
+        }
+    }
+    // How much of that is left with what a camera stands on. Nobody sees it when nothing is.
+    let under = |p| under_rig(project, is.id, now.own, [p; 3], true);
+    let (false, Some(none), Some(whole)) = (all.is_empty(), under(0.0), under(1.0)) else {
+        return Vec::new();
+    };
+    let more = whole[0] - none[0] - 1.0;
+    // Stretched to one side only, an arm does not end at the same place any more.
+    let on_rig = |motion: &Motion, p| {
+        let mut motion = motion.clone();
+        let layers = motion.takes.iter_mut().flat_map(|take| &mut take.layers);
+        layers.for_each(|layer| layer.position = None);
+        on_rig_at(project, is.id, &motion, p, now)
+    };
+    let p = is.at.p.fixed().copied().unwrap_or_default();
+    let ends = on_rig(was, p).zip(on_rig(new, place(p)));
+    let aside = ends.map_or([0.0; 3], |(was, is)| subtract(place(was), is));
+    let aside = add(aside, subtract(aside, shift).map(|x| x * more));
+    for held in &mut all {
+        held.p = add(held.p, aside);
+    }
+    all
+}
+
+/// Lets what they follow have them where they have to be at `t`. How late they are is another
+/// distance in there. What cannot be calculated stays as it is. They can follow each other, so
+/// each comes after what it follows, and what does not count after all that does.
+fn hold(work: &mut Work, all: &[(PlacementId, Vec<Held>)], t: Time) -> Done {
+    let Some((first, _)) = all.first() else {
+        return Ok(());
+    };
+    let row = in_order(work.project, work.placement(*first)?.0);
+    let rows = [true, false].map(|counts| row.iter().map(move |id| (id, counts)));
+    for (id, counts) in rows.into_iter().flatten() {
+        let held = all.iter().filter(|(one, _)| one == id);
+        let held = held.flat_map(|(_, held)| held);
+        for one in held.filter(|one| one.counts == counts) {
+            if let Some(offset) = offset_then(work.project, *id, one, t) {
+                let path = [&way_to(one.spot, one.span)[..], &[Step::Field("offset")]].concat();
+                let at = Place::Motion(work.placement(*id)?.0, *id);
+                work.set(at, &path, &offset)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The other `offset` that lets it be there. Nothing when it is there, or nobody knows one.
+fn offset_then(project: &Project, id: PlacementId, held: &Held, t: Time) -> Option<[f64; 3]> {
+    let (scene, is) = project.placements.get(&id)?;
+    let motion = project.motions.get(&(*scene, id))?;
+    let position = held.spot.is(motion)?.position.as_ref()?;
+    let mut heard = heard(position, is.clock.own(t)).into_iter();
+    let follow = heard.find(|one| one.span == held.span)?.follow;
+    let at = held.spot.number();
+    let was = follow.offset.unwrap_or_default();
+    let solved = |offset, part| {
+        let (offset, soft) = (Some(offset), follow.soft * part);
+        let is = Follow {
+            offset,
+            soft,
+            ..follow.clone()
+        };
+        offset_for(project, id, (at, &only(&is)), t, held.p).ok()
+    };
+    // Beside something that turns a lot, not every way leads there. Then it begins around where
+    // it would be without being late.
+    let around = || {
+        let offset = solved(was, 0.0)?;
+        let far = limit_of(&Follow {
+            offset: Some(offset),
+            ..follow.clone()
+        });
+        let mut corners = [[-far, -far], [-far, far], [far, -far], [far, far]].into_iter();
+        corners.find_map(|[x, z]| solved(add(offset, [x, 0.0, z]), 1.0))
+    };
+    let offset = solved(was, 1.0).or_else(around)?;
+    (offset != was).then_some(offset)
+}
+
 /// How this one has to stand in the second frame, to be at `t` where it is in the first one.
 /// Without a frame it is seen from the world. `still` is how it stands there without keys, when
-/// that is not how this one does.
+/// that is not how this one does. What it follows then can only have it there once all that is so.
 fn seen_from(
     work: &Work,
     (scene, is): (SceneId, &Placement),
@@ -107,7 +246,7 @@ fn seen_from(
     parent: Option<&Parent>,
     t: Time,
     still: Option<&Turn>,
-) -> Done<Seen> {
+) -> Done<(Seen, Vec<Held>)> {
     let project = &work.project;
     let mut at = is.at.clone();
     let p = *at.p.fixed().ok_or_else(not_fixed)?;
@@ -135,7 +274,7 @@ fn seen_from(
     };
     let motion = project.motions.get(&(scene, is.id));
     let mut takes = motion.map(|motion| motion.takes.clone());
-    let mut shift = [0.0; 3];
+    let (mut shift, mut held) = ([0.0; 3], Vec::new());
     if let (Some(motion), Some(takes)) = (motion, &mut takes) {
         let stretch = to.map_or(1.0, |to| {
             to.axes().map(length).into_iter().fold(0.0, f64::max)
@@ -171,6 +310,7 @@ fn seen_from(
             (rounding.longer, rounding.shifts) = (1.0, true);
             carried(takes, &|p| add(p, shift), &rounding)?;
         }
+        held = followed(project, is, [motion, &now], (&place, shift), t);
     }
     at.p = Value::Fixed(add(place(p), shift));
 
@@ -259,7 +399,7 @@ fn seen_from(
             }
         }
     }
-    Ok((at, takes))
+    Ok(((at, takes), held))
 }
 
 /// How something has to move that goes along with something else than this one does, to be where
@@ -275,7 +415,7 @@ pub fn takes_for(
     let frames = [from?, into?];
     let still = to.at.q.fixed().ok_or_else(not_fixed)?;
     let parent = to.parent.as_ref();
-    let (_, takes) = seen_from(work, (scene, is), frames, parent, t, Some(still))?;
+    let ((_, takes), _) = seen_from(work, (scene, is), frames, parent, t, Some(still))?;
     let [from, into] = frames.map(|frame| {
         frame.map_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], |is| {
             is.turn
@@ -340,16 +480,27 @@ fn frame_of(work: &Work, parent: Option<&Parent>, t: Time) -> Done<Option<Frame>
     frame.map(Some).map_err(why)
 }
 
-/// From now on it goes along with nothing, and stays where it is at that moment. When nobody can
-/// say where that is, it only goes by itself: something broken holds nothing.
-fn by_itself(work: &mut Work, id: PlacementId, from: Option<Frame>, t: Time) -> Done {
-    let (scene, is) = work.placement(id)?;
-    let (scene, at) = (*scene, Place::Placement(*scene, id));
-    let stays = from.and_then(|_| seen_from(work, (scene, is), [from, None], None, t, None).ok());
-    match stays {
-        Some(stays) => put(work, at, stays, None),
-        None => work.clear(at, "parent"),
+/// From now on they go along with nothing, and stay where they are at that moment. When nobody can
+/// say where that is, they only go by themselves: something broken holds nothing.
+fn by_themselves(work: &mut Work, all: &[PlacementId], from: Option<Frame>, t: Time) -> Done {
+    let mut stay = Vec::new();
+    for id in all {
+        let (scene, is) = work.placement(*id)?;
+        let seen =
+            from.and_then(|_| seen_from(work, (*scene, is), [from, None], None, t, None).ok());
+        stay.push((*id, Place::Placement(*scene, *id), seen));
     }
+    // Only when all of them do is it known how late one of them comes after another.
+    let mut held = Vec::new();
+    for (id, at, seen) in stay {
+        let Some((seen, follows)) = seen else {
+            work.clear(at, "parent")?;
+            continue;
+        };
+        put(work, at, seen, None)?;
+        held.push((id, follows));
+    }
+    hold(work, &held, t)
 }
 
 /// Before this one goes away: whatever goes along with it goes by itself.
@@ -362,6 +513,5 @@ pub fn let_go(work: &mut Work, id: PlacementId, t: Option<Time>, film: Option<Ti
     }
     let t = moment(work, t, film).unwrap_or_default();
     let from = Kept::default().frame_at(work.project, id, t).ok();
-    let mut along = along.into_iter();
-    along.try_for_each(|id| by_itself(work, id, from, t))
+    by_themselves(work, &along, from, t)
 }
