@@ -277,11 +277,16 @@ test("small pictures are drawn while a film is made, and go before it", async ({
       const text = list?.querySelector("[data-job]")?.textContent ?? "";
       if (text.startsWith("Small pictures")) Object.assign(window, { first: text });
     };
-    if (list) new MutationObserver(look).observe(list, { childList: true, subtree: true });
+    // Those of the library can still be drawn, and then only the numbers change.
+    look();
+    const what = { childList: true, characterData: true, subtree: true };
+    if (list) new MutationObserver(look).observe(list, what);
   });
   await page.getByLabel("color", { exact: true }).fill("#ff0000");
   await expect(small.first()).toHaveAttribute("data-drawn", "2");
-  expect(await page.evaluate(() => (window as { first?: string }).first)).toContain("/ ");
+  await expect
+    .poll(() => page.evaluate(() => (window as { first?: string }).first ?? ""))
+    .toContain("/ ");
   await expect(jobs).toHaveCount(1);
   await expect(jobs).toHaveAttribute("data-state", "running");
   await page.locator('[data-do="job.cancel"]').click();
