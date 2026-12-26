@@ -8,7 +8,13 @@ import { nextName } from "../names.ts";
 export const KINDS = {
   Box: { kind: "shape", body: { shape: "box" } },
   Ball: { kind: "shape", body: { shape: "ball" } },
+  Cylinder: { kind: "shape", body: { shape: "cylinder" } },
+  Cone: { kind: "shape", body: { shape: "cone" } },
   Plane: { kind: "shape", body: { shape: "plane" } },
+  Capsule: { kind: "shape", body: { shape: "capsule" } },
+  Stairs: { kind: "shape", body: { shape: "stairs" } },
+  Ramp: { kind: "shape", body: { shape: "ramp" } },
+  Point: { kind: "point" },
   Sun: { kind: "light" },
   Camera: { kind: "camera" },
 } as const;

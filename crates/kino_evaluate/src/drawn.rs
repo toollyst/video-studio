@@ -35,7 +35,7 @@ pub fn as_drawn(field: &str, json: &Json) -> Json {
         (new != all).then(|| write(new))
     };
     let new = match field {
-        "body.params.size" | "body.params.radius" | "body.params.power" => each(&from_0),
+        _ if field.starts_with("body.params.") => each(&from_0),
         "body.lens" | "body.sensor" => each(&Camera::some),
         _ => {
             let name = field.strip_prefix("materials.main.base.");

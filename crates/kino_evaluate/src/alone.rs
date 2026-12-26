@@ -8,7 +8,8 @@ use crate::color::{chosen_finish, grey};
 use crate::follow::all_of;
 use crate::kept::Kept;
 use crate::place::places_at;
-use crate::scene::{SceneMoment, Shape, What, what};
+use crate::scene::{SceneMoment, What, what};
+use crate::shape::Form;
 use crate::stack::that_count;
 use crate::stand::Standing;
 use crate::way::points_of;
@@ -105,13 +106,14 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
     };
     let nowhere = PlacementId::default();
     to.left_out.extend(say.map(|(why, _)| (nowhere, why)));
-    let half = |size: [f64; 3]| sqrt(size.iter().map(|x| x * x).sum()) / 2.0;
-    let far = match shape {
-        Shape::Block(size) => half(size),
-        Shape::Ball(radius) => radius,
-        Shape::Plane([x, z]) => half([x, 0.0, z]),
+    let far = match shape.form {
+        Form::Ball => shape.size[0],
+        _ => sqrt(shape.size.iter().map(|x| x * x).sum()),
     };
-    let camera = beside(far * entity.scale.abs(), aspect).ok_or("it has no size")?;
+    let camera = beside(far / 2.0 * entity.scale.abs(), aspect);
+    let mut camera = camera.ok_or("it has no size")?;
+    let up = shape.middle()[1] * entity.scale;
+    camera.place.at[1] += up;
     let size = Some(entity.scale as f32).filter(|size| size.is_finite());
     let size = size.ok_or("it is too large to be drawn")?;
     to.moment.camera = camera;

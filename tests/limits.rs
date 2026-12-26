@@ -7,13 +7,14 @@
 
 pub const TABLE: &str = include_str!("limits.txt");
 
-const NAMES: [(&str, &str); 18] = [
+const NAMES: [(&str, &str); 19] = [
     ("$new_", "_00000000000000000000000077"),
     ("$sun", "en_01kdvdna12e008000000000012"),
     ("$box", "en_01kdvdna05e008000000000005"),
     ("$floor", "en_01kdvdna04e008000000000004"),
     ("$ball", "en_01kdvdna06e008000000000006"),
     ("$lens", "en_01kdvdna07e008000000000007"),
+    ("$goal", "en_01kdvdna28e008000000000028"),
     ("$scene", "sc_01kdvdna02e008000000000002"),
     ("$place", "lo_01kdvdna03e008000000000003"),
     ("$film", "fi_01kdvdna01e008000000000001"),

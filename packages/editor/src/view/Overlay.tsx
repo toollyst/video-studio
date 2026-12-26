@@ -1,5 +1,5 @@
-import type { Path, Point, Sight, Size } from "../bridge/messages.ts";
-import { pieceOf, type Spot, spotOf } from "../move/plane.ts";
+import type { Mark, Path, Point, Sight, Size } from "../bridge/messages.ts";
+import { metersOf, pieceOf, type Spot, spotOf } from "../move/plane.ts";
 
 type Props = {
   sight: Sight | null;
@@ -7,6 +7,7 @@ type Props = {
   paths: Path[];
   /** What is only a grey box, and the middle of that. */
   boxes: { id: string; name: string; p: Point }[];
+  marks: (Mark & { name: string })[];
   /** The points that are chosen, and the one whose handles are seen. */
   chosen: string[];
   open: string | undefined;
@@ -21,11 +22,47 @@ const OUTLINED = (letters: number) => ({
   paintOrder: "stroke",
 });
 
+/** Half as large as a point is shown, however far away it is, beside the height of the picture. */
+const HALF = 1 / 60;
+
+/** The lines of a point: its three axes, or where its front is. */
+function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">): [Spot, Spot][] {
+  const far = metersOf(sight, p, HALF);
+  const to = (ways: [Point, number][]) =>
+    [0, 1, 2].map((i) =>
+      ways.reduce((sum, [way, times]) => sum + (way[i] ?? 0) * times * far, p[i] ?? 0),
+    ) as unknown as Point;
+  const line = (a: Point, b: Point) => pieceOf(sight, a, b);
+  const [right, up] = axes;
+  const lines = {
+    ball: [],
+    cross: axes.map((axis) => line(to([[axis, -1]]), to([[axis, 1]]))),
+    // From where it is to where it looks, with two lines to each side of its tip.
+    arrow: [
+      line(p, to([[front, 2]])),
+      ...[right, up].flatMap((side) =>
+        [-0.5, 0.5].map((x) =>
+          line(
+            to([[front, 2]]),
+            to([
+              [front, 1.3],
+              [side, x],
+            ]),
+          ),
+        ),
+      ),
+    ],
+  }[form];
+  return lines.flatMap((one) => (one ? [one] : []));
+}
+
 /**
- * The paths of what is chosen and the names of grey boxes, over the picture. They are in no
- * picture that is given out.
+ * The paths of what is chosen, points, and the names of grey boxes, over the picture. They are in
+ * no picture that is given out.
  */
-export function Overlay({ sight, size: [width, height], paths, boxes, chosen, open, hand }: Props) {
+export function Overlay(props: Props) {
+  const { sight, paths, boxes, marks, chosen, open, hand } = props;
+  const [width, height] = props.size;
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
   const [side, letters] = [width / 120, width / 60];
@@ -89,6 +126,24 @@ export function Overlay({ sight, size: [width, height], paths, boxes, chosen, op
           <text key={id} data-box={id} x={x} y={y} textAnchor="middle" {...OUTLINED(letters)}>
             {name}
           </text>
+        );
+      })}
+      {marks.map(({ placement, name, ...mark }) => {
+        const spot = spotOf(sight, mark.p);
+        if (!spot) return null;
+        const [x, y] = at(spot);
+        const color = `rgb(${mark.color.map((x) => Math.round(x * 255)).join(" ")})`;
+        const lines = markOf(sight, mark).map(([a, b]) => `M${at(a)}L${at(b)}`);
+        return (
+          <g key={placement} data-mark={placement} fill={color} stroke={color}>
+            {mark.form === "ball" && <circle cx={x} cy={y} r={height * HALF} fillOpacity={0.5} />}
+            {/* One that points at the camera has no length there. */}
+            {mark.form === "arrow" && <circle cx={x} cy={y} r={(height * HALF) / 4} />}
+            <path d={lines.join("")} fill="none" strokeWidth={height / 270} />
+            <text x={x + height * HALF} y={y - height * HALF} {...OUTLINED(letters)}>
+              {name}
+            </text>
+          </g>
         );
       })}
       {hand && (

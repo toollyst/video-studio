@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Location, LocationId, Motion,
-    Order, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId, Sky,
-    Value, kind_at, version_of,
+    At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Length, Location, LocationId,
+    Motion, Order, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
+    Sky, Value, kind_at, version_of,
 };
 
 use kino_evaluate::{angles_of, finish_of, goes_somewhere, only_follows, rig_shown, written};
@@ -161,17 +161,34 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
 }
 
 fn body(body: &Body) -> Json {
-    let shape = |shape: &str, name, value| object([("shape", text(shape)), (name, value)]);
-    match body {
-        Body::Box(body) => shape("box", "size", fixed(&body.params.size)),
-        Body::Ball(body) => shape("ball", "radius", fixed(&body.params.radius)),
-        Body::Plane(body) => shape("plane", "size", fixed(&body.params.size)),
-        Body::Sun(body) => shape("sun", "power", fixed(&body.params.power)),
-        Body::Camera(body) => {
-            object([("lens", fixed(&body.lens)), ("sensor", body.sensor.write())])
-        }
-        Body::Drawing(_) | Body::Other(_) => Is::Nothing.into(),
+    if matches!(body, Body::Drawing(_) | Body::Other(_)) {
+        return Is::Nothing.into();
     }
+    let mut all: Vec<(String, Json)> = Vec::new();
+    let name = |path: &str| path.rsplit('.').next().unwrap_or_default().to_string();
+    let shape = body.write().get("shape").cloned();
+    all.extend(shape.map(|shape| ("shape".into(), shape)));
+    for (path, is) in body.lengths().into_iter().flatten() {
+        let numbers = |all: &[f64]| match (is, all) {
+            (Length::One(_), [one]) => one.write(),
+            _ => all.to_vec().write(),
+        };
+        let is = is.fixed().map_or(Is::Nothing.into(), numbers);
+        all.push((name(path), is));
+    }
+    let counts = body.counts().into_iter().flatten();
+    all.extend(counts.map(|(path, is, _)| (name(path), is.write())));
+    let origin = body.origin().map(|origin| ("origin".into(), text(origin)));
+    all.extend(origin);
+    match body {
+        Body::Camera(body) => all.push(("sensor".into(), body.sensor.write())),
+        Body::Point(body) => all.extend([
+            ("form".into(), text(&body.form)),
+            ("color".into(), as_written(body.color.as_ref())),
+        ]),
+        _ => {}
+    }
+    Is::Object(all).into()
 }
 
 fn as_written(color: Option<&Json>) -> Json {

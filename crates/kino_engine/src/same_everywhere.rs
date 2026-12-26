@@ -111,13 +111,27 @@ impl Sum {
         ball.uvs[0].at.extend([[0.5; 2]; 18]);
         // One that is refused is another number too.
         self.add(&ball.write().unwrap_or_default());
-        let drawn = ball.draw(0);
-        let numbers = [&drawn.mesh.points, &drawn.mesh.normals].map(|all| all.as_flattened());
-        for x in numbers.into_iter().flatten() {
-            self.add(&x.to_le_bytes());
-        }
-        for point in drawn.mesh.triangles.as_flattened() {
-            self.add(&point.to_le_bytes());
+        for model in [
+            ball,
+            Model::rounded([0.7, 1.1, 1.3], 0.1, 3),
+            Model::cylinder(0.7, 1.1, 9),
+            Model::cone(0.7, 1.1, 9),
+            Model::capsule(0.7, 1.1, 9, 3),
+            Model::stairs([0.7, 1.1, 1.3], 7),
+            Model::ramp([0.7, 1.1, 1.3]),
+        ] {
+            let mesh = model.on_floor().draw(0).mesh;
+            let numbers = [&mesh.points, &mesh.normals].map(|all| all.as_flattened());
+            for x in numbers
+                .into_iter()
+                .chain([mesh.uvs.as_flattened()])
+                .flatten()
+            {
+                self.add(&x.to_le_bytes());
+            }
+            for point in mesh.triangles.as_flattened() {
+                self.add(&point.to_le_bytes());
+            }
         }
     }
 

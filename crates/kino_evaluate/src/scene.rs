@@ -13,10 +13,10 @@ use kino_frame::{
 use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
-use crate::drawn::from_0;
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
+use crate::shape::Shape;
 use crate::stand::{Standing, Stands};
 use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
@@ -46,6 +46,22 @@ pub struct SceneMoment {
     pub left_out: Vec<(PlacementId, String)>,
     /// The middle of every grey box that stands for something of those.
     pub boxes: BTreeMap<PlacementId, [f64; 3]>,
+    /// What only whoever makes the film sees, over the picture. It is nothing to those that
+    /// draw, so it can never be in a picture. By their ids.
+    pub overlays: Vec<(PlacementId, Overlay)>,
+}
+
+/// A point that stands in a scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Overlay {
+    /// One of [`Body::FORMS`].
+    pub form: &'static str,
+    /// Where it is, and how it is turned.
+    pub place: Place,
+    /// Which way its front looks, with length 1.
+    pub facing: [f64; 3],
+    /// How much light of a screen.
+    pub color: [f32; 3],
 }
 
 /// The shapes and the pictures behind the keys of some things.
@@ -99,6 +115,8 @@ impl fmt::Debug for SceneMoment {
             camera,
             left_out,
             boxes,
+            // No picture is another one with them.
+            overlays: _,
         } = self;
         let pictures = self.all_pictures().map(|file| (file.key(), file));
         f.debug_struct("SceneMoment")
@@ -126,6 +144,7 @@ impl PartialEq for SceneMoment {
             camera,
             left_out,
             boxes,
+            overlays,
         } = self;
         let pictures = |of: &Self| kino_math::set(of.all_pictures().map(Picture::key));
         *moment == other.moment
@@ -136,6 +155,7 @@ impl PartialEq for SceneMoment {
             && *camera == other.camera
             && *left_out == other.left_out
             && *boxes == other.boxes
+            && *overlays == other.overlays
     }
 }
 
@@ -155,6 +175,7 @@ enum Shows {
     Thing(Thing, Shape, Vec<Picture>, bool),
     Camera(Camera, Option<View>),
     Sun(Light),
+    Overlay(Overlay),
 }
 
 /// What some placements give to a moment.
@@ -166,6 +187,7 @@ pub(crate) struct Seen {
     boxes: BTreeMap<PlacementId, [f64; 3]>,
     /// Only the first of all counts.
     suns: Vec<(PlacementId, Light)>,
+    overlays: Vec<(PlacementId, Overlay)>,
 }
 
 impl Seen {
@@ -183,6 +205,7 @@ impl Seen {
                 self.things.push(Thing { number, ..thing });
             }
             Shows::Sun(sun) => self.suns.push((id, sun)),
+            Shows::Overlay(is) => self.overlays.push((id, is)),
             Shows::Nothing | Shows::Camera(..) => {}
         }
     }
@@ -210,6 +233,8 @@ impl Seen {
         let boxes = boxes.iter().filter(|(id, _)| stays(**id));
         self.boxes.extend(boxes.map(|(id, at)| (*id, *at)));
         self.suns.extend(suns.iter().filter(|(id, _)| stays(*id)));
+        let overlays = was.seen.overlays.iter().filter(|(id, _)| stays(*id));
+        self.overlays.extend(overlays);
     }
 }
 
@@ -232,34 +257,6 @@ impl From<View> for Through {
 impl From<Option<PlacementId>> for Through {
     fn from(camera: Option<PlacementId>) -> Self {
         Self::Camera(camera)
-    }
-}
-
-/// A shape by its measures, in metres.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Shape {
-    /// Width, height and depth.
-    Block([f64; 3]),
-    /// The radius.
-    Ball(f64),
-    /// Along x and z.
-    Plane([f64; 2]),
-}
-
-impl Shape {
-    /// The same for the same shape, and another one as soon as a measure changes.
-    pub(crate) fn key(self) -> MeshKey {
-        let (kind, [a, b, c]) = match self {
-            Self::Block(size) => (1, size),
-            Self::Ball(radius) => (2, [radius, 0.0, 0.0]),
-            Self::Plane([x, z]) => (3, [x, z, 0.0]),
-        };
-        // FNV-1a.
-        let parts = [kind, a.to_bits(), b.to_bits(), c.to_bits()];
-        let bytes = parts.into_iter().flat_map(u64::to_le_bytes);
-        MeshKey(bytes.fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
-            (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        }))
     }
 }
 
@@ -380,6 +377,20 @@ pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
             lux: lux.clamp(-1e18, 1e18) as f32,
             color: [1.0; 3],
         }),
+        What::Point(form, color, why) => {
+            say.extend(why);
+            let (place, facing) = (stands.place, stands.whereabouts.facing);
+            let is = Overlay {
+                form,
+                place,
+                facing,
+                color,
+            };
+            match stands.seen {
+                true => Shows::Overlay(is),
+                false => Shows::Nothing,
+            }
+        }
     };
     Shown { say, is }
 }
@@ -420,6 +431,9 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     all.left_out.extend(stills.seen.left_out.iter().cloned());
     all.boxes
         .extend(stills.seen.boxes.iter().map(|(id, at)| (*id, *at)));
+    all.overlays = seen.overlays;
+    all.overlays.extend(&stills.seen.overlays);
+    kino_math::sort_by(&mut all.overlays, |(a, _), (b, _)| a.cmp(b));
     let mut suns = seen.suns;
     suns.extend(&stills.seen.suns);
     kino_math::sort_by(&mut suns, |(a, _), (b, _)| a.cmp(b));
@@ -528,11 +542,7 @@ fn fits(x: f64) -> bool {
 
 /// Why nothing would be seen of a shape, though all of it can be calculated.
 fn no_picture(shape: Shape, place: &Place) -> Option<&'static str> {
-    let size = match shape {
-        Shape::Block(size) => size,
-        Shape::Ball(radius) => [radius; 3],
-        Shape::Plane([x, z]) => [x, 0.0, z],
-    };
+    let size = shape.size;
     let columns = place.turn.columns();
     if !size.iter().chain(columns.as_flattened()).all(|x| fits(*x)) {
         return Some("it is too large to be drawn");
@@ -552,7 +562,7 @@ pub fn whereabouts(project: &Project, id: PlacementId, time: Time) -> Result<Whe
 }
 
 /// These kinds have no shape of their own, so a box would say something wrong.
-const NOTHING_TO_SEE: [&str; 5] = ["camera", "light", "sound", "group", "point"];
+const NOTHING_TO_SEE: [&str; 4] = ["camera", "light", "sound", "group"];
 
 pub(crate) enum What {
     /// And what is not as it should be, with whether it only stands for something of which nobody
@@ -561,18 +571,17 @@ pub(crate) enum What {
     Camera(Camera),
     /// How bright, in lux.
     Sun(f64),
+    /// See [`Overlay`], and what is not as it should be.
+    Point(&'static str, [f32; 3], Option<String>),
 }
+
+/// How much light of a screen a point is without a color, or with one that cannot be read.
+const ORANGE: [f32; 3] = [1.0, 0.318_546_8, 0.0];
 
 /// Whether the measures of a shape, a lens or a light are written down as they are.
 pub(crate) fn measured(body: &Body) -> bool {
-    match body {
-        Body::Box(body) => body.params.size.fixed().is_some(),
-        Body::Ball(body) => body.params.radius.fixed().is_some(),
-        Body::Plane(body) => body.params.size.fixed().is_some(),
-        Body::Camera(body) => body.lens.fixed().is_some(),
-        Body::Sun(body) => body.params.power.fixed().is_some(),
-        _ => true,
-    }
+    let mut all = body.lengths().into_iter().flatten();
+    all.all(|(_, is)| is.fixed().is_some())
 }
 
 /// The keys of all shapes that the entities of a project have now.
@@ -593,30 +602,27 @@ pub(crate) fn what(
     materials: &Names<Material>,
     time: Time,
 ) -> Result<What, String> {
-    let shape = |shape| {
+    if let Some(shape) = Shape::of(body, time) {
         let (surface, is_read, pictured) = surface_of(materials, time);
         let say = (!is_read).then(|| ("its color cannot be read, so it is grey".into(), false));
-        What::Shape(shape, surface, pictured, say)
-    };
+        return Ok(What::Shape(shape?, surface, pictured, say));
+    }
     Ok(match body {
-        Body::Box(body) => shape(Shape::Block(
-            now(&body.params.size, "shape", time)?.map(from_0),
-        )),
-        Body::Ball(body) => shape(Shape::Ball(from_0(now(
-            &body.params.radius,
-            "shape",
-            time,
-        )?))),
-        Body::Plane(body) => shape(Shape::Plane(
-            now(&body.params.size, "shape", time)?.map(from_0),
-        )),
+        Body::Point(body) => {
+            let form = Body::FORMS.into_iter().find(|form| *form == body.form);
+            let color = body.color.as_ref();
+            let color = color.and_then(|color| shown_color(Some(color)).ok());
+            let say = || format!("\"{}\" is not known here, so it is a cross", body.form);
+            let why = form.is_none().then(say);
+            What::Point(form.unwrap_or("cross"), color.unwrap_or(ORANGE), why)
+        }
         Body::Camera(body) => What::Camera(Camera {
             focal_mm: now(&body.lens, "lens", time)?,
             sensor_mm: body.sensor,
             ..Camera::default()
         }),
         Body::Sun(body) => What::Sun(now(&body.params.power, "brightness", time)?),
-        Body::Drawing(_) | Body::Other(_) => {
+        _ => {
             let kind = &entity.kind;
             if NOTHING_TO_SEE.contains(&kind.as_str()) {
                 return Err(format!("a \"{kind}\" of this sort cannot be shown yet"));
@@ -626,7 +632,7 @@ pub(crate) fn what(
                 false => format!("\"{kind}\" is not known here, so it is a grey box"),
             };
             What::Shape(
-                Shape::Block([1.0; 3]),
+                Shape::block([1.0; 3]),
                 Surface::default(),
                 None,
                 Some((why, true)),

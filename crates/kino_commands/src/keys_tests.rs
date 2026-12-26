@@ -50,7 +50,9 @@ impl World {
     fn scene_at(&self, of: PlacementId, t: i64) -> String {
         let scene = self.project.placements[&of].0;
         let is = evaluate_scene(&self.project, scene, None, Time::from_flicks(t));
-        let shapes: Vec<_> = is.all_shapes().collect();
+        let mut shapes: Vec<_> = is.all_shapes().collect();
+        // What changes with time comes first.
+        shapes.sort_by_key(|(key, _)| key.0);
         format!("{:?} {shapes:?} {:?}", is.moment, is.left_out)
     }
 

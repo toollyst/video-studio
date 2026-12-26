@@ -7,6 +7,7 @@ import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { BodyOf } from "./BodyOf.tsx";
 import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
 import { Follow } from "./Follow.tsx";
@@ -114,6 +115,7 @@ export function Values(props: ValuesProps) {
             {entity.kind} · {entity.category}
           </p>
           <ValueRows kind="entity" of={{ id: entity.id, entity }} />
+          <BodyOf key={`${entity.id} body`} {...{ engine, entity, run }} />
           <ValueRows
             kind={shapeOf(entity)}
             {...{ engine, now }}
