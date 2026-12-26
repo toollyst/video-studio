@@ -1,7 +1,7 @@
 import { choosePicture, type Engine } from "../bridge/engine.ts";
 import type { SurfaceValue } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { Numbers } from "./Numbers.tsx";
 
 /** What a picture is like when nothing is written, as far as it is shown here. */
 const USUAL = {
@@ -63,7 +63,14 @@ export function PictureOf({
   is,
   label,
   set,
-}: Omit<AddProps, "engine" | "fail"> & { label: string }) {
+  as,
+  after,
+}: Omit<AddProps, "engine" | "fail"> & {
+  label: string;
+  /** What says that it is about this picture. */
+  as: (map: object) => object;
+  after: () => Promise<unknown>;
+}) {
   const { map } = is;
   if (!map) return null;
   const written: Written = { ...USUAL, ...(map.is as Partial<Written>) };
@@ -90,12 +97,18 @@ export function PictureOf({
     const value = written[what];
     const all = Array.isArray(value) ? value : [value];
     if (!all.every((x) => typeof x === "number")) return `${names[0]}: not a fixed value `;
-    const enter = (texts: string[]) => {
-      const now = texts.map(numberIn);
-      return set({ [what]: what === "turn" ? now[0] : now });
-    };
-    const labels = names.map((name) => `${label} ${name}`);
-    return <Fields labels={labels} values={all.map(String)} does={DOES} enter={enter} />;
+    return (
+      <Numbers
+        as={what === "turn" ? "angle" : "number"}
+        labels={names.map((name) => `${label} ${name}`)}
+        values={all}
+        show={String}
+        unit=""
+        does={DOES}
+        args={(now) => as({ [what]: what === "turn" ? now[0] : now })}
+        after={after}
+      />
+    );
   };
   const guessed = `As the file says${map.guessed ? ` (${map.uses}, guessed)` : ""}`;
   const usual = is.kind === "color" ? guessed : "Data, because it is no color";

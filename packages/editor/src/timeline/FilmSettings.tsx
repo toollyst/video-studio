@@ -1,8 +1,7 @@
+import { Choice, Texts } from "@kopfkino/ui";
 import { memo } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, leftOut, timecode } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
-import { Fields } from "../values/Fields.tsx";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 
 type Pair = [number, number];
@@ -91,7 +90,7 @@ export const FilmSettings = memo(function FilmSettings(props: Props) {
         )}
         choose={(size) => set({ size: pair(size) })}
       />{" "}
-      <Fields
+      <Texts
         key={film.id}
         labels={["Width", "Height"]}
         values={film.size.map(String)}

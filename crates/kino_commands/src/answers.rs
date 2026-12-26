@@ -712,6 +712,14 @@ pub(crate) const TIME_READ: Shape = Either(&[
     REFUSED,
 ]);
 
+pub(crate) const AMOUNT: Shape = Either(&[
+    named!["AmountRead":
+        /// In the unit that belongs to `as`.
+        value: Number,
+    ],
+    REFUSED,
+]);
+
 pub(crate) const PROJECTS: Shape = Either(&[
     named!["Projects":
         /// The projects that are kept in this browser, the newest first.

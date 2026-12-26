@@ -3,14 +3,14 @@
 use std::fmt::Write;
 
 use kino_commands::Refusal;
-use kino_commands::others::TimeRead;
+use kino_commands::others::{AmountRead, TimeRead};
 use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
 use kino_evaluate::{
     FilmFrames, FilmMoment, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
 };
-use kino_math::{FrameRate, Time, Timecode, Unread};
+use kino_math::{Amount, FrameRate, Time, Timecode, Unread};
 
 use crate::answer::line;
 use crate::ask::{is_called, left_out_rows, the_only};
@@ -39,11 +39,7 @@ pub fn answer_frames(project: &Project, id: FilmId) -> Result<Json, Refusal> {
 /// Reads what somebody typed for a moment of a film, or for what its first frame is called.
 pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
     let (id, typed) = (args.film, args.text);
-    let film = project.films.get(&id);
-    let film = film.ok_or_else(|| Refusal::unknown(format!("there is no film {id}")))?;
-    let [frames, seconds] = film.fps;
-    let rate = FrameRate::new(frames, seconds);
-    let rate = rate.ok_or_else(|| Refusal::bad("the film has no frames in a second"))?;
+    let (film, rate) = rate_of(project, id)?;
     // One that is wrong is in the list of problems, and counts as 0.
     let names = Timecode::new(&film.start_timecode, rate).unwrap_or(Timecode::midnight(rate));
     let (mut all, name, fixed);
@@ -67,6 +63,30 @@ pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
     all.extend(fixed.then(|| ("fixed", true.write())));
     let all = all.into_iter().map(|(name, json)| (name.into(), json));
     Ok(Is::Object(all.collect()).into())
+}
+
+/// Reads what somebody typed for how much something is.
+pub fn read_amount(project: &Project, args: AmountRead) -> Result<Json, Refusal> {
+    let kind = args.kind.as_str();
+    let mut all = Amount::NAMES.into_iter();
+    let Some((_, of)) = all.find(|(name, _)| *name == kind) else {
+        let names = Amount::NAMES.map(|(name, _)| name).join(", ");
+        let why = format!("nothing can be read as \"{kind}\", only as {names}");
+        return Err(Refusal::bad(why));
+    };
+    let film = args.film.map(|id| rate_of(project, id)).transpose()?;
+    let rate = film.map(|(_, rate)| rate);
+    let is = of.read(&args.text, args.now.unwrap_or_default(), rate);
+    Ok(object([("value", is.map_err(unread)?.write())]))
+}
+
+fn rate_of(project: &Project, id: FilmId) -> Result<(&Film, FrameRate), Refusal> {
+    let film = project.films.get(&id);
+    let film = film.ok_or_else(|| Refusal::unknown(format!("there is no film {id}")))?;
+    let [frames, seconds] = film.fps;
+    let rate = FrameRate::new(frames, seconds);
+    let rate = rate.ok_or_else(|| Refusal::bad("the film has no frames in a second"))?;
+    Ok((film, rate))
 }
 
 fn unread(Unread { say, fix, too_far }: Unread) -> Refusal {

@@ -1,8 +1,7 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { Engine } from "./bridge/engine.ts";
 import type { Answers } from "./bridge/messages.ts";
 import { UNFETCHED } from "./bridge/parts.ts";
-import { same } from "./bridge/same.ts";
 import type { Watched } from "./bridge/watch.ts";
 
 const NOTHING: Watched<undefined> = { value: undefined, subscribe: () => () => {} };
@@ -53,23 +52,4 @@ export function useWatchEach<Name extends keyof Answers>(
     };
   }, [engine, name, key]);
   return useSyncExternalStore(all.subscribe, all.now);
-}
-
-/** The value, with the objects of the last time wherever nothing in them is new. */
-export function useSame<T>(value: T): T {
-  const last = useRef(value);
-  const now = same(last.current, value);
-  useLayoutEffect(() => {
-    last.current = now;
-  });
-  return now;
-}
-
-/** Always the same function, which does what the newest one does. */
-export function useSteady<Args extends unknown[], Said>(does: (...args: Args) => Said) {
-  const newest = useRef(does);
-  useLayoutEffect(() => {
-    newest.current = does;
-  });
-  return useCallback((...args: Args) => newest.current(...args), []);
 }

@@ -1,3 +1,5 @@
+import { useSteady } from "@kopfkino/ui";
+import { same } from "@kopfkino/ui/same";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
@@ -31,7 +33,6 @@ import type {
 import { isReplaced, wasReloaded } from "./bridge/page.ts";
 import { NO_PANELS, Part, Parts, UNFETCHED } from "./bridge/parts.ts";
 import type { Past } from "./bridge/past.ts";
-import { same } from "./bridge/same.ts";
 import { Store } from "./bridge/store.ts";
 import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
@@ -45,7 +46,7 @@ import type { Finding } from "./find/Find.tsx";
 import { did } from "./find/recent.ts";
 import type { Within } from "./inside/Inside.tsx";
 import { Getting } from "./jobs/Getting.tsx";
-import { shortcut, takesText } from "./keys.ts";
+import { shortcut, takesText, UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import { together } from "./move/command.ts";
 import { pathInWorld, wayInside } from "./move/frame.ts";
@@ -87,8 +88,8 @@ import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import type { Exporter } from "./top/Export.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
-import { useSteady, useValue, useWatch, useWatchEach } from "./use.ts";
-import { UNSENT } from "./values/Fields.tsx";
+import { useValue, useWatch, useWatchEach } from "./use.ts";
+import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
@@ -507,15 +508,19 @@ export function Editor() {
     setTrouble({ why, restart: false, refused, fix });
   }, []);
 
-  const read: ReadTime = useCallback(
-    async (args) => {
-      const said = await running.current?.ask("time.read", args);
+  /** What was typed for something, or nothing. Then the page says why. */
+  const understood = useCallback(
+    <Said extends object>(said: Said | Refused | undefined): Said | undefined => {
       const no = said && "refused" in said ? said.refused : undefined;
       if (no) refuse(no.say, true, no.fix);
       else setTrouble((old) => (old?.refused ? undefined : old));
-      return said && "refused" in said ? undefined : said;
+      return said && "refused" in said ? undefined : (said as Said | undefined);
     },
     [refuse],
+  );
+  const read: ReadTime = useCallback(
+    async (args) => understood(await running.current?.ask("time.read", args)),
+    [understood],
   );
 
   /** What is not looked at does not play. */
@@ -696,11 +701,15 @@ export function Editor() {
     if (folder) return open((engine, lose) => engine.openToSave(folder, lose));
   }
 
+  /** With the layer that is chosen now. */
+  const inLayer = (command: Command): Command => {
+    const { name, args } = command;
+    return args ? ({ ...command, args: into(name, args, layer) } as Command) : command;
+  };
   /** What stays where it is does so at the moment on screen, when nobody says another one. */
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
-    if (name !== "placement.setParent" && name !== "placement.delete")
-      return args ? ({ ...command, args: into(name, args, layer) } as Command) : command;
+    if (name !== "placement.setParent" && name !== "placement.delete") return inLayer(command);
     const now = moment(atOnce());
     const isSeen = byId(outline?.placements ?? [], args.placement)?.scene === inView;
     if (!now || !isSeen || "t" in args || "T" in args) return command;
@@ -709,11 +718,11 @@ export function Editor() {
 
   /** Everything that changes the project goes through here. */
   const tell = useCallback(
-    async (command: Command): Promise<Done | Refused | undefined> => {
+    async (command: Command, inTurn = false): Promise<Done | Refused | undefined> => {
       try {
-        // What was done by hand comes before what is pressed right after it.
-        if (!command.name.startsWith("drag.")) await turns.current;
-        const said = await running.current?.run(atThisMoment(command));
+        // What was typed or done by hand comes before what is pressed right after it.
+        if (!inTurn && !command.name.startsWith("drag.")) await turns.current;
+        const said = await running.current?.run(inTurn ? command : atThisMoment(command));
         if (!said) return said;
         if ("refused" in said) {
           const { say, fix } = said.refused;
@@ -739,8 +748,8 @@ export function Editor() {
   );
   /** Says whether it was done. */
   const run = useCallback(
-    async (command: Command) => {
-      const said = await tell(command);
+    async (command: Command, inTurn = false) => {
+      const said = await tell(command, inTurn);
       return said !== undefined && "changed" in said;
     },
     [tell],
@@ -792,11 +801,25 @@ export function Editor() {
     });
   }
 
-  function newTurn(): Turn {
+  const readAmount: Cells["read"] = useSteady(async (args) => {
+    const film = settings?.id;
+    return understood(await running.current?.ask("amount.read", { film, ...args }))?.value;
+  });
+  const ways = { read: readAmount, drag: useSteady(startDrag), turn: useSteady(newTurn) };
+  const [cells] = useState<Cells>({ run, ...ways });
+
+  /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
+  function newTurn(): ReturnType<Cells["turn"]> {
     const before = turns.current;
     const { promise, resolve } = Promise.withResolvers<void>();
     turns.current = before.then(() => promise);
-    return { before, done: resolve };
+    const film = settings?.id;
+    return {
+      before,
+      done: resolve,
+      run: (command) => run(inLayer(command), true),
+      read: (args) => readAmount({ film, ...args }),
+    };
   }
 
   /** It is part of the turn of a hand, or has its own. */
@@ -1128,12 +1151,15 @@ export function Editor() {
   });
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
-  const says = moment(n)?.says;
+  const seenNow = moment(n);
+  const says = seenNow?.says;
   const inShot = seen.frames?.shots.find((one) => "shot" in look && one.shot === look.shot);
   const overTime = {
     scene: inView,
     t: playing ? undefined : "t" in look ? look.t : at,
-    moment: moment(n),
+    moment: seenNow,
+    about: JSON.stringify([seenNow?.when, seenNow?.shot, layerId]),
+    layer,
     film: film &&
       inShot && { id: film.id, first: inShot.first, last: inShot.first + inShot.frames - 1 },
     toFrame: goInFilm,
@@ -1167,7 +1193,11 @@ export function Editor() {
   };
   /** What was typed right before is on its way, and the engine answers in order. */
   const typedFirst = async (does: () => unknown) => {
-    if (isTyping()) await running.current?.ask("engine.card");
+    if (isTyping()) {
+      // A number is read before it is sent.
+      await turns.current;
+      await running.current?.ask("engine.card");
+    }
     return does();
   };
   /** What the page does itself. The buttons call the same functions. */
@@ -1464,7 +1494,10 @@ export function Editor() {
     };
     const go = () => (does ? does(args as never) : command(name, args));
     // These would reach the engine before what the same press sends of a field.
-    const waits = /^(history\.(undo|redo|goTo|undoThis)|project\.openEarlier)$/.test(name);
+    const waits =
+      /^(history\.(undo|redo|goTo|undoThis)|project\.(download|new|openEarlier|openExample))$/.test(
+        name,
+      );
     Promise.resolve(waits ? typedFirst(go) : go()).then(end, refuse);
   });
   const [doing] = useState<Doing>(() => ({ act, facts, panels }));
@@ -1808,6 +1841,7 @@ export function Editor() {
           setOpen={setListed}
           engine={engine}
           tell={tell}
+          settled={() => turns.current}
           app={app}
           here={{
             en: chosenIn(outline, chosen).entity?.id,
@@ -1831,5 +1865,9 @@ export function Editor() {
       {finding?.page === document && finder}
     </main>
   );
-  return <DoingContext value={doing}>{page}</DoingContext>;
+  return (
+    <DoingContext value={doing}>
+      <CellsContext value={cells}>{page}</CellsContext>
+    </DoingContext>
+  );
 }

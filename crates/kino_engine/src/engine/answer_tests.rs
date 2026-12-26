@@ -150,6 +150,7 @@ fn every_answer_looks_as_described() {
                     ["film", "start"][round / 2 % 2]
                 ),
             ),
+            ("amount.read", r#"{"text":"3.2+50cm","as":"length"}"#),
             // By chance two shots hardly ever belong together.
             (
                 "shot.split",

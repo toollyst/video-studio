@@ -138,10 +138,14 @@ test("names and places can be changed, taken back and done again", async ({ page
   await expect(redo).toBeEnabled();
 
   // What cannot be a place is refused by the engine. The number stays as it was.
-  for (const wrong of ["1e999", "", "far"]) {
+  for (const [wrong, why] of [
+    ["1e999", /^that number is too large/],
+    ["", /^something is missing/],
+    ["far", /^"far" cannot be read here/],
+  ] as const) {
     await x.fill(wrong);
     await x.press("Enter");
-    await expect(page.getByRole("alert")).toHaveText(/^"p" should be a list of 3/);
+    await expect(page.getByRole("alert")).toHaveText(why);
     await expect(x).toHaveValue("-10");
     await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   }
@@ -326,7 +330,7 @@ test("what was done is a list to go through, and one thing can be taken back alo
 
   // Dragging the name of a number changes it at once, and is one step or none.
   const drag = async (by: number) => {
-    const label = page.locator("[data-do='drag.begin']").first();
+    const label = page.locator("[data-placement] [data-do='drag.begin']").first();
     await label.scrollIntoViewIfNeeded();
     const handle = await label.boundingBox();
     const [left, top] = [(handle?.x ?? 0) + 2, (handle?.y ?? 0) + 5];
@@ -338,7 +342,7 @@ test("what was done is a list to go through, and one thing can be taken back alo
   const canvas = page.locator("[data-panel=view] canvas");
   await expect(now).toContainText("now: -10.00,");
   const before = await canvas.screenshot();
-  await drag(300);
+  await drag(304);
   await expect(x).toHaveValue("-7");
   await expect(now).toContainText("now: -7.00,");
   await expect(async () => {
@@ -347,7 +351,7 @@ test("what was done is a list to go through, and one thing can be taken back alo
   await here(1, 2);
   await page.mouse.up();
   await here(2, 3);
-  await drag(-200);
+  await drag(-204);
   await expect(x).toHaveValue("-9");
   await page.keyboard.press("Escape");
   await expect(x).toHaveValue("-7");

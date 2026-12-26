@@ -1,8 +1,8 @@
+import { Choice } from "@kopfkino/ui";
 import type { Drag } from "../bridge/drag.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
-import { Choice } from "../Choice.tsx";
 import { Panel } from "../Panel.tsx";
-import { Fields, numberIn } from "../values/Fields.tsx";
+import { Numbers } from "../values/Numbers.tsx";
 import { Slider } from "../values/Slider.tsx";
 
 type Film = Outline["films"][number];
@@ -47,7 +47,7 @@ export function Grade({ film, run, drag }: Props) {
         choose={(transform) => set({ transform })}
       />
       {SLIDERS.map((slider) => (
-        <One key={`${film.id} ${slider.name}`} {...slider} film={film} run={run} drag={drag} />
+        <One key={`${film.id} ${slider.name}`} {...slider} film={film} drag={drag} />
       ))}
       <p>
         <label>
@@ -65,18 +65,20 @@ export function Grade({ film, run, drag }: Props) {
   );
 }
 
-type NumberProps = Does & (typeof SLIDERS)[number] & { film: Film };
+type NumberProps = Pick<Does, "drag"> & (typeof SLIDERS)[number] & { film: Film };
 
-function One({ label, name, film, run, drag, ...ends }: NumberProps) {
+function One({ label, name, film, drag, ...ends }: NumberProps) {
   const is = film.grade[name];
   const args = (value: number) => ({ film: film.id, [name]: value });
   return (
     <p>
-      <Fields
+      <Numbers
+        as={name === "temperature" ? "temperature" : "number"}
         labels={[label]}
-        values={[String(is)]}
+        values={[is]}
+        {...ends}
         does="film.setGrade"
-        enter={([text = ""]) => run({ name: "film.setGrade", args: args(numberIn(text)) })}
+        args={([value = 0]) => args(value)}
       />
       <Slider {...{ label, is, args, drag }} {...ends} does="film.setGrade" />
     </p>

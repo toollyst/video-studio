@@ -1,7 +1,7 @@
+import { entered } from "@kopfkino/ui";
 import { use, useState } from "react";
 import type { Outline } from "../bridge/messages.ts";
 import { Do, DoingContext } from "../Do.tsx";
-import { entered } from "../keys.ts";
 import { nextName } from "../names.ts";
 
 /** Everything that can be made, with the usual measures. */

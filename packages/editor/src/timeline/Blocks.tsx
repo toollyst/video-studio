@@ -1,10 +1,11 @@
+import { useSteady } from "@kopfkino/ui";
 import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Name, Outline } from "../bridge/messages.ts";
 import { lengthText, nearestFrame, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { placementName, quietCamera } from "../names.ts";
-import { useSteady, useValue } from "../use.ts";
+import { useValue } from "../use.ts";
 
 /** So far a hand may tremble before a press becomes a drag, in CSS pixels. */
 const TREMBLE = 4;

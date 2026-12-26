@@ -1,13 +1,14 @@
-import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { entered } from "@kopfkino/ui";
+import { type KeyboardEvent, use, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Name } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do, type Doing } from "../Do.tsx";
 import { type Given, type Here, why } from "../does.ts";
 import { hangulAt } from "../hangul.ts";
-import { entered, keyOf, shortcut } from "../keys.ts";
+import { keyOf, shortcut } from "../keys.ts";
 import { useValue } from "../use.ts";
-import { numberIn } from "../values/Fields.tsx";
+import { CellsContext } from "../values/cells.ts";
 import { type Step, stepsOf, type Way, WHICH } from "./asks.ts";
 import { find, ROWS } from "./find.ts";
 import { recent } from "./recent.ts";
@@ -218,6 +219,9 @@ function List({ label, name, text, type, lines, back }: ListProps) {
   );
 }
 
+/** What is not a number never becomes 0. JSON makes nothing of it, and the engine says so. */
+const numberIn = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
+
 const focus = (input: HTMLInputElement | null) => {
   input?.focus();
   input?.select();
@@ -247,15 +251,23 @@ function Value({ name, step, label, engine, enter, back }: ValueProps) {
     else return;
     event.preventDefault();
   };
-  const keep = async (color: Color) => {
-    setColor(color);
+  const cells = use(CellsContext);
+  /** What is chosen is only the argument, until all of it is done. */
+  const run = async ({ args }: { args?: unknown }) => {
+    setColor(args as Color);
     return true;
+  };
+  const keeps = cells && {
+    ...{ run, read: cells.read },
+    turn: () => ({ ...cells.turn(), run }),
   };
   const surface = name === "entity.setMaterial";
   return (
     <fieldset data-do={name} onKeyDown={press}>
       {type === "color" ? (
-        <ColorField {...{ engine, label, color, surface }} does={name} enter={keep} />
+        <CellsContext value={keeps}>
+          <ColorField {...{ engine, label, color, surface }} does={name} args={(color) => color} />
+        </CellsContext>
       ) : (
         <input
           ref={focus}

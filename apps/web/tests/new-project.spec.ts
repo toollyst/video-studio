@@ -146,7 +146,7 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
     const all: string[] = [];
     for (const one of await entities.all()) {
       await one.click();
-      if (await page.getByText("In 001:").count()) all.push(await one.innerText());
+      if (await page.locator("[data-placement]").count()) all.push(await one.innerText());
     }
     return all.join();
   };

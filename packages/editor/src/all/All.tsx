@@ -22,6 +22,8 @@ type Props = {
   engine: Engine | undefined;
   /** Runs a command the way every button does. Nothing when there was nobody to do it. */
   tell: (command: Command) => Promise<Done | Refused | undefined>;
+  /** Is over when what was typed or done by hand before is. */
+  settled: () => Promise<void>;
   app: Omit<App, Mine>;
   /** What is chosen or seen of every kind, by the first letters of its id. */
   here: Record<string, string | undefined>;
@@ -30,7 +32,7 @@ type Props = {
 };
 
 /** Everything that can be done, by name. What has no button yet can be done here. */
-export function All({ ref, open, setOpen, engine, tell, app, here, ready }: Props) {
+export function All({ ref, open, setOpen, engine, tell, settled, app, here, ready }: Props) {
   const [name, setName] = useState<Name>("batch");
   const [text, setText] = useState<string>();
   const [said, setSaid] = useState("");
@@ -57,7 +59,8 @@ export function All({ ref, open, setOpen, engine, tell, app, here, ready }: Prop
 
   /** Nothing is waited for before it is called: a window to choose a file only opens then. */
   function call(args: unknown): unknown {
-    if (is?.kind === "question") return engine?.ask(name as QuestionName, args as object);
+    if (is?.kind === "question")
+      return settled().then(() => engine?.ask(name as QuestionName, args as object));
     if (is?.kind !== "app") return tell({ name, args } as Command);
     // What was typed is looked at here, so from here on it is right.
     return wrong(is, args) ?? all[name as keyof App](args as never);

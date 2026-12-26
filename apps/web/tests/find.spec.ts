@@ -119,7 +119,14 @@ const picks = (name: string, value: string) => (page: Page) =>
 const key = (keys: string) => (page: Page) => page.keyboard.press(keys);
 const both = (first: Way, then: Way) => (page: Page) => first(page).then(() => then(page));
 const types = (label: string, text: string) =>
-  both((page) => field(page, label).fill(text), key("Enter"));
+  both(
+    (page) => field(page, label).fill(text),
+    async (page) => {
+      await page.keyboard.press("Enter");
+      // A number is read before it is sent.
+      await expect(page.locator("[data-unsent]")).toHaveCount(0);
+    },
+  );
 const leaves = (label: string, text: string) =>
   both(
     (page) => field(page, label).fill(text),

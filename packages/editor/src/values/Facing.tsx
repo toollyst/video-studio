@@ -1,24 +1,26 @@
+import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
-import type { Args, Command, Outline } from "../bridge/messages.ts";
-import { Choice } from "../Choice.tsx";
+import type { Args, Command, Outline, ValueOverTime } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { seconds } from "./Clock.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
-import { Angles } from "./Turned.tsx";
+import { ValueRows } from "./ValueRows.tsx";
 
 type Asked = Args["motion.setFacing"];
 type Props = {
   engine: Engine | undefined;
   outline: Outline;
   placement: Outline["placements"][number];
-  now: Now;
+  entity: Outline["entities"][number];
   layer: Chosen | undefined;
+  now: Now;
+  rows: ValueOverTime[];
   run: (command: Command) => Promise<boolean>;
 };
 
@@ -48,7 +50,8 @@ export function targetsOf(
 }
 
 /** How it is turned by hand, and what else decides which way it looks. */
-export function Direction({ engine, outline, placement, now, layer, run }: Props) {
+export function Direction(props: Props) {
+  const { engine, outline, entity, placement, layer, now, rows, run } = props;
   const { id } = placement;
   const moves = placement.moves && !placement.follows;
   const said = useWatch(engine, "motion.facing", into("motion.facing", { placement: id }, layer));
@@ -88,7 +91,11 @@ export function Direction({ engine, outline, placement, now, layer, run }: Props
   const names: [string, string][] = [["", "…"], ...targetsOf(outline, placement)];
   return (
     <div data-facing={is?.kind}>
-      <Angles placement={placement} alone={only} run={run} />
+      <ValueRows
+        kind="placement"
+        {...{ engine, now }}
+        of={{ id, entity, placement, rows, alone: only }}
+      />
       {moves && (
         <Choice
           label="Turn y turns"
@@ -122,13 +129,15 @@ export function Direction({ engine, outline, placement, now, layer, run }: Props
         {!asks && is?.targetGone && " gone, still looks where it was"}
         {!asks && is?.along && (
           <>
-            <Fields
+            <Numbers
+              about={layer?.id}
+              as="length"
               labels={["Turns over"]}
-              values={[String(is.along.reach)]}
+              values={[is.along.reach]}
+              min={0}
               does="motion.setFacing"
-              enter={([text = ""]) => set({ kind: "along", reach: numberIn(text) })}
+              args={([reach], { ids }) => ({ placement: id, kind: "along", reach, ...ids })}
             />
-            m{" "}
             <Do
               name="motion.setFacing"
               aria-pressed={is.along.backwards}

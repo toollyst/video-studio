@@ -1,6 +1,6 @@
+import { Choice } from "@kopfkino/ui";
 import type { ReactNode } from "react";
 import type { Args } from "../bridge/messages.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 

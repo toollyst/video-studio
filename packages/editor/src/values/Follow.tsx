@@ -1,17 +1,17 @@
+import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Args, Command, Follow as Followed, Outline, Point } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { short as exact, type How, Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
 
@@ -43,7 +43,7 @@ const WHENS: [string, string][] = [
 const seconds = (time: number) => (time / FLICKS_PER_SECOND).toFixed(1);
 // Rounded first, so that nothing is ever shown as -0.00.
 const short = (x: number) => (Math.round(x * 100) / 100 + 0).toFixed(2);
-const round = (x: number) => String(Math.round(x * 1e6) / 1e6);
+const round = (x: number) => exact(x, 6);
 
 /** The one that counts at the moment that was asked for. */
 const heard = (said: Followed) =>
@@ -72,13 +72,19 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
     return run({ name: "camera.follow", args: all, ...(seen ? { seenShot } : {}) } as Command);
   };
   /** Which one that is by now, when something else was done meanwhile. */
-  const set = async (more: Partial<Asked> | ((of: Followed) => Partial<Asked>), seen = false) => {
+  const about = async (more: Partial<Asked> | ((of: Followed) => Partial<Asked>)) => {
     const said = await engine?.ask("motion.follow", args);
     const fresh = said && "spans" in said ? said : last;
     const { now: n } = fresh;
     const which = n !== null && n >= 0 ? { span: n } : {};
-    return tell({ ...which, ...(typeof more === "function" ? more(fresh) : more) }, seen);
+    return { ...which, ...(typeof more === "function" ? more(fresh) : more) };
   };
+  const set = async (more: Parameters<typeof about>[0], seen = false) =>
+    tell(await about(more), seen);
+  const typed = async (more: Parameters<typeof about>[0], { ids }: How) => ({
+    ...{ placement: id, ...(await about(more)) },
+    ...ids,
+  });
   const side = async (name: string) => {
     const side = name as NonNullable<Asked["side"]>;
     if (one?.side || !side) return set({ side });
@@ -119,40 +125,54 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
             choose={side}
           />
           {one.side && (
-            <Fields
+            <Numbers
+              about={now.about}
+              as="length"
               labels={["Follow distance m"]}
-              values={[round(one.distance)]}
+              values={[one.distance]}
+              show={round}
+              unit=""
+              min={0}
               does="camera.follow"
-              enter={([text = ""]) => set({ distance: numberIn(text) })}
+              args={([distance = 0], how) => typed({ distance }, how)}
             />
           )}
         </>
       )}
       {one && (
-        <Fields
+        <Numbers
+          about={`${now.about} ${one.side}`}
+          as="length"
           labels={
             one.target && one.side
               ? ["Follow right m", "Follow up m", "Follow back m"]
               : ["Follow x m", "Follow y m", "Follow z m"]
           }
-          values={one.offset.map(round)}
+          values={one.offset}
+          show={round}
+          unit=""
           does="camera.follow"
           // The answer comes later than the command, so the others are asked for again.
-          enter={(texts, _, at) =>
-            set((fresh) => {
+          args={(values, how) =>
+            typed((fresh) => {
               const { offset } = heard(fresh) ?? one;
-              return { offset: offset.with(at, numberIn(texts[at] ?? "")) as Point };
-            })
+              return { offset: offset.with(how.at, values[how.at] ?? 0) as Point };
+            }, how)
           }
         />
       )}
       {one?.target && (
         <>
-          <Fields
+          <Numbers
+            about={now.about}
+            as="duration"
             labels={["Follow softness s"]}
-            values={[round(one.soft)]}
+            values={[one.soft]}
+            show={round}
+            unit=""
+            min={0}
             does="camera.follow"
-            enter={([text = ""]) => set({ soft: numberIn(text) })}
+            args={([soft = 0], how) => typed({ soft }, how)}
           />
           <Slider
             label="Follow softness"
@@ -175,12 +195,18 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
             options={WHENS}
             choose={(when) => set({ when } as Partial<Asked>)}
           />
-          <Fields
+          <Numbers
+            about={now.about}
+            as="length"
             labels={["Follow limit m"]}
-            values={[one.limit === null ? "" : round(one.limit)]}
+            values={[one.limit ?? Number.NaN]}
+            show={round}
+            unit=""
+            empty
+            min={0}
             does="camera.follow"
-            enter={([text = ""]) => set({ limit: text.trim() ? numberIn(text) : null })}
-          />{" "}
+            args={([x = 0], how) => typed({ limit: Number.isNaN(x) ? null : x }, how)}
+          />
           {one.limit === null && <small>{short(one.limitIs)} m by itself</small>}
         </>
       )}

@@ -2,6 +2,7 @@
 //!
 //! Everything here gives the same bits on every system.
 
+mod amount;
 mod angles;
 pub mod color;
 mod rows;
@@ -11,6 +12,7 @@ mod timecode;
 #[cfg(test)]
 mod timecode_tests;
 
+pub use amount::Amount;
 pub use angles::AxisOrder;
 pub use rows::{map, set, sort_by};
 pub use space::{Bezier, Mat3, Quat, add, cross, dot, length, on_curve, split, subtract, unit};
