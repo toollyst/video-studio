@@ -933,6 +933,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
     },
   },
+  "placement.toGround": {
+    help: "Puts each of these on what is right under it, with all that goes along with it. It goes straight down from its middle until the lowest of it stands on the first surface there. What it is sunk into it comes out of. What is all inside of something, as in a room, stands on the floor of that. They never stand on each other, and what goes along with another one of them only goes with that. A path comes along as a whole. What has nothing under it stays where it is.",
+    args: {
+      placements: "What goes there, all in one scene.",
+      t: "The moment of the scene at which it stands there. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "play.seek": {
     help: "Goes to a moment of a film, also while it plays.",
     args: {

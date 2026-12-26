@@ -18,7 +18,7 @@ kino_media:
 kino_assets: kino_math kino_frame kino_media
 kino_shade:
 
-kino_evaluate: kino_math kino_document kino_frame
+kino_evaluate: kino_math kino_document kino_frame kino_mesh
 
 kino_gpu: kino_math
 kino_render: kino_math kino_frame kino_mesh kino_gpu kino_shade

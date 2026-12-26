@@ -25,6 +25,8 @@ mod film_tests;
 mod follow_tests;
 #[cfg(test)]
 mod format_tests;
+#[cfg(test)]
+mod ground_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;

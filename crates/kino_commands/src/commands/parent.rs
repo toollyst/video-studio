@@ -84,7 +84,7 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
 }
 
 /// Which moment of the scene is meant. Without any it is the beginning.
-fn moment(work: &Work, t: Option<Time>, film: Option<Time>) -> Done<Time> {
+pub fn moment(work: &Work, t: Option<Time>, film: Option<Time>) -> Done<Time> {
     if t.is_none() && film.is_none() {
         return Ok(Time::default());
     }

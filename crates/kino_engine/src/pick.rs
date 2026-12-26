@@ -4,12 +4,12 @@ use std::cell::RefCell;
 
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
-use kino_document::{Field, Is, Json, LayerId, PlacementId, PointId, Project};
+use kino_document::{Field, Is, Json, LayerId, PlacementId, PointId, Project, SceneId};
 use kino_evaluate::{
-    Form, Frame, Kept, PIECES, SceneMoment, Shape, Through, apply, corner_of, way_of,
+    Form, Frame, Ground, Hit, Kept, PIECES, SceneMoment, Through, apply, corner_of, side_of, way_of,
 };
 use kino_frame::Thing;
-use kino_math::{Mat3, add, cross, dot, on_curve, subtract, unit};
+use kino_math::{add, dot, on_curve, subtract, unit};
 use kino_session::{Grip, Hand, take};
 
 use crate::ask::{shows, there};
@@ -64,8 +64,19 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         (args.open, args.into),
         &hand,
     );
-    let hits = hits(&at, point, aspect).into_iter();
-    let hits = hits.map(|(id, at)| object([("placement", text(id)), ("at", at.write())]));
+    let hits = hits(kept, &at, point, aspect).into_iter().map(|hit| {
+        let (_, one) = &project.placements[&hit.placement];
+        let entity = project.entities.get(&one.entity);
+        let forward = entity.map_or([0.0, 0.0, 1.0], |entity| entity.forward);
+        object([
+            ("placement", text(hit.placement)),
+            ("at", hit.at.write()),
+            ("normal", hit.normal.write()),
+            ("distance", hit.far.write()),
+            ("face", i64::from(hit.face).write()),
+            ("side", text(side_of(hit.own, forward))),
+        ])
+    });
     Ok(object([
         ("hits", Is::List(hits.collect()).into()),
         ("t", t.write()),
@@ -153,93 +164,38 @@ fn on_path(
     ]))
 }
 
-/// What the ray through a point of the picture meets, and where, the nearest first. A shape
-/// counts as the box around it.
-fn hits(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<(PlacementId, [f64; 3])> {
+/// What the ray through a point of the picture meets, the nearest first.
+fn hits(kept: &mut Kept, is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<Hit> {
     let camera = &is.moment.camera;
     let (Some(ray), Some([.., back])) = (camera.ray(point, aspect), camera.axes()) else {
         return Vec::new();
     };
-    let from = camera.place.at;
     // Along the ray it is a bit further to what lies at the side.
     let near = camera.near / -dot(ray, back);
-    let things = is.moment.all().filter(|thing| thing.seen);
-    let mut all: Vec<(f64, PlacementId)> = things
-        .filter_map(|thing| {
-            let far = meets(thing, is.shape(thing.mesh)?, from, ray, near)?;
-            Some((far, is.numbers[thing.number as usize]))
-        })
-        .collect();
-    kino_math::sort_by(&mut all, |(a, _), (b, _)| a.total_cmp(b));
-    let place = |far: f64| [0, 1, 2].map(|i| from[i] + ray[i] * far);
-    all.into_iter().map(|(far, id)| (id, place(far))).collect()
+    kept.hits(is, (camera.place.at, ray), near)
 }
 
-/// What a thing stands on: the place right under its middle, when something is there. A floor
-/// stands on itself. `None` when it hangs in the air, as photos and texts do.
-pub fn under(is: &SceneMoment, id: PlacementId) -> Option<[f64; 3]> {
-    let shape = |thing: &Thing| is.shape(thing.mesh);
-    // What is as flat as a photo is a floor when it lies, and nothing to stand on otherwise.
-    let lies = |thing: &Thing| {
-        let [_, normal, _] = thing.place.turn.columns();
-        unit(normal).is_some_and(|normal| normal[1].abs() > 0.5)
-    };
-    let flat = |thing: &Thing| shape(thing).is_some_and(|is| is.form == Form::Plane);
-    let things = is.moment.all().filter(|thing| thing.seen);
-    let (own, others): (Vec<_>, Vec<_>) =
-        things.partition(|thing| is.numbers[thing.number as usize] == id);
-    let own = *own.first()?;
-    if flat(own) && lies(own) {
+/// What a thing stands on: the place right under the middle of it, when something is there. A
+/// floor stands on itself. `None` when it hangs in the air, as photos and texts do.
+pub fn under(
+    kept: &mut Kept,
+    project: &Project,
+    (scene, is): (SceneId, &SceneMoment),
+    id: PlacementId,
+) -> Option<[f64; 3]> {
+    let own = |thing: &&Thing| thing.seen && is.numbers[thing.number as usize] == id;
+    let own = is.moment.all().find(own)?;
+    let [_, normal, _] = own.place.turn.columns();
+    let lies = unit(normal).is_some_and(|normal| normal[1].abs() > 0.5);
+    if lies && is.shape(own.mesh)?.form == Form::Plane {
         return Some(own.place.at);
     }
-    let [_, up, _] = own.place.turn.columns();
-    let middle = shape(own)?.middle()[1];
-    let at = [0, 1, 2].map(|i| own.place.at[i] + up[i] * middle);
-    let down = |thing: &Thing| meets(thing, shape(thing)?, at, [0.0, -1.0, 0.0], 0.0);
-    let others = others
-        .into_iter()
-        .filter(|thing| !flat(thing) || lies(thing));
-    let far = others.filter_map(down).min_by(f64::total_cmp)?;
+    let (mut ground, feet) = Ground::new(kept, project, (scene, is), &[id]);
+    let foot = feet.first()?.1?;
+    let height = ground.under(&foot)?;
     // It may be a bit above that, and still nobody would say that it flies.
-    (far <= down(own)? * 1.1 + 0.02).then(|| [at[0], at[1] - far, at[2]])
-}
-
-/// What is flat gets a bit of thickness, so that there are directions to go into.
-fn with_thickness(turn: Mat3) -> Mat3 {
-    let [x, y, z] = turn.columns();
-    let flat = |axis: [f64; 3]| axis == [0.0; 3];
-    let thin = |a, b| unit(cross(a, b)).map_or([0.0; 3], |up| up.map(|x| x * 1e-6));
-    let columns = match [flat(x), flat(y), flat(z)] {
-        [true, false, false] => [thin(y, z), y, z],
-        [false, true, false] => [x, thin(z, x), z],
-        [false, false, true] => [x, y, thin(x, y)],
-        _ => return turn,
-    };
-    Mat3(columns.map(|column| column.map(|x| x as f32)))
-}
-
-/// How far along the ray the box around a thing is met. Its near side does not count where
-/// nothing is seen yet: whoever stands in a room sees the wall on the other side.
-fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64) -> Option<f64> {
-    // Into the directions of the thing itself, where the box is straight.
-    let turn = with_thickness(thing.place.turn);
-    let (rows, volume) = (turn.cofactors(), turn.determinant());
-    let way = subtract(from, thing.place.at);
-    let (mut first, mut last) = (f64::NEG_INFINITY, f64::INFINITY);
-    for ((row, size), middle) in rows.into_iter().zip(shape.size).zip(shape.middle()) {
-        let (at, go) = (dot(row, way) / volume - middle, dot(row, ray) / volume);
-        let half = (size / 2.0).max(1e-6);
-        if go == 0.0 {
-            if at.abs() > half {
-                return None;
-            }
-            continue;
-        }
-        let (a, b) = ((-half - at) / go, (half - at) / go);
-        (first, last) = (first.max(a.min(b)), last.min(a.max(b)));
-    }
-    let far = if first >= near { first } else { last };
-    (first <= last && far >= near && far.is_finite()).then_some(far)
+    let is_there = foot.at[1] - height <= foot.middle * 0.1 + 0.02;
+    is_there.then(|| [foot.at[0], height, foot.at[2]])
 }
 
 #[cfg(test)]
@@ -277,7 +233,7 @@ mod tests {
         put(0, away, 0, straight, one);
         let camera = put(2, away, 2, straight, one).moment.camera;
         let from = camera.place.at;
-        let mut dice = Dice(5);
+        let (mut dice, mut kept) = (Dice(5), Kept::default());
         for round in 0..200 {
             let point = [0; 2].map(|_| between(&mut dice, 0.05, 0.95));
             let (ray, far) = (
@@ -290,27 +246,30 @@ mod tests {
             let size = [0; 3].map(|_| between(&mut dice, 0.1, 3.0));
             let p = [0, 1, 2].map(|i| from[i] + ray[i] * far);
             let is = put(1, p, round % 3, turn.0, size);
-            let found = hits(&is, point, 1.5);
-            let [(id, at)] = found[..] else {
-                panic!("{round}")
+            let found = hits(&mut kept, &is, point, 1.5);
+            let [hit] = found[..] else {
+                panic!("{round}: {found:?}")
             };
             // It does not matter that all of them stand still.
             let mut moving = is.clone();
             moving.moment.things = is.moment.still.to_vec();
             (moving.shapes, moving.moment.still) = (is.still.shapes.clone(), Arc::default());
             moving.still = Arc::default();
-            assert!(moving.moment.things.len() == 3 && hits(&moving, point, 1.5) == found);
-            assert!(ids.iter().all(|id| under(&moving, *id) == under(&is, *id)));
-            assert_eq!(id, ids[1]);
-            assert!(length(cross(subtract(at, from), ray)) < 1e-6, "{at:?}");
+            assert!(moving.moment.things.len() == 3);
+            assert!(hits(&mut kept, &moving, point, 1.5) == found);
+            assert_eq!(hit.placement, ids[1]);
+            let away = subtract(hit.at, from);
+            assert!(length(cross(away, ray)) < 1e-6 && (length(away) - hit.far).abs() < 1e-6);
+            // It is a side that looks here.
+            assert!(dot(hit.normal, ray) <= 0.0 && (length(hit.normal) - 1.0).abs() < 1e-9);
         }
         // One behind the other, nothing at all, and what is behind the camera.
         let mut both = |box_z, ball_z, point| {
             put(1, [0.0, 2.2, box_z], 1, straight, one);
             let is = put(2, [0.0, 2.2, ball_z], 2, straight, one);
-            hits(&is, point, 1.5)
+            hits(&mut kept, &is, point, 1.5)
                 .iter()
-                .map(|hit| hit.0)
+                .map(|hit| hit.placement)
                 .collect::<Vec<_>>()
         };
         assert_eq!(both(2.0, -4.0, [0.5; 2]), [ids[1], ids[2]]);
@@ -328,8 +287,9 @@ mod tests {
         let [floor, moving, ball, camera] = [0, 1, 2, 3].map(|n| ids[n]);
         let ask = |project: &Project, id| {
             let t = Time::from_flicks(2 * kino_math::FLICKS_PER_SECOND);
-            let is = evaluate_scene(project, project.placements[&id].0, Through::Camera(None), t);
-            under(&is, id)
+            let scene = project.placements[&id].0;
+            let is = evaluate_scene(project, scene, Through::Camera(None), t);
+            under(&mut Kept::default(), project, (scene, &is), id)
         };
         assert_eq!(ask(&project, floor), Some([0.0; 3]));
         // As flat as a floor is, it counts as a micrometer thick.

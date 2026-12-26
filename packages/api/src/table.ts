@@ -1294,6 +1294,17 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\"}",
   },
   {
+    name: "placement.toGround", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "바닥에 내리기", en: "To the ground" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
     name: "play.seek", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생 머리 옮기기", en: "Go to a moment of a film" },
     args: [

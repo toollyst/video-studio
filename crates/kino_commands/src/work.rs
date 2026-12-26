@@ -15,7 +15,7 @@ pub type Done<T = ()> = Result<T, Refusal>;
 pub struct Left {
     /// Whose it is.
     pub placement: PlacementId,
-    /// `target`, `value`, `camera`, `focus`, `path` or `parent`.
+    /// `target`, `value`, `camera`, `focus`, `path`, `parent` or `ground`.
     pub what: &'static str,
     /// For people.
     pub why: String,

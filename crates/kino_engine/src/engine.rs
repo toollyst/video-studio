@@ -19,7 +19,6 @@ use kino_store::{Kind, Memory, Store, Trouble, Write};
 use crate::answer::{answer, files_as_text, line, refused};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
-use crate::mesh::drawn;
 use crate::problems::Lines;
 use crate::sample::daylight;
 
@@ -587,7 +586,7 @@ impl Engine {
     /// The same for one that is drawn together with the one before.
     fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
         for (key, shape) in all.all_shapes() {
-            self.meshes.need(&self.gpu, *key, || drawn(*shape));
+            self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
         }
         if is_scene {
             daylight(&mut all.moment);

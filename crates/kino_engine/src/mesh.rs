@@ -2,39 +2,10 @@
 
 use kino_commands::{Refusal, tidy};
 use kino_document::{EntityId, Field, Is, Json, Project};
-use kino_evaluate::{Form, Shape};
-use kino_mesh::{Mesh, Model};
+use kino_evaluate::Shape;
+use kino_mesh::Model;
 
 use crate::answer::line;
-
-/// A shape that has only numbers in the project.
-pub fn model(shape: Shape) -> Model {
-    let Shape {
-        form,
-        size,
-        part,
-        pieces: [n, m],
-        on_floor,
-    } = shape;
-    let ([wide, high, deep], radius) = (size, size[0] / 2.0);
-    let model = match form {
-        Form::Box => Model::rounded(size, part, n),
-        Form::Ball => Model::ball(radius as f32, n, m),
-        Form::Plane => Model::plane([wide, deep].map(|x| x as f32)),
-        Form::Cylinder => Model::cylinder(radius, high, n),
-        Form::Cone => Model::cone(radius, high, n),
-        Form::Capsule => Model::capsule(radius, part, n, m),
-        Form::Stairs => Model::stairs(size, n),
-        Form::Ramp => Model::ramp(size),
-    };
-    if on_floor { model.on_floor() } else { model }
-}
-
-/// What is drawn of it. What is flat in one direction is still seen, like a photo.
-pub fn drawn(shape: Shape) -> Mesh {
-    let size = shape.size.map(|x| x.max(1e-9));
-    model(Shape { size, ..shape }).draw(0).mesh
-}
 
 /// The answer to `entity.mesh`.
 pub fn answer_mesh(project: &Project, id: EntityId) -> Result<Json, Refusal> {
@@ -42,7 +13,7 @@ pub fn answer_mesh(project: &Project, id: EntityId) -> Result<Json, Refusal> {
     let entity = entity.ok_or_else(|| Refusal::unknown(format!("there is no entity {id}")))?;
     let shape = Shape::written(&entity.body);
     let shape = shape.ok_or_else(|| Refusal::bad("it has no shape that can be read yet"))?;
-    let all = counts(&model(shape)).map(|(name, json)| (name.into(), json));
+    let all = counts(&shape.model()).map(|(name, json)| (name.into(), json));
     Ok(Is::Object(all.into()).into())
 }
 
@@ -162,8 +133,8 @@ mod tests {
         let text = |model| mesh_info(&model, false);
         let block = "points: 8\nfaces: 6\ntriangles: 12\nparts: 0\ngroups: 0\nuvs: 1\ncolors: 0\n\
                      bones: 0\nexpressions: 0\nsize: [0.7,1,1]\n";
-        assert_eq!(text(model(Shape::block([0.7, 1.0, 1.0]))), block);
-        let none = text(model(Shape::block([0.0; 3])));
+        assert_eq!(text(Shape::block([0.7, 1.0, 1.0]).model()), block);
+        let none = text(Shape::block([0.0; 3]).model());
         assert!(none.starts_with("points: 0\n") && none.ends_with("size: [0,0,0]\n"));
     }
 }
