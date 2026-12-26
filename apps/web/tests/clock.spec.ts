@@ -14,7 +14,10 @@ const SECOND = 705_600_000;
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const box = (page: Page) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("button").filter({ hasText: "Box" });
+  page
+    .getByRole("tree", { name: "In this scene" })
+    .getByRole("treeitem")
+    .filter({ hasText: "Box" });
 const holds = (page: Page) => page.getByRole("list", { name: "Holds still" }).getByRole("listitem");
 
 const goesOn = (page: Page) => page.getByRole("combobox", { name: "Size goes on" });
@@ -76,7 +79,7 @@ async function find(page: Page): Promise<[number, number]> {
     for (let x = 0.04; x < 1; x += 0.04) {
       await pull(page, [x, y], [0, 0]);
       await page.waitForTimeout(40);
-      if ((await box(page).getAttribute("aria-pressed")) === "true") return [x + 0.02, y];
+      if ((await box(page).getAttribute("aria-selected")) === "true") return [x + 0.02, y];
     }
   }
   throw new Error("The box is nowhere in the picture");
@@ -104,9 +107,9 @@ test("something holds still, comes later and moves every other frame", async ({ 
   const put = await at(page, 28, 24);
   expect(put).not.toBe(there);
   await pull(page, [0.5, 0.05], [0, 0]);
-  await expect(box(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(box(page)).toHaveAttribute("aria-selected", "false");
   await pull(page, [hand[0] + 120 / 960, hand[1]], [0, 0]);
-  await expect(box(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(box(page)).toHaveAttribute("aria-selected", "true");
   await page.screenshot({ path: info.outputPath("put.png") });
 
   await type(page, "Later by", "0.5");

@@ -1739,6 +1739,7 @@ export const TABLE = [
     title: { ko: "고르기", en: "Choose" },
     args: [
       { name: "id", is: "a text", needed: true },
+      { name: "more", is: "true or false", needed: false },
     ],
     when: [],
     example: "{\"id\":\"A\"}",

@@ -30,8 +30,8 @@ async function open(page: Page) {
 }
 const choose = (page: Page, name: string) =>
   page
-    .getByRole("list", { name: "In this scene" })
-    .getByRole("button", { name, exact: true })
+    .getByRole("tree", { name: "In this scene" })
+    .getByRole("treeitem", { name, exact: true })
     .click();
 
 /** Where something is after so many seconds. */

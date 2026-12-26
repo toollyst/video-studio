@@ -265,6 +265,46 @@ main .off {
   opacity: 0.5;
 }
 
+main [role="tree"] {
+  max-height: 40vh;
+  margin: 4px 0;
+  overflow: auto;
+}
+main [role="treeitem"] {
+  overflow: hidden;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+main [role="treeitem"][aria-selected="true"] {
+  background: #2f5f8f;
+}
+main [role="treeitem"][data-over] {
+  outline: 1px solid;
+  outline-offset: -1px;
+}
+main [role="tree"]:focus [data-here] {
+  outline: 1px dotted;
+  outline-offset: -1px;
+}
+/* What the keys are doing is seen, however little room there is for the list. */
+main [role="tree"] ~ [role="status"] {
+  position: sticky;
+  bottom: 0;
+  background: #1e1e1e;
+}
+main [data-fold] {
+  font-style: normal;
+}
+main [data-fold]::before {
+  content: "▸ ";
+}
+main [aria-expanded="true"] > [data-fold]::before {
+  content: "▾ ";
+}
+
 main .edge {
   width: 6px;
   touch-action: none;
