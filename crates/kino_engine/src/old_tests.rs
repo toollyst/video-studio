@@ -147,7 +147,7 @@ fn what_a_newer_version_wrote_is_shown() {
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
         for (kind, is) in [
-            ("motion", 5),
+            ("motion", 6),
             ("entity", 2),
             ("placements", 3),
             ("shots", 2),
@@ -161,7 +161,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/5","files":1},{"from":"placements/1","to":"placements/3","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/6","files":1},{"from":"placements/1","to":"placements/3","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 

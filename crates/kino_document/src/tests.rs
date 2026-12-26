@@ -58,6 +58,9 @@ impl Random {
                         EntityId::new(self.next(), number.to_be_bytes()[..10].try_into().unwrap());
                     Is::Text(kind.to_string() + &new.to_string()[3..])
                 }
+                (_, 4) if wanted.contains("null for no end") => {
+                    Is::List(vec![self.number(true).into(), Is::Nothing.into()])
+                }
                 (_, kind) if row.is_some_and(|row| row < 9 && kind > 0) => {
                     let whole = kind == 1;
                     let row = 0..row.unwrap_or_default();

@@ -361,8 +361,8 @@ pub(crate) const RIG: Shape = named!["Rig":
             /// Its number in the level.
             span: Whole,
             kind: Text,
-            /// From when until when. `null` is always.
-            range: OrNull(&PAIR),
+            /// From when until when. `null` is always, and without an end the second is `null`.
+            range: OrNull(&Row(2, &OrNull(&Number))),
             blend: Whole,
             /// How much of it counts at this moment, from 0 to 1.
             weight: Number,

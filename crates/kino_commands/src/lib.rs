@@ -50,6 +50,8 @@ mod shape;
 #[cfg(test)]
 mod shot_tests;
 #[cfg(test)]
+mod span_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod turning_tests;

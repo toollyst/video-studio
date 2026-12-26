@@ -1,6 +1,6 @@
 //! How much a scene changes when something about its project does.
 
-use kino_document::{Layer, PlacementId, Project, SceneId, SceneLength, TurnAxes};
+use kino_document::{During, Layer, PlacementId, Project, SceneId, SceneLength, TurnAxes};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
 use crate::kept::Kept;
@@ -15,13 +15,17 @@ fn layers(project: &Project, scene: SceneId) -> impl Iterator<Item = &Layer> {
 }
 
 /// The moments that somebody gave to points of the paths and to angles in a scene, and at which
-/// something under a camera begins and ends.
+/// something under a camera begins and ends, or has come in when it does not end.
 fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     let points = layers(project, scene).flat_map(points_of);
     let angles = layers(project, scene).filter_map(Layer::turning);
     let rigs = layers(project, scene).filter_map(|layer| layer.rig.as_ref());
     let parts = rigs.flat_map(|rig| rig.levels().flat_map(|(_, all)| all));
-    let ranges = parts.filter_map(|part| part.range).flatten();
+    let ranges = parts.filter_map(|part| part.range.map(|range| (range, part.blend)));
+    let ranges = ranges.flat_map(|(During { from, end }, blend)| {
+        let is_in = from.flicks().saturating_add(blend.flicks());
+        [from, end.unwrap_or(Time::from_flicks(is_in))]
+    });
     let points = points.filter_map(|point| point.t);
     points
         .chain(angles.flat_map(TurnAxes::moments))

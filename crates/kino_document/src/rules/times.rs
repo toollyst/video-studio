@@ -5,6 +5,7 @@ use kino_math::Time;
 
 use super::{Broken, MOMENT, Rule, field, layers, motion, placed, rigged, seconds, way};
 use crate::change::{Place, Step};
+use crate::field::During;
 use crate::files::Project;
 use crate::records::{Body, Motion, Point, TurnAxes};
 use crate::value::{Key, Value};
@@ -33,7 +34,7 @@ fn own<T>(value: &Value<T>, project: &Project, at: Place, to: &'static str, out:
 
 /// What is so for a while ends after it began, and takes no less than no time to change over.
 fn span(
-    range: Option<[Time; 2]>,
+    range: Option<During>,
     blend: Time,
     (project, at): (&Project, Place),
     to: &[Step],
@@ -44,7 +45,7 @@ fn span(
         let path = [to, &[field(name)]].concat();
         out.push(Broken::new(Rule::Times, at, path, say, fix));
     };
-    if range.is_some_and(|[from, end]| end <= from) {
+    if range.is_some_and(|is| is.end.is_some_and(|end| end <= is.from)) {
         say("range", "a part ends before it begins", "let it end later");
     }
     if blend < Time::default() {
@@ -62,7 +63,15 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         }
         for (n, focus) in layer.focus.iter().enumerate() {
             let to = way(&to, "focus.#", &[n]);
-            span(Some(focus.range), focus.blend, (project, at), &to, out);
+            let [from, end] = focus.range;
+            let end = Some(end);
+            span(
+                Some(During { from, end }),
+                focus.blend,
+                (project, at),
+                &to,
+                out,
+            );
             if let Some(Value::Keys(is)) = &focus.distance {
                 let to = way(&to, "distance.keys", &[]);
                 keys(&is.keys, project, at, to, out);

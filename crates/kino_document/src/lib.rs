@@ -47,7 +47,7 @@ pub use entity_records::{
     Part, Physics, Pick, Plate, PlateLens, SLOTS, Scope, Shade, Spot, Standin, Stroke, Tile,
     VariantSet, Variants, Wearing, too_long,
 };
-pub use field::{Field, Names, Notes, Unknown};
+pub use field::{During, Field, Names, Notes, Unknown};
 pub use files::{Files, Formats, Newer, Project, Remark, formats, kind_at, number_of, version_of};
 pub use film_records::{
     Alternate, Approval, Audio, BasedOn, Bus, Cdl, Edition, Fade, Framing, GradeStep, LayerRow,

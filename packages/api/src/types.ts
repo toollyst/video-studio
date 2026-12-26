@@ -214,9 +214,9 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** How long it goes on. Without it to the end of the scene. */
+    /** How long it goes on. Without it there is no end, and only a later one covers it. */
     len?: number | null | undefined;
-    /** How long it takes to change over. Without it as long as the one before still goes on. */
+    /** How long it takes to change over. Without it as long as the one before still goes on, or half a second when that has no end. */
     blend?: number | null | undefined;
     /** As for `camera.setRig`. */
     values?: unknown;
@@ -293,16 +293,20 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** How long it goes on. Without it as before, or to the end of the scene. */
+    /** How long it goes on. Without it as long as before, and what had no end still has none. */
     len?: number | null | undefined;
-    /** `true` lets it go on always. */
+    /** `true` takes its end away, and without `t` also its beginning. */
     always?: boolean | null | undefined;
     /** How long it takes to change over to it, and away from it. */
     blend?: number | null | undefined;
     /** Its numbers by their names, in meters and degrees: `length raise swing` of an arm, `pan tilt roll` of a head and at the end, `size roll speed` of a hand. `null` takes one away. */
     values?: unknown;
-    /** Where it stays, or how much further it goes at the end, in meters. */
+    /** Where it stays, or how much further it goes at the end, in meters. What begins to stay without this does so where the dolly is when the part begins. */
     p?: [number, number, number] | null | undefined;
+    /** The moment of the scene at which the dolly is where it stays, for a part that is always so and says no `p`. */
+    now?: number | null | undefined;
+    /** Instead of `now` the moment of the film, as the shot on screen shows it. */
+    nowT?: number | null | undefined;
     /** What a `look` looks at. */
     target?: string | null | undefined;
     /** Another number is another hand. */
@@ -2222,8 +2226,8 @@ export type RigSpan = {
   /** Its number in the level. */
   span: number;
   kind: string;
-  /** From when until when. `null` is always. */
-  range: [number, number] | null;
+  /** From when until when. `null` is always, and without an end the second is `null`. */
+  range: [number | null, number | null] | null;
   blend: number;
   /** How much of it counts at this moment, from 0 to 1. */
   weight: number;

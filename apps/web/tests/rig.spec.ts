@@ -13,6 +13,7 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 const CAMERA = "pl_01kdvdna0ce00800000000000c";
 const BOX = "pl_01kdvdna0ae00800000000000a";
+const SHOT = "sh_01kdvdna0pe00800000000000p";
 const id = (kind: string, n: number) => `${kind}_${String(n).padStart(26, "0")}`;
 
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
@@ -50,16 +51,21 @@ function toward(from: number[], to: number[]): number[] {
   return way.map((x) => x / far);
 }
 
+const SECOND = 705_600_000;
+/** From (0, 2.2, 14) to (4, 2.2, 14) within so many seconds. */
+async function goes(page: Page, within = 2) {
+  for (const [n, x] of [0, 4].entries()) {
+    const ids = { point: id("pt", n), start: id("pt", 9), take: id("tk", n), layer: id("ly", n) };
+    const args = { placement: CAMERA, t: n * within * SECOND, p: [x, 2.2, 14], ...ids };
+    expect(await call(page, "motion.setPointAt", args)).not.toContain("missing");
+  }
+}
+
 test("a camera gets an arm, a head and a hand, and each can be switched off", async ({
   page,
 }, info) => {
   await open(page);
-  // From (0, 2.2, 14) to (4, 2.2, 14) within two seconds.
-  for (const [n, x] of [0, 4].entries()) {
-    const ids = { point: id("pt", n), start: id("pt", 9), take: id("tk", n), layer: id("ly", n) };
-    const args = { placement: CAMERA, t: n * 1_411_200_000, p: [x, 2.2, 14], ...ids };
-    expect(await call(page, "motion.setPointAt", args)).not.toContain("missing");
-  }
+  await goes(page);
   const scene = page.getByRole("list", { name: "In this scene" });
   await scene.getByRole("button", { name: "Camera A (camera)", exact: true }).click();
   await enter(page, "Frame", "48");
@@ -85,9 +91,7 @@ test("a camera gets an arm, a head and a hand, and each can be switched off", as
     .selectOption({ label: "Ball" });
   await enter(page, "Head: how long the new one comes in", "1");
   await head.getByRole("button", { name: "Add span", exact: true }).click();
-  await expect(head.locator("li").nth(1)).toHaveText(
-    /^2\.0–\d\.\d s · look at Ball · 1\.0 s blend 0%$/,
-  );
+  await expect(head.locator("li").nth(1)).toHaveText("2.0 s – · look at Ball · 1.0 s blend 0%");
   await isNow(page, [...eye, ...box]);
   await enter(page, "Frame", "60");
   await expect(head.locator("li").nth(1)).toHaveText(/ 50%$/);
@@ -220,4 +224,110 @@ test("a span that is added between two others is the chosen one", async ({ page 
   await head.locator("li").nth(2).getByRole("button").click();
   await expect(field(page, "Head from s")).toHaveValue("2.5");
   await expect(field(page, "Head pan °")).toHaveValue("50");
+});
+
+test("from here on has no end until somebody types one", async ({ page }, info) => {
+  await open(page);
+  await inScene(page, "Camera A").click();
+  const head = level(page, "head");
+  const span = head.locator("li").first();
+  await enter(page, "Frame", "24");
+  await head
+    .getByRole("combobox", { name: "From here on", exact: true })
+    .selectOption({ label: "Box" });
+  await head.getByRole("button", { name: "Add span", exact: true }).click();
+  await expect(span).toHaveText("1.0 s – · look at Box · 0.5 s blend 0%");
+  await expect(field(page, "Head for s")).toHaveValue("");
+  const looks = async () => {
+    const [box = [], camera = []] = await both(page);
+    await isNow(page, [...camera, ...toward(camera, box)]);
+  };
+  await enter(page, "Frame", "70");
+  await looks();
+  await info.attach("without an end", { body: await page.screenshot(), contentType: "image/png" });
+
+  await enter(page, "Head for s", "1.5");
+  await expect(span).toHaveText("1.0–2.5 s · look at Box · 0.5 s blend 4%");
+  await enter(page, "Head for s", "");
+  await expect(span).toHaveText("1.0 s – · look at Box · 0.5 s blend 100%");
+  await expect(field(page, "Head from s")).toHaveValue("1");
+  await looks();
+
+  // What is not a number changes nothing, also not together with what is typed after it.
+  for (const text of ["2,5", "0:04", "1e999"]) {
+    await enter(page, "Head from s", text);
+    await expect(field(page, "Head from s")).toHaveValue("1");
+    await enter(page, "Head for s", text);
+    await expect(field(page, "Head for s")).toHaveValue("");
+  }
+  await enter(page, "Head blend s", "0.2");
+  await expect(span).toHaveText("1.0 s – · look at Box · 0.2 s blend 100%");
+  await enter(page, "Head for s", "2");
+  await expect(span).toHaveText("1.0–3.0 s · look at Box · 0.2 s blend 100%");
+  await enter(page, "Head from s", "3,5");
+  await expect(field(page, "Head from s")).toHaveValue("1");
+  await enter(page, "Head for s", "");
+  await expect(span).toHaveText("1.0 s – · look at Box · 0.2 s blend 100%");
+});
+
+test("a camera stays where it is, and not where it began", async ({ page }) => {
+  await open(page);
+  await goes(page);
+  await inScene(page, "Camera A").click();
+  const dolly = level(page, "base");
+  const stays = async (label: string) =>
+    dolly
+      .getByRole("combobox", { name: label, exact: true })
+      .selectOption({ label: "Stays in one place" });
+  const stands = async (x: string) => {
+    for (const [axis, is] of [x, "2.2", "14"].entries()) {
+      await expect(field(page, `Dolly ${"xyz"[axis]} m`)).toHaveValue(is);
+    }
+  };
+  await enter(page, "Frame", "24");
+  await isNow(page, [2, 2.2, 14]);
+  await stays("From here on");
+  await dolly.getByRole("button", { name: "Add span", exact: true }).click();
+  await expect(dolly.locator("li")).toHaveText(["1.0 s – · stay · 0.5 s blend 0%"]);
+  await stands("2");
+  await enter(page, "Frame", "48");
+  await isNow(page, [2, 2.2, 14]);
+
+  // The same for one that is always so: it is where it is seen now.
+  await undo(page);
+  await isNow(page, [4, 2.2, 14]);
+  await enter(page, "Frame", "24");
+  await isNow(page, [2, 2.2, 14]);
+  await stays("Where it goes");
+  await expect(dolly.locator("li")).toHaveText(["always · stay · 0.0 s blend 100%"]);
+  await stands("2");
+  await isNow(page, [2, 2.2, 14]);
+});
+
+test("a camera that stays while the film plays does so where it is seen", async ({ page }) => {
+  await open(page);
+  // Slow enough for the slowest computer to be on its way.
+  const longer = { of: SHOT, path: ["length"], to: 20 * SECOND };
+  expect(await call(page, "value.set", longer)).not.toContain("refused");
+  await goes(page, 20);
+  await inScene(page, "Camera A").click();
+  const dolly = level(page, "base");
+  const frame = async () => Number(await field(page, "Frame").inputValue());
+  const play = page.locator('[data-do="play.toggle"]');
+  await enter(page, "Frame", "24");
+  await play.click();
+  await expect.poll(frame, { intervals: [50] }).toBeGreaterThan(48);
+  const before = await frame();
+  await dolly
+    .getByRole("combobox", { name: "Where it goes", exact: true })
+    .selectOption({ label: "Stays in one place" });
+  const after = await frame();
+  await play.click();
+  await expect(play).toHaveText("Play");
+  await expect(dolly.locator("li")).toHaveText(["always · stay · 0.0 s blend 100%"]);
+  const x = Number(await field(page, "Dolly x m").inputValue());
+  // Four meters in 480 frames, and it leaves and comes slowly.
+  const at = (n: number) => 4 * (3 * (n / 480) ** 2 - 2 * (n / 480) ** 3);
+  expect(x).toBeGreaterThan(at(before) - 1e-5);
+  expect(x).toBeLessThan(at(after + 1) + 1e-5);
 });

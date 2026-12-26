@@ -11,7 +11,7 @@ use kino_math::Time;
 
 use crate::change::Place;
 use crate::entity_records::{Calculated, Plate};
-use crate::field::{Field, Inside, Notes, Read, Said, made, record};
+use crate::field::{During, Field, Inside, Notes, Read, Said, made, record};
 use crate::film_records::{
     Approval, Edition, Line, Marker, Note, Score, Sound, Task, Title, Transition,
 };
@@ -132,7 +132,7 @@ record! {
     /// What one of these does for a while, or always. The later ones lie on the earlier ones, and
     /// `blend` is how long it takes to change over. `values` are the numbers of its `kind`.
     RigPart {
-        range: Option<[Time; 2]> = None, kind: String, blend: Time = Time::default(),
+        range: Option<During> = None, kind: String, blend: Time = Time::default(),
         p: Option<[f64; 3]> = None, at: Option<LookAt> = None,
         values: BTreeMap<String, f64> = BTreeMap::new(), seed: i64 = 0,
         set: Json = empty() => asleep,

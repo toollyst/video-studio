@@ -788,6 +788,32 @@ impl Plain for Time {
     }
 }
 
+/// From when until when something is so. Without an end it goes on until something else comes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[allow(missing_docs)]
+pub struct During {
+    pub from: Time,
+    pub end: Option<Time>,
+}
+
+impl Plain for During {
+    called!("[Time, Time or null]");
+    const WANTED: &str = "a list of 2, each a whole number of flicks, or null for no end";
+    fn of(is: &Is) -> Option<Self> {
+        let [from, end] = is.list()? else { return None };
+        let end = match end.is {
+            Is::Nothing => None,
+            _ => Some(Time::of(&end.is)?),
+        };
+        let from = Time::of(&from.is)?;
+        Some(Self { from, end })
+    }
+    fn to(&self) -> Is {
+        let end = self.end.map_or(Is::Nothing, |end| end.to());
+        Is::List(vec![self.from.to().into(), end.into()])
+    }
+}
+
 impl<T: Plain, const N: usize> Plain for [T; N] {
     const KEYED: Option<Keyed> = match T::KEYED {
         Some(Keyed::Number) => Some(Keyed::Numbers(N)),

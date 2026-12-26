@@ -759,6 +759,29 @@ pub fn on_rig_at(
     on.map(|[_, p]| p).or(lies)
 }
 
+/// Where the dolly of a camera is, in what it goes along with: without its arm, and without what
+/// puts it right. When only a part of its layer counts, it is where all of that would have it,
+/// because a place in there is written like that. `None` when nobody can say.
+#[must_use]
+pub fn dolly_at(project: &Project, id: PlacementId, time: Time) -> Option<[f64; 3]> {
+    let (scene, is) = project.placements.get(&id)?;
+    let stands = || fixed(&is.at.p, "position").copied();
+    let of = (*scene, id);
+    let (motion, held) = motion_of(project, of);
+    if held.is_some() {
+        return None;
+    }
+    let stack = motion.map_or(Vec::new(), |all| stack(all, time, false, &mut Vec::new()));
+    let kept = &mut Kept::default();
+    let lies = places(kept, project, of, &stack, time, &stands, None).ok()?;
+    let lies = lies.p.map_or_else(stands, Ok).ok()?;
+    let Some(rig) = Stand::of(&stack, 1) else {
+        return Some(lies);
+    };
+    let on = rig.whole().place(lies, stands, time).ok()?;
+    Some(on.map_or(lies, |[_, p]| p))
+}
+
 /// The other way around: where something has to be without what a camera stands on, so that it is
 /// at `p` with that. `moves` is whether it goes there, or else stands there all the time. `None`
 /// when what it stands on alone says where it is.

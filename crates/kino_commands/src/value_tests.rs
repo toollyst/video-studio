@@ -17,7 +17,7 @@ const TRUCK: &str = "en_01kdvdna20e008000000000020";
 const CODE: &str = "entities/en_01kdvdna20e008000000000020/cd_00000000000000000000000001.wgsl";
 const MOVING: &str = "pl_01kdvdna0ae00800000000000a";
 
-fn read_all(folder: &Path, begin: &str, files: &mut Files) {
+pub fn read_all(folder: &Path, begin: &str, files: &mut Files) {
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         let name = format!("{begin}{}", path.file_name().unwrap().to_str().unwrap());

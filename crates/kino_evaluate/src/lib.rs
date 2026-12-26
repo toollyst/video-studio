@@ -66,7 +66,7 @@ pub use stack::{
     LayerNow, angle_hidden, is_alone, laid_at, layers_now, looks, order_of, place_for, that_count,
     that_lean, value_for,
 };
-pub use stand::{RigNow, has_no_size, on_rig_at, rig_shown, under_rig};
+pub use stand::{RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{

@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use kino_commands::run_file;
 use kino_document::{
-    Files, Focus, Key, Keys, LookAt, Parent, Project, Rig, RigPart, Target, Value,
+    During, Files, Focus, Key, Keys, LookAt, Parent, Project, Rig, RigPart, Target, Value,
 };
 use kino_frame::{Camera, Place};
 use kino_math::{Quat, Time, add, cross, dot, length, subtract};
 
 use crate::tests::{BALL, BOX, CAMERA, Dice, TWO_SHOTS, World, at, bits};
-use crate::{Kept, SceneMoment, Whereabouts, differs, evaluate_scene};
+use crate::{Kept, SceneMoment, Whereabouts, differs, end_of, evaluate_scene};
 
 const KEYS: &str = include_str!("../../../tests/commands/keys.txt");
 const RIG: &str = include_str!("../../../tests/commands/rig.txt");
@@ -25,8 +25,12 @@ fn part(kind: &str, values: &[(&str, f64)]) -> RigPart {
 
 /// From when until when it is so, and how long it takes to come and go.
 fn during(range: [f64; 2], blend: f64, part: RigPart) -> RigPart {
+    let [from, end] = range.map(at);
     RigPart {
-        range: Some(range.map(at)),
+        range: Some(During {
+            from,
+            end: Some(end),
+        }),
         blend: at(blend),
         ..part
     }
@@ -335,6 +339,15 @@ fn a_scene_differs_where_only_what_a_camera_stands_on_does() {
         let time = range.map_or(0.0, |[from, _]| from);
         assert_eq!(is.at.map(|is| is.time), Some(at(time)));
     }
+    // One without an end is looked at until it has come in.
+    let goes_on = |long| {
+        let mut is = during([1.0, 2.0], 0.5, arm(long, 0.0, 0.0));
+        is.range.as_mut().unwrap().end = None;
+        world.with(only("arm", vec![is])).0
+    };
+    let is = differs(&goes_on(1.0), &goes_on(3.0));
+    assert_eq!((is.far, is.at.map(|is| is.time)), (2.0, Some(at(1.5))));
+    assert_eq!(end_of(&goes_on(1.0), world.scene()), at(1.5));
 }
 
 /// How far the largest change of the speed around `seam` is from the largest one near it.

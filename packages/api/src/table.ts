@@ -143,6 +143,8 @@ export const TABLE = [
       { name: "blend", is: "a time in flicks", needed: false },
       { name: "values", is: "as in the example", needed: false },
       { name: "p", is: "a list of 3, each a number", needed: false },
+      { name: "now", is: "a time in flicks", needed: false },
+      { name: "nowT", is: "a time in flicks", needed: false },
       { name: "target", is: "pl_…", needed: false },
       { name: "seed", is: "a whole number", needed: false },
       { name: "into", is: "ly_…", needed: false },
@@ -1287,7 +1289,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/8\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/9\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

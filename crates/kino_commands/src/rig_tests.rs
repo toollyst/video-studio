@@ -1,6 +1,6 @@
 //! What a camera stands on, and what every other command makes of that.
 
-use kino_document::{Field, PlacementId, Project, Rig, Value};
+use kino_document::{During, Field, PlacementId, Project, Rig, Value};
 use kino_evaluate::Kept;
 use kino_math::{FLICKS_PER_SECOND, Time, add, length, subtract};
 
@@ -18,7 +18,7 @@ const OURS: [&str; 4] = [
 ];
 
 /// A box that moves, a ball, and a camera that has every level.
-const RIDE: &str = r#"
+pub const RIDE: &str = r#"
 motion.setPointAt {"placement":"$wide","t":0,"p":[0,2.2,14]}
 motion.setPointAt {"placement":"$wide","t":1411200000,"p":[2,2,12]}
 motion.setPointAt {"placement":"$wide","t":2822400000,"p":[3,2.5,9]}
@@ -29,7 +29,7 @@ camera.setShake {"placement":"$wide","seed":3}
 camera.setRig {"placement":"$wide","level":"fix","p":[0.1,0.2,-0.3],"values":{"pan":3}}
 "#;
 
-fn world(lines: &str) -> World {
+pub fn world(lines: &str) -> World {
     World {
         project: after(lines),
         history: History::default(),
@@ -37,11 +37,11 @@ fn world(lines: &str) -> World {
 }
 
 impl World {
-    fn number(&self, n: usize) -> PlacementId {
+    pub fn number(&self, n: usize) -> PlacementId {
         *self.project.placements.keys().nth(n).unwrap()
     }
 
-    fn wide(&self) -> PlacementId {
+    pub fn wide(&self) -> PlacementId {
         let all = &self.project.entities;
         let mut placed = self.project.placements.values().map(|(_, one)| one);
         let wide = placed.find(|one| all[&one.entity].name == "Camera A");
@@ -49,7 +49,7 @@ impl World {
     }
 
     /// Runs it for the camera.
-    fn film(&mut self, name: &str, args: &str) {
+    pub fn film(&mut self, name: &str, args: &str) {
         let new = OURS.contains(&name) && name != "camera.deleteSpan";
         let new = if new { self.new_ids() } else { String::new() };
         let args = format!(r#"{{"placement":"{}",{args}{new}}}"#, self.wide());
@@ -58,12 +58,12 @@ impl World {
     }
 
     /// For what has no layer yet.
-    fn new_ids(&self) -> String {
+    pub fn new_ids(&self) -> String {
         let n = self.steps().0;
         format!(r#","take":"tk_{n:026}","layer":"ly_{n:026}""#)
     }
 
-    fn rig(&self) -> Rig {
+    pub fn rig(&self) -> Rig {
         let (scene, _) = self.project.placements[&self.wide()];
         let motion = self.project.motions.get(&(scene, self.wide()));
         let rig = motion.and_then(|motion| kino_evaluate::rig_shown(motion, None));
@@ -71,20 +71,20 @@ impl World {
     }
 
     /// Where it is, and where it looks.
-    fn eye(&self, t: i64) -> [[f64; 3]; 2] {
+    pub fn eye(&self, t: i64) -> [[f64; 3]; 2] {
         let is = Kept::default().whereabouts(&self.project, self.wide(), Time::from_flicks(t));
         let is = is.unwrap();
         [is.p, is.facing]
     }
 
-    fn undo_all(&mut self) {
+    pub fn undo_all(&mut self) {
         while self.steps().0 > 0 {
             self.run("history.undo", "{}").unwrap();
         }
     }
 }
 
-fn near(a: [f64; 3], b: [f64; 3], far: f64) {
+pub fn near(a: [f64; 3], b: [f64; 3], far: f64) {
     assert!(length(subtract(a, b)) < far, "{a:?} {b:?}");
 }
 
@@ -204,14 +204,13 @@ setRig "level":"arm","values":{"reach":2} | BadValue | does not read
 setRig "level":"arm","values":{"length":"2"} | BadValue | a number for each
 setRig "level":"arm","p":[0,0,0] | BadValue | does not read "p"
 setRig "level":"arm","span":1 | UnknownId | part 1
-setRig "level":"arm","t":0,"always":true | BadValue | always so
+setRig "level":"arm","len":9,"always":true | BadValue | always so
 setRig "level":"arm","t":0,"len":0 | OutOfRange | len
 setRig "level":"arm","blend":-1 | OutOfRange | blend
 setRig "level":"head","target":"$" | BadValue | at itself
 setRig "level":"head","target":"$none" | UnknownId | no placement
 setRig "level":"fix","kind":"add","seed":4 | BadValue | seed
 addSpan "level":"head","t":0,"kind":"look" | BadValue | "target" is missing
-addSpan "level":"base","t":0,"kind":"stay" | BadValue | "p" is missing
 addSpan "level":"arm" | BadValue | t
 deleteSpan "level":"arm","span":3 | UnknownId | part 3
 setShake "speed":0 | OutOfRange | speed
@@ -258,8 +257,10 @@ fn how_long_two_parts_overlap_is_how_long_they_change_over() {
     let ranges = |world: &World| -> Vec<_> {
         let all = world.rig().head;
         let all = all.iter().map(|part| {
-            let [from, end] = part.range.unwrap().map(|t| t.flicks() * 10 / SECOND);
-            (from, end, part.blend.flicks() * 10 / SECOND)
+            let range = part.range.unwrap();
+            let [from, end, blend] =
+                [range.from, range.end.unwrap(), part.blend].map(|t| t.flicks() * 10 / SECOND);
+            (from, end, blend)
         });
         all.collect()
     };
@@ -279,10 +280,9 @@ fn how_long_two_parts_overlap_is_how_long_they_change_over() {
     assert_eq!(ranges(&world), [(0, 25, 0), (20, 40, 5), (32, 52, 8)]);
     add(&mut world, 60, 10, &format!(r#","blend":{}"#, SECOND / 2));
     assert_eq!(ranges(&world)[2..], [(32, 52, 8), (60, 70, 5)]);
-    // Before all the others, and to the end of the scene.
+    // Before all the others, and without an end.
     world.film("camera.addSpan", r#""level":"arm","t":0"#);
-    let end = kino_evaluate::end_of(&world.project, world.project.placements[&world.wide()].0);
-    assert_eq!(world.rig().arm[0].range, Some([Time::default(), end]));
+    assert_eq!(world.rig().arm[0].range, Some(During::default()));
     for _ in 0..4 {
         world.film("camera.deleteSpan", r#""level":"head","span":0"#);
     }

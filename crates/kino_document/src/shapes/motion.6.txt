@@ -1,0 +1,222 @@
+Act
+  id *Id (an id that begins with "ac_")
+  beat Option<Id (an id that begins with "bt_")> null
+  verb *text
+  to Option<Target> null
+  path [Point] []
+  len *Time
+  start ActStart {}
+  lane text "body"
+  locked bool false
+ActStart
+  at Option<Time> null
+  after Option<Id (an id that begins with "ac_")> null
+  edge text "end"
+  offset Time 0
+  anchor Option<Anchor> null
+Along
+  reach f64 2.5
+  backwards bool false
+  tilt bool true
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Axes
+  x Keys<f64> {"keys":[]}
+  y Keys<f64> {"keys":[]}
+  z Keys<f64> {"keys":[]}
+Channel
+  on Option<Target> null
+  field *text
+  keys [Key<Json>] []
+Clip
+  id *Id (an id that begins with "cl_")
+  asset *text
+  start *Time
+  from Time 0
+  len Option<Time> null
+  rate Speed (a fraction such as [1,2]) [1,1]
+  repeat bool false
+  in Time 0
+  out Time 0
+  shape text ""
+  mirror bool false
+Facing
+  along Option<Along> null
+  at Option<LookAt> null
+  axes Option<TurnAxes> null
+  keys [Key<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>] []
+  raw Option<Raw> null
+  spans [FacingSpan] []
+FacingSpan
+  range *[Time; 2]
+  blend Time 0
+  along Option<Along> null
+  at Option<LookAt> null
+  keys [Key<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>] []
+  raw Option<Raw> null
+Focus
+  range *[Time; 2]
+  blend Time 0
+  target Option<Target> null
+  distance Option<Value<f64>> null
+Follow
+  target *Target
+  offset Option<[f64; 3]> null
+  distance Option<f64> null
+  soft f64 0
+  most Option<f64> null
+  when text "late"
+  room f64 0
+Formula
+  f *text
+FromRule
+  from *text
+Handle<Json>
+  t *Time
+  v *Json
+Handle<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>
+  t *Time
+  v *Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)
+Handle<f64>
+  t *Time
+  v *f64
+Key<Json>
+  t *Time
+  v *Json
+  in Option<Handle<Json>> null
+  out Option<Handle<Json>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>
+  t *Time
+  v *Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)
+  in Option<Handle<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>> null
+  out Option<Handle<Turn (a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees)>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<Json>
+  keys *[Key<Json>]
+Keys<f64>
+  keys *[Key<f64>]
+Layer
+  id *Id (an id that begins with "ly_")
+  from text "hand"
+  mode text "over"
+  position Option<Position> null
+  facing Option<Facing> null
+  name text ""
+  weight Value<f64> 1
+  mask [text] []
+  fields [text] []
+  on bool true
+  solo bool false
+  locked bool false
+  acts [Act] []
+  clips [Clip] []
+  body {Keys<Json>} {}
+  face {Keys<Json>} {}
+  channels [Channel] []
+  rig Option<Rig> null
+  focus [Focus] []
+LookAt
+  target *Target
+  screen [f64; 2] [0,0]
+  when text "late"
+  soft f64 0
+  room f64 0
+Motion
+  placement *Id (an id that begins with "pl_")
+  active Option<Id (an id that begins with "tk_")> null
+  takes [Take] []
+Path
+  points [Point] []
+Point
+  id *Id (an id that begins with "pt_")
+  name Option<text> null
+  p *[f64; 3]
+  t Option<Time> null
+  stay Time 0
+  arrive Pace ("auto", "even", "slow" or a number) "auto"
+  leave Pace ("auto", "even", "slow" or a number) "auto"
+  shape text "auto"
+  in Option<[f64; 3]> null
+  out Option<[f64; 3]> null
+  anchor Option<Anchor> null
+Position
+  path Option<Path> null
+  axes Option<Axes> null
+  raw Option<Raw> null
+  follow Option<Follow> null
+  spans [PositionSpan] []
+PositionSpan
+  range *[Time; 2]
+  blend Time 0
+  path Option<Path> null
+  axes Option<Axes> null
+  raw Option<Raw> null
+  follow Option<Follow> null
+Raw
+  asset *text
+  smooth f64 0
+Rig
+  base [RigPart] []
+  arm [RigPart] []
+  head [RigPart] []
+  hand [RigPart] []
+  fix [RigPart] []
+  off [text] []
+RigPart
+  range Option<[Time, Time or null]> null
+  kind *text
+  blend Time 0
+  p Option<[f64; 3]> null
+  at Option<LookAt> null
+  values {f64} {}
+  seed i64 0
+  set Json {}
+Surface
+  part Option<text> null
+  face *i64
+  uvw *[f64; 3]
+  p *[f64; 3]
+  n *[f64; 3]
+Take
+  id *Id (an id that begins with "tk_")
+  name text ""
+  range *[Time; 2]
+  layers [Layer] []
+  performance Option<text> null
+  stars i64 0
+  status text ""
+  locked bool false
+Target
+  entity Option<Id (an id that begins with "en_")> null
+  placement Option<Id (an id that begins with "pl_")> null
+  inside [Id (an id that begins with "pl_")] []
+  part Option<text> null
+  surface Option<Surface> null
+  p Option<[f64; 3]> null
+TurnAxes
+  x Keys<f64> {"keys":[]}
+  y Keys<f64> {"keys":[]}
+  z Keys<f64> {"keys":[]}
+  order AxisOrder (XYZ, XZY, YXZ, YZX, ZXY or ZYX) "YXZ"
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule

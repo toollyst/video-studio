@@ -6,7 +6,7 @@
 
 use std::f64::consts::TAU;
 
-use kino_document::{Focus, Rig, RigPart};
+use kino_document::{During, Focus, Rig, RigPart};
 use kino_frame::Camera;
 use kino_math::{FLICKS_PER_SECOND, Time, add, atan2, cos, length, sin, sqrt, subtract};
 
@@ -72,6 +72,16 @@ fn read(level: &str, part: &RigPart) -> [f64; 3] {
         *is = part.values.get(*name).copied().unwrap_or(*usual);
     }
     all
+}
+
+/// From when until when each of these is so, and how long it takes to come in. One without an end
+/// goes on for as long as there is time.
+fn ranges(all: &[RigPart]) -> Vec<(Option<[Time; 2]>, Time)> {
+    let never = Time::from_flicks(i64::MAX);
+    let range = |is: During| [is.from, is.end.unwrap_or(never)];
+    let all = all.iter();
+    all.map(|part| (part.range.map(range), part.blend))
+        .collect()
 }
 
 /// From 0 to 1, and at both ends neither the speed nor how that changes makes a jump.
@@ -237,8 +247,7 @@ impl<'a> Stand<'a> {
             return Vec::new();
         }
         let all = self.rig.levels().nth(level).map_or(&[][..], |(_, all)| all);
-        let ranges: Vec<_> = all.iter().map(|part| (part.range, part.blend)).collect();
-        let all = all.iter().enumerate().zip(weights(&ranges, time));
+        let all = all.iter().enumerate().zip(weights(&ranges(all), time));
         let all = all.map(|((n, part), w)| (n, part, w));
         all.filter(|(_, part, w)| *w != 0.0 && wrong(name, part).is_none())
             .collect()
@@ -249,6 +258,11 @@ impl<'a> Stand<'a> {
         let all = covering(self.all(level, time)).into_iter();
         all.map(|(n, part, much)| (n, part, much * self.w))
             .collect()
+    }
+
+    /// The same if all of its layer counted. What a part says is written like that.
+    pub fn whole(self) -> Self {
+        Self { w: 1.0, ..self }
     }
 
     /// How much is left of its path.
@@ -450,8 +464,7 @@ pub struct LevelNow {
 /// The levels of a rig at a moment. `held` is why none of them counts.
 pub(crate) fn levels_now(rig: &Rig, time: Time, held: Option<&str>) -> Vec<LevelNow> {
     let each = rig.levels().map(|(level, all)| {
-        let ranges: Vec<_> = all.iter().map(|part| (part.range, part.blend)).collect();
-        let (weights, on) = (weights(&ranges, time), rig.is_on(level));
+        let (weights, on) = (weights(&ranges(all), time), rig.is_on(level));
         let now = || {
             all.iter()
                 .zip(&weights)
