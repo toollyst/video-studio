@@ -8,7 +8,7 @@ use crate::entity_records::CodeText;
 use crate::field::{Field, Inside, Notes, made};
 use crate::files::{Project, kind_at};
 use crate::id::{CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
-use crate::json::{Is, Json, Problem};
+use crate::json::{Is, Json, Problem, is_number};
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
 use crate::scene_records::{Home, RowId};
 
@@ -653,9 +653,7 @@ fn take(all: &mut Vec<Json>, index: usize) -> Result<Json, Problem> {
 /// Refuses numbers that a file cannot hold.
 pub(crate) fn written(json: &Json) -> Result<(), Problem> {
     match &json.is {
-        Is::Number(text) if !text.trim_start_matches('-').starts_with(char::is_numeric) => {
-            Err(wrong(format!("{text} is not a number")))
-        }
+        Is::Number(text) if !is_number(text) => Err(wrong(format!("{text} is not a number"))),
         Is::List(all) => all.iter().try_for_each(written),
         Is::Object(all) => all.iter().try_for_each(|(_, one)| written(one)),
         _ => Ok(()),

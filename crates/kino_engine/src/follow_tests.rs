@@ -101,6 +101,13 @@ fn what_a_newer_version_says_about_following_stays_and_is_named() {
     );
 
     let files = world.project.to_files();
+    // Something that far away has no length any more. The answer can still be read.
+    world.run("camera.follow", &args(r#""distance":1e300"#));
+    let is = line(&now(&mut world));
+    assert!(is.contains(r#""limitIs":null"#), "{is}");
+    assert!(!is.contains("inf") && !is.contains("NaN"), "{is}");
+    world.project = Project::open(&files).unwrap().0;
+
     for (from, to, why) in [
         (
             r#""side":"back""#,

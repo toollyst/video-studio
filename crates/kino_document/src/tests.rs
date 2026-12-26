@@ -774,6 +774,11 @@ fn numbers_are_as_short_as_they_can_be() {
     for wrong in ["01", "1.", ".5", "+1", "1e", "- 1", "0x1", "inf"] {
         assert!(read(wrong, 1).is_err(), "{wrong}");
     }
+    // What was calculated can be none. All around it can still be read.
+    let all = [1.5, f64::INFINITY, -f64::INFINITY, f64::NAN, -2.0].map(|v| v.write());
+    let mut line = String::new();
+    Json::from(Is::List(all.into())).write_line(&mut line);
+    assert_eq!(line, "[1.5,null,null,null,-2]\n");
 }
 
 #[test]

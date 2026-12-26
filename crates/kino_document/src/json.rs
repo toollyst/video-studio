@@ -278,6 +278,9 @@ impl Json {
         match &self.is {
             Is::Nothing => out.push_str("null"),
             Is::Bool(yes) => out.push_str(if *yes { "true" } else { "false" }),
+            // What was calculated from huge numbers can be none, and one of them would make all of
+            // it unreadable. Nothing like that gets into a file.
+            Is::Number(text) if !is_number(text) => out.push_str("null"),
             Is::Number(text) => out.push_str(text),
             Is::Text(text) => string(text, out),
             Is::List(all) => {
@@ -331,6 +334,11 @@ fn group<T>(
         line(out, at);
     }
     out.push(close);
+}
+
+/// Whether a file can hold the text of a number: not what stands for none, or for one without end.
+pub(crate) fn is_number(text: &str) -> bool {
+    text.trim_start_matches('-').starts_with(char::is_numeric)
 }
 
 fn string(text: &str, out: &mut String) {
