@@ -531,7 +531,7 @@ function lookFilm(engine: Engine, { film, n, placements }: FilmView, resized: bo
 }
 
 function placed(engine: Engine, look: Omit<FilmLook, "where"> | null): FilmLook | null {
-  return look && { ...look, where: where(engine, near, look.t) };
+  return look && { ...look, where: where(engine, near, look.t, look.shot) };
 }
 
 /** Goes on with the film at the next picture of the screen, as long as it plays. */
@@ -567,10 +567,10 @@ function playOn(now: number): void {
   wait();
 }
 
-function where(engine: Engine, placements: string[], t: number): Look["where"] {
+function where(engine: Engine, placements: string[], t: number, shot?: string): Look["where"] {
   if (placements.length === 0) return {};
   // Once for all of them, because a drag that goes on is done again for every question.
-  const question = { name: "where", args: { placements, t } };
+  const question = { name: "where", args: { placements, t, shot } };
   const said: Answers["where"] = JSON.parse(engine.ask(JSON.stringify(question)));
   return "all" in said ? Object.fromEntries(said.all.map((one, at) => [placements[at], one])) : {};
 }

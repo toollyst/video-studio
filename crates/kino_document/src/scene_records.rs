@@ -43,7 +43,9 @@ record! {
         to: String, of: Option<String> = None, spot: Option<String> = None,
         offset: Time = Time::default(), lost: bool = false,
     }
-    /// Something that is different only here. `how` is `put`, `take`, `value` or `layer`.
+    /// Something that is different only here. `how` is `put`, `take`, `value` or `layer`. A shot
+    /// has a layer of its own like that: `value` is one with `from` as `shot`, and it lies on top
+    /// of all that moves what `on` says, in this shot alone.
     Override {
         id: ChangeId, on: Option<Target> = None, field: String = String::new(),
         how: String = "value".into(), value: Option<Json> = None,

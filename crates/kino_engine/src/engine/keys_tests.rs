@@ -756,3 +756,66 @@ fn a_key_of_what_can_be_seen_is_what_was_there() {
         assert_eq!(kino_evaluate::as_drawn(field, &v), v);
     }
 }
+
+/// What is seen in a picture is what is picked there, and where it is said to be.
+#[test]
+fn a_hand_finds_what_is_different_in_one_shot() {
+    let Some(mut engine) = engine() else { return };
+    let mut project = project("two-shots");
+    // Both look at the same moment through the same camera.
+    let all: Vec<_> = project.shots.keys().copied().collect();
+    let [first, second] = all[..] else {
+        panic!("{all:?}")
+    };
+    let (film, like) = project.shots[&first].clone();
+    // One of them is three to the side of where it stands in the middle of the picture.
+    let line = json(&format!(
+        r#"{{"id":"ch_{0:026}","on":{{"placement":"{BALL}"}},"how":"layer",
+        "value":{{"id":"ly_{0:026}","mode":"add","position":{{"axes":{{"x":{{"keys":[{{"t":0,"v":3}}]}}}}}}}}}}"#,
+        1
+    ));
+    let there = &mut project.shots.get_mut(&second).unwrap().1;
+    (there.camera, there.time) = (like.camera, like.time);
+    there.changes = vec![line.to().unwrap()];
+    project.motions.clear();
+    project
+        .placements
+        .retain(|id, _| [BALL, CAMERA].contains(&id.to_string().as_str()));
+    let ball = &mut project.placements.get_mut(&placement(BALL)).unwrap().1;
+    ball.at.p = Value::Fixed([0.0, 2.2, 0.0]);
+    let scene = project.placements[&placement(BALL)].0;
+    let mut finds = |of: &str, x: f64| {
+        let args = format!(r#"{of},"point":[{x},0.5],"aspect":1.7778"#);
+        let said = ask(&mut engine, &project, "view.pick", &args);
+        !said.get("hits").unwrap().is.list().unwrap().is_empty()
+    };
+    // The camera stands 14 in front of it, with a lens of 35 mm.
+    let there = 0.5 + 3.0 / 14.0 * 35.0 / 36.0;
+    let camera = format!(r#""scene":"{scene}","camera":"{CAMERA}","t":0"#);
+    for (of, is_there) in [
+        (format!(r#""film":"{film}","n":0"#), false),
+        (format!(r#""film":"{film}","n":60"#), true),
+        (camera.clone(), false),
+        (format!(r#"{camera},"shot":"{first}""#), false),
+        (format!(r#"{camera},"shot":"{second}""#), true),
+    ] {
+        assert_eq!(
+            [finds(&of, 0.5), finds(&of, there)],
+            [!is_there, is_there],
+            "{of}"
+        );
+    }
+    let mut stands = |shot: &str| {
+        let args = format!(r#""placement":"{BALL}","t":0{shot}"#);
+        ask(&mut engine, &project, "where", &args).get("p").cloned()
+    };
+    assert_eq!(stands(""), Some(json("[0,2.2,0]")));
+    assert_eq!(
+        stands(&format!(r#","shot":"{first}""#)),
+        Some(json("[0,2.2,0]"))
+    );
+    assert_eq!(
+        stands(&format!(r#","shot":"{second}""#)),
+        Some(json("[3,2.2,0]"))
+    );
+}

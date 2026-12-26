@@ -21,6 +21,7 @@ pub(crate) fn moves_itself(found: &Found) -> bool {
     let is = found.is.as_ref();
     is.is_ok_and(|(is, entity)| placement_moves(is) || entity_moves(entity))
         || found.motion.is_some_and(motion_moves)
+        || found.on_top().any(layer_moves)
 }
 
 fn placement_moves(is: &Placement) -> bool {

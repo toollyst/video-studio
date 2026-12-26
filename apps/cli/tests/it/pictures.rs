@@ -537,7 +537,7 @@ fn there_is_never_half_a_picture() {
     fs::create_dir_all(&row).unwrap();
     let is_new = |path: &PathBuf| path.extension().is_some_and(|end| end == "new");
     let (mut stopped, mut halves, mut dice) = (0, 0, 1_u64);
-    for _ in 0..12 {
+    for round in 0..12 {
         for path in files(&row).into_keys().filter(is_new) {
             fs::remove_file(row.join(path)).unwrap();
         }
@@ -549,7 +549,10 @@ fn there_is_never_half_a_picture() {
             begun = names.any(|entry| is_new(&entry.path()));
         }
         dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        std::thread::sleep(Duration::from_millis((dice >> 33) % 201));
+        // Every second time it is still at the one that has begun.
+        if round % 2 == 0 {
+            std::thread::sleep(Duration::from_millis((dice >> 33) % 201));
+        }
         kino.kill().unwrap();
         stopped += usize::from(!kino.wait().unwrap().success());
         let all = files(&row);

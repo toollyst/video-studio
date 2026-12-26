@@ -1,7 +1,7 @@
 //! Shots are cut in two and put together again. Neither changes a picture: both parts keep the
 //! same map from their time to that of the scene, and only begin and end elsewhere in it.
 
-use kino_document::{FilmId, Origin, Place, PlacementId, Shot, ShotId, Span, Step};
+use kino_document::{FilmId, Origin, Override, Place, PlacementId, Shot, ShotId, Span, Step};
 use kino_evaluate::{FilmFrames, scene_time, spans, speed};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -152,6 +152,20 @@ fn one_map(a: &Shot, b: &Shot) -> Result<(Time, Vec<Span>), String> {
     if (&a.kind, a.scene, &a.content) != (&b.kind, b.scene, &b.content) {
         return Err(format!(
             "shot {back} shows something else than shot {front}"
+        ));
+    }
+    // A shot that was cut has other ids in its second part.
+    let same = |(a, b): (&Override, &Override)| {
+        Override {
+            id: a.id,
+            ..b.clone()
+        } == *a
+    };
+    let changes = a.changes.iter().zip(&b.changes);
+    if a.changes.len() != b.changes.len() || !changes.into_iter().all(same) {
+        return Err(format!(
+            "something is different in shot {back} alone or in shot {front} alone, and one \
+             would lose that"
         ));
     }
     let mut end = add(a.skip, a.length);

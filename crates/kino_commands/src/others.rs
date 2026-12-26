@@ -2,7 +2,7 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, View};
+use kino_document::{EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, ShotId, View};
 use kino_math::Time;
 
 use crate::about::define;
@@ -70,6 +70,8 @@ define! {
         placements: Option<Vec<PlacementId>>,
         /// The moment of the scene.
         t: Time,
+        /// The shot in which it is seen, because something can be different there alone.
+        shot: Option<ShotId>,
     }
 
     /// The points where things have to be and when, and the way through them.
@@ -190,6 +192,8 @@ define! {
         scene: Option<SceneId>,
         /// The moment of the scene.
         t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
         /// The camera in the scene that it is seen through.
         camera: Option<PlacementId>,
         /// Or from where it is seen.

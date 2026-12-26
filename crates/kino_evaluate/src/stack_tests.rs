@@ -11,7 +11,7 @@ use crate::{SceneMoment, evaluate_scene, layers_now, numbers_of, said};
 
 /// A layer as a file has it, with a path, somewhere to look and values that change, or not all
 /// of that.
-fn some_layer(dice: &mut Dice, world: &World, number: usize) -> Layer {
+pub fn some_layer(dice: &mut Dice, world: &World, number: usize) -> Layer {
     let mut json = String::from(r#"{"id":"ly_00000000000000000000000001""#);
     if dice.below(4) > 0 {
         let mut t = dice.part();
@@ -73,7 +73,7 @@ fn some_layer(dice: &mut Dice, world: &World, number: usize) -> Layer {
 }
 
 /// Two shots in which three things have a layer, and one of them may go along with another.
-fn some_world(dice: &mut Dice) -> World {
+pub fn some_world(dice: &mut Dice) -> World {
     let mut world = World::new();
     for number in [BOX, BALL, CAMERA] {
         world.moves(number, &[], None);
@@ -116,7 +116,7 @@ fn one_layer_is_what_it_always_was() {
 }
 
 /// Some more layers for all three, that cover or add, and weigh whatever they like.
-fn many_layers(dice: &mut Dice, world: &mut World) {
+pub fn many_layers(dice: &mut Dice, world: &mut World) {
     for number in [BOX, BALL, CAMERA] {
         let mut all = Vec::new();
         for at in 0..2 + dice.below(3) {

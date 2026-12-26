@@ -303,7 +303,7 @@ impl Project {
         // The rest of it is in a field that does something.
         let more = match at {
             Place::Entity(id) => self.entities.get(&id).map_or(Vec::new(), Entity::asleep),
-            _ => self.idle_keys(at),
+            _ => self.idle_lines(at),
         };
         let asleep = way.asleep || at.sleeps() || more.iter().any(|one| path.starts_with(one));
         let sleeps = |name: &str| {
@@ -422,6 +422,17 @@ impl Project {
         are
     }
 
+    /// What nothing comes of in lists where that does not go for all.
+    fn idle_lines(&self, at: Place) -> Vec<Vec<Json>> {
+        match at {
+            Place::Shot(_, id) => {
+                let shot = self.shots.get(&id);
+                shot.map_or(Vec::new(), |(_, shot)| shot.idle_changes())
+            }
+            _ => self.idle_keys(at),
+        }
+    }
+
     /// Everything that is written and does nothing yet, in the order of the files: the record,
     /// and the path to it, which is empty when that is the whole record.
     #[must_use]
@@ -440,7 +451,7 @@ impl Project {
             if let Place::Entity(id) = at {
                 all.extend(self.entities.get(&id).map_or(Vec::new(), Entity::asleep));
             }
-            let idle = self.idle_keys(at);
+            let idle = self.idle_lines(at);
             all.retain(|path| !idle.iter().any(|one| path.starts_with(one)));
             all.extend(idle);
             found.extend(all.into_iter().map(|path| (at, path)));

@@ -5,7 +5,9 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use kino_commands::{Args, Refusal};
-use kino_document::{EntityId, Field, Is, Json, PlacementId, Project, SceneId, View as Eye};
+use kino_document::{
+    EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
+};
 use kino_evaluate::{Kept, SceneMoment, above, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
@@ -316,13 +318,15 @@ enum Shows {
     Alone(Box<SceneMoment>),
 }
 
-/// What a view shows, and why that is not what was wanted. `scene` is which one, and when.
+/// What a view shows, and why that is not what was wanted. `scene` is which one, and when, and
+/// `shot` the one that films it.
 fn shows(
     kept: &mut Kept,
     project: &Project,
     view: &View,
     aspect: f64,
     scene: Option<(SceneId, Time)>,
+    shot: Option<ShotId>,
 ) -> (Shows, Option<String>) {
     let mut say = None;
     let shows = match (&view.what, scene) {
@@ -336,7 +340,10 @@ fn shows(
     };
     let from = match (&view.from, scene) {
         (From::Usual, _) => return (shows, say),
-        (From::Camera(id), Some((scene, time))) => kept.camera_at(project, scene, *id, time),
+        (From::Camera(id), Some((scene, time))) => {
+            let (kept, project) = kept.in_shot(project, shot);
+            kept.camera_at(project, scene, *id, time)
+        }
         (From::Camera(_), None) => Err("there is no scene now".into()),
         (From::Eye(eye), _) => camera_of(eye).ok_or("it has no direction, or no lens".into()),
     };
@@ -442,8 +449,13 @@ impl Engine {
     }
 
     /// Shows a moment of the project, in every view what that one shows of it. `scene` is which
-    /// one, and when.
-    pub(super) fn show_moment(&mut self, at: &mut Moment, scene: Option<(SceneId, Time)>) {
+    /// one, and when, and `shot` the one that films it.
+    pub(super) fn show_moment(
+        &mut self,
+        at: &mut Moment,
+        scene: Option<(SceneId, Time)>,
+        shot: Option<ShotId>,
+    ) {
         self.still = None;
         self.views.evaluated += 1;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
@@ -452,7 +464,7 @@ impl Engine {
             let seen = views.all.iter().filter(|one| !one.view.hidden);
             let all = seen.map(|one| {
                 let [width, height] = one.on.size().map(f64::from);
-                shows(&mut kept, project, &one.view, width / height, scene)
+                shows(&mut kept, project, &one.view, width / height, scene, shot)
             });
             all.collect()
         });

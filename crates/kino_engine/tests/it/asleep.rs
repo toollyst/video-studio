@@ -78,7 +78,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     (
         "shots.jsonl",
-        "content/text content/entity content/film content/range content/fit cameraClock changes \
+        "content/text content/entity content/film content/range content/fit cameraClock changes/* \
          pins takes stage status sketch lead tail handles alternates alternate sources source \
          framing grades layers lines storyScenes color parked fingerprint",
     ),
@@ -107,6 +107,14 @@ fn take(json: &mut Json, way: &[&str], path: &[String], found: &mut Vec<String>)
         take(one, &way[1..], &[path, &[step]].concat(), found);
     };
     match &mut json.is {
+        // The whole of every entry.
+        Is::List(all) if way == ["*"] => {
+            let name = path.last().unwrap();
+            let gone = all.drain(..).enumerate();
+            found.extend(
+                gone.map(|(at, _)| format!(r#""path":[{},{at}],"name":{name}"#, path.join(","))),
+            );
+        }
         Is::List(all) if way[0] == "*" => {
             let each = all.iter_mut().enumerate();
             each.for_each(|(at, one)| into(one, at.to_string()));
