@@ -620,8 +620,8 @@ fn add_span(work: &mut Work, args: AddSpan) -> Done {
     says.put(work, &on, &mut part)?;
     let range = part.range.unwrap_or_default();
     let t = range.from;
-    // What comes later on screen lies above. One that never begins comes at its end.
-    let last = range.end.filter(|_| range.never_begins());
+    // What comes later on screen lies above. When its time runs back, it comes at its end.
+    let last = range.end.filter(|_| back);
     let begins = |is: &During| match last {
         Some(last) => is.end.is_none_or(|end| end >= last),
         None => is.from <= t,

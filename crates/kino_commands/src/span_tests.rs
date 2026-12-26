@@ -417,6 +417,145 @@ fn what_comes_later_covers_what_came_before_when_time_runs_back() {
     }
 }
 
+/// Something with an end that is there at such a frame, in a time that runs back.
+fn back_for(frames: [i64; 2], blend: i64) -> String {
+    let [from, end] = frames.map(|frame| 2 * SECOND - frame * FRAME);
+    format!("[{end},{}] {blend}", from + MOMENT)
+}
+
+fn len(frames: i64, blend: Option<i64>) -> String {
+    let blend = blend.map_or(String::new(), |blend| format!(r#","blend":{blend}"#));
+    format!(r#","len":{}{blend}"#, frames * FRAME)
+}
+
+/// One goes on, and the other begins before it and is over after it has begun: whichever is
+/// added first, the later one is seen, as in a time that goes on.
+#[test]
+fn what_has_an_end_lies_where_it_begins_on_screen_too() {
+    for (back, order) in [
+        (true, [0, 1]),
+        (true, [1, 0]),
+        (false, [0, 1]),
+        (false, [1, 0]),
+    ] {
+        let mut world = World::new();
+        if back {
+            runs_back(&mut world, 2);
+        }
+        let [moving, ball] = [1, 2].map(|n| world.number(n));
+        for which in order {
+            match which {
+                0 => world.look(120, ball, ""),
+                _ => world.look(96, moving, &len(72, None)),
+            }
+        }
+        let first = order == [0, 1];
+        let wanted = if back {
+            let comes = if first { 0 } else { HALF };
+            [back_for([96, 168], 0), back_from(-3 * SECOND, comes)]
+        } else {
+            let comes = if first { 0 } else { 2 * SECOND };
+            let there = format!("[{},{}] 0", 4 * SECOND, 7 * SECOND);
+            [there, from_on(5 * SECOND, comes)]
+        };
+        assert_eq!(ranges(&world.rig().head), wanted, "{back} {order:?}");
+        let covers = if back || first { 120 } else { 168 };
+        assert!((96..108).all(|frame| world.sees(moving, frame)));
+        assert!(
+            (covers..240).all(|frame| world.sees(ball, frame)),
+            "{back} {order:?}"
+        );
+    }
+}
+
+#[test]
+fn any_order_makes_the_same_file_when_time_runs_back() {
+    // The last one is over before the one below it, or after.
+    for long in [24, 72] {
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let mut files = Vec::new();
+        for order in orders {
+            let mut world = World::new();
+            runs_back(&mut world, 2);
+            let [moving, ball] = [1, 2].map(|n| world.number(n));
+            for which in order {
+                match which {
+                    0 => world.look(48, moving, r#","blend":0"#),
+                    1 => world.look(96, ball, &len(72, Some(0))),
+                    _ => world.look(120, moving, &len(long, Some(0))),
+                }
+            }
+            let wanted = [
+                back_from(0, 0),
+                back_for([96, 168], 0),
+                back_for([120, 120 + long], 0),
+            ];
+            assert_eq!(ranges(&world.rig().head), wanted, "{long} {order:?}");
+            files.push(world.project.to_files());
+            if files.len() > 1 {
+                assert!(files[0] == files[files.len() - 1]);
+                continue;
+            }
+            let sees = |target, from, end| (from..end).all(|frame| world.sees(target, frame));
+            assert!(sees(moving, 48, 96) && sees(ball, 96, 120) && sees(moving, 120, 120 + long));
+            assert!(sees(ball, 121 + long, 168) && sees(moving, 169, 200));
+        }
+    }
+}
+
+/// What was there before is left as it is: it is there already while the new one comes in.
+#[test]
+fn what_comes_in_when_time_runs_back_leaves_what_was_there() {
+    for (long, blend, comes) in [
+        (72, None, HALF),
+        (12, None, 0),
+        (72, Some(3 * SECOND), 3 * SECOND),
+    ] {
+        let mut world = World::new();
+        runs_back(&mut world, 2);
+        let [moving, ball] = [1, 2].map(|n| world.number(n));
+        world.look(96, moving, &len(long, None));
+        let before = world.project.to_files();
+        world.look(120, ball, &len(24, blend));
+        let wanted = [back_for([96, 96 + long], 0), back_for([120, 144], comes)];
+        assert_eq!(ranges(&world.rig().head), wanted, "{long} {blend:?}");
+        let after = world.project.to_files();
+        world.run("history.undo", "{}").unwrap();
+        assert!(world.project.to_files() == before);
+        world.run("history.redo", "{}").unwrap();
+        assert!(world.project.to_files() == after);
+    }
+    // What begins at the same moment lies above what was there.
+    for order in [[true, false], [false, true]] {
+        let mut world = World::new();
+        runs_back(&mut world, 2);
+        let ball = world.number(2);
+        for ends in order {
+            world.look(
+                120,
+                ball,
+                &if ends {
+                    len(24, Some(0))
+                } else {
+                    r#","blend":0"#.into()
+                },
+            );
+        }
+        let wanted = order.map(|ends| match ends {
+            true => back_for([120, 144], 0),
+            false => back_from(-3 * SECOND, 0),
+        });
+        assert_eq!(ranges(&world.rig().head), wanted);
+    }
+}
+
 /// What a camera did before anything could go on without an end: a part that is always so, and
 /// others that are over at some time. As a file has it.
 fn takes([moving, ball]: [String; 2]) -> String {
