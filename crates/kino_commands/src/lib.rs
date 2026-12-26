@@ -33,9 +33,12 @@ mod keys_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
+mod library_tests;
+#[cfg(test)]
 mod limit_tests;
 #[cfg(test)]
 mod merge_tests;
+mod names;
 mod new_project;
 pub mod others;
 #[cfg(test)]
@@ -85,6 +88,8 @@ pub use commands::turning::{order_named, too_far};
 pub use commands::{about, names};
 pub use envelope::{Code, Envelope, Refusal};
 pub use history::{Entry, History, Logged, Turned, newer};
+#[cfg(target_arch = "wasm32")]
+pub use names::COMPOSE;
 pub use new_project::new_project;
 pub use script::{Ran, Wrong, run_file, run_text};
 pub use shape::{Part, Shape};

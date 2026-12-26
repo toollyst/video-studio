@@ -1,10 +1,11 @@
-import { useSame } from "@kopfkino/ui";
-import { memo } from "react";
+import { entered, useSame, useSteady } from "@kopfkino/ui";
+import { memo, use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
-import { Do } from "../Do.tsx";
-import { chosenIn } from "../names.ts";
+import { Do, DoingContext } from "../Do.tsx";
+import { byId, chosenIn, numberedAlike } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { CATEGORIES } from "./kinds.ts";
 import { Make } from "./Make.tsx";
 import { Mesh } from "./Mesh.tsx";
 
@@ -18,45 +19,145 @@ type Props = {
   disabled: boolean;
 };
 
-type Row = Pick<Outline["entities"][number], "id" | "name" | "category">;
-type RowsProps = Pick<Props, "chosen" | "disabled"> & { rows: Row[] };
+type Row = Pick<Outline["entities"][number], "id" | "name" | "category"> & {
+  /** With a number when another one is called the same. */
+  shown: string;
+  /** Above the first one of its category. */
+  head: string | undefined;
+};
+type RowsProps = Pick<Props, "chosen" | "disabled"> & {
+  rows: Row[];
+  remove: (id: string) => void;
+};
 
 /** There can be hundreds, so only those are drawn again about which something is new. */
-const Rows = memo(function Rows({ rows, chosen, disabled }: RowsProps) {
+const Rows = memo(function Rows({ rows, chosen, ...more }: RowsProps) {
   return (
     <ul aria-label="Entities">
       {rows.map((row) => (
-        <Line key={row.id} row={row} isChosen={row.id === chosen} disabled={disabled} />
+        <Line key={row.id} row={row} isChosen={row.id === chosen} {...more} />
       ))}
     </ul>
   );
 });
 
-type LineProps = { row: Row; isChosen: boolean; disabled: boolean };
+type LineProps = Omit<RowsProps, "rows" | "chosen"> & { row: Row; isChosen: boolean };
 
-const Line = memo(function Line({ row: { id, name, category }, isChosen, disabled }: LineProps) {
+const Line = memo(function Line({ row, isChosen, disabled, remove }: LineProps) {
+  const { id, name, shown, category, head } = row;
+  const [naming, setNaming] = useState(false);
   return (
     <li>
-      <Do name="view.choose" given={{ id }} aria-pressed={isChosen}>
-        {name} ({category})
-      </Do>
+      {head && <h3>{head}</h3>}
+      {naming ? (
+        <Rename id={id} name={name} done={() => setNaming(false)} />
+      ) : (
+        <Do
+          name="view.choose"
+          given={{ id }}
+          aria-pressed={isChosen}
+          onDoubleClick={() => setNaming(true)}
+        >
+          {shown} ({category})
+        </Do>
+      )}
       <Do name="placement.drop" given={{ entity: id }} disabled={disabled}>
         Put in the scene
       </Do>
+      {isChosen && (
+        <>
+          <Do name="entity.duplicate" given={{ entity: id }}>
+            Duplicate
+          </Do>
+          <Do name="entity.delete" given={{ entity: id }} onClick={() => remove(id)}>
+            Delete
+          </Do>
+        </>
+      )}
     </li>
   );
 });
 
+const marked = (input: HTMLInputElement | null) => input?.select();
+
+/** The name where it stands in the list, until Enter or until something else is pressed. */
+function Rename({ id, name, done }: { id: string; name: string; done: () => void }) {
+  const doing = use(DoingContext);
+  const [typed, setTyped] = useState(name);
+  const end = () => {
+    done();
+    if (typed.trim() && typed !== name) doing?.act("entity.rename", { entity: id, name: typed });
+  };
+  return (
+    <input
+      ref={marked}
+      aria-label={`New name of ${name}`}
+      data-do="entity.rename"
+      data-unsent={typed !== name || undefined}
+      value={typed}
+      onChange={({ target }) => setTyped(target.value)}
+      onBlur={end}
+      onKeyDown={({ nativeEvent, currentTarget }) => {
+        if (entered(nativeEvent)) currentTarget.blur();
+        else if (nativeEvent.key === "Escape" && !nativeEvent.isComposing) done();
+      }}
+    />
+  );
+}
+
+const many = (n: number, one: string) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
+
 /** Everything there is to put into scenes. */
 export function Library({ engine, outline, quiet, chosen, disabled }: Props) {
+  const doing = use(DoingContext);
+  const [asked, setAsked] = useState("");
   const { entity } = chosenIn(outline, chosen);
   const shown = outline.entities.filter(({ id }) => id !== quiet);
-  const rows = useSame(shown.map(({ id, name, category }) => ({ id, name, category })));
+  const names = numberedAlike(shown.map(({ name }) => name));
+  const all = shown.map(({ id, name, category }, at) => {
+    return { id, name, category, shown: names[at] ?? name };
+  });
+  const groups = Map.groupBy(all, ({ category }) => category);
+  const known = CATEGORIES.map(({ is }) => is as string);
+  // A newer version may know more of them.
+  const order = [...known, ...[...groups.keys()].filter((is) => !known.includes(is))];
+  const rows = useSame(
+    order.flatMap((is, at) => {
+      const its = groups.get(is) ?? [];
+      const head = `${CATEGORIES[at]?.many ?? is} ${its.length}`;
+      return its.map((row, n): Row => ({ ...row, head: n ? undefined : head }));
+    }),
+  );
+  const placed = (id: string) => outline.placements.filter((one) => one.entity === id);
+  const goes = byId(outline.entities, asked);
+  const its = goes ? placed(goes.id) : [];
+  const from = new Set(its.map(({ id }) => id));
+  const shots = goes ? outline.shots.filter(({ camera }) => camera && from.has(camera)) : [];
+  const now = (id: string) => {
+    setAsked("");
+    doing?.act("entity.delete", { entity: id });
+  };
+  const remove = useSteady((id: string) => (placed(id).length ? setAsked(id) : now(id)));
   return (
     <Panel is="library" label="Library">
       <Make outline={outline} />
+      {goes && (
+        <div role="alertdialog" aria-label={`Delete ${goes.name}?`}>
+          <p>
+            {goes.name} stands in {many(its.length, "place")}. It goes from there too.
+            {shots.length > 0 &&
+              ` ${many(shots.length, "shot")} ${shots.length === 1 ? "loses its" : "lose their"} camera.`}
+          </p>
+          <Do name="entity.delete" given={{ entity: goes.id }} onClick={() => now(goes.id)}>
+            Delete it
+          </Do>
+          <Do name="entity.delete" onClick={() => setAsked("")}>
+            Keep it
+          </Do>
+        </div>
+      )}
       <h2>Entities</h2>
-      <Rows rows={rows} chosen={chosen} disabled={disabled} />
+      <Rows {...{ rows, chosen, disabled, remove }} />
       {entity && <Mesh engine={engine} entity={entity.id} />}
     </Panel>
   );

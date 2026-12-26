@@ -18,6 +18,7 @@ use super::placement::{DIRECTION, POSITION, not_fixed};
 use crate::about::define;
 use crate::args::{missing, within};
 use crate::envelope::{Code, Refusal};
+use crate::names::Called;
 use crate::work::{Done, Work, there, tidy};
 
 /// The points of a path in a layer.
@@ -230,7 +231,7 @@ define! {
         /// The point.
         point: PointId,
         /// What it is called from now on. An empty text takes the name away.
-        name: String,
+        name: Called,
         /// The layer that says so. Without it the uppermost that was made by hand.
         into: Option<LayerId>,
     }
@@ -697,7 +698,7 @@ fn set_point_name(work: &mut Work, args: SetPointName) -> Done {
     path.extend([Step::At(index), Step::Field("name")]);
     let (at, to) = (
         Place::Motion(scene, id),
-        (!name.is_empty()).then(|| name.write()),
+        (!name.0.is_empty()).then(|| name.0.write()),
     );
     work.change(Change::Set { at, path, to })
 }
