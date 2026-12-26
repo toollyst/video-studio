@@ -8,6 +8,10 @@ type Props = {
   /** What is only a grey box, and the middle of that. */
   boxes: { id: string; name: string; p: Point }[];
   marks: (Mark & { name: string })[];
+  /** What is chosen, as far as it stands somewhere. */
+  all: string[];
+  /** Two corners of the part whose things are chosen when the hand is gone. */
+  box: [Spot, Spot] | undefined;
   /** The points that are chosen, and the one whose handles are seen. */
   chosen: string[];
   open: string | undefined;
@@ -61,7 +65,7 @@ function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">)
  * no picture that is given out.
  */
 export function Overlay(props: Props) {
-  const { sight, paths, boxes, marks, chosen, open, hand } = props;
+  const { sight, paths, boxes, marks, all, box, chosen, open, hand } = props;
   const [width, height] = props.size;
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
@@ -140,12 +144,28 @@ export function Overlay(props: Props) {
             {/* One that points at the camera has no length there. */}
             {mark.form === "arrow" && <circle cx={x} cy={y} r={(height * HALF) / 4} />}
             <path d={lines.join("")} fill="none" strokeWidth={height / 270} />
+            {all.includes(placement) && (
+              <circle data-chosen cx={x} cy={y} r={height * HALF * 1.3} fill="none" stroke="#fa0" />
+            )}
             <text x={x + height * HALF} y={y - height * HALF} {...OUTLINED(letters)}>
               {name}
             </text>
           </g>
         );
       })}
+      {box && (
+        <rect
+          data-box-of="chosen"
+          x={Math.min(box[0][0], box[1][0]) * width}
+          y={Math.min(box[0][1], box[1][1]) * height}
+          width={Math.abs(box[1][0] - box[0][0]) * width}
+          height={Math.abs(box[1][1] - box[0][1]) * height}
+          fill="#fa0"
+          fillOpacity={0.1}
+          stroke="#fa0"
+          strokeWidth={width / 640}
+        />
+      )}
       {hand && (
         <text
           data-hand=""

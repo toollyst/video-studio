@@ -5,7 +5,7 @@ use std::rc::Rc;
 use kino_document::{PlacementId, Project, SceneId};
 use kino_frame::{MeshKey, Thing};
 use kino_math::{Mat3, add, cross, dot, unit};
-use kino_mesh::{Bounds, Met, Solid, Tree};
+use kino_mesh::{Bounds, Met, Side, Solid, Tree};
 
 use crate::facing::{Axes, apply};
 use crate::kept::Kept;
@@ -120,6 +120,38 @@ impl Kept {
             });
         }
         kino_math::sort_by(&mut all, |a, b| a.far.total_cmp(&b.far));
+        all
+    }
+
+    /// All that is seen and has any of it on all of these sides, also behind something else. Each
+    /// is there once, in the order of the scene.
+    pub fn within(&mut self, is: &SceneMoment, sides: &[Side]) -> Vec<PlacementId> {
+        let mut all = Vec::new();
+        for thing in is.moment.all().filter(|thing| thing.seen) {
+            let Some(shape) = is.shape(thing.mesh) else {
+                continue;
+            };
+            let far = reach(thing, shape);
+            let is_out = |side: &Side| {
+                let by = side.of(thing.place.at);
+                by < 0.0 && by * by > far * dot(side.way, side.way)
+            };
+            if sides.iter().any(is_out) {
+                continue;
+            }
+            // The sides go into the directions of the thing, as rays do.
+            let axes = thing.place.turn.columns();
+            let own = sides.iter().map(|side| Side {
+                way: axes.map(|axis| dot(side.way, axis)),
+                far: side.of(thing.place.at),
+            });
+            let own: Vec<_> = own.collect();
+            if self.solid(thing.mesh, shape).is_within(&own) {
+                all.push(is.numbers[thing.number as usize]);
+            }
+        }
+        kino_math::sort_by(&mut all, Ord::cmp);
+        all.dedup();
         all
     }
 }

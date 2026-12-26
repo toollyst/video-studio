@@ -432,9 +432,9 @@ export class Engine {
 
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
   async ask<Name extends keyof Answers>(name: Name, args?: object): Promise<Answers[Name]> {
-    const said = JSON.parse(
-      await this.#ask({ do: "ask", question: JSON.stringify({ name, args }) }),
-    );
+    const question = JSON.stringify({ name, args });
+    const does = name === "view.inBox" ? "inBox" : "ask";
+    const said = JSON.parse(await this.#ask({ do: does, question }));
     // The engine says only once which views are gone.
     if (name === "engine.views") this.#shown(said);
     return said;

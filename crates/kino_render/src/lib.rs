@@ -5,6 +5,7 @@
 #[cfg(test)]
 #[path = "../../kino_shade/src/by_hand.rs"]
 mod by_hand;
+mod marks;
 mod meshes;
 mod paints;
 mod pictures;

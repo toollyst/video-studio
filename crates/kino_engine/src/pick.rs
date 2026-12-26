@@ -4,17 +4,67 @@ use std::cell::RefCell;
 
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
-use kino_document::{Field, Is, Json, LayerId, PlacementId, PointId, Project, SceneId};
+use kino_document::{
+    Field, FilmId, Is, Json, LayerId, PlacementId, PointId, Project, SceneId, ShotId, View,
+};
 use kino_evaluate::{
     Form, Frame, Ground, Hit, Kept, PIECES, SceneMoment, Through, apply, corner_of, side_of, way_of,
 };
 use kino_frame::Thing;
-use kino_math::{add, dot, on_curve, subtract, unit};
+use kino_math::{Time, add, dot, length, on_curve, subtract, unit};
+use kino_mesh::Side;
 use kino_session::{Grip, Hand, take};
 
 use crate::ask::{shows, there};
 use crate::film::{camera, frames_of};
-use crate::outline::{object, text};
+use crate::outline::{object, or_nothing, text};
+
+/// Which picture somebody means: a frame of a film, or a scene at a moment.
+pub struct Which {
+    pub film: (Option<FilmId>, Option<i64>),
+    pub scene: (Option<SceneId>, Option<Time>),
+    pub shot: Option<ShotId>,
+    pub through: Option<Through>,
+}
+
+impl Which {
+    pub fn through(camera: Option<PlacementId>, view: Option<View>) -> Option<Through> {
+        let camera = camera.map(|id| Through::Camera(Some(id)));
+        view.map(Through::View).or(camera)
+    }
+
+    /// What there is in it. It has no `scene` when the shot has none.
+    pub fn at(self, project: &Project, kept: &mut Kept) -> Result<Seen, Refusal> {
+        let none = (None, None);
+        if let ((Some(film), Some(n)), scene, None, None) =
+            (self.film, self.scene, self.shot, &self.through)
+            && scene == none
+        {
+            let (_, frames) = frames_of(project, film)?;
+            let is = kept.evaluate_film(project, &frames, n, 0.0);
+            let is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
+            let (at, t, scene, shot) = (is.at, is.t, is.scene, Some(is.shot));
+            Ok(Seen { at, t, scene, shot })
+        } else if let ((None, None), (Some(scene), Some(t))) = (self.film, self.scene) {
+            let through = self.through.unwrap_or(Through::Camera(None));
+            shows(project, self.shot, |shown| shown == scene)?;
+            let at = kept.evaluate_in_shot(project, self.shot, (scene, t), through);
+            let (scene, shot) = (Some(scene), self.shot);
+            Ok(Seen { at, t, scene, shot })
+        } else {
+            let why = "a picture is \"film\" and \"n\", or \"scene\" and \"t\"";
+            Err(Refusal::bad(why))
+        }
+    }
+}
+
+/// The moment of a picture that somebody means.
+pub struct Seen {
+    pub at: SceneMoment,
+    pub t: Time,
+    pub scene: Option<SceneId>,
+    pub shot: Option<ShotId>,
+}
 
 /// The answer to `view.pick`, see `ask.rs`.
 pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Result<Json, Refusal> {
@@ -23,25 +73,13 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
     if aspect <= 0.0 {
         return Err(Refusal::bad("\"aspect\" is not more than 0"));
     }
-    let through = args.view.map(Through::View);
-    let through = through.or(args.camera.map(|id| Through::Camera(Some(id))));
-    let film = (args.film, args.n, args.shot);
-    let (at, t, scene, shot) = if let ((Some(film), Some(n), None), None, None, None) =
-        (film, args.scene, args.t, &through)
-    {
-        let (_, frames) = frames_of(project, film)?;
-        let is = kept.evaluate_film(project, &frames, n, 0.0);
-        let is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
-        (is.at, is.t, is.scene, Some(is.shot))
-    } else if let (None, None, Some(scene), Some(t)) = (args.film, args.n, args.scene, args.t) {
-        let through = through.unwrap_or(Through::Camera(None));
-        shows(project, args.shot, |shown| shown == scene)?;
-        let is = kept.evaluate_in_shot(project, args.shot, (scene, t), through);
-        (is, t, Some(scene), args.shot)
-    } else {
-        let why = "a picture is \"film\" and \"n\", or \"scene\" and \"t\"";
-        return Err(Refusal::bad(why));
+    let which = Which {
+        film: (args.film, args.n),
+        scene: (args.scene, args.t),
+        shot: args.shot,
+        through: Which::through(args.camera, args.view),
     };
+    let Seen { at, t, scene, shot } = which.at(project, kept)?;
     let mut paths = args.paths.unwrap_or_default();
     paths.iter().try_for_each(|id| there(project, *id))?;
     paths.retain(|id| Some(project.placements[id].0) == scene);
@@ -64,21 +102,33 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         (args.open, args.into),
         &hand,
     );
-    let hits = hits(kept, &at, point, aspect).into_iter().map(|hit| {
+    let counts = |id: &PlacementId| args.pinned != Some(false) || !project.placements[id].1.pinned;
+    let row = |id, at: [f64; 3], normal: [f64; 3], far: f64, on: Option<(u32, &str)>| {
+        object([
+            ("placement", text(id)),
+            ("at", at.write()),
+            ("normal", normal.write()),
+            ("distance", far.write()),
+            ("face", on.map(|(face, _)| i64::from(face)).write()),
+            ("side", or_nothing(on.map(|(_, side)| side))),
+        ])
+    };
+    // They are drawn over the picture, so nothing is in front of them.
+    let points = points_at(&at, point, aspect).into_iter();
+    let points = points.filter(|(id, ..)| counts(id));
+    let mut all: Vec<_> = points
+        .map(|(id, at, normal, far)| row(id, at, normal, far, None))
+        .collect();
+    let hits = hits(kept, &at, point, aspect).into_iter();
+    all.extend(hits.filter(|hit| counts(&hit.placement)).map(|hit| {
         let (_, one) = &project.placements[&hit.placement];
         let entity = project.entities.get(&one.entity);
         let forward = entity.map_or([0.0, 0.0, 1.0], |entity| entity.forward);
-        object([
-            ("placement", text(hit.placement)),
-            ("at", hit.at.write()),
-            ("normal", hit.normal.write()),
-            ("distance", hit.far.write()),
-            ("face", i64::from(hit.face).write()),
-            ("side", text(side_of(hit.own, forward))),
-        ])
-    });
+        let on = Some((hit.face, side_of(hit.own, forward)));
+        row(hit.placement, hit.at, hit.normal, hit.far, on)
+    }));
     Ok(object([
-        ("hits", Is::List(hits.collect()).into()),
+        ("hits", Is::List(all).into()),
         ("t", t.write()),
         ("camera", camera(&at, aspect)),
         ("path", path.unwrap_or_else(|| Is::Nothing.into())),
@@ -164,6 +214,87 @@ fn on_path(
     ]))
 }
 
+/// Half as large as a point of a scene is shown, in heights of the picture.
+const POINT: f64 = 1.0 / 60.0;
+
+type PointAt = (PlacementId, [f64; 3], [f64; 3], f64);
+
+/// The points of a scene that are shown at a point of the picture, the nearest first: where each
+/// is, the way from there to the camera, and how far that is.
+fn points_at(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<PointAt> {
+    let camera = &is.moment.camera;
+    let mut all: Vec<PointAt> = Vec::new();
+    for (id, overlay) in &is.overlays {
+        let at = overlay.place.at;
+        let Some([x, y]) = camera.point(at, aspect) else {
+            continue;
+        };
+        let [x, y] = [(x - point[0]) * aspect, y - point[1]];
+        let way = subtract(camera.place.at, at);
+        if let Some(normal) = unit(way).filter(|_| x * x + y * y <= POINT * POINT) {
+            all.push((*id, at, normal, length(way)));
+        }
+    }
+    kino_math::sort_by(&mut all, |a, b| a.3.total_cmp(&b.3));
+    all
+}
+
+/// A part of a picture, from its corner at the top left to the one at the bottom right.
+pub struct Part {
+    least: [f64; 2],
+    most: [f64; 2],
+}
+
+impl Part {
+    pub fn new([a, b, c, d]: [f64; 4]) -> Self {
+        Self {
+            least: [a.min(c), b.min(d)],
+            most: [a.max(c), b.max(d)],
+        }
+    }
+
+    pub fn has(&self, [x, y]: [f64; 2]) -> bool {
+        let is = |x, i: usize| self.least[i] <= x && x <= self.most[i];
+        is(x, 0) && is(y, 1)
+    }
+
+    /// The points of the scene that are shown there. Nothing is ever in front of them.
+    pub fn points(&self, is: &SceneMoment, aspect: f64) -> Vec<PlacementId> {
+        let shown = is.overlays.iter().filter(|(_, overlay)| {
+            let point = is.moment.camera.point(overlay.place.at, aspect);
+            point.is_some_and(|point| self.has(point))
+        });
+        shown.map(|(id, _)| *id).collect()
+    }
+
+    /// All else that would be seen there if nothing were in front of it.
+    pub fn covered(&self, kept: &mut Kept, is: &SceneMoment, aspect: f64) -> Vec<PlacementId> {
+        let camera = &is.moment.camera;
+        let Some([right, up, back]) = camera.axes() else {
+            return Vec::new();
+        };
+        let [sx, sy] = camera.scale(aspect);
+        // What is at `at` of half the picture lies on the side of a plane through the camera.
+        let side = |axis: [f64; 3], scale: f64, at: f64, way: f64| {
+            let way = [0, 1, 2].map(|i| (axis[i] * scale + back[i] * at) * way);
+            (way, 0.0)
+        };
+        let ([left, top], [far, low]) = (self.least, self.most);
+        let sides = [
+            side(right, sx, 2.0 * left - 1.0, 1.0),
+            side(right, sx, 2.0 * far - 1.0, -1.0),
+            side(up, sy, 1.0 - 2.0 * low, 1.0),
+            side(up, sy, 1.0 - 2.0 * top, -1.0),
+            (back.map(|x| -x), camera.near),
+        ];
+        let sides = sides.map(|(way, near)| Side {
+            way,
+            far: -dot(way, camera.place.at) - near,
+        });
+        kept.within(is, &sides)
+    }
+}
+
 /// What the ray through a point of the picture meets, the nearest first.
 fn hits(kept: &mut Kept, is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<Hit> {
     let camera = &is.moment.camera;
@@ -202,9 +333,9 @@ pub fn under(
 mod tests {
     use std::sync::Arc;
 
-    use kino_document::{Files, Turn, Value, View};
+    use kino_document::{Files, Turn, Value};
     use kino_evaluate::evaluate_scene;
-    use kino_math::{Quat, Time, cross, length};
+    use kino_math::{Quat, cross};
 
     use super::*;
     use crate::here_tests::{Dice, between, points_of};
@@ -349,6 +480,7 @@ mod tests {
                 paths: Some(vec![id]),
                 open,
                 reach: None,
+                pinned: None,
                 into: None,
             };
             let kept = RefCell::default();
