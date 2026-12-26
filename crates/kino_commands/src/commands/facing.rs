@@ -198,22 +198,90 @@ pub fn says_nothing_but(motion: &Motion, names: &[&str]) -> bool {
         && says_only(&take.write(), &["id", "range", "layers"])
 }
 
-/// All that look at this one, in its scene.
+/// All others that look at one of these, in its scene. These are in the order of their ids.
 #[must_use]
-pub fn looking_at(project: &Project, id: PlacementId) -> Vec<PlacementId> {
+pub fn looking_at(project: &Project, these: &[PlacementId]) -> Vec<PlacementId> {
     let mut all = Vec::new();
-    let scene = project.placements.get(&id).map(|(scene, _)| *scene);
-    for ((at, own), motion) in &project.motions {
-        if Some(*at) == scene && *own != id && !ways_to(motion, id).is_empty() {
-            all.push(*own);
+    for (scene, own, motion) in others(project, these) {
+        let mut one = false;
+        looks(motion, &mut |id, _| {
+            one |= is_in(these, id) && stands_in(project, id, scene);
+        });
+        if one {
+            all.push(own);
         }
     }
     all
 }
 
+/// Those of these that somebody else looks at or follows.
+pub fn looked_at(project: &Project, these: &[PlacementId]) -> Vec<PlacementId> {
+    those(these, |found| {
+        for (scene, _, motion) in others(project, these) {
+            let mut found = |id| {
+                if stands_in(project, id, scene) {
+                    found(id);
+                }
+            };
+            looks(motion, &mut |id, _| found(id));
+            for layer in motion.takes.iter().flat_map(|take| &take.layers) {
+                let Some(position) = &layer.position else {
+                    continue;
+                };
+                let spans = position.spans.iter().map(|span| &span.follow);
+                for follow in spans.chain([&position.follow]).flatten() {
+                    follow.target.placement.map(&mut found);
+                }
+            }
+        }
+    })
+}
+
+/// Those of these that are found on one way through everything.
+pub fn those(
+    these: &[PlacementId],
+    look: impl FnOnce(&mut dyn FnMut(PlacementId)),
+) -> Vec<PlacementId> {
+    let mut is = vec![false; these.len()];
+    look(&mut |id| {
+        if let Ok(at) = these.binary_search(&id) {
+            is[at] = true;
+        }
+    });
+    let all = these.iter().zip(is).filter(|(_, is)| *is);
+    all.map(|(id, _)| *id).collect()
+}
+
+pub fn is_in(these: &[PlacementId], id: PlacementId) -> bool {
+    these.binary_search(&id).is_ok()
+}
+
+fn others<'a>(
+    project: &'a Project,
+    these: &[PlacementId],
+) -> impl Iterator<Item = (SceneId, PlacementId, &'a Motion)> {
+    let all = project.motions.iter();
+    let all = all.filter(|((_, own), _)| !is_in(these, *own));
+    all.map(|((scene, own), motion)| (*scene, *own, motion))
+}
+
+fn stands_in(project: &Project, id: PlacementId, scene: SceneId) -> bool {
+    project.placements.get(&id).is_some_and(|is| is.0 == scene)
+}
+
 /// Where in a motion something looks at this one.
 fn ways_to(motion: &Motion, id: PlacementId) -> Vec<Vec<Step>> {
     let mut all = Vec::new();
+    looks(motion, &mut |at, way| {
+        if at == id {
+            all.push(way.concat());
+        }
+    });
+    all
+}
+
+/// Goes through all that a motion looks at, with the way to it in two parts.
+fn looks(motion: &Motion, found: &mut dyn FnMut(PlacementId, [&[Step]; 2])) {
     for (take, is) in motion.takes.iter().enumerate() {
         for (layer, is) in is.layers.iter().enumerate() {
             let field = Step::Field;
@@ -224,8 +292,8 @@ fn ways_to(motion: &Motion, id: PlacementId) -> Vec<Vec<Step>> {
                 Step::At(layer),
             ];
             let mut look = |at: Option<&LookAt>, way: &[Step]| {
-                if at.is_some_and(|at| at.target.placement == Some(id)) {
-                    all.push([&to, way].concat());
+                if let Some(id) = at.and_then(|at| at.target.placement) {
+                    found(id, [&to, way]);
                 }
             };
             let at = is.facing.as_ref().and_then(|facing| facing.at.as_ref());
@@ -236,7 +304,6 @@ fn ways_to(motion: &Motion, id: PlacementId) -> Vec<Vec<Step>> {
             }
         }
     }
-    all
 }
 
 /// The moments of its own time at which something leaves a point, or keys say how large it is, how
@@ -284,7 +351,7 @@ pub fn look_there(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
     let Some(p) = last.ok().or(placed) else {
         return Ok(());
     };
-    for from in looking_at(project, id) {
+    for from in looking_at(project, &[id]) {
         for at in ways_to(&work.project.motions[&(scene, from)], id) {
             let path = [&at[..], &["target", "p"].map(Step::Field)].concat();
             work.set(Place::Motion(scene, from), &path, &p)?;

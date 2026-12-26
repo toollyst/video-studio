@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use kino_commands::{Envelope, History, Left, Refusal, calc_differs, looking_at};
-use kino_document::{Field, Files, FilmId, Is, Json, Place, PlacementId, Project};
+use kino_document::{EntityId, Field, Files, FilmId, Is, Json, Place, PlacementId, Project};
 use kino_evaluate::FilmFrames;
 use kino_session::Drag;
 
@@ -36,7 +36,7 @@ use crate::problems::count;
 ///
 /// One that makes layers into others says what became of them, as `"baked":[{"layer":"ly_…", …}]`.
 ///
-/// `placement.delete` says what looked at it, as `"targetGone":["pl_…"]`, and `scene.applySet`
+/// `placement.delete` and `entity.delete` say what looked at it, as `"targetGone":["pl_…"]`, and `scene.applySet`
 /// which formulas the set was made with otherwise, as `"calcDiffers":["facing"]`. What a command
 /// on a whole motion left as it was is in `left`:
 ///
@@ -105,14 +105,27 @@ pub fn answer(
 /// and the formulas with which a set was made otherwise.
 fn aside(project: &Project, envelope: &Envelope) -> (Vec<PlacementId>, Vec<&'static str>) {
     let mut all = (Vec::new(), Vec::new());
-    let mut look = |name: &str, args: &Json| match (name, args.get("placement"), args.get("set")) {
-        ("placement.delete", Some(id), _) => {
-            if let Some(id) = id.is.text().and_then(PlacementId::parse) {
-                all.0.append(&mut looking_at(project, id));
+    let mut look = |name: &str, args: &Json| {
+        let id = |what| args.get(what).and_then(|id| id.is.text());
+        match name {
+            "placement.delete" => {
+                let id = id("placement").and_then(PlacementId::parse);
+                all.0.append(&mut looking_at(project, id.as_slice()));
             }
+            "entity.delete" => {
+                let id = id("entity").and_then(EntityId::parse);
+                let these = project.placements.iter();
+                let these = these.filter(|(_, (_, one))| Some(one.entity) == id);
+                let these: Vec<_> = these.map(|(id, _)| *id).collect();
+                all.0.append(&mut looking_at(project, &these));
+            }
+            "scene.applySet" => {
+                let set = args.get("set");
+                all.1
+                    .extend(set.into_iter().flat_map(|set| calc_differs(project, set)));
+            }
+            _ => {}
         }
-        ("scene.applySet", _, Some(set)) => all.1.append(&mut calc_differs(project, set)),
-        _ => {}
     };
     look(&envelope.name, &envelope.args);
     if let Some(Is::List(many)) = envelope.args.get("commands").map(|commands| &commands.is) {

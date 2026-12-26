@@ -3,6 +3,7 @@ use kino_document::{Change, Data, DataId, Piece, Place, Swap, range};
 use crate::about::define;
 use crate::args::within;
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::work::{Done, Work, there};
 
 define! {
@@ -13,7 +14,7 @@ define! {
         /// The new data.
         id: DataId = new,
         /// What it is called.
-        name: String,
+        name: Called,
         /// What sort of data it is.
         mime: Option<String> => ["\"application/octet-stream\""],
         /// So many bytes are never torn apart, like the 12 of a point.
@@ -51,7 +52,7 @@ fn create(work: &mut Work, args: Create) -> Done {
     let usual = Data::default();
     let data = Data {
         id: args.id,
-        name: args.name,
+        name: args.name.0,
         mime: args.mime.unwrap_or(usual.mime),
         item: args.item.unwrap_or(usual.item),
         word: args.word.unwrap_or(usual.word),

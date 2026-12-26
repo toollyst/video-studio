@@ -46,6 +46,10 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
     let all = about().filter(|one| names().any(|name| name == one.name));
     let all: Vec<_> = all.filter(|one| depth < 2 || one.name != "batch").collect();
     let one = dice.pick(&all)?;
+    // Soon there would be nothing left to do anything with.
+    if one.name == "entity.delete" && dice.below(8) > 0 {
+        return inside(project, dice, depth);
+    }
     if one.name == "value.set" && dice.below(8) > 0 {
         return Some((one.name, some_field(project, dice)?));
     }

@@ -719,9 +719,11 @@ export function Editor() {
   /** What stays where it is does so at the moment on screen, when nobody says another one. */
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
-    if (name !== "placement.setParent" && name !== "placement.delete") return inLayer(command);
+    const isOne = name === "placement.setParent" || name === "placement.delete";
+    if (!isOne && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
-    const isSeen = byId(outline?.placements ?? [], args.placement)?.scene === inView;
+    const id = "placement" in args ? args.placement : args.entity;
+    const isSeen = chosenIn(outline, id).placements.some(({ scene }) => scene === inView);
     if (!now || !isSeen || "t" in args || "T" in args) return command;
     return { ...command, args: { ...args, ...now.when }, seenShot: now.shot } as Command;
   });

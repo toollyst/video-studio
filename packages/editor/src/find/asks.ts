@@ -4,7 +4,7 @@ import { about } from "../all/app.ts";
 import type { Color, Job, Name } from "../bridge/messages.ts";
 import { countOf, timeText } from "../bridge/time.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
-import { KINDS } from "../library/Make.tsx";
+import { CATEGORIES, categories, KINDS, type Kind, madeOf } from "../library/kinds.ts";
 import { camerasIn, nextName, numbered } from "../names.ts";
 import { DAY } from "../scene/Scene.tsx";
 import { SETS } from "../scene/SetPicker.tsx";
@@ -113,7 +113,7 @@ const aValue = (here: Here): Step[] => {
 };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 
-const KOREAN: Record<keyof typeof KINDS, string> = {
+const KOREAN: Record<Kind, string> = {
   Box: "상자",
   Ball: "공",
   Cylinder: "원기둥",
@@ -126,11 +126,15 @@ const KOREAN: Record<keyof typeof KINDS, string> = {
   Sun: "해",
   Camera: "카메라",
 };
-const makes = (Object.keys(KINDS) as (keyof typeof KINDS)[]).map((kind): Way => {
-  const title = { ko: `${KOREAN[kind]} 만들기`, en: `Make a ${kind.toLowerCase()}` };
-  const ask = ({ outline }: Here) => called(kind, outline?.entities);
-  return { name: "entity.create", title, given: KINDS[kind], ask };
-});
+const makeOne = (ko: string, one: string, given: object): Way => {
+  const title = { ko: `${ko} 만들기`, en: `Make a ${one.toLowerCase()}` };
+  const ask = ({ outline }: Here) => called(one, outline?.entities);
+  return { name: "entity.create", title, given: { ...given }, ask };
+};
+const makes = [
+  ...(Object.keys(KINDS) as Kind[]).map((kind) => makeOne(KOREAN[kind], kind, KINDS[kind])),
+  ...CATEGORIES.flatMap((of) => (of.as ? [makeOne(of.ko, of.one, madeOf(of.as, of))] : [])),
+];
 
 const format = (ko: string, en: string, step: (film: Here["film"]) => Step): Way => ({
   name: "film.setFormat",
@@ -175,6 +179,10 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "scene.applySet": () => {
     const as = (name: string) => SETS.find((set) => set.name === name);
     return [pick("set", "Set", words(SETS.map(({ name = "" }) => name)), undefined, as)];
+  },
+  "entity.setCategory": (here) => {
+    const usual = meant(here).entity?.category;
+    return [pick("category", "Category", categories(usual), usual)];
   },
   "entity.setBody": (here) => {
     const { entity } = meant(here);

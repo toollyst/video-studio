@@ -6,6 +6,14 @@
   "razor blade 레이저": ["shot.split", "view.tool"],
   "clip 클립": ["shot.add"],
   "sequence 시퀀스 composition": ["film.create"],
+  "지우기 삭제 제거 delete remove": [
+    "entity.delete",
+    "placement.delete",
+    "shot.delete",
+    "motion.deletePoints",
+    "layer.delete",
+    "camera.deleteSpan"
+  ],
   "fps": ["프레임률"],
   "resolution 해상도": ["영화크기", "export.size"],
   "render 렌더": ["export.video", "export.pictures"],

@@ -5,6 +5,7 @@ use kino_math::{FrameRate, Timecode};
 use crate::about::define;
 use crate::args::within;
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::work::{Done, Work, at_the_end};
 
 define! {
@@ -13,7 +14,7 @@ define! {
         ["프로젝트 이름 바꾸기", "Rename the project"],
     RenameProject {
         /// What it is called from now on.
-        name: String,
+        name: Called,
     }
 
     /// Says how shots are numbered from now on. Those that are there keep their numbers.
@@ -30,7 +31,7 @@ define! {
         /// The new film.
         id: FilmId = new,
         /// What it is called.
-        name: String,
+        name: Called,
     }
 
     /// Changes the size, the frame rate or the first timecode of a film. Only what is given
@@ -75,7 +76,7 @@ define! {
 }
 
 fn rename_project(work: &mut Work, RenameProject { name }: RenameProject) -> Done {
-    work.set(Place::Project, &[Step::Field("name")], &name)
+    work.set(Place::Project, &[Step::Field("name")], &name.0)
 }
 
 fn set_shot_numbers(work: &mut Work, SetShotNumbers { style }: SetShotNumbers) -> Done {
@@ -89,7 +90,7 @@ fn set_shot_numbers(work: &mut Work, SetShotNumbers { style }: SetShotNumbers) -
 fn create(work: &mut Work, Create { id, name }: Create) -> Done {
     let film = Film {
         id,
-        name,
+        name: name.0,
         order: at_the_end(work.project.films.values().map(|film| &film.order))?,
         output: Output::newest("aces2"),
         ..Film::default()

@@ -7,7 +7,7 @@ use kino_engine::{FilmId, PictureKey, PlacementId, Refusal, SceneId, Small, Thro
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
-    js_sys::{Array, Promise, Uint8Array},
+    js_sys::{Array, JsString, Promise, Uint8Array},
 };
 
 /// The engine, drawing on any number of canvases.
@@ -25,6 +25,8 @@ impl Engine {
     /// When there is no usable card.
     pub async fn start() -> Result<Engine, JsError> {
         std::panic::set_hook(Box::new(|info| error(&info.to_string())));
+        // Another engine in the same program may have said so before.
+        _ = kino_engine::COMPOSE.set(|text| JsString::from(text).normalize("NFC").into());
         Ok(Engine {
             engine: kino_engine::Engine::start().await?,
             has_sample: false,

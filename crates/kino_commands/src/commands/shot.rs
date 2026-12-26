@@ -1,14 +1,13 @@
-use std::collections::BTreeMap;
-
 use kino_document::{
     Field, Film, FilmId, Is, Order, Origin, Place, PlacementId, SceneId, Shot, ShotId, Span, Step,
 };
 use kino_math::{FrameRate, Time};
 
 use crate::about::define;
-use crate::commands::set::{find_ids, put_ids};
+use crate::commands::set::born_again;
 use crate::commands::shot_number::{new_number, small};
 use crate::envelope::{Code, Refusal};
+use crate::names::Called;
 use crate::shape::OrNull;
 use crate::work::{Done, Work, between, there};
 
@@ -75,7 +74,7 @@ define! {
         /// The shot.
         shot: ShotId,
         /// What it is called from now on.
-        name: String,
+        name: Called,
     }
 
     /// Writes down something about a shot.
@@ -256,17 +255,9 @@ pub(super) fn retire(work: &mut Work, film: FilmId, number: String) -> Done {
 pub(super) fn copy_of(shot: &Shot, new: ShotId) -> Done<Shot> {
     let mut json = shot.write();
     if let Is::Object(all) = &mut json.is {
-        all.retain(|(name, _)| !["id", "parked", "fingerprint"].contains(&name.as_str()));
+        all.retain(|(name, _)| !["parked", "fingerprint"].contains(&name.as_str()));
     }
-    let (mut ids, mut count) = (BTreeMap::new(), 0);
-    find_ids(Some(&json), &mut |id| {
-        count += 1;
-        ids.insert(id.into(), new.nth(count, &id[..2]));
-    });
-    put_ids(&mut json, &ids);
-    if let Is::Object(all) = &mut json.is {
-        all.push(("id".into(), new.write()));
-    }
+    born_again(&mut json, &new.to_string(), &|n, kind| new.nth(n, kind));
     Ok(json.to()?)
 }
 
@@ -314,7 +305,7 @@ fn delete(work: &mut Work, Remove { shot: id }: Remove) -> Done {
 }
 
 fn rename(work: &mut Work, Rename { shot, name }: Rename) -> Done {
-    set(work, shot, "name", &name)
+    set(work, shot, "name", &name.0)
 }
 
 fn set_note(work: &mut Work, SetNote { shot, note }: SetNote) -> Done {

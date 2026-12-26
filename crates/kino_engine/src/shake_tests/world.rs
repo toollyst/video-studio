@@ -438,7 +438,27 @@ impl World {
     fn still_seen(&self, seen: &[(u64, Put)]) -> Held {
         let this = self.history.done().last().and_then(|one| one.takes);
         let later = |step| this.is_some_and(|this| step > this);
+        let this = self.history.done().find(|one| Some(one.step) == this);
+        let went = |id: &PlacementId| {
+            let about = |at: &Place| matches!(at, Place::Placement(_, is) | Place::Motion(_, is) if is == id);
+            this.is_some_and(|this| this.touched.iter().any(about))
+        };
+        // Whatever goes along with something goes back with it.
+        let went_along = |id: PlacementId| {
+            let mut on = Some(id);
+            for _ in 0..100 {
+                let one = on.and_then(|id| self.project.placements.get(&id));
+                on = one.and_then(|(_, one)| Some(one.parent.as_ref()?.placement));
+                if on.as_ref().is_some_and(went) {
+                    return true;
+                }
+            }
+            false
+        };
         for (step, (id, t, p)) in seen.iter().filter(|(step, _)| later(*step)) {
+            if went_along(*id) {
+                continue;
+            }
             let now = whereabouts(&self.project, *id, *t).map(|is| is.p);
             if let Ok(now) = now
                 && length(subtract(now, *p)) > 1e-9
