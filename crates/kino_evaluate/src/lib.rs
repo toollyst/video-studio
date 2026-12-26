@@ -32,6 +32,9 @@ mod parent_tests;
 mod path;
 #[cfg(test)]
 mod path_tests;
+mod place;
+#[cfg(test)]
+mod place_tests;
 mod progress;
 mod rig;
 #[cfg(test)]
@@ -55,8 +58,8 @@ mod way;
 
 pub use alone::{above, evaluate_entity};
 pub use bake::{
-    About, Fit, Four, Sight, Which, bake_keys, bake_path, bake_turn, just_within, mapped,
-    mapped_path, new_point, path_in,
+    About, Fit, Four, Sight, Which, bake_axes, bake_keys, bake_path, bake_turn, just_within,
+    mapped, mapped_axes, mapped_path, new_point, path_in,
 };
 pub use color::{chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of, moments_of};
@@ -74,6 +77,7 @@ pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use order::{in_order, moved_with};
 pub use path::SAME;
+pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};
 pub use scene::{

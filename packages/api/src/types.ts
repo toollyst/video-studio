@@ -53,6 +53,8 @@ export type CommandName =
   | "motion.setValueKey"
   | "motion.shift"
   | "motion.stretch"
+  | "motion.toAxes"
+  | "motion.toPath"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -111,6 +113,7 @@ export type QuestionName =
   | "motion.layers"
   | "motion.legs"
   | "motion.path"
+  | "motion.tryAs"
   | "play.state"
   | "project.calc"
   | "project.outline"
@@ -1139,7 +1142,7 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
-  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
+  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `place.x`, `place.y` and `place.z` are where something is along each axis, in meters, when no path says that. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
   "motion.setValueKey": {
     /** Whose value it is: something that stands in a scene. Only there it changes. */
     of: string;
@@ -1171,6 +1174,29 @@ export type Args = {
     placement: string;
     /** How many times as long it takes: 2 is twice as long, and so half as fast. */
     rate: number;
+  };
+  /** Makes keys for each axis out of a path, so that something can go up and down in another way than to the side. All is seen as before at every picture. What looks where the path goes gets keys for its angles, too. */
+  "motion.toAxes": {
+    /** What moves. */
+    placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** Makes a path out of the keys for each axis, with as many points as that needs. All is seen as before at every picture. */
+  "motion.toPath": {
+    /** What moves. */
+    placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be off at most, and how many keys or points it would have. */
+  "motion.tryAs": {
+    /** What moves. */
+    placement: string;
+    /** What it would become: keys for each axis, or a path. */
+    as: "axes" | "path";
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
@@ -1765,6 +1791,9 @@ export type Answers = {
   "motion.setValueKey": Done | Refused;
   "motion.shift": Done | Refused;
   "motion.stretch": Done | Refused;
+  "motion.toAxes": Done | Refused;
+  "motion.toPath": Done | Refused;
+  "motion.tryAs": Baked | Refused;
   "part.fetch": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;

@@ -62,6 +62,9 @@ const LABELS: Record<string, string> = {
   "at.s": "Size",
   "show.picture": "Seen",
   "body.lens": "Lens",
+  "place.x": "Place x",
+  "place.y": "Place y",
+  "place.z": "Place z",
   "turn.x": "Turned x",
   "turn.y": "Turned y",
   "turn.z": "Turned z",
@@ -121,8 +124,8 @@ export function OverTime(props: Props) {
   const [open, setOpen] = useState(false);
   const [toFrame, toSeconds] = [useSteady(now.toFrame), useSteady(now.toSeconds)];
   const kept = useSame({ ...now, toFrame, toSeconds });
-  // The other angles are among those of the direction.
-  const rows = all.filter(({ field, keys }) => keys !== null || !field.startsWith("turn."));
+  // The other ones are where it stands, and how it is turned.
+  const rows = all.filter(({ field, keys }) => keys !== null || !/^(turn|place)\./.test(field));
   const { own = now.t ?? 0, speed = 1 } = useClock(engine, placement, now.t) ?? {};
   if (rows.length === 0) return null;
   const seen = rows.find(({ field }) => field === "show.picture");

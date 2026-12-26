@@ -796,7 +796,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "motion.setValueKey": {
-    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
+    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `place.x`, `place.y` and `place.z` are where something is along each axis, in meters, when no path says that. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
     args: {
       of: "Whose value it is: something that stands in a scene. Only there it changes.",
       field: "The way to the value. `value.overTime` lists all that can change.",
@@ -820,6 +820,28 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       placement: "What moves.",
       rate: "How many times as long it takes: 2 is twice as long, and so half as fast.",
+    },
+  },
+  "motion.toAxes": {
+    help: "Makes keys for each axis out of a path, so that something can go up and down in another way than to the side. All is seen as before at every picture. What looks where the path goes gets keys for its angles, too.",
+    args: {
+      placement: "What moves.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.toPath": {
+    help: "Makes a path out of the keys for each axis, with as many points as that needs. All is seen as before at every picture.",
+    args: {
+      placement: "What moves.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.tryAs": {
+    help: "How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be off at most, and how many keys or points it would have.",
+    args: {
+      placement: "What moves.",
+      as: "What it would become: keys for each axis, or a path.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
   "part.fetch": {

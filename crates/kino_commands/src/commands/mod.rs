@@ -13,7 +13,7 @@ mod film;
 pub mod follow;
 mod keys;
 mod layer;
-mod merge;
+pub(crate) mod merge;
 mod motion;
 mod pace;
 mod parent;

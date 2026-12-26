@@ -147,6 +147,7 @@ const box = presses("Box (prop)");
 const aCamera = (page: Page) => row(page, "Camera A").getByRole("button").first().click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
+const precisely = both(box, (page) => page.getByText("Precisely", { exact: true }).click());
 const point2 = both(box, presses("Choose point 2"));
 /** Something at the second point. How it passes that is chosen first, when that is needed. */
 const second = (page: Page) =>
@@ -243,11 +244,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   ],
   "motion.movePoints": [point2, { by: [0, 1, 0] }, ["0 1 0"]],
   "motion.setFacing": [box, picks("Looks", "stand"), ["As placed"]],
-  "motion.setRotationOrder": [
-    both(box, (page) => page.getByText("Precisely", { exact: true }).click()),
-    picks("Order of turning", "XYZ"),
-    ["XYZ"],
-  ],
+  "motion.setRotationOrder": [precisely, picks("Order of turning", "XYZ"), ["XYZ"]],
+  "motion.toAxes": [precisely, presses("Each axis alone")],
+  "motion.toPath": [both(precisely, presses("Each axis alone")), presses("As a path")],
   "motion.setPointShape": [point2, picks("Shape", "corner"), ["corner"]],
   "motion.insertPoint": [point2, { u: 0.5 }, ["0.5"]],
   "motion.deletePoints": [point2, key("Delete")],

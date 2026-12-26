@@ -1,17 +1,19 @@
 use std::collections::BTreeSet;
 
 use kino_document::{
-    Along, Change, Field, FilmId, Layer, LayerId, Motion, Pace, Path, Place, PlacementId, Point,
-    PointId, SceneId, Shot, Step, Take, TakeId, TurnAxes, range,
+    Along, Axes, Change, Field, FilmId, Layer, LayerId, Motion, Pace, Path, Place, PlacementId,
+    Point, PointId, SceneId, Shot, Step, Take, TakeId, TurnAxes, range,
 };
 use kino_evaluate::{
-    FilmFrames, Kept, Now, Rests, SAME, corner_of, curves_of, handles_of, is_alone, laid_at,
-    place_for, place_in_path, rests, scene_time, time_in_shot, under_rig,
+    Elsewhere, FilmFrames, Kept, Now, Rests, SAME, axes_elsewhere, corner_of, curves_of,
+    handles_of, is_alone, laid_at, place_for, place_in_path, rests, scene_time, time_in_shot,
+    under_rig,
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, atan2, length, split, subtract, unit};
 
 use super::early::{self, begins_here};
 use super::follow::{all_of, pull, says_where};
+use super::keys;
 use super::placement::{DIRECTION, POSITION, not_fixed};
 use crate::about::define;
 use crate::args::{missing, within};
@@ -48,6 +50,8 @@ pub struct Rounding {
     pub longer: f64,
     /// Whether all it does is to go somewhere else.
     pub shifts: bool,
+    /// Where it stands without its layers, before and after that.
+    pub stands: [[f64; 3]; 2],
 }
 
 /// Changes where the points of all these paths are, and which way their handles go. What is up is
@@ -63,6 +67,7 @@ pub fn carried(
         same,
         longer,
         shifts,
+        stands,
     }: &Rounding,
 ) -> Done {
     let counts = |mode: &str| mode == "over" || mode == "add" && !shifts;
@@ -112,6 +117,24 @@ pub fn carried(
                 other => other,
             };
         }
+        let turned_alone = |p| turned([0.0; 3], p);
+        if let Some(axes) = layer.position.as_mut().and_then(|is| is.axes.as_mut()) {
+            // What adds begins at nothing, wherever that is.
+            let (to, still): (&dyn Fn([f64; 3]) -> [f64; 3], _) = match adds {
+                true => (&turned_alone, [[0.0; 3]; 2]),
+                false => (to, *stands),
+            };
+            let (off, round) = (*same, *round);
+            *axes = axes_elsewhere(
+                axes,
+                &Elsewhere {
+                    to,
+                    still,
+                    off,
+                    round,
+                },
+            );
+        }
         let path = layer.position.as_mut().and_then(|is| is.path.as_mut());
         let Some(Path { points, .. }) = path else {
             continue;
@@ -158,11 +181,14 @@ pub fn carry(
         return Ok(());
     };
     let mut takes = motion.takes.clone();
+    let stands = work.placement(id)?.1.at.p.fixed().copied();
+    let stands = stands.unwrap_or_default();
     let rounding = Rounding {
         round: tidy,
         same: 1e-5,
         longer: 1.0,
         shifts,
+        stands: [stands, to(stands)],
     };
     carried(&mut takes, to, &rounding)?;
     work.set(Place::Motion(scene, id), &[Step::Field("takes")], &takes)
@@ -550,6 +576,13 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     let to = |work: &Work, layer: &Layer| says(work, id, Some(layer), now, args.p);
     if pull(work, (ask.scene, id), spot, now, to)? {
         return Ok(());
+    }
+    let motion = work.project.motions.get(&(ask.scene, id));
+    let layer = motion.zip(spot).and_then(|(it, spot)| spot.is(it));
+    if let Some((layer, spot)) = layer.filter(|layer| layer.going().is_some()).zip(spot) {
+        let p = says(work, id, Some(layer), now, args.p)?;
+        let layer = layer.clone();
+        return keys::here(work, id, (&layer, spot), &ask.when, p);
     }
     let motion = work.project.motions.get(&(ask.scene, id));
     let mut new = New::of(motion);
@@ -947,6 +980,8 @@ pub fn widen(work: &mut Work, at: Place, spot: Spot) -> Done {
     let channels = spot.is(motion).into_iter().flat_map(|is| &is.channels);
     let keys = channels.flat_map(|channel| &channel.keys).map(|key| key.t);
     let angles = spot.is(motion).and_then(Layer::turning);
+    let going = spot.is(motion).and_then(Layer::going);
+    let keys = keys.chain(going.into_iter().flat_map(Axes::moments));
     for t in keys.chain(angles.into_iter().flat_map(TurnAxes::moments)) {
         (from, to) = (from.min(t), to.max(t));
     }

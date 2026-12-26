@@ -21,7 +21,7 @@ test("the browser engine calculates like every other", () => {
   }
   const expected = read("../../../tests/same-everywhere.txt").toString().trim();
   const text = (name: string) => read(`../../../tests/commands/${name}.txt`).toString();
-  const commands = ["two-shots", "keys", "rig", "follow"].map(text).join("");
+  const commands = ["two-shots", "keys", "rig", "follow", "axes"].map(text).join("");
   const pictures = new Files();
   const small = "../../../tests/pictures/small/";
   for (const name of readdirSync(new URL(small, import.meta.url))) {

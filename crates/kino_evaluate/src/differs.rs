@@ -1,7 +1,7 @@
 //! How much a scene changes when something about its project does.
 
 use kino_document::{
-    During, Layer, Motion, PlacementId, Project, Rig, SceneId, SceneLength, TurnAxes,
+    Axes, During, Layer, Motion, PlacementId, Project, Rig, SceneId, SceneLength, TurnAxes,
 };
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
@@ -47,6 +47,7 @@ fn own_moments(motion: &Motion) -> Vec<Time> {
         all.extend(points_of(layer).iter().filter_map(|point| point.t));
         let path = layer.position.as_ref().and_then(|is| is.path.as_ref());
         all.extend(path.and_then(kino_document::Path::early_at));
+        all.extend(layer.going().into_iter().flat_map(Axes::moments));
         if let Some(angles) = layer.turning() {
             all.extend(TurnAxes::moments(angles));
         }

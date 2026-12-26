@@ -1,17 +1,17 @@
 use kino_document::{
     ANGLES, Change, Channel, Facing, Field, Handle, Is, Json, Key, Keyed, Layer, LayerId, Own,
-    Place, PlacementId, SceneId, Step, TakeId, Value, range,
+    PLACES, Place, PlacementId, Position, SceneId, Step, TakeId, Value, range,
 };
 use kino_evaluate::{
-    Looks, TIME, as_drawn, handles_as_now, is_alone, keys_at, layers_now, looks, numbers_of,
-    order_of, said, stays, value_for,
+    Looks, Now, TIME, as_drawn, follows, handles_as_now, is_alone, keys_at, laid_at, layers_now,
+    looks, numbers_of, order_of, path_in, place_for, places_at, said, stays, value_for,
 };
 use kino_math::{AxisOrder, Time};
 
 use super::entity::check_value;
 use super::facing::says_nothing_but;
 use super::motion::{BRIEF, New, Spot, When, add_layer, no_use, widen};
-use super::placement::not_fixed;
+use super::placement::{POSITION, not_fixed};
 use super::turning::keep_angle;
 use crate::about::define;
 use crate::args::within;
@@ -20,8 +20,10 @@ use crate::work::{Done, Work};
 
 define! {
     /// Says what a value is at a moment, and so makes it change with time. Between two such
-    /// moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles
-    /// in degrees by which something is turned. They can go around more than once.
+    /// moments it goes from the one to the other. `place.x`, `place.y` and `place.z` are where
+    /// something is along each axis, in meters, when no path says that. `turn.x`, `turn.y` and
+    /// `turn.z` are the angles in degrees by which something is turned. They can go around more
+    /// than once.
     Command "motion.setValueKey" => set_value_key, Edit, Quick,
         ["이 순간의 값", "What a value is at this moment"] when ["placement"],
     SetValueKey {
@@ -107,7 +109,11 @@ struct Row {
     /// Which of the three angles it is, and their order. The keys of those stand with what says
     /// where something looks.
     axis: Option<(usize, AxisOrder)>,
+    /// Along which of the three axes it says where something is. Those stand with its path.
+    place: Option<usize>,
 }
+
+const XYZ: [&str; 3] = ["x", "y", "z"];
 
 /// Whether it is a value of this sort.
 pub fn fits(keyed: Keyed, v: &Json) -> bool {
@@ -122,11 +128,16 @@ impl Row {
         let (scene, placement) = work.placement(id)?;
         let own = Own::of(placement, work.entity(placement.entity)?);
         let axis = ANGLES.iter().position(|name| *name == field);
-        let keyed = axis.map(|_| Keyed::Number).or_else(|| own.keyed(&field));
+        let place = PLACES.iter().position(|name| *name == field);
+        let keyed = axis.or(place).map(|_| Keyed::Number);
+        let keyed = keyed.or_else(|| own.keyed(&field));
         let keyed = keyed.ok_or_else(|| {
             let why = format!("\"{field}\" of {id} cannot change with keys");
             Refusal::bad(why).fix(match field.as_str() {
-                "at.p" => "motion.setPointAt says where something is at a moment",
+                "at.p" => {
+                    "motion.setPointAt says where something is at a moment, and place.x, place.y \
+                     and place.z are the same for each axis"
+                }
                 "at.q" => {
                     "turn.x, turn.y and turn.z are its angles, motion.setFacing says where it looks"
                 }
@@ -156,6 +167,12 @@ impl Row {
             let turning = layer.and_then(Layer::turning);
             order = turning.map_or_else(|| order_of(still, motion), |axes| axes.order);
         }
+        if let Some(axis) = place {
+            placement.at.p.fixed().ok_or_else(not_fixed)?;
+            let axes = layer.and_then(Layer::going);
+            keys = axes.map_or(Ok(Vec::new()), |axes| axes.all()[axis].keys.write().to())?;
+            index = (!keys.is_empty()).then_some(axis);
+        }
         Ok(Self {
             scene: *scene,
             id,
@@ -169,6 +186,7 @@ impl Row {
             index,
             keys,
             axis: axis.map(|axis| (axis, order)),
+            place,
         })
     }
 
@@ -216,12 +234,40 @@ impl Row {
 
     /// The way to its keys.
     fn way(&self) -> Vec<Step> {
+        if let Some(axis) = self.place {
+            let to = ["axes", XYZ[axis], "keys"].map(Step::Field);
+            return [&self.position()[..], &to].concat();
+        }
         if let Some((axis, _)) = self.axis {
-            let to = ["axes", ["x", "y", "z"][axis], "keys"].map(Step::Field);
+            let to = ["axes", XYZ[axis], "keys"].map(Step::Field);
             return [&self.facing()[..], &to].concat();
         }
         let index = Step::At(self.index.unwrap_or_default());
         [self.channels(), vec![index, Step::Field("keys")]].concat()
+    }
+
+    /// The way to what says where it is.
+    fn position(&self) -> Vec<Step> {
+        let layer = self.spot.map_or(Vec::new(), |spot| spot.layer().to_vec());
+        [layer, vec![Step::Field("position")]].concat()
+    }
+
+    /// The layer that is meant.
+    fn is<'a>(&self, work: &'a Work) -> Option<&'a Layer> {
+        let motion = work.project.motions.get(&(self.scene, self.id))?;
+        self.spot?.is(motion)
+    }
+
+    /// What the layer says about where it is, with these keys along the one axis.
+    fn with_place(&self, work: &Work, axis: usize, keys: Vec<Key<Json>>) -> Done<Position> {
+        let position = self.is(work).and_then(|layer| layer.position.clone());
+        let mut position = position.unwrap_or_default();
+        let axes = position.axes.get_or_insert_default();
+        axes.all_mut()[axis].keys = keys.write().to()?;
+        if !axes.say_something() {
+            position.axes = None;
+        }
+        Ok(position)
     }
 
     /// The way to what says where it looks.
@@ -278,6 +324,17 @@ impl Row {
         let Some((layer, _)) = self.layer.filter(|_| self.axis.is_none()) else {
             return Ok(v.clone());
         };
+        if let Some(axis) = self.place {
+            let (_, is) = work.placement(self.id)?;
+            let now = Now::by(&is.clock, t);
+            let still = is.at.p.fixed().copied();
+            let motion = work.project.motions.get(&(self.scene, self.id));
+            let seen = motion.and_then(|motion| laid_at(work.project, self.id, motion, still, now));
+            let mut p = seen.or(still).ok_or_else(not_fixed)?;
+            p[axis] = v.clone().to()?;
+            let is = place_for(work.project, self.id, layer, now, p);
+            return Ok(is.ok_or_else(|| no_use("its place"))?[axis].write());
+        }
         let is = value_for(work.project, self.id, layer, &self.field, t, v);
         is.ok_or_else(|| no_use(&format!("\"{}\"", self.field)))
     }
@@ -329,8 +386,74 @@ impl Row {
     }
 }
 
+/// When it is about where something is along one axis: nothing else says that already.
+fn no_path(work: &Work, row: &Row) -> Done {
+    let Some(layer) = row.is(work).filter(|_| row.place.is_some()) else {
+        return Ok(());
+    };
+    if !path_in(layer).is_empty() {
+        let why = format!("a path says where {} is, and not each axis alone", row.id);
+        return Err(Refusal::bad(why).fix("motion.toAxes makes keys for each axis out of it"));
+    }
+    if follows(layer) {
+        let why = format!("{} follows something, which says where it is", row.id);
+        return Err(Refusal::bad(why).fix("let it stop following first, or use another layer"));
+    }
+    Ok(())
+}
+
+/// Lets a layer that says where something is along each axis have it at `p` at this moment: the
+/// axes along which it is somewhere else get a key, or all that have some when it is there.
+pub fn here(
+    work: &mut Work,
+    id: PlacementId,
+    (layer, spot): (&Layer, Spot),
+    when: &When,
+    p: [f64; 3],
+) -> Done {
+    let (scene, is) = work.placement(id)?;
+    let at = Place::Motion(*scene, id);
+    let mut still = *is.at.p.fixed().ok_or_else(not_fixed)?;
+    if layer.mode == "add" {
+        still = [0.0; 3];
+    }
+    let Some(mut position) = layer.position.clone() else {
+        return Ok(());
+    };
+    let axes = position.axes.get_or_insert_default();
+    let was = places_at(axes, still, when.t, false);
+    let differs = [0, 1, 2].map(|i| (p[i] - was[i]).abs() > 1e-6);
+    let is_there = differs == [false; 3];
+    for (i, axis) in axes.all_mut().into_iter().enumerate() {
+        let keys = &mut axis.keys;
+        if !differs[i] && (!is_there || keys.is_empty()) {
+            continue;
+        }
+        let far = |key: &Key<f64>| key.t.flicks().abs_diff(when.t.flicks());
+        let there = keys.iter().enumerate().filter(|(_, key)| when.is(key.t));
+        if let Some((there, _)) = there.min_by_key(|(_, key)| far(key)) {
+            keys[there].v = p[i];
+            continue;
+        }
+        when.placed()?;
+        let after = keys.iter().take_while(|key| key.t <= when.t).count();
+        let before = after.checked_sub(1).map(|at| keys[at].shape.clone());
+        let new = Key {
+            t: when.t,
+            v: p[i],
+            shape: before.filter(|is| is != "free").unwrap_or("auto".into()),
+            ..Key::default()
+        };
+        keys.insert(after, new);
+    }
+    let path = [&spot.layer()[..], &[Step::Field("position")]].concat();
+    work.set(at, &path, &position)?;
+    widen(work, at, spot)
+}
+
 fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
+    no_path(work, &row)?;
     let when = When::own(work, row.id, args.t, args.film_t)?;
     if let Some(v) = &args.v {
         row.check(v)?;
@@ -391,6 +514,13 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
                 return widen(work, row.at(), spot);
             }
             layer.facing = Some(facing);
+        } else if let Some(axis) = row.place {
+            let position = row.with_place(work, axis, vec![key])?;
+            if let Some(spot) = row.spot.filter(|_| row.count.is_some()) {
+                work.set(row.at(), &row.position(), &position)?;
+                return widen(work, row.at(), spot);
+            }
+            layer.position = Some(position);
         } else {
             layer.channels.push(Channel {
                 field: row.field.clone(),
@@ -432,6 +562,9 @@ fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
     let last = last.and_then(|said| said.all[TIME].clone());
     if let Some(axis) = row.axis {
         return forget_angle(work, &row, axis, when.t);
+    }
+    if let Some(axis) = row.place {
+        return forget_place(work, &row, axis, last);
     }
     let (path, index) = (row.channels(), row.index.unwrap_or_default());
     work.change(Change::Remove { at, path, index })?;
@@ -476,6 +609,27 @@ fn forget_angle(work: &mut Work, row: &Row, axis: (usize, AxisOrder), t: Time) -
         Some(v) => keep_angle(work, row.scene, row.id, axis, &v),
         None => Ok(()),
     }
+}
+
+/// The same along one axis. It stands there from now on, when no other layer says something.
+fn forget_place(work: &mut Work, row: &Row, axis: usize, last: Option<Json>) -> Done {
+    let alone = row.layer.is_none_or(|(_, alone)| alone);
+    let at = row.at();
+    let position = row.with_place(work, axis, Vec::new())?;
+    let to = (position != Position::default()).then(|| position.write());
+    let path = row.position();
+    work.change(Change::Set { at, path, to })?;
+    let motion = work.project.motions.get(&(row.scene, row.id));
+    if motion.is_some_and(|motion| says_nothing_but(motion, &[])) {
+        work.delete(at)?;
+    }
+    let Some(v) = last.filter(|_| alone) else {
+        return Ok(());
+    };
+    let is = work.placement(row.id)?.1.at.p.fixed();
+    let mut p = *is.ok_or_else(not_fixed)?;
+    p[axis] = v.to()?;
+    work.set(Place::Placement(row.scene, row.id), &POSITION, &p)
 }
 
 fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {

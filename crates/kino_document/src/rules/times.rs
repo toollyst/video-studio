@@ -8,6 +8,7 @@ use crate::change::{Place, Step};
 use crate::field::During;
 use crate::files::Project;
 use crate::records::{Body, Motion, Point, TurnAxes};
+use crate::scene_records::Axes;
 use crate::value::{Key, Value};
 
 /// Keys that come too early are left out, so nothing stops because of them.
@@ -87,6 +88,15 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             "facing.axes.z.keys",
         ];
         for (axis, name) in axes.zip(names) {
+            keys(&axis.keys, project, at, way(&to, name, &[]), out);
+        }
+        let axes = layer.position.iter().filter_map(|is| is.axes.as_ref());
+        let names = [
+            "position.axes.x.keys",
+            "position.axes.y.keys",
+            "position.axes.z.keys",
+        ];
+        for (axis, name) in axes.flat_map(Axes::all).zip(names) {
             keys(&axis.keys, project, at, way(&to, name, &[]), out);
         }
         for (n, channel) in layer.channels.iter().enumerate() {
