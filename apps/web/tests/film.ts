@@ -74,6 +74,10 @@ export async function howMany(all: Locator): Promise<number> {
   return all.count();
 }
 
+/** Waits for the panels that the page fetches after its first picture. */
+export const allPanels = (page: Page) =>
+  expect(page.getByRole("list", { name: "History" })).toBeVisible();
+
 /**
  * Opens the film with two shots, the second of them this long, and the place for exporting.
  * What is `before` runs in the worker before anything else does.

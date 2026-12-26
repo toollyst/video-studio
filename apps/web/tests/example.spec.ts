@@ -63,6 +63,7 @@ test("whoever comes back finds what was open last, and it stands", async ({ page
   await button(page, "New: 3D").click();
   await reload(page, "Untitled 1");
   await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog").locator("input")).toBeFocused();
   await page.keyboard.type("example");
   await page.keyboard.press("Enter");
   await plays(page);

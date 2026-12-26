@@ -3,6 +3,7 @@ import { HELP } from "../../../packages/api/src/help.ts";
 import { TABLE } from "../../../packages/api/src/table.ts";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 import { again } from "./again.ts";
+import { allPanels } from "./film.ts";
 
 const NAMES = TABLE.map(({ name }) => name) as string[];
 /** The text of the box that is chosen in the tests below. */
@@ -16,6 +17,8 @@ async function open(page: Page) {
   await expect(choose).toBeEnabled();
   await choose.setInputFiles("tests/projects/two-shots");
   await expect(page.getByLabel("Frame", { exact: true })).toBeVisible();
+  // What a button says comes with them.
+  await allPanels(page);
 }
 
 /** Does something with the example that stands there, or with what becomes of it. */

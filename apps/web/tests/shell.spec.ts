@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 import { again } from "./again.ts";
+import { allPanels } from "./film.ts";
 
 const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 
@@ -66,6 +67,7 @@ async function shows(page: Page, picture: Buffer, wanted = true) {
 
 test("a room only changes which panels are there", async ({ page }) => {
   await open(page);
+  await allPanels(page);
   await chooseBox(page);
   await page.getByRole("slider", { name: "Time" }).fill("40");
   await page
@@ -221,6 +223,7 @@ async function fits(page: Page, scale: number) {
 
 test("in a window of any width everything has its place", async ({ page }) => {
   await open(page);
+  await allPanels(page);
   for (const width of [1024, 1280, 1920, 3840]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await fits(page, 1)).toBe(width);
@@ -234,6 +237,7 @@ test("a screen with finer points gets more of them", async ({ playwright, launch
   const browser = await playwright.chromium.launch({ ...launchOptions, args });
   const page = await browser.newPage({ viewport: null });
   await open(page);
+  await allPanels(page);
   expect(await fits(page, 2)).toBe(1280);
   await browser.close();
 });

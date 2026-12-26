@@ -145,9 +145,15 @@ async function watch(page: Page, tell: (n: number, when: number) => void) {
   });
 }
 
+/** Without the field for the name nothing would be typed, and nothing could be lost. */
+async function field(page: Page) {
+  await entity(page).click();
+  await expect(page.getByLabel("Name")).toBeVisible();
+}
+
 /** Changes the name as fast as the engine answers, `count` times: n1, n2, n3 and so on. */
 async function hurry(page: Page, from: number, count: number, wait = 0) {
-  await entity(page).click();
+  await field(page);
   await page.evaluate(
     async ([from, count, wait]) => {
       const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
@@ -198,6 +204,7 @@ test("a page that is killed loses nothing that was called saved", async ({ page:
     await watch(page, (n) => {
       promised = Math.max(promised, n);
     });
+    await field(page);
     hurry(page, next, 10_000).catch(() => {});
     await new Promise((later) => setTimeout(later, 20 + Math.random() * 780));
     const crashed = page.waitForEvent("crash");
