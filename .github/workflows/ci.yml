@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # What comes next is tried on a branch of its own before it goes into main.
+    branches: [main, "try-*"]
   schedule:
     # Every third day: caches are thrown away after a week without use.
     - cron: "23 4 */3 * *"
