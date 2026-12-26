@@ -98,6 +98,7 @@ export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
             going={row.going}
             send={row.send}
             pulls={props.pull && props.pulls}
+            whole
           />
         );
       })}
