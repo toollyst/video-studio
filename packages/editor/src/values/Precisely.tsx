@@ -10,7 +10,8 @@ import { byId } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { FIXED, KEYED, Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
-import { numbersNow } from "./value.ts";
+import { PerAxis } from "./PerAxis.tsx";
+import { hasKeysNow, numbersNow } from "./value.ts";
 
 type Order = NonNullable<Args["placement.rotate"]["order"]>;
 type Props = {
@@ -26,12 +27,13 @@ const ORDERS: Order[] = ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"];
 /** Other tools have the same letters the other way around, so it says which one is outside. */
 const nameOf = ([a, b, c]: string) => `${a} outside, ${b}, ${c} inside (${a}${b}${c})`;
 
-/** The three angles at the moment on screen, each with its own keys, and their order. */
+/** Where it is and its angles at the moment on screen, each axis with its own keys. */
 export function Precisely(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
       <summary data-do="motion.gimbal">Precisely</summary>
+      {open && <PerAxis {...props} />}
       {open && <Turning {...props} />}
     </details>
   );
@@ -44,14 +46,6 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
   const said = useWatch(t === undefined ? undefined : engine, "motion.gimbal", asked);
   if (!turn) return <p>direction: not a fixed value</p>;
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
-  /** "Over time" can be pressed just before a number is typed, and `rows` only come after that. */
-  const hasKeys = async (is: string) => {
-    const all = await engine?.ask(
-      "value.overTime",
-      into("value.overTime", { of: id, t: t ?? 0 }, layer),
-    );
-    return all && "all" in all && all.all.some(({ field, keys }) => field === is && keys !== null);
-  };
   /** Another angle can have been typed just before. */
   const anglesNow = () =>
     byId(engine?.watch("project.outline").value?.placements ?? [], id)?.turn?.e ?? turn.e;
@@ -76,7 +70,9 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
           mark={has ? KEYED : FIXED}
           does={has ? "motion.setValueKey" : "placement.rotate"}
           now={async () =>
-            (await hasKeys(`turn.${axis}`)) ? "motion.setValueKey" : "placement.rotate"
+            (await hasKeysNow(engine, now, id, `turn.${axis}`))
+              ? "motion.setValueKey"
+              : "placement.rotate"
           }
           seen={seenShot}
           args={([v = 0], { does, ids }) => {

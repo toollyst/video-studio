@@ -78,7 +78,7 @@ const LESS: Shape = named!["Less":
     is: Number,
 ];
 
-const BAKED: Shape = named!["Baked":
+pub(crate) const BAKED: Shape = named!["Baked":
     /// The one that is there now.
     layer: Text,
     /// Whether what was written went over as it was, and nothing had to be found anew.

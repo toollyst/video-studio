@@ -1138,6 +1138,37 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"rate\":2}",
   },
   {
+    name: "motion.toAxes", kind: "command", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "축마다 따로", en: "Move along each axis alone" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "motion.toPath", kind: "command", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "다시 동선으로", en: "Move along a path" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "motion.tryAs", kind: "question", permission: "see", cost: "long", cancel: false,
+    title: { ko: "바꾸면 달라지는 것", en: "What keys for each axis would change" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "as", is: "\"axes\" or \"path\"", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"as\":\"axes\"}",
+  },
+  {
     name: "part.fetch", kind: "app", permission: "see", cost: "long", cancel: false,
     title: { ko: "그림과 비디오 조각 받기", en: "Get what reads pictures and writes videos" },
     args: [],

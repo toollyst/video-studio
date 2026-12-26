@@ -7,6 +7,7 @@ use kino_math::{Mat3, Time, cross, sqrt, unit};
 use crate::color::{chosen_finish, grey};
 use crate::follow::all_of;
 use crate::kept::Kept;
+use crate::place::places_at;
 use crate::scene::{SceneMoment, Shape, What, what};
 use crate::stack::that_count;
 use crate::stand::Standing;
@@ -46,6 +47,11 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, aspect: f64) ->
         let layers = motion.flat_map(that_count).filter(|is| is.mode == "over");
         for layer in layers {
             places.extend(points_of(layer).iter().map(|point| seen(point.p)));
+            if let Some(axes) = layer.going() {
+                let still = placement.at.p.fixed().copied().unwrap_or_default();
+                let at = |t| seen(places_at(axes, still, t, false));
+                places.extend(axes.moments().map(at));
+            }
             // One that follows nothing stands at a place.
             for follow in layer.position.as_ref().map(all_of).unwrap_or_default() {
                 let p = follow.offset.filter(|_| follow.target.placement.is_none());

@@ -7,10 +7,10 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, FOLLOW,
-    GIMBAL, HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS,
-    SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
+    FOLLOW, GIMBAL, HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
+    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG,
+    SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -126,6 +126,19 @@ define! {
         order: Option<String> where ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"],
         /// The moment of the scene.
         t: Time,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
+    /// How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be
+    /// off at most, and how many keys or points it would have.
+    Question "motion.tryAs" -> Either(&[BAKED, REFUSED]), See, Long,
+        ["바꾸면 달라지는 것", "What keys for each axis would change"],
+    TryAs {
+        /// What moves.
+        placement: PlacementId,
+        /// What it would become: keys for each axis, or a path.
+        r#as as "as": String where ["axes", "path"],
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
         into: Option<LayerId>,
     }
