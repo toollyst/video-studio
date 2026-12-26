@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { listen } from "./film.ts";
 import { call } from "./kept.ts";
 
@@ -12,11 +13,11 @@ const heads = (page: Page) => list(page).getByRole("heading");
 const rows = (page: Page) =>
   page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
 
-async function open(page: Page) {
+async function open(page: Page, folder = "tests/projects/two-shots") {
   await page.goto("/");
   const choose = page.getByLabel("Open a project folder");
   await expect(choose).toBeEnabled();
-  await choose.setInputFiles("tests/projects/two-shots");
+  await choose.setInputFiles(folder);
   await expect(field(page, "Frame")).toBeVisible();
 }
 
@@ -138,4 +139,67 @@ test("a name is put together in the same way wherever it is written", async ({ p
   const found = page.getByRole("dialog").getByRole("option");
   await expect(found.filter({ hasText: "엔티티 지우기" })).toBeVisible();
   await expect(found.filter({ hasText: "씬에서 빼기" })).toBeVisible();
+});
+
+const look = (page: Page, name: string) => line(page, name).locator("canvas");
+const colorsOf = (canvas: HTMLCanvasElement) => {
+  const points = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+  return new Set(new Uint32Array(points?.buffer ?? new ArrayBuffer())).size;
+};
+
+/** The two shots, with a thousand more boxes that nobody put anywhere. */
+function thousand(info: TestInfo): string {
+  const folder = info.outputPath("project");
+  cpSync("tests/projects/two-shots", folder, { recursive: true });
+  const box = readFileSync(`${folder}/entities/en_01kdvdna05e008000000000005.json`, "utf8");
+  for (let n = 0; n < 1000; n++) {
+    const end = `${n}`.padStart(4, "0");
+    const id = `en_01kdvdna06e00800000001${end}`;
+    const is = { ...JSON.parse(box), id, name: `Star ${n}`, order: `c${end}` };
+    writeFileSync(`${folder}/entities/${id}.json`, JSON.stringify(is));
+  }
+  return folder;
+}
+
+test("everything with a shape shows it, and only what changed is drawn again", async ({ page }) => {
+  // So that all of them are seen.
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await open(page);
+  const drawn = async (box: string) => {
+    await expect(look(page, "Box (prop)")).toHaveAttribute("data-drawn", box);
+    for (const name of ["Floor (background)", "Ball (prop)"]) {
+      await expect(look(page, name)).toHaveAttribute("data-drawn", "1");
+    }
+  };
+  await drawn("1");
+  for (const name of ["Box (prop)", "Ball (prop)"]) {
+    expect(await look(page, name).evaluate(colorsOf)).toBeGreaterThan(5);
+  }
+  await expect(list(page).locator("canvas")).toHaveCount(3);
+  const blue = { base_color: { space: "srgb", v: [0, 0, 1] } };
+  const args = { entity: "en_01kdvdna05e008000000000005", values: blue };
+  await call(page, "entity.setMaterial", args);
+  await drawn("2");
+});
+
+test("of a thousand only those are drawn that are seen, and none while the film plays", async ({
+  page,
+}, info) => {
+  await open(page, thousand(info));
+  const all = list(page).locator("canvas");
+  const wait = async () => {
+    await expect(all.first()).toBeVisible();
+    await expect(list(page).locator('canvas[data-drawn="0"]')).toHaveCount(0);
+  };
+  await wait();
+  expect(await all.count()).toBeLessThan(40);
+  await press(page, "Play");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await line(page, "Star 900 (prop)").scrollIntoViewIfNeeded();
+  await expect(look(page, "Star 900 (prop)")).toHaveAttribute("data-drawn", "0");
+  await page.waitForTimeout(500);
+  await expect(look(page, "Star 900 (prop)")).toHaveAttribute("data-drawn", "0");
+  await press(page, "Stop");
+  await wait();
+  expect(await all.count()).toBeLessThan(40);
 });

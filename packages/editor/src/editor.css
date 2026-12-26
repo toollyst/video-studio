@@ -189,6 +189,16 @@ main [data-panel="all"] pre {
   overflow-wrap: anywhere;
 }
 
+main .look {
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  vertical-align: middle;
+}
+main .look canvas {
+  display: block;
+  width: 100%;
+}
 main .strip {
   position: relative;
   contain: layout paint;

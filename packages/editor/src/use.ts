@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { Engine } from "./bridge/engine.ts";
 import type { Answers } from "./bridge/messages.ts";
 import { UNFETCHED } from "./bridge/parts.ts";
@@ -52,4 +52,27 @@ export function useWatchEach<Name extends keyof Answers>(
     };
   }, [engine, name, key]);
   return useSyncExternalStore(all.subscribe, all.now);
+}
+
+const seen = new WeakMap<Element, (is: boolean) => void>();
+/** One for each window looks at everything in there. */
+const looking = new WeakMap<Window, IntersectionObserver>();
+
+/** Whether somebody can see what has this ref, or has to scroll to it first. */
+export function useOnScreen(): [(at: Element | null) => (() => void) | undefined, boolean] {
+  const [is, setIs] = useState(false);
+  const ref = useCallback((at: Element | null) => {
+    const there = at?.ownerDocument.defaultView;
+    if (!at || !there) return;
+    const look =
+      looking.get(there) ??
+      new there.IntersectionObserver((all) => {
+        for (const { target, isIntersecting } of all) seen.get(target)?.(isIntersecting);
+      });
+    looking.set(there, look);
+    seen.set(at, setIs);
+    look.observe(at);
+    return () => look.unobserve(at);
+  }, []);
+  return [ref, is];
 }
