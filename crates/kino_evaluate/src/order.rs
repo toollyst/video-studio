@@ -212,6 +212,24 @@ pub fn in_order(project: &Project, scene: SceneId) -> Vec<PlacementId> {
     places.map(|(grain, _)| needs[grain.number].0).collect()
 }
 
+/// Those of a scene that can be somewhere else as soon as one of these moves or turns otherwise,
+/// without these themselves: what goes along with it, what follows it, and so on.
+#[must_use]
+pub fn moved_with(project: &Project, scene: SceneId, these: &[PlacementId]) -> Vec<PlacementId> {
+    let Order { needs, row, .. } = Order::of(project, scene);
+    let both = these.iter().flat_map(|id| [(*id, false), (*id, true)]);
+    let mut moved: BTreeSet<(PlacementId, bool)> = both.collect();
+    let mut all = Vec::new();
+    for (Grain { number, turn }, _) in row {
+        let (id, its) = &needs[number];
+        let is = (*id, turn);
+        if before(its, is).any(|one| moved.contains(&one)) && moved.insert(is) && !turn {
+            all.push(*id);
+        }
+    }
+    all
+}
+
 fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {
     needs.binary_search_by_key(&id, |(id, _)| *id).ok()
 }
