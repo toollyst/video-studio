@@ -38,6 +38,7 @@ export default defineConfig({
         "blocked",
         "browser-store",
         "cells",
+        "choose",
         "clock",
         "color",
         "cut",

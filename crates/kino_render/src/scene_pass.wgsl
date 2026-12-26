@@ -114,3 +114,9 @@ fn kino_point(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(
     // As much as a picture of 16 bit floats can hold.
     return vec4f(min(light, vec3f(65504.0)), 1.0);
 }
+
+// Which thing is seen at a point. Its number is where otherwise its first take is.
+@fragment
+fn kino_number(in: kino_Corner) -> @location(0) u32 {
+    return in.takes.x;
+}

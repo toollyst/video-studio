@@ -77,6 +77,10 @@ fn fits(shape: &Shape, json: &Json) -> Result<(), String> {
 fn call(engine: &mut Engine, of: &About, args: &str) -> bool {
     let text = format!(r#"{{"name":"{}","args":{args}}}"#, of.name);
     let said = match of.kind {
+        // It has to be waited for.
+        Kind::Question if of.name == "view.inBox" => {
+            pollster::block_on(engine.in_box(&text)).unwrap()
+        }
         Kind::Question => engine.ask(&text),
         Kind::App => engine.play(&text),
         // Only the first is that of the command itself, and others are inside a list of commands.

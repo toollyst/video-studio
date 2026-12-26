@@ -129,6 +129,7 @@ export type QuestionName =
   | "value.explain"
   | "value.fields"
   | "value.overTime"
+  | "view.inBox"
   | "view.pick"
   | "where"
   | "words.missing";
@@ -180,6 +181,8 @@ export type AppName =
   | "view.back"
   | "view.camera"
   | "view.choose"
+  | "view.chooseAt"
+  | "view.chooseIn"
   | "view.frame"
   | "view.hide"
   | "view.look"
@@ -1614,6 +1617,24 @@ export type Args = {
     /** Whether the others stay chosen. Then one that is chosen already is no more. */
     more?: boolean | null | undefined;
   };
+  /** Chooses what the picture shows at a point. */
+  "view.chooseAt": {
+    /** The point of the picture, from (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** Whether the others stay chosen. Then one that is chosen already is no more. */
+    more?: boolean | null | undefined;
+    /** Whether that can be something pinned. Without it it cannot. */
+    pinned?: boolean | null | undefined;
+  };
+  /** Chooses all that is seen in a part of the picture and not pinned. */
+  "view.chooseIn": {
+    /** Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. */
+    box: [number, number, number, number];
+    /** Whether the others stay chosen. Then these are no more when all of them are already. */
+    more?: boolean | null | undefined;
+    /** Whether what is all behind something else is chosen too. */
+    covered?: boolean | null | undefined;
+  };
   /** Goes to a frame of the film. */
   "view.frame": {
     /** Its number. The first one is 0. */
@@ -1621,6 +1642,40 @@ export type Args = {
   };
   /** Folds the small picture away, or shows it again. */
   "view.hide": Record<string, never>;
+  /** What is seen in a part of the picture, in the order of the scene. */
+  "view.inBox": {
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+    } | null | undefined;
+    /** Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. */
+    box: [number, number, number, number];
+    /** How many points the picture has. */
+    size: [number, number];
+    /** Whether what is all behind something else is in there too. */
+    covered?: boolean | null | undefined;
+    /** Whether what is pinned is in there. Without it it is. */
+    pinned?: boolean | null | undefined;
+  };
   /** Looks from somewhere else, around what is in the middle now. The project stays as it is. */
   "view.look": {
     /** So many points of the screen to the right. */
@@ -1667,6 +1722,8 @@ export type Args = {
     reach?: number | null | undefined;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
+    /** Whether what is pinned counts. Without it it does. */
+    pinned?: boolean | null | undefined;
   };
   /** Chooses how many points the big picture is made of on this screen. Files stay as they are. */
   "view.quality": {
@@ -1905,8 +1962,13 @@ export type Answers = {
   "view.back": Record<string, never> | Refused;
   "view.camera": Record<string, never> | Refused;
   "view.choose": Record<string, never> | Refused;
+  "view.chooseAt": Record<string, never> | Refused;
+  "view.chooseIn": Record<string, never> | Refused;
   "view.frame": Record<string, never> | Refused;
   "view.hide": Record<string, never> | Refused;
+  "view.inBox": {
+    placements: string[];
+  } | Refused;
   "view.look": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.quality": Record<string, never> | Refused;
@@ -2505,10 +2567,10 @@ export type Picked = {
     normal: Point;
     /** How far that is from the camera, in meters. */
     distance: number;
-    /** The number of the face. */
-    face: number;
+    /** The number of the face. `null` for a point, which is drawn over the picture. */
+    face: number | null;
     /** Which side of the entity that is, seen from its front. */
-    side: "front" | "back" | "left" | "right" | "top" | "bottom";
+    side: "front" | "back" | "left" | "right" | "top" | "bottom" | null;
   }[];
   /** The moment of the scene. */
   t: number;

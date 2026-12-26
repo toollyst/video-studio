@@ -98,6 +98,10 @@ pub struct Around<'a> {
 /// {"hits":[], "t":1411200000, "camera":{},
 ///  "path":{"is":"line", "placement":"pl_…", "after":"pt_…", "u":0.43, "at":[1.4,0,0.5]}}
 ///
+/// {"name":"view.inBox", "args":{"film":"fi_…", "n":77, "box":[0.2,0.2,0.6,0.5],
+///                               "size":[960,540]}}
+/// {"placements":["pl_…"]}
+///
 /// {"name":"under", "args":{"placement":"pl_…", "t":1411200000}}
 /// {"at":[0,0,2]}
 ///
@@ -146,7 +150,9 @@ pub struct Around<'a> {
 /// bends it. What is seen at a point of a picture comes the nearest first, with where the
 /// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
 /// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. Of the `paths` it says what a
-/// hand would take there: a handle of the point `open`, or a point, or the line. `under` is about
+/// hand would take there: a handle of the point `open`, or a point, or the line. `view.inBox` is
+/// answered by `Engine::in_box`: of all that is `covered` it knows only when that is asked for.
+/// `under` is about
 /// the place on which something stands, and has `null` when it hangs in the air.
 ///
 /// `side` is how many points a picture can have on its longer side. A color that does not fit
@@ -197,6 +203,10 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
+        // It takes a picture that has to be drawn first, see `Engine::in_box`.
+        "view.inBox" => Err(Refusal::bad(
+            "the answer to \"view.inBox\" has to be waited for",
+        )),
         "under" => {
             let Under { placement: id, t } = Under::read(args)?;
             there(project, id)?;
@@ -290,7 +300,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, under, film.frames, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, under, film.frames, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

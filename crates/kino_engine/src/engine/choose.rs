@@ -1,0 +1,155 @@
+//! What is chosen, as far as the engine has to know it: it draws a line around that, only on
+//! screen, and finds out what somebody means who draws a box.
+
+use std::sync::Arc;
+
+use kino_commands::Refusal;
+use kino_commands::others::InBox;
+use kino_document::{Field, PlacementId, Project, SceneId};
+use kino_evaluate::Through;
+use kino_gpu::GpuError;
+use kino_math::Time;
+
+use super::{Drawn, Engine, fitting};
+use crate::answer::{line, refused};
+use crate::ask::read;
+use crate::outline::object;
+use crate::pick::{Part, Seen, Which};
+
+/// A picture of what is seen where has no more points than that on its longer side.
+const LONGEST: u32 = 2048;
+
+/// What was asked for: the picture and the part of it, whether what is covered counts, and
+/// whether what is pinned does.
+struct Asked {
+    seen: Seen,
+    part: Part,
+    size: [u32; 2],
+    covered: bool,
+    pinned: bool,
+}
+
+impl Engine {
+    /// These are marked on screen from the next picture on, wherever they stand.
+    pub fn mark(&mut self, mut marks: Vec<PlacementId>) {
+        kino_math::sort_by(&mut marks, Ord::cmp);
+        if marks != self.marks {
+            (self.marks, self.still) = (marks, None);
+        }
+    }
+
+    /// The numbers of what is marked among the things that have these.
+    pub(super) fn marked(&self, numbers: &[PlacementId]) -> Vec<u32> {
+        let number = |id| numbers.binary_search(id).ok().map(|at| at as u32);
+        self.marks.iter().filter_map(number).collect()
+    }
+
+    /// The picture of a scene as it is on screen, with a line around what is marked, in ordinary
+    /// memory.
+    ///
+    /// # Errors
+    /// When the card fails on the way.
+    pub fn picture_on_screen(
+        &mut self,
+        scene: SceneId,
+        through: Through,
+        time: Time,
+        width: u32,
+        height: u32,
+    ) -> impl Future<Output = Drawn> + use<> {
+        let all = self.moment(scene, through, time);
+        let marked = self.marked(&all.numbers);
+        self.picture_with(&all.moment, marked, width, height)
+    }
+
+    /// Answers `view.inBox`, for which a picture has to be drawn that nobody sees: the question
+    /// and the answer are as those of [`Engine::ask`].
+    pub fn in_box(
+        &mut self,
+        question: &str,
+    ) -> impl Future<Output = Result<String, GpuError>> + use<> {
+        let kept = &self.kept;
+        let asked = self
+            .drag
+            .look(Arc::make_mut(&mut self.project), |project, _| {
+                let kept = &mut kept.borrow_mut();
+                let mut asked = asked(question, |which| which.at(project, kept))?;
+                let [width, height] = asked.size.map(f64::from);
+                let (at, part) = (&mut asked.seen.at, &asked.part);
+                let mut all = part.points(at, width / height);
+                if asked.covered {
+                    all.extend(part.covered(kept, at, width / height));
+                }
+                Ok((asked, all, pinned(project)))
+            });
+        let coming = asked.map(|(mut asked, all, pinned)| {
+            let numbers = (!asked.covered).then(|| {
+                self.ready(&mut asked.seen.at, asked.seen.scene.is_some());
+                let away = self.away.take().unwrap_or_else(|| self.drawing());
+                let scene = &mut self.away.insert(away).scene;
+                scene.numbers(&self.gpu, asked.size, &asked.seen.at.moment, &self.meshes)
+            });
+            (asked, all, pinned, numbers)
+        });
+        async move {
+            let (asked, mut all, pinned, numbers) = match coming {
+                Ok(coming) => coming,
+                Err(refusal) => return Ok(line(&refused(refusal))),
+            };
+            if let Some(numbers) = numbers {
+                let picture = numbers.await?;
+                let there = &asked.seen.at.numbers;
+                let mut seen = vec![false; there.len() + 1];
+                let [width, height] = [picture.width, picture.height].map(f64::from);
+                let rows = picture
+                    .rgba
+                    .as_chunks::<4>()
+                    .0
+                    .chunks(picture.width as usize);
+                for (row, y) in rows.zip(0..) {
+                    for (number, x) in row.iter().zip(0..) {
+                        let middle = [(f64::from(x) + 0.5) / width, (f64::from(y) + 0.5) / height];
+                        let number = u32::from_le_bytes(*number) as usize;
+                        if number > 0 && !seen[number] && asked.part.has(middle) {
+                            seen[number] = true;
+                            all.push(there[number - 1]);
+                        }
+                    }
+                }
+            }
+            kino_math::sort_by(&mut all, Ord::cmp);
+            all.dedup();
+            all.retain(|id| asked.pinned || pinned.binary_search(id).is_err());
+            Ok(line(&object([("placements", all.write())])))
+        }
+    }
+}
+
+fn asked(
+    question: &str,
+    at: impl FnOnce(Which) -> Result<Seen, Refusal>,
+) -> Result<Asked, Refusal> {
+    let (_, args) = read(question)?;
+    let args = InBox::read(args)?;
+    let which = Which {
+        film: (args.film, args.n),
+        scene: (args.scene, args.t),
+        shot: args.shot,
+        through: Which::through(args.camera, args.view),
+    };
+    let size = fitting(args.size, LONGEST);
+    Ok(Asked {
+        seen: at(which)?,
+        part: Part::new(args.r#box),
+        size: size.ok_or_else(|| Refusal::bad("\"size\" is not more than 0"))?,
+        covered: args.covered.unwrap_or(false),
+        pinned: args.pinned.unwrap_or(true),
+    })
+}
+
+/// Everything that is pinned, in its order.
+fn pinned(project: &Project) -> Vec<PlacementId> {
+    let all = project.placements.iter();
+    let pinned = all.filter(|(_, (_, placement))| placement.pinned);
+    pinned.map(|(id, _)| *id).collect()
+}

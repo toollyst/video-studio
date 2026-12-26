@@ -22,6 +22,8 @@ export type Touched = {
   spot: Spot;
   sight: Sight;
   hits: { placement: string; at: Point }[];
+  /** Which of them a hand takes that goes on. */
+  first: { placement: string; at: Point } | undefined;
   placements: Outline["placements"];
   where: (Where | Refused)[];
   /** What a placement goes along with, by its id. */
@@ -52,7 +54,9 @@ export type Turn = {
 /**
  * Nothing when nothing can be seen there. `chosen` gives what is chosen when it is asked, and
  * `here` is whether the first of that has to be there, whatever is touched. `open` gives the
- * point whose handles are seen, and `whole` is whether the paths do not count.
+ * point whose handles are seen, and `whole` is whether the paths do not count. A hand takes
+ * `again` before anything else when that is there and chosen. With `pinned` it can be something
+ * that is pinned.
  */
 export async function touch(
   engine: Engine,
@@ -62,11 +66,11 @@ export async function touch(
   aspect: number,
   here: boolean,
   open: () => string | undefined,
-  whole: boolean,
+  { whole, again, pinned }: { whole: boolean; again?: string | undefined; pinned: boolean },
   layer?: Chosen,
 ): Promise<Touched | undefined> {
   const its = layer && { into: layer.id };
-  const ask = { ...moment.ask, ...its, point: spot, aspect };
+  const ask = { ...moment.ask, ...its, point: spot, aspect, pinned };
   const picked = await engine.ask("view.pick", ask);
   if ("refused" in picked || !picked.camera) return undefined;
   const { hits, t, camera: sight } = picked;
@@ -79,7 +83,9 @@ export async function touch(
   const parents = new Map(all.map(({ id, parent }) => [id, parent?.placement]));
   const along = (id: string) => parents.get(id);
   const ids = placements.map(({ id }) => id);
-  const placement = ids.find((id) => !here && id === hits[0]?.placement) ?? ids[0];
+  const same = again && ids.includes(again) && hits.find((hit) => hit.placement === again);
+  const first = same || hits[0];
+  const placement = ids.find((id) => !here && id === first?.placement) ?? ids[0];
   const moving = placements.flatMap(({ id, moves }) => (moves && !here && !whole ? [id] : []));
   const [places, under, held, ways] = await Promise.all([
     engine.ask("where", { placements: ids, t }),
@@ -92,7 +98,7 @@ export async function touch(
   const foot = "at" in under ? under.at : null;
   const path = "path" in held ? held.path : null;
   const paths = pathsOf(moving, ways);
-  return { moment, spot, sight, hits, placements, where, along, foot, path, paths };
+  return { moment, spot, sight, hits, first, placements, where, along, foot, path, paths };
 }
 
 /** The paths of these placements, by their ids. One that cannot be calculated is left out. */

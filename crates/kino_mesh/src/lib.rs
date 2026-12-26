@@ -20,7 +20,7 @@ pub use draw::{Bounds, Drawn};
 pub use file::{Unreadable, pieces};
 pub use model::{Bones, Broken, Colors, Column, Edge, Groups, HARD, Model, Moved, SEAM, Uv};
 pub use split::split;
-pub use tree::{Met, Solid, Tree};
+pub use tree::{Met, Side, Solid, Tree};
 
 /// A shape as it is drawn. The first three lists are equally long: one entry for every point.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -8,6 +8,7 @@ use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract, unit};
 use kino_shade::Paint;
 
+use crate::marks::Marks;
 use crate::paints::{Now, Paints};
 use crate::pictures::{Pictures, TAKE_BYTES};
 use crate::{Meshes, WrongPaint};
@@ -61,16 +62,17 @@ pub struct ScenePass {
     things: Option<[wgpu::Buffer; 3]>,
     /// What the shaders see of that.
     bindings: Option<wgpu::BindGroup>,
-    depth: Option<wgpu::Texture>,
+    pub(crate) depth: Option<wgpu::Texture>,
+    pub(crate) marks: Marks,
 }
 
 /// A thing as the card gets it: where it is, how it is turned, how its normals are, and what its
 /// surface is like.
-struct Ready {
-    paint: PaintKey,
+pub(crate) struct Ready {
+    pub(crate) paint: PaintKey,
     maps: Option<Arc<Maps>>,
-    mesh: MeshKey,
-    number: u32,
+    pub(crate) mesh: MeshKey,
+    pub(crate) number: u32,
     values: [[f32; 3]; 7],
     surface: [f32; 16],
 }
@@ -81,21 +83,24 @@ impl Ready {
     }
 }
 
+/// Where every picture lies on what has it, and which one that is.
+type Takes = Vec<[u32; 12]>;
+
 impl ScenePass {
     /// Gets ready to draw. `format` is that of the pictures.
     #[must_use]
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
-        Self::with(gpu, Paints::new(gpu, format))
+        Self::with(gpu, Paints::new(gpu, format), Marks::default())
     }
 
     /// One for other pictures of the same format. What does not depend on the picture is there
     /// only once.
     #[must_use]
     pub fn another(&self, gpu: &Gpu) -> Self {
-        Self::with(gpu, self.paints.clone())
+        Self::with(gpu, self.paints.clone(), self.marks.another())
     }
 
-    fn with(gpu: &Gpu, paints: Paints) -> Self {
+    fn with(gpu: &Gpu, paints: Paints, marks: Marks) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
             size: size_of::<[[f32; 4]; 4]>() as u64,
@@ -108,6 +113,7 @@ impl ScenePass {
             things: None,
             bindings: None,
             depth: None,
+            marks,
         }
     }
 
@@ -133,33 +139,22 @@ impl ScenePass {
         pictures: &Pictures,
     ) -> Skipped {
         let size = view.texture().size();
-        let aspect = f64::from(size.width) / f64::from(size.height);
         let mut skipped = Skipped::default();
-        let mut ready = Vec::new();
-        if let Some((lens, axes)) = lens(&moment.camera, aspect) {
-            let [toward_sun, sun, around] = lights(&moment.lights, &axes, &mut skipped);
-            let input = [lens, toward_sun, sun, around].map(|[x, y, z]| [x, y, z, 0.0]);
-            gpu.queue
-                .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
-            for thing in moment.all() {
-                match prepare(thing, &moment.camera, &axes, meshes) {
-                    Ok(values) => ready.push(values),
-                    Err(count) => *count(&mut skipped) += 1,
-                }
+        let ready = self.ready(gpu, size, moment, meshes, &mut skipped);
+        self.write_things(gpu, &ready, &|thing, takes| {
+            let uvs = meshes.get(thing.mesh).flatten();
+            let uvs = uvs.is_some_and(|mesh| mesh.uvs);
+            let first = takes.len() as u32;
+            if let Some(maps) = &thing.maps {
+                let rows = maps.takes.iter();
+                takes.extend(rows.filter_map(|take| pictures.take(maps, take, uvs)));
             }
-            // Of two surfaces at the same depth the first one stays. So the order must not
-            // depend on the order in which the things came.
-            let order = |one: &Ready| (one.mesh, one.number);
-            kino_math::sort_by(&mut ready, |a, b| {
-                let groups = (a.paint, a.pictures()).cmp(&(b.paint, b.pictures()));
-                groups.then(order(a).cmp(&order(b)))
-            });
-        } else {
-            skipped.camera = true;
-        }
-        self.write_things(gpu, &ready, meshes, pictures);
+            [first, takes.len() as u32 - first]
+        });
         self.paints.look();
-        let depth = self.depth(gpu, size).create_view(&Default::default());
+        let marked = self.marks.runs(&ready);
+        let is_marked = !marked.is_empty();
+        let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -177,15 +172,16 @@ impl ScenePass {
                 view: &depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
+                    store: match is_marked {
+                        true => wgpu::StoreOp::Store,
+                        false => wgpu::StoreOp::Discard,
+                    },
                 }),
                 stencil_ops: None,
             }),
             ..Default::default()
         });
-        if let (Some([things, ..]), Some(bindings)) = (&self.things, &self.bindings) {
-            pass.set_bind_group(0, bindings, &[]);
-            pass.set_vertex_buffer(1, things.slice(..));
+        if self.begins(&mut pass) {
             let mut first = 0;
             for painted in ready.chunk_by(|a, b| a.paint == b.paint) {
                 let any = painted.iter().any(|one| !one.pictures().is_empty());
@@ -208,40 +204,79 @@ impl ScenePass {
                     pass.set_bind_group(1, &group, &[]);
                     for same in pictured.chunk_by(|a, b| a.mesh == b.mesh) {
                         let next = first + same.len() as u32;
-                        if let Some(Some(mesh)) = meshes.get(same[0].mesh) {
-                            pass.set_vertex_buffer(0, mesh.points.slice(..));
-                            pass.set_index_buffer(
-                                mesh.corners.slice(..),
-                                wgpu::IndexFormat::Uint32,
-                            );
-                            pass.draw_indexed(0..mesh.count, 0, first..next);
-                        }
+                        meshes.draw(&mut pass, same[0].mesh, first..next);
                         first = next;
                     }
                 }
             }
         }
         drop(pass);
+        self.draw_marked(gpu, &mut work, size, &marked, meshes);
         gpu.queue.submit([work.finish()]);
         skipped
     }
 
+    /// Whether there is something to draw. Then the things and what they are like are there for it.
+    pub(crate) fn begins(&self, pass: &mut wgpu::RenderPass<'_>) -> bool {
+        let (Some([things, ..]), Some(bindings)) = (&self.things, &self.bindings) else {
+            return false;
+        };
+        pass.set_bind_group(0, bindings, &[]);
+        pass.set_vertex_buffer(1, things.slice(..));
+        true
+    }
+
+    /// What of `moment` can be drawn in a picture of this size, in the order in which it is.
+    pub(crate) fn ready(
+        &self,
+        gpu: &Gpu,
+        size: wgpu::Extent3d,
+        moment: &Moment,
+        meshes: &Meshes,
+        skipped: &mut Skipped,
+    ) -> Vec<Ready> {
+        let aspect = f64::from(size.width) / f64::from(size.height);
+        let mut ready = Vec::new();
+        if let Some((lens, axes)) = lens(&moment.camera, aspect) {
+            let [toward_sun, sun, around] = lights(&moment.lights, &axes, skipped);
+            let input = [lens, toward_sun, sun, around].map(|[x, y, z]| [x, y, z, 0.0]);
+            gpu.queue
+                .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
+            for thing in moment.all() {
+                match prepare(thing, &moment.camera, &axes, meshes) {
+                    Ok(values) => ready.push(values),
+                    Err(count) => *count(skipped) += 1,
+                }
+            }
+            // Of two surfaces at the same depth the first one stays. So the order must not
+            // depend on the order in which the things came.
+            let order = |one: &Ready| (one.mesh, one.number);
+            kino_math::sort_by(&mut ready, |a, b| {
+                let groups = (a.paint, a.pictures()).cmp(&(b.paint, b.pictures()));
+                groups.then(order(a).cmp(&order(b)))
+            });
+        } else {
+            skipped.camera = true;
+        }
+        ready
+    }
+
     /// Gets the things onto the card. The buffers only ever grow.
-    fn write_things(&mut self, gpu: &Gpu, ready: &[Ready], meshes: &Meshes, pictures: &Pictures) {
+    /// `numbers` gives the two numbers that a thing has on its surface.
+    pub(crate) fn write_things(
+        &mut self,
+        gpu: &Gpu,
+        ready: &[Ready],
+        numbers: &dyn Fn(&Ready, &mut Takes) -> [u32; 2],
+    ) {
         if ready.is_empty() {
             return;
         }
         let (mut things, mut takes) = (Vec::new(), Vec::new());
         for (thing, row) in ready.iter().zip(0_u32..) {
-            let mesh = meshes.get(thing.mesh).flatten();
-            let uvs = mesh.is_some_and(|mesh| mesh.uvs);
-            let first = takes.len() as u32;
-            if let Some(maps) = &thing.maps {
-                let rows = maps.takes.iter();
-                takes.extend(rows.filter_map(|take| pictures.take(maps, take, uvs)));
-            }
             things.extend(bytes(thing.values.as_flattened()));
-            let numbers = [row, first, takes.len() as u32 - first];
+            let [a, b] = numbers(thing, &mut takes);
+            let numbers = [row, a, b];
             things.extend(numbers.map(u32::to_le_bytes).as_flattened());
         }
         let surfaces: Vec<f32> = ready.iter().flat_map(|thing| thing.surface).collect();
@@ -275,42 +310,43 @@ impl ScenePass {
         let bind = || self.paints.bind(gpu, &self.input, &there[1], &there[2]);
         self.bindings.get_or_insert_with(bind);
     }
-
-    /// How far away each point of the picture is, in a texture of the same size.
-    fn depth(&mut self, gpu: &Gpu, size: wgpu::Extent3d) -> &wgpu::Texture {
-        if self
-            .depth
-            .as_ref()
-            .is_some_and(|depth| depth.size() != size)
-        {
-            self.forget_depth();
-        }
-        self.depth.get_or_insert_with(|| {
-            gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("depth"),
-                size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            })
-        })
-    }
-
-    /// A browser keeps what is only dropped until it clears away.
-    fn forget_depth(&mut self) {
-        if let Some(depth) = self.depth.take() {
-            depth.destroy();
-        }
-    }
 }
 
 impl Drop for ScenePass {
     fn drop(&mut self) {
-        self.forget_depth();
+        forget(&mut self.depth);
+        forget(&mut self.marks.depth);
+    }
+}
+
+/// How far away each point of a picture of this size is. It stays there for the next one.
+pub(crate) fn depth<'a>(
+    gpu: &Gpu,
+    there: &'a mut Option<wgpu::Texture>,
+    size: wgpu::Extent3d,
+) -> &'a wgpu::Texture {
+    if there.as_ref().is_some_and(|depth| depth.size() != size) {
+        forget(there);
+    }
+    there.get_or_insert_with(|| {
+        gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("depth"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    })
+}
+
+/// A browser keeps what is only dropped until it clears away.
+fn forget(texture: &mut Option<wgpu::Texture>) {
+    if let Some(texture) = texture.take() {
+        texture.destroy();
     }
 }
 

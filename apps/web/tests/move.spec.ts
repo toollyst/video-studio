@@ -45,14 +45,19 @@ const asked = (page: Page) =>
   page.evaluate(() => (window as unknown as { asked: string[] }).asked.splice(0));
 
 /** Puts the hand on a point of the picture and goes some way, without letting go. */
-async function pull(page: Page, from: [number, number], by: [number, number]) {
+async function pull(
+  page: Page,
+  from: [number, number],
+  by: [number, number],
+  button: "left" | "right" = "left",
+) {
   const box = await page.locator("[data-panel=view] canvas").boundingBox();
   const [x, y] = [
     (box?.x ?? 0) + (box?.width ?? 0) * from[0],
     (box?.y ?? 0) + (box?.height ?? 0) * from[1],
   ];
   await page.mouse.move(x, y);
-  await page.mouse.down();
+  await page.mouse.down({ button });
   await page.mouse.move(x + by[0], y + by[1], { steps: 4 });
 }
 
@@ -142,7 +147,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await expect(history(page)).toHaveCount(steps + 4);
   await expect(points(page)).toHaveCount(3);
 
-  // What is not chosen stays where it is: one looks around.
+  // What is not chosen stays where it is, and the button on the right only looks around.
   await page.keyboard.press("Control+z");
   await inScene(page)
     .filter({ hasText: "Box 1" })
@@ -153,9 +158,15 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   );
   await settled(page);
   await asked(page);
-  await pull(page, there, [50, 0]);
-  await expect(page.getByText("Free view")).toBeVisible();
+  await pull(page, there, [50, 30]);
+  await expect(page.locator("[data-box-of]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-box-of]")).toHaveCount(0);
   await page.mouse.up();
+  await expect(page.getByText("Free view")).toHaveCount(0);
+  await pull(page, there, [50, 0], "right");
+  await expect(page.getByText("Free view")).toBeVisible();
+  await page.mouse.up({ button: "right" });
   expect(await asked(page)).toEqual([]);
 });
 
@@ -343,8 +354,8 @@ test("looking around while a film plays stops it, and back is where it stopped",
   const [button, frame] = [page.locator('[data-do="play.toggle"]'), field(page, "Frame")];
   await button.click();
   await expect.poll(async () => Number(await frame.inputValue())).toBeGreaterThan(5);
-  await pull(page, [0.5, 0.1], [60, 0]);
-  await page.mouse.up();
+  await pull(page, [0.5, 0.1], [60, 0], "right");
+  await page.mouse.up({ button: "right" });
   await expect(page.getByText("Free view")).toBeVisible();
   await press(page, "Back");
   await expect(button).toHaveText("Play");

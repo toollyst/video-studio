@@ -2,10 +2,12 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { again } from "./again.ts";
+import { call } from "./kept.ts";
 
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
 test.use({ viewport: { width: 1601, height: 1200 } });
 
+const BOX = "en_01kdvdna05e008000000000005";
 /** What the entities are called. Beside each name is a button that puts it into the scene. */
 const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
 
@@ -216,11 +218,16 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
     }).toPass({ timeout: 10_000 });
     return is;
   };
-  const same = async (as: string) =>
-    expect(async () => {
+  // What is chosen has a line around it, on screen alone.
+  const same = async (as: string) => {
+    await call(page, "view.choose", { id: "" });
+    await expect(async () => {
       const picture = await canvas.screenshot();
       expect(picture).toMatchSnapshot(as, { threshold: 0.004, maxDiffPixels: 100 });
     }).toPass({ timeout: 10_000 });
+    await call(page, "view.choose", { id: BOX });
+    await expect(now).toBeVisible();
+  };
 
   await page.getByRole("button", { name: "Box (prop)" }).click();
   // Its path lies over the picture, and in no picture that is compared.
@@ -457,15 +464,20 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await picture(begins, true);
   await page.addStyleTag({ content: "[data-panel=view] svg { visibility: hidden }" });
   await page.getByRole("button", { name: "Box (prop)" }).click();
+  // It has a line around it.
+  await picture(begins, false);
+  const lined = await canvas.screenshot();
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
   await expect(now).toContainText("now: 3.07, 0.70, 1.23 m");
   const x = page.getByLabel("x", { exact: true });
   await x.fill("-11");
   await x.press("Enter");
   await expect(now).toContainText("now: 2.07, 0.70, 1.23 m");
-  await picture(begins, false);
+  await picture(lined, false);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(now).toContainText("now: 3.07, 0.70, 1.23 m");
+  await picture(lined, true);
+  await call(page, "view.choose", { id: "" });
   await picture(begins, true);
 
   // Forty shots of the same length share the width of the slider, which stays in the window.

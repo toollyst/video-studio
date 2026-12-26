@@ -498,3 +498,124 @@ fn a_paint_can_push_points_out() {
     let count = |all: &[[u8; 4]]| (0..all.len()).filter(|at| covered(all, *at)).count();
     assert!(count(&one).abs_diff(count(&other)) < 40);
 }
+
+/// How far it is from each point to the nearest that has a number, in points up to 9.
+fn far_from(numbers: &[u32]) -> Vec<f64> {
+    let wide = SIZE as i32;
+    let far = |at: i32| {
+        let around = (0..19 * 19).map(|n| [n % 19 - 9, n / 19 - 9]);
+        let there = around.filter(|[x, y]| {
+            let [x, y] = [at % wide + x, at / wide + y];
+            let inside = (0..wide).contains(&x) && (0..wide).contains(&y);
+            inside && numbers[(y * wide + x) as usize] > 0
+        });
+        let far = there.map(|[x, y]| f64::from(x * x + y * y).sqrt());
+        far.fold(9.0, f64::min)
+    };
+    (0..wide * wide).map(far).collect()
+}
+
+impl Scene {
+    fn numbers(&mut self, moment: &Moment) -> Vec<u32> {
+        let Self(gpu, meshes, scene, _) = self;
+        let picture = scene.numbers(gpu, [SIZE, SIZE], moment, meshes);
+        let picture = pollster::block_on(picture).unwrap();
+        let points = picture.rgba.as_chunks::<4>().0.iter();
+        points.map(|point| u32::from_le_bytes(*point)).collect()
+    }
+
+    /// The same as `draw`, with a line around these.
+    fn marked(&mut self, moment: &Moment, marks: Vec<u32>) -> Vec<[u8; 4]> {
+        let Self(gpu, meshes, scene, pictures) = self;
+        scene.mark(marks);
+        let picture = gpu.picture(SIZE, SIZE, |view| {
+            scene.draw(gpu, view, moment, meshes, pictures);
+            scene.draw_line(gpu, view);
+        });
+        let picture = pollster::block_on(picture).unwrap();
+        scene.mark(Vec::new());
+        picture.rgba.as_chunks::<4>().0.to_vec()
+    }
+}
+
+/// Points of the picture change next to what is marked and nowhere else, wherever it really is.
+/// Where something is in front of that, they change only a little.
+#[test]
+fn a_line_goes_around_what_is_marked() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let push = "fn push(at: Point) -> vec3f { return vec3f(0.0, 0.5, 0.0); }";
+    let pushed = scene.put(1, "Up", &format!("{OPEN}{CLOSE}{push}"));
+    let own = scene.put(2, "Dark", &format!("{OPEN}s.base_weight = 0.1;{CLOSE}"));
+    for (paint, turn) in [
+        (PaintKey::default(), 0.0),
+        (own, 0.3),
+        (pushed, 0.0),
+        (pushed, 0.4),
+    ] {
+        let mut moment = boxes();
+        moment.things[1].paint = paint;
+        let [sin, cos] = [kino_math::sin(turn), kino_math::cos(turn)].map(|x| x as f32);
+        moment.things[1].place.turn = Mat3([[cos, -sin, 0.0], [sin, cos, 0.0], [0.0, 0.0, 1.0]]);
+        // The one on the right is in front of half of it.
+        moment.things[2].place.at = [0.35, 0.2, -3.0];
+        let (bare, _) = scene.draw(&moment);
+        let whole = scene.numbers(&moment);
+        let mut alone = moment.clone();
+        alone.things = vec![moment.things[1].clone()];
+        let shape = scene.numbers(&alone);
+        assert!(shape.iter().all(|number| [0, 2].contains(number)));
+        // Both say the same where nothing is in front.
+        let seen = |at: usize| whole[at] == 2;
+        assert!((0..shape.len()).all(|at| !seen(at) || shape[at] == 2));
+        let far = far_from(&shape);
+        let is_seen: Vec<_> = (0..shape.len()).map(|at| u32::from(seen(at))).collect();
+        let to_seen = far_from(&is_seen);
+
+        let marked = scene.marked(&moment, vec![1]);
+        let (mut clear, mut faint) = (0, 0);
+        for at in 0..far.len() {
+            let orange = [255, 170, 0, 255];
+            if far[at] == 0.0 || far[at] >= 2.5 {
+                assert_eq!(marked[at], bare[at], "{at}");
+            } else if to_seen[at] <= 1.5 {
+                assert_eq!(marked[at], orange, "{at}");
+                clear += 1;
+            } else if far[at] <= 1.5 && to_seen[at] >= 2.5 {
+                let mix = |i: usize| {
+                    let [from, to] = [bare[at][i], orange[i]].map(f64::from);
+                    (from + (to - from) * 0.35 - f64::from(marked[at][i])).abs() < 1.1
+                };
+                assert!((0..3).all(mix), "{at}: {:?} {:?}", bare[at], marked[at]);
+                faint += 1;
+            }
+        }
+        assert!(clear > 60 && faint > 15, "{clear} {faint}");
+        // It is gone with the mark.
+        assert!(scene.draw(&moment).0 == bare);
+        // What is not in the picture has no line, nor what nobody knows.
+        assert!(scene.marked(&moment, vec![7]) == bare);
+    }
+}
+
+/// The same numbers come from things that share a shape and from things that do not.
+#[test]
+fn every_point_says_which_thing_is_there() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene.1.put(&scene.0, MeshKey(2), &block([0.7; 3]));
+    let mut moment = boxes();
+    let numbers = scene.numbers(&moment);
+    let middle = (SIZE / 2 * SIZE) as usize;
+    let row: BTreeSet<_> = numbers[middle..middle + SIZE as usize].iter().collect();
+    assert_eq!(row, BTreeSet::from([&0, &1, &2, &3]));
+    moment.things[1].mesh = MeshKey(2);
+    moment.things.reverse();
+    assert!(scene.numbers(&moment) == numbers);
+    moment.things.remove(0).number = 9;
+    assert!(scene.numbers(&moment).iter().all(|number| *number < 3));
+    moment.things.clear();
+    assert!(scene.numbers(&moment).iter().all(|number| *number == 0));
+}
