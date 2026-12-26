@@ -93,6 +93,7 @@ export type DragName =
   | "drag.update";
 
 export type QuestionName =
+  | "amount.read"
   | "camera.explain"
   | "clock.of"
   | "color.convert"
@@ -205,6 +206,17 @@ export type Args = {
   "all.type": {
     /** As JSON. */
     text: string;
+  };
+  /** How much somebody means who types an amount: `3.2+0.5`, `50cm`, `(1+2)/4`, `50km/h`. `+12` is 12 more than now, and `-5` is 5 below 0. */
+  "amount.read": {
+    /** What was typed. */
+    text: string;
+    /** What it is of. The answer is in metres, degrees, millimetres of a lens, kelvins, metres in a second, or seconds. Without a unit it is in the same, but a speed in km/h. */
+    as: "length" | "angle" | "lens" | "temperature" | "speed" | "duration" | "number";
+    /** How much it is now, in the unit of the answer. `+` goes on from there. */
+    now?: number | null | undefined;
+    /** The film whose frames are counted in `12f`. */
+    film?: string | null | undefined;
   };
   /** Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is. */
   "batch": {
@@ -1639,6 +1651,7 @@ export type Answers = {
   "all.do": Record<string, never> | Refused;
   "all.show": Record<string, never> | Refused;
   "all.type": Record<string, never> | Refused;
+  "amount.read": AmountRead | Refused;
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
   "camera.addSpan": Done | Refused;
@@ -1830,6 +1843,11 @@ export type Answers = {
   } | Refused;
   "window.second": Record<string, never> | Refused;
   "words.missing": Missing | Refused;
+};
+
+export type AmountRead = {
+  /** In the unit that belongs to `as`. */
+  value: number;
 };
 
 export type Baked = {

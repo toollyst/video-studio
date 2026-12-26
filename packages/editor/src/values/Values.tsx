@@ -1,19 +1,16 @@
 import { type ReactNode, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Baked, Command, Left, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
+import type { Baked, Command, Left, Less, Look, Outline, Path } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
-import { useSteady } from "../use.ts";
 import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
-import { Made, measures } from "./Made.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
 import { Precisely } from "./Precisely.tsx";
@@ -21,7 +18,8 @@ import { Rig } from "./Rig.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
 import { Surface } from "./Surface.tsx";
-import { Size } from "./Turned.tsx";
+import { measuresOf, shapeOf } from "./table.ts";
+import { ValueRows } from "./ValueRows.tsx";
 import { Whole } from "./Whole.tsx";
 
 export type Does = {
@@ -62,21 +60,30 @@ export function Values(props: ValuesProps) {
   /** What the motion of was copied. It is read when it is pasted. */
   const [copied, copy] = useState<string>();
   const { entity, placements } = chosenIn(outline, chosen);
+  /** Only one of all the places where it stands is shown, first one of the scene on screen. */
+  const [last, setLast] = useState("");
+  const place = byId(placements, last) ?? placements.find((one) => one.scene === now.scene);
+  const placement = place ?? placements[0];
+  if (placement && placement.id !== last) setLast(placement.id);
+  const at = placement ? placements.indexOf(placement) : 0;
   const shot = byId(outline.shots, chosen);
   const filming = shot && byId(outline.placements, shot.camera ?? "");
-  const change = entity ? placements : filming ? [filming] : [];
-  const ids = change.map(({ id }) => id);
-  const rows = useOverTime(engine, ids, now, layer);
-  // Where a value has no keys it is still what the entity says, so that counts there.
-  const others = outline.placements.filter((one) => one.entity === entity?.id);
-  const ask = others.flatMap(({ id }) => (ids.includes(id) || !keyedIn(rows).size ? [] : [id]));
-  const changes = keyedIn([...rows, ...useOverTime(engine, ask, now)]);
+  const change = entity ? placement : filming;
+  const [rows = []] = useOverTime(engine, change ? [change.id] : [], now, layer);
+  // Where a value of the entity has no keys it is still what that says, so that counts there.
+  const its = keyedIn([rows]).filter((field) => /^(body|materials)\./.test(field));
+  const others = outline.placements.filter(
+    (one) => its.length > 0 && one.entity === entity?.id && one.id !== placement?.id,
+  );
+  // One that nothing moves can have keys all the same.
+  const more = useOverTime(
+    engine,
+    others.map(({ id }) => id),
+    now,
+  );
+  const changes = new Set(keyedIn([rows, ...more]));
   const overTime = ({ id, scene }: Outline["placements"][number]) => (
-    <OverTime
-      {...{ engine, scene, now, run }}
-      placement={id}
-      rows={rows[change.findIndex((one) => one.id === id)] ?? []}
-    />
+    <OverTime {...{ engine, scene, now, run }} placement={id} rows={rows} />
   );
   const undo = <Do name="history.undoThis">Undo only this</Do>;
   return (
@@ -104,35 +111,43 @@ export function Values(props: ValuesProps) {
         <fieldset>
           <legend>Chosen</legend>
           <p>
-            <Fields
-              key={entity.id}
-              labels={["Name"]}
-              values={[entity.name]}
-              does="entity.rename"
-              enter={([name = ""]) =>
-                run({ name: "entity.rename", args: { entity: entity.id, name } })
-              }
-            />
             {entity.kind} · {entity.category}
           </p>
-          <Made key={entity.id} entity={entity} run={run} changes={changes} />
-          {placements.map((placement, at) => (
+          <ValueRows kind="entity" of={{ id: entity.id, entity }} />
+          <ValueRows
+            kind={shapeOf(entity)}
+            {...{ engine, now }}
+            of={{
+              id: entity.id,
+              entity,
+              placement,
+              rows: rows.filter((is) => changes.has(is.field)),
+            }}
+          />
+          {placement && placements.length > 1 && (
+            <p>
+              Where it stands: {at + 1} of {placements.length.toLocaleString("en")}{" "}
+              {(["Previous", "Next"] as const).map((name, back) => {
+                const to = placements[at + (back ? 1 : -1)];
+                const off = to ? undefined : "There is no other one";
+                return (
+                  <Do key={name} name="view.choose" off={off} onClick={() => to && setLast(to.id)}>
+                    {name}
+                  </Do>
+                );
+              })}
+            </p>
+          )}
+          {placement && (
             <div key={placement.id} data-placement={placement.id}>
-              <Position {...placement} outline={outline} run={run} drag={drag} />
+              <Stands placement={placement} outline={outline} />
               <Attached placement={placement} outline={outline} run={run} />
-              <Direction {...{ engine, outline, placement, now, layer, run }} />
+              <Direction {...{ engine, outline, entity, placement, layer, now, rows, run }} />
               {now.scene === placement.scene && (
                 <Follow {...{ engine, outline, placement, now, layer, run, drag }} />
               )}
               {now.scene === placement.scene && (
-                <Precisely {...{ engine, placement, layer, now, run }} rows={rows[at] ?? []} />
-              )}
-              {entity.kind !== "camera" && entity.kind !== "light" && (
-                <Size
-                  placement={placement}
-                  run={run}
-                  changes={rows[at]?.some((one) => one.field === "at.s" && one.keyed) ?? false}
-                />
+                <Precisely {...{ engine, placement, layer, now, run }} rows={rows} />
               )}
               <Now id={placement.id} is={where[placement.id]} />
               {now.scene === placement.scene && (
@@ -147,7 +162,7 @@ export function Values(props: ValuesProps) {
               )}
               <Whole
                 {...{ outline, placement, copied, copy, now, run }}
-                moves={placement.moves || (rows[at]?.some(({ keyed }) => keyed) ?? false)}
+                moves={placement.moves || rows.some(({ keyed }) => keyed)}
               />
               {now.scene === placement.scene && entity.kind === "camera" && (
                 <Rig {...{ engine, outline, placement, now, layer, run }} />
@@ -165,11 +180,11 @@ export function Values(props: ValuesProps) {
                 />
               )}
             </div>
-          ))}
-          {measures(entity.body) && (
+          )}
+          {measuresOf(entity) && (
             <Surface
               key={`${entity.id} surface`}
-              {...{ engine, run, drag, changes }}
+              {...{ engine, run, changes }}
               entity={entity.id}
             />
           )}
@@ -183,9 +198,11 @@ export function Values(props: ValuesProps) {
 }
 
 /** The values that have keys in every one of these, whichever layer that is in. */
-function keyedIn(all: ReturnType<typeof useOverTime>): Set<string> {
-  const has = all.map((rows) => rows.flatMap(({ field, keyed }) => (keyed ? [field] : [])));
-  return new Set(has[0]?.filter((field) => has.every((one) => one.includes(field))));
+function keyedIn(all: ReturnType<typeof useOverTime>): string[] {
+  const [first = [], ...others] = all.map(
+    (rows) => new Set(rows.flatMap(({ field, keyed }) => (keyed ? [field] : []))),
+  );
+  return [...first].filter((field) => others.every((one) => one.has(field)));
 }
 
 // Rounded first, so that nothing is ever shown as -0.00.
@@ -195,42 +212,19 @@ function numbers(all: number[] | null): string {
   return all?.map(short).join(", ") ?? "not a fixed value";
 }
 
-type PositionProps = Outline["placements"][number] & Does;
-
-/** Where an entity stands in one scene. */
-function Position({ id, scene, p, parent, outline, run, drag, ...one }: PositionProps) {
-  const sceneNumber = outline.scenes.find((one) => one.id === scene)?.number;
+/** In which scene it stands, and what moving it there does. */
+function Stands({ placement, outline }: Omit<AttachedProps, "run">) {
+  const { scene, parent, moves, follows } = placement;
   const inside = parent && ` inside ${placementName(outline, parent.placement)}`;
   // It is looked through, so there is nothing of it to drag.
-  const isCamera = byId(outline.entities, one.entity)?.kind === "camera";
-  const now = useSteady(() => p);
-  if (!p) return <p>In {sceneNumber}: not a fixed value</p>;
+  const isCamera = byId(outline.entities, placement.entity)?.kind === "camera";
   return (
     <p>
-      In {sceneNumber}
-      {inside}:{" "}
-      <Fields
-        labels={["x", "y", "z"]}
-        values={p.map(String)}
-        does="placement.move"
-        enter={(texts) =>
-          run({ name: "placement.move", args: { placement: id, p: texts.map(numberIn) as Point } })
-        }
-        slide={(at) => {
-          const held = drag("placement.move");
-          // Something that was typed can still be on its way when the hand comes.
-          let from: Point | undefined;
-          const args = (by: number) => {
-            from ??= now() ?? p;
-            return { placement: id, p: from.with(at, (from[at] ?? 0) + by) };
-          };
-          return { ...held, update: (by) => held.update(() => args(by)) };
-        }}
-      />
-      {one.moves && !one.follows && "moves the whole path"}
-      {one.follows &&
+      In {byId(outline.scenes, scene)?.number}
+      {inside} {moves && !follows && "moves the whole path"}
+      {follows &&
         "Where it stands when it follows nothing. While a layer makes it follow something, its place is changed under Follow of that layer"}
-      {one.follows && !isCamera && " or by dragging it in the picture"}
+      {follows && !isCamera && " or by dragging it in the picture"}
     </p>
   );
 }

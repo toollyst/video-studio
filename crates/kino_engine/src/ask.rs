@@ -3,9 +3,9 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf, Gimbal,
-    LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, TimeRead,
-    TryCalc, Under, WhereIs, WordsMissing,
+    AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
+    Gimbal, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
+    TimeRead, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -107,6 +107,9 @@ pub struct Around<'a> {
 /// {"name":"time.read", "args":{"text":"705", "as":"film", "film":"fi_…"}}
 /// {"t":5086200000, "frame":173, "text":"00:00:07:05"}
 ///
+/// {"name":"amount.read", "args":{"text":"3.2+50cm", "as":"length"}}
+/// {"value":3.7}
+///
 /// {"name":"value.fields", "args":{"of":"pl_…/motion", "path":["takes",0]}}
 /// {"fields":[{"name":"stars", "is":null, "usual":true, "asleep":true}]}
 ///
@@ -202,6 +205,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
+        "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {
             args.end()?;
@@ -283,7 +287,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, clock.of, camera.explain, view.pick, under, film.frames, time.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, clock.of, camera.explain, view.pick, under, film.frames, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

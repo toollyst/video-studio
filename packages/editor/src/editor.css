@@ -1,4 +1,8 @@
 /* Only where things are. How they look comes later, all at once. */
+:root {
+  color-scheme: dark;
+  background: #1e1e1e;
+}
 body {
   margin: 0;
 }
@@ -91,7 +95,7 @@ main [data-panel="jobs"] {
   top: 100%;
   right: 0;
   width: 200px;
-  background: white;
+  background: #1e1e1e;
 }
 
 main .middle > .picture {
@@ -149,7 +153,7 @@ main [data-panel="small"] {
   top: 0;
   right: 0;
   width: max(160px, 30%);
-  background: white;
+  background: #1e1e1e;
 }
 main [data-panel="small"] .canvas {
   aspect-ratio: var(--width) / var(--height);
@@ -209,7 +213,7 @@ main .blocks > button {
   touch-action: none;
 }
 main .blocks > button[aria-current="true"] {
-  outline: 2px solid black;
+  outline: 2px solid white;
   outline-offset: -2px;
 }
 main .blocks > button[data-joint] {
@@ -219,7 +223,7 @@ main .blocks > button[data-joint] {
   background: none;
 }
 main .blocks > button[data-joint][aria-pressed="true"] {
-  background: black;
+  background: white;
 }
 main .blocks[data-tool] > button {
   cursor: crosshair;
@@ -286,7 +290,7 @@ main .find [role="listbox"] {
   overflow: auto;
 }
 main .find [aria-selected="true"] {
-  background: lightblue;
+  background: #2f5f8f;
 }
 main .find [aria-disabled="true"] {
   opacity: 0.6;
@@ -297,7 +301,7 @@ main [data-panel="help"] {
   bottom: 8px;
   width: 360px;
   max-height: 40vh;
-  background: white;
+  background: #1e1e1e;
   z-index: 5;
 }
 main ul[aria-label="Projects"] {

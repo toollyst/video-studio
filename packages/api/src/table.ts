@@ -52,6 +52,18 @@ export const TABLE = [
     example: "{\"text\":\"{}\"}",
   },
   {
+    name: "amount.read", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "친 값 읽기", en: "Read an amount" },
+    args: [
+      { name: "text", is: "a text", needed: true },
+      { name: "as", is: "\"length\" or \"angle\" or \"lens\" or \"temperature\" or \"speed\" or \"duration\" or \"number\"", needed: true },
+      { name: "now", is: "a number", needed: false },
+      { name: "film", is: "fi_…", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"text\":\"50cm\",\"as\":\"length\"}",
+  },
+  {
     name: "batch", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "여러 일을 한 번에", en: "Several commands as one step" },
     args: [

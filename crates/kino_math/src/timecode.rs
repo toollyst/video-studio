@@ -41,14 +41,14 @@ pub struct Unread {
     pub too_far: bool,
 }
 
-type Read<T> = Result<T, Unread>;
+pub(crate) type Read<T> = Result<T, Unread>;
 
-fn no<T>(say: impl Into<String>, fix: impl Into<String>) -> Read<T> {
+pub(crate) fn no<T>(say: impl Into<String>, fix: impl Into<String>) -> Read<T> {
     let (say, fix, too_far) = (say.into(), fix.into(), false);
     Err(Unread { say, fix, too_far })
 }
 
-fn too_far() -> Unread {
+pub(crate) fn too_far() -> Unread {
     let say = "that is further away than time goes".into();
     let fix = "write a smaller number".into();
     let too_far = true;
@@ -457,7 +457,7 @@ fn read_whole(digits: &str) -> Read<i128> {
 }
 
 /// Takes `+` or `-` from the front, as 1 or -1.
-fn sign_of(rest: &mut &str) -> Option<i8> {
+pub(crate) fn sign_of(rest: &mut &str) -> Option<i8> {
     let after = rest.strip_prefix(['+', '-'])?;
     let sign = if rest.starts_with('-') { -1 } else { 1 };
     *rest = after.trim_start();
@@ -465,7 +465,7 @@ fn sign_of(rest: &mut &str) -> Option<i8> {
 }
 
 /// The letters of wide keyboards as the ordinary ones, and all of them small.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let one = |c: char| match c {
         '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
         '\u{2212}' => '-',

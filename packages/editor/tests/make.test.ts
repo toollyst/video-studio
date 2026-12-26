@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
+import { entered } from "@kopfkino/ui";
 import { expect, test } from "vitest";
 import { anglesOf, forwardOf, turnOf } from "../src/angles.ts";
 import type { Assets, Body, Eye, Outline, Packed, Turn } from "../src/bridge/messages.ts";
 import { pack, zip } from "../src/bridge/zip.ts";
-import { entered } from "../src/keys.ts";
 import { cameraNames, nextName } from "../src/names.ts";
 import { placeOf } from "../src/place.ts";
 import { around, nearer, START, turned } from "../src/view/around.ts";

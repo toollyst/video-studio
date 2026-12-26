@@ -1,15 +1,15 @@
+import { Choice, Texts } from "@kopfkino/ui";
 import { useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Baked, Command, Name } from "../bridge/messages.ts";
 import { flicks } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { type Chosen, goesInto, handGoesInto, layerNames, layersIn } from "../move/layer.ts";
 import { nextName } from "../names.ts";
 import { useWatch } from "../use.ts";
-import { Fields, numberIn } from "./Fields.tsx";
+import { Numbers, short, useAmount } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
 
@@ -88,8 +88,11 @@ export function Layers(props: Props) {
     const name = nextName("Layer", [...names.values()]);
     if (await tell("layer.add", { layer: id, take: newId("tk"), name })) choose({ placement, id });
   };
-  const fade = (side: "after" | "before") => () =>
-    tell("layer.fade", { layer: goes?.id, ...when, len: flicks(numberIn(seconds)), side });
+  const amountOf = useAmount();
+  const fade = (side: "after" | "before") => async () => {
+    const len = await amountOf(seconds, "duration");
+    if (len !== undefined) tell("layer.fade", { layer: goes?.id, ...when, len: flicks(len), side });
+  };
   const none = goes ? undefined : "There is no layer";
   const below = all[all.findIndex(({ id }) => id === goes?.id) - 1]?.id;
   const merge = async () => {
@@ -146,7 +149,7 @@ export function Layers(props: Props) {
                   {called}
                 </Do>
               </strong>{" "}
-              <Fields
+              <Texts
                 labels={[`${called}: what it is called`]}
                 values={[name]}
                 does="layer.set"
@@ -186,11 +189,18 @@ export function Layers(props: Props) {
                 args={(is) => ({ placement, layer: id, ...much(is / 100) })}
                 drag={(name) => drag(name, seenShot)}
               />
-              <Fields
+              <Numbers
+                about={now.about}
+                as="number"
                 labels={[`${called} %`]}
-                values={[String(percent(weight))]}
+                values={[(weight ?? 0) * 100]}
+                show={(x) => short(x, 1)}
+                step={1}
+                min={0}
+                max={100}
                 does="layer.set"
-                enter={([text = ""]) => set(much(numberIn(text) / 100))}
+                seen={seenShot}
+                args={([x = 0]) => ({ placement, layer: id, ...much(x / 100) })}
               />
               <label>
                 <input

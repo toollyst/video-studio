@@ -1,3 +1,4 @@
+import { useSame, useSteady } from "@kopfkino/ui";
 import { type DragEvent, memo, type ReactNode, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
@@ -5,8 +6,7 @@ import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import { byId, inEachOther, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
-import { useSame, useSteady } from "../use.ts";
-import { Fields } from "../values/Fields.tsx";
+import { ValueRows } from "../values/ValueRows.tsx";
 
 type InsideProps = {
   outline: Outline;
@@ -44,17 +44,7 @@ export function Scene(props: Props) {
       ))}
       {problems}
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
-      {now && (
-        <Fields
-          key={`${now.id} number`}
-          labels={["Scene number"]}
-          values={[now.number]}
-          does="scene.setNumber"
-          enter={([number = ""]) =>
-            run({ name: "scene.setNumber", args: { scene: now.id, number } })
-          }
-        />
-      )}
+      {now && <ValueRows key={`${now.id} number`} kind="scene" of={{ id: now.id, scene: now }} />}
       {/* A new list for every scene: React is slow to put thousands of rows into an old one. */}
       <Inside key={scene} {...{ outline, scene, quiet, all, choose, run }} />
       {now && (
@@ -65,10 +55,7 @@ export function Scene(props: Props) {
           label="Color behind everything"
           does="scene.setSky"
           color={now.skyColor ?? DAY}
-          enter={(color) => {
-            const sky = { kind: "color", color };
-            return run({ name: "scene.setSky", args: { scene: now.id, sky } });
-          }}
+          args={(color) => ({ scene: now.id, sky: { kind: "color", color } })}
         />
       )}
       <h2>Scenes</h2>

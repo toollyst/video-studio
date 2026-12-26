@@ -53,7 +53,7 @@ test("size, color and whether something is seen change with time", async ({ page
   await one("twice as large after a second");
   await expect(away).toBeVisible();
   await expect.poll(async () => small.equals(await picture(page))).toBe(false);
-  await expect(page.getByText("changes with time, see below").first()).toBeVisible();
+  await expect(field(page, "size")).toHaveValue("2");
   await press(page, "Size: previous key");
   await expect(field(page, "Frame")).toHaveValue("0");
   await expect(field(page, "Size")).toHaveValue("1");
@@ -118,17 +118,19 @@ test("what stands somewhere without keys can still be changed for all", async ({
   await field(page, "width").press("Enter");
   await color.fill("#e02010");
   await press(page, "Box (prop)");
-  await expect(places).toHaveCount(2);
+  await press(page, "Previous");
+  await expect(page.getByText("Where it stands: 1 of 2")).toBeVisible();
+  await expect(places).toHaveCount(1);
   await expect(places.first()).toContainText("size 3, 1.4, 4.2 m");
   await expect(places.first()).toContainText("Color srgb 0.878, 0.125, 0.063");
   await expect(below).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("two.png") });
 
   // Once both have keys nobody would see it.
-  for (const [at, name] of names.entries()) {
+  for (const name of names) {
     await places.first().getByLabel(name, { exact: true }).click();
-    await expect(below).toHaveCount(at + 1);
+    await expect(below).toHaveCount(1);
   }
-  await expect(field(page, "width")).toHaveCount(0);
+  await expect(page.locator("p").filter({ has: field(page, "width") })).toContainText("◆");
   await expect(color).toHaveCount(0);
 });

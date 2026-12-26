@@ -1,9 +1,12 @@
 import type { Command } from "./messages.ts";
 
+/** Nothing when there is nothing to say. */
+type Says = () => object | undefined | Promise<object | undefined>;
+
 /** A command that is still being decided while a hand moves. After its end nothing happens. */
 export type Drag = {
   /** All arguments of the command as they are now, or what says them once it has begun. */
-  update: (args: object | (() => object)) => void;
+  update: (args: object | Says) => void;
   /** Runs the command with the last arguments, as one step. Both are over when that is done. */
   commit: () => Promise<void>;
   /** As if nothing had been. */
@@ -20,7 +23,7 @@ export function drag(
   name: string,
   seenShot?: string,
 ): Drag {
-  let newest: object | (() => object) | undefined;
+  let newest: object | Says | undefined;
   let over = false;
   let last: Promise<unknown> = run({ name: "drag.begin", args: { name }, seenShot });
 
@@ -35,11 +38,11 @@ export function drag(
       const waiting = newest !== undefined;
       newest = args;
       if (waiting) return;
-      last = last.then(() => {
-        const args = typeof newest === "function" ? newest() : newest;
-        const command: Command = { name: "drag.update", args: { args } };
+      last = last.then(async () => {
+        const says = newest;
         newest = undefined;
-        return run(command);
+        const args = typeof says === "function" ? await says() : says;
+        return args && run({ name: "drag.update", args: { args } });
       });
     },
     commit: () =>

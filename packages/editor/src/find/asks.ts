@@ -1,7 +1,7 @@
 import { HELP } from "@kopfkino/api/help";
 import { TABLE } from "@kopfkino/api/table";
 import { about } from "../all/app.ts";
-import type { Job, Name } from "../bridge/messages.ts";
+import type { Color, Job, Name } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
 import { KINDS } from "../library/Make.tsx";
@@ -11,7 +11,7 @@ import { SETS } from "../scene/SetPicker.tsx";
 import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
-import { GREY, measures } from "../values/Made.tsx";
+import { measuresOf } from "../values/table.ts";
 
 type Options = [value: string, label: string][];
 type As = ((said: never) => unknown) | undefined;
@@ -32,6 +32,9 @@ export type Way = {
   /** What it asks for. Without it that follows from the arguments. */
   ask?: (here: Here, given: Given) => Step[];
 };
+
+/** What a shape without a color looks like: it sends half of the light back. */
+const GREY: Color = { space: "srgb", v: [188 / 255, 188 / 255, 188 / 255] };
 
 /** Asks which of the arguments that can be left out is meant. */
 export const WHICH = "";
@@ -96,7 +99,7 @@ const pace = (here: Here): Step[] => {
 const aValue = (here: Here): Step[] => {
   const { entity } = meant(here);
   const surface = ["base_color", "specular_roughness", "base_metalness", "emission_luminance"];
-  const isShape = measures(entity?.body) !== undefined;
+  const isShape = measuresOf(entity) !== undefined;
   const all: Options = [
     ...(entity?.kind === "camera" ? [["body.lens", "Lens"] as const] : []),
     ...(entity?.kind === "light" ? [["body.params.power", "Brightness"] as const] : []),
@@ -159,9 +162,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     return [pick("set", "Set", words(SETS.map(({ name = "" }) => name)), undefined, as)];
   },
   "entity.setBody": (here) => {
-    const { labels = [], values, params } = measures(meant(here).entity?.body) ?? {};
-    const as = (all: number[]) => ({ params: params?.(all) });
-    return [{ arg: "body", label: labels.join(", "), type: "numbers", usual: values, as }];
+    const { entity } = meant(here);
+    const [row] = measuresOf(entity) ?? [];
+    const of = { id: entity?.id ?? "", entity };
+    const as = (all: number[]) => (row?.args(of, all, 0) as { body?: object } | undefined)?.body;
+    const label = [row?.label ?? []].flat().join(", ");
+    return [{ arg: "body", label, type: "numbers", usual: row?.read(of), as }];
   },
   "entity.setMaterial": (here) => {
     const as = (color: unknown) => ({ base_color: color });

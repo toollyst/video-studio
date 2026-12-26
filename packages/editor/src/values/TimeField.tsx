@@ -1,6 +1,6 @@
+import { Texts } from "@kopfkino/ui";
 import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Answers, Args, Name, Refused } from "../bridge/messages.ts";
-import { Fields } from "./Fields.tsx";
 
 type Said = Exclude<Answers["time.read"], Refused>;
 /** Reads what somebody typed. When it is no time, whoever typed it is told why. */
@@ -63,7 +63,7 @@ export function TimeField({ label, as, film, value, now, does, read, enter }: Pr
       onBlur={letGo}
       onKeyDown={({ key }) => key === "Escape" && letGo()}
     >
-      <Fields
+      <Texts
         labels={[label]}
         values={[held?.value ?? value]}
         does={does}

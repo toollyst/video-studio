@@ -6,6 +6,7 @@ One idea carries everything: **a project and a time go in, a picture comes out.*
 apps/web            the page in the browser
 packages/editor     the editor's screens: a folder for each panel, and `rooms.ts` says where it is seen
   src/bridge        the only place that knows how to reach the engine
+packages/ui         fields, lists and marks that know nothing of the engine or the project
 packages/api        what can be done, as types and a table; made by `cargo xtask api`
 crates/kino_wasm    the engine as the browser sees it
 crates/kino_wasm_media  what a page only fetches when it reads a picture or writes a video

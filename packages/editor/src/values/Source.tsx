@@ -1,9 +1,8 @@
+import { Choice, Texts } from "@kopfkino/ui";
 import { memo } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Command } from "../bridge/messages.ts";
-import { Choice } from "../Choice.tsx";
 import { useWatch } from "../use.ts";
-import { Fields } from "./Fields.tsx";
 
 type Props = {
   engine: Engine | undefined;
@@ -51,7 +50,7 @@ export const Source = memo(function Source({ engine, entity, run }: Props) {
       <legend>Where it came from</legend>
       {TEXTS.map(([label, name]) => (
         <p key={name}>
-          <Fields
+          <Texts
             labels={[label]}
             values={[is(name)]}
             does="entity.setSourceInfo"

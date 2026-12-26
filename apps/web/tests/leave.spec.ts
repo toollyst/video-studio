@@ -50,8 +50,8 @@ const typeAtOnce = (page: Page, texts: Record<string, string>, then?: string) =>
       if (!what) return;
       for (const [type, clientX] of [
         ["down", 0],
-        ["move", 50],
-        ["up", 50],
+        ["move", 54],
+        ["up", 54],
       ] as const) {
         const how = { bubbles: true, pointerId: 1, clientX };
         what.dispatchEvent(new PointerEvent(`pointer${type}`, how));
@@ -233,13 +233,15 @@ test("a name that is dragged leaves what was typed beside it", async ({ page }) 
     expect((await ball(page)).p).toEqual(p);
   };
   const drag = async (name: string) => {
-    const handle = page.locator('[data-placement] [data-do="drag.begin"]').getByText(name);
+    const handle = page
+      .locator('[data-placement] [data-do="drag.begin"]')
+      .getByText(name, { exact: true });
     await handle.scrollIntoViewIfNeeded();
     const box = await handle.boundingBox();
     if (!box) throw new Error("there is no name");
     await page.mouse.move(box.x + 2, box.y + 5);
     await page.mouse.down();
-    await page.mouse.move(box.x + 52, box.y + 5, { steps: 3 });
+    await page.mouse.move(box.x + 56, box.y + 5, { steps: 3 });
     await page.mouse.up();
   };
   await field(page, "x").fill("5");

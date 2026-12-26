@@ -1,9 +1,9 @@
-//! What people type for a time, and what the first frame of a film is called.
+//! What people type for a time or an amount, and what the first frame of a film is called.
 
 use kino_document::{Field, FilmId, Is, Json, Project};
 
 use crate::answer::line;
-use crate::here_tests::{Dice, World};
+use crate::here_tests::{BOX, Dice, World};
 use crate::problems::{Lines, problems};
 
 /// The two shots, 24 frames a second.
@@ -28,10 +28,14 @@ impl World {
     }
 
     fn typed(&mut self, film: FilmId, what: &str, text: &str, more: &str) -> String {
+        self.read("time.read", film, what, text, more)
+    }
+
+    fn read(&mut self, how: &str, film: FilmId, what: &str, text: &str, more: &str) -> String {
         let text = line(&text.to_string().write());
         let text = text.trim_end();
         let args = format!(r#"{{"text":{text},"as":"{what}","film":"{film}"{more}}}"#);
-        line(&self.ask("time.read", &args)).trim_end().into()
+        line(&self.ask(how, &args)).trim_end().into()
     }
 }
 
@@ -176,4 +180,56 @@ fn no_text_does_more_than_it_says() {
         }
     }
     assert!(read > 1000 && changed > 500, "{read} {changed}");
+}
+
+#[test]
+fn amounts_are_read_as_in_the_table() {
+    const TABLE: &str = include_str!("../../../tests/values/amounts.txt");
+    let (mut world, film) = world();
+    let (mut read, mut refused) = (0, 0);
+    for row in TABLE.lines().filter(|row| !row.starts_with('#')) {
+        let [of, now, text, is] = row.split(" | ").collect::<Vec<_>>()[..] else {
+            panic!("{row}")
+        };
+        let now = format!(r#","now":{now}"#);
+        let said = world.read("amount.read", film, of, text, &now);
+        if is == "no" {
+            let no = said.strip_prefix(r#"{"refused":{"code":""#).expect(row);
+            assert!(no.starts_with("badValue") || no.starts_with("outOfRange"));
+            for what in ["say", "fix"] {
+                let nothing = no.contains(&format!(r#""{what}":"""#));
+                assert!(no.contains(&format!(r#""{what}":""#)) && !nothing, "{said}");
+            }
+            refused += 1;
+            continue;
+        }
+        let value = said.strip_prefix(r#"{"value":"#).expect(row);
+        let value: f64 = value.trim_end_matches('}').parse().unwrap();
+        let is: f64 = is.parse().unwrap();
+        assert!((value - is).abs() < 1e-9, "{row}: {value}");
+        read += 1;
+    }
+    assert!(read >= 120 && refused >= 40, "{read} {refused}");
+    let args = r#"{"text":"12f","as":"duration"}"#;
+    let alone = line(&world.ask("amount.read", args));
+    assert!(alone.contains("depends on the film"), "{alone}");
+}
+
+#[test]
+fn a_drag_with_sixty_updates_is_one_step() {
+    let (mut world, _) = world();
+    let (id, before) = (world.id(BOX), world.project.to_files());
+    let steps = world.history.done().len();
+    for (end, more) in [("drag.cancel", 0), ("drag.commit", 1)] {
+        world.run("drag.begin", r#"{"name":"placement.move"}"#);
+        for n in 1..=60 {
+            let args = format!(r#"{{"args":{{"placement":"{id}","p":[{n},0,2]}}}}"#);
+            assert!(world.run("drag.update", &args).get("refused").is_none());
+        }
+        world.run(end, "{}");
+        assert_eq!(world.history.done().len(), steps + more);
+        assert_eq!(world.project.to_files() == before, more == 0);
+    }
+    world.run("history.undo", "{}");
+    assert!(world.project.to_files() == before);
 }

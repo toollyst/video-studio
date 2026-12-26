@@ -1,10 +1,10 @@
+import { useSame } from "@kopfkino/ui";
 import { memo } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { chosenIn } from "../names.ts";
 import { Panel } from "../Panel.tsx";
-import { useSame } from "../use.ts";
 import { Make } from "./Make.tsx";
 import { Mesh } from "./Mesh.tsx";
 

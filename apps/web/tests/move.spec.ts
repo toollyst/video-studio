@@ -313,7 +313,7 @@ test("a number whose panel goes away while it is dragged is let go of", async ({
   await inScene(page).filter({ hasText: "Ball" }).click();
   const x = field(page, "x");
   await expect(x).toHaveValue("3");
-  const handle = page.locator("[data-do='drag.begin']").first();
+  const handle = page.locator("[data-placement] [data-do='drag.begin']").first();
   await handle.scrollIntoViewIfNeeded();
   await handle.hover();
   await page.mouse.down();

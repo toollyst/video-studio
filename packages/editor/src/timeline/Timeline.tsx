@@ -1,7 +1,7 @@
+import { Choice } from "@kopfkino/ui";
 import { type ReactNode, useState } from "react";
 import type { FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { startOf } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { nextName } from "../names.ts";
 import { Panel } from "../Panel.tsx";

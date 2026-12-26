@@ -1,16 +1,17 @@
+import { Choice, useSame, useSteady } from "@kopfkino/ui";
 import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Color, Command, Name, ValueKey, ValueOverTime } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import type { Moment } from "../move/hand.ts";
 import { type Chosen, into } from "../move/layer.ts";
-import { useSame, useSteady, useWatch, useWatchEach } from "../use.ts";
+import { useWatch, useWatchEach } from "../use.ts";
 import { useClock } from "./Clock.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { type As, Numbers, short } from "./Numbers.tsx";
+import { BELOW, isColor, isEven, numbersIn, numbersNow, timeNow, withNumbers } from "./value.ts";
 
 /** The moment that is on screen, and how to go to another one. */
 export type Now = {
@@ -19,6 +20,9 @@ export type Now = {
   t: number | undefined;
   /** What a command says about it. */
   moment: Moment | undefined;
+  /** Says which moment it is, and which layer is chosen, for fields that go on to the next one. */
+  about: string;
+  layer: Chosen | undefined;
   /** The frames of the film in which the shot on screen is seen, when a film is. */
   film: { id: string; first: number; last: number } | undefined;
   toFrame: (n: number) => void;
@@ -27,7 +31,6 @@ export type Now = {
 type Run = (command: Command) => Promise<boolean>;
 type Row = ValueOverTime;
 
-export const BELOW = "changes with time, see below";
 const NOTHING: Row[] = [];
 
 /** All that can change of these placements. While it plays, what it was when that began. */
@@ -86,26 +89,14 @@ const FROM: Record<Row["from"], string> = {
 };
 const SHAPES = { auto: "Auto", line: "Straight", step: "Step", jump: "Jump", free: "By hand" };
 
-// A file can say anything, and what nobody can read has no numbers.
-const isColor = (value: unknown): value is Color =>
-  typeof value === "object" &&
-  value !== null &&
-  "v" in value &&
-  Array.isArray(value.v) &&
-  value.v.every((x) => typeof x === "number");
-/** The numbers in a value, and the same value with others. */
-const numbersIn = (value: unknown): number[] =>
-  isColor(value) ? value.v : [value].flat().filter((x) => typeof x === "number");
-const withNumbers = (value: unknown, all: number[]) =>
-  isColor(value) ? { ...value, v: all } : Array.isArray(value) ? all : all[0];
-const short = (x: number) => String(Math.round(x * 1000) / 1000 + 0);
 const isOn = (value: unknown) => value === true || value === 1;
 function say({ kind }: Row, value: unknown): string {
   if (kind === "switch") return isOn(value) ? "yes" : "no";
-  const all = numbersIn(value).map(short).join(", ");
+  const all = numbersIn(value)
+    .map((x) => short(x))
+    .join(", ");
   return all ? `${isColor(value) ? `${value.space} ` : ""}${all}` : "is not known";
 }
-const seconds = (t: number) => (t / FLICKS_PER_SECOND).toFixed(3);
 
 /** The key at this moment of its own time, the one it goes on from, and the one after that. */
 function around(keys: ValueKey[], own: number, near: number) {
@@ -188,14 +179,15 @@ const Value = memo(function Value(props: ValueProps) {
   const { field, kind, unit, value, keys, off } = is;
   const ends = useEnds(engine, now);
   const label = labelOf(field);
+  const about = `${of} ${now.about}`;
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
   const ask = (name: Name, more: object = {}) =>
     run({ name, args: { of, field, ...when, ...more }, seenShot } as Command);
   /** Its own time alone says which key it is when it does not move in every frame. */
   const tell = (name: Name, { own }: ValueKey, more: object = {}) =>
     run({ name, args: { of, field, own, ...more }, seenShot } as Command);
-  const set = (v?: unknown) =>
-    ask("motion.setValueKey", { v, take: newId("tk"), layer: newId("ly") });
+  const newIds = () => ({ take: newId("tk"), layer: newId("ly") });
+  const set = (v?: unknown) => ask("motion.setValueKey", { v, ...newIds() });
   const does: Name = keys ? "motion.deleteKeys" : "motion.setValueKey";
   const t = now.t ?? 0;
   // As far apart as two moments of the scene are in two frames, half of that is the same one.
@@ -208,9 +200,7 @@ const Value = memo(function Value(props: ValueProps) {
   const { here, from, next } = keysAt(own, speed);
   /** The same for a command. What is seen may not know yet where somebody went just before. */
   const keysNow = async () => {
-    const seen = { ...now.moment?.ask, point: [0, 0], aspect: 1 };
-    const at = now.moment && (await engine?.ask("view.pick", seen));
-    const when = at && "t" in at ? at.t : t;
+    const when = (await timeNow(engine, now)) ?? t;
     const is = await engine?.ask("clock.of", { placement: of, t: when });
     return is && "own" in is ? keysAt(is.own, is.rate[0] / is.rate[1]) : keysAt(own, speed);
   };
@@ -238,7 +228,16 @@ const Value = memo(function Value(props: ValueProps) {
           onChange={() => (keys ? ask(does, { all: true }) : set())}
         />
       </label>
-      {keys ? <Typed {...{ engine, is, label, set }} /> : `${label} ${say(is, value)}`} {unit}{" "}
+      {keys ? (
+        <Typed
+          {...{ engine, is, label, set, seenShot, about }}
+          args={{ of, field, ...when }}
+          ask={() => numbersNow(engine, now, of, field)}
+        />
+      ) : (
+        `${label} ${say(is, value)}`
+      )}{" "}
+      {unit}{" "}
       {keys && (
         <>
           {to(before, "previous", "◀")}
@@ -270,7 +269,11 @@ const Value = memo(function Value(props: ValueProps) {
       )}{" "}
       <span data-from={is.from}>● {FROM[is.from]}</span> {keys && is.say}
       {kind !== "switch" && from?.shape === "free" && (
-        <Handles {...{ label, from, tell }} to={next} />
+        <Handles
+          {...{ label, from, seenShot, about }}
+          to={next}
+          args={({ own }) => ({ of, field, own })}
+        />
       )}
     </div>
   );
@@ -280,11 +283,17 @@ type TypedProps = Pick<Props, "engine"> & {
   is: Row;
   label: string;
   set: (v: unknown) => Promise<boolean>;
+  /** What says that it is about this value at this moment. */
+  args: object;
+  seenShot: string | undefined;
+  about: string;
+  ask: () => Promise<number[] | undefined>;
 };
+const AS: Record<string, As> = { "°": "angle", m: "length", mm: "lens", K: "temperature" };
 
 /** The value at this moment, which another one replaces only here. */
-function Typed({ engine, is, label, set }: TypedProps) {
-  const { kind, value } = is;
+function Typed({ engine, is, label, set, args, seenShot, about, ask }: TypedProps) {
+  const { field, kind, value, unit } = is;
   const does = "motion.setValueKey";
   if (kind === "switch") {
     const change = () => set(typeof value === "boolean" ? !value : +!isOn(value));
@@ -295,24 +304,25 @@ function Typed({ engine, is, label, set }: TypedProps) {
       </label>
     );
   }
+  const key = { does, about, ask, seen: seenShot } as const;
   if (isColor(value)) {
-    return <ColorField {...{ engine, label, does }} color={value} surface enter={set} />;
+    const keys = (v: Color, ids: object) => ({ ...args, v, ...ids });
+    return <ColorField {...{ engine, label, ...key }} color={value} surface args={keys} />;
   }
   const all = numbersIn(value);
-  // One number is enough for something that is as large in all directions.
-  const one = is.field === "at.s" && all.every((x) => x === all[0]);
+  const one = isEven(field, all);
   const names = all.length === 1 || one ? [label] : all.map((_, at) => `${label} ${"xyz"[at]}`);
   return (
-    <Fields
+    <Numbers
+      {...key}
+      as={AS[unit] ?? "number"}
       labels={names}
-      values={(one ? all.slice(0, 1) : all).map(short)}
-      does={does}
-      enter={(texts) => {
-        // What was not touched stays as exact as it is.
-        const exact = texts.map((text, at) =>
-          text === short(all[at] ?? 0) ? (all[at] ?? 0) : numberIn(text),
-        );
-        return set(withNumbers(value, one ? all.map(() => exact[0] ?? 0) : exact));
+      values={one ? all.slice(0, 1) : all}
+      show={short}
+      unit=""
+      args={(to, { ids }) => {
+        const v = withNumbers(value, one ? all.map(() => to[0] ?? 0) : to);
+        return { ...args, v, ...ids };
       }}
     />
   );
@@ -322,27 +332,42 @@ type HandlesProps = {
   label: string;
   from: ValueKey;
   to: ValueKey | undefined;
-  tell: (name: Name, key: ValueKey, more: object) => Promise<boolean>;
+  /** What says that it is about this key. */
+  args: (key: ValueKey) => object;
+  seenShot: string | undefined;
+  about: string;
 };
 
 /** How far the two handles between two keys are from these: in seconds, and in what it is. */
-function Handles({ label, from, to, tell }: HandlesProps) {
+function Handles({ label, from, to, args, seenShot, about }: HandlesProps) {
   const one = (side: "in" | "out", key: ValueKey | undefined) => {
     const handle = key?.[side];
     if (!key || !handle) return null;
     const all = numbersIn(handle.v);
     const names = all.map((_, at) => `${label} ${side} by${all.length > 1 ? ` ${at + 1}` : ""}`);
     return (
-      <Fields
-        labels={[`${label} ${side} after s`, ...names]}
-        values={[seconds(handle.t), ...all.map(short)]}
-        does="motion.setKeyShape"
-        enter={([t = "", ...texts]) => {
-          const v = withNumbers(handle.v, texts.map(numberIn));
-          const is = { t: t === seconds(handle.t) ? handle.t : flicks(numberIn(t)), v };
-          return tell("motion.setKeyShape", key, { [side]: is });
-        }}
-      />
+      <>
+        <Numbers
+          about={about}
+          as="duration"
+          labels={[`${label} ${side} after s`]}
+          values={[handle.t / FLICKS_PER_SECOND]}
+          unit=""
+          does="motion.setKeyShape"
+          seen={seenShot}
+          args={([t = 0]) => ({ ...args(key), [side]: { ...handle, t: flicks(t) } })}
+        />
+        <Numbers
+          about={about}
+          as="number"
+          labels={names}
+          values={all}
+          show={short}
+          does="motion.setKeyShape"
+          seen={seenShot}
+          args={(to) => ({ ...args(key), [side]: { ...handle, v: withNumbers(handle.v, to) } })}
+        />
+      </>
     );
   };
   return (

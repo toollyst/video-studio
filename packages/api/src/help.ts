@@ -24,6 +24,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       text: "As JSON.",
     },
   },
+  "amount.read": {
+    help: "How much somebody means who types an amount: `3.2+0.5`, `50cm`, `(1+2)/4`, `50km/h`. `+12` is 12 more than now, and `-5` is 5 below 0.",
+    args: {
+      text: "What was typed.",
+      as: "What it is of. The answer is in metres, degrees, millimetres of a lens, kelvins, metres in a second, or seconds. Without a unit it is in the same, but a speed in km/h.",
+      now: "How much it is now, in the unit of the answer. `+` goes on from there.",
+      film: "The film whose frames are counted in `12f`.",
+    },
+  },
   "batch": {
     help: "Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is.",
     args: {

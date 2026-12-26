@@ -1,12 +1,12 @@
+import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
 import { newId } from "../bridge/id.ts";
 import type { Command, Name, Outline } from "../bridge/messages.ts";
 import { flicks } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { byId, placementName } from "../names.ts";
 import { targetsOf } from "./Facing.tsx";
-import { Fields, numberIn } from "./Fields.tsx";
+import { Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
 type Props = {
@@ -119,23 +119,22 @@ export function Whole({ outline, placement: one, moves, copied, copy, now, run }
             />
           </p>
           <p>
-            <Fields
+            <Numbers
+              as="number"
               labels={["Length %"]}
-              values={["100"]}
+              values={[100]}
+              step={1}
               does="motion.stretch"
-              enter={([text = ""]) =>
-                tell("motion.stretch", { placement, rate: numberIn(text) / 100 })
-              }
+              args={([percent = 100]) => ({ placement, rate: percent / 100 })}
             />
-            <Fields
+            <Numbers
+              as="duration"
               labels={["Motion later by"]}
-              values={["0"]}
+              values={[0]}
+              show={short}
               does="motion.shift"
-              enter={([text = ""]) =>
-                tell("motion.shift", { placement, by: flicks(numberIn(text)) })
-              }
+              args={([by = 0]) => ({ placement, by: flicks(by) })}
             />
-            s
           </p>
           <p>
             <Do name="motion.clear" off={when ? undefined : "Another scene is seen"} onClick={stay}>

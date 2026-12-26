@@ -1,11 +1,11 @@
+import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, Name, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
-import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
-import { Fields, numberIn } from "./Fields.tsx";
+import { Numbers, short, useAmount } from "./Numbers.tsx";
 import { type Now, useEnds } from "./OverTime.tsx";
 
 /** How time goes for one thing alone, and which moment of its own it is at `t`. */
@@ -20,7 +20,6 @@ export function useClock(engine: Engine | undefined, placement: string, t = 0) {
 /** Said where there are lengths and speeds. */
 export const IN_ITS_OWN = "Lengths and speeds are in its own time";
 export const seconds = (t: number) => String(Math.round((t / FLICKS_PER_SECOND) * 1000) / 1000);
-const round = (x: number) => Math.round(x * 10_000) / 10_000;
 const BY_HAND: [string, string] = ["", "set by hand"];
 const EVERY: [string, string][] = [
   ["1", "frame"],
@@ -30,8 +29,8 @@ const EVERY: [string, string][] = [
 ];
 
 /** `0.5` is `[1, 2]`. */
-function fraction(text: string) {
-  const [of, all] = [Math.round(numberIn(text) * 10_000), 10_000];
+function fraction(speed: number) {
+  const [of, all] = [Math.round(speed * 10_000), 10_000];
   const most = (a: number, b: number): number => (b ? most(b, a % b) : a);
   const by = Math.abs(most(all, of)) || 1;
   return [of / by, all / by];
@@ -54,6 +53,7 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
   const [last, setLast] = useState(said);
   if (said && JSON.stringify(said) !== JSON.stringify(last)) setLast(said);
   const [frames, setFrames] = useState("4");
+  const amountOf = useAmount();
   const ends = useEnds(engine, now);
   if (!last) return null;
   const { shift, speed, hold, step, own } = last;
@@ -63,35 +63,48 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
     run({ name, args: { placement, ...args }, ...seen } as Command);
   const set = (args: object) => tell("clock.set", args);
   /** Another length, or none any more. `hold` may not know yet what was pressed just before. */
-  const holds = async (which: (typeof hold)[number], len?: number) => {
+  const holding = async (which: (typeof hold)[number], len?: number, hand = false) => {
     const now = await engine?.ask("clock.of", { placement, t: 0 });
     const all = now && "hold" in now ? now.hold.map(({ at, len }) => ({ at, len })) : [];
-    const n = all.findIndex(({ at, len }) => at === which.at && len === which.len);
-    if (n < 0) return false;
+    // A hand has changed how long it is already.
+    const n = all.findIndex(({ at, len }) => at === which.at && (hand || len === which.len));
+    if (n < 0) return undefined;
     all.splice(n, 1, ...(len === undefined ? [] : [{ at: which.at, len }]));
-    return set({ hold: all });
+    return { placement, hold: all };
   };
-  const len = flicks((numberIn(frames) * fps[1]) / fps[0]);
+  const holdHere = async () => {
+    const n = await amountOf(frames, "number");
+    if (n === undefined) return;
+    tell("clock.hold", { ...when, len: flicks((n * fps[1]) / fps[0]) }, { seenShot });
+  };
+  const remove = async (which: (typeof hold)[number]) => {
+    const args = await holding(which);
+    if (args) set(args);
+  };
   const [first] = step;
   const every = !first ? "1" : step.length > 1 || first.range ? "" : String(first.every);
   const known = EVERY.some(([one]) => one === every);
   return (
     <fieldset aria-label="Its own time">
       <legend>Its own time</legend>
-      <Fields
+      <Numbers
+        as="duration"
         labels={["Later by"]}
-        values={[seconds(shift)]}
+        values={[shift / FLICKS_PER_SECOND]}
+        show={short}
         does="clock.set"
-        enter={([text = ""]) => set({ shift: flicks(numberIn(text)) })}
-      />{" "}
-      s{" "}
-      <Fields
+        args={([shift = 0]) => ({ placement, shift: flicks(shift) })}
+      />
+      <Numbers
+        as="number"
         labels={["Speed of time"]}
-        values={[String(round(speed))]}
+        values={[speed]}
+        show={(x) => short(x, 4)}
+        unit="×"
         does="clock.set"
-        enter={([text = ""]) => set({ rate: fraction(text) })}
-      />{" "}
-      ×{speed < 0 && ' It runs back until "Later by", and stays at its beginning from then on.'}{" "}
+        args={([speed = 1]) => ({ placement, rate: fraction(speed) })}
+      />
+      {speed < 0 && ' It runs back until "Later by", and stays at its beginning from then on.'}{" "}
       <Choice
         label="Moves every"
         does="clock.set"
@@ -112,7 +125,7 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
       <Do
         name="clock.hold"
         off={now.t === undefined ? "Not while it plays" : undefined}
-        onClick={() => tell("clock.hold", { ...when, len }, { seenShot })}
+        onClick={holdHere}
       >
         Hold here
       </Do>
@@ -127,14 +140,15 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
             >
               {one.t === null ? "never" : `${seconds(one.t)} s`}
             </Do>{" "}
-            <Fields
+            <Numbers
+              as="duration"
               labels={[`Hold ${at + 1} for`]}
-              values={[seconds(one.len)]}
+              values={[one.len / FLICKS_PER_SECOND]}
+              show={short}
               does="clock.set"
-              enter={([text = ""]) => holds(one, flicks(numberIn(text)))}
-            />{" "}
-            s{" "}
-            <Do name="clock.set" onClick={() => holds(one)}>
+              args={([len = 0], { hand }) => holding(one, flicks(len), hand)}
+            />
+            <Do name="clock.set" onClick={() => remove(one)}>
               Remove
             </Do>
           </li>

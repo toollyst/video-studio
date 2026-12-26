@@ -7,10 +7,10 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, FOLLOW, GIMBAL,
-    HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS,
-    PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE,
-    TIME_READ, UNDER, VIEWS, WHERE,
+    AMOUNT, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, FOLLOW,
+    GIMBAL, HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS,
+    SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -225,6 +225,21 @@ define! {
         film: FilmId,
         /// The moment from which `+` and `-` go on. Without it the beginning of the film.
         now: Option<Time>,
+    }
+
+    /// How much somebody means who types an amount: `3.2+0.5`, `50cm`, `(1+2)/4`, `50km/h`. `+12`
+    /// is 12 more than now, and `-5` is 5 below 0.
+    Question "amount.read" -> AMOUNT, See, Quick, ["친 값 읽기", "Read an amount"],
+    AmountRead {
+        /// What was typed.
+        text: String => ["\"50cm\"", "\"+12\"", "\"3.2+0.5\""],
+        /// What it is of. The answer is in metres, degrees, millimetres of a lens, kelvins,
+        /// metres in a second, or seconds. Without a unit it is in the same, but a speed in km/h.
+        kind as "as": String where ["length", "angle", "lens", "temperature", "speed", "duration", "number"],
+        /// How much it is now, in the unit of the answer. `+` goes on from there.
+        now: Option<f64>,
+        /// The film whose frames are counted in `12f`.
+        film: Option<FilmId>,
     }
 
     /// What was done, the oldest step first.
