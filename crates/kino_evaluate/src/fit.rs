@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use kino_document::{Handle, Key, Keyed, Keys, Turn, TurnAxes};
+use kino_document::{Handle, Key, Keys, Turn, TurnAxes};
 use kino_math::{AxisOrder, FLICKS_PER_SECOND, Quat, Time};
 
 use crate::differs::between;
-use crate::keys::keys_at;
+use crate::keys::number_at;
 
 /// The angles at `time`. An axis without keys is as it is in `still`. `sorted` is as for the keys
 /// of any value.
@@ -14,8 +14,7 @@ use crate::keys::keys_at;
 pub fn angles_at(axes: &TurnAxes, still: &Turn, time: Time, sorted: bool) -> [f64; 3] {
     let mut e = still.angles(axes.order);
     for (e, axis) in e.iter_mut().zip(axes.all()) {
-        let is = keys_at(&axis.keys, Keyed::Number, time, sorted);
-        *e = is.and_then(|is| is.to().ok()).unwrap_or(*e);
+        *e = number_at(&axis.keys, time, sorted).unwrap_or(*e);
     }
     e
 }

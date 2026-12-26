@@ -54,10 +54,13 @@ async function openShots(page: Page) {
 }
 
 async function rename(page: Page, name: string) {
+  const before = await steps(page).allInnerTexts();
   await entity(page).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Name", { exact: true }).press("Enter");
   await expect(entity(page)).toContainText(`${name} (`);
+  // The list of what was done comes a moment later.
+  await expect.poll(() => steps(page).allInnerTexts()).not.toEqual(before);
 }
 
 const sizeOf = (disk: Disk, id: string) =>

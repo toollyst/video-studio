@@ -13,7 +13,7 @@ use crate::facing::{Axes, Looks};
 use crate::follow::{self, follows, heard};
 use crate::frame::{swapped, times};
 use crate::kept::Kept;
-use crate::keys::{keys_at, lay, solved, value_at};
+use crate::keys::{amount_at, keys_at, lay, solved};
 use crate::layers::{motion_of, written_at};
 use crate::way::{Track, points_of};
 
@@ -242,7 +242,7 @@ fn weight(layer: &Layer, time: Time) -> Result<Option<f64>, String> {
             "it lies on what is below as \"{mode}\", which is not known here"
         ));
     }
-    let w = value_at(&layer.weight, time).filter(|w| w.is_finite());
+    let w = amount_at(&layer.weight, time).filter(|w| w.is_finite());
     let w = w.ok_or("its weight cannot be calculated yet")?;
     Ok(Some(w).filter(|w| *w != 0.0))
 }
@@ -636,7 +636,7 @@ fn now<'a>(
     let counts = not.is_none();
     LayerNow {
         layer,
-        weight: value_at(&layer.weight, time),
+        weight: amount_at(&layer.weight, time),
         has,
         counts,
         why: not.map(String::from).or(why),

@@ -160,11 +160,45 @@ fn slope([h, k]: [f64; 2], [before, after]: [f64; 2]) -> f64 {
     3.0 * (h + k) / ((2.0 * k + h) / before + (k + 2.0 * h) / after)
 }
 
+/// How the numbers of a key are read: those of its value, those of a handle, and whether it says
+/// how bright it is.
+struct Reads<T> {
+    value: fn(Keyed, &T) -> Option<Numbers>,
+    away: fn(Keyed, &T) -> Option<Numbers>,
+    nits: fn(&T) -> bool,
+}
+
+impl<T: Field> Reads<T> {
+    /// By way of what a file has.
+    const ANY: Self = Self {
+        value: |keyed, v| numbers(keyed, &v.write()),
+        away: |keyed, v| away(keyed, &v.write()),
+        nits: |v| v.write().get("nits").is_some(),
+    };
+}
+
+/// A number is there already. Making a text of it and reading that again, which gives the same,
+/// takes most of the time that everything else takes together.
+const PLAIN: Reads<f64> = Reads {
+    value: |_, v| alone(*v),
+    away: |_, v| alone(*v),
+    nits: |_| false,
+};
+
+fn alone(v: f64) -> Option<Numbers> {
+    // Zero has no sign, as in a file.
+    v.is_finite().then_some([v + 0.0, 0.0, 0.0, 0.0])
+}
+
 impl Part {
     /// From the key `at` to the one after it. `None` when one of them is another sort of value,
     /// or there is none.
     fn of<T: Field>(keys: &[&Key<T>], at: usize, keyed: Keyed) -> Option<Self> {
-        let read = |at: usize| numbers(keyed, &keys.get(at)?.v.write());
+        Self::read(keys, at, keyed, &Reads::ANY)
+    }
+
+    fn read<T>(keys: &[&Key<T>], at: usize, keyed: Keyed, reads: &Reads<T>) -> Option<Self> {
+        let read = |at: usize| (reads.value)(keyed, &keys.get(at)?.v);
         let (from, to) = (keys.get(at)?, keys.get(at + 1)?);
         let ends = [read(at)?, read(at + 1)?];
         let way = match from.shape.as_str() {
@@ -193,16 +227,15 @@ impl Part {
         }
         let handle = |handle: &Option<Handle<T>>| {
             let handle = handle.as_ref()?;
-            Some((handle.t.flicks() as f64, away(keyed, &handle.v.write())?))
+            Some((handle.t.flicks() as f64, (reads.away)(keyed, &handle.v)?))
         };
-        let said = |key: &Key<T>| key.v.write().get("nits").is_some();
         Some(Self {
             way,
             long: seconds(from.t, to.t) * FLICKS_PER_SECOND as f64,
             ends,
             slopes,
             handles: [handle(&from.out), handle(&to.r#in)],
-            nits: said(from) || said(to),
+            nits: (reads.nits)(&from.v) || (reads.nits)(&to.v),
         })
     }
 
@@ -333,23 +366,50 @@ fn near<T>(keys: &[Key<T>], time: Time, sorted: bool) -> (Vec<&Key<T>>, Option<u
 /// one before. Otherwise those that do not are left out. `None` when there are no keys.
 #[must_use]
 pub fn keys_at<T: Field>(keys: &[Key<T>], keyed: Keyed, time: Time, sorted: bool) -> Option<Json> {
+    Some(match goes(keys, keyed, time, sorted, &Reads::ANY)? {
+        Goes::Stays(v) => v.write(),
+        Goes::On(all, nits) => written(keyed, all, nits),
+    })
+}
+
+/// The same for keys that are numbers.
+#[must_use]
+pub(crate) fn number_at(keys: &[Key<f64>], time: Time, sorted: bool) -> Option<f64> {
+    let is = match goes(keys, Keyed::Number, time, sorted, &PLAIN)? {
+        Goes::Stays(v) => *v,
+        Goes::On(all, _) => all[0],
+    };
+    Some(alone(is)?[0])
+}
+
+/// What it is at a moment: what a key says, or something between two of them, and whether that
+/// says how bright it is.
+enum Goes<'a, T> {
+    Stays(&'a T),
+    On(Numbers, bool),
+}
+
+fn goes<'a, T>(
+    keys: &'a [Key<T>],
+    keyed: Keyed,
+    time: Time,
+    sorted: bool,
+    reads: &Reads<T>,
+) -> Option<Goes<'a, T>> {
     let (keys, at) = near(keys, time, sorted);
     let at = at.unwrap_or_default();
-    let from = keys.get(at)?;
+    let from = *keys.get(at)?;
     if time <= from.t || at + 1 == keys.len() || from.shape == "step" {
-        return Some(from.v.write());
+        return Some(Goes::Stays(&from.v));
     }
     if from.shape == "jump" {
-        return Some(keys[at + 1].v.write());
+        return Some(Goes::Stays(&keys[at + 1].v));
     }
-    let part = Part::of(&keys, at, keyed);
-    Some(part.map_or_else(
-        || from.v.write(),
-        |part| {
-            let after = seconds(from.t, time) * FLICKS_PER_SECOND as f64;
-            written(keyed, part.at(after), part.nits)
-        },
-    ))
+    let Some(part) = Part::read(&keys, at, keyed, reads) else {
+        return Some(Goes::Stays(&from.v));
+    };
+    let after = seconds(from.t, time) * FLICKS_PER_SECOND as f64;
+    Some(Goes::On(part.at(after), part.nits))
 }
 
 /// The handles between a key and the next one with which `free` goes where these keys go now: the
@@ -436,6 +496,15 @@ pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize
     }
     keys.insert(after, new);
     after
+}
+
+/// The same as [`value_at`] for a number.
+pub(crate) fn amount_at(value: &Value<f64>, time: Time) -> Option<f64> {
+    match value {
+        Value::Fixed(value) => Some(*value),
+        Value::Keys(Keys { keys, .. }) => number_at(keys, time, false),
+        _ => None,
+    }
 }
 
 /// The value at `time`, when it is written down or made of keys.
@@ -577,6 +646,50 @@ mod tests {
                 assert!(far.abs() <= width * 1e-9, "{shape}: {far} of {width}");
             }
         }
+    }
+
+    #[test]
+    fn a_number_is_the_same_to_the_last_bit_with_and_without_a_text_of_it() {
+        let (mut dice, mut same) = (Dice(3), 0);
+        for _ in 0..3_000 {
+            let mut keys = Vec::new();
+            for key in some_keys(&mut dice, "auto") {
+                let shapes = ["auto", "line", "step", "jump", "free", "free", "free"];
+                let mut handle = || {
+                    let t = Time::from_flicks(dice.below((9_000 * MS) as u64) as i64);
+                    let v = [dice.part() * 1e3, -0.0, f64::INFINITY, 0.1][dice.below(4) as usize];
+                    let handle = Handle {
+                        t,
+                        v,
+                        ..Handle::default()
+                    };
+                    (dice.below(2) == 0).then_some(handle)
+                };
+                let [into, out] = [handle(), handle()];
+                let all = [number(&key.v).unwrap(), -0.0, 1.0 / 3.0, f64::NAN];
+                keys.push(Key {
+                    t: key.t,
+                    v: all[dice.below(8).saturating_sub(4) as usize],
+                    r#in: into,
+                    out,
+                    shape: shapes[dice.below(7) as usize].into(),
+                    ..Key::default()
+                });
+            }
+            for _ in 0..20 {
+                let t = Time::from_flicks(dice.below((80_000 * MS) as u64) as i64);
+                let sorted = dice.below(2) == 0;
+                let text = keys_at(&keys, Keyed::Number, t, sorted).unwrap();
+                let (text, is) = (number(&text), number_at(&keys, t, sorted));
+                assert_eq!(
+                    text.map(f64::to_bits),
+                    is.map(f64::to_bits),
+                    "{keys:?} at {t:?}"
+                );
+                same += usize::from(is.is_some());
+            }
+        }
+        assert!(same > 30_000, "{same}");
     }
 
     #[test]

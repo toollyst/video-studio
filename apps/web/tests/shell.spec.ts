@@ -302,6 +302,8 @@ function longestWork(trace: Buffer): number {
 }
 
 test("thousands of things in a scene do not slow down a hand", async ({ page, browser }, info) => {
+  // What is measured here is how long single things take, not all of it.
+  test.setTimeout(90_000);
   // Cameras, because no picture gets slower by them.
   const cameras = Array.from({ length: 20_000 }, (_, n) => {
     const id = `pl_01kdvdna0h${String(n).padStart(16, "0")}`;

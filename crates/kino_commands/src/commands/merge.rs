@@ -273,6 +273,11 @@ struct Plan {
     froze: Vec<String>,
 }
 
+/// How often one value is looked at while it is written anew before that is given up: so often, and
+/// so often more for each moment.
+const LOOKS: usize = 2_000;
+const LOOKS_EACH: usize = 60;
+
 /// How something moves, before and after its layers change.
 struct Job<'a> {
     id: PlacementId,
@@ -289,6 +294,10 @@ struct Job<'a> {
     lacks: Cell<bool>,
     /// Whether something goes around too often for that.
     spins: Cell<bool>,
+    /// How often a value can still be looked at. Stays 0 when that was too little for one.
+    left: Cell<usize>,
+    /// The largest number that this value comes from.
+    large: Cell<f64>,
     /// Whether nobody can say what something was that had to be written down.
     blind: Cell<bool>,
 }
@@ -340,6 +349,10 @@ impl Job<'_> {
             starts.truncate(1);
             seen = &[];
         }
+        self.large.set(0.0);
+        if self.left.get() > 0 {
+            self.left.set(LOOKS + LOOKS_EACH * seen.len());
+        }
         Fit {
             starts,
             seen,
@@ -347,6 +360,8 @@ impl Job<'_> {
             tight: self.tight,
             reach: self.reach,
             instead: RefCell::default(),
+            left: &self.left,
+            large: &self.large,
         }
     }
 
@@ -868,6 +883,8 @@ impl Job<'_> {
             let at = |t: i64, instead: Option<(usize, Four)>| {
                 let x = self.known(full.says(which(n + 1), about, t, instead), [0.0; 4]);
                 let b = if adding { below(t) } else { [0.0; 4] };
+                let all = x.iter().chain(&b).map(|x| x.abs());
+                self.large.set(all.fold(self.large.get(), f64::max));
                 [0, 1, 2, 3].map(|i| match adding && times {
                     true if i < 3 => x[i] / b[i],
                     _ => x[i] - b[i],
@@ -1286,6 +1303,8 @@ fn settle(
             anew,
             lacks: Cell::default(),
             spins: Cell::default(),
+            left: Cell::new(LOOKS),
+            large: Cell::default(),
             blind: Cell::default(),
         };
         let plan = make(&job);
@@ -1295,6 +1314,9 @@ fn settle(
         }
         if job.spins.get() {
             return Err(bad("it goes around too fast to be written anew"));
+        }
+        if job.left.get() == 0 {
+            return Err(bad("it moves too far or too wildly to be written anew"));
         }
         let mut plan = plan?;
         if job.blind.get() {

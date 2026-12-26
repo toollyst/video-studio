@@ -112,8 +112,10 @@ async function lose(page: Page, file: string) {
       await project.removeEntry("cache", { recursive: true }).catch(() => {});
       const parts = await project.getDirectoryHandle("parts");
       for await (const part of parts.keys()) {
-        const file = await (await parts.getFileHandle(part)).getFile();
-        if (file.size === size) await parts.removeEntry(part).then(() => lost++);
+        // One that is being written gets its real name in the meantime.
+        const handle = await parts.getFileHandle(part).catch(() => undefined);
+        const file = await handle?.getFile().catch(() => undefined);
+        if (file?.size === size) await parts.removeEntry(part).then(() => lost++);
       }
     }
     return lost;

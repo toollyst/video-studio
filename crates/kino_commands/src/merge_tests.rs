@@ -992,8 +992,18 @@ fn what_cannot_be_one_layer_says_why() {
         };
         keys.replace(is, &format!(r#""out":{{"t":9000000,"v":{v}}},{is}"#))
     };
+    // No number is within a millimeter of what comes of these, however many keys there are.
+    let away = |z: f64| [-3.602_879_701_896_396e17, -15.7, z];
+    let slow = path(&[(0.0, away(-1.3)), (1.0, away(2.6)), (47.0, away(-4.2))]);
+    let much = r#""mode":"over","weight":{"keys":[{"t":0,"v":-9007199254740992},{"t":33163200000,"v":1}]}"#;
+    let huge = format!("{much},{slow}");
+    // Nor when it is what is between two of them, which are 64 meters from the next number.
+    let there = path(&[(0.0, away(2.0)), (47.0, away(3.0))]);
     let words = [
-        ("HUENEW", &*hue(NEWER)),
+        ("HUGE", &*huge),
+        ("DISTANT", &slow),
+        ("THERE", &there),
+        ("HUENEW", &hue(NEWER)),
         ("HUENITS", &hue(&RED.replace('}', r#","nits":"high"}"#))),
         ("HUEMORE", &hue(&RED.replace('}', r#","newer":4}"#))),
         (
@@ -1077,6 +1087,8 @@ fn what_cannot_be_one_layer_says_why() {
         OVER,BADLY | OVER,SIZE | is at the one before
         OVER,FAR | BY:"layer",GOES | too long to be written anew
         BY:"layer",SPINS | BY:"layer",OTHER | too fast to be written anew
+        OVER,GOES | HUGE | too far or too wildly | convert
+        OVER,THERE | FADES,DISTANT | too far or too wildly | convert
         OVER,GOES | "locked":true,OVER,SIZE | is locked | convert
         OVER,NONE | OVER,SIZE | has no size | convert
         OVER,GOES | OVER,HUENEW | cannot be read | convert

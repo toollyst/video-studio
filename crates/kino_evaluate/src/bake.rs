@@ -1,6 +1,6 @@
 //! What layers say together, written down again as one: moments, and what is between them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use kino_document::{
@@ -183,6 +183,10 @@ pub struct Fit<'a> {
     pub reach: [f64; 2],
     /// The moments of which a key somewhere else has the value.
     pub instead: RefCell<BTreeMap<i64, i64>>,
+    /// How often it can still be looked at. When nothing is left, what was made is not to be used.
+    pub left: &'a Cell<usize>,
+    /// The largest number that what is written comes from.
+    pub large: &'a Cell<f64>,
 }
 
 /// Something that is not found within so long can be a jump.
@@ -292,7 +296,29 @@ impl Fit<'_> {
         let seen = self.seen[first..].iter().take_while(move |t| **t < b);
         // At least some, but nobody sees what is that short.
         let some = if b - a < LOOK { 0..0 } else { 1..8 };
-        seen.copied().chain(some.map(move |n| a + (b - a) * n / 8))
+        let all = seen.copied().chain(some.map(move |n| a + (b - a) * n / 8));
+        all.take_while(|_| self.can_look(1))
+    }
+
+    /// Whether it can still be looked at so often. What needs a key at nearly every moment, with
+    /// all of them looked at again for each, would take for ever.
+    fn can_look(&self, often: usize) -> bool {
+        self.left.set(self.left.get().saturating_sub(often));
+        self.left.get() > 0
+    }
+
+    /// The moment from which another piece goes on. None when no number would be close enough,
+    /// however many pieces there are, because `is` or what it comes from is that large.
+    fn goes_on(&self, t: i64, is: f64, limit: f64) -> Option<i64> {
+        if is.abs().max(self.large.get()) * f64::EPSILON * 8.0 > limit {
+            self.left.set(0);
+        }
+        (self.left.get() > 0).then_some(t)
+    }
+
+    /// The same for every small step between two moments.
+    fn can_walk(&self, [a, b]: [i64; 2]) -> bool {
+        self.can_look(((b - a) / LOOK) as usize)
     }
 
     /// The moment nearest to `t` at which another piece can begin between two others: one that is
@@ -398,7 +424,9 @@ pub fn bake_keys(fit: &Fit, keyed: Keyed, adds: bool, at: &dyn Fn(i64) -> Four) 
     };
     let all = fit.spans(&|a, b| off(at(a), at(b)), &mut |ends| {
         let is = piece((ends, false));
-        worst(&mut fit.between(ends), &|t| off(is.at(t), at(t)))
+        let t = worst(&mut fit.between(ends), &|t| off(is.at(t), at(t)))?;
+        let v = at(t);
+        (0..4).try_fold(t, |t, i| fit.goes_on(t, v[i], limit[i]))
     });
     let all: Vec<_> = all.into_iter().map(piece).collect();
     keys_of((first, at(first)), &all, &to)
@@ -468,7 +496,7 @@ pub fn bake_path(fit: &Fit, calc: &Calc, id: LayerId, at: &dyn Fn(i64) -> [f64; 
     };
     let leg = |(ends, waits): Span| {
         let mut two = ends.map(point);
-        if waits {
+        if waits || !fit.can_walk(ends) {
             let even = Pace::Word("even".into());
             (two[0].leave, two[1].arrive) = (even.clone(), even);
         } else {
@@ -484,10 +512,11 @@ pub fn bake_path(fit: &Fit, calc: &Calc, id: LayerId, at: &dyn Fn(i64) -> [f64; 
             let two = leg((ends, false));
             let track = Track::of(&two);
             let is = |t| track.walk(&two, calc, Time::from_flicks(t));
-            worst(&mut fit.between(ends), &|t| {
+            let t = worst(&mut fit.between(ends), &|t| {
                 let is = is(t).map(|(_, path, (s, _))| path.place(s));
                 is.map_or(f64::INFINITY, |is| far(is, at(t)))
-            })
+            })?;
+            fit.goes_on(t, length(at(t)), near)
         });
         points = vec![point(fit.ends()[0])];
         for [from, to] in legs.into_iter().map(leg) {
@@ -573,7 +602,7 @@ pub fn bake_turn(
         for t in between_ends(ends, LOOK) {
             walk.at(t);
         }
-        if walk.left == 0 {
+        if walk.left == 0 || !fit.can_walk(ends) {
             return None;
         }
         let of = ends.map(|t| fit.of(t));

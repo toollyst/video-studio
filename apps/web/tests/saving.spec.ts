@@ -259,13 +259,15 @@ const inFolder = (page: Page, name: string): Promise<Record<string, string>> =>
       }
     };
     const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
-    // While the project is saved, a file can go after it was listed. Then all is read again.
+    // While the project is saved, a file can go or become another one after it was listed. Then
+    // all is read again.
+    const gone = ["NotFoundError", "NotReadableError"];
     for (let left = 5; ; left--) {
       try {
         await walk(folder, "");
         return all;
       } catch (error) {
-        if (!left || (error as Error).name !== "NotFoundError") throw error;
+        if (!left || !gone.includes((error as Error).name)) throw error;
         for (const path in all) delete all[path];
       }
     }
