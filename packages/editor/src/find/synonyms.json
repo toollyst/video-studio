@@ -21,6 +21,7 @@
   "translate": ["placement.move"],
   "rotate 회전": ["placement.rotate"],
   "scale": ["placement.scale"],
+  "snap floor drop 스냅 착지": ["placement.toGround"],
   "parent 부모 link constrain": ["placement.setParent"],
   "skybox": ["scene.setSky"],
   "playhead": ["play.seek"],

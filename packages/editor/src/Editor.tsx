@@ -101,9 +101,9 @@ import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
-import { Canvas } from "./view/Canvas.tsx";
+import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
-import { type Keys, type Quality, View } from "./view/View.tsx";
+import { type Keys, type Pressed, type Presses, type Quality, View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], overlays: [], camera: null, where: {} };
 
@@ -720,10 +720,11 @@ export function Editor() {
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
     const isOne = name === "placement.setParent" || name === "placement.delete";
-    if (!isOne && name !== "entity.delete") return inLayer(command);
+    const isSome = name === "placement.toGround";
+    if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
-    const id = "placement" in args ? args.placement : args.entity;
-    const isSeen = chosenIn(outline, id).placements.some(({ scene }) => scene === inView);
+    const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
+    const isSeen = chosenIn(outline, id ?? "").placements.some(({ scene }) => scene === inView);
     if (!now || !isSeen || "t" in args || "T" in args) return command;
     return { ...command, args: { ...args, ...now.when }, seenShot: now.shot } as Command;
   });
@@ -876,7 +877,7 @@ export function Editor() {
     return { ask, when: { t }, shot, says: timeText(t, countOf(settings)) };
   }
 
-  function touchAt(spot: Spot, aspect: number, whole: boolean) {
+  function touchAt(spot: Spot, aspect: number, { again, ...how }: Presses) {
     const [turn, now, engine] = [newTurn(), moment(atOnce()), running.current];
     const touched = turn.before.then(() => {
       // Neither may be what it was when the hand came: something can still have been on its way.
@@ -886,7 +887,8 @@ export function Editor() {
       };
       const its = () => newest.current.bent;
       const isHere = here !== undefined;
-      return engine && now && touch(engine, now, chosen, spot, aspect, isHere, its, whole, layer);
+      const as = { ...how, again: again ? taken.current : undefined };
+      return engine && now && touch(engine, now, chosen, spot, aspect, isHere, its, as, layer);
     });
     return { turn, touched };
   }
@@ -924,7 +926,7 @@ export function Editor() {
       };
       return { says, to, commit, cancel: started.cancel };
     }
-    const [first] = touched.hits;
+    const { first } = touched;
     const at = touched.placements.findIndex(({ id }) => id === first?.placement);
     const one = touched.placements[at];
     if (!first || !one) return undefined;
@@ -957,7 +959,7 @@ export function Editor() {
   }
 
   /** Something was pressed: it is chosen, or this is where what is chosen has to be now. */
-  function pressAt(touched: Touched | undefined, more: boolean, twice: boolean) {
+  function pressAt(touched: Touched | undefined, { more, twice, again }: Pressed) {
     if (!touched) return;
     if (!here) {
       const held = heldOf(touched);
@@ -972,7 +974,13 @@ export function Editor() {
       }
       // One press on a line could be the first of two, and must not choose something else.
       if (held) return;
-      const id = touched.hits[0]?.placement;
+      // The first of two already chose something.
+      if (twice) return;
+      const ids = [...new Set(touched.hits.map(({ placement }) => placement))];
+      // Another press at the same place takes what is behind, and after the last the first.
+      const before = again && !more && taken.current ? ids.indexOf(taken.current) : -1;
+      const id = ids[(before + 1) % ids.length];
+      taken.current = id;
       if (id || !more) choose(id ?? "", more);
       return;
     }
@@ -984,6 +992,37 @@ export function Editor() {
     const name = `Be here at ${touched.moment.says}`;
     if (!way) return refuse("It is behind the camera, so nothing says how far away it has to be");
     run({ name: "batch", args: together(name, goes, way), seenShot: touched.moment.shot });
+  }
+
+  /** Chooses all that is in a part of the picture and not pinned. */
+  async function chooseIn({ box, more = false, covered = false }: Args["view.chooseIn"]) {
+    const [now, engine] = [moment(atOnce()), running.current];
+    if (!now || !engine) return refused("badValue", "no scene is seen");
+    const shape = shapeOf(settings?.size);
+    const size = shape.map((side) => Math.max(1, Math.round((side * 1920) / Math.max(...shape))));
+    const ask = { ...now.ask, box, size, covered, pinned: false };
+    const said = await engine.ask("view.inBox", ask);
+    if ("refused" in said) return said;
+    const ids = said.placements;
+    setAll((all) => {
+      if (!more) return ids;
+      const others = all.filter((id) => !ids.includes(id));
+      return ids.every((id) => all.includes(id)) ? others : [...others, ...ids];
+    });
+    setJoint(undefined);
+    return undefined;
+  }
+
+  async function chooseAt({ point, more, pinned = false }: Args["view.chooseAt"]) {
+    const [now, engine] = [moment(atOnce()), running.current];
+    if (!now || !engine) return refused("badValue", "no scene is seen");
+    const [width, height] = shapeOf(settings?.size);
+    const ask = { ...now.ask, point, aspect: width / height, pinned };
+    const said = await engine.ask("view.pick", ask);
+    if ("refused" in said) return said;
+    const id = said.hits[0]?.placement;
+    if (id || !more) choose(id ?? "", more ?? false);
+    return undefined;
   }
 
   /** Takes back the last thing that was done to what is chosen or where it stands. */
@@ -1062,7 +1101,7 @@ export function Editor() {
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
     const deletes = pressed?.does === "shot.delete" && on !== undefined;
-    const always = deletes || /^(history|motion|find|help)/.test(pressed?.does ?? "");
+    const always = deletes || /^(history|motion|placement|find|help)/.test(pressed?.does ?? "");
     return always || (ready && filmId) ? pressed : undefined;
   }
 
@@ -1171,6 +1210,8 @@ export function Editor() {
   const seenOn = seenPaths.some(([id]) => id === on?.placement) ? on : undefined;
   const bent = seenOn?.one?.shape === "free" ? seenOn.one.id : undefined;
   const newest = useRef({ picked, on, bent });
+  /** What the last press on the picture took. */
+  const taken = useRef<string>(undefined);
   useLayoutEffect(() => {
     newest.current = { picked, on, bent };
   });
@@ -1279,6 +1320,8 @@ export function Editor() {
       if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
       choose(id, more ?? false);
     },
+    "view.chooseAt": chooseAt,
+    "view.chooseIn": chooseIn,
     "point.choose": ({ point, more }) => {
       if (!point) return setPoints(undefined);
       const its = Object.entries(paths).find(([, { points }]) =>
@@ -1458,6 +1501,8 @@ export function Editor() {
     "history.undoThis": undoThis,
     "motion.setPointAt": placeHere,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
+    "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
+      command("placement.toGround", { placements, ...more }),
     "scene.applySet": ({ scene, set, seed }) =>
       outline && later && put(later.putIn(outline, scene, set as SetFile, seed)),
     "shot.add": addShot,
@@ -1756,8 +1801,17 @@ export function Editor() {
             lookAround={lookAround}
             free={isFree}
             touch={touchAt}
+            pick={(at) => {
+              const { spot: point, aspect } = at;
+              if (playing || !seenNow) return;
+              return engine?.ask("view.pick", { ...seenNow.ask, point, aspect });
+            }}
             press={pressAt}
             grab={grab}
+            box={(box, more, covered) => {
+              chooseIn({ box, more, covered }).then((why) => why && refuse(why.refused.say));
+            }}
+            all={every.map(({ id }) => id)}
             placing={here !== undefined}
             engine={engine}
             paths={seenPaths.map(([, path]) => path)}

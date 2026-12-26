@@ -1,13 +1,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
 import type { Ask, SmallPicture } from "../src/bridge/messages.ts";
+import { SmallPictures } from "../src/bridge/small-pictures.ts";
 import { Channel, line, named } from "./line.ts";
 
 /** What is wanted, and what is known of it already. */
 const wanted = (asks: Ask[]) =>
   asks.map((ask) => {
     if (ask.do !== "wantSmall") return ask.do;
-    return ask.all.map(({ of, known }) => ("shot" in of ? `${of.shot}${known ?? ""}` : "")).join();
+    return ask.all
+      .map(({ of, known }) => `${"shot" in of ? of.shot : of.entity}${known ?? ""}`)
+      .join();
   });
 const done = { ok: true as const, value: '{"changed":[],"undo":true,"redo":false}' };
 const nothing = { ok: true as const, value: "" };
@@ -15,8 +18,8 @@ const nothing = { ok: true as const, value: "" };
 test("whatever may be old is asked for at once, and what came too early once more", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
-  const heard = ["a", "b", "c"].map((id) => engine.shotPicture(id));
-  engine.shotPicture("nobody hears this one");
+  const heard = ["a", "b", "c"].map((id) => engine.smallPicture({ shot: id }));
+  engine.smallPicture({ shot: "nobody hears this one" });
   for (const one of heard) one.subscribe(() => {});
   const small = (shot: string, print?: string) => {
     const picture: SmallPicture = {
@@ -49,8 +52,28 @@ test("whatever may be old is asked for at once, and what came too early once mor
     ["new", 2],
     ["3", 1],
   ]);
-  engine.shotPicture("d").subscribe(() => {});
+  engine.smallPicture({ entity: "d" }).subscribe(() => {});
   await vi.waitFor(() => expect(wanted(asks).at(-1)).toBe("d"));
+});
+
+test("only so many that nobody sees are kept, and those that somebody sees always", async () => {
+  const want = vi.fn(async () => {});
+  const all = new SmallPictures(want);
+  const seen = all.watch({ entity: "seen" });
+  seen.subscribe(() => {});
+  const ids = Array.from({ length: 500 }, (_, at) => `en_${at}`);
+  const first = ids.map((entity) => all.watch({ entity }));
+  for (const one of first) one.subscribe(() => {})();
+  // The first one is looked at once more.
+  first[0]?.subscribe(() => {})();
+  await vi.waitFor(() => expect(want).toHaveBeenCalledOnce());
+  const kept = ids.filter((entity, at) => all.watch({ entity }) === first[at]);
+  expect(kept).toEqual(["en_0", ...ids.slice(301)]);
+  expect(all.watch({ entity: "seen" })).toBe(seen);
+  // Another project can have it too, and then it goes on.
+  all.forget();
+  expect(all.watch({ entity: "seen" })).toBe(seen);
+  expect(all.watch({ entity: "en_499" })).not.toBe(first[499]);
 });
 
 afterEach(() => {

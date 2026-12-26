@@ -933,6 +933,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
     },
   },
+  "placement.toGround": {
+    help: "Puts each of these on what is right under it, with all that goes along with it. It goes straight down from its middle until the lowest of it stands on the first surface there. What it is sunk into it comes out of. What is all inside of something, as in a room, stands on the floor of that. They never stand on each other, and what goes along with another one of them only goes with that. A path comes along as a whole. What has nothing under it stays where it is.",
+    args: {
+      placements: "What goes there, all in one scene.",
+      t: "The moment of the scene at which it stands there. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "play.seek": {
     help: "Goes to a moment of a film, also while it plays.",
     args: {
@@ -1260,6 +1268,22 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       more: "Whether the others stay chosen. Then one that is chosen already is no more.",
     },
   },
+  "view.chooseAt": {
+    help: "Chooses what the picture shows at a point.",
+    args: {
+      point: "The point of the picture, from (0, 0) at the top left to (1, 1).",
+      more: "Whether the others stay chosen. Then one that is chosen already is no more.",
+      pinned: "Whether that can be something pinned. Without it it cannot.",
+    },
+  },
+  "view.chooseIn": {
+    help: "Chooses all that is seen in a part of the picture and not pinned.",
+    args: {
+      box: "Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y.",
+      more: "Whether the others stay chosen. Then these are no more when all of them are already.",
+      covered: "Whether what is all behind something else is chosen too.",
+    },
+  },
   "view.frame": {
     help: "Goes to a frame of the film.",
     args: {
@@ -1269,6 +1293,22 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "view.hide": {
     help: "Folds the small picture away, or shows it again.",
     args: {},
+  },
+  "view.inBox": {
+    help: "What is seen in a part of the picture, in the order of the scene.",
+    args: {
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      box: "Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y.",
+      size: "How many points the picture has.",
+      covered: "Whether what is all behind something else is in there too.",
+      pinned: "Whether what is pinned is in there. Without it it is.",
+    },
   },
   "view.look": {
     help: "Looks from somewhere else, around what is in the middle now. The project stays as it is.",
@@ -1294,6 +1334,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       open: "The point of these paths whose handles are seen.",
       reach: "How far from the hand that can be, in heights of the picture. Without it 0.012.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+      pinned: "Whether what is pinned counts. Without it it does.",
     },
   },
   "view.quality": {

@@ -19,7 +19,6 @@ use kino_store::{Kind, Memory, Store, Trouble, Write};
 use crate::answer::{answer, files_as_text, line, refused};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
-use crate::mesh::drawn;
 use crate::problems::Lines;
 use crate::sample::daylight;
 
@@ -27,6 +26,9 @@ use crate::sample::daylight;
 pub(crate) mod answer_tests;
 #[cfg(test)]
 mod card_tests;
+mod choose;
+#[cfg(test)]
+mod choose_tests;
 pub mod export;
 #[cfg(test)]
 mod keys_tests;
@@ -70,6 +72,8 @@ pub struct Engine {
     kept: RefCell<Kept>,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
+    /// What has a line around it on screen, in its order.
+    marks: Vec<PlacementId>,
 }
 
 /// All that is done to get from a moment to a picture.
@@ -94,17 +98,21 @@ impl Drawing {
         }
     }
 
+    /// What has these numbers gets a line around it, over all that a picture is.
     fn draw(
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
-        moment: &Moment,
+        (moment, marked): (&Moment, Vec<u32>),
         meshes: &Meshes,
         pictures: &Pictures,
     ) -> Skipped {
-        self.finishing.draw(gpu, view, moment, |light| {
+        self.scene.mark(marked);
+        let skipped = self.finishing.draw(gpu, view, moment, |light| {
             self.scene.draw(gpu, light, moment, meshes, pictures)
-        })
+        });
+        self.scene.draw_line(gpu, view);
+        skipped
     }
 }
 
@@ -160,6 +168,7 @@ impl Engine {
             album: RefCell::default(),
             kept: RefCell::default(),
             away: None,
+            marks: Vec::new(),
         })
     }
 
@@ -409,7 +418,7 @@ impl Engine {
         all.moment.finish = self
             .drag
             .look(project, |project, _| chosen_finish(project, film));
-        self.show_moment(&mut all.moment, Some((scene, time)), None);
+        self.show_moment(&mut all, Some((scene, time)), None);
         seen(&all, self.views.aspect())
     }
 
@@ -443,7 +452,7 @@ impl Engine {
     fn show_film_moment(&mut self, is: Option<&mut FilmMoment>) {
         if let Some(is) = is {
             let scene = is.scene.map(|scene| (scene, is.t));
-            self.show_moment(&mut is.at.moment, scene, Some(is.shot));
+            self.show_moment(&mut is.at, scene, Some(is.shot));
         }
     }
 
@@ -587,7 +596,7 @@ impl Engine {
     /// The same for one that is drawn together with the one before.
     fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
         for (key, shape) in all.all_shapes() {
-            self.meshes.need(&self.gpu, *key, || drawn(*shape));
+            self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
         }
         if is_scene {
             daylight(&mut all.moment);
@@ -628,6 +637,17 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
+        self.picture_with(moment, Vec::new(), width, height)
+    }
+
+    /// The same with a line around what has these numbers.
+    fn picture_with(
+        &mut self,
+        moment: &Moment,
+        marked: Vec<u32>,
+        width: u32,
+        height: u32,
+    ) -> impl Future<Output = Drawn> + use<> {
         // Most of what the screen is drawn with is good for this too. To get it ready once more
         // would hold up a film that begins to play.
         let away = self.away.take().unwrap_or_else(|| self.drawing());
@@ -635,7 +655,7 @@ impl Engine {
         let mut skipped = Skipped::default();
         let picture = self.gpu.picture(width, height, |view| {
             let pictures = &self.album.borrow().on_card;
-            skipped = drawing.draw(&self.gpu, view, moment, &self.meshes, pictures);
+            skipped = drawing.draw(&self.gpu, view, (moment, marked), &self.meshes, pictures);
         });
         async move { Ok((picture.await?, skipped)) }
     }

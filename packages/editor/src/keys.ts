@@ -9,6 +9,7 @@ export const KEYS = {
   "history.undoThis": "Ctrl+Alt+Z",
   "motion.deletePoints": "Delete",
   "motion.setPointAt": "Shift+P",
+  "placement.toGround": "D",
   "play.toggle": "Space",
   "shot.cutTo": "1–9",
   "shot.delete": "Delete",
@@ -66,6 +67,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     if (command) return { does: "shot.split" };
     return alone ? { does: "view.tool" } : undefined;
   }
+  if (is("d") && alone) return { does: "placement.toGround" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };
   return alone && (key === "Delete" || key === "Backspace") ? { does: "shot.delete" } : undefined;
 }

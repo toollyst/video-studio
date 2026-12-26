@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use kino_document::{Breaks, Place, PlacementId, Point, Project, SceneId};
+use kino_frame::MeshKey;
+use kino_mesh::Solid;
 
 use crate::follow::Moment;
 use crate::in_shot::InShot;
@@ -35,6 +37,8 @@ pub struct Kept {
     pub(crate) inside: bool,
     /// Whether somebody only looks at where things are, and not at how fast.
     pub(crate) no_speeds: bool,
+    /// The triangles of the shapes that rays came near. A key stands for the same shape always.
+    pub(crate) solids: Vec<(MeshKey, Rc<Solid>)>,
     /// The last shot that had something of its own.
     pub(crate) shot: Option<Box<InShot>>,
     /// How many of them were calculated.

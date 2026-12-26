@@ -26,6 +26,7 @@ import type {
   Refused,
   SceneView,
   Size,
+  SmallOf,
   View,
   ViewChange,
   Views,
@@ -34,7 +35,7 @@ import { apply } from "./outline.ts";
 import { Parts, UNFETCHED } from "./parts.ts";
 import { Past } from "./past.ts";
 import { Reader } from "./pictures.ts";
-import { ShotPictures, type Small } from "./shot-pictures.ts";
+import { type Small, SmallPictures } from "./small-pictures.ts";
 import type { Store } from "./store.ts";
 import { Answered, Together, Value, type Watched } from "./watch.ts";
 
@@ -128,7 +129,7 @@ export class Engine {
   /** What is only fetched when it is needed. It outlives the engine too. */
   readonly parts: Parts;
   #leaveParts: () => void;
-  #small = new ShotPictures((all) => this.#ask({ do: "wantSmall", all }));
+  #small = new SmallPictures((all) => this.#ask({ do: "wantSmall", all }));
 
   constructor(line: Line, store?: Store, jobs = new JobList(), parts = new Parts()) {
     this.#line = line;
@@ -377,11 +378,11 @@ export class Engine {
   }
 
   /**
-   * The small picture of a shot. It is drawn when somebody hears it and nothing else is asked
-   * for, and again when it looks different.
+   * The small picture of a shot or an entity. It is drawn when somebody hears it and nothing else
+   * is asked for, and again when it looks different.
    */
-  shotPicture(shot: string): Watched<Small | undefined> {
-    return this.#small.watch(shot);
+  smallPicture(of: SmallOf): Watched<Small | undefined> {
+    return this.#small.watch(of);
   }
 
   /** Says that a part came, or that it did not. */
@@ -396,7 +397,7 @@ export class Engine {
   }
 
   #drawn({ of, picture }: Extract<News, { small: object }>["small"]): void {
-    if ("shot" in of) this.#small.heard(of.shot, picture);
+    this.#small.heard(of, picture);
   }
 
   #played(now: PlayState & Partial<Played>): void {
@@ -431,9 +432,9 @@ export class Engine {
 
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
   async ask<Name extends keyof Answers>(name: Name, args?: object): Promise<Answers[Name]> {
-    const said = JSON.parse(
-      await this.#ask({ do: "ask", question: JSON.stringify({ name, args }) }),
-    );
+    const question = JSON.stringify({ name, args });
+    const does = name === "view.inBox" ? "inBox" : "ask";
+    const said = JSON.parse(await this.#ask({ do: does, question }));
     // The engine says only once which views are gone.
     if (name === "engine.views") this.#shown(said);
     return said;

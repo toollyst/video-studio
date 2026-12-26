@@ -62,7 +62,7 @@ pub(crate) const DONE: Shape = Either(&[
 const LEFT: Shape = named!["Left":
     /// Whose it is.
     placement: Text,
-    what: Word(&["target", "value", "camera", "focus", "path", "parent"]),
+    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground"]),
     /// For people.
     why: Text,
 ];
@@ -627,7 +627,18 @@ pub(crate) const LEGS: Shape = named!["Legs":
 
 pub(crate) const PICKED: Shape = named!["Picked":
     /// The nearest first, with the place where the picture shows it.
-    hits: List(&Group(group![placement: Text, at: POINT])),
+    hits: List(&Group(group![
+        placement: Text,
+        at: POINT,
+        /// Which way the surface looks there, on the side from which it is seen, with length 1.
+        normal: POINT,
+        /// How far that is from the camera, in meters.
+        distance: Number,
+        /// The number of the face. `null` for a point, which is drawn over the picture.
+        face: OrNull(&Whole),
+        /// Which side of the entity that is, seen from its front.
+        side: OrNull(&Word(&["front", "back", "left", "right", "top", "bottom"])),
+    ])),
     /// The moment of the scene.
     t: Whole,
     /// `null` when nothing is seen.
@@ -677,6 +688,8 @@ const SIGHT: Shape = named!["Sight":
     /// Against the direction in which it looks.
     back: POINT,
 ];
+
+pub(crate) const IN_BOX: Shape = Group(group![placements: List(&Text)]);
 
 pub(crate) const UNDER: Shape = Either(&[Group(group![at: OrNull(&POINT)]), REFUSED]);
 

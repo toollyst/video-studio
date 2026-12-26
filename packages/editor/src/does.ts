@@ -17,6 +17,7 @@ export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "motion.evenSpeed": [],
   "motion.setPointAt": [],
   "placement.drop": ["entity"],
+  "placement.toGround": [],
   "shot.add": [],
   "shot.cutTo": ["camera"],
   "shot.join": [],

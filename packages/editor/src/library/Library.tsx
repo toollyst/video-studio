@@ -5,6 +5,8 @@ import type { Outline } from "../bridge/messages.ts";
 import { Do, DoingContext } from "../Do.tsx";
 import { byId, chosenIn, numberedAlike } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { useOnScreen } from "../use.ts";
+import { SmallPicture } from "../view/SmallPicture.tsx";
 import { CATEGORIES } from "./kinds.ts";
 import { Make } from "./Make.tsx";
 import { Mesh } from "./Mesh.tsx";
@@ -19,13 +21,13 @@ type Props = {
   disabled: boolean;
 };
 
-type Row = Pick<Outline["entities"][number], "id" | "name" | "category"> & {
+type Row = Pick<Outline["entities"][number], "id" | "name" | "category" | "kind"> & {
   /** With a number when another one is called the same. */
   shown: string;
   /** Above the first one of its category. */
   head: string | undefined;
 };
-type RowsProps = Pick<Props, "chosen" | "disabled"> & {
+type RowsProps = Pick<Props, "engine" | "chosen" | "disabled"> & {
   rows: Row[];
   remove: (id: string) => void;
 };
@@ -43,8 +45,8 @@ const Rows = memo(function Rows({ rows, chosen, ...more }: RowsProps) {
 
 type LineProps = Omit<RowsProps, "rows" | "chosen"> & { row: Row; isChosen: boolean };
 
-const Line = memo(function Line({ row, isChosen, disabled, remove }: LineProps) {
-  const { id, name, shown, category, head } = row;
+const Line = memo(function Line({ engine, row, isChosen, disabled, remove }: LineProps) {
+  const { id, name, shown, category, kind, head } = row;
   const [naming, setNaming] = useState(false);
   return (
     <li>
@@ -58,6 +60,7 @@ const Line = memo(function Line({ row, isChosen, disabled, remove }: LineProps) 
           aria-pressed={isChosen}
           onDoubleClick={() => setNaming(true)}
         >
+          {kind === "shape" && <Look engine={engine} entity={id} />}
           {shown} ({category})
         </Do>
       )}
@@ -77,6 +80,16 @@ const Line = memo(function Line({ row, isChosen, disabled, remove }: LineProps) 
     </li>
   );
 });
+
+/** How it looks. Nothing is drawn for those that nobody sees. */
+function Look({ engine, entity }: { engine: Engine | undefined; entity: string }) {
+  const [ref, isSeen] = useOnScreen();
+  return (
+    <span ref={ref} className="look">
+      {isSeen && <SmallPicture engine={engine} of={{ entity }} />}
+    </span>
+  );
+}
 
 const marked = (input: HTMLInputElement | null) => input?.select();
 
@@ -114,8 +127,8 @@ export function Library({ engine, outline, quiet, chosen, disabled }: Props) {
   const { entity } = chosenIn(outline, chosen);
   const shown = outline.entities.filter(({ id }) => id !== quiet);
   const names = numberedAlike(shown.map(({ name }) => name));
-  const all = shown.map(({ id, name, category }, at) => {
-    return { id, name, category, shown: names[at] ?? name };
+  const all = shown.map(({ id, name, category, kind }, at) => {
+    return { id, name, category, kind, shown: names[at] ?? name };
   });
   const groups = Map.groupBy(all, ({ category }) => category);
   const known = CATEGORIES.map(({ is }) => is as string);
@@ -157,7 +170,7 @@ export function Library({ engine, outline, quiet, chosen, disabled }: Props) {
         </div>
       )}
       <h2>Entities</h2>
-      <Rows {...{ rows, chosen, disabled, remove }} />
+      <Rows {...{ engine, rows, chosen, disabled, remove }} />
       {entity && <Mesh engine={engine} entity={entity.id} />}
     </Panel>
   );

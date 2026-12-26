@@ -36,11 +36,28 @@ impl Gpu {
         height: u32,
         draw: impl FnOnce(&wgpu::TextureView),
     ) -> Coming {
+        let mut draw = Some(draw);
+        self.picture_of(Picture::FORMAT, [width, height], &mut |view| {
+            if let Some(draw) = draw.take() {
+                draw(view);
+            }
+        })
+    }
+
+    /// The same for something else that has four bytes a point. `draw` is called once.
+    pub fn picture_of(
+        &self,
+        format: wgpu::TextureFormat,
+        [width, height]: [u32; 2],
+        draw: &mut dyn FnMut(&wgpu::TextureView),
+    ) -> Coming {
         // Without this, too little memory on the card ends the whole program.
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let other = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let (width, height) = (width.max(1), height.max(1));
-        let (buffer, padded) = self.drawn(width, height, draw);
+        let (texture, buffer, padded) = self.room(format, width, height);
+        draw(&texture.create_view(&Default::default()));
+        self.bring(&texture, &buffer, padded);
         let ready = Later::new();
         let theirs = ready.clone();
         buffer.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
@@ -76,32 +93,29 @@ impl Gpu {
         })
     }
 
-    /// Gives the card all of the work. The picture comes into a buffer in which every row has so
+    /// Where the picture is drawn, and the buffer that it comes into, in which every row has so
     /// many bytes.
-    fn drawn(
+    fn room(
         &self,
+        format: wgpu::TextureFormat,
         width: u32,
         height: u32,
-        draw: impl FnOnce(&wgpu::TextureView),
-    ) -> (wgpu::Buffer, u32) {
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
+    ) -> (wgpu::Texture, wgpu::Buffer, u32) {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
-            size,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: Picture::FORMAT,
+            format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        draw(&texture.create_view(&Default::default()));
-
         // The card wants every row to start at a multiple of 256 bytes.
         let padded = (width * BYTES_PER_POINT).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -110,20 +124,24 @@ impl Gpu {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
+        (texture, buffer, padded)
+    }
+
+    /// Gives the card the rest of the work.
+    fn bring(&self, texture: &wgpu::Texture, buffer: &wgpu::Buffer, padded: u32) {
         let mut work = self.device.create_command_encoder(&Default::default());
         work.copy_texture_to_buffer(
             texture.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
+                buffer,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded),
                     rows_per_image: None,
                 },
             },
-            size,
+            texture.size(),
         );
         self.queue.submit([work.finish()]);
-        (buffer, padded)
     }
 }

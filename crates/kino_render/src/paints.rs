@@ -45,9 +45,21 @@ pub(crate) struct Ready {
     pub(crate) pictured: Option<wgpu::RenderPipeline>,
 }
 
+/// What is drawn of things instead of their colours.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Draws {
+    /// How far away they are, and nothing else.
+    Depth,
+    /// The first of the two numbers that each has on its surface.
+    Number,
+}
+
 /// Paints on the card. All copies are the same.
 #[derive(Clone)]
 pub(crate) struct Paints(Rc<Shared>);
+
+/// What draws no colours for one of [`All::made`], or for all that push nothing.
+type Place = ((Option<usize>, Draws), wgpu::RenderPipeline);
 
 struct Shared {
     bindings: wgpu::BindGroupLayout,
@@ -59,6 +71,7 @@ struct Shared {
     format: wgpu::TextureFormat,
     plain: wgpu::RenderPipeline,
     checks: wgpu::RenderPipeline,
+    places: RefCell<Vec<Place>>,
     all: RefCell<All>,
     bell: Arc<Bell>,
 }
@@ -146,12 +159,18 @@ impl Paints {
         let fixed = |light| {
             let programs = Paint::default().programs(light, &REST, false);
             let whole = programs.map(|programs| programs.whole).unwrap_or_default();
-            pipeline(gpu, &bare, format, &shader(gpu, "fixed", whole))
+            pipeline(
+                gpu,
+                &bare,
+                Some(("kino_point", format)),
+                &shader(gpu, "fixed", whole),
+            )
         };
         let paints = Self(Rc::new(Shared {
             split: split_table(gpu),
             plain: fixed(PLAIN),
             checks: fixed(CHECKS),
+            places: RefCell::default(),
             bindings,
             blank,
             bare,
@@ -190,7 +209,8 @@ impl Paints {
         let name = &paint.name;
         let alone = shader(gpu, name, programs.alone.clone());
         let whole = shader(gpu, name, programs.whole.clone());
-        let pipeline = pipeline(gpu, &self.0.bare, self.0.format, &whole);
+        let point = Some(("kino_point", self.0.format));
+        let pipeline = pipeline(gpu, &self.0.bare, point, &whole);
         let failed = scope.pop();
         State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
     }
@@ -268,7 +288,36 @@ impl Paints {
         let programs = paint.programs(LIGHT, &REST, true);
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
         let shader = shader(gpu, &paint.name, whole);
-        pipeline(gpu, &self.0.pictured, self.0.format, &shader)
+        let point = Some(("kino_point", self.0.format));
+        pipeline(gpu, &self.0.pictured, point, &shader)
+    }
+
+    /// What draws exactly the points that [`Paints::now`] draws of something with this paint, but
+    /// not their colours.
+    pub(crate) fn places(&self, gpu: &Gpu, key: PaintKey, draws: Draws) -> wgpu::RenderPipeline {
+        let All { names, made } = &*self.0.all.borrow();
+        let paint = names.get(&key).and_then(|(name, at)| {
+            let (text, state) = &made[*at];
+            let (name, text) = (name.clone(), text.clone());
+            let paint = Paint { name, text };
+            let own = matches!(state, State::Ready(_)) && paint.pushes();
+            own.then_some((*at, paint))
+        });
+        let which = (paint.as_ref().map(|(at, _)| *at), draws);
+        let mut places = self.0.places.borrow_mut();
+        if let Some((_, pipeline)) = places.iter().find(|(is, _)| *is == which) {
+            return pipeline.clone();
+        }
+        let paint = paint.map_or_else(Paint::default, |(_, paint)| paint);
+        let programs = paint.programs(PLAIN, &REST, false);
+        let whole = programs.map(|programs| programs.whole).unwrap_or_default();
+        let point = match draws {
+            Draws::Depth => None,
+            Draws::Number => Some(("kino_number", wgpu::TextureFormat::R32Uint)),
+        };
+        let pipeline = pipeline(gpu, &self.0.bare, point, &shader(gpu, "places", whole));
+        places.push((which, pipeline.clone()));
+        pipeline
     }
 
     /// What the shaders see of a picture.
@@ -358,12 +407,14 @@ pub(crate) fn shader(gpu: &Gpu, name: &str, program: String) -> wgpu::ShaderModu
     gpu.device.create_shader_module(shader)
 }
 
+/// `point` is what says the colour of a point, and how that is kept. Without it there is none.
 fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
-    format: wgpu::TextureFormat,
+    point: Option<(&str, wgpu::TextureFormat)>,
     shader: &wgpu::ShaderModule,
 ) -> wgpu::RenderPipeline {
+    let targets = point.map(|(_, format)| [Some(format.into())]);
     let buffers = [
         Some(wgpu::VertexBufferLayout {
             array_stride: 32,
@@ -394,12 +445,14 @@ fn pipeline(
             bias: Default::default(),
         }),
         multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: shader,
-            entry_point: Some("kino_point"),
-            compilation_options: Default::default(),
-            targets: &[Some(format.into())],
-        }),
+        fragment: point
+            .zip(targets.as_ref())
+            .map(|((name, _), targets)| wgpu::FragmentState {
+                module: shader,
+                entry_point: Some(name),
+                compilation_options: Default::default(),
+                targets,
+            }),
         multiview_mask: None,
         cache: None,
     };

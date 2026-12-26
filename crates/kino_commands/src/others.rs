@@ -8,7 +8,7 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
-    FOLLOW, GIMBAL, HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
+    FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
     OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG,
     SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
@@ -210,6 +210,36 @@ define! {
         reach: Option<f64>,
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
         into: Option<LayerId>,
+        /// Whether what is pinned counts. Without it it does.
+        pinned: Option<bool>,
+    }
+
+    /// What is seen in a part of the picture, in the order of the scene.
+    Question "view.inBox" -> Either(&[IN_BOX, REFUSED]), See, Quick,
+        ["네모 안에 보이는 것", "What is in a part of the picture"],
+    InBox {
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y.
+        r#box as "box": [f64; 4] => ["[0.2,0.2,0.6,0.5]"],
+        /// How many points the picture has.
+        size: [u32; 2] => ["[960,540]"],
+        /// Whether what is all behind something else is in there too.
+        covered: Option<bool>,
+        /// Whether what is pinned is in there. Without it it is.
+        pinned: Option<bool>,
     }
 
     /// The place on which something stands. `null` when it hangs in the air.
@@ -487,6 +517,30 @@ define! {
         id: String,
         /// Whether the others stay chosen. Then one that is chosen already is no more.
         more: Option<bool>,
+    }
+
+    /// Chooses what the picture shows at a point.
+    App "view.chooseAt" -> NOTHING, See, Quick,
+        ["그림의 한 점에 있는 것 고르기", "Choose what is at a point"] when ["scene"],
+    ChooseAt {
+        /// The point of the picture, from (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// Whether the others stay chosen. Then one that is chosen already is no more.
+        more: Option<bool>,
+        /// Whether that can be something pinned. Without it it cannot.
+        pinned: Option<bool>,
+    }
+
+    /// Chooses all that is seen in a part of the picture and not pinned.
+    App "view.chooseIn" -> NOTHING, See, Quick,
+        ["네모 안의 것 고르기", "Choose what is in a box"] when ["scene"],
+    ChooseIn {
+        /// Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y.
+        r#box as "box": [f64; 4] => ["[0.2,0.2,0.6,0.5]"],
+        /// Whether the others stay chosen. Then these are no more when all of them are already.
+        more: Option<bool>,
+        /// Whether what is all behind something else is chosen too.
+        covered: Option<bool>,
     }
 
     /// Chooses a point of the path of what is chosen.

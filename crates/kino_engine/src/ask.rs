@@ -90,12 +90,17 @@ pub struct Around<'a> {
 /// {"now":-1, "always":{"target":"pl_…", …}, "spans":[], "away":6.02, "late":0.3, "why":null}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
-/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}, "path":null}
+/// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4], "normal":[0,1,0], "distance":3.2, "face":2,
+///           "side":"top"}], "t":1411200000, "camera":{}, "path":null}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778,
 ///                              "paths":["pl_…"], "open":"pt_…"}}
 /// {"hits":[], "t":1411200000, "camera":{},
 ///  "path":{"is":"line", "placement":"pl_…", "after":"pt_…", "u":0.43, "at":[1.4,0,0.5]}}
+///
+/// {"name":"view.inBox", "args":{"film":"fi_…", "n":77, "box":[0.2,0.2,0.6,0.5],
+///                               "size":[960,540]}}
+/// {"placements":["pl_…"]}
 ///
 /// {"name":"under", "args":{"placement":"pl_…", "t":1411200000}}
 /// {"at":[0,0,2]}
@@ -145,7 +150,9 @@ pub struct Around<'a> {
 /// bends it. What is seen at a point of a picture comes the nearest first, with where the
 /// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
 /// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. Of the `paths` it says what a
-/// hand would take there: a handle of the point `open`, or a point, or the line. `under` is about
+/// hand would take there: a handle of the point `open`, or a point, or the line. `view.inBox` is
+/// answered by `Engine::in_box`: of all that is `covered` it knows only when that is asked for.
+/// `under` is about
 /// the place on which something stands, and has `null` when it hangs in the air.
 ///
 /// `side` is how many points a picture can have on its longer side. A color that does not fit
@@ -196,13 +203,18 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
+        // It takes a picture that has to be drawn first, see `Engine::in_box`.
+        "view.inBox" => Err(Refusal::bad(
+            "the answer to \"view.inBox\" has to be waited for",
+        )),
         "under" => {
             let Under { placement: id, t } = Under::read(args)?;
             there(project, id)?;
             let scene = project.placements[&id].0;
             let mut kept = around.kept.borrow_mut();
             let is = kept.evaluate_scene(project, scene, Through::Camera(None), t);
-            Ok(object([("at", under(&is, id).write())]))
+            let at = under(&mut kept, project, (scene, &is), id);
+            Ok(object([("at", at.write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
@@ -288,7 +300,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, under, film.frames, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, under, film.frames, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

@@ -240,7 +240,8 @@ function Stands({ placement, outline }: Omit<AttachedProps, "run">) {
       {inside} {moves && !follows && "moves the whole path"}
       {follows &&
         "Where it stands when it follows nothing. While a layer makes it follow something, its place is changed under Follow of that layer"}
-      {follows && !isCamera && " or by dragging it in the picture"}
+      {follows && !isCamera && " or by dragging it in the picture"}{" "}
+      <Do name="placement.toGround">To the ground</Do>
     </p>
   );
 }

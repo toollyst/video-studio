@@ -12,11 +12,15 @@ mod shapes;
 #[cfg(test)]
 mod shapes_tests;
 mod split;
+mod tree;
+#[cfg(test)]
+mod tree_tests;
 
 pub use draw::{Bounds, Drawn};
 pub use file::{Unreadable, pieces};
 pub use model::{Bones, Broken, Colors, Column, Edge, Groups, HARD, Model, Moved, SEAM, Uv};
 pub use split::split;
+pub use tree::{Met, Side, Solid, Tree};
 
 /// A shape as it is drawn. The first three lists are equally long: one entry for every point.
 #[derive(Clone, Debug, Default, PartialEq)]

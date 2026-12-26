@@ -334,9 +334,9 @@ test("in a new project the camera is always there, and a plane is seen on the fl
     [-170, 60, 0, 9113],
   ] as const) {
     await page.mouse.move(x, y);
-    if (right) await page.mouse.down();
+    if (right) await page.mouse.down({ button: "right" });
     await page.mouse.move(x + right, y + down, { steps: 3 });
-    await page.mouse.up();
+    await page.mouse.up({ button: "right" });
     await page.mouse.wheel(0, wheel);
     await expect
       .poll(async () => Math.abs((await red()) / wanted - 1), { intervals: [50] })
@@ -363,10 +363,10 @@ test("looking around changes nothing, and what is seen can become a camera", asy
   const box = await canvas(page).boundingBox();
   const drag = async () => {
     await page.mouse.move((box?.x ?? 0) + 400, (box?.y ?? 0) + 200);
-    await page.mouse.down();
+    await page.mouse.down({ button: "right" });
     // In one step, so that there is no other picture on the way.
     await page.mouse.move((box?.x ?? 0) + 500, (box?.y ?? 0) + 220);
-    await page.mouse.up();
+    await page.mouse.up({ button: "right" });
   };
   await drag();
   const turned = await shows(page, film, false);

@@ -15,7 +15,10 @@ const TWO_SHOTS = "tests/projects/two-shots";
 const test = base.extend({
   context: async ({ launchOptions, channel, baseURL }, use, info) => {
     const how = { ...launchOptions, ...(channel && { channel }), ...(baseURL && { baseURL }) };
-    const context = await chromium.launchPersistentContext(info.outputPath("browser"), how);
+    // High enough that the list of all commands leaves room for the buttons that are pressed.
+    const viewport = { width: 1280, height: 1080 };
+    const folder = info.outputPath("browser");
+    const context = await chromium.launchPersistentContext(folder, { ...how, viewport });
     await context.addInitScript(() => localStorage.setItem("kopfkino.example", "seen"));
     await use(context);
     await context.close();
