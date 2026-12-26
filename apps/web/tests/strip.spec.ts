@@ -48,7 +48,10 @@ test("a block is as wide as its shot is long, and none is there for one that is 
   await does(page, "add").click();
   await expect(field(page, "Number")).toHaveValue("001-0015");
   await field(page, "In the film").click();
-  const [first, last] = [/1 001-0010.*Camera A 2\.50 s/, /3 001-0020.*Camera B 1\.50 s/];
+  const [first, last] = [
+    /1 001-0010.*Camera A 00:00:00:00 · 2\.5 s · 60 f$/,
+    /3 001-0020.*Camera B 00:00:02:12 · 1\.5 s · 36 f$/,
+  ];
   await expect(blocks(page)).toHaveText([first, last]);
   const off = page.locator("[data-off]");
   await expect(off).toHaveText("2 001-0015");

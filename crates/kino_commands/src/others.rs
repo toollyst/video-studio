@@ -10,7 +10,7 @@ use crate::answers::{
     CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, FOLLOW, GIMBAL,
     HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS,
     PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE,
-    UNDER, VIEWS, WHERE,
+    TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -210,6 +210,21 @@ define! {
     FramesOf {
         /// The film.
         film: FilmId,
+    }
+
+    /// Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames,
+    /// `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of
+    /// the film.
+    Question "time.read" -> TIME_READ, See, Quick, ["친 시각 읽기", "Read a time"],
+    TimeRead {
+        /// What was typed.
+        text: String => ["\"7:05\"", "\"+12\"", "\"7.2s\""],
+        /// A moment of the film, or what its first frame is called.
+        kind as "as": String where ["film", "start"],
+        /// The film, for its rate and its first timecode.
+        film: FilmId,
+        /// The moment from which `+` and `-` go on. Without it the beginning of the film.
+        now: Option<Time>,
     }
 
     /// What was done, the oldest step first.

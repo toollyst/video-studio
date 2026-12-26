@@ -3,8 +3,8 @@
 //! only the keys in layers are looked at, not what comes out between them. What only a newer
 //! version can know is not looked at either.
 
-use kino_math::Time;
 use kino_math::color::Space;
+use kino_math::{FrameRate, Time, Timecode};
 
 use super::{Broken, Rule, field, motion, placed, times, way};
 use crate::change::{Place, Step};
@@ -295,13 +295,13 @@ pub fn grade(at: usize, is: f64) -> Vec<Limit> {
 
 /// What the first picture of a film is called.
 #[must_use]
-pub fn timecode(start: &str) -> Vec<Limit> {
-    let form = start.replace(|c: char| c.is_ascii_digit(), "0");
-    let fine = form == "00:00:00:00" || form == "00:00:00;00";
-    let bad = (!fine).then(|| start.to_string());
-    let say = format!("\"startTimecode\" should not be \"{start}\"");
-    let fix = "hours, minutes, seconds, frames: 01:00:00:00";
-    limit("timecode", "", 0, Vec::from_iter(bad), &say, fix)
+pub fn timecode(start: &str, [frames, seconds]: [u32; 2]) -> Vec<Limit> {
+    let why = FrameRate::new(frames, seconds).and_then(|fps| Timecode::new(start, fps).err());
+    why.map_or(Vec::new(), |why| {
+        let say = format!("\"startTimecode\" should not be \"{start}\": {}", why.say);
+        // Only the start. With the rate in here, another rate would be a new mistake.
+        limit("timecode", "", 0, vec![start.into()], &say, &why.fix)
+    })
 }
 
 /// Over how much of its path something turns.
@@ -452,7 +452,10 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             for (at, is) in all.into_iter().enumerate() {
                 say(&[field("grade")], grade(at, is));
             }
-            say(&[field("startTimecode")], timecode(&film.start_timecode));
+            say(
+                &[field("startTimecode")],
+                timecode(&film.start_timecode, film.fps),
+            );
         }
         Place::Data(id) if let Some(data) = project.data.get(&id) => {
             say(&[], word(data.word));

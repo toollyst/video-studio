@@ -6,6 +6,7 @@ import { Do } from "../Do.tsx";
 import { nextName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen } from "../seen.ts";
+import type { ReadTime } from "../values/TimeField.tsx";
 import { FilmBar } from "./FilmBar.tsx";
 
 /**
@@ -23,6 +24,7 @@ type Props = {
   look: Look | FilmLook;
   seconds: number;
   go: (to: Partial<Time>) => void;
+  read: ReadTime;
   playing: boolean;
   missed: number;
   disabled: boolean;
@@ -33,7 +35,7 @@ type Props = {
 
 export function Timeline(props: Props) {
   const { outline, seen, look, seconds, go, playing, missed, disabled } = props;
-  const { frames, n, waiting } = seen;
+  const { film, frames, n, waiting } = seen;
   const names = outline.films.map(({ name }) => name);
   const name = names.length === 0 ? "Film" : nextName("Film", ["Film 1", ...names]);
   return (
@@ -48,13 +50,15 @@ export function Timeline(props: Props) {
       <Do name="film.create" given={{ name }}>
         New film
       </Do>
-      {frames && (
+      {film && frames && (
         <FilmBar
           outline={outline}
+          film={film}
           frames={frames}
           n={n}
           look={look}
           go={(n) => go({ moment: startOf(n, frames.fps) })}
+          read={props.read}
           playing={playing}
           missed={missed}
           disabled={disabled}

@@ -3,13 +3,14 @@
 use std::fmt::Write;
 
 use kino_commands::Refusal;
+use kino_commands::others::TimeRead;
 use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
 use kino_evaluate::{
     FilmFrames, FilmMoment, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
 };
-use kino_math::Time;
+use kino_math::{FrameRate, Time, Timecode, Unread};
 
 use crate::answer::line;
 use crate::ask::{is_called, left_out_rows, the_only};
@@ -33,6 +34,48 @@ pub fn answer_frames(project: &Project, id: FilmId) -> Result<Json, Refusal> {
         ("frames", all.frames.write()),
         ("shots", Is::List(shots.collect()).into()),
     ]))
+}
+
+/// Reads what somebody typed for a moment of a film, or for what its first frame is called.
+pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
+    let (id, typed) = (args.film, args.text);
+    let film = project.films.get(&id);
+    let film = film.ok_or_else(|| Refusal::unknown(format!("there is no film {id}")))?;
+    let [frames, seconds] = film.fps;
+    let rate = FrameRate::new(frames, seconds);
+    let rate = rate.ok_or_else(|| Refusal::bad("the film has no frames in a second"))?;
+    // One that is wrong is in the list of problems, and counts as 0.
+    let names = Timecode::new(&film.start_timecode, rate).unwrap_or(Timecode::midnight(rate));
+    let (mut all, name, fixed);
+    match args.kind.as_str() {
+        "film" => {
+            let read = names.read(&typed, args.now.unwrap_or_default());
+            let read = read.map_err(unread)?;
+            all = vec![("t", read.t.write()), ("frame", read.frame.write())];
+            (name, fixed) = (names.write(read.frame), read.fixed);
+        }
+        "start" => {
+            all = Vec::new();
+            (name, fixed) = names.read_start(&typed).map_err(unread)?;
+        }
+        other => {
+            let why = format!("nothing can be read as \"{other}\", only as film or start");
+            return Err(Refusal::bad(why));
+        }
+    }
+    all.push(("text", text(name)));
+    all.extend(fixed.then(|| ("fixed", true.write())));
+    let all = all.into_iter().map(|(name, json)| (name.into(), json));
+    Ok(Is::Object(all.collect()).into())
+}
+
+fn unread(Unread { say, fix, too_far }: Unread) -> Refusal {
+    let refusal = match too_far {
+        true => Refusal::range(say),
+        false => Refusal::bad(say),
+    };
+    let fix = Some(fix);
+    Refusal { fix, ..refusal }
 }
 
 /// A film and its frames.

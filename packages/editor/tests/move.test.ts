@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import type { Frame, Point, Refused, Sight, Where } from "../src/bridge/messages.ts";
-import { timecode } from "../src/bridge/time.ts";
 import { going, together } from "../src/move/command.ts";
 import { pathInWorld } from "../src/move/frame.ts";
 import { hold, type Touched } from "../src/move/hand.ts";
@@ -263,10 +262,4 @@ test("what goes along with something turned, stretched and leaning goes where th
     alone,
   );
   expect([goes, stays]).toEqual([[], ["what it goes along with has no size now"]]);
-});
-
-test("a frame is written with its hours, minutes and seconds", () => {
-  expect(timecode(173, [24, 1])).toBe("00:00:07:05");
-  expect(timecode(30 * 3661 + 29, [30000, 1001])).toBe("01:01:01:29");
-  expect(timecode(0, [1, 1])).toBe("00:00:00:00");
 });

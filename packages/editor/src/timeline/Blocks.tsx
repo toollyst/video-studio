@@ -1,7 +1,7 @@
 import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Name, Outline } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND } from "../bridge/time.ts";
+import { lengthText, nearestFrame, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { placementName, quietCamera } from "../names.ts";
 import { useSteady, useValue } from "../use.ts";
@@ -14,13 +14,14 @@ const NARROW = 24;
 const JOINT = 8;
 
 type Shot = Outline["shots"][number];
+type Film = Outline["films"][number];
 /** Two shots with nothing in between. */
 export type Joint = { front: string; back: string };
 
 type Props = {
   engine: Engine | undefined;
   outline: Outline;
-  film: Outline["films"][number];
+  film: Film;
   /** The shot on screen, as long as nothing plays. */
   now: string | undefined;
   chosen: string;
@@ -120,11 +121,12 @@ export const Blocks = memo(function Blocks(props: Props) {
   return (
     <>
       <div ref={bar} className="blocks" data-tool={tool || undefined}>
-        {on.map(({ shot, number, length }) => (
+        {on.map(({ shot, number, length, end: to }) => (
           <Block
             key={shot.id}
             {...{ engine, does, shot, number, length, down, move, letGo, end, click }}
             camera={camera(outline, shot)}
+            time={timeOf(shot.length, to - length, film)}
             isNow={shot.id === now}
             isChosen={shot.id === chosen}
             isWide={width * part(length) >= NARROW}
@@ -177,6 +179,8 @@ type BlockProps = {
   number: number;
   length: number;
   camera: string;
+  /** When it begins and how long it is. */
+  time: string;
   isNow: boolean;
   isChosen: boolean;
   /** Whether a picture can be seen in it. */
@@ -190,7 +194,7 @@ type BlockProps = {
 
 /** One shot. It is drawn again when something about it is new, whatever happens to the others. */
 const Block = memo(function Block(props: BlockProps) {
-  const { engine, does, shot, number, length, camera, isNow, isChosen, isWide } = props;
+  const { engine, does, shot, number, length, camera, time, isNow, isChosen, isWide } = props;
   const { down, move, letGo, end, click } = props;
   return (
     <Do
@@ -208,10 +212,17 @@ const Block = memo(function Block(props: BlockProps) {
       {isWide && <Small engine={engine} shot={shot.id} />}
       <b>{number}</b> <small>{shot.number}</small> {shot.name}
       <br />
-      {camera} {(shot.length / FLICKS_PER_SECOND).toFixed(2)} s
+      {camera} {time}
     </Do>
   );
 });
+
+/** `start` is where it begins in the film, and is missing for a shot that is not in there. */
+export function timeOf(length: number, start: number | undefined, { fps, startTimecode }: Film) {
+  const begins =
+    start !== undefined && `${timecode(nearestFrame(start, fps), fps, startTimecode)} · `;
+  return `${begins || ""}${lengthText(length, fps, start)}`;
+}
 
 function camera(outline: Outline, { kind, scene, camera }: Shot): string {
   if (kind !== "live") return kind;

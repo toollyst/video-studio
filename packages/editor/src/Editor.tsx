@@ -89,6 +89,7 @@ import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx
 import { Top, type Trouble } from "./top/Top.tsx";
 import { useSteady, useValue, useWatch, useWatchEach } from "./use.ts";
 import { UNSENT } from "./values/Fields.tsx";
+import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
 import { Canvas } from "./view/Canvas.tsx";
@@ -506,6 +507,17 @@ export function Editor() {
     setTrouble({ why, restart: false, refused, fix });
   }, []);
 
+  const read: ReadTime = useCallback(
+    async (args) => {
+      const said = await running.current?.ask("time.read", args);
+      const no = said && "refused" in said ? said.refused : undefined;
+      if (no) refuse(no.say, true, no.fix);
+      else setTrouble((old) => (old?.refused ? undefined : old));
+      return said && "refused" in said ? undefined : said;
+    },
+    [refuse],
+  );
+
   /** What is not looked at does not play. */
   function stop() {
     running.current?.play("play.stop").catch(() => {});
@@ -810,7 +822,8 @@ export function Editor() {
   /** What frame `n` shows, or a scene when no film is looked at. */
   function moment(n: number): Moment | undefined {
     if (outline && film && rate) {
-      const [says, when] = [timecode(n, rate), { T: startOf(n, rate) }];
+      const says = timecode(n, rate, film.startTimecode);
+      const when = { T: startOf(n, rate) };
       return { ask: { film: film.id, n }, when, shot: shotAt(outline, film, n)?.id, says };
     }
     if (!sceneId) return undefined;
@@ -1502,6 +1515,7 @@ export function Editor() {
       look={look}
       seconds={time.seconds}
       go={go}
+      read={read}
       playing={playing}
       missed={missed}
       disabled={!ready}
@@ -1538,6 +1552,7 @@ export function Editor() {
           frames={counted}
           recount={recount}
           run={run}
+          read={read}
         />
       ) : (
         settings && soon

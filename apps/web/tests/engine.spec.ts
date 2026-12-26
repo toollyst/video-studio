@@ -65,10 +65,7 @@ test("a project folder opens, and a damaged one says where", async ({ page }, in
       "Camera B (camera)",
     ]);
     await expect(entries("Scenes")).toHaveText(["001 Scene 1"]);
-    await expect(page.locator("[data-shot]")).toHaveText([
-      /001-0010.*2\.50 s/,
-      /001-0020.*1\.50 s/,
-    ]);
+    await expect(page.locator("[data-shot]")).toHaveText([/001-0010.*2\.5 s/, /001-0020.*1\.5 s/]);
   };
 
   await expect(choose).toBeEnabled();
@@ -430,7 +427,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await slider.fill("60");
   await expect(line).toHaveText("Shot 001-0020 · Camera B");
   await expect(blocks.last()).toHaveAttribute("aria-current", "true");
-  await expect(page.getByText("2.50 s", { exact: false }).first()).toBeVisible();
+  await expect(page.getByLabel("Timecode")).toHaveValue("00:00:02:12");
   await picture(before, false);
   const begins = await canvas.screenshot();
 

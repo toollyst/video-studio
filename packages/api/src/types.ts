@@ -116,6 +116,7 @@ export type QuestionName =
   | "project.problems"
   | "project.sleeping"
   | "project.tryCalc"
+  | "time.read"
   | "under"
   | "value.explain"
   | "value.fields"
@@ -609,7 +610,7 @@ export type Args = {
     aspect?: [number, number] | null | undefined;
     /** So many frames in so many seconds. */
     fps?: [number, number] | null | undefined;
-    /** What the first frame is called: hours, minutes, seconds, frames. */
+    /** What the first frame is called: hours, minutes, seconds, frames. With `;` before the frames, 29.97 and 59.94 are counted with drop frame. When only the rate changes, it becomes one that there is. */
     startTimecode?: string | null | undefined;
   };
   /** Changes how the light of a film becomes colors, and what is done to it before that. Only what is given changes. */
@@ -1465,6 +1466,17 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
+  /** Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of the film. */
+  "time.read": {
+    /** What was typed. */
+    text: string;
+    /** A moment of the film, or what its first frame is called. */
+    as: "film" | "start";
+    /** The film, for its rate and its first timecode. */
+    film: string;
+    /** The moment from which `+` and `-` go on. Without it the beginning of the film. */
+    now?: number | null | undefined;
+  };
   /** The place on which something stands. `null` when it hangs in the air. */
   "under": {
     /** What stands there. */
@@ -1786,6 +1798,7 @@ export type Answers = {
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
   "shot.split": Done | Refused;
+  "time.read": TimeRead | Refused;
   "under": {
     at: Point | null;
   } | Refused;
@@ -2658,6 +2671,17 @@ export type SurfaceValue = {
 
 export type SurfaceValues = {
   all: SurfaceValue[];
+};
+
+export type TimeRead = {
+  /** The moment of the film at which `frame` begins. A start has neither. */
+  t?: number;
+  /** The frame nearest to what was typed, from 0. */
+  frame?: number;
+  /** It as a timecode. */
+  text: string;
+  /** Only when drop frame leaves out what was typed. Then it is the first one of its minute. */
+  fixed?: boolean;
 };
 
 export type Turn = [number, number, number, number];

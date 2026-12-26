@@ -38,7 +38,7 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
   await make.click();
   await expect(page.getByRole("status")).toHaveText("Untitled 1");
   await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Camera A");
-  await expect(rows(page)).toHaveText(["001-001010.00240"]);
+  await expect(rows(page)).toHaveText(["001-001000:00:00:0010.00240"]);
   await expect(undo).toBeDisabled();
   await other(page, sample);
   await page.screenshot({ path: info.outputPath("new.png"), fullPage: true });
@@ -48,9 +48,9 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
     "24",
   );
   await choice("Frames per second").selectOption("30");
-  await expect(rows(page)).toHaveText(["001-001010.00240 → 300"]);
+  await expect(rows(page)).toHaveText(["001-001000:00:00:0010.00240 → 300"]);
   await undo.click();
-  await expect(rows(page)).toHaveText(["001-001010.00240"]);
+  await expect(rows(page)).toHaveText(["001-001000:00:00:0010.00240"]);
   await choice("Aspect").selectOption("9:16");
   const [width, height] = [page.getByLabel("Width"), page.getByLabel("Height")];
   await expect(width).toHaveValue("1080");
@@ -87,35 +87,35 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
   const frame = page.getByLabel("Frame", { exact: true });
   const rate = page.getByRole("combobox", { name: "Frames per second" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  /** Which frame is on, at which second, and in which shot. */
-  const on = async (n: number, seconds: string, shot: string) => {
+  /** Which frame is on, what it is called, and in which shot. */
+  const on = async (n: number, timecode: string, shot: string) => {
     await expect(frame).toHaveValue(`${n}`);
     await expect(bar).toHaveValue(`${n}`);
-    await expect(page.locator("main")).toContainText(` ${seconds} s`);
+    await expect(page.getByLabel("Timecode")).toHaveValue(timecode);
     await expect(page.locator("[data-now-shot]")).toContainText(shot);
   };
   const first = await canvas.screenshot();
   await bar.fill("72");
-  await on(72, "3.00", "Shot 001-0020");
+  await on(72, "00:00:03:00", "Shot 001-0020");
   const picture = await other(page, first);
 
   await rate.selectOption("60");
-  await on(180, "3.00", "Shot 001-0020");
+  await on(180, "00:00:03:00", "Shot 001-0020");
   await other(page, picture, false);
   await undo.click();
-  await on(72, "3.00", "Shot 001-0020");
+  await on(72, "00:00:03:00", "Shot 001-0020");
   await other(page, picture, false);
 
   // Slower and back again: the frame is the one it was, and not one nearby. The keys work while
   // the cursor still stands in the box, which then says the frame that is on.
   await rate.selectOption("60");
   await frame.fill("151");
-  await on(151, "2.52", "Shot 001-0020");
+  await on(151, "00:00:02:31", "Shot 001-0020");
   const between = await canvas.screenshot();
   await frame.press("Control+z");
-  await on(60, "2.50", "Shot 001-0020");
+  await on(60, "00:00:02:12", "Shot 001-0020");
   await frame.press("Control+Shift+z");
-  await on(151, "2.52", "Shot 001-0020");
+  await on(151, "00:00:02:31", "Shot 001-0020");
   await other(page, between, false);
   // Also when the film gets another rate while one of its scenes is on.
   const show = page.getByRole("combobox", { name: "Show" });
@@ -124,7 +124,7 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
   await rate.selectOption("24");
   await expect(rate).toHaveValue("24/1");
   await show.selectOption(film);
-  await on(60, "2.50", "Shot 001-0020");
+  await on(60, "00:00:02:12", "Shot 001-0020");
   expect(errors).toEqual([]);
 });
 

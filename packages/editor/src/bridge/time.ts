@@ -17,11 +17,51 @@ export function startOf(n: number, [frames, seconds]: Rate): number {
   return Number((all + rate - 1n) / rate);
 }
 
-/** Frame `n` as people write it: hours, minutes, seconds and frames. None is left out. */
-export function timecode(n: number, [frames, seconds]: Rate): string {
-  const rate = Math.max(1, Math.round(frames / seconds));
-  const all = [n / rate / 3600, (n / rate / 60) % 60, (n / rate) % 60, n % rate];
-  return all.map((part) => String(Math.floor(part)).padStart(2, "0")).join(":");
+/**
+ * What frame `n` is called in a film whose first one is called `start`, exactly as `Timecode` in
+ * `kino_math` writes it: hours, minutes, seconds and frames. A start that there is not counts as 0.
+ */
+export function timecode(n: number, rate: Rate, start = ""): string {
+  const names = Math.max(1, Math.round(rate[0] / rate[1]));
+  const digits = Math.max(2, `${names - 1}`.length);
+  const out = leftOut(rate);
+  const [, ...parts] = /^(\d\d):(\d\d):(\d\d)[:;](\d\d+)$/.exec(start) ?? [];
+  const [h = 0, m = 0, s = 0, f = 0] = parts.map(Number);
+  let drop = start[8] === ";";
+  const isThere = drop ? out > 0 && (m % 10 === 0 || s > 0 || f >= out) : true;
+  const fits = m < 60 && s < 60 && f < names && (parts[3]?.length ?? 0) <= digits;
+  let at = n;
+  if (parts.length > 0 && isThere && fits) {
+    const minutes = h * 60 + m;
+    at += (minutes * 60 + s) * names + f - (drop ? out * (minutes - Math.floor(minutes / 10)) : 0);
+  } else drop = false;
+  let all = Math.abs(at);
+  if (drop) {
+    // The first of ten minutes has all of its names, and the others leave out `out` of them.
+    const [ten, minute] = [600 * names - 9 * out, 60 * names - out];
+    const minutes = Math.max(0, Math.floor(((all % ten) - 60 * names) / minute) + 1);
+    all += out * (9 * Math.floor(all / ten) + minutes);
+  }
+  const seconds = Math.floor(all / names);
+  const [hour, minute, second] = [seconds / 3600, (seconds / 60) % 60, seconds % 60].map((x) =>
+    `${Math.floor(x)}`.padStart(2, "0"),
+  );
+  const frame = `${all % names}`.padStart(digits, "0");
+  return `${at < 0 ? "-" : ""}${hour}:${minute}:${second}${drop ? ";" : ":"}${frame}`;
+}
+
+/** How many names a minute leaves out with drop frame. 0 where there is no such thing. */
+export const leftOut = ([frames, seconds]: Rate) =>
+  [30_000, 60_000].indexOf((frames * 1001) / seconds) * 2 + 2;
+
+/**
+ * How long something is, in seconds and frames. Both of its ends go to the nearest frame, as in the
+ * engine, so of two equally long ones one can have a frame more: it depends on where they begin.
+ */
+export function lengthText(flicks: number, rate: Rate, start = 0): string {
+  const seconds = Math.round((flicks / FLICKS_PER_SECOND) * 1000) / 1000;
+  const frames = nearestFrame(start + Math.max(flicks, 0), rate) - nearestFrame(start, rate);
+  return `${seconds} s · ${frames} f`;
 }
 
 /** The frame that begins nearest to a moment, and of two equally near ones the later. */

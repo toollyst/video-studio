@@ -142,6 +142,14 @@ fn every_answer_looks_as_described() {
                 "history.undoThis",
                 &format!(r#"{{"records":["{placement}"]}}"#),
             ),
+            // By chance no text is a time.
+            (
+                "time.read",
+                &format!(
+                    r#"{{"text":"705","as":"{}","film":"{film}"}}"#,
+                    ["film", "start"][round / 2 % 2]
+                ),
+            ),
             // By chance two shots hardly ever belong together.
             (
                 "shot.split",

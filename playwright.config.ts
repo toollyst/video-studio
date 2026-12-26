@@ -75,6 +75,7 @@ export default defineConfig({
         "shell",
         "strip",
         "surface",
+        "timecode",
         "two-tabs",
         "views",
         "whole",

@@ -214,7 +214,11 @@ project.rename {"name":"a","title":"b"} | badValue | "title" is not known here
 project.paint {} | badValue | there is no command "project.paint"
 film.create {"id":"$film","name":"a"} | badValue | fi_01kdvdna01e008000000000001 is already used
 film.create {"id":"$box","name":"a"} | badValue | "id" should be an id that begins with "fi_"
-film.setFormat {"film":"$film","startTimecode":"1:00:00:00"} | badValue | "startTimecode" should not be "1:00:00:00"
+film.setFormat {"film":"$film","startTimecode":"1:00:00:00"} | badValue | "startTimecode" should not be "1:00:00:00": it is hours, minutes, seconds and frames, with two digits each
+film.setFormat {"film":"$film","startTimecode":"25:61:61:99"} | badValue | "startTimecode" should not be "25:61:61:99": minutes go to 59
+film.setFormat {"film":"$film","startTimecode":"00:00:00:24"} | badValue | "startTimecode" should not be "00:00:00:24": there is no frame 24 at 24 frames per second
+film.setFormat {"film":"$film","startTimecode":"00:00:00;00"} | badValue | "startTimecode" should not be "00:00:00;00": drop frame is only for 29.97 and 59.94
+film.setFormat {"film":"$film","fps":[30000,1001],"startTimecode":"00:01:00;00"} | badValue | "startTimecode" should not be "00:01:00;00": it is left out in drop frame
 film.setFormat {"film":"$film","fps":[24,0]} | badValue | "fps" should be a list of 2, each a whole number from 1 to 4294967295
 film.setGrade {"film":"fi_00000000000000000000000000"} | unknownId | there is no film fi_00000000000000000000000000
 film.setGrade {"film":"$film","bright":1,"transform":"film"} | badValue | there is no color transform "film"
@@ -550,7 +554,7 @@ fn every_command_does_what_it_says() {
     let project = after(
         r##"
         second = film.create {"name":"Tall"}
-        film.setFormat {"film":"$second","size":[1080,1920],"fps":[25,1],"startTimecode":"01:00:00;00"}
+        film.setFormat {"film":"$second","size":[1080,1920],"fps":[25,1],"startTimecode":"25:00:00:24"}
         entity.rename {"entity":"$box","name":"# not a note"}
         entity.setBody {"entity":"$box","body":{"params":{"size":[1,1,1.5]}}}
         entity.setBody {"entity":"$ball","body":{"shape":"plane"}}
@@ -567,7 +571,7 @@ fn every_command_does_what_it_says() {
     assert_eq!((film.size, film.fps), ([1080, 1920], [25, 1]));
     assert_eq!(
         (film.name.as_str(), film.start_timecode.as_str()),
-        ("Tall", "01:00:00;00")
+        ("Tall", "25:00:00:24")
     );
     let entities: Vec<_> = project.entities.values().collect();
     assert_eq!(entities[1].name, "# not a note");

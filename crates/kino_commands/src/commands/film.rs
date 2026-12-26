@@ -1,5 +1,6 @@
 use kino_document::range::{self, RANGES};
 use kino_document::{Film, FilmId, Output, Place, Step};
+use kino_math::{FrameRate, Timecode};
 
 use crate::about::define;
 use crate::args::within;
@@ -45,7 +46,9 @@ define! {
         aspect: Option<[u32; 2]>,
         /// So many frames in so many seconds.
         fps: Option<[u32; 2]> => ["[24,1]", "[25,1]", "[30000,1001]"],
-        /// What the first frame is called: hours, minutes, seconds, frames.
+        /// What the first frame is called: hours, minutes, seconds, frames. With `;` before the
+        /// frames, 29.97 and 59.94 are counted with drop frame. When only the rate changes, it
+        /// becomes one that there is.
         start_timecode as "startTimecode": Option<String> => ["\"01:00:00:00\""],
     }
 
@@ -96,9 +99,10 @@ fn create(work: &mut Work, Create { id, name }: Create) -> Done {
 
 fn set_format(work: &mut Work, args: SetFormat) -> Done {
     let id = args.film;
-    let old = work.film(id)?.size;
+    let film = work.film(id)?;
+    let (size, fps, start) = (film.size, film.fps, film.start_timecode.clone());
     let size = match args.aspect {
-        Some(aspect) => Some(framed(args.size.unwrap_or(old), aspect)?),
+        Some(aspect) => Some(framed(args.size.unwrap_or(size), aspect)?),
         None => args.size,
     };
     if let Some(size) = size {
@@ -107,8 +111,12 @@ fn set_format(work: &mut Work, args: SetFormat) -> Done {
     if let Some(fps) = args.fps {
         work.set(Place::Film(id), &[Step::Field("fps")], &fps)?;
     }
-    if let Some(start) = args.start_timecode {
-        within(range::timecode(&start))?;
+    let is_now = args.fps.unwrap_or(fps);
+    let [before, after] = [fps, is_now].map(|[frames, seconds]| FrameRate::new(frames, seconds));
+    // A start that nobody speaks of goes along when the new rate has no such frame.
+    let moved = || Timecode::moved(&start, before?, after?);
+    if let Some(start) = args.start_timecode.or_else(moved) {
+        within(range::timecode(&start, is_now))?;
         work.set(Place::Film(id), &[Step::Field("startTimecode")], &start)?;
     }
     Ok(())

@@ -107,7 +107,7 @@ opt-level = 1
 [profile.dev.package.kino_engine]
 opt-level = 1
 [profile.dev.package.kino_math]
-opt-level = 1
+opt-level = 3
 # Small, and called for every number and every letter of a project.
 [profile.dev.package.serde_json]
 debug = false

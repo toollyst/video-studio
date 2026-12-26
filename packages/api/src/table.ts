@@ -1608,6 +1608,18 @@ export const TABLE = [
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000}",
   },
   {
+    name: "time.read", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "친 시각 읽기", en: "Read a time" },
+    args: [
+      { name: "text", is: "a text", needed: true },
+      { name: "as", is: "\"film\" or \"start\"", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "now", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"text\":\"7:05\",\"as\":\"film\",\"film\":\"fi_…\"}",
+  },
+  {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "무엇 위에 있나", en: "What something stands on" },
     args: [

@@ -693,6 +693,20 @@ pub(crate) const PLAY_STATE: Shape = named!["PlayState":
 ];
 pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
 
+pub(crate) const TIME_READ: Shape = Either(&[
+    named!["TimeRead":
+        /// The moment of the film at which `frame` begins. A start has neither.
+        t: Whole => maybe,
+        /// The frame nearest to what was typed, from 0.
+        frame: Whole => maybe,
+        /// It as a timecode.
+        text: Text,
+        /// Only when drop frame leaves out what was typed. Then it is the first one of its minute.
+        fixed: Yes => maybe,
+    ],
+    REFUSED,
+]);
+
 pub(crate) const PROJECTS: Shape = Either(&[
     named!["Projects":
         /// The projects that are kept in this browser, the newest first.

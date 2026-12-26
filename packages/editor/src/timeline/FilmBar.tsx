@@ -1,15 +1,19 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
+import { startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
+import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 
 type FilmBarProps = {
   outline: Outline;
+  film: Outline["films"][number];
   frames: FilmFrames;
   /** The frame that is wanted, and what is on screen by now. */
   n: number;
   look: Look | FilmLook;
   go: (n: number) => void;
+  read: ReadTime;
   playing: boolean;
   /** How many frames there was no time for. */
   missed: number;
@@ -18,9 +22,9 @@ type FilmBarProps = {
   children: ReactNode;
 };
 
-/** The time of a film in frames. */
+/** The time of a film, as a timecode and in frames. */
 export function FilmBar(props: FilmBarProps) {
-  const { outline, frames, n, look, go, playing, missed, disabled, children } = props;
+  const { outline, film, frames, n, look, go, read, playing, missed, disabled, children } = props;
   /** What was typed in the box for the frame since somebody is in there. */
   const [typed, setTyped] = useState<{ text: string; n: number }>();
   // A film that plays does not write over it. One that stands does when it goes elsewhere.
@@ -32,14 +36,29 @@ export function FilmBar(props: FilmBarProps) {
     const { current } = box;
     if (kept === undefined && current?.ownerDocument.activeElement === current) current?.select();
   }, [kept, n]);
-  const [perSecond, seconds] = frames.fps;
   const last = frames.frames - 1;
+  /** The nearest frame that there is. */
+  const within = (n: number) => Math.min(Math.max(n, 0), last);
   const now = "shot" in look ? byId(outline.shots, look.shot) : undefined;
   return (
     <fieldset disabled={disabled}>
       <Do name="play.toggle" aria-pressed={playing}>
         {playing ? "Stop" : "Play"}
       </Do>{" "}
+      <TimeField
+        key={film.id}
+        label="Timecode"
+        as="film"
+        film={film.id}
+        value={timecode(n, frames.fps, film.startTimecode)}
+        now={startOf(n, frames.fps)}
+        does="play.seek"
+        read={read}
+        enter={({ frame = n }) => {
+          go(within(frame));
+          return true;
+        }}
+      />
       {missed > 0 && <span data-missed>Missed frames {missed}</span>}
       <input
         type="range"
@@ -61,15 +80,14 @@ export function FilmBar(props: FilmBarProps) {
         // Unlike a change, this also comes when the number that just ran by is typed.
         onInput={({ currentTarget: { value, valueAsNumber } }) => {
           const wanted = Math.round(valueAsNumber);
-          const to = Number.isFinite(wanted) ? Math.min(Math.max(wanted, 0), last) : n;
+          const to = Number.isFinite(wanted) ? within(wanted) : n;
           setTyped({ text: value, n: to });
           if (Number.isFinite(wanted)) go(to);
         }}
         // There is no place for the caret in a number that runs.
         onClick={({ currentTarget }) => playing && kept === undefined && currentTarget.select()}
         onBlur={() => setTyped(undefined)}
-      />{" "}
-      {((n * seconds) / perSecond).toFixed(2)} s
+      />
       {now && "shot" in look && (
         <p data-now-shot={now.id}>
           {[`Shot ${now.number}`, shows(outline, now, look.nothing)].filter(Boolean).join(" · ")}

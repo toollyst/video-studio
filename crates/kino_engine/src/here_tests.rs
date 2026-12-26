@@ -46,7 +46,7 @@ pub fn points_of(project: &mut Project) -> &mut Vec<Point> {
 
 pub struct World {
     pub project: Project,
-    history: History,
+    pub history: History,
     drag: Drag,
 }
 

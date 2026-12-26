@@ -21,8 +21,9 @@ const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 /// into a later part or make it smaller. When much of it is gone it goes down by as much, so that
 /// it does not grow back. It was raised once, by 13, to let one thing follow another, once by
 /// what is done with all that moves something at once, which is needed as soon as somebody opens a
-/// project, and once by 58 to make one of two layers, until the engine comes in parts.
-const FIRST_KB: usize = 1184;
+/// project, once by 58 to make one of two layers, until the engine comes in parts, and once by 13 to
+/// read and write timecodes, which are there from the first moment on.
+const FIRST_KB: usize = 1197;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. That number \
     is never raised: move something into a later part (LATER in xtask/src/sizes.rs) or make it \
     smaller";
@@ -127,7 +128,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // around, in a mirror, longer, later and gone, and the value of a key that a picture can use.
 // Making one of two layers took 58: writing down anew what they say together, looking at every frame
 // whether all is as before, and finding whatever would be lost.
-const EVERYTHING_KB: usize = 1445;
+// Reading what somebody types as a time, and timecodes with a start and drop frame, took 13.
+const EVERYTHING_KB: usize = 1458;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

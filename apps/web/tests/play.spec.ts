@@ -15,7 +15,7 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 const on = (page: Page) => ({
   button: page.locator('[data-do="play.toggle"]'),
-  slider: page.locator('[data-do="play.seek"]'),
+  slider: page.getByRole("slider", { name: "Time" }),
   frame: page.getByLabel("Frame", { exact: true }),
   line: page.locator("[data-now-shot]"),
   missed: page.locator("[data-missed]"),
@@ -88,7 +88,7 @@ test("the number of a frame can be typed while the film goes on", async ({ page 
   await frame.evaluate((box) => {
     const went: string[] = [];
     Object.assign(window, { went });
-    const slider = document.querySelector<HTMLInputElement>('[data-do="play.seek"]');
+    const slider = document.querySelector<HTMLInputElement>('[type="range"]');
     box.addEventListener("input", () => setTimeout(() => went.push(slider?.value ?? "")));
   });
   const went = () => page.evaluate(() => (window as never as { went: string[] }).went);

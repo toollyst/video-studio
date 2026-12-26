@@ -92,13 +92,13 @@ test("a camera for each number, while the film plays on", async ({ page }, info)
   await page.keyboard.press("Space");
   await expect(play).toHaveText("Play");
   expect((await row(page)).map((text) => text[0])).toEqual(["A", "B", "C", "A"]);
-  const seconds = (await row(page)).map((text) => Number.parseFloat(text.slice(2)));
+  const seconds = (await row(page)).map((text) => Number.parseFloat(text.split(" · ")[1] ?? ""));
   expect(seconds.reduce((all, one) => all + one)).toBeCloseTo(20, 1);
   for (const left of [3, 2, 1]) {
     await page.keyboard.press("Control+z");
     await expect(blocks).toHaveCount(left);
   }
-  expect(await row(page)).toEqual(["A 20.00 s"]);
+  expect(await row(page)).toEqual(["A 00:00:00:00 · 20 s · 480 f"]);
 });
 
 test("the keys and the list cut, or only change the camera", async ({ page }, info) => {
@@ -110,12 +110,16 @@ test("the keys and the list cut, or only change the camera", async ({ page }, in
   await page.keyboard.press("Control+b");
   await expect(blocks).toHaveCount(2);
   await cameras.nth(1).click();
-  await expect.poll(() => row(page)).toEqual(["A 2.00 s", "B 3.00 s"]);
+  await expect
+    .poll(() => row(page))
+    .toEqual(["A 00:00:00:00 · 2 s · 48 f", "B 00:00:02:00 · 3 s · 72 f"]);
   await expect(cameras.nth(1)).toHaveAttribute("aria-current", "true");
   await frame.fill("72");
   await frame.blur();
   await page.keyboard.press("Alt+Digit3");
-  await expect.poll(() => row(page)).toEqual(["A 2.00 s", "C 3.00 s"]);
+  await expect
+    .poll(() => row(page))
+    .toEqual(["A 00:00:00:00 · 2 s · 48 f", "C 00:00:02:00 · 3 s · 72 f"]);
   // The same camera once more, one that is not there, and places where it is a number.
   await page.keyboard.press("3");
   await page.keyboard.press("9");
@@ -133,7 +137,7 @@ test("the keys and the list cut, or only change the camera", async ({ page }, in
   await expect(cameras).toHaveCount(0);
   await show.selectOption("Film");
   await expect(cameras).toHaveCount(3);
-  expect(await row(page)).toEqual(["A 2.00 s", "C 3.00 s"]);
+  expect(await row(page)).toEqual(["A 00:00:00:00 · 2 s · 48 f", "C 00:00:02:00 · 3 s · 72 f"]);
   // The list has the focus now, and still a number is a camera.
   await show.focus();
   await page.keyboard.press("2");
@@ -176,11 +180,13 @@ test("the tool cuts where it is pressed, and Delete joins or takes out", async (
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(blocks).toHaveCount(3);
 
-  const before = await row(page);
+  const [first, middle = "", last = ""] = await row(page);
   await blocks.nth(1).click();
   await page.keyboard.press("Backspace");
   await expect(blocks).toHaveCount(2);
-  expect(await row(page)).toEqual([before[0], before[2]]);
+  // The last one now begins where the one before it did.
+  const moved = last.slice(0, 2) + middle.slice(2, 13) + last.slice(13);
+  expect(await row(page)).toEqual([first, moved]);
   await joints.first().click();
   await page.keyboard.press("Delete");
   await expect(alert).toContainText(/begins 1\.\d{3} s after the moment where shot 001-00\d+ ends/);

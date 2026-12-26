@@ -1,8 +1,9 @@
 import { memo } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND, leftOut, timecode } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
 import { Fields } from "../values/Fields.tsx";
+import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 
 type Pair = [number, number];
 type Options = [id: string, name: string][];
@@ -55,18 +56,28 @@ type Props = {
   /** What the last command made of the numbers of frames, when it was about them. */
   recount: Recount | undefined;
   run: (command: Command) => Promise<boolean>;
+  read: ReadTime;
 };
 
 /**
- * Size, ratio and rate of a film, and how many frames that gives its shots. There can be
- * thousands of those, and the time that passes changes nothing here.
+ * Size, ratio, rate and first timecode of a film, and how many frames that gives its shots. There
+ * can be thousands of those, and the time that passes changes nothing here.
  */
 export const FilmSettings = memo(function FilmSettings(props: Props) {
-  const { film, shots, frames, recount, run } = props;
+  const { film, shots, frames, recount, run, read } = props;
   const set = (what: object) => run({ name: "film.setFormat", args: { film: film.id, ...what } });
   const does = "film.setFormat";
   const pair = (text: string) => text.split("/").map(Number);
   const aspect = aspectOf(film.size);
+  const start = film.startTimecode;
+  const isDrop = start[8] === ";";
+  const setStart = (startTimecode: string) => set({ startTimecode });
+  /** The same start, or the nearest one there is, counted in the other way. */
+  const setDrop = async (drop: boolean) => {
+    const text = start.slice(0, 8) + (drop ? ";" : ":") + start.slice(9);
+    const said = await read({ text, as: "start", film: film.id });
+    if (said) setStart(said.text);
+  };
   return (
     <fieldset>
       <legend>Film settings</legend>
@@ -107,28 +118,57 @@ export const FilmSettings = memo(function FilmSettings(props: Props) {
         )}
         choose={(fps) => set({ fps: pair(fps) })}
       />{" "}
-      <Fields
+      <TimeField
         key={`${film.id} start`}
-        labels={["Start"]}
-        values={[film.startTimecode]}
+        label="Start"
+        as="start"
+        film={film.id}
+        value={start}
         does={does}
-        enter={([startTimecode]) => set({ startTimecode })}
+        read={read}
+        enter={({ text }) => setStart(text)}
       />
+      <Choice
+        label="First hour"
+        does={does}
+        value={start}
+        options={choices(
+          [start, start],
+          ["00", "01", "10"].map((hour) => {
+            const text = `${hour}:00:00${isDrop ? ";" : ":"}00`;
+            return [text, text];
+          }),
+        )}
+        choose={setStart}
+      />{" "}
+      {leftOut(film.fps) > 0 && (
+        <label>
+          <input
+            type="checkbox"
+            data-do={does}
+            checked={isDrop}
+            onChange={({ target }) => setDrop(target.checked)}
+          />{" "}
+          Drop frame
+        </label>
+      )}
       <table>
         <thead>
           <tr>
             <th>Shot</th>
+            <th>Starts</th>
             <th>Seconds</th>
             <th>Frames</th>
           </tr>
         </thead>
         <tbody>
-          {frames?.shots.map(({ shot: id, frames: count }) => {
+          {frames?.shots.map(({ shot: id, first, frames: count }) => {
             const shot = shots.find((one) => one.id === id);
             const before = recount?.shots.find((one) => one.shot === id)?.before;
             return (
               <tr key={id}>
                 <td>{shot?.number}</td>
+                <td>{timecode(first, film.fps, start)}</td>
                 <td>{((shot?.length ?? 0) / FLICKS_PER_SECOND).toFixed(2)}</td>
                 <td>
                   {before !== undefined && `${before} → `}

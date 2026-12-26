@@ -301,10 +301,10 @@ test.describe("what comes when it is needed", () => {
       const at = async () => +(await frame.inputValue());
       /** The frames at which one shot ends and another begins. */
       const cuts = async () => {
-        const all = (await shots.allInnerTexts()).map((text) => / ([\d.]+) s$/.exec(text)?.[1]);
+        const all = (await shots.allInnerTexts()).map((text) => / · (\d+) f$/.exec(text)?.[1]);
         let end = 0;
-        return all.slice(0, -1).map((length) => {
-          end += Math.round(Number(length) * 24);
+        return all.slice(0, -1).map((frames) => {
+          end += Number(frames);
           return end;
         });
       };

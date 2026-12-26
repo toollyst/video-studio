@@ -39,8 +39,8 @@ impl Time {
 /// Frames per second as a fraction, so that 29.97 is exactly 30000/1001.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameRate {
-    frames: NonZeroU32,
-    seconds: NonZeroU32,
+    pub(crate) frames: NonZeroU32,
+    pub(crate) seconds: NonZeroU32,
 }
 
 impl FrameRate {

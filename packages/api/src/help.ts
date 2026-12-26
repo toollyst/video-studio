@@ -343,7 +343,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       size: "How many points a picture has, across and down.",
       aspect: "The ratio of the sides. The size becomes the one with this ratio.",
       fps: "So many frames in so many seconds.",
-      startTimecode: "What the first frame is called: hours, minutes, seconds, frames.",
+      startTimecode: "What the first frame is called: hours, minutes, seconds, frames. With `;` before the frames, 29.97 and 59.94 are counted with drop frame. When only the rate changes, it becomes one that there is.",
     },
   },
   "film.setGrade": {
@@ -1137,6 +1137,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new shot, which has the rest.",
       film: "The film.",
       t: "The moment of the film.",
+    },
+  },
+  "time.read": {
+    help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of the film.",
+    args: {
+      text: "What was typed.",
+      as: "A moment of the film, or what its first frame is called.",
+      film: "The film, for its rate and its first timecode.",
+      now: "The moment from which `+` and `-` go on. Without it the beginning of the film.",
     },
   },
   "under": {
