@@ -3,6 +3,7 @@
 use kino_document::{Body, Length};
 use kino_frame::MeshKey;
 use kino_math::Time;
+use kino_mesh::{Drawn, Model};
 
 use crate::drawn::from_0;
 use crate::scene::now;
@@ -104,6 +105,37 @@ impl Shape {
             }
         });
         Some(shape)
+    }
+
+    /// Its points and faces.
+    #[must_use]
+    pub fn model(self) -> Model {
+        let Self {
+            form,
+            size,
+            part,
+            pieces: [n, m],
+            on_floor,
+        } = self;
+        let ([wide, high, deep], radius) = (size, size[0] / 2.0);
+        let model = match form {
+            Form::Box => Model::rounded(size, part, n),
+            Form::Ball => Model::ball(radius as f32, n, m),
+            Form::Plane => Model::plane([wide, deep].map(|x| x as f32)),
+            Form::Cylinder => Model::cylinder(radius, high, n),
+            Form::Cone => Model::cone(radius, high, n),
+            Form::Capsule => Model::capsule(radius, part, n, m),
+            Form::Stairs => Model::stairs(size, n),
+            Form::Ramp => Model::ramp(size),
+        };
+        if on_floor { model.on_floor() } else { model }
+    }
+
+    /// What is drawn of it. What is flat in one direction is still seen, like a photo.
+    #[must_use]
+    pub fn drawn(self) -> Drawn {
+        let size = self.size.map(|x| x.max(1e-9));
+        Self { size, ..self }.model().draw(0)
     }
 
     /// Where the middle of the box around it is, seen from its origin.

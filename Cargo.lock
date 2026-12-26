@@ -675,6 +675,7 @@ dependencies = [
  "kino_evaluate",
  "kino_frame",
  "kino_math",
+ "kino_mesh",
 ]
 
 [[package]]

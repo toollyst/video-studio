@@ -121,3 +121,59 @@ test("points are seen over the picture, as large wherever they are", async ({ pa
   await expect(mark(2)).toHaveAttribute("fill", "rgb(255 153 0)");
   await page.screenshot({ path: info.outputPath("points.png") });
 });
+
+test("it says what is below the mouse, and puts what is chosen on the ground", async ({ page }) => {
+  await page.goto("/");
+  const choose = page.getByLabel("Open a project folder");
+  await expect(choose).toBeEnabled();
+  await choose.setInputFiles("tests/projects/two-shots");
+  await expect(page.locator("[data-now-shot]")).toBeVisible();
+  const below = page.locator("[data-below]");
+  const picture = page.locator("[data-panel=view] canvas");
+  const box = await picture.boundingBox();
+  if (!box) throw new Error("there is no picture");
+  // By then the box is there too.
+  await field(page, "Frame").fill("30");
+  await field(page, "Frame").press("Enter");
+  // Every place of it says what is seen there, and in the sky there is nothing.
+  const seen = new Map<string, [number, number]>();
+  for (let n = 0; n < 60; n++) {
+    const at: [number, number] = [
+      box.x + (((n % 10) + 0.5) / 10) * box.width,
+      box.y + ((Math.floor(n / 10) + 0.5) / 6) * box.height,
+    ];
+    await page.mouse.move(...at);
+    await page.waitForTimeout(60);
+    for (const text of await below.allInnerTexts())
+      seen.set(text.trim().replace(/ · [\d.]+ m$/, ""), at);
+  }
+  const all = [...seen.keys()];
+  expect(all).toContain("Floor · top");
+  expect(all).not.toContain("");
+  expect(all.some((text) => /^Box · (front|back|left|right|top)$/.test(text))).toBe(true);
+  expect(all.some((text) => /^Ball · /.test(text))).toBe(true);
+  await page.mouse.move(...(seen.get("Floor · top") as [number, number]));
+  await expect(below).toHaveText(/^\s*Floor · top · \d+\.\d m$/);
+  // Nothing is there once the mouse is gone.
+  await page.mouse.move(1, 1);
+  await expect(below).toHaveCount(0);
+
+  await rows(page).filter({ hasText: "Ball" }).click();
+  await field(page, "y").fill("3");
+  await field(page, "y").press("Enter");
+  await expect(field(page, "y")).toHaveValue("3");
+  await expect(page.locator("[data-unsent]")).toHaveCount(0);
+  await field(page, "y").blur();
+  await page.keyboard.press("d");
+  await expect(field(page, "y")).toHaveValue("1");
+  await press(page, "Undo");
+  await expect(field(page, "y")).toHaveValue("3");
+  // A letter in a field is a letter.
+  await field(page, "Name").click();
+  await page.keyboard.press("d");
+  await expect(field(page, "Name")).toHaveValue(/d/);
+  await page.keyboard.press("Escape");
+  await expect(field(page, "y")).toHaveValue("3");
+  await press(page, "To the ground");
+  await expect(field(page, "y")).toHaveValue("1");
+});

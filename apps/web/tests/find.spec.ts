@@ -228,6 +228,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.rotate": [box, types("turn y", "30"), ["0 30 0"]],
   "placement.scale": [box, types("size", "2"), ["2"]],
   "placement.setParent": [box, (page) => row(page, "Box").dragTo(row(page, "Ball")), ["Ball"]],
+  "placement.toGround": [both(box, types("y", "3")), presses("To the ground")],
   "placement.delete": [box, {}],
   "motion.clear": [box, { keep: undefined, t: undefined, p: undefined }],
   "motion.paste": [
@@ -367,14 +368,14 @@ test("everything that can be done is found, and what cannot be done says why", a
   const reasons = Object.entries({
     "entity.rename entity.setBody entity.setMaterial": "Choose a thing first",
     "placement.delete placement.move placement.rotate placement.scale": placed,
-    "motion.clear motion.setPointAt motion.setPointName": placed,
+    "motion.clear motion.setPointAt motion.setPointName placement.toGround": placed,
     "shot.delete shot.duplicate shot.rename shot.reorder": "Choose a shot first",
     "shot.setEnabled shot.setNote shot.setNumber": "Choose a shot first",
     "shot.join": "Choose the place between two shots first",
     "history.undoThis": "Choose something first",
     "view.back": "Nobody looked around",
   }).flatMap(([names, why]) => names.split(" ").map((name) => [name, why] as const));
-  expect(reasons).toHaveLength(20);
+  expect(reasons).toHaveLength(21);
   await asked(page);
   for (const [name, why] of reasons) {
     await input(page).fill(TABLE.find((one) => one.name === name)?.title.en ?? "");

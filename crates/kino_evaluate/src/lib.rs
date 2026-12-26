@@ -21,6 +21,9 @@ mod follow;
 #[cfg(test)]
 mod follow_tests;
 mod frame;
+mod hit;
+#[cfg(test)]
+mod hit_tests;
 mod in_shot;
 #[cfg(test)]
 mod in_shot_tests;
@@ -77,6 +80,7 @@ pub use film::{
 pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
 pub use frame::{Frame, apart, leaning, swapped, times, undone};
+pub use hit::{Foot, Ground, Hit, Ray, side_of};
 pub use kept::Kept;
 pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};

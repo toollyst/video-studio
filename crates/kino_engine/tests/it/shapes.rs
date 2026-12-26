@@ -1,8 +1,13 @@
 //! Shapes that are only numbers, and points that are in no picture.
 
-use kino_engine::{Camera, Engine, Files, Picture, Project, SceneId, Small, Time, run_file};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use kino_engine::{
+    Camera, Engine, Files, Json, Picture, Project, SceneId, Small, Surface, Through, Time, run_file,
+};
 use kino_evaluate::{SceneMoment, apply, evaluate_scene};
-use kino_math::add;
+use kino_math::{add, cos, sin};
 
 use crate::pictures::{compare, different_points, engine};
 
@@ -94,6 +99,107 @@ fn a_hand_finds_what_stands_on_the_floor_where_it_is() {
         found += 1;
     }
     assert_eq!(found, 9);
+}
+
+/// Every thing gets a colour of its own, and then each point of the picture says which it is.
+#[test]
+fn what_is_picked_is_what_the_picture_shows_there() {
+    let Some(mut engine) = engine() else { return };
+    let mut text = SHAPES.split("placement.drop").next().unwrap().to_string();
+    let mut seed = 7_u64;
+    let mut roll = |from: f64, to: f64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        from + (to - from) * (seed >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    let names = [
+        "box", "ball", "pillar", "roof", "sheet", "post", "steps", "slope",
+    ];
+    text += "placement.drop {\"scene\":\"$set\",\"entity\":\"$floor\"}\n";
+    for n in 0..56 {
+        let p = [roll(-6.0, 6.0), roll(-0.3, 5.0), roll(-6.0, 6.0)];
+        let q = [0; 4].map(|_| roll(-1.0, 1.0));
+        let s = [0; 3].map(|_| roll(0.4, 1.5));
+        // Mirrored, and as flat as a photo.
+        let s = [s[0] * if n % 3 == 0 { -1.0 } else { 1.0 }, s[1], s[2]];
+        let s = if n % 11 == 0 { [s[0], s[1], 1e-9] } else { s };
+        let (name, scene) = (names[n % 8], "$set");
+        text += &format!(
+            "placement.drop {{\"scene\":\"{scene}\",\"entity\":\"${name}\",\"p\":{p:?},\"q\":{q:?},\"s\":{s:?}}}\n"
+        );
+    }
+    let files = run_file(&Files::new(), &text).unwrap().files;
+    engine.open(&files).unwrap();
+    let project = Project::open(&files).unwrap().0;
+    let scene = *project.scenes.keys().next().unwrap();
+    let (width, height) = (WIDTH as usize, HEIGHT as usize);
+    let (mut same, mut seen) = (0, [false; 64]);
+    for view in 0..4 {
+        let half = f64::from(view) * 0.75;
+        let [x, z] = [sin(half * 2.0), cos(half * 2.0)].map(|x| x * 12.0);
+        let view = format!(
+            r#"{{"p":[{x},2,{z}],"q":[0,{},0,{}]}}"#,
+            sin(half),
+            cos(half)
+        );
+        let through = Through::View(Json::read(&view, 1).unwrap().to().unwrap());
+        let mut is = evaluate_scene(&project, scene, through, Time::default());
+        let mut things: Vec<_> = is.moment.all().cloned().collect();
+        for thing in &mut things {
+            // Four levels of each color, so near that none is more than a screen can show.
+            let level = |n: u32| 5000.0 + 1200.0 * (n % 4) as f32;
+            let shines = [thing.number, thing.number / 4, thing.number / 16].map(level);
+            thing.surface = Surface {
+                base_color: [0.0; 3],
+                specular_weight: 0.0,
+                emission: shines,
+                ..Surface::default()
+            };
+        }
+        (is.moment.things, is.moment.still) = (things, Arc::default());
+        // The card has all the shapes after that.
+        let first = engine.picture_of_scene(scene, None, Time::default(), WIDTH, HEIGHT);
+        pollster::block_on(first).unwrap();
+        let drawn = engine.picture_of(&is.moment, WIDTH, HEIGHT);
+        let (picture, _) = pollster::block_on(drawn).unwrap();
+        let color = |x: usize, y: usize| &picture.rgba[(y * width + x) * 4..][..4];
+        let mut colors: BTreeMap<String, [u8; 4]> = BTreeMap::new();
+        let spots = (0..4000).map(|_| [roll(1.0, 958.0) as usize, roll(1.0, 538.0) as usize]);
+        for [x, y] in spots.collect::<Vec<_>>() {
+            let is = color(x, y);
+            let around = (0..9).all(|n| color(x + n % 3 - 1, y + n / 3 - 1) == is);
+            if !around {
+                continue;
+            }
+            let point = [(x, width), (y, height)].map(|(x, all)| (x as f64 + 0.5) / all as f64);
+            let said = engine.ask(&format!(
+                r#"{{"name":"view.pick","args":{{"scene":"{scene}","t":0,"view":{view},"point":{point:?},"aspect":{}}}}}"#,
+                width as f64 / height as f64
+            ));
+            let first = said
+                .split("\"placement\":\"")
+                .nth(1)
+                .map_or("", |rest| &rest[..29]);
+            let known = colors
+                .entry(first.into())
+                .or_insert_with(|| is.try_into().unwrap());
+            assert_eq!(known, is, "{first} at {x} {y}: {said}");
+            same += 1;
+            if let Some(at) = project
+                .placements
+                .keys()
+                .position(|id| id.to_string() == first)
+            {
+                seen[at] = true;
+            }
+        }
+        // And no two of them have the same.
+        let all: BTreeSet<_> = colors.values().collect();
+        assert_eq!(all.len(), colors.len());
+    }
+    let seen = seen.into_iter().filter(|is| *is).count();
+    assert!(same > 10_000 && seen > 45, "{same} {seen}");
 }
 
 /// From the side it is as high, as deep and where it was, and it stands on the same line.

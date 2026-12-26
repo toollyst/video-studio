@@ -138,7 +138,7 @@ test("what follows is turned and dragged where it is", async ({ page }) => {
   await expect(told).toHaveCount(0);
   await list(page, "Follows").selectOption({ label: "Box" });
   // Nobody can drag what they look through.
-  await expect(told).toHaveText(new RegExp(`${STANDS}$`));
+  await expect(told).toHaveText(new RegExp(`${STANDS} To the ground$`));
   const stood = await at(page, CAMERA, 0);
   const turn = page.getByLabel("turn y", { exact: true });
   await turn.fill("-40");
@@ -157,7 +157,9 @@ test("what follows is turned and dragged where it is", async ({ page }) => {
   await scene.getByRole("treeitem", { name: "Ball", exact: true }).click();
   await list(page, "Follows").selectOption({ label: "Box" });
   await expect(list(page, "Follows")).toHaveValue(BOX);
-  await expect(told).toHaveText(new RegExp(`${STANDS} or by dragging it in the picture$`));
+  await expect(told).toHaveText(
+    new RegExp(`${STANDS} or by dragging it in the picture To the ground$`),
+  );
   const [from, later] = [await at(page, BALL, 0), await at(page, BALL, SECOND)];
   // A lens of 35 mm at 0, 2.2, 14 that looks along -z.
   const canvas = await page.locator("[data-panel=view] canvas").boundingBox();
