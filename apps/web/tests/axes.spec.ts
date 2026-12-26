@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 
 test.use({ viewport: { width: 1601, height: 1400 } });
 listen();
@@ -18,7 +18,7 @@ test("angles stay as typed, change with time, and turn it in any order", async (
   await expect(page.locator('[data-now-shot^="sh_01kdvdna"]')).toBeVisible();
   await press(page, "Box (prop)");
   const history = page.getByRole("list", { name: "History" }).getByRole("listitem");
-  const begin = await history.count();
+  const begin = await howMany(history);
   let steps = begin;
   /** Does something that is one step more in the history. */
   const one = async (what: string, does: Promise<unknown>) => {

@@ -2,7 +2,14 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Download, expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  type Download,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+  test,
+} from "@playwright/test";
 
 const SHOTS = "films/fi_01kdvdna01e008000000000001/shots.jsonl";
 const PLACEMENTS = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
@@ -56,6 +63,15 @@ export function listen(but?: RegExp) {
     page.on("download", (file) => downloads.push(file));
   });
   test.afterEach(() => expect(errors.filter((error) => !but?.test(error))).toEqual([]));
+}
+
+/**
+ * How many there are, once there is one. The page fetches most of its panels after the first
+ * picture, and to count does not wait for them.
+ */
+export async function howMany(all: Locator): Promise<number> {
+  await expect(all.first()).toBeVisible();
+  return all.count();
 }
 
 /**

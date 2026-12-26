@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 
 test.use({ viewport: { width: 1601, height: 1200 } });
 listen();
@@ -31,7 +31,7 @@ test("a thing looks where it goes, stays as placed, or looks at something", asyn
   await openTheBox(page);
   await expect(field(page, "Turns over")).toHaveValue("2.5");
   await expect(page.getByText("It looks where it goes: turn y turns only the path")).toBeVisible();
-  const begin = await history(page).count();
+  const begin = await howMany(history(page));
   const first = await picture(page);
   let [before, steps] = [first, begin];
   /** One step more in the history, and another picture or the same. */
@@ -103,7 +103,7 @@ test("a thing that leans keeps its path, and shows it on its way", async ({ page
   await expect(page.getByText("in the new way")).toHaveCount(0);
   const line = page.locator("[data-panel=view] [data-path]").first();
   const path = await line.getAttribute("d");
-  const begin = await history(page).count();
+  const begin = await howMany(history(page));
   const pictures = [await picture(page)];
   for (const [i, [name, angle]] of [
     ["turn x", "30"] as const,
@@ -132,7 +132,7 @@ test("a thing on its head can lean further and come back, and its path stays", a
   await openTheBox(page);
   const line = page.locator("[data-panel=view] [data-path]").first();
   const path = await line.getAttribute("d");
-  const begin = await history(page).count();
+  const begin = await howMany(history(page));
   const first = await picture(page);
   const backwards = page.getByRole("button", { name: "Backwards", exact: true });
   await page.screenshot({ path: info.outputPath("0 begin.png") });

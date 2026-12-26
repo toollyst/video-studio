@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 
 test.use({ viewport: { width: 1601, height: 1400 } });
 listen();
@@ -22,7 +22,7 @@ async function chooseBox(page: Page) {
 test("size, color and whether something is seen change with time", async ({ page }, info) => {
   await chooseBox(page);
   const history = page.getByRole("list", { name: "History" }).getByRole("listitem");
-  const [begin, first] = [await history.count(), await picture(page)];
+  const [begin, first] = [await howMany(history), await picture(page)];
   let steps = begin;
   /** One step more in the history. */
   const one = async (what: string) => {

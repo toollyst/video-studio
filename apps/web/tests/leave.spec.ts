@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { howMany } from "./film.ts";
 
 const errors: string[] = [];
 // All of the values can be seen then.
@@ -141,7 +142,7 @@ test("letters can be marked past the edge of a field while something is typed", 
   await entity(page, "Box").click();
   // To ask the engine would leave the field.
   const steps = page.getByRole("list", { name: "History" }).getByRole("listitem");
-  let count = await steps.count();
+  let count = await howMany(steps);
   await page.evaluate(() => {
     const click = ({ target }: Event) => Object.assign(window, { on: (target as Element).tagName });
     window.addEventListener("click", click, true);

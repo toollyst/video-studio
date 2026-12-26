@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { howMany } from "./film.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -176,14 +177,14 @@ test("a value changes one thing", async ({ page }) => {
     ["size", "2"],
     ["width", "3"],
   ] as const) {
-    const steps = await history(page).count();
+    const steps = await howMany(history(page));
     await enter(page, name, text);
     picture = await shows(page, picture, false);
     await expect(field(page, name)).toHaveValue(text);
     await expect(history(page)).toHaveCount(steps + 1);
   }
   // Choosing a color is one step, however often it changes on the way.
-  const steps = await history(page).count();
+  const steps = await howMany(history(page));
   await field(page, "color").fill("#ff0000");
   picture = await shows(page, picture, false);
   await expect(history(page)).toHaveCount(steps + 1);

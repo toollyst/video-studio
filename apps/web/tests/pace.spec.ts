@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -37,7 +37,7 @@ test("numbers say when something is where and how fast it goes", async ({ page }
   expect(times).toEqual(["0.000", "2.000", "4.000"]);
   await page.screenshot({ path: info.outputPath("before.png") });
 
-  const begin = await history(page).count();
+  const begin = await howMany(history(page));
   let steps = begin;
   const one = async (what: string, wanted: string[]) => {
     steps += 1;

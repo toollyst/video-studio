@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { howMany } from "./film.ts";
 import { settled } from "./saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
@@ -99,7 +100,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await page.getByRole("combobox", { name: "Show" }).selectOption("Film");
   await expect(field(page, "Frame")).toBeVisible();
   await inScene(page).filter({ hasText: "Box 1" }).click();
-  const steps = await history(page).count();
+  const steps = await howMany(history(page));
 
   // Without a path it is somewhere else all the time.
   const middle: [number, number] = [0.5, 0.5];
@@ -272,7 +273,7 @@ test("several go together, and what is let go of can be undone at once", async (
     .click({ modifiers: ["Control"] });
   await expect(inScene(page).filter({ hasText: "Box" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-path]")).toHaveCount(1);
-  const steps = await history(page).count();
+  const steps = await howMany(history(page));
   const [before, x] = [await now(page).textContent(), field(page, "x")];
   const stood = await x.inputValue();
   await asked(page);

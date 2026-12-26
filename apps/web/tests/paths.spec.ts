@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -94,7 +94,7 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
   }
   await openWithBox(page, project);
   await expect(page.getByRole("list", { name: "Points" })).toHaveCount(2);
-  let steps = await history(page).count();
+  let steps = await howMany(history(page));
   for (const seen of [0, 1]) {
     const its = page.locator(`[data-placement^=pl_01kdvdn${seen ? "a" : "b"}]`);
     await its.getByRole("button", { name: "Choose point 2" }).click();
@@ -116,8 +116,9 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   const first = await picture(page);
   const arrives = () =>
     field(page, "Arrives").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
+  await howMany(field(page, "Arrives"));
   const times = await arrives();
-  let steps = await history(page).count();
+  let steps = await howMany(history(page));
   const one = async (what: string) => {
     steps += 1;
     await expect(history(page), what).toHaveCount(steps);

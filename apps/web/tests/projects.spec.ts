@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Project } from "../../../packages/api/src/types.ts";
-import { wears } from "./film.ts";
+import { howMany, wears } from "./film.ts";
 import { call, type Disk, disk, filesOf, tables, write } from "./kept.ts";
 import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
 
@@ -223,7 +223,7 @@ for (const how of ["click", "mouse", "hand"] as const) {
       // A press that no click comes after.
       await name.click({ button: "right" });
     };
-    const count = await steps(page).count();
+    const count = await howMany(steps(page));
     // It is one step, and that is the one that goes.
     await type("half 1");
     await press(button(page, "Undo"));
