@@ -113,13 +113,17 @@ record! {
         status: String = String::new() => asleep, locked: bool = false => asleep,
     }
     /// What lies on what is below it. `mode` is `over`, which replaces that, or `add`, which says
-    /// how much more: meters, times as large, light. `weight` is how much of it counts, at a
-    /// moment of the scene. `fields` are the values it is about, or all when there are none:
-    /// `position`, `facing` and those of its channels. While one is `solo`, only such are seen,
-    /// but not in a film that is made. `mask` are the parts it is about: one that has any is left out
-    /// as long as nobody calculates parts. `body` and `face` have a name for every part.
+    /// how much more: meters, times as large, light. `addBy` is how the angles of one that adds
+    /// are added: `layer` turns by all three as one, b * x, in its own axes, and `axes` adds each
+    /// to the same angle below, in the order of its own. Without it they do nothing. `weight` is
+    /// how much of it counts, at a moment of the scene. `fields` are the values it is about, or
+    /// all when there are none: `position`, `facing` and those of its channels. While one is
+    /// `solo`, only such are seen, but not in a film that is made. `mask` are the parts it is
+    /// about: one that has any is left out as long as nobody calculates parts. `body` and `face`
+    /// have a name for every part.
     Layer {
         id: LayerId, from: String = "hand".into(), mode: String = "over".into(),
+        add_by as "addBy": String = String::new(),
         position: Option<Position> = None, facing: Option<Facing> = None,
         name: String = String::new(), weight: Value<f64> = Value::Fixed(1.0),
         mask: Vec<String> = vec![], fields: Vec<String> = vec![], on: bool = true,
@@ -154,9 +158,10 @@ record! {
         keys: Vec<Key<Turn>> = vec![] => asleep, raw: Option<Raw> = None => asleep,
         spans: Vec<FacingSpan> = vec![] => asleep,
     }
-    /// Degrees around x, y and z, each with keys of its own. One without keys is as it stands.
-    /// `order` is the outermost axis first. "YXZ" means q = Ry * Rx * Rz: z is applied to the
-    /// object first, y last. Same as three.js; USD, Maya and Blender call this ZXY.
+    /// Degrees around x, y and z, each with keys of its own. One without keys is as it stands, or
+    /// 0 in a layer that adds. `order` is the outermost axis first. "YXZ" means q = Ry * Rx * Rz:
+    /// z is applied to the object first, y last. Same as three.js; USD, Maya and Blender call
+    /// this ZXY.
     TurnAxes {
         x: Keys<f64> = Keys::default(), y: Keys<f64> = Keys::default(),
         z: Keys<f64> = Keys::default(), order: AxisOrder = AxisOrder::default(),

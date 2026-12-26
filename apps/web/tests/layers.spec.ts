@@ -275,3 +275,56 @@ test("whoever takes the last key away goes on seeing what was seen", async ({ pa
   await press(page, "Size: take this key away");
   await expect(size).toContainText("Size 1, 1, 1");
 });
+
+/** How far it is turned around x a second in, as the engine says it. */
+async function isTurned(page: Page, degrees: number) {
+  const id = await page.locator("[data-now]").first().getAttribute("data-now");
+  const args = JSON.stringify({ placements: [id], t: 705_600_000 });
+  await expect(async () => {
+    await page.getByLabel("Arguments").fill(args);
+    await press(page, "Do");
+    const { all } = JSON.parse(await page.getByLabel("Answer").innerText());
+    const [, y, z] = all[0].facing;
+    const far = Math.atan2(-y, z) * (180 / Math.PI) - degrees;
+    expect(Math.abs(far - Math.round(far / 360) * 360)).toBeLessThan(1e-6);
+  }).toPass({ timeout: 10_000 });
+}
+
+test("a turn is added as one or by axis, and goes away with its layer", async ({ page }, info) => {
+  await open(page);
+  await page.locator('[data-do="all.show"]').click();
+  await field(page, "Command").selectOption("where");
+  await choose(page, "Box");
+  // It looks where its path goes otherwise, and that would hide where it stands.
+  await page
+    .getByRole("combobox", { name: "Looks", exact: true })
+    .selectOption({ label: "As placed" });
+  await enter(page, "turn x", "10");
+  await expect(field(page, "turn x")).toHaveValue("10");
+  await press(page, "New layer");
+  await expect(layers(page)).toHaveCount(2);
+  const added = layers(page).first();
+  await expect(added.getByRole("combobox").first()).toHaveValue("add");
+  const adds = added.getByRole("combobox", { name: "Turns add" });
+  await expect(adds).toHaveValue("layer");
+
+  // It begins with nothing, however the box stands, and can go around more than once.
+  await page.getByText("Precisely", { exact: true }).click();
+  await press(page, "Turn x over time");
+  await expect(field(page, "Precise turn x")).toHaveValue("0");
+  await enter(page, "Frame", "24");
+  await enter(page, "Precise turn x", "420");
+  await expect(field(page, "Precise turn x")).toHaveValue("420");
+  await isTurned(page, 70);
+  await enter(page, "Layer 2 %", "50");
+  await isTurned(page, 220);
+  await page.screenshot({ path: info.outputPath("adds.png") });
+  await adds.selectOption("by axis");
+  await expect(adds).toHaveValue("axes");
+  await isTurned(page, 220);
+  await turn(page, "Layer 2: On", false);
+  await isTurned(page, 10);
+  await undo(page);
+  await expect(field(page, "Layer 2: On")).toBeChecked();
+  await isTurned(page, 220);
+});

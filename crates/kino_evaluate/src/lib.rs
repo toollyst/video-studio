@@ -5,6 +5,8 @@
 //! no scene knows how many pictures a second has. Every number comes from adding, multiplying,
 //! dividing and square roots in a fixed order, so it has the same bits on every system.
 
+#[cfg(test)]
+mod adding_tests;
 mod alone;
 mod color;
 mod differs;

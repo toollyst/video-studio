@@ -65,7 +65,7 @@ pub fn gimbal(project: &Project, args: Gimbal) -> Result<Json, Refusal> {
     let (scene, placement) = &project.placements[&id];
     let motion = project.motions.get(&(*scene, id));
     let layer = motion.and_then(|motion| layer_of(motion, into));
-    // What only adds is not calculated, and stays in its own order.
+    // What adds stays in its own order.
     let layer = layer.filter(|layer| layer.mode != "add");
     let still = placement.at.q.fixed().copied();
     let angles = angles_of(project, id, None).zip(still);

@@ -1,5 +1,5 @@
 {
-  "format": "motion/6",
+  "format": "motion/7",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -403,7 +403,7 @@
             }
           ]
         },
-        {"id":"ly_00000000000000000000000106","from":"rule","mode":"add","locked":true},
+        {"id":"ly_00000000000000000000000106","from":"rule","mode":"add","addBy":"axes","locked":true},
         {"id":"ly_00000000000000000000000109","from":"rule","mask":["armL"],"on":false}
       ],
       "performance": "second try",

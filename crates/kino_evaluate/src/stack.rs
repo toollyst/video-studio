@@ -10,6 +10,7 @@ use kino_document::{
 use kino_math::{AxisOrder, Quat, Time};
 
 use crate::facing::{Axes, Looks};
+use crate::frame::{swapped, times};
 use crate::kept::Kept;
 use crate::keys::{keys_at, lay, solved, value_at};
 use crate::layers::{motion_of, written_at};
@@ -24,8 +25,11 @@ pub(crate) struct Laid<'a> {
     pub w: f64,
 }
 
+/// Three angles that somebody wrote down, and their order.
+pub(crate) type Angles = Option<(AxisOrder, [f64; 3])>;
+
 /// Whether the layer adds to what is below it, and does not replace that.
-fn adds(layer: &Layer) -> bool {
+pub(crate) fn adds(layer: &Layer) -> bool {
     layer.mode == "add"
 }
 
@@ -34,14 +38,30 @@ pub(crate) fn tells(layer: &Layer, field: &str) -> bool {
     layer.fields.is_empty() || layer.fields.iter().any(|one| one == field)
 }
 
-/// What a layer says about where it looks, whatever its motion is. One that adds has nothing to
-/// say about that.
+/// What a layer says about where it looks, whatever its motion is. One that adds only says how
+/// much further it turns.
 pub(crate) fn asks(layer: &Layer) -> Looks<'_> {
-    if adds(layer) || !tells(layer, "facing") {
-        return Looks::Still;
+    match adds(layer) {
+        _ if !tells(layer, "facing") => Looks::Still,
+        true if adds_no_turn(layer).is_some() => Looks::Still,
+        true => layer.turning().map_or(Looks::Still, Looks::Turned),
+        false => Looks::of(layer),
     }
-    Looks::of(layer)
 }
+
+/// Why nothing is turned by what a layer that adds says about where it looks.
+fn adds_no_turn(layer: &Layer) -> Option<String> {
+    match layer.add_by.as_str() {
+        _ if layer.turning().is_none() => Some(NOT_WHERE.into()),
+        "" => Some("nobody said how its turns add".into()),
+        "layer" | "axes" => None,
+        by => Some(format!(
+            "its turns add as \"{by}\", which is not known here"
+        )),
+    }
+}
+
+const NOT_WHERE: &str = "only what covers can say where to look";
 
 /// The same, once it is known whether there is a path to look along. Without one its angles
 /// count. One that has not begun yet is there.
@@ -97,6 +117,7 @@ pub fn angle_hidden(
         Looks::Along(_) => Some("it looks where its path goes"),
         Looks::Still => all[at].why.as_deref(),
         Looks::Turned(_) if all[at + 1..].iter().any(covers) => Some("a layer above turns it"),
+        Looks::Turned(_) if adds(layer) => Some("it adds to how it is turned below"),
         Looks::Turned(_) if all[at].weight != Some(1.0) => Some("its layer counts only in part"),
         Looks::Turned(_) => None,
     };
@@ -119,7 +140,7 @@ pub fn that_lean(layers: &[Layer]) -> impl Iterator<Item = (usize, &Along)> {
 
 impl Laid<'_> {
     /// Whether nothing is left of what is below it.
-    fn is_all(&self) -> bool {
+    pub fn is_all(&self) -> bool {
         self.w == 1.0 && !adds(self.layer)
     }
 
@@ -140,6 +161,38 @@ impl Laid<'_> {
         };
         let turned = b * (b.back() * x).times(self.w);
         turned.to_axes().unwrap_or(below)
+    }
+
+    /// So much of the angles `more` on top of how it is turned below, and the angles that this
+    /// has then. `written` are those that it has below. `within` is how that is turned in which
+    /// both are, when the turn is not as seen from there.
+    pub fn add_turn(
+        &self,
+        (below, written): (Axes, Angles),
+        (order, more): (AxisOrder, [f64; 3]),
+        within: Option<&Axes>,
+    ) -> (Axes, Angles) {
+        if more == [0.0; 3] {
+            return (below, written);
+        }
+        if self.layer.add_by == "layer" {
+            let more = order.part(more, self.w).to_axes();
+            return (more.map_or(below, |more| times(&below, &more)), None);
+        }
+        let read = || {
+            let own = within.map_or(below, |within| times(&swapped(within), &below));
+            Some(order.read(Quat::from_axes(own)?))
+        };
+        let from = written.filter(|(is, _)| *is == order).map(|(_, e)| e);
+        let Some(from) = from.or_else(read) else {
+            return (below, written);
+        };
+        let e = [0, 1, 2].map(|i| from[i] + self.w * more[i]);
+        let Some(own) = order.turn(e).to_axes() else {
+            return (below, written);
+        };
+        let turn = within.map_or(own, |within| times(within, &own));
+        (turn, Some((order, e)))
     }
 }
 
@@ -478,8 +531,8 @@ fn now<'a>(
         part("position", none.then_some("no point has a moment"));
     }
     if Looks::of(layer) != Looks::Still {
-        let not = "only what covers can say where to look";
-        part("facing", adds(layer).then_some(not));
+        let not = adds(layer).then(|| adds_no_turn(layer)).flatten();
+        part("facing", not.as_deref());
     }
     if layer.rig.is_some() {
         part("rig", None);
@@ -488,6 +541,10 @@ fn now<'a>(
         let not = "it is about a part of it, which is not calculated yet";
         part(&one.field, (!one.is_about(id)).then_some(not));
     }
+    // Its angles add, and the rest does not.
+    let of_facing = layer.facing.as_ref();
+    let looks = of_facing.is_some_and(|facing| facing.at.is_some() || facing.along.is_some());
+    let why = why.or((adds(layer) && looks).then(|| NOT_WHERE.into()));
     let w = weight(layer, time);
     let not = match &w {
         _ if layer.from != "hand" => Some("it is not made by hand, which is not calculated yet"),

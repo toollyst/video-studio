@@ -10,7 +10,7 @@ use crate::facing::read_on_path;
 use crate::fit::angles_at;
 use crate::keys::numbers_of;
 use crate::stack::{
-    Laid, angle_hidden, is_alone, order_of, plain, row, stack, that_count, that_lean, value,
+    Laid, adds, angle_hidden, is_alone, order_of, plain, row, stack, that_count, that_lean, value,
 };
 use crate::way::{goes_somewhere, layer_of};
 
@@ -239,7 +239,8 @@ fn said_angle(
     let keys = turning.map(|axes| (axes, axes.all()[axis]));
     let keys = keys.filter(|(_, axis)| !axis.keys.is_empty());
     let mut all = [const { None }; 7];
-    all[PLACEMENT] = Some(still[axis].write());
+    // What adds begins at nothing, however it stands.
+    all[PLACEMENT] = (!layer.is_some_and(adds)).then(|| still[axis].write());
     all[TIME] = keys.map(|(axes, _)| angles_at(axes, is, time, false)[axis].write());
     let has = |layer: &Layer| {
         let axes = layer.turning();

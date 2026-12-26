@@ -34,6 +34,17 @@ const MODES: [string, string][] = [
   ["add", "Adds"],
   ["over", "Covers"],
 ];
+const ADDS: [string, string][] = [
+  ["layer", "as one"],
+  ["axes", "by axis"],
+];
+const HINTS: Record<string, string> = {
+  layer: "For several turns around more than one axis, take by axis",
+  axes: "Can flip where the middle axis below passes 90°",
+};
+/** One that is not among them is seen as long as it is so. */
+const withIts = (all: [string, string][], is: string, name = is): [string, string][] =>
+  all.some(([one]) => one === is) ? all : [...all, [is, name]];
 const percent = (weight: number | null) => Math.round((weight ?? 0) * 1000) / 10;
 
 /** What lies on what of all that moves something, the uppermost first. */
@@ -81,7 +92,7 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
       )}
       <ol style={{ listStyle: "none", padding: 0 }}>
         {all.toReversed().map((row) => {
-          const { id, name, mode, weight, weightKeys, counts, why } = row;
+          const { id, name, mode, addBy, weight, weightKeys, counts, why } = row;
           const called = names.get(id);
           const set = (args: object) => tell("layer.set", { layer: id, ...args });
           const much = (weight: number, over = weightKeys) => ({ weight, ...(over ? when : {}) });
@@ -136,9 +147,18 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
                 label=""
                 does="layer.set"
                 value={mode}
-                options={MODES.some(([one]) => one === mode) ? MODES : [...MODES, [mode, mode]]}
+                options={withIts(MODES, mode)}
                 choose={(mode) => set({ mode })}
               />{" "}
+              {mode === "add" && (
+                <Choice
+                  label="Turns add"
+                  does="layer.set"
+                  value={addBy}
+                  options={withIts(ADDS, addBy, addBy || "not at all")}
+                  choose={(addBy) => set({ addBy })}
+                />
+              )}
               <Slider
                 label={called ?? ""}
                 {...{ min: 0, max: 100, step: 1, is: percent(weight), does: "layer.set" }}
@@ -161,6 +181,7 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
                 />
                 Over time
               </label>
+              {mode === "add" && HINTS[addBy] && <p>{HINTS[addBy]}</p>}
               {why && <p>{why}</p>}
             </li>
           );

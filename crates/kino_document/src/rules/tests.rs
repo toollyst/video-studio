@@ -528,7 +528,7 @@ fn a_clock_says_when_two_wait_for_each_other() {
             lines.push('\n');
             let range = ranges[at].map(|frame| frame * FRAME);
             let motion = format!(
-                r#"{{"format":"motion/6","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","position":{{"spans":[{{"range":{range:?},"follow":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
+                r#"{{"format":"motion/7","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","position":{{"spans":[{{"range":{range:?},"follow":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
             );
             all.insert(format!("{scene}/motion/{id}.json"), motion.into_bytes());
         }

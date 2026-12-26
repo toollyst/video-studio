@@ -411,6 +411,9 @@ pub(crate) const LAYERS: Shape = named!["Layers":
         from: Text,
         /// `over` covers what is below, and `add` says how much more.
         mode: Text,
+        /// How the angles of one that adds are added: as one `layer`, or by `axes`. Empty when
+        /// they are not.
+        addBy: Text,
         /// How much of it counts at this moment. `null` when that cannot be calculated.
         weight: OrNull(&Number),
         /// Whether that changes with time.

@@ -443,6 +443,7 @@ fn layers(project: &Project, id: PlacementId, own: Time) -> Json {
             ("name", text(&is.name)),
             ("from", text(&is.from)),
             ("mode", text(&is.mode)),
+            ("addBy", text(&is.add_by)),
             ("weight", now.weight.write()),
             ("weightKeys", matches!(is.weight, Value::Keys(_)).write()),
             ("on", is.on.write()),

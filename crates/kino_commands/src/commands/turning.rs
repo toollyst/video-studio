@@ -63,8 +63,8 @@ pub fn too_far() -> Refusal {
         .fix("each is from -1000000 to 1000000, also over time")
 }
 
-/// Whether a layer covers what is below it with angles of its own. What only adds is not
-/// calculated: nobody changes it, and its order does not matter to anybody.
+/// Whether a layer covers what is below it with angles of its own. Those of one that adds only say
+/// how much further it turns: they stay as they are, in their own order.
 pub fn covers_with_angles(layer: &Layer) -> bool {
     layer.mode != "add" && layer.turning().is_some()
 }

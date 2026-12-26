@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use kino_document::{Project, SceneId, WAYS, version_of};
+use kino_document::{Json, Project, SceneId, WAYS, version_of};
 use kino_evaluate::{camera_at, end_of, evaluate_scene, whereabouts};
 use kino_frame::Camera;
 use kino_math::Time;
@@ -147,7 +147,7 @@ fn what_a_newer_version_wrote_is_shown() {
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
         for (kind, is) in [
-            ("motion", 6),
+            ("motion", 7),
             ("entity", 2),
             ("placements", 4),
             ("shots", 2),
@@ -161,7 +161,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/6","files":1},{"from":"placements/1","to":"placements/4","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/7","files":1},{"from":"placements/1","to":"placements/4","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 
@@ -243,4 +243,44 @@ fn what_the_version_before_wrote_is_the_same() {
         assert_eq!(lines(name, &old), lines(name, &new));
         assert!(old.to_files() == new.to_files(), "{name}");
     }
+}
+
+/// A layer that adds could have angles before anybody calculated them. They still do nothing.
+#[test]
+fn angles_that_were_never_added_still_are_not() {
+    let (first, _) = Project::open(&files("two-shots")).unwrap();
+    let id = *first.motions.keys().next().unwrap();
+    let with = |by: &str, format: &str| {
+        let mut project = first.clone();
+        let layer = format!(
+            r#"{{"id":"ly_00000000000000000000000009","mode":"add"{by},"facing":{{"axes":{{"x":{{"keys":[{{"t":0,"v":40}}]}}}}}}}}"#
+        );
+        let layer = Json::read(&layer, 1).unwrap().to().unwrap();
+        let motion = project.motions.get_mut(&id).unwrap();
+        motion.takes[0].layers.push(layer);
+        let mut files = project.to_files();
+        let motion = files.iter_mut().find(|(path, _)| path.contains("/motion/"));
+        let is = motion.unwrap().1;
+        let text = String::from_utf8(is.clone()).unwrap();
+        *is = text.replace("motion/7", format).into_bytes();
+        Project::open(&files).unwrap().0
+    };
+    let why = |project: &Project| {
+        let all = kino_evaluate::layers_now(project, id.1, Time::default());
+        all.last().unwrap().why.clone().unwrap_or_default()
+    };
+    let old = with("", "motion/6");
+    let later = with(r#","addBy":"later""#, "motion/7");
+    for (project, says) in [
+        (&old, "nobody said how its turns add"),
+        (&later, "\"later\""),
+    ] {
+        assert_eq!(lines("", project), lines("", &first));
+        assert!(why(project).contains(says), "{}", why(project));
+    }
+    let saved = later.to_files().into_values();
+    let mut saved = saved.map(|is| String::from_utf8(is).unwrap());
+    assert!(saved.any(|text| text.contains(r#""addBy": "later""#)));
+    let now = with(r#","addBy":"layer""#, "motion/7");
+    assert!(lines("", &now) != lines("", &first) && why(&now).is_empty());
 }

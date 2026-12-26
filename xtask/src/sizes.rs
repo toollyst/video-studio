@@ -117,7 +117,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // ask and to do. Making what answers questions small instead of fast took 33 away again.
 // A time of its own for each thing took 10: which moment it is for it and back, two commands and a
 // question, and 1 of them for the page.
-const EVERYTHING_KB: usize = 1316;
+// Angles that add to how something is turned took 3: as one turn and by axis, what that lies on, and
+// saying which of them it is.
+const EVERYTHING_KB: usize = 1319;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

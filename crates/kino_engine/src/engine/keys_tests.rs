@@ -638,7 +638,7 @@ fn a_value_is_what_was_said_once_its_keys_are_gone() {
     }
 }
 
-/// What only adds is not calculated. So the answer is about where it stands, in the order of that.
+/// What only adds has an order of its own. The answer is about where it stands, in the order of that.
 #[test]
 fn how_much_axes_overlap_is_not_about_what_adds() {
     let its = format!(r#""placement":"{BALL}""#);

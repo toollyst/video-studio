@@ -2,7 +2,7 @@
 
 use kino_document::{
     Along, Body, Entity, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement, PlacementId,
-    Project, Rig, Rule, SceneId, TurnAxes,
+    Project, Rig, Rule, SceneId, Turn,
 };
 use kino_frame::{Camera, Place};
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
@@ -16,7 +16,7 @@ use crate::order::{Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
-use crate::stack::{Laid, On, back, laid_at, looks, places, stack};
+use crate::stack::{Laid, On, adds, back, laid_at, looks, places, stack};
 use crate::still::{Part, Slot, Stills};
 
 /// What is found of a scene, one grain after another in their order.
@@ -511,17 +511,34 @@ impl<'a> Standing<'a> {
         let bend = along.filter(|_| keeps_shape);
         let bend = bend.and_then(|frame| Some((frame.turn, frame.stretch?)));
         let bend = bend.map(|(turn, by)| times(&swapped(&turn), &times(&by, &turn)));
-        let turned_by = |axes: &TurnAxes| {
+        // The angles of the layer `n` now. Those of one that adds begin at nothing.
+        let angles_of = |n: usize, looks: &Looks| {
+            let Looks::Turned(axes) = looks else {
+                return None;
+            };
+            let none = Turn::Angles([0.0; 3], axes.order);
+            let more = adds(known.stack[n].layer);
             let at = At::Motion(self.scene, is.id);
             let sorted = !self.project.breaks(at, Rule::Times);
-            let e = angles_at(axes, &written, known.time, sorted);
-            axes.order.turn(e).to_axes()
+            let still = if more { &none } else { &written };
+            Some((axes.order, angles_at(axes, still, known.time, sorted)))
         };
         let mut turn = own;
+        // Its angles, as long as it is turned just as somebody wrote them down.
+        let mut angles = match written {
+            Turn::Angles(e, order) => Some((order, e)),
+            Turn::Quat(_) => None,
+        };
         for step in STEPS {
             match step {
                 Step::Stand => {
                     for (n, looks) in all[..first].iter().enumerate() {
+                        let said = angles_of(n, looks);
+                        if let Some(more) = said.filter(|_| adds(known.stack[n].layer)) {
+                            let below = (turn, angles);
+                            (turn, angles) = known.stack[n].add_turn(below, more, None);
+                            continue;
+                        }
                         let is = match looks {
                             Looks::Along(way) if along_it(n).is_some() => {
                                 // To the last digit of the file, as long as nothing has turned it.
@@ -533,7 +550,7 @@ impl<'a> Standing<'a> {
                                 let still = still.map(|(q, aside)| Still { q, aside, bend });
                                 self.on_path(known, spot, n, way, front, still)
                             }
-                            Looks::Turned(axes) => turned_by(axes),
+                            Looks::Turned(_) => said.and_then(|(order, e)| order.turn(e).to_axes()),
                             _ => None,
                         };
                         let laid = match looks {
@@ -542,12 +559,19 @@ impl<'a> Standing<'a> {
                         };
                         if let (Some(is), Some(laid)) = (is, laid) {
                             turn = laid.turn(turn, is);
+                            angles = said.filter(|_| laid.is_all());
                         }
                     }
                 }
                 Step::Along => turn = along.map_or(turn, |frame| times(&frame.turn, &turn)),
                 Step::Look => {
                     for (n, looks) in all.iter().enumerate().skip(first) {
+                        let said = angles_of(n, looks);
+                        if let Some(more) = said.filter(|_| adds(known.stack[n].layer)) {
+                            let (below, within) = ((turn, angles), along.map(|frame| &frame.turn));
+                            (turn, angles) = known.stack[n].add_turn(below, more, within);
+                            continue;
+                        }
                         let laid = match looks {
                             Looks::Along(_) => along_it(n),
                             _ => Some(Laid { ..known.stack[n] }),
@@ -565,8 +589,8 @@ impl<'a> Standing<'a> {
                                 let is = self.on_path(known, spot, n, way, front, still);
                                 is.map(|is| along.map_or(is, |frame| times(&frame.turn, &is)))
                             }
-                            Looks::Turned(axes) => {
-                                let is = turned_by(axes);
+                            Looks::Turned(_) => {
+                                let is = said.and_then(|(order, e)| order.turn(e).to_axes());
                                 is.map(|is| along.map_or(is, |frame| times(&frame.turn, &is)))
                             }
                             Looks::At(at) => {
@@ -580,7 +604,10 @@ impl<'a> Standing<'a> {
                                 way.map(|way| facing::turn(front, way, &turn))
                             }
                         };
-                        turn = is.map_or(turn, |is| laid.turn(turn, is));
+                        if let Some(is) = is {
+                            turn = laid.turn(turn, is);
+                            angles = said.filter(|_| laid.is_all());
+                        }
                     }
                     turn = known.rig.map_or(turn, |rig| {
                         rig.head(turn, known.time, |n, part| {

@@ -716,3 +716,105 @@ fn a_set_keeps_all_layers_of_its_camera() {
         assert!(take.range[1] >= Time::from_flicks(705_600_000));
     }
 }
+
+/// How the angles of a layer are added is written with it, and nothing below it changes.
+#[test]
+fn a_layer_says_how_its_turns_add() {
+    let (mut world, id) = stacked(&mut Dice(3), 1);
+    let turn = format!(r#"{{"placement":"{id}","e":[0,0,10]}}"#);
+    world.run("placement.rotate", &turn).unwrap();
+    let stands = |world: &World| line(&world.project.placements[&id].1.write());
+    let first = (stands(&world), lines(layers(&world.project, id)));
+    // One step each, that comes back and is done again.
+    let step = |world: &mut World, name: &str, args: &str| {
+        let before = world.project.to_files();
+        world.run(name, args).unwrap();
+        let after = world.project.to_files();
+        world.run("history.undo", "{}").unwrap();
+        assert!(world.project.to_files() == before, "{name} {args}");
+        world.run("history.redo", "{}").unwrap();
+        assert!(world.project.to_files() == after, "{name} {args}");
+        assert_eq!(stands(world), first.0, "{name} {args}");
+        assert_eq!(lines(layers(&world.project, id))[0], first.1[0]);
+    };
+    for (name, n, more, by) in [
+        ("layer.add", 1, r#""name":"One""#, "layer"),
+        ("layer.add", 2, r#""mode":"over""#, ""),
+        ("layer.add", 3, r#""addBy":"axes""#, "axes"),
+        ("layer.set", 3, r#""addBy":"layer""#, "layer"),
+        ("layer.set", 2, r#""mode":"add""#, "layer"),
+        ("layer.set", 2, r#""addBy":"axes""#, "axes"),
+        ("layer.set", 2, r#""mode":"over""#, "axes"),
+        ("layer.set", 2, r#""mode":"add""#, "axes"),
+        ("layer.add", 4, r#""mode":"over""#, ""),
+        ("layer.set", 4, r#""mode":"add","addBy":"axes""#, "axes"),
+        ("layer.add", 5, r#""mode":"over""#, ""),
+    ] {
+        step(&mut world, name, &args(id, n, more));
+        assert_eq!(layers(&world.project, id)[n].add_by, by, "{name} {more}");
+    }
+    let before = world.project.to_files();
+    for (name, n) in [("layer.add", 6), ("layer.set", 1)] {
+        let refusal = world.run(name, &args(id, n, r#""addBy":"later""#));
+        let refusal = refusal.unwrap_err();
+        assert_eq!(refusal.code, Code::BadValue);
+        assert_eq!(refusal.fix.as_deref(), Some("layer or axes"));
+        assert!(world.project.to_files() == before);
+    }
+
+    // As in a file from before that could be said.
+    let clear = |world: &mut World| {
+        let motion = world.project.motions.values_mut().next().unwrap();
+        motion.takes[0].layers[1].add_by.clear();
+    };
+    clear(&mut world);
+    // What is there already changes nothing, and so does not begin to add.
+    let before = world.project.to_files();
+    for (n, more) in [(1, r#""mode":"add""#), (5, r#""mode":"over""#)] {
+        world.run("layer.set", &args(id, n, more)).unwrap();
+        assert!(world.project.to_files() == before, "{more}");
+    }
+    let into = |n: usize, t: i64, more: &str| {
+        let into = layer_id(n);
+        format!(r#"{{"of":"{id}","field":"turn.z","into":"{into}","t":{t}{more}}}"#)
+    };
+    let key = |t, more: &str| into(1, t, more);
+    // The first angle only says how they add where nobody has said that, and where it matters.
+    for (n, by) in [(4, "axes"), (5, "")] {
+        step(&mut world, "motion.setValueKey", &into(n, 0, r#","v":7"#));
+        assert_eq!(layers(&world.project, id)[n].add_by, by);
+    }
+    let second = FLICKS_PER_SECOND;
+    for (t, v, is) in [
+        (0, "", 0.0),
+        (0, r#","v":30"#, 30.0),
+        (second, r#","v":420"#, 420.0),
+    ] {
+        step(&mut world, "motion.setValueKey", &key(t, v));
+        let is_now = said(
+            &world.project,
+            id,
+            "turn.z",
+            Time::from_flicks(t),
+            Some(layer_id(1)),
+            false,
+        );
+        assert_eq!(is_now.unwrap().value(), ("time", is.write()));
+        assert_eq!(layers(&world.project, id)[1].add_by, "layer");
+    }
+    // Angles that did nothing so far do not begin to add because of one around another axis.
+    clear(&mut world);
+    let other = key(0, r#","v":9"#).replace("turn.z", "turn.x");
+    step(&mut world, "motion.setValueKey", &other);
+    assert_eq!(layers(&world.project, id)[1].add_by, "");
+    step(
+        &mut world,
+        "motion.deleteKeys",
+        &other.replace(r#","v":9"#, ""),
+    );
+    step(&mut world, "layer.set", &args(id, 1, r#""addBy":"layer""#));
+    step(&mut world, "motion.deleteKeys", &key(0, ""));
+    step(&mut world, "motion.deleteKeys", &key(second, ""));
+    let one = &layers(&world.project, id)[1];
+    assert!(one.facing.is_none() && one.add_by == "layer");
+}

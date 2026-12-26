@@ -1,6 +1,6 @@
 //! Turns as three angles in degrees, each around one axis.
 
-use crate::{Quat, atan2, cos, sin, sqrt};
+use crate::{Quat, atan2, cos, dot, length, sin, sqrt, unit};
 
 /// In which order the three axes turn, the outermost one first. "YXZ" means q = Ry * Rx * Rz: z
 /// is applied to the object first, y last. Same as three.js; USD, Maya and Blender call this ZXY.
@@ -59,6 +59,30 @@ impl AxisOrder {
             Quat(q)
         });
         i * j * k
+    }
+
+    /// So much of the turn by these angles, all three as one. It counts how often they go around:
+    /// half of 420 degrees around one axis is 210, and not half of the 60 that this looks like.
+    #[must_use]
+    pub fn part(self, e: [f64; 3], much: f64) -> Quat {
+        let whole = self.turn(e);
+        if much == 1.0 {
+            return whole;
+        }
+        if e.iter().filter(|angle| **angle != 0.0).count() < 2 {
+            return self.turn(e.map(|angle| angle * much));
+        }
+        let Quat([x, y, z, w]) = whole;
+        // From 0 to 360, and that goes on where the angles do.
+        let far = 2.0 * atan2(length([x, y, z]), w).to_degrees();
+        let own = Some([x, y, z]).filter(|axis| length(*axis) > NOTHING);
+        let Some(axis) = own.and_then(unit).or_else(|| unit(e)) else {
+            return whole;
+        };
+        let far = far + 720.0 * ((dot(e, axis) - far) / 720.0).round();
+        let half = (far * much % 720.0).to_radians() / 2.0;
+        let [x, y, z] = axis.map(|x| x * sin(half));
+        Quat([x, y, z, cos(half)])
     }
 
     /// The angles of a turn: a right angle at most around the middle axis, half a turn around the
@@ -241,5 +265,40 @@ mod tests {
         let is =
             [0.0, 45.0, 90.0, 135.0, -90.0, 1260.0, 495.0].map(|x| order.overlap([x, 7.0, 9.0]));
         assert_eq!(is, [0.0, 50.0, 100.0, 50.0, 100.0, 0.0, 50.0]);
+    }
+    #[test]
+    fn a_part_of_a_turn_is_as_much_of_it() {
+        let mut dice = Dice(42);
+        for round in 0..10_000 {
+            let (_, order) = AxisOrder::ALL[round % 6];
+            let mut e = [0; 3].map(|_| dice.within(1440.0));
+            if round % 3 == 0 {
+                e = [e[0], 0.0, 0.0];
+            }
+            let part = |much| order.part(e, much);
+            assert_eq!(part(1.0), order.turn(e));
+            // The sign is the same, too: it does not go the other way round.
+            for (a, b) in [
+                (part(0.5) * part(0.5), part(1.0)),
+                (part(0.3) * part(0.7), part(1.0)),
+            ] {
+                let far = a.0.iter().zip(b.0).map(|(a, b)| (a - b).abs());
+                assert!(far.fold(0.0, f64::max) < 1e-9, "{e:?}");
+            }
+            assert!(apart(part(-1.0) * part(1.0), Quat([0.0, 0.0, 0.0, 1.0])) < 1e-9);
+        }
+        let order = AxisOrder::default();
+        let half = order.part([0.0, 0.0, 420.0], 0.5);
+        assert!(apart(half, order.turn([0.0, 0.0, 210.0])) < 1e-12);
+        // All that is left of a whole time around is the way that the angles go.
+        for e in [
+            [360.0; 3],
+            [720.0, 0.0, 360.0],
+            [0.0; 3],
+            [1e-15, 1e-15, 0.0],
+        ] {
+            let half = order.part(e, 0.5);
+            assert!(apart(half * half, order.turn(e)) < 1e-9, "{e:?} {half:?}");
+        }
     }
 }

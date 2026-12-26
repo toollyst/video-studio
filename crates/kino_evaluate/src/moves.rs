@@ -96,6 +96,7 @@ fn layer_moves(layer: &Layer) -> bool {
         id: _,
         from: _,
         mode: _,
+        add_by: _,
         position,
         facing,
         name: _,

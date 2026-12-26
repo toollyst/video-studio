@@ -56,11 +56,12 @@ fn some_project(dice: &mut Dice, more: usize) -> Project {
                 run(&mut project, "motion.setValueKey", &args);
             }
         }
-        // Half of another turn on top of that.
+        // Half of another turn on top of that, or so much more.
         if dice.below(3) == 0 {
             let half = dice.id("ly");
             let on = format!(r#""placement":{id},"layer":{half}"#);
-            let args = format!(r#"{{{on},"mode":"over","take":{take}}}"#);
+            let mode = ["over", r#"add","addBy":"layer"#, r#"add","addBy":"axes"#][dice.below(3)];
+            let args = format!(r#"{{{on},"mode":"{mode}","take":{take}}}"#);
             assert!(run(&mut project, "layer.add", &args));
             let args = format!(r#"{{{on},"weight":0.5}}"#);
             assert!(run(&mut project, "layer.set", &args));

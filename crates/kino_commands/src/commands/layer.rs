@@ -25,6 +25,9 @@ define! {
         take: Option<TakeId> = new,
         /// Whether it says how much more, or covers what is below it. Without it `add`.
         mode: Option<String> where ["add", "over"],
+        /// How the angles of one that adds are added: all three as one turn in its own axes, or
+        /// each to the same one below. Without it `layer`.
+        add_by as "addBy": Option<String> where ["layer", "axes"],
         /// What it is called.
         name: Option<String>,
         /// How many layers are below it. Without it all are.
@@ -52,6 +55,9 @@ define! {
         /// Whether it says how much more, or covers what is below it. What is in it stays, and so
         /// means something else then.
         mode: Option<String> where ["add", "over"],
+        /// How the angles of one that adds are added: all three as one turn in its own axes, or
+        /// each to the same one below. One that begins to add gets `layer`.
+        add_by as "addBy": Option<String> where ["layer", "axes"],
         /// How much of it counts: 1 is all, and 0 is nothing.
         weight: Option<f64> => ["0.5"],
         /// Only with `weight`: the moment of the scene at which it is this much. Without a moment
@@ -159,20 +165,30 @@ impl One {
     }
 }
 
-fn known(mode: &str) -> Done {
-    if ["add", "over"].contains(&mode) {
-        return Ok(());
+/// Whether a word is one of the two that there are.
+fn known((name, all): (&str, [&str; 2]), is: Option<&String>) -> Done {
+    match is.filter(|is| !all.contains(&is.as_str())) {
+        Some(is) => {
+            let why = format!("\"{name}\" cannot be \"{is}\"");
+            Err(Refusal::bad(why).fix(all.join(" or ")))
+        }
+        None => Ok(()),
     }
-    Err(Refusal::bad(format!("no layer lies there as \"{mode}\"")).fix("add or over"))
 }
+
+const MODE: (&str, [&str; 2]) = ("mode", ["add", "over"]);
+const ADD_BY: (&str, [&str; 2]) = ("addBy", ["layer", "axes"]);
 
 fn add(work: &mut Work, args: Add) -> Done {
     let id = args.placement;
+    known(MODE, args.mode.as_ref())?;
+    known(ADD_BY, args.add_by.as_ref())?;
     let mode = args.mode.unwrap_or_else(|| "add".into());
-    known(&mode)?;
+    let usual = if mode == "add" { "layer" } else { "" };
     let at = Place::Motion(work.placement(id)?.0, id);
     let layer = Layer {
         mode,
+        add_by: args.add_by.unwrap_or_else(|| usual.into()),
         name: args.name.unwrap_or_default(),
         ..Layer::default()
     };
@@ -186,9 +202,16 @@ fn add(work: &mut Work, args: Add) -> Done {
 
 fn set(work: &mut Work, args: SetLayer) -> Done {
     let one = One::of(work, args.placement, args.layer)?;
+    known(MODE, args.mode.as_ref())?;
+    known(ADD_BY, args.add_by.as_ref())?;
+    let mut by = args.add_by;
     if let Some(mode) = &args.mode {
-        known(mode)?;
         one.put(work, "mode", mode)?;
+        let begins = mode == "add" && one.is.mode != "add" && one.is.add_by.is_empty();
+        by = by.or(begins.then(|| "layer".into()));
+    }
+    if let Some(by) = &by {
+        one.put(work, "addBy", by)?;
     }
     if let Some(name) = &args.name {
         one.put(work, "name", name)?;

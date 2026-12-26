@@ -655,6 +655,8 @@ export type Args = {
     take?: string | null | undefined;
     /** Whether it says how much more, or covers what is below it. Without it `add`. */
     mode?: "add" | "over" | null | undefined;
+    /** How the angles of one that adds are added: all three as one turn in its own axes, or each to the same one below. Without it `layer`. */
+    addBy?: "layer" | "axes" | null | undefined;
     /** What it is called. */
     name?: string | null | undefined;
     /** How many layers are below it. Without it all are. */
@@ -709,6 +711,8 @@ export type Args = {
     fields?: string[] | null | undefined;
     /** Whether it says how much more, or covers what is below it. What is in it stays, and so means something else then. */
     mode?: "add" | "over" | null | undefined;
+    /** How the angles of one that adds are added: all three as one turn in its own axes, or each to the same one below. One that begins to add gets `layer`. */
+    addBy?: "layer" | "axes" | null | undefined;
     /** How much of it counts: 1 is all, and 0 is nothing. */
     weight?: number | null | undefined;
     /** Only with `weight`: the moment of the scene at which it is this much. Without a moment it always is. */
@@ -1958,6 +1962,8 @@ export type LayerNow = {
   from: string;
   /** `over` covers what is below, and `add` says how much more. */
   mode: string;
+  /** How the angles of one that adds are added: as one `layer`, or by `axes`. Empty when they are not. */
+  addBy: string;
   /** How much of it counts at this moment. `null` when that cannot be calculated. */
   weight: number | null;
   /** Whether that changes with time. */

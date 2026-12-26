@@ -290,7 +290,7 @@ fn layers_lie_on_each_other_as_it_was_calculated_by_hand() {
 }
 
 /// How far it is from one direction to another, in radians. A sine is exact where a cosine is not.
-fn between(a: Quat, b: Quat) -> f64 {
+pub fn between(a: Quat, b: Quat) -> f64 {
     let Quat([x, y, z, w]) = a.back() * b;
     2.0 * atan2(length([x, y, z]), w.abs())
 }
@@ -378,6 +378,10 @@ fn half_a_look_is_in_the_middle_between_both() {
 fn every_layer_says_whether_it_counts_and_why_not() {
     let mut world = World::new();
     let p = Some([1.0; 3]);
+    let turns = |by: &str, more: &str| {
+        let axes = r#""axes":{"x":{"keys":[{"t":0,"v":9}]}}"#;
+        format!(r#","addBy":"{by}","facing":{{{more}{axes}}}"#)
+    };
     let mut all = vec![
         layer("over", "1", p, ""),
         layer("add", "0", p, ""),
@@ -387,6 +391,10 @@ fn every_layer_says_whether_it_counts_and_why_not() {
         layer("add", "1", p, r#","mask":["arm"]"#),
         layer("add", "1", p, r#","from":"rule""#),
         layer("add", "0.5", None, r#","facing":{"along":{}}"#),
+        layer("add", "0.5", None, &turns("", "")),
+        layer("add", "0.5", None, &turns("later", "")),
+        layer("add", "0.5", None, &turns("axes", "")),
+        layer("add", "0.5", None, &turns("axes", r#""along":{},"#)),
     ];
     let mut look = |all: &[Layer]| {
         layers(&mut world, BOX, all.to_vec());
@@ -405,6 +413,10 @@ fn every_layer_says_whether_it_counts_and_why_not() {
         (false, "off"),
         (false, "some parts"),
         (false, "by hand"),
+        (true, "facing does nothing: only what covers"),
+        (true, "nobody said how its turns add"),
+        (true, "its turns add as \"later\", which is not known here"),
+        (true, ""),
         (true, "only what covers"),
     ];
     for ((counts, why), (should, says)) in is.iter().zip(should) {

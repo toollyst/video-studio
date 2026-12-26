@@ -244,6 +244,14 @@ impl Row {
         Ok(facing)
     }
 
+    /// Whether it is an angle in a layer that adds, and that has none so far and does not say how.
+    fn adds_no_turn(&self, work: &Work) -> bool {
+        let motion = work.project.motions.get(&(self.scene, self.id));
+        let layer = motion.zip(self.spot);
+        let layer = layer.and_then(|(motion, spot)| spot.is(motion));
+        layer.is_some_and(|is| is.mode == "add" && is.add_by.is_empty() && is.turning().is_none())
+    }
+
     /// The way into one of them.
     fn to(&self, key: usize, name: &'static str) -> Vec<Step> {
         [self.way(), vec![Step::At(key), Step::Field(name)]].concat()
@@ -382,6 +390,10 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
         if let Some(axis) = row.axis {
             let facing = row.with_angle(work, axis, vec![key])?;
             if let Some(spot) = row.spot.filter(|_| row.count.is_some()) {
+                if row.adds_no_turn(work) {
+                    let by = [&spot.layer()[..], &[Step::Field("addBy")]].concat();
+                    work.set(row.at(), &by, &"layer".to_string())?;
+                }
                 work.set(row.at(), &row.facing(), &facing)?;
                 return widen(work, row.at(), spot);
             }

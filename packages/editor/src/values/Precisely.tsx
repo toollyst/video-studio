@@ -57,6 +57,7 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
     const row = rows.find(({ field }) => field === `turn.${axis}`);
     const has = row?.keys != null;
     const is = has && typeof row?.value === "number" ? row.value : (turn.e[at] ?? 0);
+    // Without a number it begins as it is, or with nothing in a layer that adds.
     const set = (v?: number) =>
       change("motion.setValueKey", {
         field: `turn.${axis}`,
@@ -81,11 +82,7 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
         />
         °{" "}
         {!has && (
-          <Do
-            name="motion.setValueKey"
-            aria-label={`Turn ${axis} over time`}
-            onClick={() => set(turn.e[at])}
-          >
+          <Do name="motion.setValueKey" aria-label={`Turn ${axis} over time`} onClick={() => set()}>
             Over time
           </Do>
         )}

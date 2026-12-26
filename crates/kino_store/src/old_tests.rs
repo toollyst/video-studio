@@ -211,7 +211,7 @@ fn what_an_older_version_did_last_is_still_there() {
     // The path that it began in there is one of today.
     let motion = files.iter().find(|(path, _)| path.contains("/motion/"));
     let motion = std::str::from_utf8(motion.unwrap().1).unwrap();
-    assert!(motion.contains("\"motion/6\""), "{motion}");
+    assert!(motion.contains("\"motion/7\""), "{motion}");
     let kept = ".history/old/project-1/project.json";
     assert_eq!(files[kept], OLD[1].1.as_bytes());
 

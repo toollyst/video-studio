@@ -93,7 +93,7 @@
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
 {
-  "format": "motion/6",
+  "format": "motion/7",
   "placement": "pl_00000000000000000000000001",
   "active": "tk_00000000000000000000000001",
   "takes": [
@@ -106,6 +106,7 @@
           "id": "ly_00000000000000000000000001",
           "from": "story",
           "mode": "add",
+          "addBy": "axes",
           "position": {
             "path": {
               "points": [

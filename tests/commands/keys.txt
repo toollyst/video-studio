@@ -29,3 +29,14 @@ layer.set {"placement":"$sign","layer":"ly_00000000000000000000000002","weight":
 motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000002","field":"turn.x","t":0,"v":0}
 motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000002","field":"turn.x","t":2116800000,"v":400}
 motion.setRotationOrder {"placement":"$sign","order":"XZY"}
+
+layer.add {"placement":"$sign","layer":"ly_00000000000000000000000003","mode":"add"}
+layer.set {"placement":"$sign","layer":"ly_00000000000000000000000003","weight":0.5}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000003","field":"turn.x","t":0,"v":-20}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000003","field":"turn.x","t":2116800000,"v":70}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000003","field":"turn.y","t":1411200000,"v":50}
+layer.add {"placement":"$sign","layer":"ly_00000000000000000000000004","mode":"add","addBy":"axes"}
+layer.set {"placement":"$sign","layer":"ly_00000000000000000000000004","weight":0.5}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000004","field":"turn.z","t":0,"v":0}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000004","field":"turn.z","t":2822400000,"v":420}
+motion.setValueKey {"of":"$sign","into":"ly_00000000000000000000000004","field":"turn.x","t":705600000,"v":15}
