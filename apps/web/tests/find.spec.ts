@@ -257,7 +257,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "motion.setArrive": [how("own", "In"), typesThere("In", "9"), ["9"]],
   "motion.setLeave": [how("own", "Out"), typesThere("Out", "9"), ["9"]],
   "motion.setStay": [how("stops", "Stays"), typesThere("Stays", "2"), ["2"]],
-  "motion.setValueKey": [box, { v: undefined }, ["Size", "1"]],
+  "motion.setValueKey": [box, { v: undefined }, ["Size", "1s"]],
   "motion.setKeyShape": [
     sized,
     { t: 0, shape: "line", in: undefined, out: undefined },
@@ -265,7 +265,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   ],
   "motion.deleteKeys": [sized, { t: 0 }, ["Size", "0"]],
   "clock.set": [box, types("Later by", "0.5"), ["0.5"]],
-  "clock.hold": [box, { t: 0, len: 705600000 }, ["0", "1"]],
+  "clock.hold": [box, { t: 0, len: 705600000 }, ["0", "1s"]],
   "layer.add": [box, presses("New layer"), [""]],
   "layer.set": [box, (page) => field(page, "Layer 1: On").click(), ["on", "No"]],
   "layer.reorder": [twoLayers, { index: 0 }, ["0"]],
@@ -276,7 +276,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     (page) => page.locator("[data-layer] select").first().selectOption("over"),
     ["over"],
   ],
-  "layer.fade": [box, { t: 0, len: 705600000 }, ["0", "1"]],
+  "layer.fade": [box, { t: 0, len: 705600000 }, ["0", "1:00"]],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],
   "shot.delete": [shot, presses("Take out")],
@@ -452,12 +452,28 @@ test("what does not fit is said where it was typed, and does nothing", async ({ 
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
 
   // It is a scene that is seen now.
-  await types("Seconds", "1")(page);
+  await types("Timecode", "1s")(page);
   await through(page, "Go to a moment", "");
   await expect(says(page)).toHaveText('"seconds" is not a number');
   await answer(page, "2");
-  await expect(field(page, "Seconds")).toHaveValue("2");
+  await expect(field(page, "Timecode")).toHaveValue("00:00:02:00");
   await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
+});
+
+test("a time that is none is asked for again, also when the next thing is asked", async ({
+  page,
+}) => {
+  await open(page);
+  await box(page);
+  await through(page, "Hold still here", "7:61:05");
+  await expect(says(page)).toHaveText("seconds go to 59");
+  await expect(finder(page)).toContainText("From when on");
+  await expect(input(page)).toHaveValue("7:61:05");
+  expect(await asked(page)).toEqual([]);
+  await answer(page, "7:05", "2:00");
+  await isGone(page);
+  const [sent = ""] = await asked(page);
+  expect(JSON.parse(sent).args).toMatchObject({ t: 173 * 29_400_000, len: 48 * 29_400_000 });
 });
 
 test("what is asked stays when something is chosen in the meantime", async ({ page }) => {

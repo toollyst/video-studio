@@ -8,7 +8,7 @@ import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { byId } from "../names.ts";
 import { useWatch } from "../use.ts";
-import { FIXED, KEYED, Numbers } from "./Numbers.tsx";
+import { FIXED, KEYED, Numbers, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { PerAxis } from "./PerAxis.tsx";
 import { hasKeysNow, numbersNow } from "./value.ts";
@@ -40,6 +40,7 @@ export function Precisely(props: Props) {
 }
 
 function Turning({ engine, placement, layer, rows, now, run }: Props) {
+  const textOf = useTimeText();
   const { id, turn, moves } = placement;
   const { t } = now;
   const asked = into("motion.gimbal", { placement: id, t: t ?? 0 }, layer);
@@ -114,7 +115,7 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
             <>
               , at most {percent(seen.worst)} at{" "}
               <Do name="view.time" onClick={() => now.toSeconds(worst / FLICKS_PER_SECOND)}>
-                {(worst / FLICKS_PER_SECOND).toFixed(1)} s
+                {textOf(worst)}
               </Do>
             </>
           )}

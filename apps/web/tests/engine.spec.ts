@@ -202,7 +202,11 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await expect(camera.getByRole("option")).toHaveText(["1 Camera A", "2 Camera B"]);
 
   const slider = page.getByRole("slider", { name: "Time" });
-  const seconds = page.getByLabel("Seconds");
+  const clock = page.getByLabel("Timecode");
+  const go = async (text: string) => {
+    await clock.fill(text);
+    await clock.press("Enter");
+  };
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
   const other = async (than: Buffer) => {
     let is = than;
@@ -228,7 +232,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   const start = await other(sample);
   await slider.fill("2");
   await expect(now).toHaveText("now: 0.00, 0.70, 2.00 m · facing 1.00, 0.00, -0.09 · 5.26 m/s");
-  await expect(seconds).toHaveValue("2");
+  await expect(clock).toHaveValue("00:00:02:00");
   await same("two-shots.png");
   const middle = await other(start);
   await camera.selectOption("2 Camera B");
@@ -240,11 +244,11 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await other(middle);
 
   // Before the scene begins, and after the end of the slider.
-  await seconds.fill("-3.5");
+  await go("-00:00:03:12");
   await expect(now).toContainText("now: -10.00, 0.70, 0.00 m");
-  await seconds.fill("1000");
+  await go("1000s");
   await expect(now).toContainText("now: 10.00, 0.70, -2.00 m");
-  await seconds.fill("2");
+  await go("2s");
   await same("two-shots.png");
 
   // What is changed is seen at once, and so is what is taken back.
@@ -440,7 +444,8 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await page.getByRole("combobox", { name: "Camera" }).selectOption("2 Camera B");
   await expect(line).toHaveCount(0);
   await picture(begins, false);
-  await page.getByLabel("Seconds").fill("2.5");
+  await page.getByLabel("Timecode").fill("2.5");
+  await page.keyboard.press("Enter");
   await picture(begins, true);
 
   // A block goes to where its shot begins, and the numbers are those of the picture.

@@ -7,8 +7,7 @@ import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
-import { seconds } from "./Clock.tsx";
-import { Numbers } from "./Numbers.tsx";
+import { Numbers, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { ValueRows } from "./ValueRows.tsx";
 
@@ -36,8 +35,6 @@ const EARLY: [string, string][] = [
   ["always", "Where it will go"],
 ];
 
-const since = (t: number | null) => `Where it will go, from ${seconds(t ?? 0)} s on`;
-
 /** All that something can look at: whatever else stands in its scene. */
 export function targetsOf(
   outline: Outline | undefined,
@@ -59,6 +56,7 @@ export function Direction(props: Props) {
   const is = said && "kind" in said ? said : undefined;
   /** "At something" was chosen, and not yet at what. */
   const [asks, setAsks] = useState(false);
+  const textOf = useTimeText();
   const [alone, setAlone] = useState(false);
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
   const set = (facing: Omit<Asked, "placement">, seen = {}) => {
@@ -160,7 +158,14 @@ export function Direction(props: Props) {
                   label="Before it starts"
                   does="motion.setFacing"
                   value={early}
-                  options={early === "here" ? [...EARLY, ["here", since(is.along.from)]] : EARLY}
+                  options={
+                    early === "here"
+                      ? [
+                          ...EARLY,
+                          ["here", `Where it will go, from ${textOf(is.along.from ?? 0)} on`],
+                        ]
+                      : EARLY
+                  }
                   choose={(how) =>
                     how !== "here" && set({ kind: "along", early: how as Asked["early"] })
                   }

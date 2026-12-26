@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Engine, Field, Files, FilmFrames, Folder, Pace, Picture, PlacementId, Project, camera_of_shot,
-    first_film, frame_of, placement_name, seconds,
+    Engine, Field, Files, FilmFrames, Folder, Pace, Picture, PlacementId, Project, Time, Timecode,
+    camera_of_shot, first_film, frame_of, placement_name, seconds, timecode_of,
 };
 use kino_media::PngWriter;
 
-use crate::args::Args;
+use crate::args::{Args, cannot_be, time};
 use crate::new_file::NewFile;
 use crate::{Stop, film_is_wrong, open, print};
 
@@ -24,11 +24,11 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
         &["--at", "--frame", "--size", "--camera", "-o"],
         &["--report"],
     )?;
-    let (at, frame) = (args.time("--at")?, args.frame("--frame")?);
+    let (at, frame) = (args.text("--at"), args.frame("--frame")?);
     if at.is_some() == frame.is_some() {
         let (which, fix) = match at {
             Some(_) => ("both", "leave one of them out"),
-            None => ("not", "add --at 2.5s or --frame 60"),
+            None => ("not", "add --at 2.5s, --at 7:05 or --frame 60"),
         };
         let what = format!("--at and --frame are {which} given");
         let why = "one of them says which frame it is";
@@ -39,10 +39,7 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
 
     let film = Film::open(&args.project)?;
     let n = match at {
-        Some(at) => frame_of(&film.frames, at).ok_or_else(|| {
-            let at = args.text("--at").unwrap_or_default();
-            film.has_no(&format!("moment {at}"))
-        })?,
+        Some(at) => film.moment(&at)?,
         None => film.frame(frame.unwrap_or_default())?,
     };
     let camera = args.text("--camera");
@@ -51,7 +48,8 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
 
     let mut studio = Studio::new(&film, size, camera)?;
     studio.draw(n, &to)?;
-    let said = format!("frame {n} of {}: {}\n", film.frames.frames, to.display());
+    let (name, all) = (film.names.write(n), film.frames.frames);
+    let said = format!("frame {n} ({name}) of {all}: {}\n", to.display());
     print(&said, "the answer")?;
     studio.report(&args, 0)
 }
@@ -163,6 +161,8 @@ pub struct Film {
     /// Frames in seconds: `[24000, 1001]`.
     pub rate: [u32; 2],
     pub frames: FilmFrames,
+    /// What the frames are called.
+    names: Timecode,
 }
 
 impl Film {
@@ -178,6 +178,7 @@ impl Film {
             Stop::wrong(what, why, "make a film with a shot in it")
         })?;
         let frames = FilmFrames::of(&project, id).map_err(film_is_wrong)?;
+        let names = timecode_of(&project, id).map_err(|why| film_is_wrong(why.say))?;
         let (size, rate) = (project.films[&id].size, project.films[&id].fps);
         Ok(Self {
             folder: folder.into(),
@@ -186,7 +187,21 @@ impl Film {
             size,
             rate,
             frames,
+            names,
         })
+    }
+
+    /// The frame that is on screen at a moment, or that has this name.
+    fn moment(&self, text: &str) -> Result<i64, Stop> {
+        let n = match time(text).filter(|at| *at >= Time::default()) {
+            Some(at) => frame_of(&self.frames, at),
+            None => {
+                let read = self.names.read(text, Time::default());
+                let read = read.map_err(|why| cannot_be("--at", text, &why.say, &why.fix))?;
+                self.frames.at(read.frame).map(|_| read.frame)
+            }
+        };
+        n.ok_or_else(|| self.has_no(&format!("moment {text}")))
     }
 
     fn frame(&self, n: i64) -> Result<i64, Stop> {

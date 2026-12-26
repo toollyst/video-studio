@@ -83,15 +83,17 @@ test("a camera gets an arm, a head and a hand, and each can be switched off", as
   const head = level(page, "head");
   await head.getByRole("combobox", { name: "Look at", exact: true }).selectOption({ label: "Box" });
   await isNow(page, [...eye, ...box]);
-  await expect(head.locator("li")).toHaveText(["always · look at Box · 0.0 s blend 100%"]);
+  await expect(head.locator("li")).toHaveText(["always · look at Box · 00:00:00:00 blend 100%"]);
 
   // From here on it looks at the ball, and that takes a second.
   await head
     .getByRole("combobox", { name: "From here on", exact: true })
     .selectOption({ label: "Ball" });
-  await enter(page, "Head: how long the new one comes in", "1");
+  await enter(page, "Head: how long the new one comes in", "1s");
   await head.getByRole("button", { name: "Add span", exact: true }).click();
-  await expect(head.locator("li").nth(1)).toHaveText("2.0 s – · look at Ball · 1.0 s blend 0%");
+  await expect(head.locator("li").nth(1)).toHaveText(
+    "00:00:02:00 – · look at Ball · 00:00:01:00 blend 0%",
+  );
   await isNow(page, [...eye, ...box]);
   await enter(page, "Frame", "60");
   await expect(head.locator("li").nth(1)).toHaveText(/ 50%$/);
@@ -217,12 +219,12 @@ test("a span that is added between two others is the chosen one", async ({ page 
   await add("60", 2, 1);
   await enter(page, "Head pan °", "50");
   await add("24", 3, 1);
-  await expect(field(page, "Head from s")).toHaveValue("1");
+  await expect(field(page, "Head from")).toHaveValue("00:00:01:00");
   await enter(page, "Head pan °", "-20");
   await expect(field(page, "Head pan °")).toHaveValue("-20");
   // What was typed in is about that one alone.
   await head.locator("li").nth(2).getByRole("button").click();
-  await expect(field(page, "Head from s")).toHaveValue("2.5");
+  await expect(field(page, "Head from")).toHaveValue("00:00:02:12");
   await expect(field(page, "Head pan °")).toHaveValue("50");
 });
 
@@ -236,8 +238,8 @@ test("from here on has no end until somebody types one", async ({ page }, info) 
     .getByRole("combobox", { name: "From here on", exact: true })
     .selectOption({ label: "Box" });
   await head.getByRole("button", { name: "Add span", exact: true }).click();
-  await expect(span).toHaveText("1.0 s – · look at Box · 0.5 s blend 0%");
-  await expect(field(page, "Head for s")).toHaveValue("");
+  await expect(span).toHaveText("00:00:01:00 – · look at Box · 00:00:00:12 blend 0%");
+  await expect(field(page, "Head for")).toHaveValue("");
   const looks = async () => {
     const [box = [], camera = []] = await both(page);
     await isNow(page, [...camera, ...toward(camera, box)]);
@@ -246,28 +248,53 @@ test("from here on has no end until somebody types one", async ({ page }, info) 
   await looks();
   await info.attach("without an end", { body: await page.screenshot(), contentType: "image/png" });
 
-  await enter(page, "Head for s", "1.5");
-  await expect(span).toHaveText("1.0–2.5 s · look at Box · 0.5 s blend 4%");
-  await enter(page, "Head for s", "");
-  await expect(span).toHaveText("1.0 s – · look at Box · 0.5 s blend 100%");
-  await expect(field(page, "Head from s")).toHaveValue("1");
+  await enter(page, "Head for", "1.5");
+  await expect(span).toHaveText("00:00:01:00–00:00:02:12 · look at Box · 00:00:00:12 blend 4%");
+  await enter(page, "Head for", "");
+  await expect(span).toHaveText("00:00:01:00 – · look at Box · 00:00:00:12 blend 100%");
+  await expect(field(page, "Head from")).toHaveValue("00:00:01:00");
   await looks();
 
-  // What is not a number changes nothing, also not together with what is typed after it.
-  for (const text of ["2,5", "0:04", "1e999"]) {
-    await enter(page, "Head from s", text);
-    await expect(field(page, "Head from s")).toHaveValue("1");
-    await enter(page, "Head for s", text);
-    await expect(field(page, "Head for s")).toHaveValue("");
+  // What is no time changes nothing, also not together with what is typed after it.
+  for (const text of ["2,5", "0:61:00", "1e999"]) {
+    await enter(page, "Head from", text);
+    await expect(field(page, "Head from")).toHaveValue("00:00:01:00");
+    await enter(page, "Head for", text);
+    await expect(field(page, "Head for")).toHaveValue("");
   }
-  await enter(page, "Head blend s", "0.2");
-  await expect(span).toHaveText("1.0 s – · look at Box · 0.2 s blend 100%");
-  await enter(page, "Head for s", "2");
-  await expect(span).toHaveText("1.0–3.0 s · look at Box · 0.2 s blend 100%");
-  await enter(page, "Head from s", "3,5");
-  await expect(field(page, "Head from s")).toHaveValue("1");
-  await enter(page, "Head for s", "");
-  await expect(span).toHaveText("1.0 s – · look at Box · 0.2 s blend 100%");
+  await enter(page, "Head blend", "0.2");
+  await expect(span).toHaveText("00:00:01:00 – · look at Box · 00:00:00:05~ blend 100%");
+  await enter(page, "Head for", "2s");
+  await expect(span).toHaveText("00:00:01:00–00:00:03:00 · look at Box · 00:00:00:05~ blend 100%");
+  await enter(page, "Head from", "3,5");
+  await expect(field(page, "Head from")).toHaveValue("00:00:01:00");
+  await enter(page, "Head for", "");
+  await expect(span).toHaveText("00:00:01:00 – · look at Box · 00:00:00:05~ blend 100%");
+});
+
+test("what is not typed in stays to the last flick", async ({ page }) => {
+  await open(page);
+  await inScene(page, "Camera A").click();
+  const head = level(page, "head");
+  const args = { placement: CAMERA, t: 0 };
+  const span = async () => {
+    const { levels } = JSON.parse(await call(page, "camera.explain", args));
+    const [one] = levels.find((one: { level: string }) => one.level === "head").spans;
+    return one && [...one.range, one.blend];
+  };
+  await enter(page, "Frame", "24");
+  await head.getByRole("button", { name: "Add span", exact: true }).click();
+  await enter(page, "Head from", "1.234s");
+  const from = 870_710_400;
+  await expect.poll(span).toEqual([from, null, SECOND / 2]);
+  await expect(field(page, "Head from")).toHaveValue("00:00:01:06");
+  await enter(page, "Head blend", "0:06");
+  await expect.poll(span).toEqual([from, null, SECOND / 4]);
+  // Its end goes along with a length, and that does not touch the beginning either.
+  await enter(page, "Head for", "+2s");
+  await expect.poll(span).toEqual([from, from + 2 * SECOND, SECOND / 4]);
+  await enter(page, "Head from", "+12");
+  await expect.poll(span).toEqual([from + SECOND / 2, from + 2.5 * SECOND, SECOND / 4]);
 });
 
 test("a camera stays where it is, and not where it began", async ({ page }) => {
@@ -288,7 +315,7 @@ test("a camera stays where it is, and not where it began", async ({ page }) => {
   await isNow(page, [2, 2.2, 14]);
   await stays("From here on");
   await dolly.getByRole("button", { name: "Add span", exact: true }).click();
-  await expect(dolly.locator("li")).toHaveText(["1.0 s – · stay · 0.5 s blend 0%"]);
+  await expect(dolly.locator("li")).toHaveText(["00:00:01:00 – · stay · 00:00:00:12 blend 0%"]);
   await stands("2");
   await enter(page, "Frame", "48");
   await isNow(page, [2, 2.2, 14]);
@@ -301,7 +328,7 @@ test("a camera stays where it is, and not where it began", async ({ page }) => {
   // The list from before the undo can still be there for a moment.
   await expect(dolly.locator("li")).toHaveCount(0);
   await stays("Where it goes");
-  await expect(dolly.locator("li")).toHaveText(["always · stay · 0.0 s blend 100%"]);
+  await expect(dolly.locator("li")).toHaveText(["always · stay · 00:00:00:00 blend 100%"]);
   await stands("2");
   await isNow(page, [2, 2.2, 14]);
 });
@@ -309,36 +336,36 @@ test("a camera stays where it is, and not where it began", async ({ page }) => {
 test("what is added here goes on too where time runs back", async ({ page }) => {
   await open(page);
   await inScene(page, "Camera A").click();
-  await enter(page, "Later by", "2");
+  await enter(page, "Later by", "2s");
   await enter(page, "Speed of time", "-1");
   await enter(page, "Frame", "24");
   const head = level(page, "head");
   const span = head.locator("li");
-  const box = "look at Box · 0.5 s blend";
+  const box = "look at Box · 00:00:00:12 blend";
   await head
     .getByRole("combobox", { name: "From here on", exact: true })
     .selectOption({ label: "Box" });
   await head.getByRole("button", { name: "Add span", exact: true }).click();
-  await expect(span).toHaveText([`1.0 s – · ${box} 100%`]);
+  await expect(span).toHaveText([`00:00:01:00 – · ${box} 100%`]);
   await expect(span.getByRole("button")).toHaveAttribute("aria-pressed", "true");
-  await expect(field(page, "Head from s")).toHaveValue("1");
-  await expect(field(page, "Head for s")).toHaveValue("");
+  await expect(field(page, "Head from")).toHaveValue("00:00:01:00");
+  await expect(field(page, "Head for")).toHaveValue("");
   await enter(page, "Frame", "90");
   await expect(span).toHaveText([/ 100%$/]);
 
-  await enter(page, "Head for s", "2");
-  await expect(span).toHaveText([`1.0–-1.0 s · ${box} 0%`]);
-  await expect(field(page, "Head for s")).toHaveValue("2");
-  await enter(page, "Head for s", "");
-  await expect(span).toHaveText([`1.0 s – · ${box} 100%`]);
+  await enter(page, "Head for", "2s");
+  await expect(span).toHaveText([`00:00:01:00–-00:00:01:00 · ${box} 0%`]);
+  await expect(field(page, "Head for")).toHaveValue("00:00:02:00");
+  await enter(page, "Head for", "");
+  await expect(span).toHaveText([`00:00:01:00 – · ${box} 100%`]);
   // How long it takes to come in is all that this changes.
-  await enter(page, "Head blend s", "1");
-  await expect(span).toHaveText([`1.0 s – · ${box.replace("0.5", "1.0")} 100%`]);
+  await enter(page, "Head blend", "1:00");
+  await expect(span).toHaveText([`00:00:01:00 – · ${box.replace("00:12", "01:00")} 100%`]);
 
   // What comes later on screen is chosen as well.
   await enter(page, "Frame", "72");
   await head.getByRole("button", { name: "Add span", exact: true }).click();
-  await expect(span).toHaveText([/^1.0 s – /, /^-1.0 s – /]);
+  await expect(span).toHaveText([/^00:00:01:00 – /, /^-00:00:01:00 – /]);
   await expect(span.nth(1).getByRole("button")).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -362,7 +389,7 @@ test("a camera that stays while the film plays does so where it is seen", async 
   const after = await frame();
   await play.click();
   await expect(play).toHaveText("Play");
-  await expect(dolly.locator("li")).toHaveText(["always · stay · 0.0 s blend 100%"]);
+  await expect(dolly.locator("li")).toHaveText(["always · stay · 00:00:00:00 blend 100%"]);
   const x = Number(await field(page, "Dolly x m").inputValue());
   // Four meters in 480 frames, and it leaves and comes slowly.
   const at = (n: number) => 4 * (3 * (n / 480) ** 2 - 2 * (n / 480) ** 3);

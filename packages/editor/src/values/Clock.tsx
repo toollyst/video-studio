@@ -2,10 +2,9 @@ import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, Name, Outline } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
-import { Numbers, short, useAmount } from "./Numbers.tsx";
+import { Numbers, short, useLength, useTimeText } from "./Numbers.tsx";
 import { type Now, useEnds } from "./OverTime.tsx";
 
 /** How time goes for one thing alone, and which moment of its own it is at `t`. */
@@ -19,7 +18,6 @@ export function useClock(engine: Engine | undefined, placement: string, t = 0) {
 
 /** Said where there are lengths and speeds. */
 export const IN_ITS_OWN = "Lengths and speeds are in its own time";
-export const seconds = (t: number) => String(Math.round((t / FLICKS_PER_SECOND) * 1000) / 1000);
 const BY_HAND: [string, string] = ["", "set by hand"];
 const EVERY: [string, string][] = [
   ["1", "frame"],
@@ -53,7 +51,8 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
   const [last, setLast] = useState(said);
   if (said && JSON.stringify(said) !== JSON.stringify(last)) setLast(said);
   const [frames, setFrames] = useState("4");
-  const amountOf = useAmount();
+  const lengthOf = useLength();
+  const textOf = useTimeText();
   const ends = useEnds(engine, now);
   if (!last) return null;
   const { shift, speed, hold, step, own } = last;
@@ -73,9 +72,8 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
     return { placement, hold: all };
   };
   const holdHere = async () => {
-    const n = await amountOf(frames, "number");
-    if (n === undefined) return;
-    tell("clock.hold", { ...when, len: flicks((n * fps[1]) / fps[0]) }, { seenShot });
+    const len = await lengthOf(frames);
+    if (len !== undefined) tell("clock.hold", { ...when, len }, { seenShot });
   };
   const remove = async (which: (typeof hold)[number]) => {
     const args = await holding(which);
@@ -88,12 +86,11 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
     <fieldset aria-label="Its own time">
       <legend>Its own time</legend>
       <Numbers
-        as="duration"
+        as="shift"
         labels={["Later by"]}
-        values={[shift / FLICKS_PER_SECOND]}
-        show={short}
+        values={[shift]}
         does="clock.set"
-        args={([shift = 0]) => ({ placement, shift: flicks(shift) })}
+        args={([shift = 0]) => ({ placement, shift })}
       />
       <Numbers
         as="number"
@@ -138,15 +135,15 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
               off={one.t === null ? "Its time never comes there" : ends.why(one.t)}
               onClick={() => one.t !== null && ends.go(one.t)}
             >
-              {one.t === null ? "never" : `${seconds(one.t)} s`}
+              {one.t === null ? "never" : textOf(one.t)}
             </Do>{" "}
             <Numbers
-              as="duration"
+              as="span"
               labels={[`Hold ${at + 1} for`]}
-              values={[one.len / FLICKS_PER_SECOND]}
-              show={short}
+              values={[one.len]}
+              min={0}
               does="clock.set"
-              args={([len = 0], { hand }) => holding(one, flicks(len), hand)}
+              args={([len = 0], { hand }) => holding(one, len, hand)}
             />
             <Do name="clock.set" onClick={() => remove(one)}>
               Remove
@@ -154,7 +151,7 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
           </li>
         ))}
       </ol>
-      <p>own time {(own / FLICKS_PER_SECOND).toFixed(3)} s</p>
+      <p>own time {textOf(own)}</p>
     </fieldset>
   );
 }

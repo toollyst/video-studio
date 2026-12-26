@@ -4,12 +4,11 @@ import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Baked, Command, Name } from "../bridge/messages.ts";
-import { flicks } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { type Chosen, goesInto, handGoesInto, layerNames, layersIn } from "../move/layer.ts";
 import { nextName } from "../names.ts";
 import { useWatch } from "../use.ts";
-import { Numbers, short, useAmount } from "./Numbers.tsx";
+import { Numbers, short, useLength } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
 
@@ -72,7 +71,7 @@ export function Layers(props: Props) {
   const [last, setLast] = useState(said);
   if (said && said !== last) setLast(said);
   const [held, setHeld] = useState<string>();
-  const [seconds, setSeconds] = useState("0.5");
+  const [within, setWithin] = useState("0.5s");
 
   const all = layersIn(last);
   const names = new Map(layerNames(all).map(({ id, name }) => [id, name]));
@@ -88,10 +87,10 @@ export function Layers(props: Props) {
     const name = nextName("Layer", [...names.values()]);
     if (await tell("layer.add", { layer: id, take: newId("tk"), name })) choose({ placement, id });
   };
-  const amountOf = useAmount();
+  const lengthOf = useLength();
   const fade = (side: "after" | "before") => async () => {
-    const len = await amountOf(seconds, "duration");
-    if (len !== undefined) tell("layer.fade", { layer: goes?.id, ...when, len: flicks(len), side });
+    const len = await lengthOf(within);
+    if (len !== undefined) tell("layer.fade", { layer: goes?.id, ...when, len, side });
   };
   const none = goes ? undefined : "There is no layer";
   const below = all[all.findIndex(({ id }) => id === goes?.id) - 1]?.id;
@@ -248,10 +247,9 @@ export function Layers(props: Props) {
           size={4}
           data-do="layer.fade"
           aria-label="How long it fades"
-          value={seconds}
-          onChange={({ target }) => setSeconds(target.value)}
-        />{" "}
-        s
+          value={within}
+          onChange={({ target }) => setWithin(target.value)}
+        />
       </label>
       {baked
         ?.filter((one) => all.some(({ id }) => id === one.layer))

@@ -144,7 +144,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // all that is done with a whole motion, and making a path of them and the other way around.
 // What is different in one shot alone took 7: a scene of its own for it, which keeps up with
 // whatever changes, and layers that lie on top of all others.
-const EVERYTHING_KB: usize = 1511;
+// Reading and showing every other time as a timecode too, with what lies between two frames, took 2.
+const EVERYTHING_KB: usize = 1513;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

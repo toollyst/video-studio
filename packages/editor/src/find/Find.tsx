@@ -53,6 +53,14 @@ export function Find({ first, close, here, engine, act, facts }: Props) {
     return () => is?.close();
   }, []);
   const now = useValue(facts) ?? facts.value;
+  /** What is asked by now, for what takes a while. Nothing any more when this is closed. */
+  const asked = useRef<Finding>(undefined);
+  useLayoutEffect(() => {
+    asked.current = at;
+    return () => {
+      asked.current = undefined;
+    };
+  });
   const { way, given = {}, step, before, text } = at;
   const found = useMemo(() => (way ? [] : find(ROWS, text, now, last)), [way, text, now, last]);
 
@@ -64,15 +72,34 @@ export function Find({ first, close, here, engine, act, facts }: Props) {
     if (no) return;
     const [step] = stepsOf(way, here, given, which) ?? [];
     if (step) return setAt({ ...to, step });
-    const said = act(way.name, given, way);
-    if (said) setSaid(said.refused.say);
-    else close();
+    const finish = (given: Given) => {
+      const said = act(way.name, given, way);
+      if (said) setSaid(said.refused.say);
+      else close();
+    };
+    const late = Object.entries(given).filter(([, value]) => value instanceof Promise);
+    if (late.length === 0) return finish(given);
+    Promise.all(late.map(async ([arg, value]) => [arg, await value])).then((all) => {
+      const isRead = all.every(([, value]) => value !== undefined);
+      // Whoever went back or out in the meantime wants something else.
+      if (isRead && asked.current === at) finish({ ...given, ...Object.fromEntries(all) });
+    });
+  };
+  /** Asks the engine, while the next thing is asked already. When it is no time, goes back. */
+  const readTime = async (text: string, step: Extract<Step, { type: "time" }>) => {
+    const film = here.film?.id;
+    const said = await engine?.ask("time.read", { text, as: step.time, film });
+    if (!said || !("refused" in said)) return said?.t;
+    if (asked.current !== at) setAt({ ...at, step: { ...step, usual: text } });
+    setSaid(said.refused.say);
+    return undefined;
   };
   const answer = (value: unknown) => {
     if (!way || !step) return;
     const next = { ...at, text: "", way, before: at };
     if (step.arg === WHICH) return go({ ...next, which: String(value) });
-    const is = step.as ? step.as(value as never) : value;
+    const isTime = "type" in step && step.type === "time";
+    const is = isTime ? readTime(value as string, step) : step.as ? step.as(value as never) : value;
     go({ ...next, given: { ...given, [step.arg]: is } });
   };
   const back = () => {
@@ -241,6 +268,7 @@ function Value({ name, step, label, engine, enter, back }: ValueProps) {
   const done = () => {
     const numbers = typed.trim().split(/[\s,]+/);
     if (type === "color") enter(color);
+    else if (type === "time") enter(typed);
     else if (type === "text") enter(typed.trim() ? typed : (blank ?? typed));
     else enter(type === "number" ? numberIn(typed) : numbers.map(numberIn));
   };
@@ -258,7 +286,7 @@ function Value({ name, step, label, engine, enter, back }: ValueProps) {
     return true;
   };
   const keeps = cells && {
-    ...{ run, read: cells.read },
+    ...{ run, read: cells.read, time: cells.time, count: cells.count },
     turn: () => ({ ...cells.turn(), run }),
   };
   const surface = name === "entity.setMaterial";

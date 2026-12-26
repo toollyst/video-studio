@@ -2,9 +2,13 @@ import { type Mark, NumberCells } from "@kopfkino/ui";
 import { use } from "react";
 import { newId } from "../bridge/id.ts";
 import type { Args, Command, Name } from "../bridge/messages.ts";
+import { type Count, called, countOf, movedBy, timeText } from "../bridge/time.ts";
 import { CellsContext } from "./cells.ts";
 
 export type As = Args["amount.read"]["as"];
+/** Times are in flicks. What begins at 0, how long something is, and how much later it comes. */
+const TIMES = { moment: "scene", span: "length", shift: "shift" } as const;
+type Timed = keyof typeof TIMES;
 type Kind = { unit: string; step: number; show: (x: number) => string };
 
 const KMH = 3.6;
@@ -39,16 +43,38 @@ export type How = {
   ids: { take: string; layer: string };
 };
 
-/** Reads what is typed for a button beside it. */
-export function useAmount() {
+const TIMED =
+  "7:05 and 705 are 7 seconds and 5 frames, 7.2s and 173f can be typed too. +12 is 12 frames more.";
+const BETWEEN = "between two frames";
+/** Every fourth pixel is a frame. */
+const timed = (count: Count) => ({
+  unit: "",
+  step: 1 / 4,
+  title: TIMED,
+  show: (t: number) => called(t, count).text,
+  moved: (t: number, by: number) => movedBy(t, Math.round(by), count),
+  more: (t: number) => {
+    const { between, exact } = called(t, count);
+    return { title: exact, ...(between && { mark: { sign: "~", says: `${BETWEEN}: ${exact}` } }) };
+  },
+});
+
+/** Reads how long something typed for a button beside it is, in flicks. */
+export function useLength() {
   const cells = use(CellsContext);
-  return async (text: string, as: As) => cells?.read({ text, as });
+  return async (text: string) => (await cells?.time({ text, as: "length" }))?.t;
+}
+
+/** What a moment of a scene or a length is called in the frames of the film that is chosen. */
+export function useTimeText() {
+  const { count = countOf() } = use(CellsContext) ?? {};
+  return (t: number) => timeText(t, count);
 }
 
 type NumbersProps = {
   /** What says which moment or which of several it is, when that can be another one next. */
   about?: string | undefined;
-  as: As;
+  as: As | Timed;
   labels: string[];
   /** Exactly. `NaN` is an empty field. */
   values: number[];
@@ -72,7 +98,8 @@ type NumbersProps = {
 /** Numbers of a command. Any of them can be typed with a unit, calculated and dragged. */
 export function Numbers({ as, does, args, now, seen, after, ...more }: NumbersProps) {
   const cells = use(CellsContext);
-  const { drag } = cells ?? {};
+  const { drag, count = countOf() } = cells ?? {};
+  const time = as in TIMES ? TIMES[as as Timed] : undefined;
   const how = (at: number, alone: boolean, hand: boolean, does: Name): How => {
     let made: How["ids"] | undefined;
     return {
@@ -86,13 +113,15 @@ export function Numbers({ as, does, args, now, seen, after, ...more }: NumbersPr
   };
   return (
     <NumberCells
-      {...KINDS[as]}
+      title={TITLE}
+      {...(time ? timed(count) : KINDS[as as As])}
       {...more}
       does={does}
-      title={TITLE}
-      read={async (text, now, turn) =>
-        turn?.read({ text, as, ...(Number.isNaN(now) ? {} : { now }) })
-      }
+      read={async (text, is, turn) => {
+        const now = Number.isNaN(is) ? {} : { now: is };
+        if (time) return (await turn?.time({ text, as: time, ...now }))?.t;
+        return turn?.read({ text, as: as as As, ...now });
+      }}
       {...(cells && { turn: cells.turn })}
       enter={async (values, { at, alone }, turn) => {
         const by = how(at, alone, false, now ? await now() : does);

@@ -1,4 +1,4 @@
-import { useSteady } from "@kopfkino/ui";
+import { useSame, useSteady } from "@kopfkino/ui";
 import { same } from "@kopfkino/ui/same";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mine } from "./all/All.tsx";
@@ -34,7 +34,15 @@ import { isReplaced, wasReloaded } from "./bridge/page.ts";
 import { NO_PANELS, Part, Parts, UNFETCHED } from "./bridge/parts.ts";
 import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
-import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
+import {
+  countOf,
+  FLICKS_PER_SECOND,
+  flicks,
+  nearestFrame,
+  startOf,
+  timecode,
+  timeText,
+} from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
 import { pack, zip } from "./bridge/zip.ts";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
@@ -805,8 +813,15 @@ export function Editor() {
     const film = settings?.id;
     return understood(await running.current?.ask("amount.read", { film, ...args }))?.value;
   });
-  const ways = { read: readAmount, drag: useSteady(startDrag), turn: useSteady(newTurn) };
-  const [cells] = useState<Cells>({ run, ...ways });
+  const readLength: ReadTime = useSteady((args) => read({ film: settings?.id, ...args }));
+  const ways = {
+    read: readAmount,
+    time: readLength,
+    drag: useSteady(startDrag),
+    turn: useSteady(newTurn),
+  };
+  const count = countOf(settings);
+  const cells: Cells = useSame({ run, ...ways, count });
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
@@ -819,6 +834,7 @@ export function Editor() {
       done: resolve,
       run: (command) => run(inLayer(command), true),
       read: (args) => readAmount({ film, ...args }),
+      time: (args) => read({ film, ...args }),
     };
   }
 
@@ -853,7 +869,7 @@ export function Editor() {
     const t = flicks(time.seconds);
     const ask = { scene: sceneId, t, ...(eye ? { view: eye } : { camera: cameraId }) };
     const shot = isFree ? free.shot : undefined;
-    return { ask, when: { t }, shot, says: `${time.seconds.toFixed(2)} s` };
+    return { ask, when: { t }, shot, says: timeText(t, countOf(settings)) };
   }
 
   function touchAt(spot: Spot, aspect: number, whole: boolean) {

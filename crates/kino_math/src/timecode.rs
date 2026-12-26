@@ -23,11 +23,20 @@ pub struct Timecode {
 pub struct Typed {
     /// The nearest frame, from the first one of the film.
     pub frame: i64,
-    /// When that begins.
+    /// When that begins, or what was typed exactly.
     pub t: Time,
     /// Whether there is no frame with the name that was written, so that this is the first one of
     /// its minute.
     pub fixed: bool,
+}
+
+/// What `+` and `-` in front of what somebody typed mean.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    /// So much later or earlier than what is there now.
+    From(Time),
+    /// It is above or below 0 itself.
+    Its,
 }
 
 /// Why something could not be read.
@@ -212,6 +221,36 @@ impl Timecode {
     /// # Errors
     /// When it says no moment.
     pub fn read(self, text: &str, now: Time) -> Read<Typed> {
+        let now = self.rate.start_of(self.rate.nearest_frame(now));
+        let typed = self.read_exactly(text, Sign::From(now))?;
+        let t = self.begins(typed.frame)?;
+        Ok(Typed { t, ..typed })
+    }
+
+    /// The same names for something that begins at 0, like a scene.
+    #[must_use]
+    pub fn from_zero(self) -> Self {
+        let (start, hours) = (0, 0);
+        Self {
+            start,
+            hours,
+            ..self
+        }
+    }
+
+    /// When a frame begins, as long as there is room for that.
+    fn begins(self, frame: i64) -> Read<Time> {
+        match self.rate.start_of(frame) {
+            t if [i64::MIN, i64::MAX].contains(&t.flicks()) => Err(too_far()),
+            t => Ok(t),
+        }
+    }
+
+    /// Reads the same, but it does not go to the nearest frame: `7.2s` is exactly that.
+    ///
+    /// # Errors
+    /// When it says no time.
+    pub fn read_exactly(self, text: &str, signs: Sign) -> Read<Typed> {
         let text = plain(text);
         let text = text.trim();
         let (mut sum, mut fixed) = (Sum::default(), false);
@@ -230,8 +269,11 @@ impl Timecode {
                 sum.frames = i128::from(sign.unwrap_or(1)) * frames - self.start;
             }
             _ => {
-                if sign.is_some() {
-                    sum.frames = i128::from(self.rate.nearest_frame(now));
+                if let (Some(_), Sign::From(now)) = (sign, signs) {
+                    let frame = self.rate.nearest_frame(now);
+                    let begins = self.rate.start_of(frame).flicks();
+                    sum.frames = i128::from(frame);
+                    sum.flicks = now.flicks().saturating_sub(begins) as f64;
                 }
                 self.add(&mut sum, sign.unwrap_or(1), first)?;
             }
@@ -244,21 +286,15 @@ impl Timecode {
             let next = self.product(&mut rest)?;
             self.add(&mut sum, sign, next)?;
         }
-        let begins = |frame: i64| match self.rate.start_of(frame) {
-            t if [i64::MIN, i64::MAX].contains(&t.flicks()) => Err(too_far()),
-            t => Ok(t),
-        };
         let mut frame = i64::try_from(sum.frames).map_err(|_| too_far())?;
-        let mut t = begins(frame)?;
+        let mut t = self.begins(frame)?;
         if sum.flicks != 0.0 {
             // What is no number at all by now is as far away as what does not fit.
             let more = Some(sum.flicks).filter(|x| x.is_finite());
             let more = more.ok_or_else(too_far)?.round() as i128;
             let flicks = i64::try_from(more.saturating_add(i128::from(t.flicks())));
-            frame = self
-                .rate
-                .nearest_frame(Time::from_flicks(flicks.map_err(|_| too_far())?));
-            t = begins(frame)?;
+            t = Time::from_flicks(flicks.map_err(|_| too_far())?);
+            frame = self.rate.nearest_frame(t);
         }
         Ok(Typed { frame, t, fixed })
     }

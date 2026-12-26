@@ -1,13 +1,13 @@
 import { Choice, Texts } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Command, Legs, Less, Path } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
-import { Numbers } from "./Numbers.tsx";
+import { Numbers, useTimeText } from "./Numbers.tsx";
 
 type Props = {
   engine: Engine | undefined;
@@ -28,7 +28,6 @@ const SHAPES: [Args["motion.setPointShape"]["shape"], string][] = [
   ["corner", "Corner"],
   ["free", "By hand"],
 ];
-const seconds = (t: number) => (t / FLICKS_PER_SECOND).toFixed(3);
 const KMH = 3.6;
 const only = (alone: boolean) => (alone ? { keepRest: true } : {});
 const inKmh = (speed: number) => (speed * KMH).toFixed(1);
@@ -38,6 +37,7 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
   const said = useWatch(engine, "motion.legs", into("motion.legs", { placement }, layer));
   const all = said && "points" in said ? said : undefined;
   const clock = useClock(engine, placement);
+  const textOf = useTimeText();
   const [slow] = less?.filter(({ point }) => all?.points.some(({ id }) => id === point)) ?? [];
   return (
     <>
@@ -67,13 +67,13 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
               />
               {t === null && (row?.passes === null ? "never reached " : "bends only ")}
               <Numbers
-                as="duration"
+                as="moment"
                 labels={["Arrives"]}
-                values={[t === null ? Number.NaN : t / FLICKS_PER_SECOND]}
-                hint={row?.passes == null ? undefined : seconds(row.passes)}
+                values={[t ?? Number.NaN]}
+                hint={row?.passes == null ? undefined : textOf(row.passes)}
                 does="motion.setPointTime"
                 args={([t = 0], { alone }) => ({
-                  ...{ placement, point: id, t: flicks(t) },
+                  ...{ placement, point: id, t },
                   ...only(alone),
                 })}
               />
@@ -168,12 +168,13 @@ function Passes({ placement, row, legs, run }: PassesProps) {
       <Choice label="How" does="motion.setArrive" value={how} options={HOWS} choose={choose} />{" "}
       {how === "stops" && (
         <Numbers
-          as="duration"
+          as="span"
           labels={["Stays"]}
-          values={[stay / FLICKS_PER_SECOND]}
+          values={[stay]}
+          min={0}
           does="motion.setStay"
           args={([stay = 0], { alone }) => ({
-            ...{ placement, point, stay: flicks(stay) },
+            ...{ placement, point, stay },
             ...only(alone),
           })}
         />
@@ -191,12 +192,13 @@ function Between({ placement, row, leg }: Pick<PassesProps, "placement" | "row">
     <div>
       {leg.meters.toFixed(1)} m ·{" "}
       <Numbers
-        as="duration"
+        as="span"
         labels={["Takes"]}
-        values={[leg.time / FLICKS_PER_SECOND]}
+        values={[leg.time]}
+        min={0}
         does="motion.setPointTime"
         args={([time = 0], { alone }) => ({
-          ...{ placement, point: leg.to, own: left + flicks(time) },
+          ...{ placement, point: leg.to, own: left + time },
           ...only(alone),
         })}
       />

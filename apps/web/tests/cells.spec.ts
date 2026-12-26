@@ -314,9 +314,9 @@ test("what was typed goes to the moment that it was typed at", async ({ page }) 
   const size = { of: BALL, field: "at.s", shape: "free" };
   for (const at of [1, 2, 3]) await call(page, "motion.setKeyShape", { ...size, t: at * SECOND });
   await enter(page, "Frame", "36");
-  await expect(field(page, "Size out after s")).toBeVisible();
+  await expect(field(page, "Size out after")).toBeVisible();
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
-  await hurry(page, "Size out after s", "0.25", '[aria-label="Time"]', "36", "60");
+  await hurry(page, "Size out after", "0.25", '[aria-label="Time"]', "36", "60");
   await expect(field(page, "Frame")).toHaveValue("60");
   const outs = async () => {
     const { all } = JSON.parse(await call(page, "value.overTime", { of: BALL, t: 0 }));
@@ -444,7 +444,7 @@ test("one of 5,000 places where something stands is shown", async ({ page }, inf
   expect(await page.locator("[data-panel=values] option").count()).toBeLessThan(200);
   const going = await longest(async () => {
     await enter(page, "Frame", "12");
-    await expect(page.getByText("own time 0.500 s")).toBeVisible();
+    await expect(page.getByText("own time 00:00:00:12")).toBeVisible();
     await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   });
   info.annotations.push({ type: "longest ms", description: `${choosing} choosing, ${going} time` });
@@ -481,7 +481,7 @@ test("numbers are calculated in every place", async ({ page }, info) => {
   const { legs } = JSON.parse(await call(page, "motion.legs", { placement: BOX }));
   // Times are whole flicks.
   expect(legs[0].speed).toBeCloseTo(13.888888889, 6);
-  await becomes("Takes", "1+1", "2.000");
+  await becomes("Takes", "1s+1:00", "00:00:02:00");
   await becomes("Speed of time");
   const scene = page.getByRole("list", { name: "In this scene" });
   await scene.getByRole("button", { name: "Camera A (camera)" }).click();

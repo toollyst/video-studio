@@ -1658,12 +1658,12 @@ export const TABLE = [
     title: { ko: "친 시각 읽기", en: "Read a time" },
     args: [
       { name: "text", is: "a text", needed: true },
-      { name: "as", is: "\"film\" or \"start\"", needed: true },
-      { name: "film", is: "fi_…", needed: true },
+      { name: "as", is: "\"film\" or \"start\" or \"scene\" or \"length\" or \"shift\"", needed: true },
+      { name: "film", is: "fi_…", needed: false },
       { name: "now", is: "a time in flicks", needed: false },
     ],
-    when: ["engine", "film"],
-    example: "{\"text\":\"7:05\",\"as\":\"film\",\"film\":\"fi_…\"}",
+    when: ["engine"],
+    example: "{\"text\":\"7:05\",\"as\":\"film\"}",
   },
   {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,

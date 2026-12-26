@@ -230,17 +230,19 @@ define! {
     }
 
     /// Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames,
-    /// `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of
-    /// the film.
+    /// `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning.
+    /// How long something is and how much later are read in the same way.
     Question "time.read" -> TIME_READ, See, Quick, ["친 시각 읽기", "Read a time"],
     TimeRead {
         /// What was typed.
         text: String => ["\"7:05\"", "\"+12\"", "\"7.2s\""],
-        /// A moment of the film, or what its first frame is called.
-        kind as "as": String where ["film", "start"],
-        /// The film, for its rate and its first timecode.
-        film: FilmId,
-        /// The moment from which `+` and `-` go on. Without it the beginning of the film.
+        /// A moment of the film, what its first frame is called, a moment of a scene, how long
+        /// something is, or how much later. Only a moment of the film goes to the nearest frame.
+        kind as "as": String where ["film", "start", "scene", "length", "shift"],
+        /// The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.
+        film: Option<FilmId>,
+        /// What it is now, from which `+` and `-` go on. Without it 0. How much later is not
+        /// counted from there: `-12` is 12 frames earlier than without it.
         now: Option<Time>,
     }
 

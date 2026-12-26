@@ -101,6 +101,10 @@ speed | 0 | 100km/h/2 | 13.88888888888889
 speed | 0 | (18+18)km/h | 10.0
 speed | 10 | +-3.6 | 9.0
 speed | 0 | 1e2km/h | 27.77777777777778
+speed | 13.88888888888889 | 50km/h | 13.88888888888889
+speed | 13.88888888888889 | 14m/s | 14.0
+speed | 13.88888888888889 | +5 | 15.27777777777778
+speed | 0 | 10m/s+36km/h | 20.0
 duration | 0 | 1.5 | 1.5
 duration | 0 | 1.5s | 1.5
 duration | 0 | 2초 | 2.0
@@ -170,6 +174,7 @@ lens | 0 | 50K | no
 temperature | 0 | 20C | no
 speed | 0 | 50m | no
 speed | 0 | 50km | no
+speed | 0 | 2s | no
 duration | 0 | 1:05 | no
 duration | 0 | 2h | no
 duration | 0 | 1분 30초 | no

@@ -57,7 +57,10 @@ pub fn answer(folder: &Path, words: &str) -> String {
 fn draw(folder: &Path, words: &str) -> (Vec<u8>, String) {
     let said = answer(folder, &format!("picture {{}} {words} -o a.PNG"));
     let n = said.strip_prefix("frame ").unwrap();
-    let n = n.strip_suffix(" of 96: a.PNG\n").unwrap();
+    let n = n.strip_suffix(") of 96: a.PNG\n").unwrap();
+    let (n, name) = n.split_once(" (").unwrap();
+    let number: usize = n.parse().unwrap();
+    assert_eq!(name, format!("00:00:{:02}:{:02}", number / 24, number % 24));
     (fs::read(folder.join("a.PNG")).unwrap(), n.into())
 }
 
@@ -220,7 +223,15 @@ fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
     let first = draw("--frame 60");
     assert_eq!((size(&first.0), &*first.1), ([320, 180], "60"));
     assert!(draw("--frame 60") == first && draw("--at 2.5s") == first);
-    for (at, n) in [("1764000000", "60"), ("2.499s", "59"), ("3.999s", "95")] {
+    for (at, n) in [
+        ("1764000000", "60"),
+        ("2.499s", "59"),
+        ("3.999s", "95"),
+        ("00:00:02:12", "60"),
+        ("2:12", "60"),
+        ("60f", "60"),
+        ("3.5s+2f", "86"),
+    ] {
         assert_eq!(draw(&format!("--at {at}")).1, n);
     }
 
@@ -361,6 +372,8 @@ const WRONG: &str = "\
 1 | 96 | picture {} --frame 96 -o out/a.png
 1 | pl_01kdvdna0ce00800000000000c, pl_01kdvdna0de00800000000000d | picture same --frame 0 --camera Camera~A -o out/a.png
 1 | 4s | picture {} --at 4s -o out/a.png
+1 | 4:00 | picture {} --at 4:00 -o out/a.png
+2 | seconds go to 59 | picture {} --at 1:61:00 -o out/a.png
 1 | 96 | pictures {} --to 96 -o out
 1 | film | picture no-film --frame 0 -o out/a.png
 2 | nowhere | picture nowhere --frame 0 -o out/a.png

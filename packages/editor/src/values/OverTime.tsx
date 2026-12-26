@@ -3,7 +3,7 @@ import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Color, Command, Name, ValueKey, ValueOverTime } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import type { Moment } from "../move/hand.ts";
@@ -341,7 +341,7 @@ type HandlesProps = {
   about: string;
 };
 
-/** How far the two handles between two keys are from these: in seconds, and in what it is. */
+/** How far the two handles between two keys are from these: in time, and in what it is. */
 function Handles({ label, from, to, args, seenShot, about }: HandlesProps) {
   const one = (side: "in" | "out", key: ValueKey | undefined) => {
     const handle = key?.[side];
@@ -352,13 +352,12 @@ function Handles({ label, from, to, args, seenShot, about }: HandlesProps) {
       <>
         <Numbers
           about={about}
-          as="duration"
-          labels={[`${label} ${side} after s`]}
-          values={[handle.t / FLICKS_PER_SECOND]}
-          unit=""
+          as="shift"
+          labels={[`${label} ${side} after`]}
+          values={[handle.t]}
           does="motion.setKeyShape"
           seen={seenShot}
-          args={([t = 0]) => ({ ...args(key), [side]: { ...handle, t: flicks(t) } })}
+          args={([t = 0]) => ({ ...args(key), [side]: { ...handle, t } })}
         />
         <Numbers
           about={about}

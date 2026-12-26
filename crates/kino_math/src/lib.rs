@@ -17,7 +17,7 @@ pub use angles::AxisOrder;
 pub use rows::{map, set, sort_by};
 pub use space::{Bezier, Mat3, Quat, add, cross, dot, length, on_curve, split, subtract, unit};
 pub use time::{FLICKS_PER_SECOND, FrameRate, Time};
-pub use timecode::{Timecode, Typed, Unread};
+pub use timecode::{Sign, Timecode, Typed, Unread};
 
 /// Sine, with the same bits on every system.
 #[must_use]

@@ -10,7 +10,7 @@ use kino_document::{
 use kino_evaluate::{
     FilmFrames, FilmMoment, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
 };
-use kino_math::{Amount, FrameRate, Time, Timecode, Unread};
+use kino_math::{Amount, FrameRate, Sign, Time, Timecode, Unread};
 
 use crate::answer::line;
 use crate::ask::{is_called, left_out_rows, the_only};
@@ -36,16 +36,36 @@ pub fn answer_frames(project: &Project, id: FilmId) -> Result<Json, Refusal> {
     ]))
 }
 
-/// Reads what somebody typed for a moment of a film, or for what its first frame is called.
-pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
-    let (id, typed) = (args.film, args.text);
+/// What the frames of a film are called.
+///
+/// # Errors
+/// When there is no such film, or it has no frames in a second.
+pub fn timecode_of(project: &Project, id: FilmId) -> Result<Timecode, Refusal> {
     let (film, rate) = rate_of(project, id)?;
     // One that is wrong is in the list of problems, and counts as 0.
-    let names = Timecode::new(&film.start_timecode, rate).unwrap_or(Timecode::midnight(rate));
+    Ok(Timecode::new(&film.start_timecode, rate).unwrap_or(Timecode::midnight(rate)))
+}
+
+/// Reads what somebody typed for a moment of a film or a scene, for how long something is, or for
+/// what the first frame is called.
+pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
+    let (typed, now) = (args.text, args.now.unwrap_or_default());
+    let names = args.film.map(|id| timecode_of(project, id)).transpose()?;
+    let names = names.unwrap_or(Timecode::midnight(FrameRate::default()));
     let (mut all, name, fixed);
     match args.kind.as_str() {
-        "film" => {
-            let read = names.read(&typed, args.now.unwrap_or_default());
+        kind @ ("film" | "scene" | "length" | "shift") => {
+            let (names, read) = match kind {
+                "film" => (names, names.read(&typed, now)),
+                _ => {
+                    let names = names.from_zero();
+                    let signs = match kind {
+                        "shift" => Sign::Its,
+                        _ => Sign::From(now),
+                    };
+                    (names, names.read_exactly(&typed, signs))
+                }
+            };
             let read = read.map_err(unread)?;
             all = vec![("t", read.t.write()), ("frame", read.frame.write())];
             (name, fixed) = (names.write(read.frame), read.fixed);
@@ -55,7 +75,8 @@ pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
             (name, fixed) = names.read_start(&typed).map_err(unread)?;
         }
         other => {
-            let why = format!("nothing can be read as \"{other}\", only as film or start");
+            let all = "film, start, scene, length or shift";
+            let why = format!("nothing can be read as \"{other}\", only as {all}");
             return Err(Refusal::bad(why));
         }
     }

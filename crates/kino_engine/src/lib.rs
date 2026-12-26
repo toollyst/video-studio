@@ -47,7 +47,7 @@ mod time_tests;
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
 pub use engine::{Engine, Small, export::Export};
-pub use film::{camera_of_shot, film_table, frame_of, placement_name, view};
+pub use film::{camera_of_shot, film_table, frame_of, placement_name, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
 pub use kino_commands::{
@@ -63,7 +63,7 @@ pub use kino_frame::{
     Thing, Transform,
 };
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
-pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time};
+pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time, Timecode};
 pub use kino_mesh::{Mesh, Model, Unreadable, ball, block, plane};
 pub use kino_render::Skipped;
 pub use kino_store::{Disk, Folder, Found, Kind, Memory, Store, Trouble, Write, look, sum};

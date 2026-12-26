@@ -43,6 +43,15 @@ pub struct FrameRate {
     pub(crate) seconds: NonZeroU32,
 }
 
+impl Default for FrameRate {
+    /// That of the cinema: 24.
+    fn default() -> Self {
+        let one = NonZeroU32::MIN;
+        let (frames, seconds) = (one.saturating_add(23), one);
+        Self { frames, seconds }
+    }
+}
+
 impl FrameRate {
     /// `frames` in every `seconds`. `None` when either is zero.
     #[must_use]

@@ -77,11 +77,13 @@ test("the way back from looking around chooses no film", async ({ page }) => {
   await shots(page).last().click();
   await lookAround(page);
   await press("New film");
-  await page.getByLabel("Seconds").fill("7");
+  await page.getByLabel("Timecode").fill("7s");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Timecode")).toHaveValue("00:00:07:00");
   await press("Back");
   const camera = page.getByRole("combobox", { name: "Camera", exact: true });
   await expect(camera).toHaveValue("pl_01kdvdna0de00800000000000d");
-  await expect(page.getByLabel("Seconds")).toHaveValue("2.5");
+  await expect(page.getByLabel("Timecode")).toHaveValue("00:00:02:12");
   await expect(seen(films(page))).toHaveText("Film 2");
   await press("Make a shot");
   await expect(seen(show(page))).toHaveText("Film 2");
