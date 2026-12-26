@@ -14,7 +14,7 @@ use crate::files::Project;
 use crate::json::Json;
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
-use crate::scene_records::Clock;
+use crate::scene_records::{Clock, Follow};
 use crate::value::{Color, Value};
 
 /// A value that nothing can have.
@@ -34,7 +34,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 33] = [
+pub const LIMITS: [&str; 34] = [
     "power",
     "size.box",
     "size.plane",
@@ -61,6 +61,7 @@ pub const LIMITS: [&str; 33] = [
     "grade.tint",
     "timecode",
     "reach",
+    "follow",
     "far",
     "stay.least",
     "stay.most",
@@ -274,6 +275,20 @@ pub fn reach(reach: f64) -> Vec<Limit> {
     limit("reach", "", 0, bad, say, "write 0 or more")
 }
 
+/// How far away something follows, over how long it comes too late, and how far at most.
+#[must_use]
+pub fn follow(is: &Follow) -> Vec<Limit> {
+    let [far, most] = [is.distance, is.most].map(Option::unwrap_or_default);
+    let all = [("distance", far), ("soft", is.soft), ("most", most)];
+    let field = all.iter().find(|(_, x)| *x < 0.0).map_or("", |one| one.0);
+    let bad = those(&all.map(|one| one.1), &|x| x < 0.0);
+    let say = match field {
+        "most" => "the limit of how late it follows is less than 0".into(),
+        _ => format!("\"{field}\" of what it follows is less than 0"),
+    };
+    limit("follow", field, 0, bad, &say, "write 0 or more")
+}
+
 /// Whether numbers go as far as a point and its handles.
 #[must_use]
 pub fn far(point: &Point) -> Vec<Limit> {
@@ -414,6 +429,17 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 let along = layer.facing.as_ref().and_then(|is| is.along.as_ref());
                 if let Some(along) = along {
                     say(&way(&to, "facing.along.reach", &[]), reach(along.reach));
+                }
+                let Some(position) = &layer.position else {
+                    continue;
+                };
+                if let Some(is) = &position.follow {
+                    say(&way(&to, "position.follow", &[]), follow(is));
+                }
+                for (n, span) in position.spans.iter().enumerate() {
+                    if let Some(is) = &span.follow {
+                        say(&way(&to, "position.spans.#.follow", &[n]), follow(is));
+                    }
                 }
             }
             for (to, points, _) in times::paths(motion) {

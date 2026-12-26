@@ -136,8 +136,8 @@ record! {
     }
     Position {
         path: Option<Path> = None, axes: Option<Axes> = None => asleep,
-        raw: Option<Raw> = None => asleep, follow: Option<Follow> = None => asleep,
-        spans: Vec<PositionSpan> = vec![] => asleep,
+        raw: Option<Raw> = None => asleep, follow: Option<Follow> = None,
+        spans: Vec<PositionSpan> = vec![],
     }
     Path { points: Vec<Point> = vec![], }
     /// Without a time the path only bends here. `t` is when it comes, `stay` how long it stands

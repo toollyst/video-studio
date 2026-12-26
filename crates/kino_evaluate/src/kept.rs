@@ -5,8 +5,9 @@ use std::rc::Rc;
 
 use kino_document::{Breaks, Place, PlacementId, Point, Project, SceneId};
 
+use crate::follow::Moment;
 use crate::order::{Needs, Order};
-use crate::still::Stills;
+use crate::still::{StillOne, Stills};
 use crate::way::Track;
 
 /// The number of a layer, and its path.
@@ -25,6 +26,15 @@ pub struct Kept {
     orders: BTreeMap<SceneId, Rc<Order>>,
     /// Each with what changed since.
     stills: BTreeMap<SceneId, (Rc<Stills>, BTreeSet<PlacementId>)>,
+    /// Where things are at the moments that others look at which follow them.
+    pub(crate) moments: BTreeMap<Moment, Rc<StillOne>>,
+    /// Those of them that have to be calculated, the first one last.
+    pub(crate) open: Vec<Moment>,
+    /// Whether one of them is calculated right now.
+    pub(crate) inside: bool,
+    /// How many of them were calculated.
+    #[cfg(test)]
+    pub looked: usize,
     /// How many paths and orders were made.
     #[cfg(test)]
     pub made: [usize; 2],
@@ -41,7 +51,7 @@ pub struct Kept {
 
 impl Kept {
     /// Forgets what is not so in this project any more.
-    fn catch_up(&mut self, project: &Project) {
+    pub(crate) fn catch_up(&mut self, project: &Project) {
         let number = project.number();
         if self.number == Some(number) {
             return;
@@ -54,6 +64,7 @@ impl Kept {
             self.broken = project.broken().clone();
             self.orders.clear();
             self.stills.clear();
+            self.moments.clear();
         }
         let Some(since) = since else {
             self.forget();
@@ -61,6 +72,20 @@ impl Kept {
         };
         let mut entities = BTreeSet::new();
         for what in since {
+            // Whatever is in a scene can be on the way to one of them.
+            let apart = matches!(
+                what,
+                None | Some(
+                    Place::Location(_)
+                        | Place::Film(_)
+                        | Place::Shot(..)
+                        | Place::Row(..)
+                        | Place::Data(_)
+                )
+            );
+            if !apart {
+                self.moments.clear();
+            }
             match what {
                 Some(Place::Project) => self.forget(),
                 Some(Place::Motion(scene, id)) => {
@@ -101,10 +126,11 @@ impl Kept {
         }
     }
 
-    fn forget(&mut self) {
+    pub(crate) fn forget(&mut self) {
         self.tracks.clear();
         self.orders.clear();
         self.stills.clear();
+        self.moments.clear();
     }
 
     /// Whoever moves something changes its record all the time, but not what it needs.
@@ -119,7 +145,7 @@ impl Kept {
         }
     }
 
-    fn order(&mut self, project: &Project, scene: SceneId) -> Rc<Order> {
+    pub(crate) fn order(&mut self, project: &Project, scene: SceneId) -> Rc<Order> {
         self.catch_up(project);
         let order = self.orders.entry(scene).or_insert_with(|| {
             #[cfg(test)]

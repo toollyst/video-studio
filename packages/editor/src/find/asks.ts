@@ -139,6 +139,10 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     pick("on", "Whether it does anything", YES_NO, undefined, (said: string) => said === "true"),
   ],
   "camera.addSpan": () => [aLevel(), inSeconds("t", "From when on")],
+  "camera.follow": (here) => [
+    pick("target", "What it follows", targetsOf(here.outline, meant(here).placement)),
+    inSeconds("t", "When it stays where it is"),
+  ],
   "shot.cutTo": ofShot,
   "shot.setCamera": ofShot,
   "view.camera": (here) => camera("id", here, here.scene, here.now["view.camera"]),

@@ -5,6 +5,7 @@ use kino_frame::{Camera, PaintKey, Place, Thing};
 use kino_math::{Mat3, Time, cross, sqrt, unit};
 
 use crate::color::{chosen_finish, grey};
+use crate::follow::all_of;
 use crate::kept::Kept;
 use crate::scene::{SceneMoment, Shape, What, what};
 use crate::stack::that_count;
@@ -43,7 +44,14 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, aspect: f64) ->
         let motion = project.motions.get(&(scene, *id)).into_iter();
         // The points of one that adds are no places.
         let layers = motion.flat_map(that_count).filter(|is| is.mode == "over");
-        places.extend(layers.flat_map(points_of).map(|point| seen(point.p)));
+        for layer in layers {
+            places.extend(points_of(layer).iter().map(|point| seen(point.p)));
+            // One that follows nothing stands at a place.
+            for follow in layer.position.as_ref().map(all_of).unwrap_or_default() {
+                let p = follow.offset.filter(|_| follow.target.placement.is_none());
+                places.extend(p.map(seen));
+            }
+        }
     }
     let ends = |axis: usize| {
         let along = places.iter().map(|p| p[axis]);

@@ -9,14 +9,15 @@ use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
 
 use crate::facing::{self, Axes, Looks, Still, apply};
 use crate::fit::angles_at;
+use crate::follow::follows;
 use crate::frame::{Frame, shaped, swapped, times};
 use crate::kept::Kept;
 use crate::layers::{motion_of, own_at};
-use crate::order::{Grain, Order, STEPS, Step};
+use crate::order::{AROUND, Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
-use crate::stack::{Laid, On, adds, back, laid_at, looks, places, stack};
+use crate::stack::{Laid, Now, On, adds, back, laid_at, looks, places, stack};
 use crate::still::{Part, Slot, Stills};
 
 /// What is found of a scene, one grain after another in their order.
@@ -59,12 +60,14 @@ struct Spot<'a> {
     speed: f64,
     /// How far it is on the path of each layer that has one.
     on: Vec<Option<On<'a>>>,
+    /// What of what it follows is not as it says.
+    say: Vec<String>,
 }
 
 /// How it is turned.
 pub(crate) struct Turned {
     /// What everything stands in that goes along with it.
-    frame: Frame,
+    pub frame: Frame,
     /// How that is turned, to the last digit of what stands in the file when nothing turns it.
     q: [f64; 4],
     /// Whether keys say how large it is, or what it takes its size from.
@@ -87,7 +90,6 @@ pub(crate) struct Stands {
 }
 
 const ALONG: &str = "it goes along with something else, ";
-const AROUND: &str = "it and something else wait for each other";
 /// Nobody hears this: what stands still never needs what moves.
 const NOT_HERE: &str = "it moves";
 
@@ -221,12 +223,31 @@ impl Known<'_> {
         speed * self.fast
     }
 
-    /// The same by how far it comes within a millisecond of its own time.
-    fn speed(&self, at: &mut dyn FnMut(Time) -> Result<[f64; 3], String>) -> Result<f64, String> {
+    /// The same by how far it comes within a millisecond of its own time, or of the scene when it
+    /// goes where others do. They go on also while it holds still.
+    fn speed(
+        &self,
+        scene: Time,
+        at: &mut dyn FnMut(Now) -> Result<[f64; 3], String>,
+    ) -> Result<f64, String> {
         let half = FLICKS_PER_SECOND / 2000;
-        let mut near = |by| at(Time::from_flicks(self.time.flicks().saturating_add(by)));
+        let clock = self.is.as_ref().ok().map(|(is, _)| &is.clock);
+        let clock = clock.filter(|_| self.stack.iter().any(|laid| follows(laid.layer)));
+        let mut near = |by| {
+            let later = |t: Time| Time::from_flicks(t.flicks().saturating_add(by));
+            let (scene, own) = match clock {
+                Some(clock) => (later(scene), clock.own_between(later(scene))),
+                None => (scene, later(self.time)),
+            };
+            at(Now { scene, own })
+        };
         let [after, before] = [near(half)?, near(-half)?];
-        Ok(self.passes(length(subtract(after, before)) * 1000.0))
+        let far = length(subtract(after, before)) * 1000.0;
+        Ok(if clock.is_some() {
+            far
+        } else {
+            self.passes(far)
+        })
     }
 }
 
@@ -391,6 +412,7 @@ impl<'a> Standing<'a> {
             eye: [0.0; 3],
             speed: 0.0,
             on: Vec::new(),
+            say: Vec::new(),
         };
         for step in STEPS {
             match step {
@@ -410,34 +432,43 @@ impl<'a> Standing<'a> {
     fn own_spot(&self, kept: &mut Kept, number: usize, is: &Placement) -> Result<Spot<'a>, String> {
         let (project, of, known) = (self.project, (self.scene, is.id), &self.all[number]);
         let below = || fixed(&is.at.p, "position").copied();
-        let lies = places(kept, project, of, &known.stack, known.time, &below, None)?;
+        let now = self.now(known);
+        let lies = places(kept, project, of, &known.stack, now, &below, None)?;
         let p = lies.p.map_or_else(below, Ok)?;
         let mut spot = Spot {
             p,
             eye: p,
             speed: lies.speed.map_or(0.0, |speed| known.passes(speed)),
             on: lies.on,
+            say: lies.say,
         };
-        if let (Some(motion), Some(_), None) = (known.motion, lies.p, lies.speed) {
+        // Nobody who only looks at where something is asks how fast it is.
+        let motion = known.motion.filter(|_| !kept.inside);
+        if let (Some(motion), Some(_), None) = (motion, lies.p, lies.speed) {
             // Several say where it is: how far it comes within a millisecond.
-            let mut at = |time| self.lies(kept, is, motion, time).map(|(p, _)| p);
-            spot.speed = known.speed(&mut at)?;
+            let mut at = |now| self.lies(kept, is, motion, now).map(|(p, _)| p);
+            spot.speed = known.speed(self.time, &mut at)?;
         }
         Ok(spot)
     }
 
-    /// Where its paths have it at another moment of its own, and what counts then.
+    fn now(&self, known: &Known) -> Now {
+        let (scene, own) = (self.time, known.time);
+        Now { scene, own }
+    }
+
+    /// Where its layers have it at another moment, and what counts then.
     fn lies(
         &self,
         kept: &mut Kept,
         is: &Placement,
         motion: &'a Motion,
-        time: Time,
+        now: Now,
     ) -> Result<([f64; 3], Vec<Laid<'a>>), String> {
         let below = || fixed(&is.at.p, "position").copied();
-        let stack = stack(motion, time, true, &mut Vec::new());
+        let stack = stack(motion, now.own, true, &mut Vec::new());
         let of = (self.scene, is.id);
-        let lies = places(kept, self.project, of, &stack, time, &below, None)?;
+        let lies = places(kept, self.project, of, &stack, now, &below, None)?;
         Ok((lies.p.map_or_else(below, Ok)?, stack))
     }
 
@@ -458,13 +489,17 @@ impl<'a> Standing<'a> {
         let Some([eye, p]) = place(rig, spot.p, known.time)? else {
             return Ok(());
         };
-        let mut at = |time| {
-            let (lies, stack) = self.lies(kept, is, motion, time)?;
+        let is_inside = kept.inside;
+        let mut at = |now: Now| {
+            let (lies, stack) = self.lies(kept, is, motion, now)?;
             let rig = Stand::of(&stack, known.levels);
-            let on = rig.map(|rig| place(rig, lies, time)).transpose()?.flatten();
+            let on = rig.map(|rig| place(rig, lies, now.own));
+            let on = on.transpose()?.flatten();
             Ok::<_, String>(on.map_or(lies, |[_, p]| p))
         };
-        spot.speed = known.speed(&mut at)?;
+        if !is_inside {
+            spot.speed = known.speed(self.time, &mut at)?;
+        }
         (spot.eye, spot.p) = (eye, p);
         Ok(())
     }
@@ -479,7 +514,7 @@ impl<'a> Standing<'a> {
         let known = &self.all[number];
         let spot = known.spot.as_ref().map_err(Clone::clone)?;
         let front = front_of(entity);
-        let mut say = known.say.clone();
+        let mut say = [&known.say[..], &spot.say].concat();
         if is.parent.as_ref().is_some_and(|it| it.part.is_some()) {
             say.push("it goes along with the whole of it, and not with the part yet".into());
         }
@@ -788,19 +823,18 @@ impl<'a> Standing<'a> {
 }
 
 /// Where `motion` has something with what a camera stands on, in what it goes along with. `below`
-/// is where that stands without it, and `own_time` a moment of its own. `None` when it does not
-/// say that.
+/// is where that stands without it. `None` when it does not say that.
 #[must_use]
 pub fn on_rig_at(
     project: &Project,
     id: PlacementId,
     motion: &Motion,
     below: [f64; 3],
-    own_time: Time,
+    now: Now,
 ) -> Option<[f64; 3]> {
-    let lies = laid_at(project, id, motion, Some(below), own_time);
-    let on = rig_of(project, id, motion, own_time).and_then(|rig| {
-        rig.place(lies.unwrap_or(below), || Ok(below), own_time)
+    let lies = laid_at(project, id, motion, Some(below), now);
+    let on = rig_of(project, id, motion, now.own).and_then(|rig| {
+        rig.place(lies.unwrap_or(below), || Ok(below), now.own)
             .ok()?
     });
     on.map(|[_, p]| p).or(lies)
@@ -823,7 +857,8 @@ pub fn dolly_at(project: &Project, id: PlacementId, own_time: Time) -> Option<[f
         stack(all, own_time, false, &mut Vec::new())
     });
     let kept = &mut Kept::default();
-    let lies = places(kept, project, of, &stack, own_time, &stands, None).ok()?;
+    let now = Now::by(&is.clock, own_time);
+    let lies = places(kept, project, of, &stack, now, &stands, None).ok()?;
     let lies = lies.p.map_or_else(stands, Ok).ok()?;
     let Some(rig) = Stand::of(&stack, 1) else {
         return Some(lies);
@@ -977,7 +1012,7 @@ pub fn has_no_size(entity: &Entity) -> bool {
 
 /// Which way it looks before anything turns it. A camera always looks along its own -z, and
 /// light goes along it.
-fn front_of(entity: &Entity) -> [f64; 3] {
+pub(crate) fn front_of(entity: &Entity) -> [f64; 3] {
     if has_no_size(entity) {
         [0.0, 0.0, -1.0]
     } else {

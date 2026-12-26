@@ -84,10 +84,10 @@
   "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1}
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
-{"format":"motion/7","placement":"pl_00000000000000000000000001","active":null,"takes":[{"id":"tk_00000000000000000000000001","name":"","range":[0,1],"layers":[{"id":"ly_00000000000000000000000001","from":"hand","mode":"over","position":null,"facing":null,"weight":1,"fields":[],"on":true,"solo":false,"locked":false},{"id":"ly_00000000000000000000000002","position":{"path":{"points":[]}},"facing":{"along":{"reach":2.5,"backwards":false,"tilt":true}}},{"id":"ly_00000000000000000000000003","position":{"path":{"points":[{"id":"pt_00000000000000000000000001","name":null,"p":[0,0,0],"t":null}]}}}]},{"id":"tk_00000000000000000000000002","range":[0,1],"layers":[]}]}
+{"format":"motion/8","placement":"pl_00000000000000000000000001","active":null,"takes":[{"id":"tk_00000000000000000000000001","name":"","range":[0,1],"layers":[{"id":"ly_00000000000000000000000001","from":"hand","mode":"over","position":null,"facing":null,"weight":1,"fields":[],"on":true,"solo":false,"locked":false},{"id":"ly_00000000000000000000000002","position":{"path":{"points":[]}},"facing":{"along":{"reach":2.5,"backwards":false,"tilt":true}}},{"id":"ly_00000000000000000000000003","position":{"path":{"points":[{"id":"pt_00000000000000000000000001","name":null,"p":[0,0,0],"t":null}]}}}]},{"id":"tk_00000000000000000000000002","range":[0,1],"layers":[]}]}
 --->
 {
-  "format": "motion/7",
+  "format": "motion/8",
   "placement": "pl_00000000000000000000000001",
   "takes": [
     {
@@ -116,10 +116,10 @@
   ]
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000002.json
-{"format":"motion/7","placement":"pl_00000000000000000000000002","takes":[]}
+{"format":"motion/8","placement":"pl_00000000000000000000000002","takes":[]}
 --->
 {
-  "format": "motion/7",
+  "format": "motion/8",
   "placement": "pl_00000000000000000000000002"
 }
 === scenes/sc_00000000000000000000000001/placements.jsonl

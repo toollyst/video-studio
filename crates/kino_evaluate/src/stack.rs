@@ -4,17 +4,43 @@
 //! and `add` says how much more.
 
 use kino_document::{
-    Along, Channel, Is, Json, Keyed, Keys, Layer, LayerId, Motion, Own, Place, PlacementId,
+    Along, Channel, Clock, Is, Json, Keyed, Keys, Layer, LayerId, Motion, Own, Place, PlacementId,
     Project, Rule, SceneId, Turn,
 };
 use kino_math::{AxisOrder, Quat, Time};
 
 use crate::facing::{Axes, Looks};
+use crate::follow::{self, follows, heard};
 use crate::frame::{swapped, times};
 use crate::kept::Kept;
 use crate::keys::{keys_at, lay, solved, value_at};
 use crate::layers::{motion_of, written_at};
 use crate::way::{Track, points_of};
+
+/// A moment of the scene, and which one that is in the own time of something. What is written about
+/// how that moves is in its own time, and where others are at that moment is not.
+#[derive(Clone, Copy, Debug)]
+#[allow(missing_docs)]
+pub struct Now {
+    pub scene: Time,
+    pub own: Time,
+}
+
+impl Now {
+    /// At `scene`.
+    #[must_use]
+    pub fn of(clock: &Clock, scene: Time) -> Self {
+        let own = clock.own(scene);
+        Self { scene, own }
+    }
+
+    /// When it comes to its own moment `own`.
+    #[must_use]
+    pub fn by(clock: &Clock, own: Time) -> Self {
+        let scene = clock.seen_at(own).unwrap_or(own);
+        Self { scene, own }
+    }
+}
 
 /// A layer that counts at a moment.
 pub(crate) struct Laid<'a> {
@@ -271,6 +297,8 @@ pub(crate) struct Lies<'a> {
     pub speed: Option<f64>,
     /// Of every layer that says where it is, by its place among the layers.
     pub on: Vec<Option<On<'a>>>,
+    /// What does nothing of what they follow, or not all it says.
+    pub say: Vec<String>,
 }
 
 /// Which layer says something else than its file: its number, and what.
@@ -282,7 +310,23 @@ pub(crate) fn places<'a>(
     project: &Project,
     of: (SceneId, PlacementId),
     stack: &[Laid<'a>],
-    time: Time,
+    now: Now,
+    below: &dyn Fn() -> Result<[f64; 3], String>,
+    instead: Instead<[f64; 3]>,
+) -> Result<Lies<'a>, String> {
+    let look = |kept: &mut Kept| lay_all(kept, project, of, stack, now, below, instead);
+    if stack.iter().any(|laid| follows(laid.layer)) {
+        return kept.until_known(project, look);
+    }
+    look(kept)
+}
+
+fn lay_all<'a>(
+    kept: &mut Kept,
+    project: &Project,
+    of: (SceneId, PlacementId),
+    stack: &[Laid<'a>],
+    Now { scene, own }: Now,
     below: &dyn Fn() -> Result<[f64; 3], String>,
     instead: Instead<[f64; 3]>,
 ) -> Result<Lies<'a>, String> {
@@ -294,16 +338,44 @@ pub(crate) fn places<'a>(
         let other = instead.filter(|(at, _)| *at == laid.at).map(|(_, p)| p);
         let mut on = None;
         let mut says = other;
-        if !points.is_empty() && other.is_none() {
+        let position = laid.layer.position.as_ref();
+        let position = position.filter(|_| other.is_none() && tells(laid.layer, "position"));
+        let mut heard = position.map_or(Vec::new(), |position| heard(position, own));
+        if adds(laid.layer) && !heard.is_empty() {
+            all.say
+                .push("only a layer that covers can follow something".into());
+            heard.clear();
+        }
+        let covered = heard.first().is_some_and(|first| first.w == 1.0);
+        if !points.is_empty() && other.is_none() && !covered {
             let track = kept.track(project, of, laid.at, points);
             // A path without any moment does not move anything.
-            if let Some((_, path, (s, speed))) = track.walk(points, &project.settings.calc, time) {
+            if let Some((_, path, (s, speed))) = track.walk(points, &project.settings.calc, own) {
                 says = Some(path.place(s));
                 let alone = !adds(laid.layer) && laid.layer.weight.fixed() == Some(&1.0);
                 all.speed = alone.then_some(speed);
                 // Before the path begins it is still turned as it stands.
-                let goes = track.first <= Some(time) && path.length() > 0.0;
+                let goes = track.first <= Some(own) && path.length() > 0.0;
                 on = Some(goes.then(|| (std::rc::Rc::clone(&track), points, s)));
+            }
+        }
+        if !heard.is_empty() {
+            (all.speed, on) = (None, None);
+            let before = || match (says, all.p) {
+                (None, None) => below(),
+                (is, under) => Ok(is.or(under).unwrap_or_default()),
+            };
+            let lies = follow::lies(kept, project, of, &heard, scene, before, &mut all.say);
+            let name = &laid.layer.name;
+            let no = |why| {
+                all.say
+                    .push(format!("its layer \"{name}\" goes nowhere: {why}"))
+            };
+            says = lies.map_err(no).ok();
+            let facing = laid.layer.facing.as_ref();
+            if facing.is_some_and(|facing| facing.at.is_none() && facing.along.is_some()) {
+                let why = "it follows something and has no path then to look along";
+                all.say.push(why.into());
             }
         }
         all.on.push(on);
@@ -381,19 +453,19 @@ fn with<'a>(motion: &'a Motion, into: LayerId, time: Time) -> Option<(Vec<Laid<'
     Some((stack, n))
 }
 
-/// What a layer has to say so that something is at `p` in what it goes along with, at a moment of
-/// its own time. `None` when that is up to others.
+/// What a layer has to say so that something is at `p` in what it goes along with. `None` when that
+/// is up to others.
 #[must_use]
 pub fn place_for(
     project: &Project,
     id: PlacementId,
     into: LayerId,
-    own_time: Time,
+    now: Now,
     p: [f64; 3],
 ) -> Option<[f64; 3]> {
     let (scene, is) = project.placements.get(&id)?;
     let of = (*scene, id);
-    let (stack, n) = with(project.motions.get(&of)?, into, own_time)?;
+    let (stack, n) = with(project.motions.get(&of)?, into, now.own)?;
     if !tells(stack[n].layer, "position") {
         return None;
     }
@@ -401,7 +473,7 @@ pub fn place_for(
     back(p, |x| {
         let instead = Some((stack[n].at, x));
         let kept = &mut Kept::default();
-        places(kept, project, of, &stack, own_time, &below, instead)
+        places(kept, project, of, &stack, now, &below, instead)
             .ok()?
             .p
     })
@@ -460,23 +532,20 @@ pub fn value_for(
 }
 
 /// Where `motion` has something in what it goes along with, whatever is only looked at. `below` is
-/// where that stands without it, and `own_time` a moment of its own time. `None` when it does not
-/// say that.
+/// where that stands without it. `None` when it does not say that.
 #[must_use]
 pub fn laid_at(
     project: &Project,
     id: PlacementId,
     motion: &Motion,
     below: Option<[f64; 3]>,
-    own_time: Time,
+    now: Now,
 ) -> Option<[f64; 3]> {
     let of = (project.placements.get(&id)?.0, id);
-    let stack = stack(motion, own_time, false, &mut Vec::new());
+    let stack = stack(motion, now.own, false, &mut Vec::new());
     let below = || below.ok_or_else(String::new);
     let kept = &mut Kept::default();
-    places(kept, project, of, &stack, own_time, &below, None)
-        .ok()?
-        .p
+    places(kept, project, of, &stack, now, &below, None).ok()?.p
 }
 
 /// What there is to know of a layer at a moment.
@@ -528,7 +597,11 @@ fn now<'a>(
     let points = points_of(layer);
     if !points.is_empty() {
         let none = points.iter().all(|point| point.t.is_none());
+        let none = none && !follows(layer);
         part("position", none.then_some("no point has a moment"));
+    } else if follows(layer) {
+        let not = "only what covers can follow something";
+        part("position", adds(layer).then_some(not));
     }
     if Looks::of(layer) != Looks::Still {
         let not = adds(layer).then(|| adds_no_turn(layer)).flatten();

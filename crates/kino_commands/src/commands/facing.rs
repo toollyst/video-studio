@@ -2,9 +2,10 @@ use kino_document::{
     Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
     Point, Project, SceneId, Step, TakeId, TurnAxes, Value, range,
 };
-use kino_evaluate::{Looks, moments_of, that_count, whereabouts};
+use kino_evaluate::{Looks, end_of, moments_of, that_count, whereabouts};
 use kino_math::Time;
 
+use super::follow::stay_there;
 use super::motion::{New, Spot, add_layer, points};
 use crate::about::define;
 use crate::args::{missing, within};
@@ -226,7 +227,10 @@ pub fn look_there(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
     // is when everything in the scene has come to its end.
     let last = moments_of(project, scene, ends);
     let last = last.chain(sizes(project, scene)).max();
-    let last = whereabouts(project, id, last.unwrap_or_default()).map(|is| is.p);
+    let last = last.unwrap_or_default().max(end_of(project, scene));
+    stay_there(work, scene, id, last)?;
+    let project = &*work.project;
+    let last = whereabouts(project, id, last).map(|is| is.p);
     let placed = project.placements.get(&id).map(|(_, one)| one);
     let placed = placed.filter(|one| one.parent.is_none());
     let placed = placed.and_then(|one| one.at.p.fixed().copied());

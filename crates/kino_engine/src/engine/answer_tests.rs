@@ -105,7 +105,7 @@ fn every_answer_looks_as_described() {
     let find = |name: &str| *all.iter().find(|one| one.name == name).unwrap();
     let mut done: BTreeMap<&str, usize> = all.iter().map(|one| (one.name, 0)).collect();
     let mut dice = Dice(19);
-    for round in 0..12 {
+    for round in 0..15 {
         engine
             .open(&files(["two-shots", "eight-placed"][round % 2]))
             .unwrap();

@@ -13,7 +13,9 @@ const short = (x: number) => String(Math.round(x * 1000) / 1000 + 0);
  * How it is turned, as three angles in degrees that stay as somebody gave them. With `alone` its
  * path stays as it is, and it always does when nobody touched `turn y`.
  */
-export function Angles({ placement: { id, turn, moves }, alone, run }: Props & { alone: boolean }) {
+export function Angles({ placement, alone, run }: Props & { alone: boolean }) {
+  const { id, turn } = placement;
+  const moves = placement.moves && !placement.follows;
   if (!turn) return <p>direction: not a fixed value</p>;
   const shown = turn.e.map(short);
   const enter = (texts: string[]) => {

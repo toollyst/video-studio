@@ -49,6 +49,7 @@ export default defineConfig({
         "film-color",
         "films",
         "find",
+        "follow",
         "formats",
         "inside",
         "jobs",

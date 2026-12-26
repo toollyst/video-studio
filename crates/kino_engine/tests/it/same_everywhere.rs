@@ -6,11 +6,12 @@ use crate::projects::two_shots;
 const COMMANDS: &str = include_str!("../../../../tests/commands/two-shots.txt");
 const KEYS: &str = include_str!("../../../../tests/commands/keys.txt");
 const RIG: &str = include_str!("../../../../tests/commands/rig.txt");
+const FOLLOW: &str = include_str!("../../../../tests/commands/follow.txt");
 
 #[test]
 fn this_system_calculates_like_every_other() {
     let expected = include_str!("../../../../tests/same-everywhere.txt").trim();
-    let commands = [COMMANDS, KEYS, RIG].concat();
+    let commands = [COMMANDS, KEYS, RIG, FOLLOW].concat();
     let number = same_everywhere(&two_shots(), &commands, &small_pictures());
     assert_eq!(number.unwrap(), expected);
 }

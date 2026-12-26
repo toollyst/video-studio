@@ -128,6 +128,32 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
+    name: "camera.follow", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "따라가기", en: "Follow something" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "kind", is: "\"follow\" or \"world\" or \"off\"", needed: false },
+      { name: "target", is: "pl_…", needed: false },
+      { name: "part", is: "a text", needed: false },
+      { name: "side", is: "\"\" or \"back\" or \"front\" or \"left\" or \"right\"", needed: false },
+      { name: "distance", is: "a number", needed: false },
+      { name: "offset", is: "a list of 3, each a number", needed: false },
+      { name: "soft", is: "a number", needed: false },
+      { name: "when", is: "\"late\" or \"exact\" or \"early\"", needed: false },
+      { name: "limit", is: "a number or null", needed: false },
+      { name: "fromHere", is: "true or false", needed: false },
+      { name: "span", is: "a whole number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "blend", is: "a time in flicks", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"distance\":6,\"offset\":[0,1.5,0],\"soft\":1,\"limit\":0.3,\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
+  },
+  {
     name: "camera.setRig", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "카메라 층 고치기", en: "What a camera stands on" },
     args: [
@@ -773,6 +799,17 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\"}",
   },
   {
+    name: "motion.follow", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "무엇을 따라가나 묻기", en: "What it follows" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"t\":705600000}",
+  },
+  {
     name: "motion.gimbal", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "축이 겹치는 정도", en: "How much its axes overlap" },
     args: [
@@ -1330,7 +1367,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/11\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/12\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

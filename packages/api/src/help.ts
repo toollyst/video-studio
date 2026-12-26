@@ -82,6 +82,29 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "The moment of the film.",
     },
   },
+  "camera.follow": {
+    help: "Lets something go where something else goes, or stay in the world from a moment on. Only what is said changes. Without a side, a distance and an offset it is where it was at that moment, and goes along from there.",
+    args: {
+      placement: "What follows: a camera, or anything else.",
+      kind: "`follow`, which it is without this, `world` to follow nothing from here on, and `off` to take away what it follows there.",
+      target: "What it follows. Needed for the first time.",
+      part: "Which part of that. So far it follows the whole of it.",
+      side: "On which side of that it is, as seen from there. An empty one does not turn with it.",
+      distance: "How far away on that side, in meters.",
+      offset: "How much further it is, in meters: to the right, up and back with a side, and along the axes it stands in without one.",
+      soft: "Over how many seconds it comes after that, or before.",
+      when: "A little too late, exactly there, or ahead of it.",
+      limit: "How many meters it can be too late at most. `null` is a tenth of how far it is away.",
+      fromHere: "`true` lets it do so from the moment on, and leaves what is before that as it is. While its own time holds still, that is as soon as it goes on.",
+      span: "Or which of those that begin at a moment is changed, from 0. Without both what it always follows.",
+      t: "The moment of the scene at which it stays where it is. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      blend: "How long it takes to change over to it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
   "camera.setRig": {
     help: "Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so.",
     args: {
@@ -541,6 +564,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
+  "motion.follow": {
+    help: "What something follows, and how late it is then.",
+    args: {
+      placement: "What moves.",
+      t: "The moment of the scene.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
   "motion.gimbal": {
     help: "How much two of the three axes lie on each other around which something is turned: from 0 to 100. The more, the faster it can spin around where it goes from one moment to another.",
     args: {
@@ -763,7 +794,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "placement.rotate": {
-    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is.",
+    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is.",
     args: {
       placement: "What is turned.",
       q: "Its new direction, as a quaternion. This or `e`.",

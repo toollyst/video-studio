@@ -294,8 +294,10 @@ const PLACEMENT: Shape = named!["PlacementRow":
     /// What it goes along with, and whether the size of that stretches it too. All of the above
     /// is as seen from there.
     parent: OrNull(&Group(group![placement: Text, inheritScale: Yes])),
-    /// Whether a path takes it from moment to moment.
+    /// Whether a path takes it from moment to moment, or something that it follows.
     moves: Yes,
+    /// Whether it only follows something, without a path of its own.
+    follows: Yes,
     /// Whether it says what a camera stands on.
     rig: Yes,
     pinned: Yes,
@@ -330,6 +332,51 @@ pub(crate) const FACING: Shape = named!["Facing":
     ])),
     /// Whether that is not in the scene any more. Then it looks where it was last.
     targetGone: Yes,
+];
+
+const FOLLOWS: Shape = named!["Follows":
+    /// The moment at which it begins, in the own time of what follows. `null` when it always does.
+    from: OrNull(&Whole),
+    /// When it ends. Without it, when the next one begins.
+    end: OrNull(&Whole),
+    /// How long it takes to change over to it.
+    blend: Whole,
+    /// The id of what it follows. `null` is the world.
+    target: OrNull(&Text),
+    /// Whether that is not in the scene any more.
+    targetGone: Yes,
+    part: OrNull(&Text),
+    /// `back`, `front`, `left`, `right`, or nothing.
+    side: Text,
+    /// In meters.
+    distance: Number,
+    offset: POINT,
+    /// In seconds.
+    soft: Number,
+    /// `late`, `exact` or `early`.
+    when: Text,
+    /// How many meters it can be too late, as somebody said it.
+    limit: OrNull(&Number),
+    /// The one that counts.
+    limitIs: Number,
+];
+
+pub(crate) const FOLLOW: Shape = named!["Follow":
+    /// Which of the spans counts at this moment. -1 is `always`, and `null` nothing.
+    now: OrNull(&Whole),
+    always: OrNull(&FOLLOWS),
+    /// Those that begin at a moment.
+    spans: List(&Named("FollowSpan", &Group(group![
+        /// Its number for `camera.follow`, from 0.
+        span: Whole,
+        is: FOLLOWS,
+    ]))),
+    /// How many meters it is from what it follows.
+    away: OrNull(&Number),
+    /// How many meters it is too late. Below 0 it is ahead.
+    late: Number,
+    /// Why that is not calculated.
+    why: OrNull(&Text),
 ];
 
 pub(crate) const RIG: Shape = named!["Rig":

@@ -100,9 +100,14 @@ record! {
     Axes { x: Keys<f64> = Keys::default(), y: Keys<f64> = Keys::default(), z: Keys<f64> = Keys::default(), }
     /// As it was recorded.
     Raw { asset: String, smooth: f64 = 0.0, }
+    /// Goes where a placement does, or stays at `offset` without one. `side` is where that is as
+    /// seen from it: `back`, `front`, `left` or `right`, `distance` metres away. `offset` is how
+    /// much further it is. It turns with that when there is a `side`. `when` is `late`, `exact` or
+    /// `early`, `soft` over how many seconds, and `most` how many metres that makes at most.
     Follow {
-        target: Target, offset: Option<[f64; 3]> = None, distance: Option<f64> = None,
-        soft: f64 = 0.0, most: Option<f64> = None, when: String = "late".into(), room: f64 = 0.0,
+        target: Target, side: String = String::new(), offset: Option<[f64; 3]> = None,
+        distance: Option<f64> = None, soft: f64 = 0.0, most: Option<f64> = None,
+        when: String = "late".into(), room: f64 = 0.0 => asleep,
     }
     /// Looks at a placement, wherever that is. `p` of the target is where to look when it is gone.
     LookAt {
@@ -110,10 +115,13 @@ record! {
         when: String = "late".into() => asleep, soft: f64 = 0.0 => asleep,
         room: f64 = 0.0 => asleep,
     }
-    /// Another way to move for a while. `blend` is how long it takes to change over.
+    /// Another way to move for a while. One without an end goes on until the next one begins, and
+    /// after one with an end the one before it goes on. `blend` is how long it takes to change
+    /// over.
     PositionSpan {
-        range: [Time; 2], blend: Time = Time::default(), path: Option<Path> = None,
-        axes: Option<Axes> = None, raw: Option<Raw> = None, follow: Option<Follow> = None,
+        range: During, blend: Time = Time::default(), path: Option<Path> = None => asleep,
+        axes: Option<Axes> = None => asleep, raw: Option<Raw> = None => asleep,
+        follow: Option<Follow> = None,
     }
     FacingSpan {
         range: [Time; 2], blend: Time = Time::default(), along: Option<Along> = None,

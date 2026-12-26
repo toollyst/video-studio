@@ -11,6 +11,7 @@ import { useSteady } from "../use.ts";
 import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
+import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
 import { Made, measures } from "./Made.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
@@ -108,6 +109,9 @@ export function Values(props: ValuesProps) {
               <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, placement, layer, run }} />
               {now.scene === placement.scene && (
+                <Follow {...{ engine, outline, placement, now, layer, run, drag }} />
+              )}
+              {now.scene === placement.scene && (
                 <Precisely {...{ engine, placement, layer, now, run }} rows={rows[at] ?? []} />
               )}
               {entity.kind !== "camera" && entity.kind !== "light" && (
@@ -132,7 +136,7 @@ export function Values(props: ValuesProps) {
                 <Rig {...{ engine, outline, placement, now, layer, run }} />
               )}
               {overTime(placement)}
-              {placement.moves && (
+              {placement.moves && !placement.follows && (
                 <Points
                   engine={engine}
                   less={less}
@@ -177,7 +181,7 @@ function numbers(all: number[] | null): string {
 type PositionProps = Outline["placements"][number] & Does;
 
 /** Where an entity stands in one scene. */
-function Position({ id, scene, p, moves, parent, outline, run, drag }: PositionProps) {
+function Position({ id, scene, p, parent, outline, run, drag, ...one }: PositionProps) {
   const sceneNumber = outline.scenes.find((one) => one.id === scene)?.number;
   const inside = parent && ` inside ${placementName(outline, parent.placement)}`;
   const now = useSteady(() => p);
@@ -204,7 +208,8 @@ function Position({ id, scene, p, moves, parent, outline, run, drag }: PositionP
           return { ...held, update: (by) => held.update(() => args(by)) };
         }}
       />
-      {moves && "moves the whole path"}
+      {one.moves && !one.follows && "moves the whole path"}
+      {one.follows && "Not seen while it follows something: drag it in the picture"}
     </p>
   );
 }

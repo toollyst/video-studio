@@ -88,7 +88,7 @@ pub fn near(a: [f64; 3], b: [f64; 3], far: f64) {
     assert!(length(subtract(a, b)) < far, "{a:?} {b:?}");
 }
 
-const TIMES: [i64; 5] = [0, SECOND / 3, SECOND, 5 * SECOND / 2, 4 * SECOND];
+pub const TIMES: [i64; 5] = [0, SECOND / 3, SECOND, 5 * SECOND / 2, 4 * SECOND];
 
 #[test]
 fn what_was_put_right_stays_when_the_path_changes() {

@@ -1,8 +1,11 @@
 //! How much a scene changes when something about its project does.
 
-use kino_document::{During, Layer, Motion, PlacementId, Project, SceneId, SceneLength, TurnAxes};
+use kino_document::{
+    During, Layer, Motion, PlacementId, Project, Rig, SceneId, SceneLength, TurnAxes,
+};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
+use crate::follow::follows;
 use crate::kept::Kept;
 use crate::stack::that_count;
 use crate::way::points_of;
@@ -30,23 +33,36 @@ pub fn moments_of<'a, T: Iterator<Item = Time> + 'a>(
 }
 
 /// The moments that somebody gave to points of the paths and to angles in a scene, and at which
-/// something under a camera begins and ends, or has come in when it does not end.
+/// something under a camera or something that is followed begins and ends, or has come in when it
+/// does not end.
 fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
-    moments_of(project, scene, |motion| {
-        let points = that_count(motion).flat_map(points_of);
-        let angles = that_count(motion).filter_map(Layer::turning);
-        let rigs = that_count(motion).filter_map(|layer| layer.rig.as_ref());
-        let parts = rigs.flat_map(|rig| rig.levels().flat_map(|(_, all)| all));
-        let ranges = parts.filter_map(|part| part.range.map(|range| (range, part.blend)));
-        let ranges = ranges.flat_map(|(During { from, end }, blend)| {
+    moments_of(project, scene, |motion| own_moments(motion).into_iter())
+}
+
+fn own_moments(motion: &Motion) -> Vec<Time> {
+    let mut all = Vec::new();
+    for layer in that_count(motion) {
+        all.extend(points_of(layer).iter().filter_map(|point| point.t));
+        if let Some(angles) = layer.turning() {
+            all.extend(TurnAxes::moments(angles));
+        }
+        let mut ranges = Vec::new();
+        for (_, parts) in layer.rig.iter().flat_map(Rig::levels) {
+            for part in parts {
+                ranges.extend(part.range.map(|range| (range, part.blend)));
+            }
+        }
+        for span in layer.position.iter().flat_map(|position| &position.spans) {
+            if span.follow.is_some() {
+                ranges.push((span.range, span.blend));
+            }
+        }
+        for (During { from, end }, blend) in ranges {
             let is_in = from.flicks().saturating_add(blend.flicks());
-            [from, end.unwrap_or(Time::from_flicks(is_in))]
-        });
-        let points = points.filter_map(|point| point.t);
-        points
-            .chain(angles.flat_map(TurnAxes::moments))
-            .chain(ranges)
-    })
+            all.extend([from, end.unwrap_or(Time::from_flicks(is_in))]);
+        }
+    }
+    all
 }
 
 /// When a scene ends. One without a length of its own ends with the last thing that moves.
@@ -97,7 +113,7 @@ pub fn differs(a: &Project, b: &Project) -> Differs {
     let mut kept = [Kept::default(), Kept::default()];
     let scenes = a.scenes.keys();
     let moves = |scene: SceneId| {
-        let mut rigs = layers(a, scene).filter(|layer| layer.rig.is_some());
+        let mut rigs = layers(a, scene).filter(|layer| layer.rig.is_some() || follows(layer));
         rigs.next().is_some() || moments(a, scene).next().is_some()
     };
     for scene in scenes.filter(|scene| moves(**scene)) {

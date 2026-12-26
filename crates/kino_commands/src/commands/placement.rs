@@ -1,7 +1,7 @@
 use kino_document::{
     At, EntityId, Place, Placement, PlacementId, SceneId, Step, Turn, TurnAxes, Value,
 };
-use kino_evaluate::{angles_of, order_of, that_lean, turned_aside};
+use kino_evaluate::{angles_of, only_follows, order_of, that_lean, turned_aside};
 use kino_math::{AxisOrder, Quat, Time, add, atan2, subtract};
 
 use super::facing::look_there;
@@ -47,7 +47,8 @@ define! {
     /// Turns something that stands in a scene. Its path turns around it to the left and right,
     /// and stays where it is when it leans. What looks where its path goes goes on doing so
     /// however far it leans: past half a turn, `backwards` changes with it when nobody wrote down
-    /// how far it is turned to the side. Its angles over time are turned as far as it is.
+    /// how far it is turned to the side. Its angles over time are turned as far as it is. What
+    /// follows something and has no path turns where it is.
     Command "placement.rotate" => rotate, Edit, Quick, ["돌리기", "Turn"],
     Rotate {
         /// What is turned.
@@ -179,7 +180,10 @@ fn rotate(work: &mut Work, args: Rotate) -> Done {
             None => (turn, around),
         }
     });
-    if alone != Some(true) && has_path(work, scene, id, true) {
+    let motion = work.project.motions.get(&(scene, id));
+    // Whoever only follows something has no path, and would go around that instead of turning.
+    let alone = alone == Some(true) || motion.is_some_and(only_follows);
+    if !alone && has_path(work, scene, id, true) {
         let (turn, _) = aside.ok_or_else(not_fixed)?;
         let [_, y, _, w] = turn.0;
         // Less is rounding, and would get into the points.

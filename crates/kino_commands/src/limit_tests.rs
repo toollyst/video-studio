@@ -26,6 +26,7 @@ motion.setValueKey: value.color value.nits value.least value.most value.number v
 film.setGrade: grade.bright grade.contrast grade.temperature grade.tint
 film.setFormat: timecode
 motion.setFacing: reach
+camera.follow: follow
 motion.movePoints motion.insertPoint motion.setPointShape: far
 placement.move placement.rotate: far
 motion.setStay: stay.least stay.most

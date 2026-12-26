@@ -1,0 +1,11 @@
+# What goes where something else goes. Comes after `two-shots.txt`, `keys.txt` and `rig.txt`.
+camera.follow {"placement":"$side","target":"$car","side":"back","distance":4,"offset":[0.5,1.5,0],"soft":1}
+camera.follow {"placement":"$side","fromHere":true,"t":1411200000,"target":"$moving"}
+camera.follow {"placement":"$side","fromHere":true,"t":2116800000,"target":"$car","side":"left","distance":3,"when":"early","limit":0.8}
+camera.follow {"placement":"$side","fromHere":true,"t":2540160000,"kind":"world"}
+
+second = placement.drop {"scene":"$set","entity":"$ball","p":[3,4,3]}
+placement.setParent {"placement":"$second","parent":"$car"}
+camera.follow {"placement":"$second","target":"$side","soft":0.75}
+third = placement.drop {"scene":"$set","entity":"$b","p":[0,3,3]}
+camera.follow {"placement":"$third","target":"$second","soft":0.3,"when":"early"}

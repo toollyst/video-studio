@@ -157,7 +157,7 @@ fn what_stands_in_a_group_stays_there() {
     files.insert(WITHIN.into(), lines.clone().into());
     for n in 1..3 {
         let motion = format!(
-            r#"{{"format":"motion/7","placement":"pl_{n:026}","takes":[{{"id":"tk_{n:026}","range":[0,9],"layers":[{{"id":"ly_{n:026}","position":{{"path":{{"points":[{{"id":"pt_{n:026}","p":[1,2,3],"t":0}}]}}}}}}]}}]}}"#
+            r#"{{"format":"motion/8","placement":"pl_{n:026}","takes":[{{"id":"tk_{n:026}","range":[0,9],"layers":[{{"id":"ly_{n:026}","position":{{"path":{{"points":[{{"id":"pt_{n:026}","p":[1,2,3],"t":0}}]}}}}}}]}}]}}"#
         );
         let path = format!("entities/{ENTITY}/motion/pl_{n:026}.json");
         files.insert(path, motion.into());

@@ -225,7 +225,8 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
         all.push(Arrow { to, during, says });
     }
     let at = moves(from.at);
-    let mut needs = |path: Vec<Step>, during: Option<[kino_math::Time; 2]>, target: &Target| {
+    type During = Option<[kino_math::Time; 2]>;
+    let mut needs = |path: Vec<Step>, during: During, target: &Target, turn: bool| {
         let Some(id) = target.placement else { return };
         let during = during.map_or(ALWAYS, |range| is.clock.during(range));
         if during[0] >= during[1] {
@@ -240,7 +241,7 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
             .flatten()
         {
             all.push(Arrow {
-                to: to(is, part, false),
+                to: to(is, part, turn),
                 during,
                 says: Some((at, path.clone(), how)),
             });
@@ -257,12 +258,13 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
                     way(&to, "facing.at.target.placement", &[]),
                     None,
                     &look.target,
+                    false,
                 );
             }
             for (i, span) in facing.spans.iter().enumerate() {
                 if let Some(look) = &span.at {
                     let path = way(&to, "facing.spans.#.at.target.placement", &[i]);
-                    needs(path, Some(span.range), &look.target);
+                    needs(path, Some(span.range), &look.target, false);
                 }
             }
         }
@@ -274,18 +276,29 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
             if let Some(look) = &part.at {
                 // What is calculated first does not change with the time.
                 let path = way(&to, "rig.head.#.at.target.placement", &[i]);
-                needs(path, None, &look.target);
+                needs(path, None, &look.target, false);
             }
         }
         if let Some(position) = layer.position.as_ref().filter(|_| !from.turn) {
+            // What is calculated first does not change with the time. One that comes late also
+            // looks at moments before it begins.
+            let mut all = Vec::new();
             if let Some(follow) = &position.follow {
                 let path = way(&to, "position.follow.target.placement", &[]);
-                needs(path, None, &follow.target);
+                all.push((path, follow));
             }
             for (i, span) in position.spans.iter().enumerate() {
                 if let Some(follow) = &span.follow {
                     let path = way(&to, "position.spans.#.follow.target.placement", &[i]);
-                    needs(path, Some(span.range), &follow.target);
+                    all.push((path, follow));
+                }
+            }
+            for (path, follow) in all {
+                // Behind something is somewhere else when that turns.
+                for turn in [false, true] {
+                    if !turn || !follow.side.is_empty() {
+                        needs(path.clone(), None, &follow.target, turn);
+                    }
                 }
             }
         }
@@ -351,6 +364,12 @@ impl Knot<'_> {
             say += &format!(", which {how} {}", name(to));
         }
         let say = format!("{names} wait for each other: {say}");
+        // Whoever follows something waits for it at every moment.
+        let fix = if say.contains(" follows ") {
+            "take one of these out"
+        } else {
+            fix
+        };
         let mut with: Vec<Place> = self.around.iter().map(|(from, _)| from.at).collect();
         with.dedup();
         if with.len() > 1 && with.first() == with.last() {

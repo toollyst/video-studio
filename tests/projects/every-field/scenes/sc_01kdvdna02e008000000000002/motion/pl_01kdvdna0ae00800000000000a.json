@@ -1,5 +1,5 @@
 {
-  "format": "motion/7",
+  "format": "motion/8",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -48,11 +48,12 @@
                 "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
                 "p": [0,1,0]
               },
+              "side": "back",
               "offset": [0,1,-3],
               "distance": 3,
               "soft": 0.2,
               "most": 5,
-              "when": "now",
+              "when": "early",
               "room": 0.1
             },
             "spans": [
@@ -94,11 +95,12 @@
                     "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
                     "p": [0,1,0]
                   },
+                  "side": "back",
                   "offset": [0,1,-3],
                   "distance": 3,
                   "soft": 0.2,
                   "most": 5,
-                  "when": "now",
+                  "when": "early",
                   "room": 0.1
                 }
               }

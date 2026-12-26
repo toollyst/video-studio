@@ -18,6 +18,8 @@ mod facing_tests;
 #[cfg(test)]
 mod film_tests;
 #[cfg(test)]
+mod follow_tests;
+#[cfg(test)]
 mod format_tests;
 mod history;
 #[cfg(test)]

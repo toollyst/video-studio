@@ -6,6 +6,7 @@ use std::ops::Range;
 use kino_document::{Calc, Layer, LayerId, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
+use crate::follow::follows;
 use crate::path::{Corners, Path, SAME};
 use crate::progress::{Stop, progress, reaches};
 
@@ -25,12 +26,26 @@ pub(crate) fn points_of(layer: &Layer) -> &[Point] {
     path.map_or(&[], |path| &path.points)
 }
 
-/// Whether a layer that was made by hand has a point with a moment. Without one nothing goes
-/// anywhere.
+/// Whether a layer that was made by hand has a point with a moment, or follows something. Without
+/// that nothing goes anywhere.
 #[must_use]
 pub fn goes_somewhere(motion: &Motion) -> bool {
-    let layers = motion.layers().iter().filter(|layer| layer.from == "hand");
-    layers.flat_map(points_of).any(|point| point.t.is_some())
+    has_moments(motion) || by_hands(motion).any(follows)
+}
+
+/// Whether it does that only because it follows something, without any path.
+#[must_use]
+pub fn only_follows(motion: &Motion) -> bool {
+    !has_moments(motion) && by_hands(motion).any(follows)
+}
+
+fn by_hands(motion: &Motion) -> impl Iterator<Item = &Layer> {
+    motion.layers().iter().filter(|layer| layer.from == "hand")
+}
+
+fn has_moments(motion: &Motion) -> bool {
+    let mut points = by_hands(motion).flat_map(points_of);
+    points.any(|point| point.t.is_some())
 }
 
 /// Which points say when it is there: the moments it comes and goes. One where it would have to

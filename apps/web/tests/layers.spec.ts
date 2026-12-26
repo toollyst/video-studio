@@ -110,6 +110,8 @@ test("a layer on a path is switched, weighed, moved, locked and let go", async (
   // Whatever covers all is on top now.
   await expect(layers(page).first()).toContainText("Layer 2");
   const [upper, lower] = [layers(page).first(), layers(page).last()];
+  // A drag goes where the row was when it began, so all of it has to be seen before.
+  await lower.scrollIntoViewIfNeeded();
   await upper.getByRole("button", { name: "Layer 2" }).dragTo(lower);
   await expect(layers(page).first()).toContainText("Layer 1");
   await isAt(page, below);

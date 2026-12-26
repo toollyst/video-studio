@@ -5,6 +5,7 @@ export type CommandName =
   | "camera.addSpan"
   | "camera.createFromView"
   | "camera.deleteSpan"
+  | "camera.follow"
   | "camera.setRig"
   | "camera.setShake"
   | "clock.hold"
@@ -97,6 +98,7 @@ export type QuestionName =
   | "material.notDrawn"
   | "material.values"
   | "motion.facing"
+  | "motion.follow"
   | "motion.gimbal"
   | "motion.layers"
   | "motion.legs"
@@ -279,6 +281,45 @@ export type Args = {
     film?: string | null | undefined;
     /** The moment of the film. */
     T?: number | null | undefined;
+  };
+  /** Lets something go where something else goes, or stay in the world from a moment on. Only what is said changes. Without a side, a distance and an offset it is where it was at that moment, and goes along from there. */
+  "camera.follow": {
+    /** What follows: a camera, or anything else. */
+    placement: string;
+    /** `follow`, which it is without this, `world` to follow nothing from here on, and `off` to take away what it follows there. */
+    kind?: "follow" | "world" | "off" | null | undefined;
+    /** What it follows. Needed for the first time. */
+    target?: string | null | undefined;
+    /** Which part of that. So far it follows the whole of it. */
+    part?: string | null | undefined;
+    /** On which side of that it is, as seen from there. An empty one does not turn with it. */
+    side?: "" | "back" | "front" | "left" | "right" | null | undefined;
+    /** How far away on that side, in meters. */
+    distance?: number | null | undefined;
+    /** How much further it is, in meters: to the right, up and back with a side, and along the axes it stands in without one. */
+    offset?: [number, number, number] | null | undefined;
+    /** Over how many seconds it comes after that, or before. */
+    soft?: number | null | undefined;
+    /** A little too late, exactly there, or ahead of it. */
+    when?: "late" | "exact" | "early" | null | undefined;
+    /** How many meters it can be too late at most. `null` is a tenth of how far it is away. */
+    limit?: number | null | undefined;
+    /** `true` lets it do so from the moment on, and leaves what is before that as it is. While its own time holds still, that is as soon as it goes on. */
+    fromHere?: boolean | null | undefined;
+    /** Or which of those that begin at a moment is changed, from 0. Without both what it always follows. */
+    span?: number | null | undefined;
+    /** The moment of the scene at which it stays where it is. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How long it takes to change over to it. */
+    blend?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
   };
   /** Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so. */
   "camera.setRig": {
@@ -795,6 +836,15 @@ export type Args = {
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
+  /** What something follows, and how late it is then. */
+  "motion.follow": {
+    /** What moves. */
+    placement: string;
+    /** The moment of the scene. */
+    t: number;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
   /** How much two of the three axes lie on each other around which something is turned: from 0 to 100. The more, the faster it can spin around where it goes from one moment to another. */
   "motion.gimbal": {
     /** What is turned. */
@@ -1072,7 +1122,7 @@ export type Args = {
     /** Where it goes, in meters. */
     p: [number, number, number];
   };
-  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. */
+  /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is. */
   "placement.rotate": {
     /** What is turned. */
     placement: string;
@@ -1509,6 +1559,7 @@ export type Answers = {
   "camera.createFromView": Done | Refused;
   "camera.deleteSpan": Done | Refused;
   "camera.explain": Rig | Refused;
+  "camera.follow": Done | Refused;
   "camera.setRig": Done | Refused;
   "camera.setShake": Done | Refused;
   "clock.hold": Done | Refused;
@@ -1587,6 +1638,7 @@ export type Answers = {
   "motion.deletePoints": Done | Refused;
   "motion.evenSpeed": Done | Refused;
   "motion.facing": Facing | Refused;
+  "motion.follow": Follow | Refused;
   "motion.gimbal": Overlap | Refused;
   "motion.insertPoint": Done | Refused;
   "motion.layers": Layers | Refused;
@@ -1921,6 +1973,53 @@ export type FilmRow = {
   };
 };
 
+export type Follow = {
+  /** Which of the spans counts at this moment. -1 is `always`, and `null` nothing. */
+  now: number | null;
+  always: Follows | null;
+  /** Those that begin at a moment. */
+  spans: FollowSpan[];
+  /** How many meters it is from what it follows. */
+  away: number | null;
+  /** How many meters it is too late. Below 0 it is ahead. */
+  late: number;
+  /** Why that is not calculated. */
+  why: string | null;
+};
+
+export type FollowSpan = {
+  /** Its number for `camera.follow`, from 0. */
+  span: number;
+  is: Follows;
+};
+
+export type Follows = {
+  /** The moment at which it begins, in the own time of what follows. `null` when it always does. */
+  from: number | null;
+  /** When it ends. Without it, when the next one begins. */
+  end: number | null;
+  /** How long it takes to change over to it. */
+  blend: number;
+  /** The id of what it follows. `null` is the world. */
+  target: string | null;
+  /** Whether that is not in the scene any more. */
+  targetGone: boolean;
+  part: string | null;
+  /** `back`, `front`, `left`, `right`, or nothing. */
+  side: string;
+  /** In meters. */
+  distance: number;
+  offset: Point;
+  /** In seconds. */
+  soft: number;
+  /** `late`, `exact` or `early`. */
+  when: string;
+  /** How many meters it can be too late, as somebody said it. */
+  limit: number | null;
+  /** The one that counts. */
+  limitIs: number;
+};
+
 export type Frame = {
   p: Point;
   axes: [Point, Point, Point];
@@ -2190,8 +2289,10 @@ export type PlacementRow = {
     placement: string;
     inheritScale: boolean;
   } | null;
-  /** Whether a path takes it from moment to moment. */
+  /** Whether a path takes it from moment to moment, or something that it follows. */
   moves: boolean;
+  /** Whether it only follows something, without a path of its own. */
+  follows: boolean;
   /** Whether it says what a camera stands on. */
   rig: boolean;
   pinned: boolean;

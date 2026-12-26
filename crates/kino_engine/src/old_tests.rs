@@ -147,7 +147,7 @@ fn what_a_newer_version_wrote_is_shown() {
     for is in now.values_mut() {
         let mut text = String::from_utf8_lossy(is).into_owned();
         for (kind, is) in [
-            ("motion", 7),
+            ("motion", 8),
             ("entity", 2),
             ("placements", 4),
             ("shots", 2),
@@ -161,7 +161,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/7","files":1},{"from":"placements/1","to":"placements/4","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/8","files":1},{"from":"placements/1","to":"placements/4","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 
@@ -262,7 +262,7 @@ fn angles_that_were_never_added_still_are_not() {
         let motion = files.iter_mut().find(|(path, _)| path.contains("/motion/"));
         let is = motion.unwrap().1;
         let text = String::from_utf8(is.clone()).unwrap();
-        *is = text.replace("motion/7", format).into_bytes();
+        *is = text.replace("motion/8", format).into_bytes();
         Project::open(&files).unwrap().0
     };
     let why = |project: &Project| {
@@ -270,7 +270,7 @@ fn angles_that_were_never_added_still_are_not() {
         all.last().unwrap().why.clone().unwrap_or_default()
     };
     let old = with("", "motion/6");
-    let later = with(r#","addBy":"later""#, "motion/7");
+    let later = with(r#","addBy":"later""#, "motion/8");
     for (project, says) in [
         (&old, "nobody said how its turns add"),
         (&later, "\"later\""),
@@ -281,6 +281,6 @@ fn angles_that_were_never_added_still_are_not() {
     let saved = later.to_files().into_values();
     let mut saved = saved.map(|is| String::from_utf8(is).unwrap());
     assert!(saved.any(|text| text.contains(r#""addBy": "later""#)));
-    let now = with(r#","addBy":"layer""#, "motion/7");
+    let now = with(r#","addBy":"layer""#, "motion/8");
     assert!(lines("", &now) != lines("", &first) && why(&now).is_empty());
 }

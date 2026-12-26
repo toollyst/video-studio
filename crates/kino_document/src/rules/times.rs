@@ -94,6 +94,36 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             keys(&channel.keys, project, at, to, out);
         }
     }
+    for (_, to, layer) in motion(project, at).into_iter().flat_map(layers) {
+        let spans = layer.position.iter().flat_map(|is| &is.spans).enumerate();
+        let mut last: Option<Time> = None;
+        for (n, span) in spans.filter(|(_, span)| span.follow.is_some()) {
+            let from = span.range.from;
+            let to = |name| {
+                way(&to, "position.spans.#", &[n])
+                    .into_iter()
+                    .chain([field(name)])
+            };
+            let who = project.call(at);
+            if let Some(last) = last.replace(from).filter(|last| from <= *last) {
+                let [from, last] = [from, last].map(seconds);
+                let say =
+                    format!("{who} follows something from {from} on, but before that from {last}");
+                let (fix, path) = ("let it begin after the one before", to("range").collect());
+                out.push(Broken::new(Rule::Times, at, path, say, fix));
+            }
+            if span.range.end.is_some_and(|end| end <= from) {
+                let say = format!("{who} stops to follow something before it begins");
+                let path = to("range").collect();
+                out.push(Broken::new(Rule::Times, at, path, say, "let it end later"));
+            }
+            if span.blend < Time::default() {
+                let say = format!("{who} changes over to what it follows in less than no time");
+                let path = to("blend").collect();
+                out.push(Broken::new(Rule::Times, at, path, say, "write 0 or more"));
+            }
+        }
+    }
     match at {
         Place::Placement(..) | Place::Within(..) if let Some(is) = placed(project, at) => {
             if let Place::Placement(..) = at {

@@ -361,7 +361,7 @@ fn a_set_with_another_clock_takes_no_camera_that_changes() {
     let key = format!(r#"{{"of":"{wide}","field":"body.lens","t":0,"v":20,{NEW}}}"#);
     let set = |clock: &str| {
         format!(
-            r#"{{"scene":"{scene}","seed":"sd_00000000000000000000000001","camera":"{wide}","set":{{"format":"set/11","name":"One","sky":{{"kind":"day"}},"camera":"pl_00000000000000000000000002","entities":[{{"id":"en_00000000000000000000000002","name":"Eye","order":"a1","kind":"camera","category":"camera","body":{{"lens":85}}}}],"placements":[{{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","clock":{clock}}}],"motions":[]}}}}"#
+            r#"{{"scene":"{scene}","seed":"sd_00000000000000000000000001","camera":"{wide}","set":{{"format":"set/12","name":"One","sky":{{"kind":"day"}},"camera":"pl_00000000000000000000000002","entities":[{{"id":"en_00000000000000000000000002","name":"Eye","order":"a1","kind":"camera","category":"camera","body":{{"lens":85}}}}],"placements":[{{"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","clock":{clock}}}],"motions":[]}}}}"#
         )
     };
     world.run("motion.setValueKey", &key).unwrap();

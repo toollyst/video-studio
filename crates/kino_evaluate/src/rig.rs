@@ -92,7 +92,7 @@ fn smooth(u: f64) -> f64 {
 
 /// How much each of these counts at `time`, from 0 to 1. One that ends while a later one goes
 /// on waits until that one covers it.
-fn weights(all: &[(Option<[Time; 2]>, Time)], time: Time) -> Vec<f64> {
+pub(crate) fn weights(all: &[(Option<[Time; 2]>, Time)], time: Time) -> Vec<f64> {
     let long = |range: Option<[Time; 2]>, blend: Time| {
         let [from, end] = range?.map(Time::flicks);
         let blend = blend.flicks().clamp(0, end.saturating_sub(from).max(0));

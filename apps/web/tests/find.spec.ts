@@ -1,5 +1,9 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { TABLE } from "../../../packages/api/src/table.ts";
+import { call } from "./kept.ts";
+
+const CAMERA = "pl_01kdvdna0ce00800000000000c";
+const BOX = "pl_01kdvdna0ae00800000000000a";
 
 let errors: string[] = [];
 /** Opens the page, and hears all that goes wrong there. */
@@ -155,6 +159,10 @@ const sized = both(box, async (page) => {
   await field(page, "Size over time").click();
   await expect(field(page, "Size: take this key away")).toBeVisible();
 });
+const follows = (page: Page) => {
+  const ids = { take: `tk_${"0".repeat(26)}`, layer: `ly_${"0".repeat(26)}` };
+  return call(page, "camera.follow", { placement: CAMERA, target: BOX, t: 0, ...ids });
+};
 const row = (page: Page, name: string) =>
   page.getByRole("list", { name: "In this scene" }).getByRole("listitem").filter({ hasText: name });
 const drags = (page: Page) =>
@@ -193,6 +201,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     { level: "arm", t: 0, blend: undefined, values: undefined },
     ["arm", "0"],
   ],
+  "camera.follow": [aCamera, follows, ["Box", "0"]],
   "camera.deleteSpan": [
     both(aCamera, types("Arm length m", "2")),
     (page) => page.locator("[data-level=arm] [data-do='camera.deleteSpan']").click(),

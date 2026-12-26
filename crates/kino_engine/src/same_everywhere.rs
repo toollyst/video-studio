@@ -3,7 +3,9 @@ use kino_commands::{Wrong, run_file};
 use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
 use kino_frame::{Camera, Moment, Place};
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow, sin, sqrt, tan};
+use kino_math::{
+    FLICKS_PER_SECOND, FrameRate, Quat, Time, atan, atan2, cos, pow, sin, sqrt, tan, tanh,
+};
 use kino_mesh::Model;
 
 /// A number made from many small calculations. Every system has to give the same one;
@@ -28,6 +30,7 @@ pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Resul
         for x in [
             tan(angle),
             atan(angle),
+            tanh(angle),
             atan2(angle, 0.3),
             pow(sqrt(angle.abs()), 1.0 / 2.4),
         ] {

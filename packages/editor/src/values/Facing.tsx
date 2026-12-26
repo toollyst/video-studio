@@ -38,7 +38,8 @@ export function targetsOf(
 
 /** How it is turned by hand, and what else decides which way it looks. */
 export function Direction({ engine, outline, placement, layer, run }: Props) {
-  const { id, moves } = placement;
+  const { id } = placement;
+  const moves = placement.moves && !placement.follows;
   const said = useWatch(engine, "motion.facing", into("motion.facing", { placement: id }, layer));
   const ways = useWatch(engine, "project.calc")?.ways;
   const is = said && "kind" in said ? said : undefined;

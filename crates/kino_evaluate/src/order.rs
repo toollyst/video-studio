@@ -9,8 +9,9 @@ use std::collections::{BTreeSet, BinaryHeap};
 use kino_document::{Placement, PlacementId, Project, SceneId};
 
 use crate::facing::Looks;
+use crate::follow::all_of;
 use crate::layers::motion_of;
-use crate::stack::{asks, that_count};
+use crate::stack::{asks, tells, that_count};
 
 /// What is done to get from a time to a picture. All up to the last two is done for one grain
 /// after another, and those for everything once that is known.
@@ -63,9 +64,11 @@ pub const STEPS: [Step; 13] = [
 ];
 
 /// What a placement waits for.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Needs {
     along: Option<PlacementId>,
+    /// What its layers follow at any moment, and whether it matters how that is turned.
+    follows: Vec<(PlacementId, bool)>,
     /// What its layers look at, whether they count at a moment or not.
     looks: Vec<PlacementId>,
 }
@@ -85,7 +88,19 @@ impl Needs {
         });
         let looks = looks.chain(heads.filter_map(|part| part.at.as_ref()));
         let looks = looks.filter_map(|at| at.target.placement.filter(|id| *id != is.id));
+        let layers = motion_of(project, (scene, is.id)).0.into_iter();
+        let layers = layers.flat_map(that_count);
+        let layers = layers.filter(|layer| layer.mode == "over" && tells(layer, "position"));
+        let mut follows = Vec::new();
+        for follow in layers
+            .filter_map(|layer| layer.position.as_ref())
+            .flat_map(all_of)
+        {
+            let id = follow.target.placement.filter(|id| *id != is.id);
+            follows.extend(id.map(|id| (id, !follow.side.is_empty())));
+        }
         Self {
+            follows,
             along: is.parent.as_ref().map(|parent| parent.placement),
             looks: looks.collect(),
         }
@@ -93,7 +108,17 @@ impl Needs {
 
     /// All of them, some more than once.
     pub fn ids(&self) -> impl Iterator<Item = PlacementId> {
-        self.along.into_iter().chain(self.looks.iter().copied())
+        let follows = self.follows.iter().map(|(id, _)| *id);
+        let all = self.along.into_iter().chain(self.looks.iter().copied());
+        all.chain(follows)
+    }
+
+    /// Those it needs as they are at the same moment, to know where it is or with `turn` also how
+    /// it is turned, and whether how they are turned matters.
+    pub fn at_once(&self, turn: bool) -> impl Iterator<Item = (PlacementId, bool)> {
+        let looks = self.looks.iter().filter(move |_| turn);
+        let looks = looks.map(|id| (*id, false));
+        self.along.map(|id| (id, true)).into_iter().chain(looks)
     }
 
     /// What one needs that may not stand in this scene.
@@ -112,15 +137,26 @@ pub struct Grain {
 }
 
 /// The order of some grains. It is the same however they came into the project.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Order {
     /// What every placement in it needs, by id.
     pub needs: Vec<(PlacementId, Needs)>,
     /// Each with whether it is on a way around, and so never known.
     pub row: Vec<(Grain, bool)>,
+    /// Those that are on a way around.
+    pub around: Vec<Grain>,
 }
 
+/// Why one of those is never known.
+pub const AROUND: &str = "it and something else wait for each other";
+
 impl Order {
+    fn with(needs: Vec<(PlacementId, Needs)>, row: Vec<(Grain, bool)>) -> Self {
+        let around = row.iter().filter(|(_, is_around)| *is_around);
+        let around = around.map(|(grain, _)| *grain).collect();
+        Self { needs, row, around }
+    }
+
     /// All of a scene.
     pub fn of(project: &Project, scene: SceneId) -> Self {
         let all = project
@@ -132,7 +168,7 @@ impl Order {
         let grains =
             (0..needs.len()).flat_map(|number| [false, true].map(|turn| Grain { number, turn }));
         let row = row(&needs, &grains.collect::<Vec<_>>());
-        Self { needs, row }
+        Self::with(needs, row)
     }
 
     /// Only what one placement needs, and that as the last.
@@ -155,7 +191,7 @@ impl Order {
             Some(Grain { number, turn })
         });
         let row = row(&needs, &grains.collect::<Vec<_>>());
-        Self { needs, row }
+        Self::with(needs, row)
     }
 
     pub fn number(&self, id: PlacementId) -> Option<usize> {
@@ -174,7 +210,11 @@ fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {
 
 /// What has to be known before this one.
 fn before(
-    Needs { along, looks }: &Needs,
+    Needs {
+        along,
+        follows,
+        looks,
+    }: &Needs,
     (id, turn): (PlacementId, bool),
 ) -> impl Iterator<Item = (PlacementId, bool)> {
     // What looks somewhere has to know from where.
@@ -182,6 +222,10 @@ fn before(
     let looks = looks.iter().filter(move |_| turn);
     let all = own.into_iter().chain(looks.copied());
     let all = all.map(|id| (id, false));
+    // Where it follows from what it follows, and is not asked for again to turn it.
+    let follows = follows.iter().filter(move |_| !turn);
+    let follows = follows.flat_map(|(id, turn)| [Some((*id, false)), turn.then_some((*id, true))]);
+    let all = all.chain(follows.flatten());
     all.chain(along.map(|id| (id, true)))
 }
 

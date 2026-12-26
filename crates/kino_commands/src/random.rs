@@ -68,6 +68,16 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
                 continue;
             }
         }
+        // Most of the time it only is about what is followed, and there is not one of many yet.
+        let rare = ["span", "kind", "blend", "into"].contains(&arg.name);
+        if of.name == "camera.follow" && rare && dice.below(4) > 0 {
+            continue;
+        }
+        // Many that follow each other over long times would take the tests most of their time.
+        if of.name == "camera.follow" && arg.name == "soft" && dice.below(8) > 0 {
+            all.push(r#""soft":0.1"#.into());
+            continue;
+        }
         match (arg.name, &key) {
             ("of", Some((of, ..))) => all.push(format!(r#""of":"{of}""#)),
             ("field", Some((_, field, _))) => all.push(format!(r#""field":{field:?}"#)),

@@ -7,7 +7,7 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, GIMBAL,
+    CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, FOLLOW, GIMBAL,
     HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS,
     PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE,
     UNDER, VIEWS, WHERE,
@@ -99,6 +99,18 @@ define! {
     FacingOf {
         /// What looks there.
         placement: PlacementId,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
+    /// What something follows, and how late it is then.
+    Question "motion.follow" -> Either(&[FOLLOW, REFUSED]), See, Quick,
+        ["무엇을 따라가나 묻기", "What it follows"],
+    FollowOf {
+        /// What moves.
+        placement: PlacementId,
+        /// The moment of the scene.
+        t: Time,
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
         into: Option<LayerId>,
     }

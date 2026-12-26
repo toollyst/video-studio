@@ -43,6 +43,12 @@ pub fn atan2(y: f64, x: f64) -> f64 {
     libm::atan2(y, x)
 }
 
+/// How far `x` gets towards 1 or -1, with the same bits on every system.
+#[must_use]
+pub fn tanh(x: f64) -> f64 {
+    libm::tanh(x)
+}
+
 /// `x` to the power of `y`, with the same bits on every system.
 #[must_use]
 pub fn pow(x: f64, y: f64) -> f64 {

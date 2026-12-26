@@ -51,8 +51,10 @@ const ASLEEP: &[(&str, &str)] = &[
          takes/*/layers/*/rig/*/*/set \
          takes/*/layers/*/rig/*/*/at/screen takes/*/layers/*/rig/*/*/at/when \
          takes/*/layers/*/rig/*/*/at/soft takes/*/layers/*/rig/*/*/at/room takes/*/layers/*/position/axes \
-         takes/*/layers/*/position/raw takes/*/layers/*/position/follow \
-         takes/*/layers/*/position/spans takes/*/layers/*/position/path/points/*/anchor \
+         takes/*/layers/*/position/raw takes/*/layers/*/position/follow/room \
+         takes/*/layers/*/position/spans/*/path takes/*/layers/*/position/spans/*/axes \
+         takes/*/layers/*/position/spans/*/raw takes/*/layers/*/position/spans/*/follow/room \
+         takes/*/layers/*/position/path/points/*/anchor \
          takes/*/layers/*/facing/at/screen takes/*/layers/*/facing/at/when \
          takes/*/layers/*/facing/at/soft takes/*/layers/*/facing/at/room \
          takes/*/layers/*/facing/axes/x/keys/*/kind takes/*/layers/*/facing/axes/x/keys/*/pose \
@@ -203,7 +205,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 165);
+    assert_eq!(wanted.len(), 168);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

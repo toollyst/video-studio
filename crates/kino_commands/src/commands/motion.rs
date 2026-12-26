@@ -5,11 +5,12 @@ use kino_document::{
     PointId, SceneId, Shot, Step, Take, TakeId, TurnAxes, range,
 };
 use kino_evaluate::{
-    FilmFrames, SAME, corner_of, curves_of, handles_of, is_alone, laid_at, place_for,
+    FilmFrames, Now, SAME, corner_of, curves_of, handles_of, is_alone, laid_at, place_for,
     place_in_path, rests, scene_time, time_in_shot, under_rig,
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, atan2, length, split, subtract, unit};
 
+use super::follow::{all_of, pull, says_where};
 use super::placement::{POSITION, not_fixed};
 use crate::about::define;
 use crate::args::{missing, within};
@@ -22,13 +23,13 @@ pub fn points(layer: &Layer) -> &[Point] {
     path.map_or(&[], |path| &path.points)
 }
 
-/// Whether there is a path that says where the placement is, or with `adds` also one that only
-/// says by how much it differs from another, or something that a camera stands on.
+/// Whether a layer says where the placement is, or with `adds` also one that only says by how much
+/// it differs from another, or something that a camera stands on.
 pub fn has_path(work: &Work, scene: SceneId, id: PlacementId, adds: bool) -> bool {
     let motion = work.project.motions.get(&(scene, id));
     let mut layers = motion.iter().flat_map(|m| &m.takes).flat_map(|t| &t.layers);
     let counts = |mode: &str| mode == "over" || adds && mode == "add";
-    layers.any(|layer| layer.rig.is_some() || counts(&layer.mode) && !points(layer).is_empty())
+    layers.any(|layer| layer.rig.is_some() || counts(&layer.mode) && says_where(layer))
 }
 
 /// A speed that can still be written down.
@@ -97,6 +98,18 @@ pub fn carried(
         if let Some(along) = along.filter(|_| *longer != 1.0) {
             along.reach *= longer;
             within(range::reach(along.reach))?;
+        }
+        for follow in all_of(layer) {
+            let is_world = follow.target.placement.is_none();
+            if !is_world {
+                follow.most = follow.most.map(|most| long(most * longer)).transpose()?;
+            }
+            // Beside something it goes along with that, wherever it is seen from.
+            follow.offset = match follow.offset {
+                Some(p) if is_world => Some(round(to(p))),
+                Some(way) if follow.side.is_empty() => Some(round(turned([0.0; 3], way))),
+                other => other,
+            };
         }
         let path = layer.position.as_mut().and_then(|is| is.path.as_mut());
         let Some(Path { points, .. }) = path else {
@@ -328,6 +341,12 @@ impl When {
         })
     }
 
+    /// Both of them.
+    pub fn now(&self) -> Now {
+        let scene = self.scene.unwrap_or(self.t);
+        Now { scene, own: self.t }
+    }
+
     /// For what is new at this moment, which nobody could place in a time that stands still.
     pub fn placed(&self) -> Done {
         if !self.still {
@@ -431,12 +450,18 @@ pub fn no_use(what: &str) -> Refusal {
 }
 
 /// What the layer has to say so that something is seen at `p`, also a camera on an arm.
-fn says(work: &Work, id: PlacementId, layer: Option<&Layer>, t: Time, p: [f64; 3]) -> Done<Place3> {
+fn says(
+    work: &Work,
+    id: PlacementId,
+    layer: Option<&Layer>,
+    now: Now,
+    p: [f64; 3],
+) -> Done<Place3> {
     let Some(layer) = layer else {
         return Ok(tidy(p));
     };
-    let is = under(work, id, t, p, true)?;
-    let is = place_for(work.project, id, layer.id, t, is).ok_or_else(|| no_use("its place"))?;
+    let is = under(work, id, now.own, p, true)?;
+    let is = place_for(work.project, id, layer.id, now, is).ok_or_else(|| no_use("its place"))?;
     // What lies on something else needs every digit to come out there.
     Ok(if is == p { tidy(p) } else { is })
 }
@@ -467,8 +492,14 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     let (t, start) = (ask.when.t, ask.when.start);
 
     let motion = work.project.motions.get(&(ask.scene, id));
-    let mut new = New::of(motion);
     let spot = Spot::into(motion, args.into)?;
+    let now = ask.when.now();
+    let to = |work: &Work, layer: &Layer| says(work, id, Some(layer), now, args.p);
+    if pull(work, (ask.scene, id), spot, now, to)? {
+        return Ok(());
+    }
+    let motion = work.project.motions.get(&(ask.scene, id));
+    let mut new = New::of(motion);
     let layer = motion.zip(spot).and_then(|(it, spot)| spot.is(it));
     let there = layer.map_or(&[][..], points);
     let timed = there.iter().enumerate();
@@ -485,10 +516,11 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
             let p = tidy(under(work, id, t, args.p, false)?);
             return work.set(Place::Placement(ask.scene, id), &POSITION, &p);
         }
-        ask.p = says(work, id, layer, t, args.p)?;
+        ask.p = says(work, id, layer, now, args.p)?;
         return begin(work, &ask, spot, new);
     };
-    ask.p = says(work, id, layer, nearest.map_or(t, |i| timed[i].1), args.p)?;
+    let own = nearest.map_or(t, |i| timed[i].1);
+    ask.p = says(work, id, layer, Now { own, ..now }, args.p)?;
     let (mut points, mut fits) = (Vec::new(), there.to_vec());
     if let Some((moved, _, p)) = nearest.map(|i| timed[i]) {
         let rest = |after: usize| after + 1 < there.len() && rests(there, after, after + 1);
@@ -600,7 +632,7 @@ fn begin(work: &mut Work, ask: &Ask, spot: Option<Spot>, mut new: New) -> Done {
         (Some(layer), _) if layer.mode == "add" => [0.0; 3],
         (Some(layer), Some(motion)) if !alone => {
             let below = placement.at.p.fixed().copied();
-            let start = ask.when.start;
+            let start = Now::by(&placement.clock, ask.when.start);
             let was = laid_at(work.project, ask.id, motion, below, start).or(below);
             let was = was.ok_or_else(not_fixed)?;
             place_for(work.project, ask.id, layer.id, start, was).unwrap_or(was)
@@ -780,6 +812,23 @@ impl Spot {
             take,
             layer: Some(layer),
         })
+    }
+
+    /// Every layer of every take.
+    pub fn every(motion: &Motion) -> impl Iterator<Item = Self> {
+        let takes = motion.takes.iter().enumerate();
+        takes.flat_map(|(take, is)| {
+            let layers = 0..is.layers.len();
+            layers.map(move |layer| Self {
+                take,
+                layer: Some(layer),
+            })
+        })
+    }
+
+    /// The number of the layer in its take.
+    pub fn number(self) -> usize {
+        self.layer.unwrap_or_default()
     }
 
     /// The points that are there.

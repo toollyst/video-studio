@@ -1,8 +1,8 @@
 use kino_document::{
-    At, Field, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Value,
+    At, Field, Follow, Motion, Parent, Place, Placement, PlacementId, SceneId, Step, Take, Value,
 };
 use kino_evaluate::{
-    Axes, Frame, Kept, Turning, angles_at, apart, apply, fit, has_no_size, leaning, on_rig_at,
+    Axes, Frame, Kept, Now, Turning, angles_at, apart, apply, fit, has_no_size, leaning, on_rig_at,
     swapped, times, undone,
 };
 use kino_math::{Quat, Time, add, length, subtract};
@@ -145,8 +145,19 @@ fn seen_from(
             shifts: false,
         };
         carried(takes, &place, &rounding)?;
-        let own = is.clock.own(t);
-        let there = |motion, p| on_rig_at(project, is.id, motion, p, own);
+        let own = Now::of(&is.clock, t);
+        // Whatever it follows is as seen from what it goes along with only once that is so.
+        let there = |motion: &Motion, p| {
+            let mut motion = motion.clone();
+            let layers = motion.takes.iter_mut().flat_map(|take| &mut take.layers);
+            for position in layers.filter_map(|layer| layer.position.as_mut()) {
+                let goes = |is: &Follow| is.target.placement.is_some();
+                position.follow = position.follow.take().filter(|is| !goes(is));
+                let spans = &mut position.spans;
+                spans.retain(|span| !span.follow.as_ref().is_some_and(goes));
+            }
+            on_rig_at(project, is.id, &motion, p, own)
+        };
         let now = Motion {
             takes: takes.clone(),
             ..motion.clone()

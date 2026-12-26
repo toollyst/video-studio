@@ -3,9 +3,9 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FramesOf, Gimbal, LayersOf, LegsOf,
-    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs,
-    WordsMissing,
+    ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf, Gimbal,
+    LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, TryCalc,
+    Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, other_calc, tidy};
 use kino_document::{
@@ -24,6 +24,7 @@ use crate::clock::{answer_clock, clock_of, seen};
 use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
+use crate::follow::follow_of;
 use crate::keys::{explain, gimbal, over_time};
 use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
@@ -84,6 +85,9 @@ pub struct Around<'a> {
 /// {"name":"motion.facing", "args":{"placement":"pl_…"}}
 /// {"name":"motion.gimbal", "args":{"placement":"pl_…", "t":0}}
 /// {"kind":"at", "along":null, "at":{"target":"pl_…", "part":null}, "targetGone":false}
+///
+/// {"name":"motion.follow", "args":{"placement":"pl_…", "t":0}}
+/// {"now":-1, "always":{"target":"pl_…", …}, "spans":[], "away":6.02, "late":0.3, "why":null}
 ///
 /// {"name":"view.pick", "args":{"film":"fi_…", "n":77, "point":[0.41,0.63], "aspect":1.7778}}
 /// {"hits":[{"placement":"pl_…", "at":[1.2,0.9,0.4]}], "t":1411200000, "camera":{}, "path":null}
@@ -174,6 +178,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             there(project, id)?;
             Ok(facing(project, id, into))
         }
+        "motion.follow" => follow_of(project, around.kept, FollowOf::read(args)?),
         "motion.layers" => {
             let LayersOf { placement: id, t } = LayersOf::read(args)?;
             Ok(layers(project, id, clock_of(project, id)?.own(t)))
@@ -274,7 +279,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.layers, motion.gimbal, clock.of, camera.explain, view.pick, under, film.frames, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, clock.of, camera.explain, view.pick, under, film.frames, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -689,9 +694,9 @@ mod tests {
             r#""category":"camera","body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
-            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"rig":false,"pinned":false},"#,
+            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false},"#,
             r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"turn":{"e":[0,"#,
-            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"rig":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
+            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"follows":false,"rig":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

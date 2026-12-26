@@ -50,6 +50,7 @@ far | motion.insertPoint {"placement":"$moving","after":"$first","u":0.01,"by":[
 far | motion.setPointShape {"placement":"$moving","point":"$first","shape":"free","out":[1.5e308,0,0]} | {"of":"$moving/motion","path":[$layer,"position","path","points",0],"to":{"id":"$first","p":[1.5e308,0,0],"t":0,"shape":"free","out":[1.5e308,0,0]}}
 far | placement.move {"placement":"$moving","p":[1.5e308,0,0]} | {"of":"$moving/motion","path":[$layer,"position","path","points",0],"to":{"id":"$first","p":[1.5e308,0,0],"t":0,"shape":"free","out":[1.5e308,0,0]}}
 far | placement.rotate {"placement":"$moving","q":[0,0.3826834323650898,0,0.9238795325112867]} | {"of":"$moving/motion","path":[$layer,"position","path","points",0],"to":{"id":"$first","p":[1.5e308,0,0],"t":0,"shape":"free","out":[1.5e308,0,0]}}
+follow | camera.follow {"placement":"$moving","soft":-1} | {"of":"$moving/motion","path":[$layer,"position","follow","soft"],"to":-1}
 stay.least | motion.setStay {"placement":"$moving","point":"$last","stay":-1} | {"of":"$moving/motion","path":[$layer,"position","path","points",2,"stay"],"to":-1}
 stay.most | motion.setStay {"placement":"$moving","point":"$last","stay":9223372036854775807} | {"of":"$moving/motion","path":[$layer,"position","path","points",2,"stay"],"to":9223372036854775807}
 word | data.create {"id":"$new_da","name":"New","word":300,"parts":[]} | {"of":"$data","path":["word"],"to":300}
@@ -111,6 +112,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
+@ commands/follow.rs | 1 | how long it takes to change over
 @ commands/keys.rs | 2 | what grows can begin with a size of 0, and moments of handles
 @ commands/layer.rs | 2 | a weight without an end, and how long it takes to go away
 @ commands/motion.rs | 2 | how fast it goes along a path in something much smaller, and a place among the layers

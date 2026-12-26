@@ -47,6 +47,21 @@ fn some_project(dice: &mut Dice, more: usize) -> Project {
             let args = format!(r#"{{"placement":{id},"kind":"at","target":"{other}",{ids}}}"#);
             run(&mut project, "motion.setFacing", &args);
         }
+        // After another one, and then with something else or nothing.
+        for (from, more) in [
+            ("", ""),
+            (r#","fromHere":true,"t":1058400000"#, r#","blend":7056000"#),
+        ] {
+            if dice.below(12) == 0 {
+                let other = dice.pick(&all).unwrap();
+                let side = ["", "back", "left"][dice.below(3)];
+                let when = ["late", "early", "exact"][dice.below(3)];
+                let how = format!(r#""side":"{side}","distance":2,"when":"{when}","soft":0.1"#);
+                let args =
+                    format!(r#"{{"placement":{id},"target":"{other}",{how},{ids}{from}{more}}}"#);
+                run(&mut project, "camera.follow", &args);
+            }
+        }
         // Around one axis, over what is there or by itself.
         for (axis, v) in [("x", 400.0), ("y", 35.0)] {
             if dice.below(3) == 0 {

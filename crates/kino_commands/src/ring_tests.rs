@@ -297,8 +297,9 @@ fn some_ring(dice: &mut Dice, round: usize, two: bool) -> Option<(Vec<Arrow>, Ve
         first &= !matches!(kinds[i], Needs::Follow(is, _) | Needs::Look(is) if is == some);
     }
     let hand = |i: usize| matches!(kinds[i], Needs::Follow(_, true));
+    // Nobody follows another one for a while only: that also goes back to before it.
     let begin = |i: usize| match kinds[i] {
-        Needs::Follow(range, _) | Needs::Look(range) => range[0],
+        Needs::Look(range) => range[0],
         _ => i64::MIN,
     };
     let arrow = |i: usize, to: usize, needs| arrow(turn[i], turn[to], needs, hand(to));
@@ -382,7 +383,7 @@ fn whatever_needs_itself_is_named_and_can_be_cut() {
 }
 
 #[test]
-fn looking_at_each_other_and_taking_turns_is_fine() {
+fn looking_at_each_other_is_fine_and_following_each_other_is_not() {
     let mut all = Vec::new();
     for count in [2, 4] {
         for range in [LONG, [0, 50]] {
@@ -392,19 +393,12 @@ fn looking_at_each_other_and_taking_turns_is_fine() {
             all.push((count, each.collect::<Vec<_>>()));
         }
     }
-    let turns = |a, b, hand| [arrow(0, 1, a, hand), arrow(1, 0, b, hand)];
+    // Whoever is late goes back to before it began. So nobody takes turns with following.
     for n in 1..=20 {
-        let (first, then) = (Needs::Follow([0, n], false), [n, 2 * n]);
-        let half = n % 2 == 0;
-        all.push((2, turns(first, Needs::Follow(then, half), half).to_vec()));
-        // Only one flick more, and they need each other.
-        let first = Needs::Follow([0, n + 1], false);
-        let too_long = turns(first, Needs::Follow(then, false), false);
-        assert_eq!(
-            opened(&files(2, &too_long)).project.broken().len(),
-            1,
-            "{n}"
-        );
+        let first = arrow(0, 1, Needs::Follow([0, n], false), n % 2 == 0);
+        let then = arrow(1, 0, Needs::Follow([n, 2 * n], n % 2 == 0), false);
+        let world = opened(&files(2, &[first, then]));
+        assert_eq!(world.project.broken().len(), 1, "{n}");
     }
     for (count, arrows) in all {
         let mut world = opened(&files(count, &arrows));

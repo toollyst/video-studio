@@ -6,7 +6,7 @@ use kino_document::{
     Value, kind_at, version_of,
 };
 
-use kino_evaluate::{angles_of, finish_of, goes_somewhere, rig_shown, written};
+use kino_evaluate::{angles_of, finish_of, goes_somewhere, only_follows, rig_shown, written};
 
 use crate::problems::count;
 
@@ -252,6 +252,7 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
     });
     let motion = project.motions.get(&(scene, id));
     let moves = motion.is_some_and(goes_somewhere);
+    let follows = motion.is_some_and(only_follows);
     let rig = motion.is_some_and(|motion| rig_shown(motion, None).is_some());
     let turn = angles_of(project, id, None);
     let turn = turn.map(|(e, order)| object([("e", e.write()), ("order", order.write())]));
@@ -271,6 +272,7 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("k", k.write()),
         ("parent", parent.unwrap_or_else(|| Is::Nothing.into())),
         ("moves", Is::Bool(moves).into()),
+        ("follows", Is::Bool(follows).into()),
         ("rig", Is::Bool(rig).into()),
         ("pinned", Is::Bool(placement.pinned).into()),
     ])

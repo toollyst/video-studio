@@ -276,6 +276,16 @@ mod tests {
                     let own = stops(Place::Placement(*scene, *id));
                     let motion = stops(Place::Motion(*scene, *id));
                     let why = own.as_ref().or(motion.as_ref());
+                    // Whatever follows one that is not calculated goes where it would without.
+                    let motion = project.motions.get(&(*scene, *id));
+                    let layers = motion.into_iter().flat_map(|motion| motion.layers());
+                    let follow =
+                        layers.filter_map(|layer| layer.position.as_ref()?.follow.as_ref());
+                    let mut targets = follow.filter_map(|follow| follow.target.placement);
+                    let is_alone = targets.any(|id| {
+                        stops(Place::Placement(*scene, id)).is_some()
+                            || stops(Place::Motion(*scene, id)).is_some()
+                    });
                     let same = project.placements[id] == fine.placements[id]
                         && project.entities.get(&placement.entity)
                             == fine.entities.get(&placement.entity);
@@ -288,7 +298,7 @@ mod tests {
                             assert!(own.is_none() || !now.contains_key(id), "{line}");
                             stopped[usize::from(own.is_none())] += 1;
                         }
-                        None if same => assert_eq!(now.get(id), was.get(id), "{line}"),
+                        None if same && !is_alone => assert_eq!(now.get(id), was.get(id), "{line}"),
                         None => {}
                     }
                 }

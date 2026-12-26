@@ -506,8 +506,9 @@ fn nothing_is_wrong_with_what_people_made() {
     }
 }
 
-/// Two follow each other, one after the other in their own time. Whether they do in the scene is
-/// for their clocks to say: these make them wait for each other, and those let them.
+/// Two look at what goes along with the other one, one after the other in their own time. Whether
+/// they do in the scene is for their clocks to say: these make them wait for each other, and those
+/// let them.
 #[test]
 fn a_clock_says_when_two_wait_for_each_other() {
     const FRAME: i64 = 29_400_000;
@@ -521,14 +522,24 @@ fn a_clock_says_when_two_wait_for_each_other() {
         let scene = scene.unwrap().to_string();
         let mut lines = String::new();
         for (at, id) in ids.into_iter().enumerate() {
-            let (other, clock) = (ids[1 - at], clocks[at]);
-            lines += &format!(
-                r#"{{"id":"{id}","entity":"en_01kdvdna05e008000000000005","order":"a{at}7","label":"{at}!","clock":{clock}}}"#
-            );
-            lines.push('\n');
+            let (other, clock) = (ids[1 - at].replace("1", "2"), clocks[at]);
+            let with = id.replace("1", "2");
+            for (id, order, rest) in [
+                (id, at, format!(r#""label":"{at}!","clock":{clock}"#)),
+                (
+                    &*with,
+                    at + 2,
+                    format!(r#""parent":{{"placement":"{id}"}}"#),
+                ),
+            ] {
+                lines += &format!(
+                    r#"{{"id":"{id}","entity":"en_01kdvdna05e008000000000005","order":"a{order}7",{rest}}}"#
+                );
+                lines.push('\n');
+            }
             let range = ranges[at].map(|frame| frame * FRAME);
             let motion = format!(
-                r#"{{"format":"motion/7","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","position":{{"spans":[{{"range":{range:?},"follow":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
+                r#"{{"format":"motion/8","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","facing":{{"spans":[{{"range":{range:?},"at":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
             );
             all.insert(format!("{scene}/motion/{id}.json"), motion.into_bytes());
         }
