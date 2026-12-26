@@ -253,6 +253,22 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       category: "Where it is found in the library. Without one, what its kind says.",
     },
   },
+  "entity.delete": {
+    help: "Takes an entity out of the project, everywhere it stands and with all its motions. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is. A shot that it filmed has no camera then.",
+    args: {
+      entity: "What goes away.",
+      t: "The moment of its scenes at which nothing else moves by this. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it. In all other scenes it is the beginning.",
+    },
+  },
+  "entity.duplicate": {
+    help: "Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. It stands nowhere yet.",
+    args: {
+      id: "The new entity.",
+      entity: "The one that it becomes the same as.",
+      name: "What the new one is called. Without it as the old one, with the next number.",
+    },
+  },
   "entity.mesh": {
     help: "What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale.",
     args: {
@@ -278,6 +294,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       entity: "The entity.",
       body: "The part of its body that changes.",
+    },
+  },
+  "entity.setCategory": {
+    help: "Says what an entity is for whoever makes the film. It is found under that in the library.",
+    args: {
+      entity: "The entity.",
+      category: "What it counts as from now on.",
     },
   },
   "entity.setMaterial": {

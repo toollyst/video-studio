@@ -4,6 +4,7 @@ use super::run;
 use crate::about::define;
 use crate::args::Args;
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::shape::Commands;
 use crate::work::{Done, Work};
 
@@ -13,7 +14,7 @@ define! {
     Command "batch" => batch, Edit, Quick, ["여러 일을 한 번에", "Several commands as one step"],
     Batch {
         /// What the step is called.
-        name: String,
+        name: Called,
         /// The commands.
         commands: Commands,
     }

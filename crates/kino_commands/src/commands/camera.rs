@@ -6,6 +6,7 @@ use super::{entity, placement};
 use crate::about::define;
 use crate::args::within;
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::work::{Done, Work, tidy};
 
 define! {
@@ -20,7 +21,7 @@ define! {
         /// The scene it is put into.
         scene: SceneId,
         /// What it is called.
-        name: String,
+        name: Called,
         /// From where one looks.
         view: View,
     }
@@ -49,6 +50,6 @@ fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
         q: Value::Fixed(Turn::Quat(placement::direction(view.q)?.0)),
         ..At::default()
     };
-    entity::add(work, new, name, "camera".into(), "camera".into(), body)?;
+    entity::add(work, new, name.0, "camera".into(), "camera".into(), body)?;
     placement::put(work, id, scene, new, at)
 }

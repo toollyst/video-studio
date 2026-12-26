@@ -50,6 +50,8 @@ pub use engine::{Engine, Small, export::Export};
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
+#[cfg(target_arch = "wasm32")]
+pub use kino_commands::COMPOSE;
 pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
 };

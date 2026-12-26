@@ -159,8 +159,8 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
     const now = await other(page, before);
     // One ground, one sun and one camera, and the shot is taken with the camera it had.
     expect(await standing()).toBe(
-      "Ground (background),Evening sun (light),Tower (background),Wall (background)," +
-        "Step (prop),Ball (prop),Blocks camera (camera)",
+      "Ground (background),Tower (background),Wall (background)," +
+        "Step (prop),Ball (prop),Evening sun (light),Blocks camera (camera)",
     );
     await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Blocks camera");
     await page

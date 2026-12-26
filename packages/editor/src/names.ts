@@ -88,14 +88,18 @@ export function camerasIn(outline: Outline, scene: string | null | undefined): P
 
 /** The cameras with their names. Those that are called the same get numbers. */
 export function cameraNames(outline: Outline, cameras: Placement[]): [id: string, name: string][] {
-  const names = cameras.map(({ id }) => placementName(outline, id));
+  const names = numberedAlike(cameras.map(({ id }) => placementName(outline, id)));
+  return cameras.map(({ id }, at) => [id, names[at] ?? ""]);
+}
+
+/** The same names, with a number in those that are there more than once. */
+export function numberedAlike(names: string[]): string[] {
   const alike = Map.groupBy(names, (name) => name);
   const before = new Map<string, number>();
-  return cameras.map(({ id }, at) => {
-    const name = names[at] ?? "";
+  return names.map((name) => {
     const number = (before.get(name) ?? 0) + 1;
     before.set(name, number);
-    return [id, alike.get(name)?.length === 1 ? name : `${name} (${number})`];
+    return alike.get(name)?.length === 1 ? name : `${name} (${number})`;
   });
 }
 

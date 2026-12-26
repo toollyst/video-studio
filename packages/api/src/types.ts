@@ -14,9 +14,12 @@ export type CommandName =
   | "data.delete"
   | "data.swap"
   | "entity.create"
+  | "entity.delete"
+  | "entity.duplicate"
   | "entity.rename"
   | "entity.resetMaterial"
   | "entity.setBody"
+  | "entity.setCategory"
   | "entity.setMaterial"
   | "entity.setSourceInfo"
   | "film.create"
@@ -525,7 +528,25 @@ export type Args = {
     /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
-    category?: string | null | undefined;
+    category?: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point" | null | undefined;
+  };
+  /** Takes an entity out of the project, everywhere it stands and with all its motions. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is. A shot that it filmed has no camera then. */
+  "entity.delete": {
+    /** What goes away. */
+    entity: string;
+    /** The moment of its scenes at which nothing else moves by this. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. In all other scenes it is the beginning. */
+    T?: number | null | undefined;
+  };
+  /** Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. It stands nowhere yet. */
+  "entity.duplicate": {
+    /** The new entity. */
+    id: string;
+    /** The one that it becomes the same as. */
+    entity: string;
+    /** What the new one is called. Without it as the old one, with the next number. */
+    name?: string | null | undefined;
   };
   /** What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale. */
   "entity.mesh": {
@@ -552,6 +573,13 @@ export type Args = {
     entity: string;
     /** The part of its body that changes. */
     body: unknown;
+  };
+  /** Says what an entity is for whoever makes the film. It is found under that in the library. */
+  "entity.setCategory": {
+    /** The entity. */
+    entity: string;
+    /** What it counts as from now on. */
+    category: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point";
   };
   /** Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1. */
   "entity.setMaterial": {
@@ -1716,10 +1744,13 @@ export type Answers = {
   "engine.restart": Record<string, never> | Refused;
   "engine.views": Views;
   "entity.create": Done | Refused;
+  "entity.delete": Done | Refused;
+  "entity.duplicate": Done | Refused;
   "entity.mesh": MeshCounts | Refused;
   "entity.rename": Done | Refused;
   "entity.resetMaterial": Done | Refused;
   "entity.setBody": Done | Refused;
+  "entity.setCategory": Done | Refused;
   "entity.setMaterial": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
   "export.open": Record<string, never> | Refused;
