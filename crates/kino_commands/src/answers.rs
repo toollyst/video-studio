@@ -409,6 +409,7 @@ pub(crate) const RIG: Shape = named!["Rig":
             span: Whole,
             kind: Text,
             /// From when until when in its own time. `null` is always, and without an end the second is `null`.
+            /// Where its time runs back the first is `null` for what does not end on screen.
             range: OrNull(&Row(2, &OrNull(&Number))),
             blend: Whole,
             /// How much of it counts at this moment, from 0 to 1.

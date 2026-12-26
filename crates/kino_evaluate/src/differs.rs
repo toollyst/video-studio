@@ -57,9 +57,11 @@ fn own_moments(motion: &Motion) -> Vec<Time> {
                 ranges.push((span.range, span.blend));
             }
         }
-        for (During { from, end }, blend) in ranges {
+        for (range, blend) in ranges {
+            let During { from, end } = range;
             let is_in = from.flicks().saturating_add(blend.flicks());
-            all.extend([from, end.unwrap_or(Time::from_flicks(is_in))]);
+            all.extend((!range.never_begins()).then_some(from));
+            all.push(end.unwrap_or(Time::from_flicks(is_in)));
         }
     }
     all

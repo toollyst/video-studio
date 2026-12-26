@@ -5,7 +5,7 @@ use kino_document::{
     Change, During, Field, Is, Json, Layer, LayerId, Place, PlacementId, Rig, RigPart, SceneId,
     Step, TakeId,
 };
-use kino_evaluate::{RIG_KINDS, RigKind, dolly_at, end_of, rig_shown};
+use kino_evaluate::{RIG_KINDS, RigKind, dolly_at, rig_shown};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use super::facing::says_nothing_but;
@@ -38,7 +38,8 @@ define! {
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
-        /// Instead of both the moment of its own time, as `camera.explain` has it.
+        /// Instead of both the moment of its own time at which it begins on screen. That is where
+        /// `camera.explain` says that it begins, or 705600 before its end when that time runs back.
         own: Option<Time>,
         /// How long it goes on. Without it as long as before, and what had no end still has none.
         len: Option<Time>,
@@ -85,7 +86,8 @@ define! {
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
-        /// How long it goes on. Without it there is no end, and only a later one covers it.
+        /// How long it goes on. Without it there is no end, or no beginning where its own time runs
+        /// back, and only a later one covers it.
         len: Option<Time>,
         /// How long it takes to change over. Without it as long as the one before still goes on,
         /// or half a second when that has no end.
@@ -361,35 +363,35 @@ impl Says {
     }
 
     /// From when until when it is so, if it was so for this long before.
-    fn range(&self, work: &Work, on: &On, was: Option<During>) -> Done<Option<During>> {
+    fn range(&self, was: Option<During>) -> Done<Option<During>> {
         let always = self.always == Some(true);
         match (always, self.t, self.len) {
             (true, _, Some(_)) => Err(Refusal::bad("what is always so has no \"len\"")),
             (true, None, None) => Ok(None),
-            (true, Some(from), None) if !self.back => Ok(Some(During { from, end: None })),
             (false, None, None) => Ok(was),
             (_, t, len) => {
-                let from = t.or(was.map(|was| was.from)).unwrap_or_default();
+                // One that never begins keeps its end when only its length is said.
+                let never = was.filter(During::never_begins);
+                let back = self.back || t.is_none() && never.is_some();
+                let from = t.or(was.map(begin)).unwrap_or_default();
                 // What begins at a moment is there then, also when that is its end.
-                let more = if self.back { MOMENT } else { 0 };
-                let long =
-                    |was: During| Some(was.end?.flicks().saturating_sub(was.from.flicks()) - more);
-                let was = was.filter(|_| !always).and_then(long);
-                let mut len = len.map(Time::flicks).or(was);
-                if self.back && len.is_none() {
-                    // Every part has a beginning. This one has it where the scene ends.
-                    let last = work
-                        .placement(on.id)?
-                        .1
-                        .clock
-                        .own(end_of(work.project, on.scene));
-                    let left = from.flicks().saturating_sub(last.flicks());
-                    len = Some(if left > 0 { left } else { FLICKS_PER_SECOND });
-                }
-                let Some(len) = len else {
-                    return Ok(Some(During { from, end: None }));
+                let more = if back { MOMENT } else { 0 };
+                let end = Time::from_flicks(from.flicks().saturating_add(more));
+                let long = |was: During| {
+                    let long = was.end?.flicks().saturating_sub(was.from.flicks());
+                    Some(long.saturating_sub(more))
                 };
-                let other = if self.back {
+                let was = was.filter(|_| !always && never.is_none()).and_then(long);
+                let Some(len) = len.map(Time::flicks).or(was) else {
+                    return Ok(Some(match back {
+                        true => During {
+                            from: During::NO_BEGINNING,
+                            end: Some(end),
+                        },
+                        false => During { from, end: None },
+                    }));
+                };
+                let other = if back {
                     from.flicks().checked_sub(len)
                 } else {
                     from.flicks().checked_add(len)
@@ -397,10 +399,7 @@ impl Says {
                 let other = other.filter(|_| len > 0).map(Time::from_flicks);
                 let other =
                     other.ok_or_else(|| Refusal::range("\"len\" is longer than no time"))?;
-                let (from, end) = match self.back {
-                    true => (other, Time::from_flicks(from.flicks().saturating_add(more))),
-                    false => (from, other),
-                };
+                let (from, end) = if back { (other, end) } else { (from, other) };
                 Ok(Some(During {
                     from,
                     end: Some(end),
@@ -410,7 +409,7 @@ impl Says {
     }
 
     fn put(self, work: &Work, on: &On, part: &mut RigPart) -> Done {
-        part.range = self.range(work, on, part.range)?;
+        part.range = self.range(part.range)?;
         let stayed = part.kind == "stay" && part.p.is_some();
         if let Some(kind) = self.kind {
             part.kind = kind;
@@ -447,7 +446,7 @@ impl Says {
         }
         // It stays where it is by then, and not where it stood some other time.
         let here = || {
-            let from = self.t.or(part.range.map(|range| range.from));
+            let from = self.t.or(part.range.map(begin));
             dolly_at(work.project, on.id, from.or(self.now).unwrap_or_default())
         };
         let begins = kind.name == "stay" && !stayed;
@@ -489,6 +488,15 @@ impl Says {
         }
         Ok(())
     }
+}
+
+/// The moment of its own time at which it begins. What never does so begins on screen at its end,
+/// because that time runs back.
+fn begin(is: During) -> Time {
+    let end = is.end.filter(|_| is.never_begins());
+    end.map_or(is.from, |end| {
+        Time::from_flicks(end.flicks().saturating_sub(MOMENT))
+    })
 }
 
 fn known(level: &str, name: &str) -> Done<&'static RigKind> {
@@ -561,12 +569,12 @@ fn set_rig(work: &mut Work, args: SetRig) -> Done {
     change(work, on, span, says)
 }
 
-/// The moment of its own time at which a part begins, and whether that is its end, because that
-/// time runs back and it begins there on screen.
+/// The moment of its own time at which a part begins on screen, and whether that is its end,
+/// because that time runs back.
 fn begins(work: &Work, id: PlacementId, all: [Option<Time>; 3]) -> Done<(Option<Time>, bool)> {
     let when = When::said(work, id, all)?;
     when.placed()?;
-    let back = all[2].is_none() && work.placement(id)?.1.clock.runs_back();
+    let back = work.placement(id)?.1.clock.runs_back();
     Ok((Some(when.t), back))
 }
 
@@ -610,14 +618,23 @@ fn add_span(work: &mut Work, args: AddSpan) -> Done {
         ..RigPart::default()
     };
     says.put(work, &on, &mut part)?;
-    let t = part.range.map_or(Time::default(), |range| range.from);
-    let begins = |part: &RigPart| part.range.is_none_or(|range| range.from <= t);
-    let index = on.parts().iter().rposition(begins).map_or(0, |at| at + 1);
+    let range = part.range.unwrap_or_default();
+    let t = range.from;
+    // What comes later on screen lies above. One that never begins comes at its end.
+    let last = range.end.filter(|_| range.never_begins());
+    let begins = |is: &During| match last {
+        Some(last) => is.end.is_none_or(|end| end >= last),
+        None => is.from <= t,
+    };
+    let below = |part: &RigPart| part.range.as_ref().is_none_or(begins);
+    let index = on.parts().iter().rposition(below).map_or(0, |at| at + 1);
     let before = on.parts_mut()[..index].iter_mut().rev();
-    let before = before
-        .filter_map(|part| part.range.as_mut())
-        .find(|range| range.end.is_none_or(|end| end >= t));
-    if let Some(before) = before {
+    let mut before = before.filter_map(|part| part.range.as_mut());
+    if let Some(last) = last {
+        if args.blend.is_none() && before.any(|is| is.from < last && begins(is)) {
+            part.blend = Time::from_flicks(HALF);
+        }
+    } else if let Some(before) = before.find(|is| is.end.is_none_or(|end| end >= t)) {
         let until = part.range.and_then(|range| range.end);
         match (args.blend, &mut before.end) {
             (Some(blend), Some(end)) => {

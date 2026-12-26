@@ -50,6 +50,13 @@ const FIRST: Record<Level, string> = {
 const seconds = (time: number) => String(Math.round((time / FLICKS_PER_SECOND) * 1000) / 1000);
 const short = (time: number) => (time / FLICKS_PER_SECOND).toFixed(1);
 const round = (x: number) => String(Math.round(x * 1e6) / 1e6);
+/** What begins at a moment of a time that runs back is there then, and ends this much later. */
+const MOMENT = FLICKS_PER_SECOND / 1000;
+/** When a part begins and stops on screen, in its own time. `null` is never. */
+function onScreen(range: RigSpan["range"] | undefined, back: boolean) {
+  const [from = null, end = null] = range ?? [];
+  return back ? [end === null ? null : end - MOMENT, from] : [from, end];
+}
 
 /** What a camera stands on, from the ground to the hand, and what each level of that does now. */
 export function Rig({ engine, outline, placement, now, layer, run }: Props) {
@@ -80,16 +87,17 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
         <p>These are of another layer than the one that changes go into</p>
       )}
       {last.levels.map((one) => (
-        <Row key={one.level} {...{ one, targets, tell }} />
+        <Row key={one.level} {...{ one, targets, tell }} back={(clock?.speed ?? 1) < 0} />
       ))}
     </fieldset>
   );
 }
 
-type RowProps = { one: RigLevel; targets: Options; tell: Tell };
+/** `back` is whether its own time runs back. */
+type RowProps = { one: RigLevel; targets: Options; tell: Tell; back: boolean };
 
 /** One level. It is only drawn again when it does something else itself. */
-const Row = memo(function Row({ one, targets, tell }: RowProps) {
+const Row = memo(function Row({ one, targets, tell, back }: RowProps) {
   const { on, spans, why } = one;
   const level = one.level as Level;
   const called = CALLED[level];
@@ -99,12 +107,14 @@ const Row = memo(function Row({ one, targets, tell }: RowProps) {
   const [before, setBefore] = useState<RigSpan[]>();
   if (before && spans.length > before.length) {
     setBefore(undefined);
-    choose(spans.findIndex(({ range }, n) => range?.[0] !== before[n]?.range?.[0]));
+    const begins = (span?: RigSpan) => span && onScreen(span.range, back)[0];
+    choose(spans.findIndex((span, n) => begins(span) !== begins(before[n])));
   }
   const at = Math.min(chosen, Math.max(spans.length - 1, 0));
   const span: RigSpan | undefined = spans[at];
   const kind = span?.kind ?? FIRST[level];
-  const [from, end] = span?.range ?? [null];
+  const [begins = null, stops = null] = onScreen(span?.range, back);
+  const lasts = begins === null || stops === null ? null : Math.abs(stops - begins);
   const ways: Options =
     level === "base"
       ? [
@@ -135,9 +145,10 @@ const Row = memo(function Row({ one, targets, tell }: RowProps) {
   const named = (span: RigSpan) => {
     const name = targets.find(([id]) => id === span.target)?.[1] ?? "something that is gone";
     const what = span.kind === "look" ? `look at ${name}` : span.kind;
-    const [from, end] = span.range ?? [null];
-    const until = end == null ? " s –" : `–${short(end)} s`;
-    const time = from === null ? "always" : `${short(from)}${until}`;
+    const [begins = null, stops = null] = onScreen(span.range, back);
+    const since = begins === null ? "– " : short(begins);
+    const until = stops === null ? " s –" : `${begins === null ? "" : "–"}${short(stops)} s`;
+    const time = span.range ? since + until : "always";
     return `${time} · ${what} · ${short(span.blend)} s blend`;
   };
   return (
@@ -198,8 +209,7 @@ const Row = memo(function Row({ one, targets, tell }: RowProps) {
         <Fields
           labels={["from s", "for s", "blend s"].map((label) => `${called} ${label}`)}
           values={[
-            from === null ? "" : seconds(from),
-            from === null || end == null ? "" : seconds(end - from),
+            ...[begins, lasts].map((time) => (time === null ? "" : seconds(time))),
             seconds(span.blend),
           ]}
           does="camera.setRig"
@@ -208,9 +218,13 @@ const Row = memo(function Row({ one, targets, tell }: RowProps) {
             // An end or a beginning would go away with what is not a number.
             const isWrong = (text: string) => text.trim() !== "" && !Number.isFinite(time(text));
             if (isWrong(from) || isWrong(long)) return false;
-            const begins = from.trim() ? { own: time(from) } : {};
+            // What is shown is rounded. What nobody changed stays what it is.
+            const is = (text: string, was: number | null) =>
+              text === (was === null ? "" : seconds(was));
+            if (is(from, begins) && is(long, lasts)) return set({ blend: time(blend) });
+            const own = is(from, begins) ? begins : time(from);
             const ends = long.trim() ? { len: time(long) } : { always: true };
-            return set({ ...begins, ...ends, blend: time(blend) });
+            return set({ ...(from.trim() ? { own } : {}), ...ends, blend: time(blend) });
           }}
         />
       )}

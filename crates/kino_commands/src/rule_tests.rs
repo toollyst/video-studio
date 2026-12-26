@@ -481,7 +481,7 @@ batch pl 5000 3 {"placement":"ID"}"#;
             let [take, layer, a, b] = [("tk", 0), ("ly", 0), ("pt", 0), ("pt", 1)]
                 .map(|(kind, more)| format!("{kind}_{:026}", n * 2 + more));
             let motion = format!(
-                r#"{{"format":"motion/8","placement":"{id}","active":"{take}","takes":[{{"id":"{take}","range":[0,9],"layers":[{{"id":"{layer}","position":{{"path":{{"points":[{{"id":"{a}","p":[0,0,0],"t":0}},{{"id":"{b}","p":[1,0,0],"t":705600000}}]}}}}}}]}}]}}"#
+                r#"{{"format":"motion/9","placement":"{id}","active":"{take}","takes":[{{"id":"{take}","range":[0,9],"layers":[{{"id":"{layer}","position":{{"path":{{"points":[{{"id":"{a}","p":[0,0,0],"t":0}},{{"id":"{b}","p":[1,0,0],"t":705600000}}]}}}}}}]}}]}}"#
             );
             files.insert(format!("scenes/{scene}/motion/{id}.json"), motion.into());
         }

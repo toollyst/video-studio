@@ -219,7 +219,7 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** How long it goes on. Without it there is no end, and only a later one covers it. */
+    /** How long it goes on. Without it there is no end, or no beginning where its own time runs back, and only a later one covers it. */
     len?: number | null | undefined;
     /** How long it takes to change over. Without it as long as the one before still goes on, or half a second when that has no end. */
     blend?: number | null | undefined;
@@ -337,7 +337,7 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** Instead of both the moment of its own time, as `camera.explain` has it. */
+    /** Instead of both the moment of its own time at which it begins on screen. That is where `camera.explain` says that it begins, or 705600 before its end when that time runs back. */
     own?: number | null | undefined;
     /** How long it goes on. Without it as long as before, and what had no end still has none. */
     len?: number | null | undefined;
@@ -2416,7 +2416,7 @@ export type RigSpan = {
   /** Its number in the level. */
   span: number;
   kind: string;
-  /** From when until when in its own time. `null` is always, and without an end the second is `null`. */
+  /** From when until when in its own time. `null` is always, and without an end the second is `null`. Where its time runs back the first is `null` for what does not end on screen. */
   range: [number | null, number | null] | null;
   blend: number;
   /** How much of it counts at this moment, from 0 to 1. */

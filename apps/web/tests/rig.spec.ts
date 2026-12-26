@@ -304,6 +304,42 @@ test("a camera stays where it is, and not where it began", async ({ page }) => {
   await isNow(page, [2, 2.2, 14]);
 });
 
+test("what is added here goes on too where time runs back", async ({ page }) => {
+  await open(page);
+  await inScene(page, "Camera A").click();
+  await enter(page, "Later by", "2");
+  await enter(page, "Speed of time", "-1");
+  await enter(page, "Frame", "24");
+  const head = level(page, "head");
+  const span = head.locator("li");
+  const box = "look at Box · 0.5 s blend";
+  await head
+    .getByRole("combobox", { name: "From here on", exact: true })
+    .selectOption({ label: "Box" });
+  await head.getByRole("button", { name: "Add span", exact: true }).click();
+  await expect(span).toHaveText([`1.0 s – · ${box} 100%`]);
+  await expect(span.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  await expect(field(page, "Head from s")).toHaveValue("1");
+  await expect(field(page, "Head for s")).toHaveValue("");
+  await enter(page, "Frame", "90");
+  await expect(span).toHaveText([/ 100%$/]);
+
+  await enter(page, "Head for s", "2");
+  await expect(span).toHaveText([`1.0–-1.0 s · ${box} 0%`]);
+  await expect(field(page, "Head for s")).toHaveValue("2");
+  await enter(page, "Head for s", "");
+  await expect(span).toHaveText([`1.0 s – · ${box} 100%`]);
+  // How long it takes to come in is all that this changes.
+  await enter(page, "Head blend s", "1");
+  await expect(span).toHaveText([`1.0 s – · ${box.replace("0.5", "1.0")} 100%`]);
+
+  // What comes later on screen is chosen as well.
+  await enter(page, "Frame", "72");
+  await head.getByRole("button", { name: "Add span", exact: true }).click();
+  await expect(span).toHaveText([/^1.0 s – /, /^-1.0 s – /]);
+  await expect(span.nth(1).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a camera that stays while the film plays does so where it is seen", async ({ page }) => {
   await open(page);
   // Slow enough for the slowest computer to be on its way.

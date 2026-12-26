@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use kino_commands::run_file;
 use kino_document::{
-    During, Files, Focus, Key, Keys, LookAt, Parent, Project, Rig, RigPart, Target, Value,
+    During, Files, Focus, Key, Keys, LookAt, Parent, Project, Rig, RigPart, Speed, Target, Value,
 };
 use kino_frame::{Camera, Place};
 use kino_math::{Quat, Time, add, cross, dot, length, subtract};
@@ -348,6 +348,26 @@ fn a_scene_differs_where_only_what_a_camera_stands_on_does() {
     let is = differs(&goes_on(1.0), &goes_on(3.0));
     assert_eq!((is.far, is.at.map(|is| is.time)), (2.0, Some(at(1.5))));
     assert_eq!(end_of(&goes_on(1.0), world.scene()), at(1.5));
+}
+
+/// It is there until its end, or from its end on in a time that runs back.
+#[test]
+fn what_has_no_beginning_does_not_make_a_scene_longer() {
+    let mut world = World::new();
+    world.0.motions.clear();
+    let was = world.ask(CAMERA, 0.0).p;
+    let mut is = during([0.0, 3.0], 0.5, arm(2.0, 0.0, 0.0));
+    is.range.as_mut().unwrap().from = During::NO_BEGINNING;
+    let mut world = world.with(only("arm", vec![is]));
+    for (rate, shift, end, there) in [(1, 0.0, 3.0, [0.0, 2.4]), (-1, 8.0, 5.0, [5.0, 60.0])] {
+        let clock = &mut world.placement(CAMERA).clock;
+        (clock.rate, clock.shift) = (Speed(rate, 1), at(shift));
+        assert_eq!(end_of(&world.0, world.scene()), at(end), "{rate}");
+        for t in there {
+            let far = length(subtract(world.ask(CAMERA, t).p, was));
+            assert!((far - 2.0).abs() < 1e-9, "{rate} {t}: {far}");
+        }
+    }
 }
 
 /// How far the largest change of the speed around `seam` is from the largest one near it.

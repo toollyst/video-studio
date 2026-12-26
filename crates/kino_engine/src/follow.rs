@@ -43,8 +43,8 @@ pub fn follow_of(project: &Project, kept: &RefCell<Kept>, args: FollowOf) -> Res
     let always = position.and_then(|position| position.follow.as_ref());
     let spans = position.into_iter().flat_map(|position| &position.spans);
     let rows = spans.clone().enumerate().filter_map(|(n, span)| {
-        let (from, end) = (Some(span.range.from), span.range.end);
-        let is = one(span.follow.as_ref()?, from, end, span.blend);
+        let from = (!span.range.never_begins()).then_some(span.range.from);
+        let is = one(span.follow.as_ref()?, from, span.range.end, span.blend);
         Some(object([("span", (n as i64).write()), ("is", is)]))
     });
     let rows = Is::List(rows.collect());

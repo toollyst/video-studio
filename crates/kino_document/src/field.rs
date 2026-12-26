@@ -796,21 +796,35 @@ pub struct During {
     pub end: Option<Time>,
 }
 
+impl During {
+    /// What begins at the first moment there is and has an end has no beginning. In a time that
+    /// runs back that is what goes on.
+    pub const NO_BEGINNING: Time = Time::from_flicks(i64::MIN);
+
+    /// Whether it has an end and no beginning.
+    #[must_use]
+    pub fn never_begins(&self) -> bool {
+        self.from == Self::NO_BEGINNING && self.end.is_some()
+    }
+}
+
 impl Plain for During {
-    called!("[Time, Time or null]");
-    const WANTED: &str = "a list of 2, each a whole number of flicks, or null for no end";
+    called!("[Time or null, Time or null]");
+    const WANTED: &str =
+        "a list of 2, each a whole number of flicks, or null for no end or for no beginning";
     fn of(is: &Is) -> Option<Self> {
         let [from, end] = is.list()? else { return None };
-        let end = match end.is {
-            Is::Nothing => None,
-            _ => Some(Time::of(&end.is)?),
+        let (from, end) = match (&from.is, &end.is) {
+            (Is::Nothing, end) => (Self::NO_BEGINNING, Some(Time::of(end)?)),
+            (from, Is::Nothing) => (Time::of(from)?, None),
+            (from, end) => (Time::of(from)?, Some(Time::of(end)?)),
         };
-        let from = Time::of(&from.is)?;
         Some(Self { from, end })
     }
     fn to(&self) -> Is {
-        let end = self.end.map_or(Is::Nothing, |end| end.to());
-        Is::List(vec![self.from.to().into(), end.into()])
+        let from = (!self.never_begins()).then_some(self.from);
+        let all = [from, self.end].map(|t| t.map_or(Is::Nothing, |t| t.to()).into());
+        Is::List(all.into())
     }
 }
 

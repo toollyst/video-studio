@@ -15,6 +15,8 @@ use crate::value_tests::{line, read_all, world as open};
 const SECOND: i64 = FLICKS_PER_SECOND;
 const FRAME: i64 = SECOND / 24;
 const HALF: i64 = SECOND / 2;
+/// What begins at a moment of a time that runs back is there then, and ends this much later.
+const MOMENT: i64 = SECOND / 1000;
 
 impl World {
     /// Where something is at a frame.
@@ -65,6 +67,17 @@ fn ranges(parts: &[RigPart]) -> Vec<String> {
 
 fn from_on(t: i64, blend: i64) -> String {
     format!("[{t},null] {blend}")
+}
+
+/// The same in a time that runs back, where that has no beginning.
+fn back_from(t: i64, blend: i64) -> String {
+    format!("[null,{}] {blend}", t + MOMENT)
+}
+
+/// Lets the time of the camera run back. Its own one is over after so many seconds.
+fn runs_back(world: &mut World, seconds: i64) {
+    let shift = seconds * SECOND;
+    world.film("clock.set", &format!(r#""shift":{shift},"rate":[-1,1]"#));
 }
 
 /// The project that the page opens with, and its first camera, which goes from the left to the
@@ -314,12 +327,107 @@ fn a_part_gets_an_end_and_loses_it() {
     assert!(world.project.to_files() == begin);
 }
 
+#[test]
+fn what_begins_here_goes_on_too_when_time_runs_back() {
+    let mut world = World::new();
+    runs_back(&mut world, 2);
+    let begin = world.project.to_files();
+    let moving = world.number(1);
+    world.look(24, moving, &format!(r#","blend":{HALF}"#));
+    let sees = |world: &World, end| (36..end).all(|frame| world.sees(moving, frame));
+    assert!(sees(&world, 240));
+    let open = back_from(SECOND, HALF);
+    assert_eq!(ranges(&world.rig().head), [&open[..]]);
+    let files = world.project.to_files();
+    let (again, remarks) = Project::open(&files).unwrap();
+    assert!(remarks.is_empty() && again == world.project && again.to_files() == files);
+    world.run("history.undo", "{}").unwrap();
+    assert!(world.project.to_files() == begin);
+    world.run("history.redo", "{}").unwrap();
+
+    // What moves goes on for longer, and so does the shot.
+    world.path(moving, 7, 6 * SECOND, [-4.0, 0.7, 8.0]);
+    let shot = *world.project.shots.keys().next().unwrap();
+    let longer = format!(r#"{{"of":"{shot}","path":["length"],"to":42336000000}}"#);
+    world.run("value.set", &longer).unwrap();
+    assert!(sees(&world, 60 * 24));
+    assert_eq!(ranges(&world.rig().head), [&open[..]]);
+
+    // It gets an end and loses it, from the moment on at which it begins on screen.
+    let set = |world: &mut World, args: String, wanted: &str| {
+        world.film("camera.setRig", &format!(r#""level":"head",{args}"#));
+        assert_eq!(ranges(&world.rig().head), [wanted], "{args}");
+    };
+    let ended = format!("[{},{}] {HALF}", -SECOND, SECOND + MOMENT);
+    let own = format!(r#""own":{SECOND}"#);
+    let len = format!(r#""len":{}"#, 2 * SECOND);
+    let t = |seconds: i64| format!(r#""t":{}"#, seconds * SECOND);
+    set(&mut world, format!("{own},{len}"), &ended);
+    assert!(sees(&world, 60) && !(72..1440).any(|frame| world.sees(moving, frame)));
+    set(&mut world, format!(r#"{own},"always":true"#), &open);
+    assert!(sees(&world, 60 * 24));
+    set(&mut world, r#""always":true"#.into(), "null 352800000");
+    set(&mut world, t(3), &back_from(-SECOND, HALF));
+    set(&mut world, t(1), &open);
+
+    // Only how long: it still begins where it did, whichever way its time goes now.
+    set(&mut world, len.clone(), &ended);
+    world.run("history.undo", "{}").unwrap();
+    world.film("clock.set", r#""rate":[1,1]"#);
+    set(&mut world, len, &ended);
+    world.run("history.undo", "{}").unwrap();
+    set(&mut world, t(1), &from_on(-SECOND, HALF));
+}
+
+#[test]
+fn a_camera_whose_time_runs_back_stays_where_it_is_then() {
+    let t = 72 * FRAME;
+    for kind in ["stay", "path"] {
+        let mut world = goes("");
+        runs_back(&mut world, 8);
+        let there = world.eye(t)[0];
+        assert!(length(subtract(world.eye(t + SECOND)[0], there)) > 0.1);
+        world.film(
+            "camera.addSpan",
+            &format!(r#""level":"base","kind":"{kind}","t":{t}"#),
+        );
+        // One that went its path until now stays too.
+        world.film("camera.setRig", r#""level":"base","kind":"stay","now":0"#);
+        near(world.base().p.unwrap(), there, 1e-6);
+        for frame in 72..240 {
+            near(world.eye(frame * FRAME)[0], there, 1e-6);
+        }
+    }
+}
+
+#[test]
+fn what_comes_later_covers_what_came_before_when_time_runs_back() {
+    for (frames, blend) in [([24, 120], HALF), ([120, 24], 0)] {
+        let mut world = World::new();
+        runs_back(&mut world, 2);
+        let [moving, ball] = [1, 2].map(|n| world.number(n));
+        for frame in frames {
+            world.look(frame, if frame == 24 { moving } else { ball }, "");
+        }
+        let wanted = [back_from(SECOND, 0), back_from(-3 * SECOND, blend)];
+        assert_eq!(ranges(&world.rig().head), wanted);
+        // The other one comes in from a moment before frame 108 on.
+        assert!((24..108).all(|frame| world.sees(moving, frame)));
+        assert!((120..240).all(|frame| world.sees(ball, frame)));
+    }
+}
+
 /// What a camera did before anything could go on without an end: a part that is always so, and
 /// others that are over at some time. As a file has it.
 fn takes([moving, ball]: [String; 2]) -> String {
     format!(
         r#"[{{"id":"tk_00000000000000000000000001","range":[0,2822400000],"layers":[{{"id":"ly_00000000000000000000000001","position":{{"path":{{"points":[{{"id":"pt_00000000000000000000000001","p":[0,2.2,14],"t":0}},{{"id":"pt_00000000000000000000000002","p":[3,2.5,9],"t":2822400000}}]}}}},"rig":{{"base":[{{"range":[1411200000,2116800000],"kind":"stay","blend":352800000,"p":[1,3,10]}}],"arm":[{{"kind":"arm","values":{{"length":2,"raise":30}}}}],"head":[{{"range":[0,1411200000],"kind":"look","at":{{"target":{{"placement":"{moving}"}}}}}},{{"range":[1058400000,2469600000],"kind":"look","blend":352800000,"at":{{"target":{{"placement":"{ball}"}}}}}}],"hand":[{{"kind":"shake","values":{{"size":0.01}},"seed":3}}]}}}}]}}]"#
     )
+}
+
+/// The same in the version before this one, where the last part under the head has no end.
+fn endless(takes: &str) -> String {
+    takes.replace("[1058400000,2469600000]", "[1058400000,null]")
 }
 
 /// Every bit of where a camera is and looks for five seconds.
@@ -344,20 +452,21 @@ fn what_has_an_end_keeps_it_in_older_projects() {
     let camera = world.wide();
     let takes = |of: &World| takes([1, 2].map(|n| of.number(n).to_string()));
     let (scene, _) = world.project.placements[&camera];
-    for number in 3..=5 {
+    // What was said in a time that runs back is not put right: maybe somebody wanted that end.
+    let mut back = World::new();
+    runs_back(&mut back, 4);
+    let is = takes(&world);
+    let all = (3..=8).map(|number| (number, &world, is.clone(), 2_115_836_116_276_520_974));
+    let last = (8, &back, endless(&is), 16_305_413_177_987_634_704);
+    for (number, world, takes, wanted) in all.chain([last]) {
         let mut files = world.project.to_files();
         let path = format!("scenes/{scene}/motion/{camera}.json");
         let text = format!(
-            r#"{{"format":"motion/{number}","placement":"{camera}","active":"tk_00000000000000000000000001","takes":{}}}"#,
-            takes(&world)
+            r#"{{"format":"motion/{number}","placement":"{camera}","active":"tk_00000000000000000000000001","takes":{takes}}}"#
         );
         files.insert(path, text.into_bytes());
         let old = open(&files);
-        assert_eq!(
-            bits(&old, camera),
-            2_115_836_116_276_520_974,
-            "motion/{number}"
-        );
+        assert_eq!(bits(&old, camera), wanted, "motion/{number}");
         let saved = old.project.to_files();
         assert!(bits(&open(&saved), camera) == bits(&old, camera));
         assert_eq!(
@@ -393,15 +502,19 @@ fn what_has_an_end_keeps_it_in_older_projects() {
         1,
         self::takes(targets)
     );
-    let mut world = World::new();
-    let args =
-        format!(r#"{{"scene":"{scene}","set":{set},"seed":"sd_01kdvdna01e008000000000001"}}"#);
-    world.run("scene.applySet", &args).unwrap();
-    let mut all = world.project.placements.values().map(|(_, one)| one);
-    let new = all.find(|one| world.project.entities[&one.entity].name == "New 1");
-    assert_eq!(
-        bits(&world, new.unwrap().id),
-        11_445_501_507_974_202_741,
-        "set/8"
-    );
+    let clock = r#""clock":{"shift":2822400000,"rate":[-1,1]},"at":{"p":[0,2.2,14]}"#;
+    let back = set.replace(r#""at":{"p":[0,2.2,14]}"#, clock);
+    let back = endless(&back).replace("set/8", "set/12");
+    for (set, wanted) in [
+        (set, 11_445_501_507_974_202_741),
+        (back, 15_872_753_133_201_557_206),
+    ] {
+        let mut world = World::new();
+        let args =
+            format!(r#"{{"scene":"{scene}","set":{set},"seed":"sd_01kdvdna01e008000000000001"}}"#);
+        world.run("scene.applySet", &args).unwrap();
+        let mut all = world.project.placements.values().map(|(_, one)| one);
+        let new = all.find(|one| world.project.entities[&one.entity].name == "New 1");
+        assert_eq!(bits(&world, new.unwrap().id), wanted, "{set}");
+    }
 }

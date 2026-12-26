@@ -59,7 +59,9 @@ impl Random {
                     Is::Text(kind.to_string() + &new.to_string()[3..])
                 }
                 (_, 4) if wanted.contains("null for no end") => {
-                    Is::List(vec![self.number(true).into(), Is::Nothing.into()])
+                    let mut all = [self.number(true).into(), Is::Nothing.into()];
+                    all.rotate_left(self.below(2));
+                    Is::List(all.into())
                 }
                 (_, kind) if row.is_some_and(|row| row < 9 && kind > 0) => {
                     let whole = kind == 1;
@@ -1554,4 +1556,16 @@ fn of_two_with_one_name_the_last_one_counts() {
     parts.read(json, &mut Notes::new()).unwrap();
     assert_eq!(parts.len(), 1);
     assert_eq!((&*parts["a"].name, &*parts["a"].kind), ("B", "part"));
+}
+
+#[test]
+fn only_what_has_an_end_can_have_no_beginning() {
+    let read = |text| Json::read(text, 1).unwrap().to::<During>();
+    // Nobody reads two times `null`, so the last one keeps its number.
+    for text in "[1,9] [9,null] [null,9] [-9223372036854775808,null]".split(' ') {
+        let mut again = String::new();
+        read(text).unwrap().write().write_line(&mut again);
+        assert_eq!(again.trim(), text);
+    }
+    assert!(read("[null,9]").unwrap().never_begins() && read("[null,null]").is_err());
 }
