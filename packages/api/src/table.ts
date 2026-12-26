@@ -350,10 +350,32 @@ export const TABLE = [
       { name: "name", is: "a text", needed: true },
       { name: "kind", is: "\"shape\" or \"point\" or \"camera\" or \"light\"", needed: true },
       { name: "body", is: "as in the example", needed: false },
-      { name: "category", is: "a text", needed: false },
+      { name: "category", is: "\"person\" or \"vehicle\" or \"prop\" or \"background\" or \"light\" or \"camera\" or \"sound\" or \"title\" or \"point\"", needed: false },
     ],
     when: ["engine"],
     example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"origin\":\"floor\",\"params\":{\"size\":[1,2,3],\"round\":0.05}}}",
+  },
+  {
+    name: "entity.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
+    title: { ko: "엔티티 지우기", en: "Delete an entity" },
+    args: [
+      { name: "entity", is: "en_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\"}",
+  },
+  {
+    name: "entity.duplicate", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "엔티티 복제", en: "Duplicate an entity" },
+    args: [
+      { name: "id", is: "a new en_…", needed: true },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "name", is: "a text", needed: false },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"id\":\"en_…\",\"entity\":\"en_…\"}",
   },
   {
     name: "entity.mesh", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -393,6 +415,16 @@ export const TABLE = [
     ],
     when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
+  },
+  {
+    name: "entity.setCategory", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "종류 바꾸기", en: "Change what an entity counts as" },
+    args: [
+      { name: "entity", is: "en_…", needed: true },
+      { name: "category", is: "\"person\" or \"vehicle\" or \"prop\" or \"background\" or \"light\" or \"camera\" or \"sound\" or \"title\" or \"point\"", needed: true },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\",\"category\":\"person\"}",
   },
   {
     name: "entity.setMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,

@@ -452,6 +452,26 @@ pub(super) fn find_ids(json: Option<&Json>, found: &mut dyn FnMut(&str)) {
     }
 }
 
+/// Makes a record another one: it gets the id `new`, and all that is born in it one that `nth`
+/// makes. Says which one is which now.
+pub(super) fn born_again(
+    json: &mut Json,
+    new: &str,
+    nth: &dyn Fn(u64, &str) -> String,
+) -> BTreeMap<String, String> {
+    let own = json.get("id").and_then(|id| id.is.text()).map(String::from);
+    let (mut ids, mut count) = (BTreeMap::new(), 0);
+    find_ids(Some(json), &mut |id| {
+        if Some(id) != own.as_deref() {
+            count += 1;
+            ids.insert(id.into(), nth(count, &id[..2]));
+        }
+    });
+    ids.extend(own.map(|own| (own, new.into())));
+    put_ids(json, &ids);
+    ids
+}
+
 /// Puts the new ids where the old ones are, also in what this version does not know.
 pub(super) fn put_ids(json: &mut Json, ids: &BTreeMap<String, String>) {
     match &mut json.is {

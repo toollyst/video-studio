@@ -13,7 +13,11 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const car = (page: Page) => page.getByLabel("Entities").locator("[aria-pressed]").nth(3);
+const car = (page: Page) =>
+  page
+    .getByLabel("Entities")
+    .locator("[aria-pressed]")
+    .filter({ hasText: /^(Car|Bus) / });
 const frame = async (page: Page) => +(await page.getByLabel("Frame", { exact: true }).inputValue());
 
 async function plays(page: Page) {

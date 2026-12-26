@@ -1,8 +1,10 @@
+import { Choice } from "@kopfkino/ui";
 import { type ReactNode, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Baked, Command, Left, Less, Look, Outline, Path } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import { categories } from "../library/kinds.ts";
 import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
@@ -112,7 +114,19 @@ export function Values(props: ValuesProps) {
         <fieldset>
           <legend>Chosen</legend>
           <p>
-            {entity.kind} · {entity.category}
+            {entity.kind}{" "}
+            <Choice
+              label="Category"
+              does="entity.setCategory"
+              value={entity.category}
+              options={categories(entity.category)}
+              choose={(category) =>
+                run({
+                  name: "entity.setCategory",
+                  args: { entity: entity.id, category },
+                } as Command)
+              }
+            />
           </p>
           <ValueRows kind="entity" of={{ id: entity.id, entity }} />
           <BodyOf key={`${entity.id} body`} {...{ engine, entity, run }} />

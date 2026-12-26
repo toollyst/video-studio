@@ -118,7 +118,7 @@ fn what_looks_at_nothing_any_more_looks_where_that_was() {
             &format!(r#""kind":"at","target":"{id}","part":"door""#),
         )
         .unwrap();
-    assert_eq!(looking_at(&world.project, id), [ball, camera]);
+    assert_eq!(looking_at(&world.project, &[id]), [ball, camera]);
     let last = world.is(ball, 100 * SECOND);
     let before = world.project.to_files();
     world.does(id, "placement.delete", "").unwrap();

@@ -9,6 +9,7 @@ use kino_math::Time;
 use super::motion::{BRIEF, New, When, add_layer, place_among};
 use crate::about::define;
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::work::{Done, Work, there};
 
 define! {
@@ -29,7 +30,7 @@ define! {
         /// each to the same one below. Without it `layer`.
         add_by as "addBy": Option<String> where ["layer", "axes"],
         /// What it is called.
-        name: Option<String>,
+        name: Option<Called>,
         /// How many layers are below it. Without it all are.
         index: Option<i64>,
     }
@@ -43,7 +44,7 @@ define! {
         /// The layer.
         layer: LayerId,
         /// What it is called.
-        name: Option<String>,
+        name: Option<Called>,
         /// Whether it counts at all.
         on: Option<bool>,
         /// Whether only this one is seen, and others that say so too. A film that is made has all.
@@ -189,7 +190,7 @@ fn add(work: &mut Work, args: Add) -> Done {
     let layer = Layer {
         mode,
         add_by: args.add_by.unwrap_or_else(|| usual.into()),
-        name: args.name.unwrap_or_default(),
+        name: args.name.map(|name| name.0).unwrap_or_default(),
         ..Layer::default()
     };
     let new = match at {
@@ -214,7 +215,7 @@ fn set(work: &mut Work, args: SetLayer) -> Done {
         one.put(work, "addBy", by)?;
     }
     if let Some(name) = &args.name {
-        one.put(work, "name", name)?;
+        one.put(work, "name", &name.0)?;
     }
     if let Some(fields) = &args.fields {
         one.put(work, "fields", fields)?;

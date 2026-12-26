@@ -103,6 +103,13 @@ fn what_only_looks_at_something_turns_in_the_film() {
         );
         assert_eq!(said.contains("targetGone"), says, "{said}");
     }
+    // Or when its entity goes, wherever that stands.
+    run(&mut engine, "history.undo", "{}");
+    let all = project.entities.values();
+    let entity = all.clone().find(|one| one.name == "Camera B").unwrap().id;
+    let delete = format!(r#"{{"entity":"{entity}"}}"#);
+    let said = run(&mut engine, "entity.delete", &delete);
+    assert!(said.contains(&gone), "{said}");
 }
 
 #[test]

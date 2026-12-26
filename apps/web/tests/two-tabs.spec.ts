@@ -70,8 +70,28 @@ async function two(page: Page, folder = TWO_SHOTS): Promise<[Page, Page]> {
   return [page, other];
 }
 
-/** The files of the project as the engine of this page has them. The page hears nothing of it. */
-const files = (page: Page): Promise<string> =>
+/**
+ * The files of the project as the engine of this page has them. The page hears nothing of it.
+ * When nothing comes it says who does not answer, instead of waiting until the test is over.
+ */
+async function files(page: Page): Promise<string> {
+  let end: ReturnType<typeof setTimeout> | undefined;
+  const none = new Promise<string>((late) => {
+    end = setTimeout(late, 20_000, "");
+  });
+  const is = await Promise.race([filesOfEngine(page), none]);
+  clearTimeout(end);
+  if (is) return is;
+  const runs = worker(page, "worker").evaluate(() => "runs, and something keeps its row of asks");
+  const engine = await Promise.race([
+    runs,
+    new Promise((late) => setTimeout(late, 3000, "stands")),
+  ]);
+  const shown = await page.evaluate(() => document.visibilityState);
+  throw new Error(`no files came in 20 seconds: the engine ${engine}, and its page is ${shown}`);
+}
+
+const filesOfEngine = (page: Page): Promise<string> =>
   worker(page, "worker").evaluate(
     () =>
       new Promise((done) => {

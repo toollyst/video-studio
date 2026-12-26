@@ -4,6 +4,7 @@ use crate::about::define;
 use crate::args::within;
 use crate::commands::shot::spoken;
 use crate::envelope::Refusal;
+use crate::names::Called;
 use crate::work::{Done, Work, at_the_end, there};
 
 define! {
@@ -14,13 +15,13 @@ define! {
         /// The new scene.
         id: SceneId = new,
         /// What it is called.
-        name: String,
+        name: Called,
         /// Where it is. Not together with `newLocation`.
         location: Option<LocationId>,
         /// A location that is made with it.
         new_location as "newLocation": Option<LocationId> = new,
         /// What the new location is called. Without it like the scene.
-        location_name as "locationName": Option<String>,
+        location_name as "locationName": Option<Called>,
         /// What is behind everything.
         sky: Option<Json> => [
             r#"{"kind":"day"}"#,
@@ -52,7 +53,7 @@ define! {
 }
 
 fn create(work: &mut Work, args: Create) -> Done {
-    let Create { id, name, .. } = args;
+    let (id, name) = (args.id, args.name.0);
     let location = match (args.location, args.new_location) {
         (Some(old), None) => {
             there(work.project.locations.get(&old), "location", old)?;
@@ -62,7 +63,7 @@ fn create(work: &mut Work, args: Create) -> Done {
             let all = work.project.locations.values();
             let location = Location {
                 id,
-                name: args.location_name.unwrap_or_else(|| name.clone()),
+                name: args.location_name.map_or_else(|| name.clone(), |is| is.0),
                 order: at_the_end(all.map(|location| &location.order))?,
                 ..Location::default()
             };
