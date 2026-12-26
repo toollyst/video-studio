@@ -4,14 +4,13 @@ import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Args, Command, Follow as Followed, Outline, Point } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
-import { short as exact, type How, Numbers } from "./Numbers.tsx";
+import { short as exact, type How, Numbers, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
 
@@ -40,7 +39,6 @@ const WHENS: [string, string][] = [
   ["exact", "Exactly"],
   ["early", "Ahead"],
 ];
-const seconds = (time: number) => (time / FLICKS_PER_SECOND).toFixed(1);
 // Rounded first, so that nothing is ever shown as -0.00.
 const short = (x: number) => (Math.round(x * 100) / 100 + 0).toFixed(2);
 const round = (x: number) => exact(x, 6);
@@ -59,6 +57,7 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
   const args = into("motion.follow", { placement: id, t: t ?? 0 }, layer);
   const answer = useWatch(t === undefined ? undefined : engine, "motion.follow", args);
   const clock = useClock(engine, id);
+  const textOf = useTimeText();
   const [last, setLast] = useState(answer);
   if (answer && answer !== last) setLast(answer);
   const targets = targetsOf(outline, placement);
@@ -234,7 +233,7 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
       <ol>
         {last.spans.map(({ span, is }) => (
           <li key={span}>
-            {seconds(is.from ?? 0)} s · follows {named(is.target)} · {seconds(is.blend)} s blend{" "}
+            {textOf(is.from ?? 0)} · follows {named(is.target)} · {textOf(is.blend)} blend{" "}
             <Do name="camera.follow" onClick={() => tell({ kind: "off", span })}>
               Delete
             </Do>

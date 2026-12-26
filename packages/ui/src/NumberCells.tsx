@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { type By, Cell, type Turn, useRow } from "./Cell.tsx";
 import type { Slide } from "./hand.ts";
 import { useSteady } from "./use.ts";
@@ -21,6 +21,8 @@ type NumberCellsProps<Its extends Turn> = {
   /** What they are by now, when that can be something else than what is shown yet. */
   ask?: (() => Promise<number[] | undefined>) | undefined;
   show: (x: number) => string;
+  /** What else there is to say about each of them. */
+  more?: ((x: number) => { title: string; mark?: Mark }) | undefined;
   /** Stands behind them. */
   unit?: string;
   mark?: Mark | undefined;
@@ -42,13 +44,26 @@ type NumberCellsProps<Its extends Turn> = {
   pulls?: string;
   /** How much one pixel is, and how far a hand gets. What is typed can go further. */
   step: number;
+  /** What it is after so many steps, when that is not their sum. */
+  moved?: ((x: number, steps: number) => number) | undefined;
   min?: number | undefined;
   max?: number | undefined;
 };
 
+/** Without what an `f64` adds far behind the point. */
+const sum = (x: number, more: number) => Number((x + more).toPrecision(12));
+
+function Sign({ sign, says }: Mark) {
+  return (
+    <span role="img" title={says} aria-label={says}>
+      {sign}
+    </span>
+  );
+}
+
 /** Numbers that belong together. They can be typed, and dragged to the side. */
 export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
-  const { about, labels, values, show, unit, mark, does, hint, off, empty } = props;
+  const { about, labels, values, show, more, unit, mark, does, hint, off, empty } = props;
   const { ask, read, enter, turn } = props;
   const row = useRow<number, Its>({
     about,
@@ -65,14 +80,13 @@ export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
     const about = row.now.current;
     // It comes after what was typed.
     await row.last.current;
-    const { pull, step } = props;
+    const { pull, step, moved = sum } = props;
     const { min = Number.NEGATIVE_INFINITY, max = Number.POSITIVE_INFINITY } = props;
     const its = pull?.(at);
     let from: number[] | undefined;
     const now = (by: number) => {
       from ??= about.values;
-      // Without what an `f64` adds far behind the point.
-      const x = Number(((from[at] || 0) + by * step).toPrecision(12));
+      const x = moved(from[at] || 0, by * step);
       const within = Math.min(max, Math.max(min, x));
       setHeld({ at, x: within });
       return from.with(at, within);
@@ -88,25 +102,25 @@ export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
     <>
       {labels.map((label, at) => {
         const x = held?.at === at ? held.x : (values[at] ?? Number.NaN);
+        const its = Number.isNaN(x) ? undefined : more?.(x);
+        const title = its ? `${its.title}. ${props.title}` : props.title;
         return (
-          <Cell
-            key={label}
-            {...{ label, at, does, hint, begin }}
-            is={Number.isNaN(x) ? "" : show(x)}
-            title={off ?? props.title}
-            off={off !== undefined}
-            going={row.going}
-            send={row.send}
-            pulls={props.pull && props.pulls}
-          />
+          <Fragment key={label}>
+            <Cell
+              {...{ label, at, does, hint, begin }}
+              is={Number.isNaN(x) ? "" : show(x)}
+              title={off ?? title}
+              off={off !== undefined}
+              going={row.going}
+              send={row.send}
+              pulls={props.pull && props.pulls}
+              whole
+            />
+            {its?.mark && <Sign {...its.mark} />}{" "}
+          </Fragment>
         );
       })}
-      {unit}{" "}
-      {mark && (
-        <span role="img" title={mark.says} aria-label={mark.says}>
-          {mark.sign}
-        </span>
-      )}{" "}
+      {unit} {mark && <Sign {...mark} />}{" "}
     </>
   );
 }

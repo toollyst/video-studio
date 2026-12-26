@@ -53,6 +53,8 @@ export type CommandName =
   | "motion.setValueKey"
   | "motion.shift"
   | "motion.stretch"
+  | "motion.toAxes"
+  | "motion.toPath"
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
@@ -111,6 +113,7 @@ export type QuestionName =
   | "motion.layers"
   | "motion.legs"
   | "motion.path"
+  | "motion.tryAs"
   | "play.state"
   | "project.calc"
   | "project.outline"
@@ -1139,7 +1142,7 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
-  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
+  /** Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `place.x`, `place.y` and `place.z` are where something is along each axis, in meters, when no path says that. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once. */
   "motion.setValueKey": {
     /** Whose value it is: something that stands in a scene. Only there it changes. */
     of: string;
@@ -1171,6 +1174,29 @@ export type Args = {
     placement: string;
     /** How many times as long it takes: 2 is twice as long, and so half as fast. */
     rate: number;
+  };
+  /** Makes keys for each axis out of a path, so that something can go up and down in another way than to the side. All is seen as before at every picture. What looks where the path goes gets keys for its angles, too. */
+  "motion.toAxes": {
+    /** What moves. */
+    placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** Makes a path out of the keys for each axis, with as many points as that needs. All is seen as before at every picture. */
+  "motion.toPath": {
+    /** What moves. */
+    placement: string;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be off at most, and how many keys or points it would have. */
+  "motion.tryAs": {
+    /** What moves. */
+    placement: string;
+    /** What it would become: keys for each axis, or a path. */
+    as: "axes" | "path";
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
@@ -1484,15 +1510,15 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of the film. */
+  /** Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way. */
   "time.read": {
     /** What was typed. */
     text: string;
-    /** A moment of the film, or what its first frame is called. */
-    as: "film" | "start";
-    /** The film, for its rate and its first timecode. */
-    film: string;
-    /** The moment from which `+` and `-` go on. Without it the beginning of the film. */
+    /** A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame. */
+    as: "film" | "start" | "scene" | "length" | "shift";
+    /** The film, for its rate and its first timecode. Without it 24 frames in a second, from 0. */
+    film?: string | null | undefined;
+    /** What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it. */
     now?: number | null | undefined;
   };
   /** The place on which something stands. `null` when it hangs in the air. */
@@ -1547,6 +1573,8 @@ export type Args = {
   "view.choose": {
     /** An entity, something in a scene or a shot. An empty text is nothing. */
     id: string;
+    /** Whether the others stay chosen. Then one that is chosen already is no more. */
+    more?: boolean | null | undefined;
   };
   /** Goes to a frame of the film. */
   "view.frame": {
@@ -1574,6 +1602,8 @@ export type Args = {
     scene?: string | null | undefined;
     /** The moment of the scene. */
     t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
     /** The camera in the scene that it is seen through. */
     camera?: string | null | undefined;
     /** Or from where it is seen. */
@@ -1632,6 +1662,8 @@ export type Args = {
     placements?: string[] | null | undefined;
     /** The moment of the scene. */
     t: number;
+    /** The shot in which it is seen, because something can be different there alone. */
+    shot?: string | null | undefined;
   };
   /** Opens a second window that shows one of these, or closes it. */
   "window.second": {
@@ -1765,6 +1797,9 @@ export type Answers = {
   "motion.setValueKey": Done | Refused;
   "motion.shift": Done | Refused;
   "motion.stretch": Done | Refused;
+  "motion.toAxes": Done | Refused;
+  "motion.toPath": Done | Refused;
+  "motion.tryAs": Baked | Refused;
   "part.fetch": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
@@ -2702,7 +2737,7 @@ export type SurfaceValues = {
 };
 
 export type TimeRead = {
-  /** The moment of the film at which `frame` begins. A start has neither. */
+  /** The moment at which `frame` begins, or exactly what was typed when it is not one of the film. A start has neither. */
   t?: number;
   /** The frame nearest to what was typed, from 0. */
   frame?: number;

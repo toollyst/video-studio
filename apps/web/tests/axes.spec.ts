@@ -145,3 +145,73 @@ function apart(page: Page, a: Buffer, b: Buffer): Promise<number> {
     return is.reduce((sum, x, at) => sum + Math.abs(x - (was[at] ?? 0)), 0) / is.length;
   }, both);
 }
+
+test("a ball goes up and down alone, as a path, and each axis alone again", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(page.locator('[data-now-shot^="sh_01kdvdna"]')).toBeVisible();
+  await press(page, "Ball (prop)");
+  await page.getByText("Precisely", { exact: true }).click();
+  const history = page.getByRole("list", { name: "History" }).getByRole("listitem");
+  const to = async (name: string, text: string) => {
+    await field(page, name).fill(text);
+    await page.keyboard.press("Enter");
+  };
+  const go = async (frame: string) => {
+    await to("Frame", frame);
+    await expect(field(page, "Frame")).toHaveValue(frame);
+  };
+  const place = (axis: string) => field(page, `Precise place ${axis}`);
+  await go("0");
+  const [x, y, z] = [
+    await place("x").inputValue(),
+    await place("y").inputValue(),
+    await place("z").inputValue(),
+  ];
+  const still = await picture(page);
+  const begin = await howMany(history);
+
+  await press(page, "Place y over time");
+  await expect(page.locator('[data-field="place.y"] [data-from]')).toHaveText("● over time");
+  await go("24");
+  await to("Precise place y", "3");
+  await expect(place("y")).toHaveValue("3");
+  await go("40");
+  await to("Precise place y", y);
+  await expect(place("y")).toHaveValue(y);
+  await expect(history).toHaveCount(begin + 3);
+  // Only one axis has keys, and the other ones stay where they stand.
+  await expect(page.locator('[data-field^="place."]')).toHaveCount(1);
+  await expect(place("x")).toHaveValue(x);
+  await expect(place("z")).toHaveValue(z);
+  await go("24");
+  await expect(place("y")).toHaveValue("3");
+  await expect.poll(async () => still.equals(await picture(page))).toBe(false);
+  const high = await picture(page);
+  await page.screenshot({ path: info.outputPath("each axis.png") });
+
+  await press(page, "How close?");
+  await expect(page.getByText(/keys, at most 0\.0\d mm and 0\.00° away/)).toBeVisible();
+  await expect(history).toHaveCount(begin + 3);
+  await press(page, "As a path");
+  await expect(history).toHaveCount(begin + 4);
+  await expect(page.getByText("a path says where it is, and not each axis alone")).toBeVisible();
+  await expect(place("y")).toHaveCount(0);
+  expect(await apart(page, high, await picture(page))).toBeLessThan(0.05);
+  await page.screenshot({ path: info.outputPath("as a path.png") });
+
+  await press(page, "Each axis alone");
+  await expect(history).toHaveCount(begin + 5);
+  await expect(place("y")).toHaveValue("3");
+  expect(await apart(page, high, await picture(page))).toBeLessThan(0.05);
+
+  for (let n = 0; n < 5; n++) await press(page, "Undo");
+  await expect(page.locator('[data-do="history.undo"]').first()).toBeDisabled();
+  await go("0");
+  await expect(place("y")).toHaveValue(y);
+  await expect(page.locator('[data-field^="place."]')).toHaveCount(0);
+  await expect.poll(async () => still.equals(await picture(page))).toBe(true);
+});

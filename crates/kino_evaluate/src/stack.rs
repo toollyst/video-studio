@@ -15,6 +15,7 @@ use crate::frame::{swapped, times};
 use crate::kept::Kept;
 use crate::keys::{amount_at, keys_at, lay, solved};
 use crate::layers::{motion_of, written_at};
+use crate::place::places_at;
 use crate::way::{Track, points_of};
 
 /// A moment of the scene, and which one that is in the own time of something. What is written about
@@ -266,6 +267,16 @@ pub fn that_count(motion: &Motion) -> impl Iterator<Item = &Layer> + Clone {
     all.filter(|layer| layer.on && layer.mask.is_empty())
 }
 
+/// Those that lie on top of all others in one shot alone.
+pub(crate) fn on_top<'a>(
+    project: &Project,
+    motion: &'a Motion,
+) -> impl Iterator<Item = (usize, &'a Layer)> + Clone {
+    let all = motion.layers().iter().enumerate();
+    let all = all.filter(|(_, layer)| layer.is_of_shot());
+    all.take(if project.is_for_shot() { usize::MAX } else { 0 })
+}
+
 /// Those that count at `time`, from below. `solo` is whether only the ones are seen that say so,
 /// when there are any. What cannot be calculated is noted in `say`.
 pub(crate) fn stack<'a>(
@@ -276,6 +287,14 @@ pub(crate) fn stack<'a>(
 ) -> Vec<Laid<'a>> {
     let solo = solo && by_hand(motion).any(|(_, layer)| layer.on && layer.solo);
     let all = by_hand(motion).filter(|(_, layer)| !solo || layer.solo);
+    that_weigh(&mut { all }, time, say)
+}
+
+pub(crate) fn that_weigh<'a>(
+    all: &mut dyn Iterator<Item = (usize, &'a Layer)>,
+    time: Time,
+    say: &mut Vec<String>,
+) -> Vec<Laid<'a>> {
     let all = all.filter_map(|(at, layer)| match weight(layer, time) {
         Ok(w) => Some(Laid { at, layer, w: w? }),
         Err(why) => {
@@ -361,6 +380,17 @@ fn lay_all<'a>(
                 let goes = track.looked_at(points, &project.settings.calc, early, own);
                 on = Some(goes.map(|t| (std::rc::Rc::clone(&track), points, t)));
             }
+        }
+        let going = laid
+            .layer
+            .going()
+            .filter(|_| position.is_some() && !covered);
+        if let Some(axes) = going {
+            // What adds begins at nothing, however it stands.
+            let has_all = adds(laid.layer) || axes.all().iter().all(|axis| !axis.keys.is_empty());
+            let still = if has_all { [0.0; 3] } else { below()? };
+            let sorted = !project.breaks(Place::Motion(of.0, of.1), Rule::Times);
+            says = Some(places_at(axes, still, own, sorted));
         }
         if !heard.is_empty() {
             (all.speed, on) = (None, None);
@@ -601,7 +631,10 @@ fn now<'a>(
     if !points.is_empty() {
         let none = points.iter().all(|point| point.t.is_none());
         let none = none && !follows(layer);
+        let none = none && layer.going().is_none();
         part("position", none.then_some("no point has a moment"));
+    } else if layer.going().is_some() {
+        part("position", None);
     } else if follows(layer) {
         let not = "only what covers can follow something";
         part("position", adds(layer).then_some(not));

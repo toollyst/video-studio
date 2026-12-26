@@ -457,7 +457,8 @@ pub fn all_of(layer: &mut Layer) -> impl Iterator<Item = &mut Follow> {
     })
 }
 
-/// Whether a layer says where something is: with a path, or because it follows something.
+/// Whether a layer says where something is: with a path, with keys along an axis, or because it
+/// follows something.
 pub fn says_where(layer: &Layer) -> bool {
-    !points(layer).is_empty() || follows(layer)
+    !points(layer).is_empty() || layer.going().is_some() || follows(layer)
 }

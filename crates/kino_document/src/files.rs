@@ -157,6 +157,8 @@ pub struct Project {
     pub held: Vec<Held>,
     pub(crate) ends: Ends,
     pub formats: Formats,
+    /// Whether it is only what one shot sees, see [`Project::for_shot`].
+    pub(crate) is_for_shot: bool,
 }
 
 /// What this version does not know in a file with a record on every line.

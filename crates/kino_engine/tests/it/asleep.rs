@@ -50,11 +50,17 @@ const ASLEEP: &[(&str, &str)] = &[
          takes/*/layers/*/body takes/*/layers/*/face takes/*/layers/*/channels/*/keys \
          takes/*/layers/*/rig/*/*/set \
          takes/*/layers/*/rig/*/*/at/screen takes/*/layers/*/rig/*/*/at/when \
-         takes/*/layers/*/rig/*/*/at/soft takes/*/layers/*/rig/*/*/at/room takes/*/layers/*/position/axes \
+         takes/*/layers/*/rig/*/*/at/soft takes/*/layers/*/rig/*/*/at/room \
          takes/*/layers/*/position/raw takes/*/layers/*/position/follow/room \
          takes/*/layers/*/position/spans/*/path takes/*/layers/*/position/spans/*/axes \
          takes/*/layers/*/position/spans/*/raw takes/*/layers/*/position/spans/*/follow/room \
          takes/*/layers/*/position/path/points/*/anchor \
+         takes/*/layers/*/position/axes/x/keys/*/kind takes/*/layers/*/position/axes/x/keys/*/pose \
+         takes/*/layers/*/position/axes/x/keys/*/anchor \
+         takes/*/layers/*/position/axes/y/keys/*/kind takes/*/layers/*/position/axes/y/keys/*/pose \
+         takes/*/layers/*/position/axes/y/keys/*/anchor \
+         takes/*/layers/*/position/axes/z/keys/*/kind takes/*/layers/*/position/axes/z/keys/*/pose \
+         takes/*/layers/*/position/axes/z/keys/*/anchor \
          takes/*/layers/*/facing/at/screen takes/*/layers/*/facing/at/when \
          takes/*/layers/*/facing/at/soft takes/*/layers/*/facing/at/room \
          takes/*/layers/*/facing/axes/x/keys/*/kind takes/*/layers/*/facing/axes/x/keys/*/pose \
@@ -72,7 +78,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     (
         "shots.jsonl",
-        "content/text content/entity content/film content/range content/fit cameraClock changes \
+        "content/text content/entity content/film content/range content/fit cameraClock changes/* \
          pins takes stage status sketch lead tail handles alternates alternate sources source \
          framing grades layers lines storyScenes color parked fingerprint",
     ),
@@ -101,6 +107,14 @@ fn take(json: &mut Json, way: &[&str], path: &[String], found: &mut Vec<String>)
         take(one, &way[1..], &[path, &[step]].concat(), found);
     };
     match &mut json.is {
+        // The whole of every entry.
+        Is::List(all) if way == ["*"] => {
+            let name = path.last().unwrap();
+            let gone = all.drain(..).enumerate();
+            found.extend(
+                gone.map(|(at, _)| format!(r#""path":[{},{at}],"name":{name}"#, path.join(","))),
+            );
+        }
         Is::List(all) if way[0] == "*" => {
             let each = all.iter_mut().enumerate();
             each.for_each(|(at, one)| into(one, at.to_string()));
@@ -205,7 +219,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 168);
+    assert_eq!(wanted.len(), 176);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

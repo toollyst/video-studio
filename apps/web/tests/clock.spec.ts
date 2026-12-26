@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import { timecode } from "../../../packages/editor/src/bridge/time.ts";
 import { howMany, listen } from "./film.ts";
+import { call } from "./kept.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1400 } });
@@ -7,10 +9,15 @@ listen();
 // It looks at one picture after another, which takes long on a busy computer.
 test.setTimeout(90_000);
 
+const BOX = "pl_01kdvdna0ae00800000000000a";
+const SECOND = 705_600_000;
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const box = (page: Page) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("button").filter({ hasText: "Box" });
+  page
+    .getByRole("tree", { name: "In this scene" })
+    .getByRole("treeitem")
+    .filter({ hasText: "Box" });
 const holds = (page: Page) => page.getByRole("list", { name: "Holds still" }).getByRole("listitem");
 
 const goesOn = (page: Page) => page.getByRole("combobox", { name: "Size goes on" });
@@ -33,7 +40,7 @@ async function chooseBox(page: Page) {
 /** Goes to a frame. The numbers of its own time say when all of that is there. */
 async function go(page: Page, frame: number, own: number) {
   await type(page, "Frame", `${frame}`);
-  await expect(page.getByText(`own time ${(own / 24).toFixed(3)} s`)).toBeVisible();
+  await expect(page.getByText(`own time ${timecode(own, [24, 1])}`)).toBeVisible();
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
 }
 
@@ -72,7 +79,7 @@ async function find(page: Page): Promise<[number, number]> {
     for (let x = 0.04; x < 1; x += 0.04) {
       await pull(page, [x, y], [0, 0]);
       await page.waitForTimeout(40);
-      if ((await box(page).getAttribute("aria-pressed")) === "true") return [x + 0.02, y];
+      if ((await box(page).getAttribute("aria-selected")) === "true") return [x + 0.02, y];
     }
   }
   throw new Error("The box is nowhere in the picture");
@@ -100,13 +107,13 @@ test("something holds still, comes later and moves every other frame", async ({ 
   const put = await at(page, 28, 24);
   expect(put).not.toBe(there);
   await pull(page, [0.5, 0.05], [0, 0]);
-  await expect(box(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(box(page)).toHaveAttribute("aria-selected", "false");
   await pull(page, [hand[0] + 120 / 960, hand[1]], [0, 0]);
-  await expect(box(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(box(page)).toHaveAttribute("aria-selected", "true");
   await page.screenshot({ path: info.outputPath("put.png") });
 
   await type(page, "Later by", "0.5");
-  await expect(holds(page).getByRole("button").first()).toHaveText("1.5 s");
+  await expect(holds(page).getByRole("button").first()).toHaveText("00:00:01:12");
   expect(await at(page, 40, 24)).toBe(put);
   const odd = await at(page, 43, 27);
   const even = await at(page, 42, 26);
@@ -124,8 +131,57 @@ test("something holds still, comes later and moves every other frame", async ({ 
   await expect(page.locator('[data-now-shot^="sh_01kdvdna"]')).toBeVisible();
   await press(page, "Box (prop)");
   await expect(holds(page)).toHaveCount(1);
-  await expect(field(page, "Later by")).toHaveValue("0.5");
+  await expect(field(page, "Later by")).toHaveValue("00:00:00:12");
   expect(await at(page, 43, 26)).toBe(even);
+});
+
+test("how much later is typed with its own sign, and read as frames", async ({ page }) => {
+  await chooseBox(page);
+  const clock = page.getByRole("group", { name: "Its own time" });
+  const later = field(page, "Later by");
+  const steps = await howMany(history(page));
+  const said = async () => JSON.parse(await call(page, "clock.of", { placement: BOX, t: 0 }));
+  const shifts = async () => (await said()).shift / SECOND;
+  let count = steps;
+  for (const [text, shown, is] of [
+    ["-0.5s", "-00:00:00:12", -0.5],
+    ["-0.25s", "-00:00:00:06", -0.25],
+    ["0.25s", "00:00:00:06", 0.25],
+    ["-1:00", "-00:00:01:00", -1],
+    ["6", "00:00:00:06", 0.25],
+    // This is no frame, and stays exactly what it was.
+    ["0.26s", "00:00:00:06", 0.26],
+  ] as const) {
+    await type(page, "Later by", text);
+    await expect(later).toHaveValue(shown);
+    await expect(clock.getByRole("img", { name: /^between/ })).toHaveCount(is === 0.26 ? 1 : 0);
+    await expect.poll(shifts).toBeCloseTo(is, 9);
+    await expect(history(page)).toHaveCount(++count);
+  }
+  const between = clock.getByRole("img", { name: "between two frames: 0.26 s", exact: true });
+  await expect(between).toBeVisible();
+  await expect(later).toHaveAttribute("title", /^0\.26 s\. /);
+  await later.press("Enter");
+  await later.fill("later");
+  await later.press("Enter");
+  await expect(page.getByRole("alert")).toContainText('"later" is no time');
+  await expect(later).toHaveValue("00:00:00:06");
+  expect(await shifts()).toBeCloseTo(0.26, 9);
+  await expect(history(page)).toHaveCount(count);
+
+  // Every four pixels are a frame, and it stays as far from the nearest one as it was.
+  const name = page.getByText("Later by", { exact: true }).first();
+  const at = await name.boundingBox();
+  const [x, y] = [(at?.x ?? 0) + 5, (at?.y ?? 0) + (at?.height ?? 0) / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 52, y, { steps: 52 });
+  await expect(later).toHaveValue("00:00:00:18");
+  await page.mouse.up();
+  await expect(history(page)).toHaveCount(count + 1);
+  await expect.poll(shifts).toBeCloseTo(0.76, 9);
+  await page.keyboard.press("Control+z");
+  await expect.poll(shifts).toBeCloseTo(0.26, 9);
 });
 
 test("time runs back until something comes", async ({ page }, info) => {
@@ -138,7 +194,7 @@ test("time runs back until something comes", async ({ page }, info) => {
   await type(page, "Speed of time", "-1");
   await expect(why).toBeVisible();
   expect(await at(page, 30, -30)).toBe(first);
-  await type(page, "Later by", "2");
+  await type(page, "Later by", "2s");
   expect(await at(page, 0, 48)).toBe(last);
   expect(await at(page, 18, 30)).toBe(middle);
   expect(await at(page, 48, 0)).toBe(first);
@@ -198,12 +254,12 @@ test("only the key that is meant changes, also when it never comes on screen", a
   await does(every(page).selectOption("4 frames"));
   await go(page, 10, 8);
   await does(goesOn(page).selectOption("By hand"));
-  await does(type(page, "Size out after s", "0.125"));
-  await does(type(page, "Size in after s", "-0.25"));
+  await does(type(page, "Size out after", "0.125"));
+  await does(type(page, "Size in after", "-0.25"));
   await does(every(page).selectOption("frame"));
   await go(page, 3, 3);
-  await expect(field(page, "Size out after s")).toHaveValue("0.125");
-  await expect(field(page, "Size in after s")).toHaveValue("-0.250");
+  await expect(field(page, "Size out after")).toHaveValue("00:00:00:03");
+  await expect(field(page, "Size in after")).toHaveValue("-00:00:00:06");
   await are(["step", "free", "auto", "auto"]);
 
   // Of two that are as near as that it is the nearer one.

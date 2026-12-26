@@ -42,3 +42,14 @@ export async function numbersNow(
   const is = said && "all" in said && said.all.find((one) => one.field === field);
   return is ? numbersIn(is.value) : undefined;
 }
+
+/**
+ * Whether it changes with time by now. Somebody can say so just before typing a number, and what
+ * is on screen only comes after that.
+ */
+export async function hasKeysNow(engine: Engine | undefined, now: Now, of: string, field: string) {
+  const asked = into("value.overTime", { of, t: now.t ?? 0 }, now.layer);
+  const said = await engine?.ask("value.overTime", asked);
+  const is = said && "all" in said && said.all.find((one) => one.field === field);
+  return is ? is.keys !== null : false;
+}

@@ -1,17 +1,21 @@
 //! Who says what a value is, and which of them counts.
 
 use kino_document::{
-    ANGLES, Channel, Entity, Field, Json, Keyed, Layer, LayerId, Motion, Own, Place, Placement,
-    PlacementId, Project, SceneId, Turn,
+    ANGLES, Channel, Entity, Field, Json, Key, Keyed, Layer, LayerId, Motion, Own, PLACES, Place,
+    Placement, PlacementId, Project, SceneId, Turn,
 };
 use kino_math::{AxisOrder, Quat, Time};
 
+use crate::bake::path_in;
 use crate::drawn::as_drawn;
 use crate::facing::read_on_path;
 use crate::fit::angles_at;
+use crate::follow::follows;
+use crate::kept::Kept;
 use crate::keys::numbers_of;
 use crate::stack::{
-    Laid, adds, angle_hidden, is_alone, order_of, plain, row, stack, that_count, that_lean, value,
+    Laid, Now, adds, angle_hidden, is_alone, order_of, places, plain, row, stack, that_count,
+    that_lean, value,
 };
 use crate::way::{goes_somewhere, layer_of};
 
@@ -28,6 +32,7 @@ pub const LAYERS: [&str; 7] = [
 ];
 /// The number of the keys among them, and of what is written about a placement and an entity.
 pub const TIME: usize = 2;
+const SHOT: usize = 1;
 const PLACEMENT: usize = 4;
 const ENTITY: usize = 6;
 
@@ -56,16 +61,18 @@ pub(crate) fn written_at(own: &Own, field: &str, keyed: Keyed, time: Time) -> Op
 
 /// A placement as its keys make it at `time`, and whether its size comes from keys. Notes in `say`
 /// which keys do nothing. `None` when it has none, because most have none and a copy takes time.
+/// The second stack is what lies on top in one shot alone.
 pub(crate) fn own_at<'a>(
     project: &Project,
     scene: SceneId,
     (placement, entity): (&'a Placement, &'a Entity),
-    stack: &[Laid],
+    [stack, on_top]: [&[Laid]; 2],
     time: Time,
     say: &mut Vec<String>,
 ) -> Option<Box<(Own<'a>, bool)>> {
     let is_about = |one: &&Channel| !one.keys.is_empty() && one.is_about(placement.id);
-    let rows = stack.iter().flat_map(|laid| &laid.layer.channels);
+    let rows = stack.iter().chain(on_top);
+    let rows = rows.flat_map(|laid| &laid.layer.channels);
     let mut fields: Vec<&str> = Vec::new();
     for one in rows.filter(is_about) {
         let field = one.field.as_str();
@@ -86,6 +93,10 @@ pub(crate) fn own_at<'a>(
             // Whatever else is written is in the copy already.
             let mut all = [const { None }; 7];
             all[TIME] = value(project, at, stack, (field, keyed), time, &below, None);
+            if !on_top.is_empty() {
+                let below = || all[TIME].clone().or_else(below);
+                all[SHOT] = value(project, at, on_top, (field, keyed), time, &below, None);
+            }
             wins(all).map(|(_, says)| says)
         });
         sized |= field == "at.s" || field.starts_with("body.");
@@ -173,6 +184,9 @@ pub fn said(
 ) -> Option<Said> {
     if let Some(axis) = ANGLES.iter().position(|name| *name == field) {
         return said_angle(project, id, axis, own_time, into);
+    }
+    if let Some(axis) = PLACES.iter().position(|name| *name == field) {
+        return said_place(project, id, axis, own_time, (into, solo));
     }
     let (scene, placement) = project.placements.get(&id)?;
     let own = Own::of(placement, project.entities.get(&placement.entity)?);
@@ -284,6 +298,63 @@ fn said_angle(
         say: layer
             .filter(|_| keys.is_some())
             .and_then(|layer| angle_hidden(project, id, layer, time)),
+    })
+}
+
+/// The same as [`said`] for where something is along one axis. Its keys stand with its path, and
+/// layers lay places on each other like any number.
+fn said_place(
+    project: &Project,
+    id: PlacementId,
+    axis: usize,
+    time: Time,
+    (into, solo): (Option<LayerId>, bool),
+) -> Option<Said> {
+    let (scene, placement) = project.placements.get(&id)?;
+    let of = (*scene, id);
+    let still = *placement.at.p.fixed()?;
+    let motion = motion_of(project, of).0;
+    let mut stack = motion.map_or(Vec::new(), |is| stack(is, time, solo, &mut Vec::new()));
+    let now = Now::by(&placement.clock, time);
+    let laid = |stack: &[Laid]| {
+        let kept = &mut Kept::default();
+        let lies = places(kept, project, of, stack, now, &|| Ok(still), None);
+        Some(lies.ok()?.p?[axis].write())
+    };
+    let layer = motion.and_then(|motion| layer_of(motion, into));
+    let keys = |layer: &Layer| layer.going().map(|axes| axes.all()[axis].keys.write());
+    let keys = layer.and_then(keys).and_then(|keys| keys.to().ok());
+    let keys = keys.filter(|keys: &Vec<Key<Json>>| !keys.is_empty());
+    let mut all = [const { None }; 7];
+    all[TIME] = laid(&stack);
+    all[PLACEMENT] = Some(still[axis].write());
+    stack.retain(|laid| layer.is_none_or(|layer| laid.layer.id != layer.id));
+    let has = |layer: &Layer| {
+        layer
+            .going()
+            .is_some_and(|axes| !axes.all()[axis].keys.is_empty())
+    };
+    Some(Said {
+        keyed: Keyed::Number,
+        all,
+        usual: 0.0.write(),
+        channel: keys.map(|keys| Channel {
+            field: PLACES[axis].into(),
+            keys,
+            ..Channel::default()
+        }),
+        without: laid(&stack),
+        alone: motion
+            .zip(layer)
+            .is_none_or(|(motion, layer)| is_alone(motion, layer)),
+        has_keys: motion.is_some_and(|motion| that_count(motion).any(has)),
+        say: layer.and_then(|layer| {
+            if follows(layer) {
+                return Some("it follows something, which says where it is".into());
+            }
+            let path = !path_in(layer).is_empty();
+            path.then(|| "a path says where it is, and not each axis alone".into())
+        }),
     })
 }
 

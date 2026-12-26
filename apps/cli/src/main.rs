@@ -65,6 +65,8 @@ kino <command>
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
           [--camera <which>] [--report] -o <file.png>
         one frame of the first film as a PNG. The first frame is 0.
+        <time> is 2.5s, a timecode of the film like 00:00:07:05 or 7:05, 173f, or a whole number
+        of flicks, of which a second has 705600000.
         <which> is another camera in the scene of that shot: its id, its label or its name.
         Without --size, the picture is as large as the film.
 

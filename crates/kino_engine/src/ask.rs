@@ -5,12 +5,12 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
     Gimbal, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
-    TimeRead, TryCalc, Under, WhereIs, WordsMissing,
+    TimeRead, TryAs, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
     Broken, Color, Field, Files, Home, Is, Json, LayerId, Place, Placement, PlacementId, Project,
-    Remark, Value, WAYS,
+    Remark, SceneId, ShotId, Value, WAYS,
 };
 use kino_evaluate::{
     Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, differs, layer_of,
@@ -192,6 +192,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "clock.of" => answer_clock(project, ClockOf::read(args)?),
         "camera.explain" => explain_rig(project, around.kept, ExplainRig::read(args)?),
         "motion.gimbal" => gimbal(project, Gimbal::read(args)?),
+        "motion.tryAs" => kino_commands::try_as(project, TryAs::read(args)?),
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
@@ -287,7 +288,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, clock.of, camera.explain, view.pick, under, film.frames, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, under, film.frames, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -427,7 +428,16 @@ fn convert(args: Convert) -> Result<Json, Refusal> {
 fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Result<Json, Refusal> {
     let within = |is: Frame| object([("p", is.p.write()), ("axes", is.axes().to_vec().write())]);
     let where_one = |id| {
-        let is = kept.borrow_mut().whereabouts(project, id, args.t)?;
+        let stands_in = |scene| {
+            project
+                .placements
+                .get(&id)
+                .is_none_or(|(is, _)| *is == scene)
+        };
+        shows(project, args.shot, stands_in).map_err(|why| why.say)?;
+        let mut kept = kept.borrow_mut();
+        let (kept, project) = kept.in_shot(project, args.shot);
+        let is = kept.whereabouts(project, id, args.t)?;
         Ok(object([
             ("p", is.p.write()),
             ("facing", is.facing.write()),
@@ -442,6 +452,23 @@ fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Resul
         _ => Err(Refusal::bad(
             "either \"placement\" or \"placements\", not both",
         )),
+    }
+}
+
+/// That there is this shot, if there is to be one, and that it shows the right scene.
+pub fn shows(
+    project: &Project,
+    shot: Option<ShotId>,
+    is_right: impl Fn(SceneId) -> bool,
+) -> Result<(), Refusal> {
+    let Some(id) = shot else {
+        return Ok(());
+    };
+    let shot = project.shots.get(&id);
+    let (_, shot) = shot.ok_or_else(|| Refusal::unknown(format!("there is no {id}")))?;
+    match shot.scene.is_some_and(is_right) {
+        true => Ok(()),
+        false => Err(Refusal::bad("the shot shows another scene")),
     }
 }
 

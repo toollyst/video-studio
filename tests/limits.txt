@@ -94,6 +94,8 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | motion.setRotationOrder | what it writes turns things as the angles did that were there
 - | motion.setSpeed | the speed is not written, only the moments that it leads to
 - | motion.shift | V-04 looks at the moments
+- | motion.toAxes | it writes only what is seen already, and refuses what cannot be written
+- | motion.toPath | it writes only what is seen already, and refuses what cannot be written
 - | motion.stretch | V-04 looks at the moments, and so does the command itself
 - | placement.delete | it only takes a record away
 - | placement.drop | V-06 looks at "q" and "s"

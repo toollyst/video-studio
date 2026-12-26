@@ -3,13 +3,13 @@ import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Args, Command, Name, Outline, RigLevel, RigSpan } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import type { Chosen } from "../move/layer.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
-import { short as exact, type How, Numbers, useAmount } from "./Numbers.tsx";
+import { short as exact, type How, Numbers, useLength, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
 type Props = {
@@ -50,7 +50,6 @@ const FIRST: Record<Level, string> = {
   hand: "shake",
   fix: "add",
 };
-const short = (time: number) => (time / FLICKS_PER_SECOND).toFixed(1);
 const round = (x: number) => exact(x, 6);
 /** What begins at a moment of a time that runs back is there then, and ends this much later. */
 const MOMENT = FLICKS_PER_SECOND / 1000;
@@ -107,8 +106,9 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
   const level = one.level as Level;
   const called = CALLED[level];
   const [chosen, choose] = useState(0);
-  const [blend, setBlend] = useState("0.5");
-  const amountOf = useAmount();
+  const [blend, setBlend] = useState("0.5s");
+  const lengthOf = useLength();
+  const textOf = useTimeText();
   // One that is added comes between those that begin before and after it. It is chosen then.
   const [before, setBefore] = useState<RigSpan[]>();
   if (before && spans.length > before.length) {
@@ -145,9 +145,9 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
   const add = async () => {
     const p = kind === "add" && span?.p ? { p: span.p } : {};
     const begun = async () => {
-      const within = await amountOf(blend, "duration");
+      const within = await lengthOf(blend);
       if (within === undefined) return undefined;
-      return { level, ...does(next ?? way), ...p, values, blend: flicks(within) };
+      return { level, ...does(next ?? way), ...p, values, blend: within };
     };
     setBefore(spans);
     if (!(await tell("camera.addSpan", begun(), true))) setBefore(undefined);
@@ -156,10 +156,10 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
     const name = targets.find(([id]) => id === span.target)?.[1] ?? "something that is gone";
     const what = span.kind === "look" ? `look at ${name}` : span.kind;
     const [begins = null, stops = null] = onScreen(span.range, back);
-    const since = begins === null ? "– " : short(begins);
-    const until = stops === null ? " s –" : `${begins === null ? "" : "–"}${short(stops)} s`;
+    const since = begins === null ? "– " : textOf(begins);
+    const until = stops === null ? " –" : `${begins === null ? "" : "–"}${textOf(stops)}`;
     const time = span.range ? since + until : "always";
-    return `${time} · ${what} · ${short(span.blend)} s blend`;
+    return `${time} · ${what} · ${textOf(span.blend)} blend`;
   };
   return (
     <div data-level={level} data-counts={one.counts}>
@@ -226,22 +226,18 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
       {span && (
         <Numbers
           about={String(at)}
-          as="duration"
-          labels={["from s", "for s", "blend s"].map((label) => `${called} ${label}`)}
-          values={[begins, lasts, span.blend].map((time) =>
-            time === null ? Number.NaN : time / FLICKS_PER_SECOND,
-          )}
-          show={exact}
-          unit=""
+          as="moment"
+          labels={["from", "for", "blend"].map((label) => `${called} ${label}`)}
+          values={[begins, lasts, span.blend].map((time) => time ?? Number.NaN)}
           empty
           does="camera.setRig"
           args={([from = 0, long = 0, blend = 0], how) => {
-            const its = { level, span: at, blend: flicks(blend) };
+            const its = { level, span: at, blend };
             if (Number.isNaN(blend)) return undefined;
             // An empty end or beginning is none.
             if (how.at === 2) return about(its, how);
-            const own = Number.isNaN(from) ? {} : { own: flicks(from) };
-            const ends = Number.isNaN(long) ? { always: true } : { len: flicks(long) };
+            const own = Number.isNaN(from) ? {} : { own: from };
+            const ends = Number.isNaN(long) ? { always: true } : { len: long };
             return about({ ...its, ...own, ...ends }, how);
           }}
         />
@@ -263,8 +259,7 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
           aria-label={`${called}: how long the new one comes in`}
           value={blend}
           onChange={({ target }) => setBlend(target.value)}
-        />{" "}
-        s
+        />
       </label>{" "}
       <Do name="camera.addSpan" onClick={add}>
         Add span

@@ -1138,6 +1138,37 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"rate\":2}",
   },
   {
+    name: "motion.toAxes", kind: "command", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "축마다 따로", en: "Move along each axis alone" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "motion.toPath", kind: "command", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "다시 동선으로", en: "Move along a path" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "motion.tryAs", kind: "question", permission: "see", cost: "long", cancel: false,
+    title: { ko: "바꾸면 달라지는 것", en: "What keys for each axis would change" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "as", is: "\"axes\" or \"path\"", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"as\":\"axes\"}",
+  },
+  {
     name: "part.fetch", kind: "app", permission: "see", cost: "long", cancel: false,
     title: { ko: "그림과 비디오 조각 받기", en: "Get what reads pictures and writes videos" },
     args: [],
@@ -1627,12 +1658,12 @@ export const TABLE = [
     title: { ko: "친 시각 읽기", en: "Read a time" },
     args: [
       { name: "text", is: "a text", needed: true },
-      { name: "as", is: "\"film\" or \"start\"", needed: true },
-      { name: "film", is: "fi_…", needed: true },
+      { name: "as", is: "\"film\" or \"start\" or \"scene\" or \"length\" or \"shift\"", needed: true },
+      { name: "film", is: "fi_…", needed: false },
       { name: "now", is: "a time in flicks", needed: false },
     ],
-    when: ["engine", "film"],
-    example: "{\"text\":\"7:05\",\"as\":\"film\",\"film\":\"fi_…\"}",
+    when: ["engine"],
+    example: "{\"text\":\"7:05\",\"as\":\"film\"}",
   },
   {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -1708,6 +1739,7 @@ export const TABLE = [
     title: { ko: "고르기", en: "Choose" },
     args: [
       { name: "id", is: "a text", needed: true },
+      { name: "more", is: "true or false", needed: false },
     ],
     when: [],
     example: "{\"id\":\"A\"}",
@@ -1747,6 +1779,7 @@ export const TABLE = [
       { name: "n", is: "a whole number", needed: false },
       { name: "scene", is: "sc_…", needed: false },
       { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
       { name: "camera", is: "pl_…", needed: false },
       { name: "view", is: "{ p, q, lens, sensor }", needed: false },
       { name: "point", is: "a list of 2, each a number", needed: true },
@@ -1816,6 +1849,7 @@ export const TABLE = [
       { name: "placement", is: "pl_…", needed: false },
       { name: "placements", is: "a list, each pl_…", needed: false },
       { name: "t", is: "a time in flicks", needed: true },
+      { name: "shot", is: "sh_…", needed: false },
     ],
     when: ["engine"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",

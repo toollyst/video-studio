@@ -6,6 +6,7 @@ use std::rc::Rc;
 use kino_document::{Breaks, Place, PlacementId, Point, Project, SceneId};
 
 use crate::follow::Moment;
+use crate::in_shot::InShot;
 use crate::order::{Needs, Order};
 use crate::still::{StillOne, Stills};
 use crate::way::Track;
@@ -32,6 +33,10 @@ pub struct Kept {
     pub(crate) open: Vec<Moment>,
     /// Whether one of them is calculated right now.
     pub(crate) inside: bool,
+    /// Whether somebody only looks at where things are, and not at how fast.
+    pub(crate) no_speeds: bool,
+    /// The last shot that had something of its own.
+    pub(crate) shot: Option<Box<InShot>>,
     /// How many of them were calculated.
     #[cfg(test)]
     pub looked: usize,

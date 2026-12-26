@@ -1,0 +1,22 @@
+# What goes along each axis alone. Comes after `two-shots.txt`, `keys.txt`, `rig.txt` and `follow.txt`.
+hopping = placement.drop {"scene":"$set","entity":"$ball","p":[-4,0.5,2]}
+motion.setValueKey {"of":"$hopping","field":"place.x","t":0,"v":-4}
+motion.setValueKey {"of":"$hopping","field":"place.x","t":2822400000,"v":4}
+motion.setValueKey {"of":"$hopping","field":"place.y","t":0,"v":3}
+motion.setValueKey {"of":"$hopping","field":"place.y","t":705600000,"v":0.5}
+motion.setValueKey {"of":"$hopping","field":"place.y","t":1411200000,"v":2}
+motion.setValueKey {"of":"$hopping","field":"place.y","t":2116800000,"v":0.5}
+motion.setKeyShape {"of":"$hopping","field":"place.y","t":705600000,"shape":"free"}
+motion.setKeyShape {"of":"$hopping","field":"place.y","t":705600000,"in":{"t":-235200000,"v":1.9},"out":{"t":235200000,"v":1.2}}
+layer.add {"placement":"$hopping","layer":"ly_00000000000000000000000005","mode":"add"}
+layer.set {"placement":"$hopping","layer":"ly_00000000000000000000000005","weight":0.5}
+motion.setValueKey {"of":"$hopping","into":"ly_00000000000000000000000005","field":"place.z","t":0,"v":0}
+motion.setValueKey {"of":"$hopping","into":"ly_00000000000000000000000005","field":"place.z","t":2822400000,"v":-3}
+
+thrown = placement.drop {"scene":"$set","entity":"$ball","p":[0,0.5,0]}
+motion.setPointAt {"placement":"$thrown","t":0,"p":[-3,1,0.5]}
+motion.setPointAt {"placement":"$thrown","t":1411200000,"p":[0,4,-1]}
+motion.setPointAt {"placement":"$thrown","t":2822400000,"p":[3,1,2]}
+motion.toAxes {"placement":"$thrown"}
+motion.setValueKey {"of":"$thrown","field":"place.y","t":1411200000,"v":3.5}
+placement.setParent {"placement":"$thrown","parent":"$car","t":705600000}

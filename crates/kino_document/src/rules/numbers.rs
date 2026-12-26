@@ -7,6 +7,7 @@ use crate::field::Field;
 use crate::files::Project;
 use crate::json::{Is, Json};
 use crate::records::{Placement, Turn, TurnAxes};
+use crate::scene_records::Axes;
 use crate::value::Value;
 
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
@@ -29,6 +30,20 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             for (i, key) in axis.keys.iter().enumerate() {
                 if !TurnAxes::can_be_counted(key) {
                     say(way(&to, name, &[i]), beyond());
+                }
+            }
+        }
+        let axes = layer.position.iter().filter_map(|is| is.axes.as_ref());
+        for (axis, name) in axes.flat_map(Axes::all).zip([
+            "position.axes.x.keys.#",
+            "position.axes.y.keys.#",
+            "position.axes.z.keys.#",
+        ]) {
+            for (i, key) in axis.keys.iter().enumerate() {
+                let handles = [&key.r#in, &key.out].into_iter().flatten();
+                let mut ends = handles.map(|handle| key.v + handle.v).chain([key.v]);
+                if ends.any(|x| !x.is_finite()) {
+                    say(way(&to, name, &[i]), too_large());
                 }
             }
         }
@@ -114,6 +129,11 @@ fn beyond() -> Wrong {
     (say, "write one from -1000000 to 1000000", true)
 }
 
+fn too_large() -> Wrong {
+    let say = "a number is too large: that".into();
+    (say, "write one below 1.8e308", true)
+}
+
 fn turn(is: Turn) -> Option<Wrong> {
     let q = match is {
         Turn::Quat(q) => q,
@@ -149,8 +169,7 @@ fn value(name: &str, value: &Json) -> Option<Wrong> {
         }
     }
     if endless(value) {
-        let say = "a number is too large: that".into();
-        return Some((say, "write one below 1.8e308", true));
+        return Some(too_large());
     }
     match name {
         "at.q" => turn(value.clone().to().ok()?),

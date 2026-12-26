@@ -2,7 +2,7 @@
 //! needs, so a new one is in the tests by itself. `kino_session` uses this file too.
 
 use kino_document::{
-    ANGLES, EntityId, Is, Json, Kept, LayerId, Own, Place, PlacementId, PointId, Project,
+    ANGLES, EntityId, Is, Json, Kept, LayerId, Own, PLACES, Place, PlacementId, PointId, Project,
 };
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -257,7 +257,8 @@ fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(Placement
         let one = dice.pick(&all)?;
         let fields = Own::of(one, project.entities.get(&one.entity)?).keyable();
         let fields = fields.into_iter().map(|(field, _)| field);
-        let fields: Vec<_> = fields.chain(ANGLES.map(String::from)).collect();
+        let fields = fields.chain(ANGLES.map(String::from));
+        let fields: Vec<_> = fields.chain(PLACES.map(String::from)).collect();
         let field = fields.get(dice.below(fields.len()))?.clone();
         let frame = dice.below(200) as i64;
         return Some((
@@ -275,6 +276,12 @@ fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(Placement
         for channel in layers.flat_map(|layer| &layer.channels) {
             let field = &channel.field[..];
             all.extend(channel.keys.iter().map(|key| (*of, field, key.t)));
+        }
+        let layers = motion.takes.iter().flat_map(|take| &take.layers);
+        for axes in layers.filter_map(|layer| layer.going()) {
+            for (field, axis) in PLACES.into_iter().zip(axes.all()) {
+                all.extend(axis.keys.iter().map(|key| (*of, field, key.t)));
+            }
         }
         let layers = motion.takes.iter().flat_map(|take| &take.layers);
         for axes in layers.filter_map(|layer| layer.turning()) {

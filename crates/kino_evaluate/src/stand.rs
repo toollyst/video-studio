@@ -1,8 +1,8 @@
 //! Where everything in a scene stands at a moment, and how it is turned.
 
 use kino_document::{
-    Along, Body, Entity, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement, PlacementId,
-    Project, Rig, Rule, SceneId, Turn,
+    Along, Body, Entity, Facing, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement,
+    PlacementId, Project, Rig, Rule, SceneId, Turn, TurnAxes,
 };
 use kino_frame::{Camera, Place};
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, length, subtract, unit};
@@ -18,7 +18,9 @@ use crate::order::{AROUND, Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
-use crate::stack::{Angles, Laid, Now, On, adds, back, laid_at, looks, places, stack};
+use crate::stack::{
+    Angles, Laid, Now, On, adds, back, laid_at, looks, on_top, places, stack, tells, that_weigh,
+};
 use crate::still::{Part, Slot, Stills};
 
 /// What is found of a scene, one grain after another in their order.
@@ -41,6 +43,8 @@ struct Known<'a> {
     /// How it moves, unless that is broken, and what of it counts now.
     motion: Option<&'a Motion>,
     stack: Vec<Laid<'a>>,
+    /// What lies on top of that in one shot alone.
+    on_top: Vec<Laid<'a>>,
     /// What it stands on, when it is a camera.
     rig: Option<Stand<'a>>,
     /// How many levels of that are looked at, and how many of its layers can turn it.
@@ -229,7 +233,7 @@ impl Kept {
         all.on_rig(self, number, is, &mut spot)?;
         let seen = |lies| match all.all[number].rig {
             Some(rig) => {
-                let on = rig.place(lies, || Ok(lies), all.all[number].time).ok()?;
+                let on = rig.place(lies, &|| Ok(lies), all.all[number].time).ok()?;
                 Some(on.map_or(lies, |[_, p]| p))
             }
             None => Some(lies),
@@ -345,7 +349,8 @@ impl Known<'_> {
     ) -> Result<f64, String> {
         let half = FLICKS_PER_SECOND / 2000;
         let clock = self.is.as_ref().ok().map(|(is, _)| &is.clock);
-        let clock = clock.filter(|_| self.stack.iter().any(|laid| follows(laid.layer)));
+        let mut all = self.stack.iter().chain(&self.on_top);
+        let clock = clock.filter(|_| all.any(|laid| follows(laid.layer)));
         let mut near = |by| {
             let later = |t: Time| Time::from_flicks(t.flicks().saturating_add(by));
             let (scene, own) = match clock {
@@ -527,18 +532,77 @@ impl<'a> Standing<'a> {
             on: Vec::new(),
             say: Vec::new(),
         };
+        let place = |p| along.map_or(p, |frame| frame.place(p));
+        // Where it is in that.
+        let mut within = spot.p;
         for step in STEPS {
             match step {
                 Step::Stand => spot = self.own_spot(kept, number, is)?,
                 Step::Rig => self.on_rig(kept, number, is, &mut spot)?,
                 Step::Along => {
-                    let place = |p| along.map_or(p, |frame| frame.place(p));
+                    within = spot.p;
                     (spot.p, spot.eye) = (place(spot.p), place(spot.eye));
+                }
+                Step::InShot => {
+                    if let Some(p) = self.in_shot(kept, number, is, within, &mut spot)? {
+                        spot.p = place(p);
+                    }
                 }
                 _ => {}
             }
         }
         Ok(spot)
+    }
+
+    /// Where it is in what it goes along with, when that is another place in this shot alone.
+    /// `within` is where it would be there.
+    fn in_shot(
+        &self,
+        kept: &mut Kept,
+        number: usize,
+        is: &Placement,
+        within: [f64; 3],
+        spot: &mut Spot,
+    ) -> Result<Option<[f64; 3]>, String> {
+        let known = &self.all[number];
+        let (false, Some(motion)) = (known.on_top.is_empty(), known.motion) else {
+            return Ok(None);
+        };
+        let (project, of) = (self.project, (self.scene, is.id));
+        let below = || Ok(within);
+        let now = self.now(known);
+        let lies = places(kept, project, of, &known.on_top, now, &below, None)?;
+        spot.say.extend(lies.say);
+        if lies.p.is_some() && !kept.inside && !kept.no_speeds {
+            let mut at = |now: Now| {
+                let (p, stack) = self.lies(kept, is, motion, now)?;
+                let p = self.lies_on_rig(known, is, &stack, p, now)?;
+                let below = || Ok(p);
+                let on_top = that_weigh(&mut on_top(project, motion), now.own, &mut Vec::new());
+                let lies = places(kept, project, of, &on_top, now, &below, None)?;
+                Ok(lies.p.unwrap_or(p))
+            };
+            spot.speed = known.speed(self.time, &mut at)?;
+        }
+        Ok(lies.p)
+    }
+
+    /// Where a camera is on what it stands on then, when it is at `lies` without that.
+    fn lies_on_rig(
+        &self,
+        known: &Known,
+        is: &Placement,
+        stack: &[Laid],
+        lies: [f64; 3],
+        now: Now,
+    ) -> Result<[f64; 3], String> {
+        let rig = known.rig.and_then(|_| Stand::of(stack, known.levels));
+        let Some(rig) = rig else {
+            return Ok(lies);
+        };
+        let stands = || fixed(&is.at.p, "position").copied();
+        let on = rig.place(lies, &stands, now.own)?;
+        Ok(on.map_or(lies, |[_, p]| p))
     }
 
     /// Where it is in what it goes along with.
@@ -556,7 +620,7 @@ impl<'a> Standing<'a> {
             say: lies.say,
         };
         // Nobody who only looks at where something is asks how fast it is.
-        let motion = known.motion.filter(|_| !kept.inside);
+        let motion = known.motion.filter(|_| !kept.inside && !kept.no_speeds);
         if let (Some(motion), Some(_), None) = (motion, lies.p, lies.speed) {
             // Several say where it is: how far it comes within a millisecond.
             let mut at = |now| self.lies(kept, is, motion, now).map(|(p, _)| p);
@@ -595,22 +659,18 @@ impl<'a> Standing<'a> {
     ) -> Result<(), String> {
         let stands = || fixed(&is.at.p, "position").copied();
         let known = &self.all[number];
-        let place = |rig: Stand, lies, time| rig.place(lies, stands, time);
         let (Some(rig), Some(motion)) = (known.rig, known.motion) else {
             return Ok(());
         };
-        let Some([eye, p]) = place(rig, spot.p, known.time)? else {
+        let Some([eye, p]) = rig.place(spot.p, &stands, known.time)? else {
             return Ok(());
         };
-        let is_inside = kept.inside;
+        let asks = !kept.inside && !kept.no_speeds;
         let mut at = |now: Now| {
             let (lies, stack) = self.lies(kept, is, motion, now)?;
-            let rig = Stand::of(&stack, known.levels);
-            let on = rig.map(|rig| place(rig, lies, now.own));
-            let on = on.transpose()?.flatten();
-            Ok::<_, String>(on.map_or(lies, |[_, p]| p))
+            self.lies_on_rig(known, is, &stack, lies, now)
         };
-        if !is_inside {
+        if asks {
             spot.speed = known.speed(self.time, &mut at)?;
         }
         (spot.eye, spot.p) = (eye, p);
@@ -659,12 +719,12 @@ impl<'a> Standing<'a> {
         let bend = bend.and_then(|frame| Some((frame.turn, frame.stretch?)));
         let bend = bend.map(|(turn, by)| times(&swapped(&turn), &times(&by, &turn)));
         // The angles of the layer `n` now. Those of one that adds begin at nothing.
-        let angles_of = |n: usize, looks: &Looks| {
+        let angles_of = |laid: &Laid, looks: &Looks| {
             let Looks::Turned(axes) = looks else {
                 return None;
             };
             let none = Turn::Angles([0.0; 3], axes.order);
-            let more = adds(known.stack[n].layer);
+            let more = adds(laid.layer);
             let at = At::Motion(self.scene, is.id);
             let sorted = !self.project.breaks(at, Rule::Times);
             let still = if more { &none } else { &written };
@@ -680,7 +740,7 @@ impl<'a> Standing<'a> {
             match step {
                 Step::Stand => {
                     for (n, looks) in all[..first].iter().enumerate() {
-                        let said = angles_of(n, looks);
+                        let said = angles_of(&known.stack[n], looks);
                         if let Some(more) = said.filter(|_| adds(known.stack[n].layer)) {
                             let below = (turn, angles);
                             (turn, angles) = known.stack[n].add_turn(below, more, None);
@@ -713,7 +773,7 @@ impl<'a> Standing<'a> {
                 Step::Along => turn = along.map_or(turn, |frame| times(&frame.turn, &turn)),
                 Step::Look => {
                     for (n, looks) in all.iter().enumerate().skip(first) {
-                        let said = angles_of(n, looks);
+                        let said = angles_of(&known.stack[n], looks);
                         if let Some(more) = said.filter(|_| adds(known.stack[n].layer)) {
                             let (below, within) = ((turn, angles), along.map(|frame| &frame.turn));
                             (turn, angles) = known.stack[n].add_turn(below, more, within);
@@ -772,6 +832,22 @@ impl<'a> Standing<'a> {
                         };
                         rig.hand(turn, known.time, lens)
                     });
+                }
+                Step::InShot => {
+                    for laid in &known.on_top {
+                        let axes = turned_in_shot(laid.layer).map(Looks::Turned);
+                        let Some((order, e)) = axes.and_then(|axes| angles_of(laid, &axes)) else {
+                            continue;
+                        };
+                        if adds(laid.layer) {
+                            let (below, within) = ((turn, angles), along.map(|frame| &frame.turn));
+                            (turn, angles) = laid.add_turn(below, (order, e), within);
+                        } else if let Some(is) = order.turn(e).to_axes() {
+                            let is = along.map_or(is, |frame| times(&frame.turn, &is));
+                            turn = laid.turn(turn, is);
+                            angles = laid.is_all().then_some((order, e));
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -880,7 +956,8 @@ impl<'a> Standing<'a> {
 
         let sized = turned.sized || !measured(&entity.body);
         let mut say = turned.say.clone();
-        let focus = known.stack.iter().rev().map(|laid| &laid.layer.focus);
+        let all = known.stack.iter().chain(&known.on_top).rev();
+        let focus = all.map(|laid| &laid.layer.focus);
         if let (What::Camera(lens), Some(focus)) =
             (&mut what, focus.into_iter().find(|focus| !focus.is_empty()))
         {
@@ -947,7 +1024,7 @@ pub fn on_rig_at(
 ) -> Option<[f64; 3]> {
     let lies = laid_at(project, id, motion, Some(below), now);
     let on = rig_of(project, id, motion, now.own).and_then(|rig| {
-        rig.place(lies.unwrap_or(below), || Ok(below), now.own)
+        rig.place(lies.unwrap_or(below), &|| Ok(below), now.own)
             .ok()?
     });
     on.map(|[_, p]| p).or(lies)
@@ -976,7 +1053,7 @@ pub fn dolly_at(project: &Project, id: PlacementId, own_time: Time) -> Option<[f
     let Some(rig) = Stand::of(&stack, 1) else {
         return Some(lies);
     };
-    let on = rig.whole().place(lies, stands, own_time).ok()?;
+    let on = rig.whole().place(lies, &stands, own_time).ok()?;
     Some(on.map_or(lies, |[_, p]| p))
 }
 
@@ -1001,7 +1078,7 @@ pub fn under_rig(
             true => fixed(&is.at.p, "position").copied(),
             false => Ok(lies),
         };
-        let on = rig.place(lies, stands, own_time).ok()?;
+        let on = rig.place(lies, &stands, own_time).ok()?;
         Some(on.map_or(lies, |[_, p]| p))
     })
 }
@@ -1031,6 +1108,7 @@ pub(crate) struct Found<'a> {
     turning: usize,
     /// Its own time, when its clock does not say that.
     own: Option<Time>,
+    project: &'a Project,
 }
 
 impl<'a> Found<'a> {
@@ -1054,8 +1132,24 @@ impl<'a> Found<'a> {
             levels,
             turning: usize::MAX,
             own: None,
+            project,
         }
     }
+
+    /// What lies on top of it in one shot alone.
+    pub fn on_top(&self) -> impl Iterator<Item = &'a Layer> {
+        let project = self.project;
+        let all = self.motion.into_iter();
+        let all = all.flat_map(move |motion| on_top(project, motion));
+        all.map(|(_, layer)| layer).filter(|layer| layer.on)
+    }
+}
+
+/// The angles that a layer has in one shot alone.
+fn turned_in_shot(layer: &Layer) -> Option<&TurnAxes> {
+    let looks = |facing: &Facing| facing.at.is_some() || facing.along.is_some();
+    let axes = layer.turning().filter(|_| tells(layer, "facing"));
+    axes.filter(|_| !layer.facing.as_ref().is_some_and(looks))
 }
 
 /// What of it can be known without the others.
@@ -1070,6 +1164,7 @@ fn known<'a>(
         levels,
         turning,
         own,
+        ..
     }: Found<'a>,
 ) -> Known<'a> {
     let mut say = Vec::from_iter(held);
@@ -1077,6 +1172,21 @@ fn known<'a>(
     let fast = clock.map_or(1.0, |clock| clock.times_at(time));
     let time = own.unwrap_or_else(|| clock.map_or(time, |clock| clock.own(time)));
     let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
+    let on_top = motion.map_or(Vec::new(), |motion| {
+        that_weigh(&mut on_top(project, motion), time, &mut say)
+    });
+    for laid in &on_top {
+        let Layer { facing, rig, .. } = laid.layer;
+        let looks = facing
+            .as_ref()
+            .is_some_and(|is| is.at.is_some() || is.along.is_some());
+        if looks && tells(laid.layer, "facing") {
+            say.push("it cannot look at something else in one shot alone yet".into());
+        }
+        if rig.is_some() {
+            say.push("it cannot stand on something else in one shot alone yet".into());
+        }
+    }
     let mut rig = Stand::of(&stack, levels);
     if let (Some(on), Ok((_, entity))) = (rig, &is) {
         if entity.kind == "camera" {
@@ -1090,13 +1200,14 @@ fn known<'a>(
         }
     }
     let own = is.as_ref().ok();
-    let own = own.and_then(|is| own_at(project, scene, *is, &stack, time, &mut say));
+    let own = own.and_then(|is| own_at(project, scene, *is, [&stack, &on_top], time, &mut say));
     Known {
         time,
         fast,
         is,
         motion,
         stack,
+        on_top,
         rig,
         levels,
         turning,

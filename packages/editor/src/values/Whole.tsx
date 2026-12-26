@@ -2,11 +2,10 @@ import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
 import { newId } from "../bridge/id.ts";
 import type { Command, Name, Outline } from "../bridge/messages.ts";
-import { flicks } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, placementName } from "../names.ts";
 import { targetsOf } from "./Facing.tsx";
-import { Numbers, short } from "./Numbers.tsx";
+import { Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
 type Props = {
@@ -128,12 +127,11 @@ export function Whole({ outline, placement: one, moves, copied, copy, now, run }
               args={([percent = 100]) => ({ placement, rate: percent / 100 })}
             />
             <Numbers
-              as="duration"
+              as="shift"
               labels={["Motion later by"]}
               values={[0]}
-              show={short}
               does="motion.shift"
-              args={([by = 0]) => ({ placement, by: flicks(by) })}
+              args={([by = 0]) => ({ placement, by })}
             />
           </p>
           <p>

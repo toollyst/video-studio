@@ -19,15 +19,15 @@ const RED: &str = r#"{"space":"acescg","v":[1,0.2,0.3]}"#;
 /// A color as only a newer version knows it.
 const NEWER: &str = r#"{"space":"zz2030","v":[0.1,0.2,0.3]}"#;
 
-fn part(dice: &mut Dice) -> f64 {
+pub(crate) fn part(dice: &mut Dice) -> f64 {
     dice.below(1 << 30) as f64 / f64::from(1 << 30)
 }
 
-fn layer_id(n: usize) -> LayerId {
+pub(crate) fn layer_id(n: usize) -> LayerId {
     LayerId::new(n as u64 + 1, [3; 10])
 }
 
-fn read<T: Field + Default + 'static>(json: &str) -> T {
+pub(crate) fn read<T: Field + Default + 'static>(json: &str) -> T {
     Json::read(json, 1)
         .unwrap()
         .to()
@@ -74,7 +74,15 @@ fn some_layer(dice: &mut Dice, n: usize) -> Layer {
         }
     };
     let mut rest = String::new();
-    if dice.below(3) > 0 {
+    let place = dice.below(6);
+    if place == 0 {
+        let each = ["x", "y", "z"].map(|axis| {
+            let keys = keys(dice, &times, &mut |dice| number(dice, 10.0));
+            (dice.below(3) > 0).then(|| format!(r#""{axis}":{{{keys}}}"#))
+        });
+        let each: Vec<_> = each.into_iter().flatten().collect();
+        rest += &format!(r#","position":{{"axes":{{{}}}}}"#, each.join(","));
+    } else if place > 2 {
         let points = times.iter().map(|t| {
             let (id, p) = (dice.id("pt"), dice.point());
             let shape = ["auto", "corner", "free"][dice.below(3)];
@@ -138,7 +146,11 @@ fn some_layer(dice: &mut Dice, n: usize) -> Layer {
 
 /// A box in the two shots, with these layers. It can be in something that is turned, and have a
 /// time of its own.
-fn world(layers: Vec<Layer>, parent: bool, clock: &str) -> (World, SceneId, PlacementId) {
+pub(crate) fn world(
+    layers: Vec<Layer>,
+    parent: bool,
+    clock: &str,
+) -> (World, SceneId, PlacementId) {
     let mut world = World::new();
     let of = *world.project.motions.keys().next().unwrap();
     let ball = *world.project.placements.keys().nth(2).unwrap();
@@ -167,7 +179,7 @@ fn world(layers: Vec<Layer>, parent: bool, clock: &str) -> (World, SceneId, Plac
     (world, of.0, of.1)
 }
 
-fn some_world(dice: &mut Dice, count: usize) -> (World, SceneId, PlacementId) {
+pub(crate) fn some_world(dice: &mut Dice, count: usize) -> (World, SceneId, PlacementId) {
     let layers = (0..count).map(|n| some_layer(dice, n)).collect();
     let clock = match dice.below(8) {
         0 => r#"{"rate":[1,2]}"#,
@@ -180,7 +192,7 @@ fn some_world(dice: &mut Dice, count: usize) -> (World, SceneId, PlacementId) {
     world(layers, parent, clock)
 }
 
-fn layers(project: &Project, id: PlacementId) -> &[Layer] {
+pub(crate) fn layers(project: &Project, id: PlacementId) -> &[Layer] {
     let all = project.motions.iter().find(|((_, one), _)| *one == id);
     all.map_or(&[], |(_, motion)| motion.layers())
 }
@@ -202,9 +214,9 @@ fn run(
 
 /// How far two of them are off, whatever the commands say: metres, degrees, and values.
 #[derive(Debug, Default)]
-struct Apart {
-    far: f64,
-    turn: f64,
+pub(crate) struct Apart {
+    pub far: f64,
+    pub turn: f64,
     value: f64,
     /// Of a color or a switch.
     light: f64,
@@ -226,7 +238,7 @@ fn seen_times(project: &Project, scene: SceneId, id: PlacementId) -> Vec<Time> {
     all.into_iter().map(Time::from_flicks).collect()
 }
 
-fn apart(a: &Project, b: &Project, scene: SceneId, id: PlacementId) -> Apart {
+pub(crate) fn apart(a: &Project, b: &Project, scene: SceneId, id: PlacementId) -> Apart {
     let mut all = Apart::default();
     let times = seen_times(a, scene, id);
     assert_eq!(end_of(a, scene), end_of(b, scene));
@@ -305,7 +317,7 @@ fn apart(a: &Project, b: &Project, scene: SceneId, id: PlacementId) -> Apart {
 }
 
 impl Apart {
-    fn is_near(&self) -> bool {
+    pub fn is_near(&self) -> bool {
         self.far <= 1e-4
             && self.turn <= 0.1
             && self.value <= 1.0 / 5000.0
@@ -367,7 +379,7 @@ fn some_merges(seed: u64, many: usize) {
 }
 
 /// Why two of them may not become one.
-const WHY: [&str; 6] = [
+pub(crate) const WHY: [&str; 6] = [
     "would be",
     "the scene would end at",
     "add in different ways",
@@ -377,7 +389,7 @@ const WHY: [&str; 6] = [
 ];
 
 /// Whether it is not near enough, though nothing else that there is explains it.
-fn is_late(why: &Refusal) -> bool {
+pub(crate) fn is_late(why: &Refusal) -> bool {
     let known = ["because a layer above", "when its scene is over"];
     why.say.contains("would be") && !known.iter().any(|one| why.say.contains(one))
 }
@@ -410,7 +422,7 @@ many! {
 }
 
 /// Layers with an id and a name each, from below. The rest is what they are.
-fn these(all: &[&str]) -> Vec<Layer> {
+pub(crate) fn these(all: &[&str]) -> Vec<Layer> {
     let layers = all.iter().enumerate().map(|(n, is)| {
         let id = layer_id(n);
         read(&format!(r#"{{"id":"{id}","name":"Layer {n}",{is}}}"#))
@@ -419,7 +431,7 @@ fn these(all: &[&str]) -> Vec<Layer> {
 }
 
 /// A path from point to point, each at a second.
-fn path(points: &[(f64, [f64; 3])]) -> String {
+pub(crate) fn path(points: &[(f64, [f64; 3])]) -> String {
     let points = points.iter().enumerate().map(|(n, (t, p))| {
         let t = (t * SECOND as f64) as i64;
         format!(r#"{{"id":"pt_{n:026}","p":{p:?},"t":{t},"shape":"auto"}}"#)
@@ -451,8 +463,8 @@ fn turned(axis: &str, keys: &[(f64, f64)]) -> String {
     format!(r#""facing":{{"axes":{{"{axis}":{{"keys":[{keys}]}},"order":"YXZ"}}}}"#)
 }
 
-const COVERS: &str = r#""mode":"over","weight":1"#;
-const ADDS: &str = r#""mode":"add","addBy":"layer","weight":1"#;
+pub(crate) const COVERS: &str = r#""mode":"over","weight":1"#;
+pub(crate) const ADDS: &str = r#""mode":"add","addBy":"layer","weight":1"#;
 
 fn text<T: Field + Default + 'static>(is: &T) -> String {
     let mut text = String::new();
@@ -1380,20 +1392,21 @@ fn what_is_said_of_a_new_layer_is_so() {
             let q = read(r#"{"e":[9,50,20]}"#);
             turned.placements.get_mut(&id).unwrap().1.at.q = kino_document::Value::Fixed(q);
             let mut kept = [Kept::default(), Kept::default(), Kept::default()];
-            let mut most = [0.0_f64; 3];
+            // Along each axis, its size, and how it is turned.
+            let mut most = [0.0_f64; 5];
             for t in seen_times(is, scene, id) {
                 let size = [is, &moved].map(|is| said_at(is, id, t)[0]);
                 let three = [is, &moved, &turned];
                 let all = [0, 1, 2].map(|i| kept[i].frame_at(three[i], id, t).unwrap());
-                let far = length(subtract(all[0].p, all[1].p));
+                let [x, y, z] = subtract(all[0].p, all[1].p);
                 let turn = length(subtract(all[0].turn[0], all[2].turn[0]));
-                let now = [far, (size[0] - size[1]).abs(), turn];
-                most = [0, 1, 2].map(|i| most[i].max(now[i]));
+                let now = [x.abs(), y.abs(), z.abs(), (size[0] - size[1]).abs(), turn];
+                most = [0, 1, 2, 3, 4].map(|i| most[i].max(now[i]));
             }
             most.map(|far| far > 1e-6)
         };
         let [before, after] = [&was, &world.project].map(follows);
-        for (i, field) in ["position", "at.s", "facing"].into_iter().enumerate() {
+        for (i, field) in [(3, "at.s"), (4, "facing")] {
             let is_frozen = froze.iter().any(|one| one == field);
             assert_eq!(
                 after[i],
@@ -1401,6 +1414,10 @@ fn what_is_said_of_a_new_layer_is_so() {
                 "{round} {field} {froze:?}"
             );
         }
+        // Along an axis without keys it still does.
+        let [before, after] = [before, after].map(|is| is[..3].to_vec());
+        let is_frozen = froze.iter().any(|one| one == "position");
+        assert_eq!(before != after, is_frozen, "{round} {before:?} {after:?}");
     }
 }
 

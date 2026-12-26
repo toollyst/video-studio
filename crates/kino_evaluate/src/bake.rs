@@ -4,8 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Calc, Entity, Field, Handle, Json, Key, Keyed, Layer, LayerId, Motion, Own, Pace, Placement,
-    PlacementId, Point, PointId, Project, SceneId, TurnAxes,
+    Axes, Calc, Entity, Field, Handle, Json, Key, Keyed, Layer, LayerId, Motion, Own, Pace,
+    Placement, PlacementId, Point, PointId, Project, SceneId, TurnAxes,
 };
 use kino_math::{AxisOrder, FLICKS_PER_SECOND, Quat, Time, length, subtract, unit};
 
@@ -16,6 +16,7 @@ use crate::kept::Kept;
 use crate::keys::{NITS, Numbers, away, numbers, written};
 use crate::layers::written_at;
 use crate::order::Order;
+use crate::place::{Elsewhere, axes_elsewhere, one_of};
 use crate::same::{FAR, TURN};
 use crate::stack::{Angles, Laid, Now, places, stack, value};
 use crate::still::Part;
@@ -357,7 +358,7 @@ impl Fit<'_> {
 }
 
 /// How fast something changes at `t`, looking towards `other`, for every flick.
-fn slope<const N: usize>(at: &dyn Fn(i64) -> [f64; N], t: i64, other: i64) -> [f64; N] {
+pub(crate) fn slope<const N: usize>(at: &dyn Fn(i64) -> [f64; N], t: i64, other: i64) -> [f64; N] {
     let little = ((other - t) / 1000).abs().max(16) * (other - t).signum();
     let [a, b, c] = [0, 1, 2].map(|n| at(t + n * little));
     std::array::from_fn(|i| (4.0 * b[i] - 3.0 * a[i] - c[i]) / (2 * little) as f64)
@@ -482,11 +483,7 @@ fn switches(fit: &Fit, at: &dyn Fn(i64) -> Four) -> Vec<Key<Json>> {
 /// project, and the ids follow from `id`.
 #[must_use]
 pub fn bake_path(fit: &Fit, calc: &Calc, id: LayerId, at: &dyn Fn(i64) -> [f64; 3]) -> Vec<Point> {
-    let near = if fit.reach[0] > 0.0 {
-        FAR / 4.0
-    } else {
-        FAR / 2.0
-    } * fit.tight;
+    let near = near(fit);
     let far = |a: [f64; 3], b: [f64; 3]| length(subtract(a, b)) / near;
     let point = |t: i64| Point {
         p: at(fit.of(t)),
@@ -567,6 +564,55 @@ fn shape(two: &mut [Point; 2], [a, b]: [i64; 2], at: &dyn Fn(i64) -> [f64; 3]) {
     (two[1].r#in, two[1].arrive) = (into, arrive);
 }
 
+/// The keys of each axis with which something is `at` these places. One that is always where
+/// `still` has it gets none.
+#[must_use]
+pub fn bake_axes(fit: &Fit, still: [f64; 3], at: &dyn Fn(i64) -> [f64; 3]) -> Axes {
+    let near = near(fit);
+    let far = |a: [f64; 3], b: [f64; 3]| length(subtract(a, b)) / near;
+    let piece = |(ends, waits): Span| {
+        let v = ends.map(|t| at(fit.of(t)));
+        if waits || !fit.can_walk(ends) {
+            return Piece::waits(ends, v);
+        }
+        let [a, b] = ends;
+        Piece {
+            t: ends,
+            v,
+            slopes: [slope(at, a, b), slope(at, b, a)],
+            shape: "free",
+        }
+    };
+    let begins = fit.starts[0];
+    let mut seen = fit.starts.iter().chain(fit.seen);
+    let (mut first, mut all) = (begins, Vec::new());
+    if !seen.all(|t| far(at(*t), at(begins)) < 1e-3) {
+        all = fit.spans(&|a, b| far(at(a), at(b)), &mut |ends| {
+            let is = piece((ends, false));
+            let t = worst(&mut fit.between(ends), &|t| far(is.at(t), at(t)))?;
+            fit.goes_on(t, length(at(t)), near)
+        });
+        first = fit.ends()[0];
+    }
+    let all: Vec<_> = all.into_iter().map(piece).collect();
+    let mut new = Axes::default();
+    let from = (first, at(first));
+    for (i, axis) in new.all_mut().into_iter().enumerate() {
+        axis.keys = one_of(from, &all, i, still[i]);
+    }
+    if !new.say_something() {
+        // One that says nothing at all would let another layer say it.
+        new.x.keys = keys_of(from, &[], &|v| v[0]);
+    }
+    new
+}
+
+/// How far from where it was something can be.
+fn near(fit: &Fit) -> f64 {
+    let part = if fit.reach[0] > 0.0 { 4.0 } else { 2.0 };
+    FAR / part * fit.tight
+}
+
 /// The angles in this order that turn something as `is` does. That gets what `was` says at a
 /// moment, too: angles that say how often it goes around, if somebody knows. `adds` is whether an
 /// axis without keys is 0. `None` when it goes around so fast that it takes too many small steps.
@@ -598,11 +644,15 @@ pub fn bake_turn(
         between(is(a, e).0, is(b, f).0).max(if turns > 180.0 { turns } else { 0.0 }) / off
     };
     let all = fit.spans(&far, &mut |ends| {
+        // There can be days between two moments.
+        if !fit.can_walk(ends) {
+            return None;
+        }
         // From the beginning on, so that all of it is counted in one way.
         for t in between_ends(ends, LOOK) {
             walk.at(t);
         }
-        if walk.left == 0 || !fit.can_walk(ends) {
+        if walk.left == 0 {
             return None;
         }
         let of = ends.map(|t| fit.of(t));
@@ -722,6 +772,19 @@ pub fn mapped_path(points: &[Point], none: [f64; 3], much: f64) -> Vec<Point> {
         ..point.clone()
     });
     all.collect()
+}
+
+/// The same for the keys of each axis, of which every place `p` becomes `none + much * p`. `still`
+/// is where an axis without keys is now, and where it is then.
+#[must_use]
+pub fn mapped_axes(axes: &Axes, still: [[f64; 3]; 2], none: [f64; 3], much: f64) -> Axes {
+    let by = Elsewhere {
+        to: &|p| [0, 1, 2].map(|i| none[i] + much * p[i]),
+        still,
+        off: FAR,
+        round: |p| p,
+    };
+    axes_elsewhere(axes, &by)
 }
 
 /// The points of a layer that say where something is at some moment, or none.

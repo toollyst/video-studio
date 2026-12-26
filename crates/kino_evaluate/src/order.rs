@@ -11,7 +11,7 @@ use kino_document::{Placement, PlacementId, Project, SceneId};
 use crate::facing::Looks;
 use crate::follow::all_of;
 use crate::layers::motion_of;
-use crate::stack::{asks, tells, that_count};
+use crate::stack::{asks, on_top, tells, that_count};
 
 /// What is done to get from a time to a picture. All up to the last two is done for one grain
 /// after another, and those for everything once that is known.
@@ -38,7 +38,8 @@ pub enum Step {
     Look,
     /// The hand that holds a camera, and what puts that right.
     Shake,
-    /// What is different only in this shot. Nothing yet.
+    /// What is different only in this shot. Whatever it is made of so far stays as it was, so it
+    /// does not look elsewhere because it is in another place.
     InShot,
     /// Its shape and its surface.
     Shape,
@@ -88,8 +89,12 @@ impl Needs {
         });
         let looks = looks.chain(heads.filter_map(|part| part.at.as_ref()));
         let looks = looks.filter_map(|at| at.target.placement.filter(|id| *id != is.id));
-        let layers = motion_of(project, (scene, is.id)).0.into_iter();
-        let layers = layers.flat_map(that_count);
+        let motion = motion_of(project, (scene, is.id)).0.into_iter();
+        let layers = motion.flat_map(|motion| {
+            let on_top = on_top(project, motion).map(|(_, layer)| layer);
+            let on_top = on_top.filter(|layer| layer.on && layer.mask.is_empty());
+            that_count(motion).chain(on_top)
+        });
         let layers = layers.filter(|layer| layer.mode == "over" && tells(layer, "position"));
         let mut follows = Vec::new();
         for follow in layers
@@ -210,6 +215,24 @@ pub fn in_order(project: &Project, scene: SceneId) -> Vec<PlacementId> {
     let Order { needs, row, .. } = Order::of(project, scene);
     let places = row.iter().filter(|(grain, _)| !grain.turn);
     places.map(|(grain, _)| needs[grain.number].0).collect()
+}
+
+/// Those of a scene that can be somewhere else as soon as one of these moves or turns otherwise,
+/// without these themselves: what goes along with it, what follows it, and so on.
+#[must_use]
+pub fn moved_with(project: &Project, scene: SceneId, these: &[PlacementId]) -> Vec<PlacementId> {
+    let Order { needs, row, .. } = Order::of(project, scene);
+    let both = these.iter().flat_map(|id| [(*id, false), (*id, true)]);
+    let mut moved: BTreeSet<(PlacementId, bool)> = both.collect();
+    let mut all = Vec::new();
+    for (Grain { number, turn }, _) in row {
+        let (id, its) = &needs[number];
+        let is = (*id, turn);
+        if before(its, is).any(|one| moved.contains(&one)) && moved.insert(is) && !turn {
+            all.push(*id);
+        }
+    }
+    all
 }
 
 fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {

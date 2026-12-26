@@ -39,7 +39,7 @@ const arrives = (page: Page) =>
   field(page, "Arrives").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
 const hand = (page: Page) => page.locator("[data-hand]");
 const inScene = (page: Page) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("button");
+  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
 const now = (page: Page) => page.locator("[data-now]").first();
 const asked = (page: Page) =>
   page.evaluate(() => (window as unknown as { asked: string[] }).asked.splice(0));
@@ -65,7 +65,7 @@ async function find(page: Page, name: string, ys: number[]): Promise<[number, nu
       await page.mouse.up();
       // The answer comes before the next question is answered.
       await page.waitForTimeout(40);
-      if ((await row.getAttribute("aria-pressed")) === "true") return [x + 0.01, y];
+      if ((await row.getAttribute("aria-selected")) === "true") return [x + 0.01, y];
     }
   }
   throw new Error(`${name} is nowhere in the picture`);
@@ -116,7 +116,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await press(page, "Be here at 00:00:03:00");
   await pull(page, [0.3, 0.7], [0, 0]);
   await page.mouse.up();
-  await expect.poll(() => arrives(page)).toEqual(["0.000", "3.000"]);
+  await expect.poll(() => arrives(page)).toEqual(["00:00:00:00", "00:00:03:00"]);
   await field(page, "Frame").fill("144");
   await expect(page.getByRole("button", { name: "Be here at 00:00:06:00" })).toBeEnabled();
   await settled(page);
@@ -125,7 +125,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await expect(hand(page)).toHaveText("Here at 00:00:06:00");
   await page.screenshot({ path: info.outputPath("dragging.png") });
   await page.mouse.up();
-  await expect.poll(() => arrives(page)).toEqual(["0.000", "3.000", "6.000"]);
+  await expect.poll(() => arrives(page)).toEqual(["00:00:00:00", "00:00:03:00", "00:00:06:00"]);
   await expect(history(page)).toHaveCount(steps + 2);
 
   await field(page, "Point 2").fill("교차로");
@@ -147,7 +147,10 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await inScene(page)
     .filter({ hasText: "Box 1" })
     .click({ modifiers: ["Control"] });
-  await expect(inScene(page).filter({ hasText: "Box 1" })).toHaveAttribute("aria-pressed", "false");
+  await expect(inScene(page).filter({ hasText: "Box 1" })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
   await settled(page);
   await asked(page);
   await pull(page, there, [50, 0]);
@@ -255,7 +258,7 @@ test("a press moves nothing any more once something else is chosen or nothing", 
   await asked(page);
   await pull(page, [0.3, 0.8], [0, 0]);
   await page.mouse.up();
-  await expect(row("Floor")).toHaveAttribute("aria-pressed", "true");
+  await expect(row("Floor")).toHaveAttribute("aria-selected", "true");
   expect(await asked(page)).toEqual([]);
 });
 
@@ -271,7 +274,7 @@ test("several go together, and what is let go of can be undone at once", async (
   await inScene(page)
     .filter({ hasText: "Box" })
     .click({ modifiers: ["Control"] });
-  await expect(inScene(page).filter({ hasText: "Box" })).toHaveAttribute("aria-pressed", "true");
+  await expect(inScene(page).filter({ hasText: "Box" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("[data-path]")).toHaveCount(1);
   const steps = await howMany(history(page));
   const [before, x] = [await now(page).textContent(), field(page, "x")];

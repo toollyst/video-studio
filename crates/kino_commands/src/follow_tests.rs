@@ -595,6 +595,21 @@ impl World {
         all.iter().zip(was).map(far).fold(0.0, f64::max)
     }
 
+    /// A path that is added to where the camera is. Between two of its points something uneven is
+    /// not as far on its way.
+    fn adds(&mut self) {
+        let layer = r#""ly_00000000000000000000000088""#;
+        self.camera("layer.add", &format!(r#""layer":{layer},"mode":"add""#));
+        for (n, p) in [[0.0; 3], [1.0, 1.0, -1.0], [-1.0, 0.0, 0.0]]
+            .iter()
+            .enumerate()
+        {
+            let t = n as i64 * 3 * SECOND / 2;
+            let args = format!(r#""t":{t},"p":{p:?},"point":"pt_{n:026}","into":{layer}"#);
+            self.camera("motion.setPointAt", &args);
+        }
+    }
+
     /// The same when the camera goes along with that, or by itself.
     fn joined(&mut self, to: Option<PlacementId>, t: i64) -> f64 {
         let (to, wide) = (to.map(|to| format!(r#""{to}""#)), self.wide());
@@ -689,6 +704,150 @@ fn who_follow_each_other_stay_when_what_they_go_along_with_is_gone() {
 }
 
 #[test]
+fn whoever_comes_late_after_it_or_along_with_it_also_stays() {
+    // The camera goes along with the ball or by itself, and comes late after the box or the ball.
+    for (along, after) in [(true, BOX), (false, BALL)] {
+        for how in ["join", "leave", "delete"] {
+            let mut world = world(ALL_MOVE);
+            let [floor, target, ball] = [FLOOR, BOX, BALL].map(|n| world.number(n));
+            world.leans(floor, TURNED, [2.0, 0.5, 3.0]);
+            let args = format!(r#""target":"{}","soft":1"#, world.number(after));
+            world.follow(&args).unwrap();
+            if along {
+                world.joined(Some(ball), 0);
+            }
+            let goes = |with: PlacementId| format!(r#""{ball}","parent":"{with}""#);
+            if how != "join" {
+                world.pushed(&[], 0, "placement.setParent", &goes(floor));
+            }
+            let before = world.project.to_files();
+            let all = [ball, world.wide()];
+            let far = match how {
+                "join" => world.pushed(&all, SECOND, "placement.setParent", &goes(target)),
+                "leave" => {
+                    let args = format!(r#""{ball}","parent":null"#);
+                    world.pushed(&all, SECOND, "placement.setParent", &args)
+                }
+                _ => world.pushed(&all, SECOND, "placement.delete", &format!(r#""{floor}""#)),
+            };
+            assert!(far < SEEN, "{far}: {how}, along: {along}");
+            world.is_one_step(&before);
+        }
+    }
+}
+
+#[test]
+fn what_is_added_to_where_it_follows_does_not_push_it() {
+    for frame in [0, 17, 36, 47, 59, 72] {
+        let mut world = world("");
+        let [floor, target] = [FLOOR, BOX].map(|n| world.number(n));
+        world.leans(floor, TURNED, [1.0, 3.0, 1.0]);
+        let args = format!(r#""target":"{target}","when":"exact","offset":[0,0.5,3]"#);
+        world.follow(&args).unwrap();
+        world.adds();
+        let far = world.joined(Some(floor), frame * SECOND / 24);
+        assert!(far < SEEN, "{far} at {frame}");
+    }
+}
+
+#[test]
+fn all_that_wait_for_it_stay_too() {
+    let (mut dice, mut count) = (Dice(45), [0; 3]);
+    for round in 0..120 {
+        // Each goes along with one before it in this row, and follows and looks at others there.
+        let mut world = world("");
+        let mut row = [0, 1, 2, 3, 4].map(|n| world.number(n));
+        for n in (1..row.len()).rev() {
+            row.swap(n, dice.below(n + 1));
+        }
+        let mut needed = Vec::new();
+        for (n, one) in row.into_iter().enumerate() {
+            // Stretched to one side only, a camera and what looks at something cannot be as before
+            // for what goes along with them. How it is turned along its path is not promised.
+            let size = pow(10.0, dice.number() / 40.0);
+            world.leans(one, [0; 4].map(|_: i32| dice.number()), [size; 3]);
+            let turn = match dice.pick(&row[..n]).filter(|_| dice.below(3) == 0) {
+                Some(at) => {
+                    needed.push(at);
+                    format!(r#""at","target":"{at}""#)
+                }
+                None => r#""stand""#.into(),
+            };
+            let args = format!(r#"{{"placement":"{one}","kind":{turn}}}"#);
+            world.run("motion.setFacing", &args).unwrap();
+            if let Some(with) = dice.pick(&row[..n]).filter(|_| dice.below(2) == 0) {
+                let args = format!(r#""{one}","parent":"{with}""#);
+                world.pushed(&[], 0, "placement.setParent", &args);
+            }
+            if let Some(after) = dice.pick(&row[..n]).filter(|_| dice.below(4) > 0) {
+                let args = format!(
+                    r#"{{"placement":"{one}","target":"{after}","when":"{}","side":"{}","distance":{},"soft":{}{}}}"#,
+                    ["late", "early", "exact"][dice.below(3)],
+                    ["", "back", "front", "left", "right"][dice.below(5)],
+                    2 + dice.below(9),
+                    dice.below(31) as f64 / 10.0,
+                    world.new_ids(),
+                );
+                world.run("camera.follow", &args).unwrap();
+                needed.push(after);
+            }
+        }
+        let (t, before) = (
+            dice.below(97) as i64 * SECOND / 24,
+            world.project.to_files(),
+        );
+        let parent = |id| world.project.placements[id].1.parent.clone();
+        let goes: Vec<_> = row.iter().filter(|id| parent(id).is_some()).collect();
+        let free = row[..4].iter().filter(|id| !needed.contains(*id));
+        let free: Vec<_> = free.collect();
+        let how = dice.below(3);
+        let (name, args, gone) = match (how, dice.pick(&goes), dice.pick(&free)) {
+            (0, Some(id), _) => (
+                "placement.setParent",
+                format!(r#""{id}","parent":null"#),
+                None,
+            ),
+            // Nobody follows it or looks at it, but others can go along with it.
+            (1, _, Some(id)) => ("placement.delete", format!(r#""{id}""#), Some(id)),
+            _ => {
+                let n = 1 + dice.below(4);
+                let (id, with) = (row[n], row[dice.below(n)]);
+                let args = format!(r#""{id}","parent":"{with}""#);
+                ("placement.setParent", args, None)
+            }
+        };
+        count[how] += 1;
+        let all = row.iter().copied().filter(|id| Some(id) != gone);
+        let far = world.pushed(&all.collect::<Vec<_>>(), t, name, &args);
+        assert!(far < SEEN, "{far} in {round} at {t}: {name} {args}");
+        // It can go along with that already.
+        if world.project.to_files() != before {
+            world.is_one_step(&before);
+        }
+    }
+    assert!(count.iter().all(|n| *n > 20), "{count:?}");
+}
+
+#[test]
+fn a_locked_layer_that_would_have_to_follow_anew_says_so() {
+    for (after, is_free) in [(BALL, false), (BOX, true)] {
+        let mut world = world(ALL_MOVE);
+        let [floor, ball, after] = [FLOOR, BALL, after].map(|n| world.number(n));
+        world.leans(floor, TURNED, [2.0, 0.5, 3.0]);
+        let args = format!(r#""target":"{after}","soft":1"#);
+        world.follow(&args).unwrap();
+        let args = format!(r#""layer":"{}","locked":true"#, world.layer().id);
+        world.camera("layer.set", &args);
+        let before = world.project.to_files();
+        let args = format!(r#"{{"placement":"{ball}","parent":"{floor}","t":{SECOND}}}"#);
+        let done = world.run("placement.setParent", &args);
+        let code = done.err().map(|why| why.code);
+        assert_eq!(code, (!is_free).then_some(Code::Locked));
+        assert_eq!(world.project.to_files() == before, !is_free);
+    }
+}
+
+#[test]
 fn whatever_follows_in_any_way_stays_where_it_is() {
     let (mut dice, mut count) = (Dice(44), [0; 3]);
     for round in 0..240 {
@@ -710,6 +869,9 @@ fn whatever_follows_in_any_way_stays_where_it_is() {
             ["null", "0.4", "2"][dice.below(3)],
         );
         world.follow(&args).unwrap();
+        if round % 4 == 0 {
+            world.adds();
+        }
         let (t, wide) = (dice.below(97) as i64 * SECOND / 24, world.wide());
         if round % 5 > 1 {
             world.joined(Some(floor), 0);
@@ -758,16 +920,22 @@ fn whatever_a_camera_stands_on_it_stays_where_it_is() {
 motion.setPointAt {"placement":"$wide","t":1411200000,"p":[9,5,2]}"#;
     let arm = r#"
 camera.setRig {"placement":"$wide","level":"arm","values":{"length":2,"raise":30,"swing":20}}"#;
-    let stay = r#"
-camera.addSpan {"placement":"$wide","level":"base","t":352800000,"blend":705600000,"kind":"stay","p":[1,3,10]}"#;
+    let stay = r#""level":"base","t":352800000,"blend":705600000,"kind":"stay","p":[1,3,10]"#;
     let half = r#"
 layer.add {"placement":"$wide","layer":"ly_00000000000000000000000077","mode":"over"}
 layer.set {"placement":"$wide","layer":"ly_00000000000000000000000077","weight":0.5}
 camera.setRig {"placement":"$wide","level":"base","on":false,"into":"ly_00000000000000000000000077"}
 camera.setRig {"placement":"$wide","level":"arm","values":{"length":3},"into":"ly_00000000000000000000000077"}"#;
-    for on in ["", stay, half] {
+    for n in 0..6 {
+        let on = if n % 3 == 2 { half } else { "" };
         let (mut world, [floor, ..]) = late(&format!("{bend}{arm}{on}"), [1.0, 1.0, 4.0]);
+        if n > 2 {
+            world.adds();
+        }
+        if n % 3 == 1 {
+            world.film("camera.addSpan", stay);
+        }
         let far = world.joined(Some(floor), SECOND);
-        assert!(far < SEEN, "{far} on {on}");
+        assert!(far < SEEN, "{far} in {n}");
     }
 }

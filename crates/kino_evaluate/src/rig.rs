@@ -279,7 +279,7 @@ impl<'a> Stand<'a> {
     pub fn place(
         &self,
         lies: [f64; 3],
-        stands: impl Fn() -> Result<[f64; 3], String>,
+        stands: &dyn Fn() -> Result<[f64; 3], String>,
         time: Time,
     ) -> Result<Option<[[f64; 3]; 2]>, String> {
         let mut says = !self.rig.is_on("base");

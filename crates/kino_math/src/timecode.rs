@@ -23,11 +23,20 @@ pub struct Timecode {
 pub struct Typed {
     /// The nearest frame, from the first one of the film.
     pub frame: i64,
-    /// When that begins.
+    /// When that begins, or what was typed exactly.
     pub t: Time,
     /// Whether there is no frame with the name that was written, so that this is the first one of
     /// its minute.
     pub fixed: bool,
+}
+
+/// What `+` and `-` in front of what somebody typed mean.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    /// So much later or earlier than what is there now.
+    From(Time),
+    /// It is above or below 0 itself.
+    Its,
 }
 
 /// Why something could not be read.
@@ -73,10 +82,23 @@ enum Part {
     Decimal(f64),
     Frames(f64),
     Seconds(f64),
+    /// What is in brackets, and the number it is when nothing in there says a time.
+    Group(Sum, Option<f64>),
+}
+
+impl Part {
+    /// How many times something else.
+    fn number(&self) -> Option<f64> {
+        match *self {
+            Self::Digits(_, x) | Self::Decimal(x) => Some(x),
+            Self::Group(_, x) => x,
+            _ => None,
+        }
+    }
 }
 
 /// Frames alone stay exact.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Sum {
     frames: i128,
     flicks: f64,
@@ -191,7 +213,7 @@ impl Timecode {
     pub fn read_start(self, text: &str) -> Read<(String, bool)> {
         let text = plain(text);
         let mut rest = text.trim();
-        let is = match self.part(&mut rest) {
+        let is = match self.part(&mut rest, 0) {
             Ok(Part::Digits(is, _) | Part::Colons(is)) if rest.is_empty() => is,
             Err(why) if text.contains(':') => return Err(why),
             _ => {
@@ -206,18 +228,49 @@ impl Timecode {
         Ok((is.write(0), fixed))
     }
 
-    /// Reads what somebody typed: `7:05`, `705`, `7.2s`, `173f`, `3.2+0.5`, `48f*2`. With `+` or
-    /// `-` in front it goes on from `now`.
+    /// Reads what somebody typed: `7:05`, `705`, `7.2s`, `173f`, `3.2+0.5`, `(1s+5f)*2`. With `+`
+    /// or `-` in front it goes on from `now`.
     ///
     /// # Errors
     /// When it says no moment.
     pub fn read(self, text: &str, now: Time) -> Read<Typed> {
+        let now = self.rate.start_of(self.rate.nearest_frame(now));
+        let typed = self.read_exactly(text, Sign::From(now))?;
+        let t = self.begins(typed.frame)?;
+        Ok(Typed { t, ..typed })
+    }
+
+    /// The same names for something that begins at 0, like a scene.
+    #[must_use]
+    pub fn from_zero(self) -> Self {
+        let (start, hours) = (0, 0);
+        Self {
+            start,
+            hours,
+            ..self
+        }
+    }
+
+    /// When a frame begins, as long as there is room for that.
+    fn begins(self, frame: i64) -> Read<Time> {
+        match self.rate.start_of(frame) {
+            t if [i64::MIN, i64::MAX].contains(&t.flicks()) => Err(too_far()),
+            t => Ok(t),
+        }
+    }
+
+    /// Reads the same, but it does not go to the nearest frame: `7.2s` is exactly that.
+    ///
+    /// # Errors
+    /// When it says no time.
+    pub fn read_exactly(self, text: &str, signs: Sign) -> Read<Typed> {
         let text = plain(text);
-        let text = text.trim();
+        let opened = opened(text.trim());
+        let text = opened.as_str();
         let (mut sum, mut fixed) = (Sum::default(), false);
         let mut rest = text;
         let mut sign = sign_of(&mut rest);
-        let first = self.product(&mut rest)?;
+        let first = self.product(&mut rest, 0)?;
         match &first[..] {
             // The name of a frame, and not how long something is.
             [(Part::Digits(is, _) | Part::Colons(is), _)]
@@ -230,8 +283,11 @@ impl Timecode {
                 sum.frames = i128::from(sign.unwrap_or(1)) * frames - self.start;
             }
             _ => {
-                if sign.is_some() {
-                    sum.frames = i128::from(self.rate.nearest_frame(now));
+                if let (Some(_), Sign::From(now)) = (sign, signs) {
+                    let frame = self.rate.nearest_frame(now);
+                    let begins = self.rate.start_of(frame).flicks();
+                    sum.frames = i128::from(frame);
+                    sum.flicks = now.flicks().saturating_sub(begins) as f64;
                 }
                 self.add(&mut sum, sign.unwrap_or(1), first)?;
             }
@@ -241,24 +297,18 @@ impl Timecode {
             let Some(sign) = sign else {
                 return unreadable(text);
             };
-            let next = self.product(&mut rest)?;
+            let next = self.product(&mut rest, 0)?;
             self.add(&mut sum, sign, next)?;
         }
-        let begins = |frame: i64| match self.rate.start_of(frame) {
-            t if [i64::MIN, i64::MAX].contains(&t.flicks()) => Err(too_far()),
-            t => Ok(t),
-        };
         let mut frame = i64::try_from(sum.frames).map_err(|_| too_far())?;
-        let mut t = begins(frame)?;
+        let mut t = self.begins(frame)?;
         if sum.flicks != 0.0 {
             // What is no number at all by now is as far away as what does not fit.
             let more = Some(sum.flicks).filter(|x| x.is_finite());
             let more = more.ok_or_else(too_far)?.round() as i128;
             let flicks = i64::try_from(more.saturating_add(i128::from(t.flicks())));
-            frame = self
-                .rate
-                .nearest_frame(Time::from_flicks(flicks.map_err(|_| too_far())?));
-            t = begins(frame)?;
+            t = Time::from_flicks(flicks.map_err(|_| too_far())?);
+            frame = self.rate.nearest_frame(t);
         }
         Ok(Typed { frame, t, fixed })
     }
@@ -296,19 +346,41 @@ impl Timecode {
     }
 
     /// Takes what is multiplied and divided from the front, each with whether it divides.
-    fn product(self, rest: &mut &str) -> Read<Vec<(Part, bool)>> {
-        let mut all = vec![(self.part(rest)?, false)];
+    fn product(self, rest: &mut &str, deep: usize) -> Read<Vec<(Part, bool)>> {
+        let mut all = vec![(self.part(rest, deep)?, false)];
         while let Some(after) = rest.strip_prefix(['*', '/']) {
             let over = rest.starts_with('/');
             *rest = after.trim_start();
-            all.push((self.part(rest)?, over));
+            all.push((self.part(rest, deep)?, over));
         }
         Ok(all)
     }
 
+    /// Takes what is behind `(` from the front, with the `)`. In there nothing is the name of a
+    /// frame: `7:05` is so long.
+    fn group(self, rest: &mut &str, deep: usize) -> Read<Part> {
+        let deep = deeper(deep)?;
+        let (mut sum, mut number) = (Sum::default(), Some(0.0));
+        let mut next = sign_of(rest).or(Some(1));
+        while let Some(sign) = next {
+            let all = self.product(rest, deep)?;
+            let times = all.iter().try_fold(1.0, |x, (by, over)| {
+                let by = by.number()?;
+                Some(if *over { x / by } else { x * by })
+            });
+            number = number.zip(times).map(|(sum, x)| sum + f64::from(sign) * x);
+            self.add(&mut sum, sign, all)?;
+            next = sign_of(rest);
+        }
+        if closes(rest)? {
+            return Ok(Part::Group(sum, number));
+        }
+        unreadable(rest)
+    }
+
     /// One of them is a time, and the first when none says so. All others are numbers.
     fn add(self, sum: &mut Sum, sign: i8, all: Vec<(Part, bool)>) -> Read<()> {
-        let is_time = |part: &Part| !matches!(part, Part::Digits(..) | Part::Decimal(_));
+        let is_time = |part: &Part| part.number().is_none();
         let time = all.iter().position(|(part, _)| is_time(part)).unwrap_or(0);
         if all[time].1 {
             return no("nothing can be divided by a time", "divide by a number");
@@ -318,42 +390,53 @@ impl Timecode {
             return no(say, "take a number without a word");
         }
         let fps = f64::from(self.rate.frames.get()) / f64::from(self.rate.seconds.get());
-        let (mut x, is_frames) = match &all[time].0 {
-            Part::Digits(is, _) | Part::Colons(is) => {
-                let frames = self.frames(is.all).0;
+        let (mut frames, mut flicks) = match &all[time].0 {
+            Part::Frames(x) => (*x, 0.0),
+            Part::Seconds(x) | Part::Decimal(x) => (0.0, x * FLICKS_PER_SECOND as f64),
+            exact => {
+                let is = match exact {
+                    Part::Digits(is, _) | Part::Colons(is) => Sum {
+                        frames: self.frames(is.all).0,
+                        flicks: 0.0,
+                    },
+                    Part::Group(is, _) => *is,
+                    _ => Sum::default(),
+                };
                 if all.len() == 1 {
-                    return sum.add(i128::from(sign) * frames);
+                    sum.flicks += f64::from(sign) * is.flicks;
+                    return sum.add(i128::from(sign) * is.frames);
                 }
-                (frames as f64, true)
+                (is.frames as f64, is.flicks)
             }
-            Part::Frames(x) => (*x, true),
-            Part::Seconds(x) | Part::Decimal(x) => (*x, false),
         };
+        let mut times = f64::from(sign);
         for (at, (by, over)) in all.iter().enumerate() {
-            let (Part::Digits(_, by) | Part::Decimal(by)) = by else {
+            let (Some(by), true) = (by.number(), at != time) else {
                 continue;
             };
-            if at == time {
-                continue;
-            }
-            if *over && *by == 0.0 {
+            if *over && by == 0.0 {
                 return no("nothing can be divided by 0", "divide by another number");
             }
-            x = if *over { x / by } else { x * by };
+            times = if *over { times / by } else { times * by };
         }
-        x *= f64::from(sign);
+        (frames, flicks) = (frames * times, flicks * times);
         // Up to there an `f64` says every whole number.
-        if is_frames && x.fract() == 0.0 && x.abs() < 9e15 {
-            return sum.add(x as i128);
+        if frames.fract() == 0.0 && frames.abs() < 9e15 {
+            sum.add(frames as i128)?;
+        } else {
+            flicks += frames / fps * FLICKS_PER_SECOND as f64;
         }
-        let seconds = if is_frames { x / fps } else { x };
-        sum.flicks += (seconds * FLICKS_PER_SECOND as f64).round();
+        sum.flicks += flicks.round();
         Ok(())
     }
 
     /// Takes a number with what belongs to it from the front, and the spaces behind it.
-    fn part(self, rest: &mut &str) -> Read<Part> {
+    fn part(self, rest: &mut &str, deep: usize) -> Read<Part> {
         let all = *rest;
+        if let Some(after) = all.strip_prefix('(') {
+            *rest = after.trim_start();
+            return self.group(rest, deep);
+        }
         let end = |text: &str, is: fn(char) -> bool| text.find(|c| !is(c)).unwrap_or(text.len());
         let (number, after) = all.split_at(end(all, |c| {
             c.is_ascii_digit() || matches!(c, '.' | ':' | ';')
@@ -441,10 +524,54 @@ impl Timecode {
     }
 }
 
-const EXAMPLES: &str = "write it like 7:05, 705, +12, 7.2s or 173f";
+const EXAMPLES: &str = "write it like 7:05, 705, +12, 7.2s or (1s+5f)*2";
 
 fn unreadable<T>(text: &str) -> Read<T> {
     no(format!("\"{}\" is no time", text.trim()), EXAMPLES)
+}
+
+/// Without the brackets around what comes first, which mean nothing there: `(7:05+1s)-3f`.
+fn opened(text: &str) -> String {
+    let mut text = text.to_owned();
+    for _ in 0..DEEPEST {
+        let mut deep = 0;
+        let end = text.find(|c| {
+            deep += i32::from(c == '(') - i32::from(c == ')');
+            deep == 0
+        });
+        let Some((end, inside)) = end.and_then(|end| Some((end, text.strip_prefix('(')?))) else {
+            break;
+        };
+        let after = text[end..].strip_prefix(')').unwrap_or("").trim_start();
+        if !after.is_empty() && !after.starts_with(['+', '-']) {
+            break;
+        }
+        text = format!("{}{after}", inside[..end - 1].trim());
+    }
+    text
+}
+
+/// So many brackets can be in each other. More would need a deep stack.
+const DEEPEST: usize = 32;
+
+/// One bracket deeper.
+pub(crate) fn deeper(deep: usize) -> Read<usize> {
+    if deep >= DEEPEST {
+        return no("there are too many brackets in each other", "take fewer");
+    }
+    Ok(deep + 1)
+}
+
+/// Takes `)` from the front. It is false when something else is there.
+pub(crate) fn closes(rest: &mut &str) -> Read<bool> {
+    let Some(after) = rest.strip_prefix(')') else {
+        return match rest.is_empty() {
+            true => no("a bracket is not closed", "write ) at the end"),
+            false => Ok(false),
+        };
+    };
+    *rest = after.trim_start();
+    Ok(true)
 }
 
 /// Nothing is 0.

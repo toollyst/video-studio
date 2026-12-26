@@ -2,15 +2,15 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, View};
+use kino_document::{EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, ShotId, View};
 use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, FOLLOW,
-    GIMBAL, HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS,
-    SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
+    FOLLOW, GIMBAL, HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
+    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG,
+    SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -70,6 +70,8 @@ define! {
         placements: Option<Vec<PlacementId>>,
         /// The moment of the scene.
         t: Time,
+        /// The shot in which it is seen, because something can be different there alone.
+        shot: Option<ShotId>,
     }
 
     /// The points where things have to be and when, and the way through them.
@@ -130,6 +132,19 @@ define! {
         into: Option<LayerId>,
     }
 
+    /// How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be
+    /// off at most, and how many keys or points it would have.
+    Question "motion.tryAs" -> Either(&[BAKED, REFUSED]), See, Long,
+        ["바꾸면 달라지는 것", "What keys for each axis would change"],
+    TryAs {
+        /// What moves.
+        placement: PlacementId,
+        /// What it would become: keys for each axis, or a path.
+        r#as as "as": String where ["axes", "path"],
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
     /// What lies on what of all that moves something, the lowest layer first.
     Question "motion.layers" -> Either(&[LAYERS, REFUSED]), See, Quick,
         ["겹의 목록", "The layers of a motion"],
@@ -177,6 +192,8 @@ define! {
         scene: Option<SceneId>,
         /// The moment of the scene.
         t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
         /// The camera in the scene that it is seen through.
         camera: Option<PlacementId>,
         /// Or from where it is seen.
@@ -213,17 +230,19 @@ define! {
     }
 
     /// Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames,
-    /// `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of
-    /// the film.
+    /// `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning.
+    /// How long something is and how much later are read in the same way.
     Question "time.read" -> TIME_READ, See, Quick, ["친 시각 읽기", "Read a time"],
     TimeRead {
         /// What was typed.
         text: String => ["\"7:05\"", "\"+12\"", "\"7.2s\""],
-        /// A moment of the film, or what its first frame is called.
-        kind as "as": String where ["film", "start"],
-        /// The film, for its rate and its first timecode.
-        film: FilmId,
-        /// The moment from which `+` and `-` go on. Without it the beginning of the film.
+        /// A moment of the film, what its first frame is called, a moment of a scene, how long
+        /// something is, or how much later. Only a moment of the film goes to the nearest frame.
+        kind as "as": String where ["film", "start", "scene", "length", "shift"],
+        /// The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.
+        film: Option<FilmId>,
+        /// What it is now, from which `+` and `-` go on. Without it 0. How much later is not
+        /// counted from there: `-12` is 12 frames earlier than without it.
         now: Option<Time>,
     }
 
@@ -466,6 +485,8 @@ define! {
     Choose {
         /// An entity, something in a scene or a shot. An empty text is nothing.
         id: String,
+        /// Whether the others stay chosen. Then one that is chosen already is no more.
+        more: Option<bool>,
     }
 
     /// Chooses a point of the path of what is chosen.

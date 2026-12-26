@@ -1,6 +1,7 @@
 /** Fields and lists that any panel is made of. They know nothing of the engine or of films. */
 export type { Turn } from "./Cell.tsx";
 export { Choice } from "./Choice.tsx";
+export { type Letter, LongList } from "./LongList.tsx";
 export { type Mark, NumberCells, type Pull } from "./NumberCells.tsx";
 export { Texts } from "./Texts.tsx";
 export { entered, useTyped } from "./typed.ts";

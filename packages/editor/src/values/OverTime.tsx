@@ -3,7 +3,7 @@ import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Color, Command, Name, ValueKey, ValueOverTime } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import type { Moment } from "../move/hand.ts";
@@ -62,6 +62,9 @@ const LABELS: Record<string, string> = {
   "at.s": "Size",
   "show.picture": "Seen",
   "body.lens": "Lens",
+  "place.x": "Place x",
+  "place.y": "Place y",
+  "place.z": "Place z",
   "turn.x": "Turned x",
   "turn.y": "Turned y",
   "turn.z": "Turned z",
@@ -121,8 +124,8 @@ export function OverTime(props: Props) {
   const [open, setOpen] = useState(false);
   const [toFrame, toSeconds] = [useSteady(now.toFrame), useSteady(now.toSeconds)];
   const kept = useSame({ ...now, toFrame, toSeconds });
-  // The other angles are among those of the direction.
-  const rows = all.filter(({ field, keys }) => keys !== null || !field.startsWith("turn."));
+  // The other ones are where it stands, and how it is turned.
+  const rows = all.filter(({ field, keys }) => keys !== null || !/^(turn|place)\./.test(field));
   const { own = now.t ?? 0, speed = 1 } = useClock(engine, placement, now.t) ?? {};
   if (rows.length === 0) return null;
   const seen = rows.find(({ field }) => field === "show.picture");
@@ -338,7 +341,7 @@ type HandlesProps = {
   about: string;
 };
 
-/** How far the two handles between two keys are from these: in seconds, and in what it is. */
+/** How far the two handles between two keys are from these: in time, and in what it is. */
 function Handles({ label, from, to, args, seenShot, about }: HandlesProps) {
   const one = (side: "in" | "out", key: ValueKey | undefined) => {
     const handle = key?.[side];
@@ -349,13 +352,12 @@ function Handles({ label, from, to, args, seenShot, about }: HandlesProps) {
       <>
         <Numbers
           about={about}
-          as="duration"
-          labels={[`${label} ${side} after s`]}
-          values={[handle.t / FLICKS_PER_SECOND]}
-          unit=""
+          as="shift"
+          labels={[`${label} ${side} after`]}
+          values={[handle.t]}
           does="motion.setKeyShape"
           seen={seenShot}
-          args={([t = 0]) => ({ ...args(key), [side]: { ...handle, t: flicks(t) } })}
+          args={([t = 0]) => ({ ...args(key), [side]: { ...handle, t } })}
         />
         <Numbers
           about={about}

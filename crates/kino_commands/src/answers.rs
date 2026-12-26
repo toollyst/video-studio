@@ -78,7 +78,7 @@ const LESS: Shape = named!["Less":
     is: Number,
 ];
 
-const BAKED: Shape = named!["Baked":
+pub(crate) const BAKED: Shape = named!["Baked":
     /// The one that is there now.
     layer: Text,
     /// Whether what was written went over as it was, and nothing had to be found anew.
@@ -700,7 +700,8 @@ pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
 
 pub(crate) const TIME_READ: Shape = Either(&[
     named!["TimeRead":
-        /// The moment of the film at which `frame` begins. A start has neither.
+        /// The moment at which `frame` begins, or exactly what was typed when it is not one of the
+        /// film. A start has neither.
         t: Whole => maybe,
         /// The frame nearest to what was typed, from 0.
         frame: Whole => maybe,

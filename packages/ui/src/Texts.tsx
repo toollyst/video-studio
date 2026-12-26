@@ -11,10 +11,12 @@ type TextsProps = {
   list?: string | undefined;
   /** What stands in an empty field. */
   hint?: string | undefined;
+  /** Whether what is typed takes the place of all of it, as with a number. */
+  whole?: boolean;
 };
 
 /** Texts that belong together. */
-export function Texts({ labels, values, does, enter, list, hint }: TextsProps) {
+export function Texts({ labels, values, does, enter, list, hint, whole }: TextsProps) {
   const row = useRow<string>({
     values,
     read: (text) => text,
@@ -23,7 +25,7 @@ export function Texts({ labels, values, does, enter, list, hint }: TextsProps) {
   return labels.map((label, at) => (
     <Cell
       key={label}
-      {...{ label, at, does, list, hint }}
+      {...{ label, at, does, list, hint, whole }}
       is={values[at] ?? ""}
       going={row.going}
       send={row.send}

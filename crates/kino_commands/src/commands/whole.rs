@@ -4,13 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
-    ANGLES, Channel, During, Field, Follow, Handle, Is, Key, Layer, Motion, Own, Pace, Place,
-    Placement, PlacementId, Point, Position, Project, SceneId, SeedId, Step, Take, Target, Turn,
-    TurnAxes, Value,
+    ANGLES, Axes, Channel, During, Field, Follow, Handle, Is, Key, Layer, Motion, Own, PLACES,
+    Pace, Place, Placement, PlacementId, Point, Position, Project, SceneId, SeedId, Step, Take,
+    Target, Turn, TurnAxes, Value,
 };
 use kino_evaluate::{
-    Kept, Looks, Now, follows, laid_at, looks, looks_back, on_rig_at, rests, said_at, value_at,
-    whereabouts,
+    Elsewhere, Kept, Looks, Now, axes_elsewhere, follows, laid_at, looks, looks_back, on_rig_at,
+    rests, said_at, value_at, whereabouts,
 };
 use kino_math::{AxisOrder, Time, add, length, subtract};
 
@@ -231,6 +231,10 @@ impl Walk {
         for (axis, name) in axes.into_iter().flat_map(TurnAxes::all_mut).zip(ANGLES) {
             self.keys(&mut axis.keys, false, name)?;
         }
+        let axes = layer.position.as_mut().and_then(|is| is.axes.as_mut());
+        for (axis, name) in axes.into_iter().flat_map(Axes::all_mut).zip(PLACES) {
+            self.keys(&mut axis.keys, false, name)?;
+        }
         if let Value::Keys(weight) = &mut layer.weight {
             self.keys(&mut weight.keys, false, "weight")?;
         }
@@ -407,6 +411,7 @@ fn moments_in(layer: &Layer, parts: bool) -> BTreeSet<Time> {
     all.extend(keys.map(|key| key.t));
     let axes = layer.facing.as_ref().and_then(|is| is.axes.as_ref());
     all.extend(axes.into_iter().flat_map(TurnAxes::moments));
+    all.extend(layer.going().into_iter().flat_map(Axes::moments));
     if let Value::Keys(weight) = &layer.weight {
         all.extend(weight.keys.iter().map(|key| key.t));
     }
@@ -770,6 +775,18 @@ fn mirror(
                 *handle = glass.way(*handle);
             }
         }
+        // Only what goes across the mirror goes the other way.
+        let axes = layer.position.as_mut().and_then(|is| is.axes.as_mut());
+        let keys = axes.map(|axes| &mut axes.all_mut()[glass.0].keys);
+        for key in keys.into_iter().flatten() {
+            key.v = match adds {
+                true => 0.0 - key.v,
+                false => across(sum, key.v, 1e6),
+            };
+            for handle in [&mut key.r#in, &mut key.out].into_iter().flatten() {
+                handle.v = 0.0 - handle.v;
+            }
+        }
         glass.axes(layer);
     }
     if by_hand(whole.take()).any(|layer| layer.rig.is_some()) {
@@ -856,6 +873,12 @@ fn paste(work: &mut Work, args: Paste) -> Done {
             &mut take,
             (seen_at, keeps && !same),
         )?;
+        if keeps && same {
+            let stands = [&is, &to.1].map(|is| is.at.p.fixed().copied());
+            if let [Some(was), Some(new)] = stands {
+                stands_too(&mut take, [was, new]);
+            }
+        }
         let old = take.clone();
         if !keeps {
             starts_there(work, &is, &to.1, &mut take, t)?;
@@ -1047,6 +1070,20 @@ fn alone_follows(
     Ok(())
 }
 
+/// Writes down where it is along the axes without keys, when the other one stands elsewhere.
+fn stands_too(take: &mut Take, still: [[f64; 3]; 2]) {
+    let layers = take.layers.iter_mut().filter(|layer| layer.mode != "add");
+    for axes in layers.filter_map(|layer| layer.position.as_mut()?.axes.as_mut()) {
+        let by = Elsewhere {
+            to: &|p| p,
+            still,
+            off: 1e-5,
+            round: |p| p,
+        };
+        *axes = axes_elsewhere(axes, &by);
+    }
+}
+
 /// The same take somewhere else.
 fn shifted(take: &Take, by: [f64; 3], round: fn([f64; 3]) -> [f64; 3]) -> Done<Take> {
     let mut new = vec![take.clone()];
@@ -1055,6 +1092,8 @@ fn shifted(take: &Take, by: [f64; 3], round: fn([f64; 3]) -> [f64; 3]) -> Done<T
         same: 1e-5,
         longer: 1.0,
         shifts: true,
+        // An axis without keys stays where this one stands.
+        stands: [[0.0; 3], by],
     };
     carried(&mut new, &|p| add(p, by), &rounding)?;
     Ok(new.swap_remove(0))
@@ -1090,7 +1129,8 @@ fn starts_there(work: &Work, from: &Placement, to: &Placement, take: &mut Take, 
         let base = layer.rig.iter().flat_map(|rig| &rig.base);
         base.into_iter().any(|part| part.p.is_some()) || follows(layer)
     };
-    if by_hand(take).all(|layer| points(layer).is_empty() && !stays(layer)) {
+    let goes = |layer: &Layer| !points(layer).is_empty() || layer.going().is_some();
+    if by_hand(take).all(|layer| !goes(layer) && !stays(layer)) {
         return Ok(());
     }
     let wanted = *to.at.p.fixed().ok_or_else(not_fixed)?;
@@ -1114,7 +1154,7 @@ fn starts_there(work: &Work, from: &Placement, to: &Placement, take: &mut Take, 
     }
     let seen = |take: &Take| seen_at(work.project, to.id, take, wanted, t);
     let count = that_count(take);
-    let mut paths = count.layers.iter().filter(|one| !points(one).is_empty());
+    let mut paths = count.layers.iter().filter(|one| goes(one));
     let adding = paths.clone().filter(|layer| layer.mode == "add");
     // Whether it always counts as much, how much it does, and which one it is.
     let adding = adding.filter_map(|layer| {
@@ -1127,8 +1167,12 @@ fn starts_there(work: &Work, from: &Placement, to: &Placement, take: &mut Take, 
         // Where it is at first depends on each number alone. So two tries tell all there is.
         let (none, all) = (seen(take), seen(&shifted(take, [1.0; 3], |p| p)?));
         let one = |i: usize| {
-            let by = all[i] - none[i];
-            (by.abs() > 1e-9).then(|| (wanted[i] - none[i]) / by)
+            let (by, far) = (all[i] - none[i], wanted[i] - none[i]);
+            // Along an axis without keys it is there already.
+            let is_there = by.abs() <= 1e-9 && far.abs() <= 1e-9;
+            is_there
+                .then_some(0.0)
+                .or((by.abs() > 1e-9).then(|| far / by))
         };
         if let (Some(x), Some(y), Some(z)) = (one(0), one(1), one(2)) {
             *take = shifted(take, [x, y, z], tidy)?;

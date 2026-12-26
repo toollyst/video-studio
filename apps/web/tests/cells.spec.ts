@@ -82,7 +82,7 @@ test("what is typed in a number is calculated, and what makes no sense is told",
   const { at } = JSON.parse(await call(page, "history.list"));
   await hurry(page, "z", "9", 'button[data-do="all.do"]');
   const answer = page.getByLabel("Answer");
-  await expect.poll(async () => JSON.parse(await answer.innerText()).at).toBe(at + 1);
+  await expect(answer).toContainText(`"at":${at + 1}`);
   // It is in what is downloaded, and never goes to the next project.
   const coming = page.waitForEvent("download");
   await hurry(page, "z", "12.5", '[data-do="project.download"]');
@@ -93,6 +93,53 @@ test("what is typed in a number is calculated, and what makes no sense is told",
   await hurry(page, "z", "3", '[data-do="project.new"]');
   await expect(page.getByRole("button", { name: "Ball (prop)" })).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the next number takes the place of the last one after Enter", async ({ page }) => {
+  await openBall(page);
+  const x = field(page, "x");
+  const type = async (text: string, is: string) => {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(x).toHaveValue(is);
+  };
+  await x.click();
+  await type("2", "2");
+  // Another press selects all of it again, as the first one did.
+  await x.click();
+  await type("-1", "-1");
+  await x.click();
+  await type("50cm", "0.5");
+  // So does Enter alone, also when it brings nothing new.
+  await type("3", "3");
+  await type("3", "3");
+  await type("+1", "4");
+  // Both before the first one is there.
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await type("8", "8");
+  // One more press puts the caret, so that a part can be typed anew.
+  await x.click();
+  await x.click();
+  await page.keyboard.press("End");
+  await type("5", "85");
+  await page.keyboard.press("End");
+  await type(".5", "85.5");
+  // It is dragged again as well. What was there already is no step.
+  await expect(history(page)).toHaveCount(1 + 9);
+  await pull(page, "x", 24);
+  await page.mouse.up();
+  await expect(x).toHaveValue("85.7");
+  await expect(history(page)).toHaveCount(1 + 10);
+
+  const width = page.getByLabel("Width", { exact: true });
+  await width.click();
+  for (const text of ["720", "1080"]) {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(width).toHaveValue(text);
+    await width.click();
+  }
 });
 
 test("a number is dragged as one step, and a short press is a click", async ({ page }) => {
@@ -267,9 +314,9 @@ test("what was typed goes to the moment that it was typed at", async ({ page }) 
   const size = { of: BALL, field: "at.s", shape: "free" };
   for (const at of [1, 2, 3]) await call(page, "motion.setKeyShape", { ...size, t: at * SECOND });
   await enter(page, "Frame", "36");
-  await expect(field(page, "Size out after s")).toBeVisible();
+  await expect(field(page, "Size out after")).toBeVisible();
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
-  await hurry(page, "Size out after s", "0.25", '[aria-label="Time"]', "36", "60");
+  await hurry(page, "Size out after", "0.25", '[aria-label="Time"]', "36", "60");
   await expect(field(page, "Frame")).toHaveValue("60");
   const outs = async () => {
     const { all } = JSON.parse(await call(page, "value.overTime", { of: BALL, t: 0 }));
@@ -315,8 +362,8 @@ test("what was typed goes to the place, the layer and the part that it was typed
   await expect.poll(() => keysOf(page, BALL, "at.s", two)).toEqual([[0, 5, 5, 5]]);
   expect(await keysOf(page, BALL, "at.s", one)).toEqual([[0, 1, 1, 1]]);
 
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Camera A (camera)" }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Camera A (camera)" }).click();
   const placement = "pl_01kdvdna0ce00800000000000c";
   const parts = async () => {
     const said = JSON.parse(await call(page, "camera.explain", { placement, t: 0 }));
@@ -397,7 +444,7 @@ test("one of 5,000 places where something stands is shown", async ({ page }, inf
   expect(await page.locator("[data-panel=values] option").count()).toBeLessThan(200);
   const going = await longest(async () => {
     await enter(page, "Frame", "12");
-    await expect(page.getByText("own time 0.500 s")).toBeVisible();
+    await expect(page.getByText("own time 00:00:00:12")).toBeVisible();
     await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   });
   info.annotations.push({ type: "longest ms", description: `${choosing} choosing, ${going} time` });
@@ -434,10 +481,10 @@ test("numbers are calculated in every place", async ({ page }, info) => {
   const { legs } = JSON.parse(await call(page, "motion.legs", { placement: BOX }));
   // Times are whole flicks.
   expect(legs[0].speed).toBeCloseTo(13.888888889, 6);
-  await becomes("Takes", "1+1", "2.000");
+  await becomes("Takes", "1s+1:00", "00:00:02:00");
   await becomes("Speed of time");
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Camera A (camera)" }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Camera A (camera)" }).click();
   await becomes("Arm length m");
   await becomes("x");
   await page.locator('[data-room="color"]').click();

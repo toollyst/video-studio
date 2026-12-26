@@ -796,7 +796,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "motion.setValueKey": {
-    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
+    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `place.x`, `place.y` and `place.z` are where something is along each axis, in meters, when no path says that. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
     args: {
       of: "Whose value it is: something that stands in a scene. Only there it changes.",
       field: "The way to the value. `value.overTime` lists all that can change.",
@@ -820,6 +820,28 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       placement: "What moves.",
       rate: "How many times as long it takes: 2 is twice as long, and so half as fast.",
+    },
+  },
+  "motion.toAxes": {
+    help: "Makes keys for each axis out of a path, so that something can go up and down in another way than to the side. All is seen as before at every picture. What looks where the path goes gets keys for its angles, too.",
+    args: {
+      placement: "What moves.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.toPath": {
+    help: "Makes a path out of the keys for each axis, with as many points as that needs. All is seen as before at every picture.",
+    args: {
+      placement: "What moves.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.tryAs": {
+    help: "How `motion.toAxes` or `motion.toPath` would come out, without doing it: how much it would be off at most, and how many keys or points it would have.",
+    args: {
+      placement: "What moves.",
+      as: "What it would become: keys for each axis, or a path.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
   "part.fetch": {
@@ -1152,12 +1174,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "time.read": {
-    help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of the film.",
+    help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way.",
     args: {
       text: "What was typed.",
-      as: "A moment of the film, or what its first frame is called.",
-      film: "The film, for its rate and its first timecode.",
-      now: "The moment from which `+` and `-` go on. Without it the beginning of the film.",
+      as: "A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame.",
+      film: "The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.",
+      now: "What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it.",
     },
   },
   "under": {
@@ -1212,6 +1234,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Chooses what the panels are about.",
     args: {
       id: "An entity, something in a scene or a shot. An empty text is nothing.",
+      more: "Whether the others stay chosen. Then one that is chosen already is no more.",
     },
   },
   "view.frame": {
@@ -1239,6 +1262,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       n: "The number of its frame. The first one is 0.",
       scene: "Or the scene.",
       t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
       camera: "The camera in the scene that it is seen through.",
       view: "Or from where it is seen.",
       point: "From (0, 0) at the top left to (1, 1).",
@@ -1287,6 +1311,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placement: "What stands in the scene.",
       placements: "Instead of `placement` several at once.",
       t: "The moment of the scene.",
+      shot: "The shot in which it is seen, because something can be different there alone.",
     },
   },
   "window.second": {

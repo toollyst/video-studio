@@ -51,8 +51,8 @@ async function open(page: Page, name: string, at: string) {
     .setInputFiles("tests/projects/two-shots");
   await expect(page.locator('[data-do="play.toggle"]')).toHaveText("Play");
   await allPanels(page);
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name, exact: true }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name, exact: true }).click();
   const frame = page.getByLabel("Frame", { exact: true });
   await frame.fill(at);
   await frame.press("Enter");
@@ -96,7 +96,9 @@ test("a camera follows a box, and something else from a moment on", async ({ pag
   const was = await at(page, CAMERA, SECOND);
   await list(page, "From here on").selectOption({ label: "Ball" });
   await follow(page).getByRole("button", { name: "Change", exact: true }).click();
-  await expect(follow(page).locator("li")).toHaveText([/^1\.0 s · follows Ball · 0\.0 s blend/]);
+  await expect(follow(page).locator("li")).toHaveText([
+    /^00:00:01:00 · follows Ball · 00:00:00:00 blend/,
+  ]);
   await expect(list(page, "Follows")).toHaveValue(BALL);
   expect(far(await at(page, CAMERA, SECOND), was)).toBeLessThan(1e-4);
   expect(far(await at(page, CAMERA, 3 * SECOND), was)).toBeLessThan(1e-4);
@@ -106,8 +108,8 @@ test("a camera follows a box, and something else from a moment on", async ({ pag
   await expect(list(page, "From here on")).toHaveValue("world");
   await follow(page).getByRole("button", { name: "Change", exact: true }).click();
   await expect(follow(page).locator("li")).toHaveText([
-    /^1\.0 s · follows Ball/,
-    /^1\.5 s · follows nothing/,
+    /^00:00:01:00 · follows Ball/,
+    /^00:00:01:12 · follows nothing/,
   ]);
   await expect(list(page, "Follows")).toHaveValue("world");
   expect(far(await at(page, CAMERA, 3 * SECOND), was)).toBeLessThan(1e-4);
@@ -151,8 +153,8 @@ test("what follows is turned and dragged where it is", async ({ page }) => {
   await expect(list(page, "Follows")).toHaveValue("");
 
   // The hand puts the ball elsewhere in the picture, and it goes along with the box from there.
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Ball", exact: true }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Ball", exact: true }).click();
   await list(page, "Follows").selectOption({ label: "Box" });
   await expect(list(page, "Follows")).toHaveValue(BOX);
   await expect(told).toHaveText(new RegExp(`${STANDS} or by dragging it in the picture$`));
@@ -192,7 +194,7 @@ test("from here on while it holds still is once it goes on", async ({ page }) =>
   };
   const was = await row();
   await follow(page).getByRole("button", { name: "Change", exact: true }).click();
-  await expect(follow(page).locator("li")).toHaveText([/^1\.0 s · follows nothing/]);
+  await expect(follow(page).locator("li")).toHaveText([/^00:00:01:00 · follows nothing/]);
   const is = await row();
   expect(is.slice(0, 4)).toEqual(was.slice(0, 4));
   expect(far(is[4] ?? [], is[3] ?? [])).toBeLessThan(1e-4);

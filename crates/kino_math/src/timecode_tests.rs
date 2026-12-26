@@ -1,6 +1,6 @@
 //! The table of what frames are called is also gone through in packages/editor/tests/time.test.ts.
 
-use crate::{FrameRate, Time, Timecode, Typed};
+use crate::{FrameRate, Sign, Time, Timecode, Typed};
 
 const TABLE: &str = include_str!("../../../tests/values/timecodes.txt");
 
@@ -135,9 +135,90 @@ fn what_editors_type_is_read() {
     }
 }
 
+/// What is not one of the film does not go to the nearest frame, and begins at 0.
+#[test]
+fn a_moment_of_a_scene_is_exactly_what_was_typed() {
+    const SECOND: i64 = 705_600_000;
+    let frame = SECOND / 24;
+    let is = |film: Timecode, text: &str, signs: Sign| {
+        let read = film.from_zero().read_exactly(text, signs).unwrap();
+        (read.t.flicks(), read.frame)
+    };
+    let hour = film("24/1", "01:00:00:00");
+    // A quarter of a frame after frame 10.
+    let now = Sign::From(Time::from_flicks(10 * frame + frame / 4));
+    for (text, t, n) in [
+        ("7.2s", SECOND / 5 * 36, 173),
+        ("7:05", 173 * frame, 173),
+        ("705", 173 * frame, 173),
+        ("0.01s", SECOND / 100, 0),
+        ("2.5f", frame / 2 * 5, 3),
+        ("+12", 22 * frame + frame / 4, 22),
+        ("-0:04", 6 * frame + frame / 4, 6),
+        ("+0.5s", 22 * frame + frame / 4, 22),
+        ("-1:00", -14 * frame + frame / 4, -14),
+        ("+0", 10 * frame + frame / 4, 10),
+        ("-00:00:01:00", -24 * frame, -24),
+    ] {
+        assert_eq!(is(hour, text, now), (t, n), "{text}");
+    }
+    // Without a word of time what is in brackets is a time or a number, like 705 is.
+    for (text, t) in [
+        ("2s*(1+2)", 6 * SECOND),
+        ("(1s+5f)*2", 58 * frame),
+        ("(1+2)*2s", 6 * SECOND),
+        ("(1+2)", 3 * frame),
+        ("(1+2)*2", 6 * frame),
+        ("(7:05+1s)/2", 197 * frame / 2),
+        ("(7:05+1s)-3f", 194 * frame),
+        ("((7:05))", 173 * frame),
+        ("+(1s+5f)*2", 68 * frame + frame / 4),
+        ("-(1s-(1f+1f))", -12 * frame + frame / 4),
+        ("(0.5+1)", 13 * frame),
+        ("2s*(1.5/(1+2))", SECOND),
+        ("（1초＋５장）＊２", 58 * frame),
+        ("7:05+(1s)", 197 * frame),
+        ("( -1s + 3s ) * 1", 2 * SECOND),
+    ] {
+        assert_eq!(is(hour, text, now).0, t, "{text}");
+    }
+    // In a film that begins at one o'clock it is still the name of a frame.
+    let seen = hour.read("(01:00:07:05)+1f", Time::default()).unwrap();
+    assert_eq!(seen.frame, 174);
+    let deep = |n: usize| format!("{}1s{}*2", "(".repeat(n), ")".repeat(n));
+    assert_eq!(is(hour, &deep(32), now).0, 2 * SECOND);
+    // What says how much later something comes is below 0 with a minus.
+    for (text, t) in [
+        ("-0.5", -12 * frame),
+        ("+12", 12 * frame),
+        ("-1:00", -24 * frame),
+        ("6", 6 * frame),
+        ("-0.25s", -6 * frame),
+        ("0.25s", 6 * frame),
+        ("-12f+1f", -11 * frame),
+        ("-0.01s", -SECOND / 100),
+    ] {
+        assert_eq!(is(hour, text, Sign::Its).0, t, "{text}");
+    }
+    // A length has the names of drop frame, too, and frames begin where the engine says.
+    let drop = film("30000/1001", "01:00:00;00");
+    let nothing = Sign::From(Time::default());
+    let of = rate("30000/1001");
+    assert_eq!(is(drop, "10:00:00", nothing).1, 17982);
+    assert_eq!(is(drop, "+10:00:00", nothing).1, 17982);
+    let at = Sign::From(of.start_of(1001));
+    let later = (of.start_of(1002).flicks(), 1002);
+    assert_eq!(is(drop, "+1", at), later);
+    let why = hour.read_exactly("9e9e9s", now).unwrap_err();
+    assert!(!why.too_far, "{why:?}");
+    let far = Sign::From(Time::from_flicks(i64::MAX - 5));
+    assert!(hour.read_exactly("+1s", far).unwrap_err().too_far);
+}
+
 #[test]
 fn what_says_no_moment_is_refused_with_a_reason() {
     let normal = film("24/1", "00:00:00:00");
+    let brackets = "(".repeat(10_000);
     for (text, say) in [
         ("", "\"\" is no time"),
         ("abc", "\"abc\" is no time"),
@@ -164,6 +245,17 @@ fn what_says_no_moment_is_refused_with_a_reason() {
         ("+", "\"\" is no time"),
         ("2s*", "\"\" is no time"),
         (".", "\".\" is no time"),
+        ("(1s", "a bracket is not closed"),
+        ("1s)", "\"1s)\" is no time"),
+        ("()", "\"\" is no time"),
+        ("(1s 2s)*2", "\"2s)*2\" is no time"),
+        (
+            "2s*(1s)",
+            "a time cannot be multiplied or divided by another one",
+        ),
+        ("2s/(1-1)", "nothing can be divided by 0"),
+        ("2(3)", "\"2(3)\" is no time"),
+        (&brackets, "there are too many brackets in each other"),
     ] {
         let why = normal.read(text, Time::default()).unwrap_err();
         assert_eq!((why.say.as_str(), why.too_far), (say, false), "{text}");

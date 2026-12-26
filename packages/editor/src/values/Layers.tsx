@@ -1,15 +1,14 @@
 import { Choice, Texts } from "@kopfkino/ui";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Baked, Command, Name } from "../bridge/messages.ts";
-import { flicks } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { type Chosen, goesInto, handGoesInto, layerNames, layersIn } from "../move/layer.ts";
 import { nextName } from "../names.ts";
 import { useWatch } from "../use.ts";
-import { Numbers, short, useAmount } from "./Numbers.tsx";
+import { Numbers, short, useLength } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
 
@@ -40,6 +39,8 @@ const ADDS: [string, string][] = [
   ["layer", "as one"],
   ["axes", "by axis"],
 ];
+/** They stand with the uppermost first. */
+const STEPS: Record<string, number> = { ArrowUp: 1, ArrowDown: -1 };
 const HINTS: Record<string, string> = {
   layer: "For several turns around more than one axis, take by axis",
   axes: "Can flip where the middle axis below passes 90°",
@@ -72,7 +73,9 @@ export function Layers(props: Props) {
   const [last, setLast] = useState(said);
   if (said && said !== last) setLast(said);
   const [held, setHeld] = useState<string>();
-  const [seconds, setSeconds] = useState("0.5");
+  /** The one that is picked up with keys, and how many are below it by now. */
+  const [lifted, setLifted] = useState<{ id: string; to: number }>();
+  const [within, setWithin] = useState("0.5s");
 
   const all = layersIn(last);
   const names = new Map(layerNames(all).map(({ id, name }) => [id, name]));
@@ -88,10 +91,10 @@ export function Layers(props: Props) {
     const name = nextName("Layer", [...names.values()]);
     if (await tell("layer.add", { layer: id, take: newId("tk"), name })) choose({ placement, id });
   };
-  const amountOf = useAmount();
+  const lengthOf = useLength();
   const fade = (side: "after" | "before") => async () => {
-    const len = await amountOf(seconds, "duration");
-    if (len !== undefined) tell("layer.fade", { layer: goes?.id, ...when, len: flicks(len), side });
+    const len = await lengthOf(within);
+    if (len !== undefined) tell("layer.fade", { layer: goes?.id, ...when, len, side });
   };
   const none = goes ? undefined : "There is no layer";
   const below = all[all.findIndex(({ id }) => id === goes?.id) - 1]?.id;
@@ -99,6 +102,26 @@ export function Layers(props: Props) {
     if (below && (await tell("layer.mergeDown", { layer: goes?.id })))
       choose({ placement, id: below });
   };
+  /** Goes to the next one, or picks one up and puts it somewhere else. */
+  const press = (event: KeyboardEvent, id: string) => {
+    const { key, shiftKey, currentTarget } = event;
+    const [index, by] = [all.findIndex((one) => one.id === id), STEPS[key]];
+    if (key === "Enter" && lifted) {
+      setLifted(undefined);
+      if (lifted.to !== index) tell("layer.reorder", { layer: id, index: lifted.to });
+    } else if (key === "Enter" && shiftKey) setLifted({ id, to: index });
+    else if (key === "Escape" && lifted) setLifted(undefined);
+    else if (by && lifted) {
+      setLifted({ id, to: Math.min(all.length - 1, Math.max(0, lifted.to + by)) });
+    } else if (by) {
+      const next = `[data-layer="${all[index + by]?.id}"] button`;
+      currentTarget.closest("ol")?.querySelector<HTMLElement>(next)?.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const [others, up] = [all.filter(({ id }) => id !== lifted?.id), names.get(lifted?.id ?? "")];
+  const under = others[(lifted?.to ?? 0) - 1];
   return (
     <fieldset aria-label="Layers">
       <legend>Layers</legend>
@@ -145,6 +168,8 @@ export function Layers(props: Props) {
                   name="motion.layers"
                   aria-pressed={id === goes?.id}
                   onClick={() => choose({ placement, id })}
+                  onKeyDown={(event) => press(event, id)}
+                  onBlur={() => setLifted(undefined)}
                 >
                   {called}
                 </Do>
@@ -218,6 +243,10 @@ export function Layers(props: Props) {
           );
         })}
       </ol>
+      <p role="status" hidden={!lifted}>
+        {lifted &&
+          `${up} goes ${under ? `on top of ${names.get(under.id)}` : "below all others"}. ↑ and ↓ move it, Enter leaves it there, Esc where it was`}
+      </p>
       <Do name="layer.add" onClick={add}>
         New layer
       </Do>{" "}
@@ -248,10 +277,9 @@ export function Layers(props: Props) {
           size={4}
           data-do="layer.fade"
           aria-label="How long it fades"
-          value={seconds}
-          onChange={({ target }) => setSeconds(target.value)}
-        />{" "}
-        s
+          value={within}
+          onChange={({ target }) => setWithin(target.value)}
+        />
       </label>
       {baked
         ?.filter((one) => all.some(({ id }) => id === one.layer))

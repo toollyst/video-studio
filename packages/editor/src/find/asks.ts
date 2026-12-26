@@ -2,7 +2,7 @@ import { HELP } from "@kopfkino/api/help";
 import { TABLE } from "@kopfkino/api/table";
 import { about } from "../all/app.ts";
 import type { Color, Job, Name } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
+import { countOf, timeText } from "../bridge/time.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
 import { KINDS } from "../library/Make.tsx";
 import { camerasIn, nextName, numbered } from "../names.ts";
@@ -14,6 +14,8 @@ import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { measuresOf } from "../values/table.ts";
 
 type Options = [value: string, label: string][];
+/** What begins at 0 and how long something is are read in the same way. */
+type Timed = "length" | "shift";
 type As = ((said: never) => unknown) | undefined;
 /**
  * One thing to ask for. `usual` is what it is now, `blank` what an empty field stands for, and
@@ -22,6 +24,7 @@ type As = ((said: never) => unknown) | undefined;
 export type Step = { arg: string; label: string; usual?: unknown; as?: As; blank?: string } & (
   | { options: Options }
   | { type: "text" | "number" | "numbers" | "color" }
+  | { type: "time"; time: Timed }
 );
 
 /** One line of the list. Most names have one. Only a line of its own way has a title. */
@@ -82,13 +85,13 @@ const pointsOf = (here: Here) => here.paths[meant(here).placement?.id ?? ""]?.po
 /** Asks which point of the path of what is chosen is meant. */
 const aPoint = (here: Here, arg = "point", as?: (id: string) => unknown) => {
   const all = pointsOf(here).map(({ id, name, t }, at): [string, string] => {
-    const when = t === null ? "" : `${(t / FLICKS_PER_SECOND).toFixed(2)} s`;
+    const when = t === null ? "" : timeText(t, countOf(here.film));
     return [id, `Point ${at + 1} ${name ?? ""} ${when}`];
   });
   return pick(arg, "Point", all, undefined, as);
 };
-const inSeconds = (arg: string, label: string): Step => {
-  return { arg, label: `${label}, in seconds`, type: "number", as: flicks };
+const inTime = (arg: string, label: string, time: Timed = "length"): Step => {
+  return { arg, label: `${label}, like 2s or 1:12`, type: "time", time };
 };
 /** Any of the words, or a number. */
 const pace = (here: Here): Step[] => {
@@ -106,7 +109,7 @@ const aValue = (here: Here): Step[] => {
     ...(isShape ? [["at.s", "Size"] as const, ["show.picture", "Seen"] as const] : []),
     ...(isShape ? surface.map((name) => [`materials.main.base.${name}`, name] as const) : []),
   ].map(([field, label]) => [field, label]);
-  return [pick("field", "Which value", all), inSeconds("t", "When")];
+  return [pick("field", "Which value", all), inTime("t", "When")];
 };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 
@@ -141,10 +144,10 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     aLevel(),
     pick("on", "Whether it does anything", YES_NO, undefined, (said: string) => said === "true"),
   ],
-  "camera.addSpan": () => [aLevel(), inSeconds("t", "From when on")],
+  "camera.addSpan": () => [aLevel(), inTime("t", "From when on")],
   "camera.follow": (here) => [
     pick("target", "What it follows", targetsOf(here.outline, meant(here).placement)),
-    inSeconds("t", "When it stays where it is"),
+    inTime("t", "When it stays where it is"),
   ],
   "shot.cutTo": ofShot,
   "shot.setCamera": ofShot,
@@ -197,9 +200,9 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
   "layer.add": ({ layers }) => called("Layer", layers),
   "layer.set": which("layer.set"),
-  "clock.set": () => [inSeconds("shift", "How much later")],
-  "clock.hold": () => [inSeconds("t", "From when on"), inSeconds("len", "How long")],
-  "layer.fade": () => [inSeconds("t", "From when on"), inSeconds("len", "How long it takes")],
+  "clock.set": () => [inTime("shift", "How much later", "shift")],
+  "clock.hold": () => [inTime("t", "From when on"), inTime("len", "How long")],
+  "layer.fade": () => [inTime("t", "From when on"), inTime("len", "How long it takes")],
   "motion.setPointName": (here, { point }) => {
     const usual = pointsOf(here).find(({ id }) => id === point)?.name;
     return [aPoint(here), { arg: "name", label: "Name", type: "text", usual }];
@@ -217,7 +220,7 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     { arg: "u", label: "How far to the next point, from 0 to 1", type: "number" },
   ],
   "motion.deletePoints": (here) => [aPoint(here, "points", (id) => [id])],
-  "motion.setPointTime": (here) => [aPoint(here), inSeconds("t", "When")],
+  "motion.setPointTime": (here) => [aPoint(here), inTime("t", "When")],
   "motion.clearPointTime": (here) => [aPoint(here)],
   "motion.setSpeed": (here) => {
     const as = (kmh: number) => kmh / 3.6;
@@ -225,7 +228,7 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
   "motion.setArrive": pace,
   "motion.setLeave": pace,
-  "motion.setStay": (here) => [aPoint(here), inSeconds("stay", "How long")],
+  "motion.setStay": (here) => [aPoint(here), inTime("stay", "How long")],
   "motion.setValueKey": aValue,
   "motion.deleteKeys": aValue,
   "motion.setKeyShape": (here) => [
@@ -239,7 +242,7 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "motion.stretch": () => [
     { arg: "rate", label: "Length, in %", type: "number", usual: 100, as: (x: number) => x / 100 },
   ],
-  "motion.shift": () => [inSeconds("by", "How much later")],
+  "motion.shift": () => [inTime("by", "How much later", "shift")],
   "point.choose": (here) => [aPoint(here)],
   "shot.reorder": (here) => {
     const { shot } = meant(here);
@@ -324,7 +327,7 @@ function plainly(name: Name, arg: string, here: Here): Step | undefined {
   if (is === "true or false") {
     return pick(arg, label, YES_NO, String(usual), (said: string) => said === "true");
   }
-  if (is === "a time in flicks") return { arg, label: "Seconds", type: "number", as: flicks };
+  if (is === "a time in flicks") return inTime(arg, label);
   if (is === "a text") return { arg, label, type: "text", usual };
   const number = /^a (list of \d, each a )?(whole )?number/.exec(is);
   return number ? { arg, label, type: number[1] ? "numbers" : "number", usual } : undefined;

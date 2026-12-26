@@ -344,6 +344,7 @@ impl Off {
         });
         let compare = |both: [&Project; 2], times: &[Time]| {
             let (mut all, mut kept) = (Differs::default(), [Kept::default(), Kept::default()]);
+            kept.iter_mut().for_each(|kept| kept.no_speeds = true);
             all.compare(both, &mut kept, id, scene, times);
             let why = |t| kept[0].frame_at(both[0], id, t).err();
             (all, all.unseen.and_then(why))

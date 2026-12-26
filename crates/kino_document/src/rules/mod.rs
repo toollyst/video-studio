@@ -277,6 +277,16 @@ impl Project {
         self.set_broken(Breaks::of(out));
     }
 
+    /// Why a layer of what moves something cannot be calculated as it is.
+    pub(crate) fn wrong_in_layer(&self, at: Place, take: usize, n: usize) -> Option<String> {
+        let mut all = Vec::new();
+        alone(self, at, false, &mut all);
+        let own = way(&[], "takes.#.layers.#", &[take, n]);
+        let mut all = all.into_iter().filter(|one| one.path.starts_with(&own));
+        let wrong = all.find(|one| one.stops || one.rule == Rule::Times);
+        wrong.map(|one| one.say)
+    }
+
     /// What the rules need to know later of a record that is about to change. The long ones are
     /// not written for that: of data only that it is there, of how something moves the locked
     /// layers too, and of an entity or a location its releases.

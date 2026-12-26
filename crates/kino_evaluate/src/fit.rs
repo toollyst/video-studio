@@ -159,13 +159,65 @@ impl Walk<'_> {
         split(vec![([a, b], false)], &mut |(ends, _)| {
             let [a, b] = ends;
             let (_, worst) = self.piece(ends, ends, &mut between_ends(ends, look));
-            // The nearest such moment that is not too close to either end.
-            let [first, last] = [a + CLOSE + FINE - 1, b - CLOSE].map(|t| t.div_euclid(FINE));
-            let near = |t: i64| (t + FINE / 2).div_euclid(FINE).max(first).min(last);
-            let t = near(worst.filter(|_| first <= last)?) * FINE;
+            let t = fine_between(ends, worst?)?;
             Some(vec![([a, t], false), ([t, b], false)])
         })
     }
+}
+
+/// What is between two keys.
+pub(crate) enum Part {
+    /// It is somewhere else at once, and waits there.
+    Jumps([i64; 2]),
+    Goes([i64; 2]),
+    /// It waits, and jumps at the end.
+    Waits([i64; 2]),
+}
+
+/// What there is between all of these moments, one after the other. What changes by more than
+/// `little` from one flick to the next jumps.
+pub(crate) fn parts_of(times: &[i64], little: f64, at: &dyn Fn(i64) -> [f64; 3]) -> Vec<Part> {
+    let mut parts = Vec::new();
+    // Whether it is somewhere else one flick later.
+    let jumps = |t: i64| {
+        let [there, after] = [t, t + 1].map(at);
+        (0..3).any(|i| (there[i] - after[i]).abs() > little)
+    };
+    for pair in times.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        let [first, last] = [a, b - 1].map(jumps);
+        let rest = at(a + i64::from(first));
+        let moves = (1..8).any(|n| at(a + (b - a) * n / 8) != rest);
+        let long = b - a >= 2 * CLOSE;
+        // Where it goes on after a jump, and until when it does before the next one.
+        let begin = match first {
+            true if long && (moves || last) => a + CLOSE,
+            true => b,
+            false => a,
+        };
+        let wait = match last {
+            true if long && moves => b - CLOSE,
+            true => begin,
+            false => b,
+        };
+        if begin > a {
+            parts.push(Part::Jumps([a, begin]));
+        }
+        if wait > begin {
+            parts.push(Part::Goes([begin, wait]));
+        }
+        if b > wait {
+            parts.push(Part::Waits([wait, b]));
+        }
+    }
+    parts
+}
+
+/// The moment nearest to `t` at which many pictures are, and that is not too close to either end.
+pub(crate) fn fine_between([a, b]: [i64; 2], t: i64) -> Option<i64> {
+    let [first, last] = [a + CLOSE + FINE - 1, b - CLOSE].map(|t| t.div_euclid(FINE));
+    let near = (t + FINE / 2).div_euclid(FINE).max(first).min(last);
+    (first <= last).then_some(near * FINE)
 }
 
 /// The moments between two others at which it is looked at, at least a few.
@@ -298,43 +350,20 @@ pub fn fit(
         left: usize::MAX,
     };
     let mut parts: Vec<Piece<3>> = Vec::new();
-    // Whether it is somewhere else one flick later.
-    let jumps = |t: i64| {
-        let [there, after] = [t, t + 1].map(|t| was.at(t));
-        (0..3).any(|i| (there[i] - after[i]).abs() > 1e-3)
-    };
-    for pair in times.windows(2) {
-        let [a, b] = [pair[0], pair[1]];
-        let [first, last] = [a, b - 1].map(jumps);
-        let rest = was.at(a + i64::from(first));
-        let moves = (1..8).any(|n| was.at(a + (b - a) * n / 8) != rest);
-        let long = b - a >= 2 * CLOSE;
-        // Where it goes on after a jump, and until when it does before the next one.
-        let begin = match first {
-            true if long && (moves || last) => a + CLOSE,
-            true => b,
-            false => a,
-        };
-        let wait = match last {
-            true if long && moves => b - CLOSE,
-            true => begin,
-            false => b,
-        };
-        if begin > a {
-            let ends = [a, begin];
-            parts.push(Piece {
+    for part in parts_of(&times, 1e-3, &|t| was.at(t)) {
+        match part {
+            Part::Jumps(ends) => parts.push(Piece {
                 shape: "jump",
                 ..Piece::waits(ends, ends.map(|t| walk.at(t)))
-            });
-        }
-        if wait > begin {
-            for (ends, _) in walk.part([begin, wait]) {
-                parts.push(walk.piece(ends, ends, &mut std::iter::empty()).0);
+            }),
+            Part::Goes(ends) => {
+                for (ends, _) in walk.part(ends) {
+                    parts.push(walk.piece(ends, ends, &mut std::iter::empty()).0);
+                }
             }
-        }
-        if b > wait {
-            let ends = [wait, b];
-            parts.push(Piece::waits(ends, ends.map(|t| walk.at(t))));
+            Part::Waits(ends) => {
+                parts.push(Piece::waits(ends, ends.map(|t| walk.at(t))));
+            }
         }
     }
     let base = still.angles(order);

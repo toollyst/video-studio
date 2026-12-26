@@ -26,14 +26,14 @@ pub(crate) fn points_of(layer: &Layer) -> &[Point] {
     path.map_or(&[], |path| &path.points)
 }
 
-/// Whether a layer that was made by hand has a point with a moment, or follows something. Without
-/// that nothing goes anywhere.
+/// Whether a layer that was made by hand has a point with a moment or keys along an axis, or
+/// follows something. Without that nothing goes anywhere.
 #[must_use]
 pub fn goes_somewhere(motion: &Motion) -> bool {
     has_moments(motion) || by_hands(motion).any(follows)
 }
 
-/// Whether it does that only because it follows something, without any path.
+/// Whether it does that only because it follows something, without any path or keys.
 #[must_use]
 pub fn only_follows(motion: &Motion) -> bool {
     !has_moments(motion) && by_hands(motion).any(follows)
@@ -44,8 +44,10 @@ fn by_hands(motion: &Motion) -> impl Iterator<Item = &Layer> {
 }
 
 fn has_moments(motion: &Motion) -> bool {
-    let mut points = by_hands(motion).flat_map(points_of);
-    points.any(|point| point.t.is_some())
+    by_hands(motion).any(|layer| {
+        let mut points = points_of(layer).iter();
+        points.any(|point| point.t.is_some()) || layer.going().is_some()
+    })
 }
 
 /// Which points say when it is there: the moments it comes and goes. One where it would have to

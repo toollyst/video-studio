@@ -10,7 +10,7 @@ use kino_frame::Thing;
 use kino_math::{Mat3, add, cross, dot, on_curve, subtract, unit};
 use kino_session::{Grip, Hand, take};
 
-use crate::ask::there;
+use crate::ask::{shows, there};
 use crate::film::{camera, frames_of};
 use crate::outline::{object, text};
 
@@ -23,17 +23,19 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
     }
     let through = args.view.map(Through::View);
     let through = through.or(args.camera.map(|id| Through::Camera(Some(id))));
-    let (at, t, scene) = if let (Some(film), Some(n), None, None, None) =
-        (args.film, args.n, args.scene, args.t, &through)
+    let film = (args.film, args.n, args.shot);
+    let (at, t, scene, shot) = if let ((Some(film), Some(n), None), None, None, None) =
+        (film, args.scene, args.t, &through)
     {
         let (_, frames) = frames_of(project, film)?;
         let is = kept.evaluate_film(project, &frames, n, 0.0);
         let is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
-        (is.at, is.t, is.scene)
+        (is.at, is.t, is.scene, Some(is.shot))
     } else if let (None, None, Some(scene), Some(t)) = (args.film, args.n, args.scene, args.t) {
         let through = through.unwrap_or(Through::Camera(None));
-        let is = kept.evaluate_scene(project, scene, through, t);
-        (is, t, Some(scene))
+        shows(project, args.shot, |shown| shown == scene)?;
+        let is = kept.evaluate_in_shot(project, args.shot, (scene, t), through);
+        (is, t, Some(scene), args.shot)
     } else {
         let why = "a picture is \"film\" and \"n\", or \"scene\" and \"t\"";
         return Err(Refusal::bad(why));
@@ -47,9 +49,10 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         reach: args.reach.unwrap_or(REACH),
     };
     // The points are as seen from what they are in.
+    let (kept, seen) = kept.in_shot(project, shot);
     let paths = paths.into_iter().filter_map(|id| {
         let parent = project.placements[&id].1.parent.as_ref();
-        let within = parent.map(|it| kept.frame_at(project, it.placement, t));
+        let within = parent.map(|it| kept.frame_at(seen, it.placement, t));
         Some((id, within.transpose().ok()?))
     });
     let path = on_path(
@@ -379,6 +382,7 @@ mod tests {
                 n: None,
                 scene: Some(scene),
                 t: Some(Time::default()),
+                shot: None,
                 camera: None,
                 view: Some(view.clone()),
                 point,

@@ -1,7 +1,7 @@
 //! Reading what people type for an amount: `3.2+0.5`, `50cm`, `(1+2)/4`, `50km/h`, `+12`.
 
 use crate::FrameRate;
-use crate::timecode::{Read, no, plain, sign_of};
+use crate::timecode::{Read, closes, deeper, no, plain, sign_of};
 
 /// What an amount is of. Each is answered in one unit, and has others that can be written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,9 +24,6 @@ pub enum Amount {
 
 /// What it is called, and how much it is: so many of the unit of the answer in so many.
 type Unit = (&'static str, f64, f64);
-
-/// How deep brackets can lie in each other. The stack has an end.
-const DEEPEST: usize = 32;
 
 fn too_large<T>() -> Read<T> {
     no("that number is too large", "write a smaller one")
@@ -182,19 +179,12 @@ impl Reader<'_> {
             return Ok(Part { x: -x, unit });
         }
         let mut part = if let Some(after) = self.rest.strip_prefix('(') {
-            self.deep += 1;
-            if self.deep > DEEPEST {
-                return no("there are too many brackets in each other", "take fewer");
-            }
+            self.deep = deeper(self.deep)?;
             self.rest = after.trim_start();
             let is = self.sum()?;
-            let Some(after) = self.rest.strip_prefix(')') else {
-                return match self.rest {
-                    "" => no("a bracket is not closed", "write ) at the end"),
-                    rest => self.of.unreadable(rest),
-                };
-            };
-            self.rest = after.trim_start();
+            if !closes(&mut self.rest)? {
+                return self.of.unreadable(self.rest);
+            }
             self.deep -= 1;
             is
         } else {

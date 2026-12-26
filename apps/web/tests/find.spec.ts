@@ -144,9 +144,10 @@ const onPicture = async (page: Page) => {
   await canvas(page).click({ position: { x: width / 2, y: (height * 5) / 9 } });
 };
 const box = presses("Box (prop)");
-const aCamera = (page: Page) => row(page, "Camera A").getByRole("button").first().click();
+const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
+const precisely = both(box, (page) => page.getByText("Precisely", { exact: true }).click());
 const point2 = both(box, presses("Choose point 2"));
 /** Something at the second point. How it passes that is chosen first, when that is needed. */
 const second = (page: Page) =>
@@ -171,7 +172,7 @@ const follows = (page: Page) => {
   return call(page, "camera.follow", { placement: CAMERA, target: BOX, t: 0, ...ids });
 };
 const row = (page: Page, name: string) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("listitem").filter({ hasText: name });
+  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem").filter({ hasText: name });
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -243,11 +244,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   ],
   "motion.movePoints": [point2, { by: [0, 1, 0] }, ["0 1 0"]],
   "motion.setFacing": [box, picks("Looks", "stand"), ["As placed"]],
-  "motion.setRotationOrder": [
-    both(box, (page) => page.getByText("Precisely", { exact: true }).click()),
-    picks("Order of turning", "XYZ"),
-    ["XYZ"],
-  ],
+  "motion.setRotationOrder": [precisely, picks("Order of turning", "XYZ"), ["XYZ"]],
+  "motion.toAxes": [precisely, presses("Each axis alone")],
+  "motion.toPath": [both(precisely, presses("Each axis alone")), presses("As a path")],
   "motion.setPointShape": [point2, picks("Shape", "corner"), ["corner"]],
   "motion.insertPoint": [point2, { u: 0.5 }, ["0.5"]],
   "motion.deletePoints": [point2, key("Delete")],
@@ -258,7 +257,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "motion.setArrive": [how("own", "In"), typesThere("In", "9"), ["9"]],
   "motion.setLeave": [how("own", "Out"), typesThere("Out", "9"), ["9"]],
   "motion.setStay": [how("stops", "Stays"), typesThere("Stays", "2"), ["2"]],
-  "motion.setValueKey": [box, { v: undefined }, ["Size", "1"]],
+  "motion.setValueKey": [box, { v: undefined }, ["Size", "1s"]],
   "motion.setKeyShape": [
     sized,
     { t: 0, shape: "line", in: undefined, out: undefined },
@@ -266,7 +265,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   ],
   "motion.deleteKeys": [sized, { t: 0 }, ["Size", "0"]],
   "clock.set": [box, types("Later by", "0.5"), ["0.5"]],
-  "clock.hold": [box, { t: 0, len: 705600000 }, ["0", "1"]],
+  "clock.hold": [box, { t: 0, len: 705600000 }, ["0", "1s"]],
   "layer.add": [box, presses("New layer"), [""]],
   "layer.set": [box, (page) => field(page, "Layer 1: On").click(), ["on", "No"]],
   "layer.reorder": [twoLayers, { index: 0 }, ["0"]],
@@ -277,7 +276,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     (page) => page.locator("[data-layer] select").first().selectOption("over"),
     ["over"],
   ],
-  "layer.fade": [box, { t: 0, len: 705600000 }, ["0", "1"]],
+  "layer.fade": [box, { t: 0, len: 705600000 }, ["0", "1:00"]],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],
   "shot.delete": [shot, presses("Take out")],
@@ -453,12 +452,28 @@ test("what does not fit is said where it was typed, and does nothing", async ({ 
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
 
   // It is a scene that is seen now.
-  await types("Seconds", "1")(page);
+  await types("Timecode", "1s")(page);
   await through(page, "Go to a moment", "");
   await expect(says(page)).toHaveText('"seconds" is not a number');
   await answer(page, "2");
-  await expect(field(page, "Seconds")).toHaveValue("2");
+  await expect(field(page, "Timecode")).toHaveValue("00:00:02:00");
   await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
+});
+
+test("a time that is none is asked for again, also when the next thing is asked", async ({
+  page,
+}) => {
+  await open(page);
+  await box(page);
+  await through(page, "Hold still here", "7:61:05");
+  await expect(says(page)).toHaveText("seconds go to 59");
+  await expect(finder(page)).toContainText("From when on");
+  await expect(input(page)).toHaveValue("7:61:05");
+  expect(await asked(page)).toEqual([]);
+  await answer(page, "7:05", "2:00");
+  await isGone(page);
+  const [sent = ""] = await asked(page);
+  expect(JSON.parse(sent).args).toMatchObject({ t: 173 * 29_400_000, len: 48 * 29_400_000 });
 });
 
 test("what is asked stays when something is chosen in the meantime", async ({ page }) => {
@@ -518,7 +533,7 @@ test("with the finder alone a box is made, put there, and seen by another camera
   await through(page, "make box", "Crate");
   await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
   await through(page, "씬에 떨구기");
-  await expect(page.getByRole("list", { name: "In this scene" })).toContainText("Crate");
+  await expect(page.getByRole("tree", { name: "In this scene" })).toContainText("Crate");
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
   const crate = await canvas(page).screenshot();
   await through(page, "camera of a shot", "2");

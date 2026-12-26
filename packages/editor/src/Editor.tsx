@@ -1,4 +1,4 @@
-import { useSteady } from "@kopfkino/ui";
+import { useSame, useSteady } from "@kopfkino/ui";
 import { same } from "@kopfkino/ui/same";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mine } from "./all/All.tsx";
@@ -34,7 +34,15 @@ import { isReplaced, wasReloaded } from "./bridge/page.ts";
 import { NO_PANELS, Part, Parts, UNFETCHED } from "./bridge/parts.ts";
 import type { Past } from "./bridge/past.ts";
 import { Store } from "./bridge/store.ts";
-import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf, timecode } from "./bridge/time.ts";
+import {
+  countOf,
+  FLICKS_PER_SECOND,
+  flicks,
+  nearestFrame,
+  startOf,
+  timecode,
+  timeText,
+} from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
 import { pack, zip } from "./bridge/zip.ts";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
@@ -176,6 +184,8 @@ export function Editor() {
   /** The ids of what is chosen. The panels are about the first one. */
   const [all, setAll] = useState<string[]>([]);
   const [chosen = ""] = all;
+  /** Those in a scene that hide what goes along with them. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   /** What the next press on the picture puts there: all of the above, or nothing. */
   const [here, setHere] = useState<string[]>();
   /** Whose fields are all shown. */
@@ -805,8 +815,15 @@ export function Editor() {
     const film = settings?.id;
     return understood(await running.current?.ask("amount.read", { film, ...args }))?.value;
   });
-  const ways = { read: readAmount, drag: useSteady(startDrag), turn: useSteady(newTurn) };
-  const [cells] = useState<Cells>({ run, ...ways });
+  const readLength: ReadTime = useSteady((args) => read({ film: settings?.id, ...args }));
+  const ways = {
+    read: readAmount,
+    time: readLength,
+    drag: useSteady(startDrag),
+    turn: useSteady(newTurn),
+  };
+  const count = countOf(settings);
+  const cells: Cells = useSame({ run, ...ways, count });
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
@@ -819,6 +836,7 @@ export function Editor() {
       done: resolve,
       run: (command) => run(inLayer(command), true),
       read: (args) => readAmount({ film, ...args }),
+      time: (args) => read({ film, ...args }),
     };
   }
 
@@ -853,7 +871,7 @@ export function Editor() {
     const t = flicks(time.seconds);
     const ask = { scene: sceneId, t, ...(eye ? { view: eye } : { camera: cameraId }) };
     const shot = isFree ? free.shot : undefined;
-    return { ask, when: { t }, shot, says: `${time.seconds.toFixed(2)} s` };
+    return { ask, when: { t }, shot, says: timeText(t, countOf(settings)) };
   }
 
   function touchAt(spot: Spot, aspect: number, whole: boolean) {
@@ -981,6 +999,11 @@ export function Editor() {
       if (!more) return id ? [id] : [];
       return all.includes(id) ? all.filter((one) => one !== id) : [...all, id];
     });
+    setJoint(undefined);
+  }, []);
+  /** Chooses these and nothing else. All is about the first one. */
+  const chooseAll = useCallback((ids: string[]) => {
+    setAll(ids);
     setJoint(undefined);
   }, []);
 
@@ -1248,11 +1271,11 @@ export function Editor() {
       setRoom(room);
       setSwapped(false);
     },
-    "view.choose": ({ id }) => {
+    "view.choose": ({ id, more }) => {
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
       if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
-      choose(id);
+      choose(id, more ?? false);
     },
     "point.choose": ({ point, more }) => {
       if (!point) return setPoints(undefined);
@@ -1268,7 +1291,10 @@ export function Editor() {
       if (n < 0 || n >= all.frames) return refused("outOfRange", `there is no frame ${n}`);
       go({ moment: startOf(n, all.fps) });
     },
-    "view.time": ({ seconds }) => go({ seconds }),
+    "view.time": ({ seconds }) =>
+      filmId
+        ? refused("badValue", "a film is seen now, and no scene", "view.frame goes to its frames")
+        : go({ seconds }),
     "view.scene": ({ id }) => {
       const there = byId<{ id: string }>(
         [...(outline?.films ?? []), ...(outline?.scenes ?? [])],
@@ -1662,7 +1688,9 @@ export function Editor() {
                 quiet={quiet}
                 run={run}
                 all={all}
-                choose={choose}
+                choose={chooseAll}
+                folded={closed}
+                fold={setClosed}
                 problems={
                   later && (
                     <later.Problems

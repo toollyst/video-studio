@@ -8,9 +8,9 @@ export type ReadTime = (args: Args["time.read"]) => Promise<Said | undefined>;
 
 type Props = {
   label: string;
-  /** What the time is, and to which film it belongs. */
+  /** What the time is, and the film whose frames are counted. */
   as: Args["time.read"]["as"];
-  film: string;
+  film: string | undefined;
   value: string;
   /** The same moment in flicks. `+` and `-` go on from there. */
   now?: number;
