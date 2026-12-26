@@ -31,14 +31,25 @@ type Props = {
   ready: boolean;
 };
 
+/** The ends of new ids. No example needs more of them. */
+const fresh = () => Array.from({ length: 8 }, () => newId(""));
+
 /** Everything that can be done, by name. What has no button yet can be done here. */
 export function All({ ref, open, setOpen, engine, tell, settled, app, here, ready }: Props) {
   const [name, setName] = useState<Name>("batch");
+  /** What somebody made of the example. Until then it is about what is chosen by now. */
   const [text, setText] = useState<string>();
+  /** The same new ids, until something was done with them. */
+  const [news, setNews] = useState<string[]>([]);
+  if (open && news.length === 0) setNews(fresh());
   const [said, setSaid] = useState("");
   const answer = useStillWhy(engine, said);
   const is = about(name);
-  const args = text ?? (is ? example(is, here, newId) : "");
+  const exampleOf = (is: NonNullable<ReturnType<typeof about>>) => {
+    const left = news.values();
+    return example(is, here, (kind) => kind + (left.next().value ?? newId("")));
+  };
+  const args = text ?? (is && open ? exampleOf(is) : "");
 
   const mine: Pick<App, Mine> = {
     "all.show": () => setOpen(!open),
@@ -46,8 +57,7 @@ export function All({ ref, open, setOpen, engine, tell, settled, app, here, read
       const is = about(name);
       if (!is) return refused("badValue", `there is no "${name}"`);
       setName(is.name);
-      // Kept from now on, so that a new id in it stays the same.
-      setText(example(is, here, newId));
+      setText(undefined);
       setSaid("");
       setOpen(true);
     },
@@ -68,13 +78,22 @@ export function All({ ref, open, setOpen, engine, tell, settled, app, here, read
 
   async function run() {
     let given: unknown;
+    setSaid("");
     try {
       given = JSON.parse(args.trim() || "{}");
     } catch (error) {
       return setSaid(`This is not JSON: ${(error as Error).message}`);
     }
     try {
-      setSaid(words(await call(given)));
+      const said = await call(given);
+      setSaid(words(said));
+      if (typeof said === "object" && said && "refused" in said) return;
+      // These are somebody by now. Whoever does it once more means others.
+      const next = fresh();
+      setNews(next);
+      setText(
+        (text) => text && news.reduce((all, id, at) => all.replaceAll(id, next[at] ?? id), text),
+      );
     } catch (error) {
       setSaid((error as Error).message);
     }
@@ -122,6 +141,11 @@ export function All({ ref, open, setOpen, engine, tell, settled, app, here, read
             value={args}
             onChange={({ target }) => setText(target.value)}
           />
+          {text !== undefined && (
+            <Do name="all.choose" onClick={() => setText(undefined)}>
+              Fill again
+            </Do>
+          )}
           <Do name="all.do" disabled={!ready && name !== "engine.restart"} onClick={run}>
             Do
           </Do>

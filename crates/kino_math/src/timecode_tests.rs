@@ -162,6 +162,31 @@ fn a_moment_of_a_scene_is_exactly_what_was_typed() {
     ] {
         assert_eq!(is(hour, text, now), (t, n), "{text}");
     }
+    // Without a word of time what is in brackets is a time or a number, like 705 is.
+    for (text, t) in [
+        ("2s*(1+2)", 6 * SECOND),
+        ("(1s+5f)*2", 58 * frame),
+        ("(1+2)*2s", 6 * SECOND),
+        ("(1+2)", 3 * frame),
+        ("(1+2)*2", 6 * frame),
+        ("(7:05+1s)/2", 197 * frame / 2),
+        ("(7:05+1s)-3f", 194 * frame),
+        ("((7:05))", 173 * frame),
+        ("+(1s+5f)*2", 68 * frame + frame / 4),
+        ("-(1s-(1f+1f))", -12 * frame + frame / 4),
+        ("(0.5+1)", 13 * frame),
+        ("2s*(1.5/(1+2))", SECOND),
+        ("（1초＋５장）＊２", 58 * frame),
+        ("7:05+(1s)", 197 * frame),
+        ("( -1s + 3s ) * 1", 2 * SECOND),
+    ] {
+        assert_eq!(is(hour, text, now).0, t, "{text}");
+    }
+    // In a film that begins at one o'clock it is still the name of a frame.
+    let seen = hour.read("(01:00:07:05)+1f", Time::default()).unwrap();
+    assert_eq!(seen.frame, 174);
+    let deep = |n: usize| format!("{}1s{}*2", "(".repeat(n), ")".repeat(n));
+    assert_eq!(is(hour, &deep(32), now).0, 2 * SECOND);
     // What says how much later something comes is below 0 with a minus.
     for (text, t) in [
         ("-0.5", -12 * frame),
@@ -193,6 +218,7 @@ fn a_moment_of_a_scene_is_exactly_what_was_typed() {
 #[test]
 fn what_says_no_moment_is_refused_with_a_reason() {
     let normal = film("24/1", "00:00:00:00");
+    let brackets = "(".repeat(10_000);
     for (text, say) in [
         ("", "\"\" is no time"),
         ("abc", "\"abc\" is no time"),
@@ -219,6 +245,17 @@ fn what_says_no_moment_is_refused_with_a_reason() {
         ("+", "\"\" is no time"),
         ("2s*", "\"\" is no time"),
         (".", "\".\" is no time"),
+        ("(1s", "a bracket is not closed"),
+        ("1s)", "\"1s)\" is no time"),
+        ("()", "\"\" is no time"),
+        ("(1s 2s)*2", "\"2s)*2\" is no time"),
+        (
+            "2s*(1s)",
+            "a time cannot be multiplied or divided by another one",
+        ),
+        ("2s/(1-1)", "nothing can be divided by 0"),
+        ("2(3)", "\"2(3)\" is no time"),
+        (&brackets, "there are too many brackets in each other"),
     ] {
         let why = normal.read(text, Time::default()).unwrap_err();
         assert_eq!((why.say.as_str(), why.too_far), (say, false), "{text}");

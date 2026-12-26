@@ -1,9 +1,9 @@
-import { useSame, useSteady } from "@kopfkino/ui";
-import { type DragEvent, memo, type ReactNode, useState } from "react";
+import { LongList, useSame } from "@kopfkino/ui";
+import { memo, type ReactNode, useMemo } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
-import { Do } from "../Do.tsx";
+import { typedAt } from "../hangul.ts";
 import { byId, inEachOther, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { ValueRows } from "../values/ValueRows.tsx";
@@ -16,8 +16,10 @@ type InsideProps = {
   quiet: string | undefined;
   /** The ids of what is chosen. */
   all: string[];
-  /** `more` puts it to the others, or takes it away from them. */
-  choose: (id: string, more: boolean) => void;
+  choose: (ids: string[]) => void;
+  /** Those that hide what goes along with them. */
+  folded: ReadonlySet<string>;
+  fold: (ids: ReadonlySet<string>) => void;
   run: (command: Command) => Promise<boolean>;
 };
 type Props = InsideProps & {
@@ -32,7 +34,8 @@ export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] 
 
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene(props: Props) {
-  const { engine, outline, scene, quiet, all, choose, run, problems, children } = props;
+  const { engine, outline, scene, quiet, all, choose, folded, fold, run } = props;
+  const { problems, children } = props;
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -45,8 +48,7 @@ export function Scene(props: Props) {
       {problems}
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
       {now && <ValueRows key={`${now.id} number`} kind="scene" of={{ id: now.id, scene: now }} />}
-      {/* A new list for every scene: React is slow to put thousands of rows into an old one. */}
-      <Inside key={scene} {...{ outline, scene, quiet, all, choose, run }} />
+      <Inside key={scene} {...{ outline, scene, quiet, all, choose, folded, fold, run }} />
       {now && (
         <ColorField
           // Not the key of the list beside it, or that one would never be taken away.
@@ -71,103 +73,41 @@ export function Scene(props: Props) {
   );
 }
 
-type Row = { id: string; depth: number; name: string; isCamera: boolean; isFree: boolean };
-
 /** There can be thousands, so they are only gone through when something about them is new. */
 const Inside = memo(function Inside({ outline, scene, quiet, ...more }: InsideProps) {
-  const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
-  const rows = inEachOther(here).map(
-    ([{ id, entity, parent }, depth]): Row => ({
-      id,
-      depth,
-      name: placementName(outline, id),
-      isCamera: byId(outline.entities, entity)?.kind === "camera",
-      isFree: parent === null,
-    }),
-  );
+  const rows = useMemo(() => {
+    const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
+    return inEachOther(here).map(([{ id, entity }, depth]) => {
+      const isCamera = byId(outline.entities, entity)?.kind === "camera";
+      return { id, depth, text: `${placementName(outline, id)}${isCamera ? " (camera)" : ""}` };
+    });
+  }, [outline, scene, quiet]);
   return <Rows rows={useSame(rows)} {...more} />;
 });
 
-type RowsProps = Pick<InsideProps, "all" | "choose" | "run"> & { rows: Row[] };
+type Row = { id: string; depth: number; text: string };
+type RowsProps = Omit<InsideProps, "outline" | "scene" | "quiet"> & { rows: Row[] };
 
-const Rows = memo(function Rows({ rows, all, choose, run }: RowsProps) {
-  /** What a hand drags to what it shall go along with, and over which it is. */
-  const [held, setHeld] = useState<string>();
-  const [over, setOver] = useState<string | null>();
-  const dragOver = useSteady((event: DragEvent, parent: string | null) => {
-    if (!held || held === parent) return;
-    event.preventDefault();
-    setOver(parent);
-  });
-  const drop = useSteady((event: DragEvent, parent: string | null) => {
-    event.preventDefault();
-    if (held) run({ name: "placement.setParent", args: { placement: held, parent } });
-    setHeld(undefined);
-    setOver(undefined);
-  });
-  const hands = { setHeld, setOver, dragOver, drop };
-  return (
-    <ul aria-label="In this scene">
-      {held && !byId(rows, held)?.isFree && (
-        <li data-do="placement.setParent" {...dropsOn(null, over === null, hands)}>
-          Drop here to detach
-        </li>
-      )}
-      {rows.map((row) => (
-        <Line
-          key={row.id}
-          row={row}
-          isChosen={all.includes(row.id)}
-          isOver={over === row.id}
-          choose={choose}
-          {...hands}
-        />
-      ))}
-    </ul>
-  );
-});
-
-/** These are always the same, or every line would be new whenever one is. */
-type Hands = {
-  setHeld: (id: string | undefined) => void;
-  setOver: (id: string | null | undefined) => void;
-  dragOver: (event: DragEvent, parent: string | null) => void;
-  drop: (event: DragEvent, parent: string | null) => void;
-};
-type LineProps = Hands & {
-  row: Row;
-  isChosen: boolean;
-  isOver: boolean;
-  choose: InsideProps["choose"];
+const DOES = { choose: "view.choose", carry: "placement.setParent" };
+const SAYS = {
+  picked: (name: string) =>
+    `${name} is picked up. ↑ and ↓ go to what it shall go along with, Enter attaches it, Esc leaves it`,
+  onto: (name: string, to: string) => `${name} goes along with ${to || "nothing"}`,
 };
 
-const dropsOn = (parent: string | null, isOver: boolean, { setOver, dragOver, drop }: Hands) => ({
-  onDragOver: (event: DragEvent) => dragOver(event, parent),
-  onDragLeave: () => setOver(undefined),
-  onDrop: (event: DragEvent) => drop(event, parent),
-  style: isOver ? { outline: "1px solid" } : {},
-});
-
-const Line = memo(function Line({ row, isChosen, isOver, choose, ...hands }: LineProps) {
-  const { id, depth, name, isCamera } = row;
-  const { style, ...rest } = dropsOn(id, isOver, hands);
+const Rows = memo(function Rows({ rows, all, choose, folded, fold, run }: RowsProps) {
   return (
-    <li
-      data-do="placement.setParent"
-      draggable
-      onDragStart={() => hands.setHeld(id)}
-      onDragEnd={() => hands.setHeld(undefined)}
-      {...rest}
-      style={{ ...style, marginLeft: `${depth}em` }}
-    >
-      <Do
-        name="view.choose"
-        aria-pressed={isChosen}
-        onClick={({ ctrlKey, metaKey }) => choose(id, ctrlKey || metaKey)}
-      >
-        {name}
-        {isCamera && " (camera)"}
-      </Do>
-    </li>
+    <LongList
+      label="In this scene"
+      {...{ rows, choose, folded, fold }}
+      chosen={all}
+      find={typedAt}
+      does={DOES}
+      carry={(placement, parent) =>
+        void run({ name: "placement.setParent", args: { placement, parent } })
+      }
+      says={SAYS}
+      out="Drop here to detach"
+    />
   );
 });

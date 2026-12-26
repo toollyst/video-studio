@@ -95,6 +95,7 @@ test("everything in a project is in the lists", async ({ page }) => {
   await open(page, "tests/projects/eight-placed");
   await expect(page.getByRole("status")).toHaveText(info.name);
   const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
+  const rows = page.getByRole("treeitem");
   await expect(page.locator(ENTITIES)).toHaveText([
     "Floor (background)",
     "Crate (prop)",
@@ -104,7 +105,7 @@ test("everything in a project is in the lists", async ({ page }) => {
   ]);
   await expect(page.locator(ENTITIES)).toHaveCount(info.entities);
   await expect(page.getByRole("heading", { name: "In 001 Yard" })).toBeVisible();
-  await expect(list("In this scene")).toHaveText([
+  await expect(rows).toHaveText([
     "Floor",
     "Crate",
     "Crate",
@@ -114,8 +115,8 @@ test("everything in a project is in the lists", async ({ page }) => {
     "Camera A (camera)",
     "Camera B (camera)",
   ]);
-  await expect(list("In this scene")).toHaveCount(info.placements);
-  await expect(list("In this scene").filter({ hasText: "(camera)" })).toHaveCount(info.cameras);
+  await expect(rows).toHaveCount(info.placements);
+  await expect(rows.filter({ hasText: "(camera)" })).toHaveCount(info.cameras);
   await expect(list("Scenes")).toHaveCount(info.scenes);
   await expect(page.locator("[data-shot]")).toHaveCount(info.shots);
   await expect(page.getByRole("slider", { name: "Time" })).toHaveAttribute(
@@ -320,8 +321,8 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
     if (again) await page.reload();
     else await page.locator('[data-do="project.open"]').setInputFiles(many);
     // How long it takes is not what counts here, and the first time it can be a while.
-    const all = page.locator('[aria-label="In this scene"] li');
-    await expect(all).toHaveCount(20_008, { timeout: 20_000 });
+    const all = page.locator("[role=tree] > div");
+    await expect(all).toHaveCSS("height", `${20_008 * 24}px`, { timeout: 20_000 });
     await expect(page.locator('[aria-label="Frame"]')).toBeVisible();
     await expect(page.locator("[data-saved]")).toHaveText("Saved");
     longest.push(longestWork(await browser.stopTracing()));
@@ -344,22 +345,61 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
       return Math.min(...times);
     };
     const slider = document.querySelector<HTMLInputElement>("input[type=range]");
-    const rows = document.querySelectorAll<HTMLElement>('[aria-label="In this scene"] button');
+    const rows = document.querySelectorAll<HTMLElement>("[role=treeitem]");
     const time = await after(() => {
       slider?.stepUp();
       slider?.dispatchEvent(new Event("change", { bubbles: true }));
     }, 30);
-    return { time, choosing: await after((n) => rows[n]?.click()) };
+    const choosing = await after((n) => rows[n]?.click());
+    const room = (name: string) => document.querySelector<HTMLElement>(`[data-room=${name}]`);
+    const [rooms, begin] = [[] as number[], () => performance.now()];
+    for (let n = 0; n < 6; n++) {
+      const began = begin();
+      room(n % 2 ? "place" : "move")?.click();
+      // Until it is painted, because the browser has to put all of it somewhere too.
+      await new Promise((next) => requestAnimationFrame(() => setTimeout(next)));
+      rooms.push(begin() - began);
+      await new Promise((later) => setTimeout(later, 100));
+    }
+    const list = document.querySelector("[role=tree]");
+    const [scrolling, made] = [[] as number[], new Set<number>()];
+    // All of it in two hundred steps, and none of them leads to a line that is there already.
+    for (let n = 1; list && n <= 200; n++) {
+      const began = begin();
+      list.scrollTop = (n / 200) * (list.scrollHeight - list.clientHeight);
+      list.dispatchEvent(new Event("scroll"));
+      const first = `[aria-posinset="${Math.floor(list.scrollTop / 24) + 1}"]`;
+      while (!list.querySelector(first)) {
+        // A timer would wait four thousandths each time.
+        await new Promise((next) => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = next;
+          port2.postMessage(0);
+        });
+      }
+      scrolling.push(begin() - began);
+      made.add(document.querySelectorAll("[role=treeitem]").length);
+      await new Promise((next) => requestAnimationFrame(next));
+    }
+    scrolling.sort((a, b) => a - b);
+    const last = document.querySelector("[role=treeitem]:last-child")?.ariaPosInSet;
+    const [scrolled, most] = [scrolling[189], Math.max(...made)];
+    return { time, choosing, room: Math.min(...rooms), scrolled, most, last };
   });
   info.annotations.push({ type: "busy", description: JSON.stringify({ longest, ...busy }) });
   await expect(page.locator('[aria-label="Frame"]')).toHaveValue("30");
-  await expect(page.locator('[aria-label="In this scene"] [aria-pressed=true]')).toHaveCount(1);
+  // What was chosen is still there, although it is far away by now.
+  await expect(page.locator("[role=treeitem][aria-selected=true]")).toHaveCount(1);
+  expect(busy.last).toBe("20008");
+  expect(busy.most).toBeLessThan(200);
+  expect(busy.scrolled).toBeLessThan(8);
+  expect(busy.room).toBeLessThan(100);
   expect(busy.time).toBeLessThan(10);
   // When something was changed there, and there is nothing to be seen, this says so.
   expect(Math.min(...longest)).toBeGreaterThan(10);
-  // It is about 700 on one processor and 1200 on another.
-  expect(Math.max(...longest)).toBeLessThan(2500);
-  expect(busy.choosing).toBeLessThan(300);
+  // It is about 350, and all others are a good deal less than what they may be too.
+  expect(Math.max(...longest)).toBeLessThan(1500);
+  expect(busy.choosing).toBeLessThan(100);
 });
 
 test("the edges can be dragged, and this device remembers where they are", async ({ page }) => {
@@ -576,14 +616,14 @@ test("the values are those of what is chosen", async ({ page }) => {
   await chooseBox(page);
   await expect(name).toHaveValue("Box");
   await expect(page.locator(BOX)).toContainText("now: -1.97,");
-  const here = page.getByRole("list", { name: "In this scene" });
-  await here.getByRole("button", { name: "Camera B (camera)" }).click();
+  const here = page.getByRole("tree", { name: "In this scene" });
+  await here.getByRole("treeitem", { name: "Camera B (camera)" }).click();
   await expect(name).toHaveValue("Camera B");
   await expect(x).toHaveValue("12");
   await expect(page.getByLabel("turn y")).toHaveValue("60");
   // Nothing gets a camera to be bigger.
   await expect(page.getByLabel("size", { exact: true })).toHaveCount(0);
-  await here.getByRole("button", { name: "Box" }).click();
+  await here.getByRole("treeitem", { name: "Box" }).click();
   await expect(name).toHaveValue("Box");
   await expect(x).toHaveValue("-10");
   await expect(page.locator(BOX)).toContainText("now: -1.97,");

@@ -134,8 +134,8 @@ test("only the picture of the shot that changed is drawn again", async ({ page }
     });
     expect(colors).toBeGreaterThan(20);
   }
-  const list = page.getByRole("list", { name: "In this scene" });
-  await list.getByRole("button", { name: "Camera B" }).click();
+  const list = page.getByRole("tree", { name: "In this scene" });
+  await list.getByRole("treeitem", { name: "Camera B" }).click();
   await enter(page, "x", "11");
   await drawn("1", "2");
   await page.getByRole("button", { name: "Undo", exact: true }).click();

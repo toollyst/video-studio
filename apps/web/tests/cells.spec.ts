@@ -82,7 +82,7 @@ test("what is typed in a number is calculated, and what makes no sense is told",
   const { at } = JSON.parse(await call(page, "history.list"));
   await hurry(page, "z", "9", 'button[data-do="all.do"]');
   const answer = page.getByLabel("Answer");
-  await expect.poll(async () => JSON.parse(await answer.innerText()).at).toBe(at + 1);
+  await expect(answer).toContainText(`"at":${at + 1}`);
   // It is in what is downloaded, and never goes to the next project.
   const coming = page.waitForEvent("download");
   await hurry(page, "z", "12.5", '[data-do="project.download"]');
@@ -362,8 +362,8 @@ test("what was typed goes to the place, the layer and the part that it was typed
   await expect.poll(() => keysOf(page, BALL, "at.s", two)).toEqual([[0, 5, 5, 5]]);
   expect(await keysOf(page, BALL, "at.s", one)).toEqual([[0, 1, 1, 1]]);
 
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Camera A (camera)" }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Camera A (camera)" }).click();
   const placement = "pl_01kdvdna0ce00800000000000c";
   const parts = async () => {
     const said = JSON.parse(await call(page, "camera.explain", { placement, t: 0 }));
@@ -483,8 +483,8 @@ test("numbers are calculated in every place", async ({ page }, info) => {
   expect(legs[0].speed).toBeCloseTo(13.888888889, 6);
   await becomes("Takes", "1s+1:00", "00:00:02:00");
   await becomes("Speed of time");
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Camera A (camera)" }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Camera A (camera)" }).click();
   await becomes("Arm length m");
   await becomes("x");
   await page.locator('[data-room="color"]').click();
