@@ -1,7 +1,7 @@
 {
   "format": "set/13",
   "name": "Blocks",
-  "calc": {"path":1,"progress":1,"facing":4,"layers":1,"evalOrder":1,"expr":1},
+  "calc": {"path":1,"progress":1,"facing":5,"layers":1,"evalOrder":1,"expr":1},
   "sky": {"kind":"day"},
   "camera": "pl_01kdvdna0ge00800000000000g",
   "entities": [

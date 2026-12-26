@@ -1,5 +1,5 @@
 {
   "format": "project/2",
   "name": "First film",
-  "calc": {"path":1,"progress":1,"facing":4,"layers":1,"evalOrder":1,"expr":1}
+  "calc": {"path":1,"progress":1,"facing":5,"layers":1,"evalOrder":1,"expr":1}
 }

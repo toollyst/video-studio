@@ -145,7 +145,7 @@ fn an_empty_file_comes_back_from_the_journal() {
         let project = files.get_mut("project.json").unwrap();
         let text = String::from_utf8(project.clone()).unwrap();
         let is = format!(r#""facing":{facing}"#);
-        *project = text.replace(r#""facing":4"#, &is).into_bytes();
+        *project = text.replace(r#""facing":5"#, &is).into_bytes();
         let mut lost = ours(&files);
         let mut life = Life::new(Memory::new(files));
         life.run("project.rename", r#"{"name":"Later"}"#).unwrap();

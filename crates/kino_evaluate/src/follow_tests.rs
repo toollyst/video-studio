@@ -136,10 +136,13 @@ fn nobody_goes_before_what_they_follow() {
 #[test]
 fn a_scene_begins_with_everybody_where_they_belong() {
     let mut world = World::new();
-    // Before it goes, the box looks along z, and then at once along x.
+    // Before it goes, the box looks along z with 4, and then at once along x.
     let points = [([0.0, 0.5, 0.0], Some(0.0)), ([10.0, 0.5, 0.0], Some(2.0))];
     world.moves(BOX, &points, Some(Along::default()));
-    for soft in [0.1, 1.0, 3.0] {
+    let newest = world.0.settings.calc.way("facing");
+    let each = |soft| [(soft, newest), (soft, 4)];
+    for (soft, facing) in [0.1, 1.0, 3.0].into_iter().flat_map(each) {
+        world.0.settings.calc = world.0.settings.calc.with("facing", facing);
         let rest = format!(r#""side":"back","distance":6,"most":20,"soft":{soft}"#);
         let follow = world.follow(BOX, &rest);
         world.follows(CAMERA, follow);

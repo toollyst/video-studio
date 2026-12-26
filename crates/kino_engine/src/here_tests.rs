@@ -276,6 +276,21 @@ fn what_stood_when_the_shot_began_stood_there_and_no_shot_before_looks_different
     }
 }
 
+/// The shot begins before the own time of the box does, and its path then too.
+#[test]
+fn a_path_from_before_its_own_time_turns_nothing_in_the_shot_before() {
+    let mut world = World::new();
+    world.path(BOX, &[(Some(20 * SECOND), [3.0, 0.0, 0.0])]);
+    let (id, shift) = (world.id(BOX), 5 * SECOND);
+    let clock = format!(r#"{{"placement":"{id}","shift":{shift}}}"#);
+    assert!(world.run("clock.set", &clock).get("changed").is_some());
+    let films = |world: &World| (0..60).map(|n| bits(&world.film(n))).collect::<Vec<_>>();
+    let before = films(&world);
+    world.here(BOX, 30, [6.0, 0.0, 0.0], 0);
+    assert!(world.points(BOX)[0].t < Some(Time::default()));
+    assert!(films(&world) == before);
+}
+
 #[test]
 fn what_is_less_than_half_a_frame_away_is_the_same_point() {
     for fps in [[24, 1], [30000, 1001]] {

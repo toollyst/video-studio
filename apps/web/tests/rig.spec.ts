@@ -298,6 +298,8 @@ test("a camera stays where it is, and not where it began", async ({ page }) => {
   await isNow(page, [4, 2.2, 14]);
   await enter(page, "Frame", "24");
   await isNow(page, [2, 2.2, 14]);
+  // The list from before the undo can still be there for a moment.
+  await expect(dolly.locator("li")).toHaveCount(0);
   await stays("Where it goes");
   await expect(dolly.locator("li")).toHaveText(["always · stay · 0.0 s blend 100%"]);
   await stands("2");

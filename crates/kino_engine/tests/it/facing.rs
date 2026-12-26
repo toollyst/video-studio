@@ -111,7 +111,7 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
     let (new, mut old) = (two_shots(), two_shots());
     let project = old.get_mut("project.json").unwrap();
     let text = String::from_utf8(project.clone()).unwrap();
-    *project = text.replace(r#""facing":4"#, r#""facing":1"#).into_bytes();
+    *project = text.replace(r#""facing":5"#, r#""facing":1"#).into_bytes();
     let scene = Project::open(&old)
         .unwrap()
         .0

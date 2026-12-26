@@ -335,7 +335,7 @@ fn what_goes_its_way_on_something_that_leans_comes_back_as_it_was() {
     for round in 0..200 {
         // The last one looks along its path, and leans itself. The other one leans anywhere.
         let (mut world, _) = many(&mut dice, 4);
-        assert_eq!(world.project.settings.calc.way("facing"), 4);
+        assert_eq!(world.project.settings.calc.way("facing"), 5);
         let all = world.all();
         let (on, one) = (all[1], all[3]);
         world.go(

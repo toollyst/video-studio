@@ -46,9 +46,11 @@ pub const WAYS: [Way; 6] = [
     Way {
         // 2 turns around over some metres where a path comes back on itself. 1 does it at once.
         // 3 also shows how something leans that looks where its path goes. With 4 a camera or a
-        // light does so too in something that is stretched or mirrored.
-        new: 4,
-        knows: &[1, 2, 3, 4],
+        // light does so too in something that is stretched or mirrored. With 5 what waits for its
+        // own time to begin already looks where its path goes then. One whose first point comes
+        // before or after that is turned as it stands up to that point.
+        new: 5,
+        knows: &[1, 2, 3, 4, 5],
         ..first("facing", ["보는 방향", "Where it looks"])
     },
     first("layers", ["층을 더하는 법", "How layers add up"]),

@@ -245,10 +245,10 @@ fn it_is_where_one_calculates_by_hand() {
         );
         assert!(near(is.facing, [1.0, 0.0, 0.0]), "{is:?}");
     }
-    // Before it goes anywhere, it looks where it looked without a path.
+    // Before it goes anywhere, it already looks there.
     let is = world.ask(BOX, -1.0);
     assert!(
-        near(is.p, [0.0; 3]) && near(is.facing, [0.0, 0.0, 1.0]),
+        near(is.p, [0.0; 3]) && near(is.facing, [1.0, 0.0, 0.0]),
         "{is:?}"
     );
 }

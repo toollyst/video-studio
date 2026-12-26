@@ -46,6 +46,8 @@ mod surface;
 #[cfg(test)]
 mod tests;
 mod time_map;
+#[cfg(test)]
+mod waiting_tests;
 mod way;
 
 pub use alone::{above, evaluate_entity};
