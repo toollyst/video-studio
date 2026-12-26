@@ -36,22 +36,14 @@ async function middle(page: Page, css: string): Promise<Spot> {
   return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
-/** Where the line is, as a part of its length in the picture. */
-const onLine = (page: Page, part: number) =>
-  page.locator("[data-panel=view] [data-path]").evaluate((path, part) => {
-    const line = path as SVGPathElement;
-    const to = line.getScreenCTM();
-    const { x, y } = line.getPointAtLength(line.getTotalLength() * part).matrixTransform(to ?? {});
-    return [x, y] as [number, number];
-  }, part);
-
 /** The picture alone, without what is drawn over it. */
 const picture = (page: Page) =>
   page.locator("[data-panel=view] canvas").screenshot({
     style: "[data-panel=view] svg { visibility: hidden }",
   });
 
-/** How many of all pixels are not the same, from 0 to 1. */
+/** How many of all pixels are not the same, from 0 to 1. The lines do not count, which alone are
+ * orange here. */
 const different = (page: Page, a: Buffer, b: Buffer) =>
   page.evaluate(
     async (pictures) => {
@@ -60,13 +52,51 @@ const different = (page: Page, a: Buffer, b: Buffer) =>
         const image = await createImageBitmap(await from.blob());
         const to = new OffscreenCanvas(image.width, image.height).getContext("2d");
         to?.drawImage(image, 0, 0);
-        return new Uint32Array(to?.getImageData(0, 0, image.width, image.height).data.buffer ?? []);
+        const { data } = to?.getImageData(0, 0, image.width, image.height) ?? { data: [] };
+        const all = Array.from({ length: image.width * image.height }, (_, i) => i * 4);
+        return all.map((i) => [...data.slice(i, i + 3)] as [number, number, number]);
       };
       const [one = [], two = []] = await Promise.all(pictures.map(read));
-      return one.length === 0 ? 1 : one.filter((x, i) => x !== two[i]).length / one.length;
+      const isLine = ([r, , b]: [number, number, number]) => r > b + 20;
+      const other = one.filter((x, i) => {
+        const y = two[i] ?? x;
+        return !isLine(x) && !isLine(y) && x.some((x, i) => x !== y[i]);
+      });
+      return one.length === 0 ? 1 : other.length / one.length;
     },
     [a, b].map((picture) => picture.toString("base64")),
   );
+
+/** Where the line is seen in the picture, next to the middle between a point and the one after it. */
+async function onLine(page: Page, after: number): Promise<[number, number]> {
+  const at = (n: number) => middle(page, `[data-point] >> nth=${n}`);
+  const [a, b] = [await at(after), await at(after + 1)];
+  const box = await page.locator("[data-panel=view] canvas").boundingBox();
+  const [left, top] = [box?.x ?? 0, box?.y ?? 0];
+  const near = [(a[0] + b[0]) / 2 - left, (a[1] + b[1]) / 2 - top];
+  const found = await page.evaluate(
+    async ([text, [x = 0, y = 0]]) => {
+      const from = await fetch(`data:image/png;base64,${text}`);
+      const image = await createImageBitmap(await from.blob());
+      const { width, height } = image;
+      const to = new OffscreenCanvas(width, height).getContext("2d");
+      to?.drawImage(image, 0, 0);
+      const data = to?.getImageData(0, 0, width, height).data ?? [];
+      const all = Array.from({ length: width * height }, (_, i) => [i % width, (i / width) | 0]);
+      const line = all.filter((_, i) => {
+        const [r = 0, g = 0, b = 0] = data.slice(i * 4, i * 4 + 3);
+        return r > 245 && Math.abs(g - 170) < 12 && b < 25;
+      });
+      const far = ([a = 0, b = 0]: number[]) => Math.hypot(a - x, b - y);
+      return line.reduce((best, one) => (far(one) < far(best) ? one : best), [-1e9, 0]);
+    },
+    [(await picture(page)).toString("base64"), near] as const,
+  );
+  expect(
+    Math.hypot((found[0] ?? 0) - (near[0] ?? 0), (found[1] ?? 0) - (near[1] ?? 0)),
+  ).toBeLessThan(60);
+  return [left + (found[0] ?? 0) + 0.5, top + (found[1] ?? 0) + 0.5];
+}
 
 const TWO_SHOTS = "tests/projects/two-shots";
 listen();
@@ -113,6 +143,39 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
   }
 });
 
+test("what stands on its feet has its path where it is seen itself", async ({ page }, info) => {
+  await openWithBox(page, TWO_SHOTS);
+  const second = "[data-point] rect >> nth=1";
+  const dot = page.locator("[data-dot]");
+  const name = page.locator("[data-path] text");
+  // It is not in the picture yet: its name is where its line comes in.
+  await expect(dot).toHaveCount(0);
+  await expect(name).toHaveText("Box");
+  await expect(name).toBeInViewport();
+  const low = await middle(page, second);
+  await page.getByRole("combobox", { name: "Stands on" }).selectOption("floor");
+  await expect.poll(async () => (await middle(page, second))[1]).toBeLessThan(low[1] - 15);
+  await field(page, "Frame").fill("48");
+  await field(page, "Frame").press("Enter");
+  await expect(dot).toHaveCount(1);
+  await expect.poll(async () => (await middle(page, "[data-dot]"))[0]).toBeCloseTo(low[0], 0);
+  await page.screenshot({ path: info.outputPath("on its feet.png") });
+
+  // A point is taken where it is seen, when what is chosen is somewhere else, and so is the line.
+  await field(page, "Frame").fill("32");
+  await field(page, "Frame").press("Enter");
+  await expect(dot).toHaveCount(1);
+  const from = await middle(page, second);
+  expect(await pull(page, from, [30, 40])).toBe("Point 2 · keeps its time");
+  const near = async () => {
+    const [x, y] = await middle(page, second);
+    return Math.hypot(x - from[0] - 30, y - from[1] - 40);
+  };
+  await expect.poll(near).toBeLessThan(2);
+  expect(await pull(page, await onLine(page, 1), [0, -40])).toBe("Bends here");
+  await expect(points(page)).toHaveCount(4);
+});
+
 test("a path gets its shape by hand and keeps its times", async ({ page }, info) => {
   await openWithBox(page, TWO_SHOTS);
   const first = await picture(page);
@@ -135,7 +198,7 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   expect(await arrives()).toEqual(times);
 
   // The line bends where it is pulled. That point has no time, and is the chosen one.
-  expect(await pull(page, await onLine(page, 0.75), [0, -50])).toBe("Bends here");
+  expect(await pull(page, await onLine(page, 1), [0, -50])).toBe("Bends here");
   await one("the line");
   await expect(points(page)).toHaveCount(4);
   await expect(points(page).nth(2)).toContainText("bends only");
@@ -146,7 +209,7 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-chosen=true]")).toHaveCount(0);
   const before = await picture(page);
-  await page.mouse.dblclick(...(await onLine(page, 0.25)));
+  await page.mouse.dblclick(...(await onLine(page, 0)));
   await one("twice");
   await expect(points(page)).toHaveCount(5);
   await expect(points(page).nth(1).getByRole("button", { pressed: true })).toHaveCount(1);
@@ -158,12 +221,11 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   await shape(page).selectOption("free");
   await one("by hand");
   await expect(page.locator("[data-handle]")).toHaveCount(2);
-  const line = page.locator("[data-panel=view] [data-path]");
-  const was = await line.getAttribute("d");
+  const was = await picture(page);
   // Escape takes back what the hand did, and nothing else.
   for (const css of ["[data-handle=out] circle", "[data-chosen=true] > circle"]) {
     expect(await pull(page, await middle(page, css), [40, 20], true)).not.toBe("");
-    await expect(line).toHaveAttribute("d", was ?? "");
+    await expect.poll(async () => was.equals(await picture(page))).toBe(true);
     await expect(page.locator("[data-handle]")).toHaveCount(2);
     await expect(page.locator("[data-chosen=true]")).toHaveCount(1);
   }
@@ -171,7 +233,7 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
     "Handle of point 2",
   );
   await one("a handle");
-  await expect(line).not.toHaveAttribute("d", was ?? "");
+  await expect.poll(async () => was.equals(await picture(page))).toBe(false);
   await page.screenshot({ path: info.outputPath("bent.png") });
 
   await page.keyboard.press("Delete");

@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use kino_commands::Refusal;
 use kino_commands::others::InBox;
-use kino_document::{Field, PlacementId, Project, SceneId};
+use kino_document::{Field, LayerId, PlacementId, Project, SceneId, ShotId};
 use kino_evaluate::Through;
 use kino_gpu::GpuError;
 use kino_math::Time;
+use kino_render::Marked;
 
 use super::{Drawn, Engine, fitting};
 use crate::answer::{line, refused};
@@ -30,18 +31,42 @@ struct Asked {
 }
 
 impl Engine {
-    /// These are marked on screen from the next picture on, wherever they stand.
-    pub fn mark(&mut self, mut marks: Vec<PlacementId>) {
+    /// These are marked on screen from the next picture on, wherever they stand, and their paths
+    /// with them: those in this layer, or else as for `motion.path`.
+    pub fn mark(&mut self, mut marks: Vec<PlacementId>, layer: Option<LayerId>) {
         kino_math::sort_by(&mut marks, Ord::cmp);
-        if marks != self.marks {
-            (self.marks, self.still) = (marks, None);
+        if (&marks, layer) != (&self.marks.0, self.marks.1) {
+            (self.marks, self.still) = ((marks, layer), None);
         }
     }
 
-    /// The numbers of what is marked among the things that have these.
-    pub(super) fn marked(&self, numbers: &[PlacementId]) -> Vec<u32> {
+    /// What is marked at a moment of a scene, among the things that have these numbers. The way of
+    /// a camera is there too, which is nowhere to be seen itself.
+    pub(super) fn marked(
+        &mut self,
+        numbers: &[PlacementId],
+        scene: Option<(SceneId, Time)>,
+        shot: Option<ShotId>,
+    ) -> Marked {
+        let (marks, layer) = &self.marks;
+        let (Some((scene, time)), false) = (scene, marks.is_empty()) else {
+            return Marked::default();
+        };
         let number = |id| numbers.binary_search(id).ok().map(|at| at as u32);
-        self.marks.iter().filter_map(number).collect()
+        let numbers = marks.iter().filter_map(number).collect();
+        let project = Arc::make_mut(&mut self.project);
+        let ways = self.drag.look(project, |project, _| {
+            let mut kept = self.kept.borrow_mut();
+            let mut way = |id| kept.trace_in_shot(project, shot, (id, *layer), time);
+            let is_here = |id: &&PlacementId| {
+                let there = project.placements.get(id);
+                there.is_some_and(|(is, _)| *is == scene)
+            };
+            let ways = marks.iter().filter(is_here).filter_map(|id| way(*id));
+            let ways = ways.filter(|trace| trace.line.len() > 1);
+            ways.map(|trace| trace.line.clone()).collect()
+        });
+        Marked { numbers, ways }
     }
 
     /// The picture of a scene as it is on screen, with a line around what is marked, in ordinary
@@ -58,7 +83,7 @@ impl Engine {
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
         let all = self.moment(scene, through, time);
-        let marked = self.marked(&all.numbers);
+        let marked = self.marked(&all.numbers, Some((scene, time)), None);
         self.picture_with(&all.moment, marked, width, height)
     }
 

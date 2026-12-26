@@ -136,7 +136,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await field(page, "Point 2").fill("교차로");
   await field(page, "Point 2").press("Enter");
   await expect(page.locator("[data-point]").filter({ hasText: "교차로" })).toHaveCount(1);
-  await expect(page.locator("[data-path='3']")).toHaveAttribute("d", /^M/);
+  await expect(page.locator("[data-path='3']")).toContainText("Box");
 
   // The whole path goes along with Shift, and no new point comes.
   await page.keyboard.down("Shift");

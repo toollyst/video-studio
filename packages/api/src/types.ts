@@ -2543,6 +2543,8 @@ export type Path = {
     id: string;
     name: string | null;
     p: Point;
+    /** Where the middle of what is seen of it is when it goes through the point. */
+    middle: Point;
     /** The moment of the scene. Without one a point only bends the way. */
     t: number | null;
     /** The same in its own time, which is how it is written. */
@@ -2554,7 +2556,7 @@ export type Path = {
     /** The same on the way out. */
     out: Point;
   }[];
-  /** The way through the points, in 16 pieces from each to the next. */
+  /** The way of that middle, in 16 pieces from each point to the next. */
   line: Point[];
 };
 
@@ -2993,6 +2995,8 @@ export type Views = {
 export type Where = {
   /** In meters. */
   p: Point;
+  /** Where the middle of what is seen of it is. That is also `p` when nothing is seen of it. */
+  middle: Point;
   /** A direction of length 1. */
   facing: Point;
   /** In meters per second. */

@@ -14,7 +14,7 @@ use kino_document::{
 };
 use kino_evaluate::{
     Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, differs, layer_of,
-    layers_now, way_of,
+    layers_now,
 };
 use kino_math::{Time, color::Space};
 use kino_session::Play;
@@ -172,7 +172,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "where" => answer_where(project, around.kept, WhereIs::read(args)?),
         "motion.path" => {
             let PathOf { placements, into } = PathOf::read(args)?;
-            let all = for_each(project, placements, |id| path(project, id, into));
+            let path = |id| path(project, &mut around.kept.borrow_mut(), id, into);
+            let all = for_each(project, placements, path);
             Ok(object([("paths", all)]))
         }
         "motion.legs" => {
@@ -452,6 +453,7 @@ fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Resul
         let is = kept.whereabouts(project, id, args.t)?;
         Ok(object([
             ("p", is.p.write()),
+            ("middle", is.middle.write()),
             ("facing", is.facing.write()),
             ("speed", is.speed.write()),
             ("in", is.within.map_or(Is::Nothing.into(), within)),
@@ -531,15 +533,21 @@ fn for_each(
     Is::List(all.collect()).into()
 }
 
-fn path(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Json, String> {
-    let way = way_of(project, id, into)?;
+fn path(
+    project: &Project,
+    kept: &mut Kept,
+    id: PlacementId,
+    into: Option<LayerId>,
+) -> Result<Json, String> {
+    let trace = kept.trace(project, id, into)?;
     let clock = clock_of(project, id).map_err(|refusal| refusal.say)?;
-    let points = way.points.iter().zip(&way.handles);
-    let points = points.map(|(point, [into, out])| {
+    let points = (0..).zip(trace.way.points.iter().zip(&trace.way.handles));
+    let points = points.map(|(index, (point, [into, out]))| {
         object([
             ("id", text(point.id)),
             ("name", or_nothing(point.name.as_ref())),
             ("p", point.p.write()),
+            ("middle", trace.point(index).write()),
             ("t", point.t.map(|t| seen(clock, t)).write()),
             ("own", point.t.write()),
             ("shape", text(&point.shape)),
@@ -548,7 +556,7 @@ fn path(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Jso
         ])
     });
     // Nobody sees less than a micrometer, and it would be twice as long to read.
-    let line: Vec<_> = way.line().into_iter().map(tidy).collect();
+    let line: Vec<_> = trace.line.iter().map(|p| tidy(*p)).collect();
     Ok(object([
         ("points", Is::List(points.collect()).into()),
         ("line", line.write()),
@@ -698,7 +706,7 @@ mod tests {
             let is = ask(&project, &History::default(), &question);
             // Without its take it stands still.
             let p = ["[3,4,5]", "[-10,0.7,0]"][usize::from(active == Some(gone))];
-            let begin = format!(r#"{{"p":{p},"facing":["#);
+            let begin = format!(r#"{{"p":{p},"middle":{p},"facing":["#);
             assert!(is.starts_with(&begin), "{is}");
         }
     }

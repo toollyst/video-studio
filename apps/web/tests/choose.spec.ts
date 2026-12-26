@@ -73,8 +73,12 @@ test("another press at the same place takes what is behind", async ({ page }) =>
     // Any sooner it would be the second of two, which takes nothing else.
     await page.waitForTimeout(450);
   }
-  await press(page, THREE);
-  await press(page, THREE);
+  // Nothing in between, so that a slow machine is soon enough too.
+  await on(page, THREE);
+  for (const _ of [1, 2]) {
+    await page.mouse.down();
+    await page.mouse.up();
+  }
   await expect(chosen(page)).toHaveText([floor]);
   // Nothing was done to the film by all that.
   await expect(history(page)).toHaveCount(1);

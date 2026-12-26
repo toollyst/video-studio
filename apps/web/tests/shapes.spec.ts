@@ -95,7 +95,8 @@ test("points are seen over the picture, as large wherever they are", async ({ pa
   await expect(mark(0)).toHaveAttribute("fill", "rgb(255 153 0)");
   await expect(mark(0)).toContainText("P0");
   // The nearest ball and the farthest one.
-  const width = async (n: number) => (await mark(n).locator("circle").boundingBox())?.width ?? 0;
+  const width = async (n: number) =>
+    (await mark(n).locator("circle:not([data-chosen])").boundingBox())?.width ?? 0;
   expect(await width(2)).toBeGreaterThan(5);
   expect(await width(17)).toBeCloseTo(await width(2), 1);
   // A cross has its three axes, and an arrow its line and four for its tip.
@@ -104,7 +105,8 @@ test("points are seen over the picture, as large wherever they are", async ({ pa
   expect([await pieces(0), await pieces(1)]).toEqual([4, 6]);
 
   // It goes where somebody puts it, and behind the camera it is gone.
-  const left = async () => (await mark(2).locator("circle").boundingBox())?.x ?? 0;
+  const left = async () =>
+    (await mark(2).locator("circle:not([data-chosen])").boundingBox())?.x ?? 0;
   const before = await left();
   await page.getByRole("treeitem", { name: "P2", exact: true }).click();
   await field(page, "x").fill("3");

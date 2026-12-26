@@ -1,14 +1,15 @@
 //! What is seen at a point of a picture.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
 use kino_document::{
-    Field, FilmId, Is, Json, LayerId, PlacementId, PointId, Project, SceneId, ShotId, View,
+    Field, FilmId, Is, Json, PlacementId, PointId, Project, SceneId, ShotId, View,
 };
 use kino_evaluate::{
-    Form, Frame, Ground, Hit, Kept, PIECES, SceneMoment, Through, apply, corner_of, side_of, way_of,
+    Form, Ground, Hit, Kept, PIECES, SceneMoment, Through, Trace, corner_of, side_of,
 };
 use kino_frame::Thing;
 use kino_math::{Time, add, dot, length, on_curve, subtract, unit};
@@ -88,20 +89,12 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         aspect,
         reach: args.reach.unwrap_or(REACH),
     };
-    // The points are as seen from what they are in.
-    let (kept, seen) = kept.in_shot(project, shot);
-    let paths = paths.into_iter().filter_map(|id| {
-        let parent = project.placements[&id].1.parent.as_ref();
-        let within = parent.map(|it| kept.frame_at(seen, it.placement, t));
-        Some((id, within.transpose().ok()?))
+    // One that cannot be calculated is not seen either.
+    let ways = paths.into_iter().filter_map(|id| {
+        let trace = kept.trace_in_shot(project, shot, (id, args.into), t);
+        Some((id, trace?))
     });
-    let path = on_path(
-        project,
-        &at,
-        &paths.collect::<Vec<_>>(),
-        (args.open, args.into),
-        &hand,
-    );
+    let path = on_path(&at, &ways.collect::<Vec<_>>(), args.open, &hand);
     let counts = |id: &PlacementId| args.pinned != Some(false) || !project.placements[id].1.pinned;
     let row = |id, at: [f64; 3], normal: [f64; 3], far: f64, on: Option<(u32, &str)>| {
         object([
@@ -139,12 +132,10 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
 const REACH: f64 = 0.012;
 
 /// What a hand takes of these paths: a handle of the point that is open, a point, or the line.
-/// One that cannot be calculated is not seen either.
 fn on_path(
-    project: &Project,
     is: &SceneMoment,
-    paths: &[(PlacementId, Option<Frame>)],
-    (open, into): (Option<PointId>, Option<LayerId>),
+    paths: &[(PlacementId, Rc<Trace>)],
+    open: Option<PointId>,
     hand: &Hand,
 ) -> Option<Json> {
     let camera = &is.moment.camera;
@@ -153,21 +144,6 @@ fn on_path(
         let ahead = -dot(subtract(at, camera.place.at), back);
         Some((camera.point(at, hand.aspect)?, ahead))
     };
-    let ways = paths.iter().map(|(id, within)| {
-        let mut way = way_of(project, *id, into).unwrap_or_default();
-        if let Some(within) = within {
-            let axes = within.axes();
-            way.points
-                .iter_mut()
-                .for_each(|is| is.p = within.place(is.p));
-            let handles = way.handles.as_flattened_mut().iter_mut();
-            handles.for_each(|handle| *handle = apply(&axes, *handle));
-            let places = way.curves.as_flattened_mut().iter_mut();
-            places.for_each(|p| *p = within.place(*p));
-        }
-        way
-    });
-    let ways: Vec<_> = ways.collect();
     let (mut grips, mut are) = (Vec::new(), Vec::new());
     let mut put = |rank, places: [[f64; 3]; 2], what| {
         if let [Some(from), Some(to)] = places.map(seen) {
@@ -176,24 +152,28 @@ fn on_path(
             are.push((what, places[0]));
         }
     };
-    for (path, way) in ways.iter().enumerate() {
+    for (path, (_, trace)) in paths.iter().enumerate() {
+        let way = &trace.way;
         for (index, (point, handles)) in way.points.iter().zip(&way.handles).enumerate() {
-            put(1, [point.p; 2], (path, index, "point"));
+            let p = trace.point(index);
+            put(1, [p; 2], (path, index, "point"));
             for (handle, name) in handles.iter().zip(["in", "out"]) {
                 // One without a length is under its point.
                 if Some(point.id) == open && *handle != [0.0; 3] {
-                    put(0, [add(point.p, *handle); 2], (path, index, name));
+                    put(0, [add(p, *handle); 2], (path, index, name));
                 }
             }
         }
-        for (piece, ends) in way.line().windows(2).enumerate() {
+        for (piece, ends) in trace.line.windows(2).enumerate() {
             put(2, [ends[0], ends[1]], (path, piece, "line"));
         }
     }
     let (found, part) = take(&grips, hand)?;
     let ((path, index, name), at) = are[found];
-    let (way, placement) = (&ways[path], text(paths[path].0));
+    let (placement, trace) = &paths[path];
+    let (way, placement) = (&trace.way, text(placement));
     if name == "line" {
+        let away = trace.away(index as f64 + part);
         let u = ((index % PIECES) as f64 + part) / PIECES as f64;
         let (after, u) = (index / PIECES, u.clamp(0.001, 0.999));
         return Some(object([
@@ -201,7 +181,7 @@ fn on_path(
             ("placement", placement),
             ("after", text(way.points[after].id)),
             ("u", u.write()),
-            ("at", on_curve(&way.curves[after], u).write()),
+            ("at", add(on_curve(&way.curves[after], u), away).write()),
         ]));
     }
     let corner = way.points[corner_of(&way.points, index)].iter();
@@ -448,6 +428,62 @@ mod tests {
         assert_eq!((ask(&project, ball), ask(&project, floor)), (None, None));
     }
 
+    /// What stands on its feet is taken where its middle goes, and not at its feet.
+    #[test]
+    fn a_hand_takes_a_way_where_it_is_seen() {
+        let example = include_str!("../../../tests/commands/two-shots.txt");
+        let all = kino_commands::run_file(&Files::new(), example).unwrap();
+        let mut project = Project::open(&all.files).unwrap().0;
+        let (scene, id) = *project.motions.keys().next().unwrap();
+        let entity = project.placements[&id].1.entity;
+        let body = r#"{"shape":"box","origin":"floor","params":{"size":[1,3,1]}}"#;
+        let body = kino_document::Body::of("shape", Json::read(body, 1).unwrap()).unwrap();
+        project.entities.get_mut(&entity).unwrap().body = body;
+        let points = points_of(&mut project).clone();
+        let line = kino_evaluate::way_of(&project, id, None).unwrap().curves;
+        let view = View {
+            p: [0.0, 3.0, 14.0],
+            ..View::default()
+        };
+        let through = Through::View(view.clone());
+        let camera = evaluate_scene(&project, scene, through, Time::default());
+        for (at, is) in [
+            (points[1].p, "point"),
+            (points[0].p, "point"),
+            (on_curve(&line[0], 0.4), "line"),
+        ] {
+            let kept = &RefCell::default();
+            let ask = |at| {
+                let args = Pick {
+                    film: None,
+                    n: None,
+                    scene: Some(scene),
+                    t: Some(Time::default()),
+                    shot: None,
+                    camera: None,
+                    view: Some(view.clone()),
+                    point: camera.moment.camera.point(at, 1.5).unwrap(),
+                    aspect: 1.5,
+                    paths: Some(vec![id]),
+                    open: None,
+                    reach: None,
+                    pinned: None,
+                    into: None,
+                };
+                let said = answer_pick(&project, kept, args).unwrap();
+                said.get("path")
+                    .cloned()
+                    .filter(|path| path.is != Is::Nothing)
+            };
+            let above = add(at, [0.0, 1.5, 0.0]);
+            assert!(ask(at).is_none());
+            let held = ask(above).unwrap();
+            assert_eq!(held.get("is").unwrap().is.text().unwrap(), is);
+            let said: [f64; 3] = held.get("at").unwrap().clone().to().unwrap();
+            assert!(length(subtract(said, above)) < 0.02, "{said:?} {above:?}");
+        }
+    }
+
     #[test]
     fn a_hand_takes_a_handle_then_a_point_then_the_line() {
         let example = include_str!("../../../tests/commands/two-shots.txt");
@@ -465,7 +501,7 @@ mod tests {
         points[3].shape = "free".into();
         points[3].out = Some([0.008, 0.0, 0.0]);
         let points = points.clone();
-        let line = way_of(&project, id, None).unwrap().curves;
+        let line = kino_evaluate::way_of(&project, id, None).unwrap().curves;
         let far = |view: &View, aspect: f64, open: Option<PointId>, point: [f64; 2]| {
             let args = Pick {
                 film: None,
