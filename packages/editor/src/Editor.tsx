@@ -105,7 +105,7 @@ import { Canvas } from "./view/Canvas.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
 import { type Keys, type Quality, View } from "./view/View.tsx";
 
-const NOTHING: Look = { leftOut: [], camera: null, where: {} };
+const NOTHING: Look = { leftOut: [], overlays: [], camera: null, where: {} };
 
 const BEGINNING: Time = { moment: 0, seconds: 0 };
 

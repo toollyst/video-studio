@@ -17,10 +17,13 @@ export function placeOf(entity: Outline["entities"][number], now: Eye | null) {
 
 /** How high the middle of something is that stands on the floor. */
 function standing(body: Body | null): number {
-  if (!body || !("shape" in body)) return 0;
-  if (body.shape === "box") return (body.size?.[1] ?? 0) / 2;
-  if (body.shape === "ball") return body.radius ?? 0;
+  if (!body || !("origin" in body)) return 0;
   // At the very height of the floor, now this one would be seen and now the other. From far
   // away one millimeter is still too little for that.
-  return body.shape === "plane" ? 0.01 : 0;
+  if (body.shape === "plane") return 0.01;
+  if (body.origin === "floor") return 0;
+  if ("size" in body) return (body.size?.[1] ?? 0) / 2;
+  const radius = body.radius ?? 0;
+  if ("height" in body) return (body.height ?? 0) / 2;
+  return radius + ("length" in body ? (body.length ?? 0) / 2 : 0);
 }

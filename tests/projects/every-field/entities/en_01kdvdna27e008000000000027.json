@@ -1,0 +1,13 @@
+{
+  "format": "entity/4",
+  "id": "en_01kdvdna27e008000000000027",
+  "name": "Slope",
+  "order": "aD",
+  "kind": "shape",
+  "category": "prop",
+  "body": {
+    "shape": "ramp",
+    "origin": "floor",
+    "params": {"size":[2,0.6,3]}
+  }
+}

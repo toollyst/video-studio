@@ -911,7 +911,7 @@ impl<'a> Standing<'a> {
             _ if !sized && measured(&entity.body) => {}
             What::Camera(lens) => *lens = lens.with_some_lens(),
             What::Sun(lux) => *lux = from_0(*lux),
-            What::Shape(..) => {}
+            What::Shape(..) | What::Point(..) => {}
         }
         Ok(what)
     }

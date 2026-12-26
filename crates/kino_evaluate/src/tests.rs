@@ -375,7 +375,7 @@ fn size_and_pivot_are_where_they_should_be() {
     for (axis, expected) in axes.into_iter().zip([6.0, 3.0, 3.0]) {
         assert!((length(axis) - expected).abs() < 1e-6);
     }
-    assert_eq!(all.shape(thing.mesh), Some(&Shape::Block([2.0, 1.4, 4.2])));
+    assert_eq!(all.shape(thing.mesh), Some(&Shape::block([2.0, 1.4, 4.2])));
     assert!(near(world.ask(BOX, 0.0).p, [4.0, 5.0, 6.0]));
 }
 

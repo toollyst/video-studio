@@ -521,8 +521,8 @@ export type Args = {
     /** What it is called. */
     name: string;
     /** What sort of thing it is. */
-    kind: "shape" | "camera" | "light";
-    /** What it is made of, with its measures in meters. A shape needs one. */
+    kind: "shape" | "point" | "camera" | "light";
+    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: string | null | undefined;
@@ -546,7 +546,7 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
   };
-  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size. */
+  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. */
   "entity.setBody": {
     /** The entity. */
     entity: string;
@@ -1906,15 +1906,48 @@ export type Baked = {
 
 export type Body = {
   shape: "box";
-  /** In meters, like all of these. `null` when it changes with time. */
   size: Point | null;
+  round: number | null;
+  roundSteps: number;
+  origin: "middle" | "floor";
 } | {
   shape: "ball";
   radius: number | null;
+  around: number;
+  up: number;
+  origin: "middle" | "floor";
+} | {
+  shape: "cylinder" | "cone";
+  radius: number | null;
+  height: number | null;
+  around: number;
+  origin: "middle" | "floor";
 } | {
   shape: "plane";
   /** Along x and z. */
   size: [number, number] | null;
+  origin: "middle" | "floor";
+} | {
+  shape: "capsule";
+  radius: number | null;
+  /** Only the straight part between its two round ends. */
+  length: number | null;
+  around: number;
+  up: number;
+  origin: "middle" | "floor";
+} | {
+  shape: "stairs";
+  size: Point | null;
+  steps: number;
+  origin: "middle" | "floor";
+} | {
+  shape: "ramp";
+  size: Point | null;
+  origin: "middle" | "floor";
+} | {
+  form: string;
+  /** `null` when nobody gave it one. Then it is orange. */
+  color: Color | null;
 } | {
   shape: "sun";
   /** In lux. */

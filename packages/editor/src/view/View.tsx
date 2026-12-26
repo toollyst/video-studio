@@ -183,12 +183,17 @@ export function View(props: Props) {
   const boxes = look.leftOut.flatMap(({ placement, box }) =>
     box && outline ? [{ id: placement, name: placementName(outline, placement), p: box }] : [],
   );
+  const marks = look.overlays.map((is) => ({
+    ...is,
+    name: outline ? placementName(outline, is.placement) : "",
+  }));
   const over = filmed && (
     <Overlay
       sight={look.camera}
       size={size}
       paths={paths}
       boxes={boxes}
+      marks={marks}
       chosen={points}
       open={open}
       hand={said}

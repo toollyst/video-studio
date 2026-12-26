@@ -113,7 +113,19 @@ const aValue = (here: Here): Step[] => {
 };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 
-const KOREAN = { Box: "상자", Ball: "공", Plane: "판", Sun: "해", Camera: "카메라" };
+const KOREAN: Record<keyof typeof KINDS, string> = {
+  Box: "상자",
+  Ball: "공",
+  Cylinder: "원기둥",
+  Cone: "원뿔",
+  Plane: "판",
+  Capsule: "캡슐",
+  Stairs: "계단",
+  Ramp: "경사로",
+  Point: "표시점",
+  Sun: "해",
+  Camera: "카메라",
+};
 const makes = (Object.keys(KINDS) as (keyof typeof KINDS)[]).map((kind): Way => {
   const title = { ko: `${KOREAN[kind]} 만들기`, en: `Make a ${kind.toLowerCase()}` };
   const ask = ({ outline }: Here) => called(kind, outline?.entities);

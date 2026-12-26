@@ -5,7 +5,9 @@ use std::cell::RefCell;
 use kino_commands::Refusal;
 use kino_commands::others::Pick;
 use kino_document::{Field, Is, Json, LayerId, PlacementId, PointId, Project};
-use kino_evaluate::{Frame, Kept, PIECES, SceneMoment, Shape, Through, apply, corner_of, way_of};
+use kino_evaluate::{
+    Form, Frame, Kept, PIECES, SceneMoment, Shape, Through, apply, corner_of, way_of,
+};
 use kino_frame::Thing;
 use kino_math::{Mat3, add, cross, dot, on_curve, subtract, unit};
 use kino_session::{Grip, Hand, take};
@@ -182,15 +184,17 @@ pub fn under(is: &SceneMoment, id: PlacementId) -> Option<[f64; 3]> {
         let [_, normal, _] = thing.place.turn.columns();
         unit(normal).is_some_and(|normal| normal[1].abs() > 0.5)
     };
-    let flat = |thing: &Thing| matches!(shape(thing), Some(Shape::Plane(_)));
+    let flat = |thing: &Thing| shape(thing).is_some_and(|is| is.form == Form::Plane);
     let things = is.moment.all().filter(|thing| thing.seen);
     let (own, others): (Vec<_>, Vec<_>) =
         things.partition(|thing| is.numbers[thing.number as usize] == id);
     let own = *own.first()?;
-    let at = own.place.at;
     if flat(own) && lies(own) {
-        return Some(at);
+        return Some(own.place.at);
     }
+    let [_, up, _] = own.place.turn.columns();
+    let middle = shape(own)?.middle()[1];
+    let at = [0, 1, 2].map(|i| own.place.at[i] + up[i] * middle);
     let down = |thing: &Thing| meets(thing, shape(thing)?, at, [0.0, -1.0, 0.0], 0.0);
     let others = others
         .into_iter()
@@ -217,18 +221,13 @@ fn with_thickness(turn: Mat3) -> Mat3 {
 /// How far along the ray the box around a thing is met. Its near side does not count where
 /// nothing is seen yet: whoever stands in a room sees the wall on the other side.
 fn meets(thing: &Thing, shape: &Shape, from: [f64; 3], ray: [f64; 3], near: f64) -> Option<f64> {
-    let size = match *shape {
-        Shape::Block(size) => size,
-        Shape::Ball(radius) => [radius * 2.0; 3],
-        Shape::Plane([x, z]) => [x, 0.0, z],
-    };
     // Into the directions of the thing itself, where the box is straight.
     let turn = with_thickness(thing.place.turn);
     let (rows, volume) = (turn.cofactors(), turn.determinant());
     let way = subtract(from, thing.place.at);
     let (mut first, mut last) = (f64::NEG_INFINITY, f64::INFINITY);
-    for (row, size) in rows.into_iter().zip(size) {
-        let (at, go) = (dot(row, way) / volume, dot(row, ray) / volume);
+    for ((row, size), middle) in rows.into_iter().zip(shape.size).zip(shape.middle()) {
+        let (at, go) = (dot(row, way) / volume - middle, dot(row, ray) / volume);
         let half = (size / 2.0).max(1e-6);
         if go == 0.0 {
             if at.abs() > half {

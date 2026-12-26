@@ -1,0 +1,13 @@
+{
+  "format": "entity/4",
+  "id": "en_01kdvdna26e008000000000026",
+  "name": "Steps",
+  "order": "aC",
+  "kind": "shape",
+  "category": "prop",
+  "body": {
+    "shape": "stairs",
+    "origin": "floor",
+    "params": {"size":[2,1.8,3],"steps":10}
+  }
+}

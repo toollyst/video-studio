@@ -44,6 +44,9 @@ mod rig;
 mod rig_tests;
 mod same;
 mod scene;
+mod shape;
+#[cfg(test)]
+mod shape_tests;
 mod stack;
 #[cfg(test)]
 mod stack_tests;
@@ -84,9 +87,10 @@ pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};
 pub use scene::{
-    SceneMoment, Shape, StillNeeds, Through, Whereabouts, camera_at, camera_of, evaluate_scene,
+    Overlay, SceneMoment, StillNeeds, Through, Whereabouts, camera_at, camera_of, evaluate_scene,
     shapes_in, whereabouts,
 };
+pub use shape::{Form, Shape};
 pub use stack::{
     Angles, LayerNow, Now, adds, angle_hidden, is_alone, laid_at, layers_now, looks, order_of,
     place_for, tells, that_count, that_lean, value_for,

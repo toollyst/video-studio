@@ -74,6 +74,7 @@ export default defineConfig({
         "redraw",
         "rig",
         "saving",
+        "shapes",
         "shell",
         "strip",
         "surface",

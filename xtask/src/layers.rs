@@ -187,7 +187,8 @@ fn lenses(folder: &str, wrong: &mut Vec<String>) {
         if inside("kino_frame") {
             continue;
         }
-        let tangents = inside("kino_math") || inside("same_everywhere.rs");
+        let its = ["kino_math", "kino_mesh", "same_everywhere.rs"];
+        let tangents = its.into_iter().any(inside);
         for (line, what) in lens_lines(&text, tangents) {
             let path = path.display();
             wrong.push(format!(
@@ -198,7 +199,7 @@ fn lenses(folder: &str, wrong: &mut Vec<String>) {
 }
 
 /// The lines that calculate with a lens. Putting its values somewhere is fine. `tangents` are
-/// fine where they are made and checked.
+/// fine where they are made and checked, and for round edges.
 fn lens_lines(text: &str, tangents: bool) -> Vec<(usize, &'static str)> {
     let mut found = Vec::new();
     for (line, text) in (1..).zip(text.lines()) {

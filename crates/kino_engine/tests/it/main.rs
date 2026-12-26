@@ -16,4 +16,5 @@ mod pictures;
 mod projects;
 mod same_everywhere;
 mod scenes;
+mod shapes;
 mod surfaces;
