@@ -265,6 +265,8 @@ impl From<Option<PlacementId>> for Through {
 pub struct Whereabouts {
     /// In metres.
     pub p: [f64; 3],
+    /// Where the middle of what is seen of it is.
+    pub middle: [f64; 3],
     /// Which way its front looks, with length 1.
     pub facing: [f64; 3],
     /// In metres per second, along its own path.

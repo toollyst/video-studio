@@ -57,7 +57,7 @@ pub struct Skipped {
 /// of another size are better drawn with [`ScenePass::another`].
 pub struct ScenePass {
     pub(crate) paints: Paints,
-    input: wgpu::Buffer,
+    pub(crate) input: wgpu::Buffer,
     /// Where the things are, what they are like and what they take out of pictures.
     things: Option<[wgpu::Buffer; 3]>,
     /// What the shaders see of that.
@@ -73,7 +73,7 @@ pub(crate) struct Ready {
     maps: Option<Arc<Maps>>,
     pub(crate) mesh: MeshKey,
     pub(crate) number: u32,
-    values: [[f32; 3]; 7],
+    pub(crate) values: [[f32; 3]; 7],
     surface: [f32; 16],
 }
 
@@ -153,7 +153,7 @@ impl ScenePass {
         });
         self.paints.look();
         let marked = self.marks.runs(&ready);
-        let is_marked = !marked.is_empty();
+        let is_marked = self.marks.put_ways(gpu, &moment.camera) || !marked.is_empty();
         let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -211,7 +211,8 @@ impl ScenePass {
             }
         }
         drop(pass);
-        self.draw_marked(gpu, &mut work, size, &marked, meshes);
+        let part = self.marks.part(&ready, meshes, &moment.camera, size);
+        self.draw_marked(gpu, &mut work, size, (&marked, part), meshes);
         gpu.queue.submit([work.finish()]);
         skipped
     }

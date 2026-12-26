@@ -56,8 +56,8 @@ pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
 };
 pub use kino_document::{
-    EntityId, Field, Files, FilmId, Is, Json, OPENPBR, PlacementId, Project, Property, Remark,
-    SceneId, ShotId, View,
+    EntityId, Field, Files, FilmId, Is, Json, LayerId, OPENPBR, PlacementId, Project, Property,
+    Remark, SceneId, ShotId, View,
 };
 pub use kino_evaluate::{FilmFrames, FilmMoment, Through, first_film};
 pub use kino_frame::{

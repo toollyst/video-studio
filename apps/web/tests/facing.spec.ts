@@ -13,6 +13,13 @@ const picture = (page: Page) =>
     style: "[data-panel=view] svg { visibility: hidden }",
   });
 
+/** Where all points of the path are seen in the picture. */
+const pathOf = (page: Page) =>
+  page.locator("[data-panel=view] [data-point] > rect").evaluateAll((all) => {
+    if (all.length < 2) throw new Error("there is no path");
+    return all.map((one) => `${one.getAttribute("x")} ${one.getAttribute("y")}`).join();
+  });
+
 /** While the box is on its way, half of it still ahead. */
 async function openTheBox(page: Page) {
   await page.goto("/");
@@ -101,8 +108,7 @@ test("a thing looks where it goes, stays as placed, or looks at something", asyn
 test("a thing that leans keeps its path, and shows it on its way", async ({ page }, info) => {
   await openTheBox(page);
   await expect(page.getByText("in the new way")).toHaveCount(0);
-  const line = page.locator("[data-panel=view] [data-path]").first();
-  const path = await line.getAttribute("d");
+  const path = await pathOf(page);
   const begin = await howMany(history(page));
   const pictures = [await picture(page)];
   for (const [i, [name, angle]] of [
@@ -117,7 +123,7 @@ test("a thing that leans keeps its path, and shows it on its way", async ({ page
     await expect.poll(async () => pictures[i]?.equals(await picture(page)), name).toBe(false);
     await expect(field(page, name)).toHaveValue(angle);
     pictures.push(await picture(page));
-    expect(path && (await line.getAttribute("d"))).toBe(path);
+    expect(await pathOf(page)).toBe(path);
     await page.screenshot({ path: info.outputPath(`${name} ${angle}.png`) });
   }
   for (const before of pictures.slice(0, -1).reverse()) {
@@ -130,8 +136,7 @@ test("a thing on its head can lean further and come back, and its path stays", a
   page,
 }, info) => {
   await openTheBox(page);
-  const line = page.locator("[data-panel=view] [data-path]").first();
-  const path = await line.getAttribute("d");
+  const path = await pathOf(page);
   const begin = await howMany(history(page));
   const first = await picture(page);
   const backwards = page.getByRole("button", { name: "Backwards", exact: true });
@@ -146,7 +151,7 @@ test("a thing on its head can lean further and come back, and its path stays", a
     await page.keyboard.press("Enter");
     await expect(history(page)).toHaveCount(begin + i + 1);
     await expect(field(page, name)).toHaveValue(angle);
-    expect(path && (await line.getAttribute("d"))).toBe(path);
+    expect(await pathOf(page)).toBe(path);
     await page.screenshot({ path: info.outputPath(`${i + 1} ${name} ${angle}.png`) });
   }
   for (const name of ["turn x", "turn y", "turn z"]) {
@@ -162,7 +167,7 @@ test("a thing on its head can lean further and come back, and its path stays", a
     await field(page, name).fill(angle);
     await page.keyboard.press("Enter");
     await expect(history(page)).toHaveCount(begin + i + 5);
-    expect(await line.getAttribute("d")).toBe(path);
+    expect(await pathOf(page)).toBe(path);
   }
   for (const [name, angle] of Object.entries({ "turn x": "90", "turn y": "0", "turn z": "30" })) {
     await expect(field(page, name)).toHaveValue(angle);

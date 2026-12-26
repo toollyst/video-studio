@@ -150,6 +150,7 @@ test("what goes along with something that is dragged too goes only as far as the
   const is = (n: number, moves = false) => ({ id: `pl_${n}`, p: [n, 0, 0] as Point, moves });
   const there = (within: Frame | null) => ({
     p: [1, 2, 3] as Point,
+    middle: [1, 2, 3] as Point,
     facing: [0, 0, 1] as Point,
     speed: 0,
     in: within,
@@ -196,7 +197,13 @@ test("what goes along with something that is dragged too goes only as far as the
 test("what has no path never gets one by being dragged", () => {
   for (let round = 0; round < 1000; round++) {
     const all = [0, 1, 2, 3, 4].map((n) => ({ id: `pl_${n}`, p: place(), moves: n > 2 }));
-    const where = all.map(({ p }) => ({ p, facing: [0, 0, 1] as Point, speed: 0, in: null }));
+    const where = all.map(({ p }) => ({
+      p,
+      middle: p,
+      facing: [0, 0, 1] as Point,
+      speed: 0,
+      in: null,
+    }));
     const [T, by] = [Math.floor(between(0, 1e9)), place()];
     const of = (how: "drag" | "whole" | "here") => {
       const { goes, stays } = going(all, where, { T }, how, alone);
@@ -222,7 +229,8 @@ test("what cannot go with the others stays, and says why", () => {
     { id: "pl_2", p: null, moves: true },
     { id: "pl_3", p: [0, 0, 0] as Point, moves: true },
   ];
-  const there = { p: [1, 2, 3] as Point, facing: [0, 0, 1] as Point, speed: 0, in: null };
+  const p: Point = [1, 2, 3];
+  const there = { p, middle: p, facing: [0, 0, 1] as Point, speed: 0, in: null };
   const refused: Refused = { refused: { code: "badValue", say } };
   const where = [there, refused, there];
   const { goes, stays } = going(all, where, { t: 7 }, "drag", alone);
@@ -238,7 +246,7 @@ test("what goes along with something turned, stretched and leaning goes where th
     const within = { p: place(), axes };
     // The path the engine says is as seen from there, and what is on screen is in the world.
     const inWorld = (p: Point) => {
-      const points = [{ point: "pt_1", ease: null, p, in: p, out: p }];
+      const points = [{ point: "pt_1", ease: null, p, middle: p, in: p, out: p }];
       const path = pathInWorld(within, { points, line: [p] } as never);
       expect(path.line).toEqual([path.points[0]?.p]);
       return path.line[0] as Point;
@@ -249,7 +257,13 @@ test("what goes along with something turned, stretched and leaning goes where th
       { id: "pl_1", p: inside, moves: false },
       { id: "pl_2", p: inside, moves: true },
     ];
-    const where = all.map(() => ({ p, facing: [0, 0, 1] as Point, speed: 0, in: within }));
+    const where = all.map(() => ({
+      p,
+      middle: p,
+      facing: [0, 0, 1] as Point,
+      speed: 0,
+      in: within,
+    }));
     const { goes } = going(all, where, { t: 7 }, "drag", alone);
     const { commands } = together("Move", goes, by);
     expect(commands.map(({ name }) => name)).toEqual(["placement.move", "motion.setPointAt"]);
@@ -263,7 +277,8 @@ test("what goes along with something turned, stretched and leaning goes where th
     [0, 0, 1],
   ];
   const flat = { p: [0, 0, 0] as Point, axes };
-  const one = { p: [1, 0, 2] as Point, facing: [0, 0, 1] as Point, speed: 0, in: flat };
+  const p: Point = [1, 0, 2];
+  const one = { p, middle: p, facing: [0, 0, 1] as Point, speed: 0, in: flat };
   const { goes, stays } = going(
     [{ id: "pl_1", p: [1, 2, 2], moves: false }],
     [one],

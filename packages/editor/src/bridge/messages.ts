@@ -79,6 +79,9 @@ export type Command = Call<CommandName | HistoryName | DragName> & {
 /** From where something is seen. `q` is turned as a camera is, `lens` and `sensor` in millimeters. */
 export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, height: number] };
 
+/** What has a line around it, and the layer whose paths are seen with it, if somebody chose one. */
+export type Marked = { placements: string[]; layer?: string | undefined };
+
 /**
  * What to look at: a scene through one of its cameras, or from anywhere, and where these
  * placements are then.
@@ -90,8 +93,7 @@ export type SceneView = {
   camera: string | undefined;
   eye?: Eye | undefined;
   flicks: number;
-  placements: string[];
-};
+} & Marked;
 
 /**
  * A point in a scene, which is in no picture that is given out: where it is, where its axes and
@@ -119,7 +121,7 @@ export type Look = {
 };
 
 /** What to look at: frame `n` of a film, and where these placements are then. */
-export type FilmView = { film: string; n: number; placements: string[] };
+export type FilmView = { film: string; n: number } & Marked;
 
 /**
  * The frame is picture `k` of `shot`, at the moment `t` of its scene. `scene` is `null` when

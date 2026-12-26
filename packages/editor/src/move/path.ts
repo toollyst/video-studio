@@ -38,7 +38,8 @@ export function heldOf({ path, hits, placements, where }: Touched): Held | undef
   const at = placements.findIndex(({ id }) => id === hits[0]?.placement);
   if (at < 0) return path;
   const now = where[at];
-  const stands = now && "p" in now && now.p.every((x, i) => Math.abs(x - (path.at[i] ?? 0)) < 1e-3);
+  const is = now && "middle" in now ? now.middle : undefined;
+  const stands = is?.every((x, i) => Math.abs(x - (path.at[i] ?? 0)) < 1e-3);
   const other = placements[at]?.id !== path.placement;
   return path.is === "point" && (other || !stands) ? path : undefined;
 }

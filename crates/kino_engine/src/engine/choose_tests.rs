@@ -261,21 +261,38 @@ fn a_mark_is_in_no_file_and_in_no_picture_that_is_kept() {
             .unwrap()
             .0
     };
+    // The box goes behind the ball.
+    let ids = r#""point":"pt_00000000000000000000000001","start":"pt_00000000000000000000000002","layer":"ly_00000000000000000000000003","take":"tk_00000000000000000000000004""#;
+    let args = format!(
+        r#""placement":"{}","t":1411200000,"p":[3,0,-4],{ids}"#,
+        all[0]
+    );
+    let said = engine.run(&format!(
+        r#"{{"name":"motion.setPointAt","by":"pe_me","args":{{{args}}}}}"#
+    ));
+    assert!(said.starts_with(r#"{"changed""#), "{said}");
     let (bare, files) = (shown(&mut engine), engine.project.to_files());
     assert!(kept(&mut engine) == bare);
     let steps = engine.ask(r#"{"name":"history.size"}"#);
-    engine.mark(vec![all[1]]);
+    engine.mark(vec![all[1]], None);
     let marked = shown(&mut engine);
     assert!(marked != bare);
     assert!(kept(&mut engine) == bare);
-    engine.mark(vec![all[1], all[0]]);
-    assert!(shown(&mut engine) != marked);
+    engine.mark(vec![all[1], all[0]], None);
+    let with_way = shown(&mut engine);
+    assert!(with_way != marked && kept(&mut engine) == bare);
+    // A layer that is not one of its own changes nothing.
+    engine.mark(
+        vec![all[1], all[0]],
+        LayerId::parse("ly_00000000000000000000000009"),
+    );
+    assert!(shown(&mut engine) == with_way);
     for n in 0..10_000 {
-        engine.mark(vec![all[n % 2]]);
+        engine.mark(vec![all[n % 2]], None);
     }
     assert!(engine.project.to_files() == files);
     assert_eq!(engine.ask(r#"{"name":"history.size"}"#), steps);
-    engine.mark(Vec::new());
+    engine.mark(Vec::new(), None);
     assert!(shown(&mut engine) == bare);
 }
 

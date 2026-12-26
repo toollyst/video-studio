@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use kino_document::{Breaks, Place, PlacementId, Point, Project, SceneId};
+use kino_document::{Breaks, LayerId, Place, PlacementId, Point, Project, SceneId};
 use kino_frame::MeshKey;
 use kino_mesh::Solid;
 
@@ -11,10 +11,12 @@ use crate::follow::Moment;
 use crate::in_shot::InShot;
 use crate::order::{Needs, Order};
 use crate::still::{StillOne, Stills};
+use crate::trace::Trace;
 use crate::way::Track;
 
 /// The number of a layer, and its path.
 type Tracks = Vec<(usize, Rc<Track>)>;
+type Traces = Vec<((PlacementId, Option<LayerId>), Rc<Trace>)>;
 
 /// The measured paths, what is calculated before what, and all that stands still, for whoever asks
 /// about one project again and again. An answer is the same with it and without, to the last bit.
@@ -39,6 +41,8 @@ pub struct Kept {
     pub(crate) no_speeds: bool,
     /// The triangles of the shapes that rays came near. A key stands for the same shape always.
     pub(crate) solids: Vec<(MeshKey, Rc<Solid>)>,
+    /// The paths that somebody saw, each in one of its layers, in the order of those.
+    pub(crate) traces: Traces,
     /// The last shot that had something of its own.
     pub(crate) shot: Option<Box<InShot>>,
     /// How many of them were calculated.
@@ -67,6 +71,7 @@ impl Kept {
         }
         let since = self.number.and_then(|number| project.since(number));
         self.number = Some(number);
+        self.traces.clear();
         // What is broken does not look anywhere. That can also be so only for a while, when
         // somebody holds something where it cannot be, so what counts is what came of it.
         if self.broken != *project.broken() {

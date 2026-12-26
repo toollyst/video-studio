@@ -62,7 +62,7 @@ type Props = {
   /** What is chosen, as far as it stands somewhere. */
   all: string[];
   /** The paths to show, which points of them are chosen, and whose handles are seen. */
-  paths: Path[];
+  paths: [placement: string, Path][];
   points: string[];
   open: string | undefined;
 };
@@ -244,11 +244,16 @@ export function View(props: Props) {
     ...is,
     name: outline ? placementName(outline, is.placement) : "",
   }));
+  const ways = paths.map(([id, path]) => {
+    const now = look.where[id];
+    const name = outline ? placementName(outline, id) : "";
+    return { id, name, path, now: now && "middle" in now ? now.middle : undefined };
+  });
   const lines = filmed && (
     <Overlay
       sight={look.camera}
       size={size}
-      paths={paths}
+      paths={ways}
       boxes={boxes}
       marks={marks}
       all={all}

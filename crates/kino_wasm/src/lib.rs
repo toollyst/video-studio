@@ -3,7 +3,9 @@
 
 mod film;
 
-use kino_engine::{FilmId, PictureKey, PlacementId, Refusal, SceneId, Small, Through, Time, Write};
+use kino_engine::{
+    FilmId, LayerId, PictureKey, PlacementId, Refusal, SceneId, Small, Through, Time, Write,
+};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
@@ -175,9 +177,10 @@ impl Engine {
     }
 
     /// See `kino_engine::Engine::mark`. There is a space between two of them.
-    pub fn mark(&mut self, placements: &str) {
+    pub fn mark(&mut self, placements: &str, layer: Option<String>) {
         let all = placements.split(' ').filter_map(PlacementId::parse);
-        self.engine.mark(all.collect());
+        let layer = layer.as_deref().and_then(LayerId::parse);
+        self.engine.mark(all.collect(), layer);
     }
 
     /// See `kino_engine::Engine::files`.

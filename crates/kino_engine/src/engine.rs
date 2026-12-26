@@ -2,7 +2,9 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
-use kino_document::{EntityId, Files, FilmId, Json, PlacementId, Project, Remark, SceneId, ShotId};
+use kino_document::{
+    EntityId, Files, FilmId, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId,
+};
 use kino_evaluate::{
     FilmFrames, FilmMoment, Kept, SceneMoment, Through, chosen_finish, evaluate_entity, scene_of,
     shapes_in,
@@ -12,7 +14,7 @@ use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::Mesh;
-use kino_render::{Meshes, Pictures, ScenePass, Skipped, TestCard};
+use kino_render::{Marked, Meshes, Pictures, ScenePass, Skipped, TestCard};
 use kino_session::{Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
@@ -72,8 +74,8 @@ pub struct Engine {
     kept: RefCell<Kept>,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
-    /// What has a line around it on screen, in its order.
-    marks: Vec<PlacementId>,
+    /// What has a line around it on screen, in its order, and the layer whose paths are seen.
+    marks: (Vec<PlacementId>, Option<LayerId>),
 }
 
 /// All that is done to get from a moment to a picture.
@@ -98,12 +100,12 @@ impl Drawing {
         }
     }
 
-    /// What has these numbers gets a line around it, over all that a picture is.
+    /// What is marked gets its lines over all that a picture is.
     fn draw(
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
-        (moment, marked): (&Moment, Vec<u32>),
+        (moment, marked): (&Moment, Marked),
         meshes: &Meshes,
         pictures: &Pictures,
     ) -> Skipped {
@@ -111,7 +113,7 @@ impl Drawing {
         let skipped = self.finishing.draw(gpu, view, moment, |light| {
             self.scene.draw(gpu, light, moment, meshes, pictures)
         });
-        self.scene.draw_line(gpu, view);
+        self.scene.draw_marks(gpu, view);
         skipped
     }
 }
@@ -168,7 +170,7 @@ impl Engine {
             album: RefCell::default(),
             kept: RefCell::default(),
             away: None,
-            marks: Vec::new(),
+            marks: Default::default(),
         })
     }
 
@@ -637,14 +639,14 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
-        self.picture_with(moment, Vec::new(), width, height)
+        self.picture_with(moment, Marked::default(), width, height)
     }
 
     /// The same with a line around what has these numbers.
     fn picture_with(
         &mut self,
         moment: &Moment,
-        marked: Vec<u32>,
+        marked: Marked,
         width: u32,
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {

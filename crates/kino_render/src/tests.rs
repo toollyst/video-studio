@@ -16,7 +16,7 @@ use kino_mesh::{Mesh, block};
 use kino_shade::{LIGHT, Paint};
 
 use crate::by_hand::{Dice, Is, Known, UP, is_white, white, wrong_paints};
-use crate::{Meshes, Pictures, ScenePass, Skipped, WrongPaint};
+use crate::{Marked, Meshes, Pictures, ScenePass, Skipped, WrongPaint};
 
 /// `None` when there is no card here and none is needed.
 fn gpu() -> Option<Gpu> {
@@ -524,18 +524,35 @@ impl Scene {
         points.map(|point| u32::from_le_bytes(*point)).collect()
     }
 
-    /// The same as `draw`, with a line around these.
-    fn marked(&mut self, moment: &Moment, marks: Vec<u32>) -> Vec<[u8; 4]> {
+    /// The same as `draw`, with the lines of what is marked.
+    fn marked(&mut self, moment: &Moment, marked: Marked) -> Vec<[u8; 4]> {
         let Self(gpu, meshes, scene, pictures) = self;
-        scene.mark(marks);
+        scene.mark(marked);
         let picture = gpu.picture(SIZE, SIZE, |view| {
             scene.draw(gpu, view, moment, meshes, pictures);
-            scene.draw_line(gpu, view);
+            scene.draw_marks(gpu, view);
         });
         let picture = pollster::block_on(picture).unwrap();
-        scene.mark(Vec::new());
+        scene.mark(Marked::default());
         picture.rgba.as_chunks::<4>().0.to_vec()
     }
+}
+
+fn around(number: u32) -> Marked {
+    Marked {
+        numbers: vec![number],
+        ..Marked::default()
+    }
+}
+
+const ORANGE: [u8; 4] = [255, 170, 0, 255];
+
+/// Whether this is what was there with a faint line over it.
+fn is_faint(is: [u8; 4], was: [u8; 4]) -> bool {
+    (0..3).all(|i| {
+        let [from, to] = [was[i], ORANGE[i]].map(f64::from);
+        (from + (to - from) * 0.35 - f64::from(is[i])).abs() < 1.1
+    })
 }
 
 /// Points of the picture change next to what is marked and nowhere else, wherever it really is.
@@ -573,21 +590,17 @@ fn a_line_goes_around_what_is_marked() {
         let is_seen: Vec<_> = (0..shape.len()).map(|at| u32::from(seen(at))).collect();
         let to_seen = far_from(&is_seen);
 
-        let marked = scene.marked(&moment, vec![1]);
+        let marked = scene.marked(&moment, around(1));
         let (mut clear, mut faint) = (0, 0);
         for at in 0..far.len() {
-            let orange = [255, 170, 0, 255];
             if far[at] == 0.0 || far[at] >= 2.5 {
                 assert_eq!(marked[at], bare[at], "{at}");
             } else if to_seen[at] <= 1.5 {
-                assert_eq!(marked[at], orange, "{at}");
+                assert_eq!(marked[at], ORANGE, "{at}");
                 clear += 1;
             } else if far[at] <= 1.5 && to_seen[at] >= 2.5 {
-                let mix = |i: usize| {
-                    let [from, to] = [bare[at][i], orange[i]].map(f64::from);
-                    (from + (to - from) * 0.35 - f64::from(marked[at][i])).abs() < 1.1
-                };
-                assert!((0..3).all(mix), "{at}: {:?} {:?}", bare[at], marked[at]);
+                let (is, was) = (marked[at], bare[at]);
+                assert!(is_faint(is, was), "{at}: {was:?} {is:?}");
                 faint += 1;
             }
         }
@@ -595,8 +608,125 @@ fn a_line_goes_around_what_is_marked() {
         // It is gone with the mark.
         assert!(scene.draw(&moment).0 == bare);
         // What is not in the picture has no line, nor what nobody knows.
-        assert!(scene.marked(&moment, vec![7]) == bare);
+        assert!(scene.marked(&moment, around(7)) == bare);
     }
+}
+
+/// Whatever has a paint of its own can be anywhere, so its lines are looked for in the whole
+/// picture. The others are only looked for where they can be, and nothing is missing there.
+#[test]
+fn lines_are_looked_for_where_they_can_be() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let same = scene.put(1, "Same", &format!("{OPEN}{CLOSE}"));
+    let mut most = 0;
+    for turn in 0..40 {
+        let at = f64::from(turn);
+        let [sin, cos] = [kino_math::sin(at), kino_math::cos(at)].map(|x| x as f32);
+        let mut moment = boxes();
+        // Anywhere: beside the picture, at its edges, around the camera and behind it.
+        moment.things[1].place = Place {
+            at: [2.5 * f64::from(sin), 2.0 * f64::from(cos), -3.5 + at % 5.0],
+            turn: Mat3([[cos, sin, 0.0], [-sin, cos, 0.3], [0.0, 0.2, 1.0]]),
+        };
+        let part = scene.marked(&moment, around(1));
+        let (bare, _) = scene.draw(&moment);
+        most = most.max((0..bare.len()).filter(|i| part[*i] != bare[*i]).count());
+        moment.things[1].paint = same;
+        assert!(scene.marked(&moment, around(1)) == part, "{turn}");
+    }
+    assert!(most > 100, "{most}");
+}
+
+/// In front of everything the whole way is seen, and behind the boxes only a little of it. Where two
+/// of its pieces meet it is as everywhere.
+#[test]
+fn a_way_is_faint_where_something_is_in_front_of_it() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let moment = boxes();
+    let (bare, _) = scene.draw(&moment);
+    let numbers = scene.numbers(&moment);
+    let seen = |p: [f64; 3]| {
+        let at = moment.camera.point(p, 1.0).unwrap();
+        at.map(|x| x * f64::from(SIZE))
+    };
+    let [front, back] = [-3.0, -5.0].map(|z| {
+        let way = (0..=16).map(|i| [f64::from(i) / 8.0 - 1.0, 0.0, z]);
+        way.collect::<Vec<_>>()
+    });
+    for (way, is_behind) in [(front, false), (back, true)] {
+        let ends = [way[0], way[16]].map(|p| seen(p)[0].round() as usize);
+        let marked = scene.marked(
+            &moment,
+            Marked {
+                ways: vec![way],
+                ..Marked::default()
+            },
+        );
+        let mut faint = 0;
+        for (at, (is, was)) in marked.iter().zip(&bare).enumerate() {
+            let [x, y] = [at % SIZE as usize, at / SIZE as usize];
+            if !(63..65).contains(&y) || !(ends[0]..ends[1]).contains(&x) {
+                assert_eq!(is, was, "{x} {y}");
+            } else if is_behind && numbers[at] > 0 {
+                assert!(is_faint(*is, *was), "{x} {y}: {was:?} {is:?}");
+                faint += 1;
+            } else {
+                assert_eq!(*is, ORANGE, "{x} {y}");
+            }
+        }
+        assert_eq!(faint > 20, is_behind, "{faint}");
+    }
+}
+
+/// One that begins behind the camera comes in from the side, and one that is all behind it is not
+/// there.
+#[test]
+fn a_way_past_the_camera_is_cut_off() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let moment = boxes();
+    let (bare, _) = scene.draw(&moment);
+    let mut look = |ends: [[f64; 3]; 2]| {
+        let ways = vec![ends.to_vec()];
+        let marked = scene.marked(
+            &moment,
+            Marked {
+                ways,
+                ..Marked::default()
+            },
+        );
+        let changed = (0..bare.len()).filter(|at| marked[*at] != bare[*at]);
+        let places = changed.map(|at| [at % SIZE as usize, at / SIZE as usize]);
+        places
+            .map(|at| at.map(|x| x as f64 + 0.5))
+            .collect::<Vec<_>>()
+    };
+    let (behind, ahead) = ([0.3, -0.4, 2.0], [-0.5, 1.0, -6.0]);
+    let there = look([behind, ahead]);
+    assert_eq!(look([ahead, behind]), there);
+    let seen = |part: f64| {
+        let p = [0, 1, 2].map(|i| ahead[i] + (behind[i] - ahead[i]) * part);
+        let at = moment.camera.point(p, 1.0).unwrap();
+        at.map(|x| x * f64::from(SIZE))
+    };
+    let ([ax, ay], [bx, by]) = (seen(0.0), seen(0.7));
+    let long = (bx - ax).hypot(by - ay);
+    for [x, y] in &there {
+        let off = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / long;
+        assert!(off.abs() < 1.6, "{x} {y}: {off}");
+    }
+    // It goes on to the end of the picture.
+    let ends = there
+        .iter()
+        .any(|at| at.iter().any(|x| [0.5, 127.5].contains(x)));
+    assert!(ends && there.len() > 60, "{}", there.len());
+    assert!(look([behind, [1.0, 2.0, 3.0]]).is_empty());
+    assert!(look([ahead, ahead]).len() < 5);
 }
 
 /// The same numbers come from things that share a shape and from things that do not.
