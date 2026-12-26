@@ -6,6 +6,7 @@ use kino_commands::Envelope;
 use kino_document::{Field, Is, Json, LayerId, Pace, PlacementId, PointId, Project};
 use kino_evaluate::{Leg, Legs, Way, legs_of, way_of};
 
+use crate::clock::{clock_of, seen};
 use crate::outline::{object, or_nothing, text};
 
 type Both = (Way, Legs);
@@ -18,14 +19,22 @@ fn both(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Bot
 
 /// The answer to `motion.legs`.
 pub fn legs(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Json, String> {
+    let clock = clock_of(project, id).map_err(|refusal| refusal.say)?;
     let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into)?;
     let ids: Vec<_> = points.iter().map(|point| text(point.id)).collect();
     let points = points.iter().zip(&is).map(|(point, is)| {
         object([
             ("id", text(point.id)),
             ("name", or_nothing(point.name.as_ref())),
-            ("t", point.t.write()),
-            ("passes", is.at.filter(|_| point.t.is_none()).write()),
+            ("t", point.t.map(|t| seen(clock, t)).write()),
+            ("own", point.t.write()),
+            (
+                "passes",
+                is.at
+                    .filter(|_| point.t.is_none())
+                    .map(|t| seen(clock, t))
+                    .write(),
+            ),
             ("stay", point.stay.write()),
             ("arrive", point.arrive.write()),
             ("leave", point.leave.write()),

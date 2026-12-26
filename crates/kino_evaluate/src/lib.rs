@@ -45,7 +45,7 @@ mod way;
 
 pub use alone::{above, evaluate_entity};
 pub use color::{chosen_finish, finish_of, first_film};
-pub use differs::{Differs, Where, differs, end_of};
+pub use differs::{Differs, Where, differs, end_of, moments_of};
 pub use facing::{Axes, Looks, apply, looks_back, turned_aside};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,

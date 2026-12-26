@@ -145,7 +145,8 @@ fn seen_from(
             shifts: false,
         };
         carried(takes, &place, &rounding)?;
-        let there = |motion, p| on_rig_at(project, is.id, motion, p, t);
+        let own = is.clock.own(t);
+        let there = |motion, p| on_rig_at(project, is.id, motion, p, own);
         let now = Motion {
             takes: takes.clone(),
             ..motion.clone()

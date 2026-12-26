@@ -455,16 +455,16 @@ fn a_camera_with_another_lens_later_goes_into_a_set_and_keeps_its_keys() {
 }
 
 #[test]
-fn a_set_of_the_version_before_is_the_same_one() {
+fn a_set_of_a_version_before_is_the_same_one() {
     let is = version_of("set");
-    let [old, new] = [is - 1, is].map(|number| {
+    let all = [is - 2, is - 1, is].map(|number| {
         let mut world = World::new();
         let scene = *world.project.scenes.keys().next().unwrap();
         let set = SMALL.replace("set/1", &format!("set/{number}"));
         put(&mut world, scene, &set, &with(SEED)).unwrap();
         world.project.to_files()
     });
-    assert!(old == new);
+    assert!(all[0] == all[2] && all[1] == all[2]);
 }
 
 #[test]
@@ -474,7 +474,7 @@ fn a_set_that_is_wrong_leaves_nothing_behind() {
     let before = world.project.to_files();
     // What it says when the first is the second instead.
     let wrong = r#"
-set/1 | set/10 | a newer version made this set
+set/1 | set/11 | a newer version made this set
 set/1 | project/1 | this is not a set
 pl_#2 | pl_#1 | pl_#1 is in the set twice
 "entity":"en_#1" | "entity":"en_#9" | in the set, pl_#1 needs en_#9
@@ -508,7 +508,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/9"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/10"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();

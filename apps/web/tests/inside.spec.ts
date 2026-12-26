@@ -58,8 +58,8 @@ test("every field can be written, taken back and is there again", async ({ page 
   await expect(page.getByRole("alert")).toContainText('"weight" should be');
 
   await inside(page).getByRole("button", { name: "Ball", exact: true }).click();
-  await enter(page, "clock", '{"shift":705600000}');
-  await expect(sleeping(page)).toContainText("Ball · clock");
+  await enter(page, "states", '{"wet":0.4}');
+  await expect(sleeping(page)).toContainText("Ball · states");
   await page.getByLabel("Shown").click();
   await expect(field(page, "show")).toHaveValue('{"picture":false,"shadow":false,"mirror":false}');
   await page.getByLabel("Shown").click();
@@ -70,14 +70,14 @@ test("every field can be written, taken back and is there again", async ({ page 
   await page.getByText("Inside the project").click();
   await expect(sleeping(page).getByRole("listitem")).toHaveText([
     "Box · takes 0 layers 0 face",
-    "Ball · clock",
+    "Ball · states",
   ]);
 });
 
 test("what lies in no other list is chosen from what does nothing yet", async ({ page }) => {
   await open(page, "every-field");
   await page.getByText("Inside the project").click();
-  await expect(sleeping(page).getByRole("listitem")).toHaveCount(167);
+  await expect(sleeping(page).getByRole("listitem")).toHaveCount(165);
   await sleeping(page)
     .getByRole("button", { name: /^bt_.*1 · beat$/ })
     .click();

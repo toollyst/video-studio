@@ -8,6 +8,7 @@ import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { useSteady } from "../use.ts";
+import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 import { Layers } from "./Layers.tsx";
@@ -117,6 +118,9 @@ export function Values(props: ValuesProps) {
                 />
               )}
               <Now id={placement.id} is={where[placement.id]} />
+              {now.scene === placement.scene && (
+                <Clock {...{ engine, outline, now, run }} placement={placement.id} />
+              )}
               {now.scene === placement.scene && (
                 <Layers
                   {...{ engine, now, layer, choose, run, drag }}

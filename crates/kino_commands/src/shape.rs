@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use kino_document::{Field, Id, Json, Pace, Piece, Swap, View};
+use kino_document::{Field, Hold, Id, Json, Pace, Piece, Speed, Stepped, Swap, View};
 use kino_math::Time;
 
 use crate::args::{Args, missing};
@@ -147,6 +147,21 @@ shaped! {
         /// In millimeters.
         sensor: PAIR => maybe,
     ]);
+    Speed = FRACTION;
+    Hold = Shape::Group(group![
+        /// Where in its own time.
+        at: Shape::Time,
+        /// For how long, in the time of the scene.
+        len: Shape::Time,
+    ]);
+    Stepped = Shape::Group(group![
+        /// From when to when in the scene. Without it always.
+        range: Shape::Row(2, &Shape::Time) => maybe,
+        /// How many frames it stays the same.
+        every: Shape::Count,
+        /// How many frames a second has, as a fraction. Without it 24.
+        fps: Shape::Row(2, &Shape::Count) => maybe,
+    ]);
     Piece = PIECE;
     Swap = Shape::Group(group![
         /// Its number, from 0 on.
@@ -166,6 +181,7 @@ const PIECE: Shape = named!["Piece":
     full: Shape::Count,
 ];
 
+pub(crate) const FRACTION: Shape = Shape::Row(2, &Shape::Whole);
 pub(crate) const PAIR: Shape = Shape::Row(2, &Shape::Number);
 pub(crate) const POINT: Shape = Shape::Row(3, &Shape::Number);
 pub(crate) const TURN: Shape = Shape::Row(4, &Shape::Number);

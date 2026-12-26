@@ -147,7 +147,7 @@ fn the_text_of_a_program_stays_as_it_is() {
 #[test]
 fn what_stands_in_a_group_stays_there() {
     let mut files = with(r#""releases":[]"#);
-    let mut lines = "{\"format\":\"placements/3\"}\n".to_string();
+    let mut lines = "{\"format\":\"placements/4\"}\n".to_string();
     for n in 1..6 {
         let color = format!(
             r#"{{"id":"ch_{n:026}","field":"color","value":{{"space":"srgb","v":[0.{n},0,1]}}}}"#

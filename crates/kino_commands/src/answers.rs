@@ -1,7 +1,7 @@
 //! What everything that can be done answers. The types of the web side are made from this, and a
 //! test of the engine holds the real answers against it.
 
-use crate::shape::{PAIR, POINT as THREE, Shape, TURN as FOUR, group, named};
+use crate::shape::{FRACTION, PAIR, POINT as THREE, Shape, TURN as FOUR, group, named};
 use Shape::{Any, Either, Group, List, Named, Number, OrNull, Row, Text, Whole, Word, Yes};
 
 /// As somebody wrote it.
@@ -361,7 +361,7 @@ pub(crate) const RIG: Shape = named!["Rig":
             /// Its number in the level.
             span: Whole,
             kind: Text,
-            /// From when until when. `null` is always, and without an end the second is `null`.
+            /// From when until when in its own time. `null` is always, and without an end the second is `null`.
             range: OrNull(&Row(2, &OrNull(&Number))),
             blend: Whole,
             /// How much of it counts at this moment, from 0 to 1.
@@ -374,6 +374,33 @@ pub(crate) const RIG: Shape = named!["Rig":
             seed: Whole,
         ]))),
     ]))),
+];
+
+pub(crate) const CLOCK: Shape = named!["Clock":
+    /// The moment of the scene at which its own time is 0.
+    shift: Whole,
+    /// How fast its time goes, as a fraction.
+    rate: FRACTION,
+    /// When it holds still, as it is written.
+    hold: List(&Named("Hold", &Group(group![
+        /// Where in its own time.
+        at: Whole,
+        /// The moment of the scene at which that begins. `null` when it never comes there.
+        t: OrNull(&Whole),
+        /// For how long, in the time of the scene.
+        len: Whole,
+    ]))),
+    /// When it moves only every so many frames.
+    step: List(&Named("Stepped", &Group(group![
+        /// From when to when in the scene, or `null` for always.
+        range: OrNull(&PAIR),
+        /// How many frames it stays the same.
+        every: Whole,
+        /// How many frames a second has, as a fraction.
+        fps: PAIR,
+    ]))),
+    /// Which moment of its own time it is.
+    own: Whole,
 ];
 
 pub(crate) const LAYERS: Shape = named!["Layers":
@@ -418,6 +445,8 @@ const PATH: Shape = named!["Path":
         p: POINT,
         /// The moment of the scene. Without one a point only bends the way.
         t: OrNull(&Whole),
+        /// The same in its own time, which is how it is written.
+        own: OrNull(&Whole),
         /// How the path goes through it: `auto` is smoothly, `corner` straight in and out, and
         /// `free` as its handles say.
         shape: Text,
@@ -439,9 +468,11 @@ pub(crate) const LEGS: Shape = named!["Legs":
         name: OrNull(&Text),
         /// The moment of the scene at which it comes there. Without one a point only bends the way.
         t: OrNull(&Whole),
+        /// The same in its own time, which is how it is written.
+        own: OrNull(&Whole),
         /// When it passes one without a moment. `null` when it never does, or when `t` says so.
         passes: OrNull(&Whole),
-        /// How long it stands there.
+        /// How long it stands there in its own time.
         stay: Whole,
         /// How fast it comes there, as somebody said: `auto`, `even`, `slow`, or in meters per
         /// second.
@@ -460,7 +491,7 @@ pub(crate) const LEGS: Shape = named!["Legs":
         to: Text,
         /// How long the way is.
         meters: Number,
-        /// From when it leaves the one until it comes to the other.
+        /// From when it leaves the one until it comes to the other, in its own time.
         time: Whole,
         /// How fast that is on average, in meters per second.
         speed: Number,
@@ -760,8 +791,10 @@ const FROM: Shape = Named(
     ]),
 );
 const VALUE_KEY: Shape = named!["ValueKey":
-    /// In flicks, in the time of the scene.
+    /// The moment of the scene.
     t: Whole,
+    /// The same in its own time, which is how it is written.
+    own: Whole,
     v: Any,
     /// How it goes on to the next one: `auto`, `line`, `step` or `free`.
     shape: Text,

@@ -10,6 +10,9 @@ mod asleep;
 mod calc;
 mod change;
 mod change_json;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 mod data;
 mod ends;
 mod entity_records;

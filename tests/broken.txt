@@ -39,6 +39,7 @@ V-02 | cp_00000000000000000000000001 | what.film "fi_01kdvdna01e008000000000001"
 V-02 | en_01kdvdna20e008000000000020 | materials.main.layers.1.mask.0.in "ms_00000000000000000000000002" | materials.main.layers.1.mask.0.in
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.1.t 705599
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.1.t -5
+V-04 | pl_01kdvdna0ae00800000000000a | clock.step.1.range [5,5]
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.2.t 1411200000
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.path.points.1.stay 1410494401 | takes.0.layers.0.position.path.points.2.t
 V-04 | pl_01kdvdna0ae00800000000000a/motion | takes.0.layers.0.position.spans.0.path.points [{"id":"pt_00000000000000000000000008","p":[0,0,0],"t":5},{"id":"pt_00000000000000000000000007","p":[0,0,0]},{"id":"pt_00000000000000000000000009","p":[0,0,0],"t":4}] | takes.0.layers.0.position.spans.0.path.points.2.t

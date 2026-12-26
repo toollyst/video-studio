@@ -151,35 +151,35 @@ fn is_here(field: &str) -> bool {
     !field.starts_with("body.") && !field.starts_with("materials.")
 }
 
-/// Who says what a field of a placement is at `time`. The keys are those of the layer `into`, or
-/// else of the uppermost that was made by hand. `solo` is whether only those are seen that say so.
-/// `None` when keys cannot change it.
+/// Who says what a field of a placement is at a moment of its own time. The keys are those of the
+/// layer `into`, or else of the uppermost that was made by hand. `solo` is whether only those are
+/// seen that say so. `None` when keys cannot change it.
 #[must_use]
 pub fn said(
     project: &Project,
     id: PlacementId,
     field: &str,
-    time: Time,
+    own_time: Time,
     into: Option<LayerId>,
     solo: bool,
 ) -> Option<Said> {
     if let Some(axis) = ANGLES.iter().position(|name| *name == field) {
-        return said_angle(project, id, axis, time, into);
+        return said_angle(project, id, axis, own_time, into);
     }
     let (scene, placement) = project.placements.get(&id)?;
     let own = Own::of(placement, project.entities.get(&placement.entity)?);
     let keyed = own.keyed(field)?;
     let of = (*scene, id);
     let motion = motion_of(project, of).0;
-    let mut stack = motion.map_or(Vec::new(), |is| stack(is, time, solo, &mut Vec::new()));
-    let below = || written_at(&own, field, keyed, time);
-    let laid = |stack: &[Laid]| value(project, of, stack, (field, keyed), time, &below, None);
+    let mut stack = motion.map_or(Vec::new(), |is| stack(is, own_time, solo, &mut Vec::new()));
+    let below = || written_at(&own, field, keyed, own_time);
+    let laid = |stack: &[Laid]| value(project, of, stack, (field, keyed), own_time, &below, None);
     let layer = motion.and_then(|motion| layer_of(motion, into));
     let channel = layer.and_then(|layer| row(layer, id, field)).cloned();
     let mut all = [const { None }; 7];
     all[TIME] = laid(&stack);
     all[if is_here(field) { PLACEMENT } else { ENTITY }] =
-        own.written(field).map(|is| plain(is, keyed, time));
+        own.written(field).map(|is| plain(is, keyed, own_time));
     stack.retain(|laid| layer.is_none_or(|layer| laid.layer.id != layer.id));
     Some(Said {
         keyed,

@@ -79,7 +79,8 @@ fn call(engine: &mut Engine, of: &About, args: &str) -> bool {
     let said = match of.kind {
         Kind::Question => engine.ask(&text),
         Kind::App => engine.play(&text),
-        _ => engine.run(&text.replace(r#","args""#, r#","by":"pe_me","args""#)),
+        // Only the first is that of the command itself, and others are inside a list of commands.
+        _ => engine.run(&text.replacen(r#","args""#, r#","by":"pe_me","args""#, 1)),
     };
     let json = Json::read(&said, 1).unwrap();
     if let Err(why) = fits(&of.returns, &json) {
@@ -188,6 +189,7 @@ fn every_answer_looks_as_described() {
         ];
         let layers = [
             ("layer.add", ""),
+            ("layer.set", r#","weight":0.5"#),
             ("layer.reorder", r#","index":0"#),
             ("layer.fade", r#","t":705600000,"len":352800000"#),
             ("layer.delete", ""),

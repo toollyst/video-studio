@@ -224,10 +224,13 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
         let (to, says) = (Grain::of(from.at), None);
         all.push(Arrow { to, during, says });
     }
-    let shift = |time: kino_math::Time| time.flicks().saturating_add(is.clock.shift.flicks());
     let at = moves(from.at);
     let mut needs = |path: Vec<Step>, during: Option<[kino_math::Time; 2]>, target: &Target| {
         let Some(id) = target.placement else { return };
+        let during = during.map_or(ALWAYS, |range| is.clock.during(range));
+        if during[0] >= during[1] {
+            return;
+        }
         let how = if from.turn { "looks at" } else { "follows" };
         let inner = target.inside.last();
         let inner = inner.and_then(|id| Some(Place::Within(project.within.get(id)?.0, *id)));
@@ -238,7 +241,7 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
         {
             all.push(Arrow {
                 to: to(is, part, false),
-                during: during.map_or(ALWAYS, |both| both.map(shift)),
+                during,
                 says: Some((at, path.clone(), how)),
             });
         }

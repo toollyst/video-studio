@@ -83,14 +83,19 @@ record! {
         picture: bool = true, shadow: bool = true => asleep, mirror: bool = true => asleep,
         holdout: bool = false => asleep, catcher: bool = false => asleep,
     }
-    /// How time goes for one placement alone.
+    /// How time goes for one placement alone. `shift` is the moment of the scene at which its own
+    /// time is 0, and `rate` how fast that goes on: 0 stands still there, and less runs back.
+    /// Whatever else is written about the placement is at a moment of its own time.
     Clock {
         shift: Time = Time::default(), hold: Vec<Hold> = vec![], rate: Speed = Speed::default(),
         step: Vec<Stepped> = vec![],
     }
+    /// At `at` of its own time it stands still, for `len` of the scene. Then it goes on from there.
     Hold { at: Time, len: Time, }
-    /// Moves only every so many frames.
-    Stepped { range: [Time; 2], every: i64, }
+    /// Moves only every so many frames, of which there are `fps` in a second, as a fraction.
+    /// `range` is one of the scene, because it is about what is on screen. Without one it is always
+    /// so. Of two the last one counts.
+    Stepped { range: Option<[Time; 2]> = None, every: i64, fps: [u32; 2] = [24, 1], }
 
     Axes { x: Keys<f64> = Keys::default(), y: Keys<f64> = Keys::default(), z: Keys<f64> = Keys::default(), }
     /// As it was recorded.

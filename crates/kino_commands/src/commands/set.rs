@@ -33,7 +33,7 @@ pub struct Set {
 /// their ids. The same project always gives the same bytes.
 ///
 /// ```json
-/// {"format":"set/9", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/10", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
@@ -147,8 +147,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/9","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/9","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/10","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/10","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","kind":"camera","category":"camera","body":{}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,
@@ -223,6 +223,23 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     let mut entities: Vec<Entity> = set.take("entities")?;
     let mut placements: Vec<Placement> = set.take("placements")?;
     let motions: Vec<Motion> = set.maybe("motions")?.unwrap_or_default();
+    if let Some(camera) = camera {
+        let motion = work.project.motions.get(&(scene, camera));
+        let changes = |layer: &Layer| {
+            !(layer.channels.is_empty() && layer.focus.is_empty())
+                || layer.weight.fixed().is_none()
+                || layer.turning().is_some()
+        };
+        let changes =
+            motion.is_some_and(|is| is.takes.iter().flat_map(|take| &take.layers).any(changes));
+        let own = &work.placement(camera)?.1.clock;
+        let theirs = placements.iter().find(|one| one.id == camera);
+        if changes && theirs.is_some_and(|one| one.clock != *own) {
+            let why =
+                format!("{camera} changes with time, and the camera of the set has another clock");
+            return Err(Refusal::bad(why).fix("without \"camera\", the one of the set comes too"));
+        }
+    }
     let old = |id: &str| {
         let was = ids.iter().find(|(_, new)| *new == id);
         was.map_or_else(|| id.to_string(), |(old, _)| old.clone())

@@ -505,3 +505,94 @@ fn nothing_is_wrong_with_what_people_made() {
         );
     }
 }
+
+/// Two follow each other, one after the other in their own time. Whether they do in the scene is
+/// for their clocks to say: these make them wait for each other, and those let them.
+#[test]
+fn a_clock_says_when_two_wait_for_each_other() {
+    const FRAME: i64 = 29_400_000;
+    let ids = [
+        "pl_000000000000000000000000a1",
+        "pl_000000000000000000000000b1",
+    ];
+    let files = |ranges: [[i64; 2]; 2], clocks: [&str; 2]| {
+        let mut all = files_of("two-shots");
+        let scene = all.keys().find_map(|path| path.strip_suffix("/scene.json"));
+        let scene = scene.unwrap().to_string();
+        let mut lines = String::new();
+        for (at, id) in ids.into_iter().enumerate() {
+            let (other, clock) = (ids[1 - at], clocks[at]);
+            lines += &format!(
+                r#"{{"id":"{id}","entity":"en_01kdvdna05e008000000000005","order":"a{at}7","label":"{at}!","clock":{clock}}}"#
+            );
+            lines.push('\n');
+            let range = ranges[at].map(|frame| frame * FRAME);
+            let motion = format!(
+                r#"{{"format":"motion/6","placement":"{id}","takes":[{{"id":"tk_00000000000000000000000001","range":[0,9],"layers":[{{"id":"ly_00000000000000000000000001","position":{{"spans":[{{"range":{range:?},"follow":{{"target":{{"placement":"{other}"}}}}}}]}}}}]}}]}}"#
+            );
+            all.insert(format!("{scene}/motion/{id}.json"), motion.into_bytes());
+        }
+        let placements = all.get_mut(&format!("{scene}/placements.jsonl")).unwrap();
+        placements.extend(lines.bytes());
+        all
+    };
+    let (shift, hold) = (
+        format!(r#"{{"shift":{}}}"#, 5 * FRAME),
+        format!(r#"{{"hold":[{{"at":{},"len":{}}}]}}"#, 3 * FRAME, 4 * FRAME),
+    );
+    let early = format!(r#"{{"shift":{}}}"#, -5 * FRAME);
+    let (half, twice) = (r#"{"rate":[1,2]}"#, r#"{"rate":[2,1]}"#);
+    let twos = r#"{"step":[{"every":2}]}"#;
+    let threes = r#"{"step":[{"every":3}]}"#;
+    let (apart, over) = ([[0, 10], [10, 20]], [[0, 10], [5, 15]]);
+    for (ranges, clocks, waits) in [
+        (apart, ["{}", "{}"], false),
+        (apart, [&*shift, "{}"], true),
+        (apart, [&*hold, "{}"], true),
+        (apart, [half, "{}"], true),
+        // In the ninth frame it is still where it was in the eighth.
+        ([[0, 9], [9, 20]], ["{}", "{}"], false),
+        ([[0, 9], [9, 20]], [twos, "{}"], true),
+        (over, ["{}", "{}"], true),
+        (over, [&*early, "{}"], false),
+        (
+            over,
+            [
+                "{}",
+                &*hold.replace(&(4 * FRAME).to_string(), &(6 * FRAME).to_string()),
+            ],
+            false,
+        ),
+        (over, [twice, "{}"], false),
+        ([[0, 11], [10, 20]], ["{}", "{}"], true),
+        ([[0, 11], [10, 20]], ["{}", threes], false),
+        // Its own time never comes there.
+        (over, ["{}", r#"{"rate":[0,1]}"#], false),
+        (over, [r#"{"rate":[0,1]}"#, "{}"], true),
+    ] {
+        let project = Project::open(&files(ranges, clocks)).unwrap().0;
+        let all = said(&project.broken);
+        let names = project.broken.iter().any(|one| {
+            one.rule == Rule::Cycle && ["0!", "1!"].iter().all(|name| one.say.contains(name))
+        });
+        assert_eq!(
+            (names, all.len()),
+            (waits, waits.into()),
+            "{ranges:?} {clocks:?}: {all:?}"
+        );
+        // The same when only the clocks have changed.
+        let mut before = Project::open(&files(ranges, ["{}", "{}"])).unwrap().0;
+        let sets = ids.into_iter().zip(clocks).map(|(id, clock)| {
+            let to = Some(Json::read(clock, 1).unwrap());
+            Change::Set {
+                at: place(&before, id),
+                path: vec![field("clock")],
+                to,
+            }
+        });
+        let sets: Vec<_> = sets.collect();
+        let (was, _, in_parts) = apply_all(&mut before, sets);
+        before.check_changed(&was, &in_parts);
+        assert_eq!(said(&before.broken), all, "{ranges:?} {clocks:?}");
+    }
+}

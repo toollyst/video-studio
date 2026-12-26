@@ -7,6 +7,8 @@ export type CommandName =
   | "camera.deleteSpan"
   | "camera.setRig"
   | "camera.setShake"
+  | "clock.hold"
+  | "clock.set"
   | "data.create"
   | "data.delete"
   | "data.swap"
@@ -84,6 +86,7 @@ export type DragName =
 
 export type QuestionName =
   | "camera.explain"
+  | "clock.of"
   | "color.convert"
   | "engine.card"
   | "engine.views"
@@ -293,6 +296,8 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+    /** Instead of both the moment of its own time, as `camera.explain` has it. */
+    own?: number | null | undefined;
     /** How long it goes on. Without it as long as before, and what had no end still has none. */
     len?: number | null | undefined;
     /** `true` takes its end away, and without `t` also its beginning. */
@@ -338,6 +343,49 @@ export type Args = {
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
+  };
+  /** Lets something hold still as it is at a moment. Then it goes on from there, so all that it does later comes later. Where it holds still already, it does so for longer. */
+  "clock.hold": {
+    /** What holds still. */
+    placement: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** For how long, in the time of the scene. */
+    len: number;
+  };
+  /** How time goes for one thing alone, and which moment of its own it is for that. */
+  "clock.of": {
+    /** Whose time it is. */
+    placement: string;
+    /** The moment of the scene. */
+    t: number;
+  };
+  /** Says how time goes for one thing alone. Only what is said changes, and that as a whole. */
+  "clock.set": {
+    /** Whose time it is. */
+    placement: string;
+    /** The moment of the scene at which its own time is 0. More lets it come later. */
+    shift?: number | null | undefined;
+    /** How fast its time goes: `[1,2]` is half as fast, less than 0 runs back, and 0 stands still. */
+    rate?: [number, number] | null | undefined;
+    /** When it holds still. An empty list takes all of that away. */
+    hold?: {
+      /** Where in its own time. */
+      at: number;
+      /** For how long, in the time of the scene. */
+      len: number;
+    }[] | null | undefined;
+    /** When it moves only every so many frames. An empty list lets it move in each. */
+    step?: {
+      /** From when to when in the scene. Without it always. */
+      range?: [number, number] | undefined;
+      /** How many frames it stays the same. */
+      every: number;
+      /** How many frames a second has, as a fraction. Without it 24. */
+      fps?: [number, number] | undefined;
+    }[] | null | undefined;
   };
   /** The same color in another space, and what it looks like on a page. */
   "color.convert": {
@@ -709,10 +757,12 @@ export type Args = {
     of: string;
     /** The way to the value. */
     field: string;
-    /** The moment of the scene. */
+    /** The moment of the scene, as `value.overTime` lists it. */
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+    /** Instead of both the moment of its own time, as `value.overTime` lists it too. */
+    own?: number | null | undefined;
     /** Whether all go away, and not only this one. It stays as it is at this moment then. */
     all?: boolean | null | undefined;
     /** The layer that says so. Without it the uppermost that was made by hand. */
@@ -839,10 +889,12 @@ export type Args = {
     of: string;
     /** The way to the value. */
     field: string;
-    /** The moment of the scene. */
+    /** The moment of the scene, as `value.overTime` lists it. */
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+    /** Instead of both the moment of its own time, as `value.overTime` lists it too. */
+    own?: number | null | undefined;
     /** `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing. */
     shape?: "auto" | "line" | "step" | "free" | null | undefined;
     /** How far from here the handle is on the way in. */
@@ -920,6 +972,8 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+    /** Instead of both the moment of its own time, as `motion.legs` has it. */
+    own?: number | null | undefined;
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
     /** The layer that says so. Without it the uppermost that was made by hand. */
@@ -1453,6 +1507,9 @@ export type Answers = {
   "camera.explain": Rig | Refused;
   "camera.setRig": Done | Refused;
   "camera.setShake": Done | Refused;
+  "clock.hold": Done | Refused;
+  "clock.of": Clock | Refused;
+  "clock.set": Done | Refused;
   "color.convert": {
     color: Color;
     /** Red, green and blue as sRGB has them, from 0 to 1. */
@@ -1696,6 +1753,19 @@ export type Changed = {
   row: Settings;
 };
 
+export type Clock = {
+  /** The moment of the scene at which its own time is 0. */
+  shift: number;
+  /** How fast its time goes, as a fraction. */
+  rate: [number, number];
+  /** When it holds still, as it is written. */
+  hold: Hold[];
+  /** When it moves only every so many frames. */
+  step: Stepped[];
+  /** Which moment of its own time it is. */
+  own: number;
+};
+
 export type Color = {
   space: "srgb" | "p3" | "acescg" | "linear";
   /** Red, green and blue. */
@@ -1872,6 +1942,15 @@ export type Held = {
   at: Point;
 };
 
+export type Hold = {
+  /** Where in its own time. */
+  at: number;
+  /** The moment of the scene at which that begins. `null` when it never comes there. */
+  t: number | null;
+  /** For how long, in the time of the scene. */
+  len: number;
+};
+
 export type LayerNow = {
   id: string;
   name: string;
@@ -1907,9 +1986,11 @@ export type Legs = {
     name: string | null;
     /** The moment of the scene at which it comes there. Without one a point only bends the way. */
     t: number | null;
+    /** The same in its own time, which is how it is written. */
+    own: number | null;
     /** When it passes one without a moment. `null` when it never does, or when `t` says so. */
     passes: number | null;
-    /** How long it stands there. */
+    /** How long it stands there in its own time. */
     stay: number;
     /** How fast it comes there, as somebody said: `auto`, `even`, `slow`, or in meters per second. */
     arrive: string | number;
@@ -1926,7 +2007,7 @@ export type Legs = {
     to: string;
     /** How long the way is. */
     meters: number;
-    /** From when it leaves the one until it comes to the other. */
+    /** From when it leaves the one until it comes to the other, in its own time. */
     time: number;
     /** How fast that is on average, in meters per second. */
     speed: number;
@@ -2040,6 +2121,8 @@ export type Path = {
     p: Point;
     /** The moment of the scene. Without one a point only bends the way. */
     t: number | null;
+    /** The same in its own time, which is how it is written. */
+    own: number | null;
     /** How the path goes through it: `auto` is smoothly, `corner` straight in and out, and `free` as its handles say. */
     shape: string;
     /** How far from the point its handle on the way in is, whoever made it. In meters. */
@@ -2226,7 +2309,7 @@ export type RigSpan = {
   /** Its number in the level. */
   span: number;
   kind: string;
-  /** From when until when. `null` is always, and without an end the second is `null`. */
+  /** From when until when in its own time. `null` is always, and without an end the second is `null`. */
   range: [number | null, number | null] | null;
   blend: number;
   /** How much of it counts at this moment, from 0 to 1. */
@@ -2299,6 +2382,15 @@ export type Sleeping = {
   }[];
 };
 
+export type Stepped = {
+  /** From when to when in the scene, or `null` for always. */
+  range: [number, number] | null;
+  /** How many frames it stays the same. */
+  every: number;
+  /** How many frames a second has, as a fraction. */
+  fps: [number, number];
+};
+
 export type Steps = {
   /** The number of the last step that is done, or 0. Those after it were taken back. */
   at: number;
@@ -2363,8 +2455,10 @@ export type ValueHandle = {
 };
 
 export type ValueKey = {
-  /** In flicks, in the time of the scene. */
+  /** The moment of the scene. */
   t: number;
+  /** The same in its own time, which is how it is written. */
+  own: number;
   v: unknown;
   /** How it goes on to the next one: `auto`, `line`, `step` or `free`. */
   shape: string;

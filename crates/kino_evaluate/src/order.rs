@@ -16,7 +16,8 @@ use crate::stack::{asks, that_count};
 /// after another, and those for everything once that is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Which moment it is for this one. Nothing is done here yet.
+    /// Which moment it is for this one, see [`kino_document::Clock::own`]. What it goes along with
+    /// and what it looks at are where they are in the scene then.
     OwnTime,
     /// What never moves is not calculated again, see [`crate::still`]. Nothing is left to do here.
     Still,

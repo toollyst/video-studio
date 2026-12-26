@@ -6,9 +6,9 @@
 //! wherever it could be about that.
 
 use kino_document::{
-    Along, At, BallSize, Body, BoxSize, Channel, Clock, Entity, Facing, Layer, LookAt, Map,
-    Material, Motion, Parent, Path, Placement, PlaneSize, Point, Position, ShapeBody, Show,
-    SunBody, Take, Target, Tile, TurnAxes, Variants,
+    Along, At, BallSize, Body, BoxSize, Channel, Entity, Facing, Layer, LookAt, Map, Material,
+    Motion, Parent, Path, Placement, PlaneSize, Point, Position, ShapeBody, Show, SunBody, Take,
+    Target, Tile, TurnAxes, Variants,
 };
 
 use crate::stack::that_count;
@@ -58,12 +58,13 @@ fn placement_moves(is: &Placement) -> bool {
                 catcher: _,
                 unknown: _,
             },
-        clock,
+        // Whatever moment it is for it, it is the same then.
+        clock: _,
         overrides,
         unknown: _,
     } = is;
     let stands = p.fixed().is_some() && q.fixed().is_some() && s.fixed().is_some();
-    !stands || !states.is_empty() || !overrides.is_empty() || *clock != Clock::default()
+    !stands || !states.is_empty() || !overrides.is_empty()
 }
 
 fn motion_moves(motion: &Motion) -> bool {
@@ -410,9 +411,10 @@ mod tests {
         let own = include_str!("moves.rs");
         let own = &own[..own.find("#[cfg(test)]").unwrap()];
         assert!(!own.contains(".."));
-        // How long it stays is nothing without a moment, the length of a take does nothing, and
+        // Which moment it is for something is nothing to what is the same at all of them. How long
+        // it stays is nothing without a moment, the length of a take does nothing, and
         // of its layers only those of the one that counts are looked at.
-        let fine = ["Point.stay", "Take.layers", "Take.range"].map(String::from);
+        let fine = ["Placement.clock", "Point.stay", "Take.layers", "Take.range"].map(String::from);
         assert_eq!(passed_over(own), BTreeSet::from(fine));
         let some = "Position.path Point.t Layer.facing Entity.edits ShapeBody.params BoxSize.size";
         for one in some.split(' ').chain(["Material.maps", "Placement.at"]) {

@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    Convert, Explain, ExplainRig, FacingOf, FieldsOf, FramesOf, Gimbal, LayersOf, LegsOf,
+    ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FramesOf, Gimbal, LayersOf, LegsOf,
     MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, TryCalc, Under, WhereIs,
     WordsMissing,
 };
@@ -20,6 +20,7 @@ use kino_math::{Time, color::Space};
 use kino_session::Play;
 
 use crate::answer::{line, refused};
+use crate::clock::{answer_clock, clock_of, seen};
 use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
@@ -67,14 +68,18 @@ pub struct Around<'a> {
 /// {"all":[{"p":[0,0.7,2], "facing":[0.98,0,-0.2], "speed":5.265}, {"refused":{}}]}
 ///
 /// {"name":"motion.path", "args":{"placements":["pl_…"]}}
-/// {"paths":[{"points":[{"id":"pt_…", "name":"Crossing", "p":[0,0.7,2], "t":1411200000,
+/// {"paths":[{"points":[{"id":"pt_…", "name":"Crossing", "p":[0,0.7,2], "t":1411200000, "own":1411200000,
 ///                       "shape":"auto", "in":[-1,0,0], "out":[1,0,0.2]}],
 ///            "line":[[-10,0.7,0],[-9.4,0.7,0.1]]}]}
 ///
 /// {"name":"motion.legs", "args":{"placement":"pl_…"}}
-/// {"points":[{"id":"pt_…", "name":"Crossing", "t":1411200000, "passes":null, "stay":0,
+/// {"points":[{"id":"pt_…", "name":"Crossing", "t":1411200000, "own":1411200000, "passes":null, "stay":0,
 ///             "arrive":13.9, "leave":"auto", "in":13.9, "out":5.2}],
 ///  "legs":[{"from":"pt_…", "to":"pt_…", "meters":44, "time":2257920000, "speed":13.75, "kmh":49.5}]}
+///
+/// {"name":"clock.of", "args":{"placement":"pl_…", "t":1411200000}}
+/// {"shift":0, "rate":[1,2], "hold":[{"at":0,"t":0,"len":29400000}],
+///  "step":[{"range":null,"every":2,"fps":[24,1]}], "own":690900000}
 ///
 /// {"name":"motion.facing", "args":{"placement":"pl_…"}}
 /// {"name":"motion.gimbal", "args":{"placement":"pl_…", "t":0}}
@@ -110,7 +115,7 @@ pub struct Around<'a> {
 ///  "turnAt":null, "moved":4, "of":12}
 ///
 /// {"name":"project.sleeping"}
-/// {"all":[{"of":"pl_…", "path":["clock"], "name":"clock", "film":null}]}
+/// {"all":[{"of":"pl_…", "path":["states"], "name":"states", "film":null}]}
 ///
 /// {"name":"entity.mesh", "args":{"entity":"en_…"}}
 /// {"points":8, "faces":6, "triangles":12, "parts":0, "uvs":1, "size":[1,1,1]}
@@ -171,9 +176,9 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "motion.layers" => {
             let LayersOf { placement: id, t } = LayersOf::read(args)?;
-            there(project, id)?;
-            Ok(layers(project, id, t))
+            Ok(layers(project, id, clock_of(project, id)?.own(t)))
         }
+        "clock.of" => answer_clock(project, ClockOf::read(args)?),
         "camera.explain" => explain_rig(project, around.kept, ExplainRig::read(args)?),
         "motion.gimbal" => gimbal(project, Gimbal::read(args)?),
         "value.explain" => explain(project, Explain::read(args)?),
@@ -269,7 +274,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.layers, motion.gimbal, camera.explain, view.pick, under, film.frames, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.layers, motion.gimbal, clock.of, camera.explain, view.pick, under, film.frames, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -429,9 +434,9 @@ pub fn there(project: &Project, id: PlacementId) -> Result<(), Refusal> {
     there.ok_or_else(|| Refusal::unknown(format!("there is no placement {id}")))
 }
 
-/// What lies on what, the lowest first.
-fn layers(project: &Project, id: PlacementId, t: Time) -> Json {
-    let all = layers_now(project, id, t).into_iter().map(|now| {
+/// What lies on what at a moment of its own time, the lowest first.
+fn layers(project: &Project, id: PlacementId, own: Time) -> Json {
+    let all = layers_now(project, id, own).into_iter().map(|now| {
         let is = now.layer;
         object([
             ("id", text(is.id)),
@@ -472,13 +477,15 @@ fn for_each(
 
 fn path(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Json, String> {
     let way = way_of(project, id, into)?;
+    let clock = clock_of(project, id).map_err(|refusal| refusal.say)?;
     let points = way.points.iter().zip(&way.handles);
     let points = points.map(|(point, [into, out])| {
         object([
             ("id", text(point.id)),
             ("name", or_nothing(point.name.as_ref())),
             ("p", point.p.write()),
-            ("t", point.t.write()),
+            ("t", point.t.map(|t| seen(clock, t)).write()),
+            ("own", point.t.write()),
             ("shape", text(&point.shape)),
             ("in", into.write()),
             ("out", out.write()),

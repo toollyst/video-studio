@@ -3,6 +3,7 @@
 
 mod batch;
 mod camera;
+mod clock;
 mod cut;
 mod data;
 mod entity;
@@ -41,7 +42,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent motion facing turning keys layer rig pace points shot cut data batch value
+    film project entity camera scene set placement parent motion facing turning keys layer rig clock pace points shot cut data batch value
 }
 
 const _: () = all_different(ABOUT);

@@ -9,6 +9,7 @@ import { Do } from "../Do.tsx";
 import type { Moment } from "../move/hand.ts";
 import { type Chosen, into } from "../move/layer.ts";
 import { useSame, useSteady, useWatch, useWatchEach } from "../use.ts";
+import { useClock } from "./Clock.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 
 /** The moment that is on screen, and how to go to another one. */
@@ -106,6 +107,14 @@ function say({ kind }: Row, value: unknown): string {
 }
 const seconds = (t: number) => (t / FLICKS_PER_SECOND).toFixed(3);
 
+/** The key at this moment of its own time, the one it goes on from, and the one after that. */
+function around(keys: ValueKey[], own: number, near: number) {
+  const far = (key: ValueKey) => Math.abs(key.own - own);
+  const [here] = keys.filter((key) => far(key) <= near).sort((a, b) => far(a) - far(b));
+  const from = here ?? keys.findLast((key) => key.own <= own);
+  return { here, from, next: from && keys[keys.indexOf(from) + 1] };
+}
+
 type Props = {
   engine: Engine | undefined;
   placement: string;
@@ -123,9 +132,12 @@ export function OverTime(props: Props) {
   const kept = useSame({ ...now, toFrame, toSeconds });
   // The other angles are among those of the direction.
   const rows = all.filter(({ field, keys }) => keys !== null || !field.startsWith("turn."));
+  const { own = now.t ?? 0, speed = 1 } = useClock(engine, placement, now.t) ?? {};
   if (rows.length === 0) return null;
   const seen = rows.find(({ field }) => field === "show.picture");
-  const row = (is: Row) => <Value key={is.field} {...{ engine, placement, run, is }} now={kept} />;
+  const row = (is: Row) => (
+    <Value key={is.field} {...{ engine, placement, run, is, own, speed }} now={kept} />
+  );
   const others = rows.filter((is) => !isFirst(is));
   return (
     <>
@@ -164,25 +176,47 @@ export function OverTime(props: Props) {
   );
 }
 
-type ValueProps = Pick<Props, "engine" | "placement" | "now" | "run"> & { is: Row };
+type ValueProps = Pick<Props, "engine" | "placement" | "now" | "run"> & {
+  is: Row;
+  /** The moment of its own time, and how fast that goes. */
+  own: number;
+  speed: number;
+};
 
-const Value = memo(function Value({ engine, placement: of, is, now, run }: ValueProps) {
+const Value = memo(function Value(props: ValueProps) {
+  const { engine, placement: of, is, now, run, own, speed } = props;
   const { field, kind, unit, value, keys, off } = is;
   const ends = useEnds(engine, now);
   const label = labelOf(field);
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
   const ask = (name: Name, more: object = {}) =>
     run({ name, args: { of, field, ...when, ...more }, seenShot } as Command);
+  /** Its own time alone says which key it is when it does not move in every frame. */
+  const tell = (name: Name, { own }: ValueKey, more: object = {}) =>
+    run({ name, args: { of, field, own, ...more }, seenShot } as Command);
   const set = (v?: unknown) =>
     ask("motion.setValueKey", { v, take: newId("tk"), layer: newId("ly") });
   const does: Name = keys ? "motion.deleteKeys" : "motion.setValueKey";
-  // As far apart as two moments of the scene are in two frames, half of that is the same one.
-  const near = Math.max(ends.step / 2, FLICKS_PER_SECOND / 1000 - 1);
   const t = now.t ?? 0;
-  const here = keys?.find((key) => Math.abs(key.t - t) <= near);
-  const before = keys?.findLast((key) => key.t < t - near);
-  const after = keys?.find((key) => key.t > t + near);
-  const from = here ?? before;
+  // As far apart as two moments of the scene are in two frames, half of that is the same one.
+  const keysAt = (own: number, speed: number) =>
+    around(
+      keys ?? [],
+      own,
+      Math.max((ends.step / 2) * Math.abs(speed), FLICKS_PER_SECOND / 1000 - 1),
+    );
+  const { here, from, next } = keysAt(own, speed);
+  /** The same for a command. What is seen may not know yet where somebody went just before. */
+  const keysNow = async () => {
+    const seen = { ...now.moment?.ask, point: [0, 0], aspect: 1 };
+    const at = now.moment && (await engine?.ask("view.pick", seen));
+    const when = at && "t" in at ? at.t : t;
+    const is = await engine?.ask("clock.of", { placement: of, t: when });
+    return is && "own" in is ? keysAt(is.own, is.rate[0] / is.rate[1]) : keysAt(own, speed);
+  };
+  const others = (keys ?? []).filter((key) => key !== here).sort((a, b) => a.t - b.t);
+  const before = others.findLast((key) => key.t <= t);
+  const after = others.find((key) => key.t > t);
   const to = (key: ValueKey | undefined, name: string, sign: string) => (
     <Do
       name={now.film ? "view.frame" : "view.time"}
@@ -211,7 +245,10 @@ const Value = memo(function Value({ engine, placement: of, is, now, run }: Value
           <Do
             name={here ? "motion.deleteKeys" : "motion.setValueKey"}
             aria-label={here ? `${label}: take this key away` : `${label}: key here`}
-            onClick={() => (here ? ask("motion.deleteKeys") : set())}
+            onClick={async () => {
+              const { here } = await keysNow();
+              return here ? tell("motion.deleteKeys", here) : set();
+            }}
           >
             {here ? "◆" : "◇"}
           </Do>
@@ -222,9 +259,9 @@ const Value = memo(function Value({ engine, placement: of, is, now, run }: Value
               does="motion.setKeyShape"
               value={from.shape in SHAPES ? from.shape : "auto"}
               options={Object.entries(SHAPES)}
-              choose={(shape) => {
-                const args = { of, field, t: from.t, shape };
-                return run({ name: "motion.setKeyShape", args, seenShot } as Command);
+              choose={async (shape) => {
+                const { from } = await keysNow();
+                return from ? tell("motion.setKeyShape", from, { shape }) : false;
               }}
             />
           )}{" "}
@@ -233,7 +270,7 @@ const Value = memo(function Value({ engine, placement: of, is, now, run }: Value
       )}{" "}
       <span data-from={is.from}>● {FROM[is.from]}</span> {keys && is.say}
       {kind !== "switch" && from?.shape === "free" && (
-        <Handles {...{ of, field, label, from, run, seenShot }} to={after} />
+        <Handles {...{ label, from, tell }} to={next} />
       )}
     </div>
   );
@@ -282,17 +319,14 @@ function Typed({ engine, is, label, set }: TypedProps) {
 }
 
 type HandlesProps = {
-  of: string;
-  field: string;
   label: string;
   from: ValueKey;
   to: ValueKey | undefined;
-  seenShot: string | undefined;
-  run: Run;
+  tell: (name: Name, key: ValueKey, more: object) => Promise<boolean>;
 };
 
 /** How far the two handles between two keys are from these: in seconds, and in what it is. */
-function Handles({ of, field, label, from, to, seenShot, run }: HandlesProps) {
+function Handles({ label, from, to, tell }: HandlesProps) {
   const one = (side: "in" | "out", key: ValueKey | undefined) => {
     const handle = key?.[side];
     if (!key || !handle) return null;
@@ -306,8 +340,7 @@ function Handles({ of, field, label, from, to, seenShot, run }: HandlesProps) {
         enter={([t = "", ...texts]) => {
           const v = withNumbers(handle.v, texts.map(numberIn));
           const is = { t: t === seconds(handle.t) ? handle.t : flicks(numberIn(t)), v };
-          const args = { of, field, t: key.t, [side]: is };
-          return run({ name: "motion.setKeyShape", args, seenShot } as Command);
+          return tell("motion.setKeyShape", key, { [side]: is });
         }}
       />
     );
@@ -321,7 +354,7 @@ function Handles({ of, field, label, from, to, seenShot, run }: HandlesProps) {
 }
 
 /** How to go to a moment of the scene, and why not when this shot does not show it. */
-function useEnds(engine: Engine | undefined, now: Now) {
+export function useEnds(engine: Engine | undefined, now: Now) {
   const { film } = now;
   const frame = (n: number) => ({ film: film?.id, n, point: [0, 0], aspect: 1 });
   const at = (said: object | undefined) => (said && "t" in said ? (said.t as number) : undefined);

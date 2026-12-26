@@ -92,6 +92,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       kind: "What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the head, `shake`, and `add` for the last one.",
       t: "The moment of the scene at which it begins.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      own: "Instead of both the moment of its own time, as `camera.explain` has it.",
       len: "How long it goes on. Without it as long as before, and what had no end still has none.",
       always: "`true` takes its end away, and without `t` also its beginning.",
       blend: "How long it takes to change over to it, and away from it.",
@@ -118,6 +119,32 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "As for `camera.setRig`.",
       take: "Needed when nothing moves it yet.",
       layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
+  "clock.hold": {
+    help: "Lets something hold still as it is at a moment. Then it goes on from there, so all that it does later comes later. Where it holds still already, it does so for longer.",
+    args: {
+      placement: "What holds still.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      len: "For how long, in the time of the scene.",
+    },
+  },
+  "clock.of": {
+    help: "How time goes for one thing alone, and which moment of its own it is for that.",
+    args: {
+      placement: "Whose time it is.",
+      t: "The moment of the scene.",
+    },
+  },
+  "clock.set": {
+    help: "Says how time goes for one thing alone. Only what is said changes, and that as a whole.",
+    args: {
+      placement: "Whose time it is.",
+      shift: "The moment of the scene at which its own time is 0. More lets it come later.",
+      rate: "How fast its time goes: `[1,2]` is half as fast, less than 0 runs back, and 0 stands still.",
+      hold: "When it holds still. An empty list takes all of that away.",
+      step: "When it moves only every so many frames. An empty list lets it move in each.",
     },
   },
   "color.convert": {
@@ -483,8 +510,9 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       of: "Whose value it is.",
       field: "The way to the value.",
-      t: "The moment of the scene.",
+      t: "The moment of the scene, as `value.overTime` lists it.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      own: "Instead of both the moment of its own time, as `value.overTime` lists it too.",
       all: "Whether all go away, and not only this one. It stays as it is at this moment then.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
@@ -590,8 +618,9 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       of: "Whose value it is.",
       field: "The way to the value.",
-      t: "The moment of the scene.",
+      t: "The moment of the scene, as `value.overTime` lists it.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      own: "Instead of both the moment of its own time, as `value.overTime` lists it too.",
       shape: "`auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing.",
       in: "How far from here the handle is on the way in.",
       out: "The same on the way out.",
@@ -648,6 +677,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       point: "The point.",
       t: "The moment of the scene.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      own: "Instead of both the moment of its own time, as `motion.legs` has it.",
       keepRest: "Whether all other points keep their moments.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },

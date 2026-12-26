@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use kino_document::{
-    Body, Channel, Color, EntityId, Field, Handle, Is, Key, Keyed, Layer, Motion, Own, Place, Take,
-    Value,
+    Body, Channel, Clock, Color, EntityId, Field, Handle, Is, Key, Keyed, Layer, Motion, Own,
+    Place, Take, Value,
 };
 use kino_evaluate::{evaluate_scene, said};
 use kino_frame::Light;
@@ -125,6 +125,8 @@ fn between_two_keys_it_is_as_if_that_were_written_there() {
         let mut plain = project(name);
         // Everything has an entity of its own, so that another value of it is seen only there.
         for (n, (_, placement)) in plain.placements.values_mut().enumerate() {
+            // The moments here are those of the scene.
+            placement.clock = Clock::default();
             if let Some(mut entity) = plain.entities.get(&placement.entity).cloned() {
                 entity.id = EntityId::new(n as u64 + 1, [9; 10]);
                 placement.entity = entity.id;

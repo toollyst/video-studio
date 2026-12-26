@@ -12,6 +12,7 @@ mod motion_4;
 mod motion_5;
 mod placements_1;
 mod placements_2;
+mod placements_3;
 mod project_1;
 mod set_1;
 mod set_2;
@@ -21,6 +22,7 @@ mod set_5;
 mod set_6;
 mod set_7;
 mod set_8;
+mod set_9;
 mod shots_1;
 
 use crate::field::object;
@@ -42,7 +44,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 18] = [
+const ALL: [Raise; 20] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -58,8 +60,10 @@ const ALL: [Raise; 18] = [
     set_6::RAISE,
     set_7::RAISE,
     set_8::RAISE,
+    set_9::RAISE,
     placements_1::RAISE,
     placements_2::RAISE,
+    placements_3::RAISE,
     shots_1::RAISE,
 ];
 

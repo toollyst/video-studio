@@ -5,6 +5,9 @@
 
 mod answer;
 mod ask;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 mod engine;
 mod film;
 #[cfg(test)]

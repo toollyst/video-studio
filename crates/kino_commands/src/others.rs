@@ -7,10 +7,10 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    CALC, CARD, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, GIMBAL, HISTORY_SIZE,
-    LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES,
-    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE, UNDER, VIEWS,
-    WHERE,
+    CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES, GIMBAL,
+    HISTORY_SIZE, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS,
+    PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SLEEPING, STEPS, SURFACE,
+    UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -123,6 +123,16 @@ define! {
         ["겹의 목록", "The layers of a motion"],
     LayersOf {
         /// What moves.
+        placement: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+    }
+
+    /// How time goes for one thing alone, and which moment of its own it is for that.
+    Question "clock.of" -> Either(&[CLOCK, REFUSED]), See, Quick,
+        ["제 시각은 지금", "What time it is for this one"],
+    ClockOf {
+        /// Whose time it is.
         placement: PlacementId,
         /// The moment of the scene.
         t: Time,

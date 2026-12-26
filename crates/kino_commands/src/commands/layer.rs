@@ -216,21 +216,23 @@ fn set(work: &mut Work, args: SetLayer) -> Done {
     if !is_then {
         return one.put(work, "weight", &w);
     }
-    let when = When::of(work, args.t, args.film_t)?;
+    let when = When::own(work, args.placement, args.t, args.film_t)?;
     let (mut keys, was) = one.weights()?;
     let key = |t, w: f64| Key {
         t,
         v: w.write(),
         ..Key::default()
     };
-    if keys.is_empty() && !when.is(Time::default()) {
-        keys.push(key(Time::default(), was));
+    let begins = work.placement(args.placement)?.1.clock.own(Time::default());
+    if keys.is_empty() && !when.is(begins) {
+        keys.push(key(begins, was));
     }
     let far = |key: &Key<_>| key.t.flicks().abs_diff(when.t.flicks());
     let near = keys.iter_mut().filter(|key| when.is(key.t));
     if let Some(there) = near.min_by_key(|key| far(key)) {
         there.v = w.write();
     } else {
+        when.placed()?;
         let after = keys.partition_point(|key| key.t <= when.t);
         let mut new = key(when.t, w);
         if let Some(before) = after.checked_sub(1).map(|at| &keys[at].shape)
@@ -269,7 +271,9 @@ fn delete(work: &mut Work, args: Remove) -> Done {
 
 fn fade(work: &mut Work, args: Fade) -> Done {
     let one = One::of(work, args.placement, args.layer)?;
-    let t = When::of(work, args.t, args.film_t)?.t;
+    let when = When::own(work, args.placement, args.t, args.film_t)?;
+    when.placed()?;
+    let t = when.t;
     let before = match args.side.as_deref() {
         None | Some("after") => false,
         Some("before") => true,
@@ -281,12 +285,19 @@ fn fade(work: &mut Work, args: Fade) -> Done {
     if args.len.flicks() <= BRIEF {
         return Err(Refusal::range("\"len\" is at least a millisecond"));
     }
+    let clock = &work.placement(args.placement)?.1.clock;
+    let (begins, back) = (clock.own(Time::default()), clock.runs_back());
     let far = |by: i64| Time::from_flicks(t.flicks().saturating_add(by));
-    let other = match before {
-        true => far(args.len.flicks()),
-        // Nobody sees anything before the scene begins.
-        false => far(-args.len.flicks()).max(Time::default()),
+    let len = args.len.flicks();
+    // What comes after is what comes before in a time that runs back. Nobody sees anything before
+    // the scene begins.
+    let other = match (before, back) {
+        (true, false) => far(len),
+        (true, true) => far(-len),
+        (false, false) => far(-len).max(begins),
+        (false, true) => far(len).min(begins),
     };
+    let before = before != back;
     let (mut keys, fixed) = one.weights()?;
     if keys.is_empty() {
         keys.push(Key {

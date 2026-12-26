@@ -55,6 +55,9 @@ stay.most | motion.setStay {"placement":"$moving","point":"$last","stay":9223372
 word | data.create {"id":"$new_da","name":"New","word":300,"parts":[]} | {"of":"$data","path":["word"],"to":300}
 item | data.create {"id":"$new_da","name":"New","item":7,"parts":[{"hash":"$asset","bytes":25,"full":24}]} | {"of":"$data","path":["item"],"to":7}
 item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","bytes":25,"full":13}}]} | {"of":"$data","path":["parts"],"to":[{"hash":"$asset","bytes":25,"full":13}]}
+hold.len | clock.set {"placement":"$moving","hold":[{"at":0,"len":-5}]} | {"of":"$moving","path":["clock","hold"],"to":[{"at":0,"len":-5}]}
+hold.len | clock.hold {"placement":"$moving","t":0,"len":0} | {"of":"$moving","path":["clock","hold"],"to":[{"at":0,"len":0}]}
+step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$moving","path":["clock","step"],"to":[{"every":0}]}
 - | batch | what is in it is looked at like everything else
 - | camera.addSpan | as for camera.setRig
 - | camera.deleteSpan | it only takes a part away
@@ -105,6 +108,7 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 - | shot.setNumber | V-11 looks at the number, and value.set cannot change it
 - | shot.split | "T" is not written
 - | value.set | it is the other way that is tried in every line above
+@ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
 @ commands/keys.rs | 2 | what grows can begin with a size of 0, and moments of handles

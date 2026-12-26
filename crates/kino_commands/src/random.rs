@@ -71,10 +71,14 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         match (arg.name, &key) {
             ("of", Some((of, ..))) => all.push(format!(r#""of":"{of}""#)),
             ("field", Some((_, field, _))) => all.push(format!(r#""field":{field:?}"#)),
-            ("t", Some((.., t))) => all.push(format!(r#""t":{}"#, t.flicks())),
+            // A key that is there has the moment that is written with it.
+            ("own", Some((.., t))) => all.push(format!(r#""own":{}"#, t.flicks())),
+            ("t", Some((.., t))) if of.name == "motion.setValueKey" => {
+                all.push(format!(r#""t":{}"#, t.flicks()));
+            }
             _ => {}
         }
-        if key.is_some() && ["of", "field", "t", "T"].contains(&arg.name) {
+        if key.is_some() && ["of", "field", "t", "T", "own"].contains(&arg.name) {
             continue;
         }
         if !arg.needed && dice.below(2) == 0 {

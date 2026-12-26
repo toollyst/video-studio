@@ -240,6 +240,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     ["Size", "0", "line"],
   ],
   "motion.deleteKeys": [sized, { t: 0 }, ["Size", "0"]],
+  "clock.set": [box, types("Later by", "0.5"), ["0.5"]],
+  "clock.hold": [box, { t: 0, len: 705600000 }, ["0", "1"]],
   "layer.add": [box, presses("New layer"), [""]],
   "layer.set": [box, (page) => field(page, "Layer 1: On").click(), ["on", "No"]],
   "layer.reorder": [twoLayers, { index: 0 }, ["0"]],

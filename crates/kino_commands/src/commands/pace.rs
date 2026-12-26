@@ -1,6 +1,6 @@
 //! When something is where on its path, and how fast it goes. The way itself stays as it is.
 
-use kino_document::{LayerId, Pace, PlacementId, Point, PointId, range};
+use kino_document::{Clock, LayerId, Pace, PlacementId, Point, PointId, range};
 use kino_evaluate::{FilmFrames, Leg, handles_of, legs_of, passes_at, scene_time, time_in_shot};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -25,6 +25,8 @@ define! {
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
+        /// Instead of both the moment of its own time, as `motion.legs` has it.
+        own: Option<Time>,
         /// Whether all other points keep their moments.
         keep_rest as "keepRest": Option<bool>,
         /// The layer that says so. Without it the uppermost that was made by hand.
@@ -120,7 +122,7 @@ define! {
 }
 
 /// A millisecond. Two moments on a path are at least so far apart.
-const MOMENT: i64 = BRIEF + 1;
+pub const MOMENT: i64 = BRIEF + 1;
 
 /// Which points come after this one and have a moment.
 fn later(points: &[Point], index: usize) -> impl Iterator<Item = usize> {
@@ -194,14 +196,15 @@ fn endless<T>(_: T) -> Refusal {
 }
 
 /// Makes it come to a point at another moment. What comes later moves by `rest`, or if there is
-/// none, stays. `film` says whether somebody asked with a moment of the film.
+/// none, stays. `clock` is there when somebody asked with a moment of the scene, or if `film` of
+/// the film, and wants to hear one.
 fn go(
     work: &Work,
     points: &mut [Point],
     index: usize,
     to: i128,
     rest: Option<i128>,
-    film: bool,
+    (clock, film): (Option<&Clock>, bool),
 ) -> Done {
     let next = later(points, index).next().and_then(|at| points[at].t);
     let stay = points[index].stay.flicks().max(0);
@@ -209,6 +212,7 @@ fn go(
     let high = next.filter(|_| rest.is_none());
     let high = high.map(|t| t.flicks().saturating_sub(MOMENT).saturating_sub(stay));
     if low.is_some_and(|low| to < low.into()) || high.is_some_and(|high| to > high.into()) {
+        let [low, high] = clock.map_or([low, high], |clock| in_scene(clock, [low, high]));
         let mut why = between("it can be there", [low, high], "say a moment");
         why.say.extend(
             in_film(work, [low, high])
@@ -227,6 +231,23 @@ fn go(
     push(&mut points[index + 1..], rest)
 }
 
+/// From when to when in the scene its own time is from the first to the second of these.
+fn in_scene(clock: &Clock, [low, high]: [Option<i64>; 2]) -> [Option<i64>; 2] {
+    let clock = Clock {
+        step: Vec::new(),
+        ..clock.clone()
+    };
+    let high = high.map_or(i64::MAX, |high| high.saturating_add(1));
+    let own = [low.unwrap_or(i64::MIN), high].map(Time::from_flicks);
+    let [from, until] = clock.during(own);
+    [
+        Some(from).filter(|from| *from > i64::MIN),
+        Some(until)
+            .filter(|until| *until < i64::MAX)
+            .map(|until| until - 1),
+    ]
+}
+
 /// Makes everything come so much later.
 fn push(points: &mut [Point], by: i128) -> Done {
     for t in points.iter_mut().filter_map(|point| point.t.as_mut()) {
@@ -239,7 +260,13 @@ fn push(points: &mut [Point], by: i128) -> Done {
 fn set_point_time(work: &mut Work, args: SetPointTime) -> Done {
     let mut line = Line::of(work, args.placement, args.into)?;
     let (index, handles) = (line.find(args.point)?, handles_of(&line.points));
-    let to = i128::from(When::of(work, args.t, args.film_t)?.t.flicks());
+    let when = When::said(work, args.placement, [args.t, args.film_t, args.own])?;
+    when.placed()?;
+    let clock = &work.placement(args.placement)?.1.clock;
+    let clock = args.own.is_none().then_some(clock);
+    // Between two frames it does not move, but comes to a point all the same.
+    let to = when.in_between().t;
+    let to = i128::from(to.flicks());
     let calc = &work.project.settings.calc;
     let point = &line.points[index];
     let rest = if let Some(t) = point.t {
@@ -260,7 +287,7 @@ fn set_point_time(work: &mut Work, args: SetPointTime) -> Done {
         index,
         to,
         rest,
-        args.film_t.is_some(),
+        (clock, args.film_t.is_some()),
     )?;
     done(work, line, &handles)
 }
@@ -310,7 +337,7 @@ fn set_speed(work: &mut Work, args: SetSpeed) -> Done {
     let to = i128::from(left.flicks()) + takes.max(MOMENT.into());
     let was = line.points[leg.to].t.unwrap_or_default();
     let rest = (args.keep_rest != Some(true)).then_some(to - i128::from(was.flicks()));
-    go(work, &mut line.points, leg.to, to, rest, false)?;
+    go(work, &mut line.points, leg.to, to, rest, (None, false))?;
     done(work, line, &handles)
 }
 

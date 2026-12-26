@@ -2,9 +2,10 @@
 //! of them does not take cannot be written in another way either. Values that change with time are
 //! not looked at, and neither is what only a newer version can know.
 
+use kino_math::Time;
 use kino_math::color::Space;
 
-use super::{Broken, Rule, field, motion, times, way};
+use super::{Broken, Rule, field, motion, placed, times, way};
 use crate::change::{Place, Step};
 use crate::data::Piece;
 use crate::entity_records::Map;
@@ -13,6 +14,7 @@ use crate::files::Project;
 use crate::json::Json;
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
+use crate::scene_records::Clock;
 use crate::value::{Color, Value};
 
 /// A value that nothing can have.
@@ -32,7 +34,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 31] = [
+pub const LIMITS: [&str; 33] = [
     "power",
     "size.box",
     "size.plane",
@@ -64,6 +66,8 @@ pub const LIMITS: [&str; 31] = [
     "stay.most",
     "word",
     "item",
+    "hold.len",
+    "step.every",
 ];
 
 /// How far each number of a grade can go: where the formulas hold, and where nothing gets larger
@@ -325,6 +329,25 @@ pub fn item(parts: &[Piece], item: u32) -> Vec<Limit> {
     limit("item", "parts.#.full", first, bad, &say, fix)
 }
 
+/// How time goes for one placement.
+#[must_use]
+pub fn clock(clock: &Clock) -> Vec<Limit> {
+    let mut all = Vec::new();
+    for (at, hold) in clock.hold.iter().enumerate() {
+        let bad = Vec::from_iter((hold.len <= Time::default()).then(|| written(&hold.len)));
+        let say = "\"len\" is how long it holds still, and more than 0";
+        let fix = "write more than 0, or take it out";
+        all.extend(limit("hold.len", "hold.#.len", at, bad, say, fix));
+    }
+    for (at, step) in clock.step.iter().enumerate() {
+        let bad = Vec::from_iter((step.every < 1).then(|| written(&step.every)));
+        let say = "\"every\" is how many frames it waits, and at least 1";
+        let fix = "write 1 or more";
+        all.extend(limit("step.every", "step.#.every", at, bad, say, fix));
+    }
+    all
+}
+
 /// Whether a color is of a space that is not known here, so that nobody can say more about it.
 fn is_newer(json: &Json) -> bool {
     let space = json.get("space").and_then(|space| space.is.text());
@@ -382,6 +405,9 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         Place::Data(id) if let Some(data) = project.data.get(&id) => {
             say(&[], word(data.word));
             say(&[], item(&data.parts, data.item));
+        }
+        Place::Placement(..) | Place::Within(..) if let Some(is) = placed(project, at) => {
+            say(&[field("clock")], clock(&is.clock));
         }
         _ if let Some(motion) = motion(project, at) => {
             for (_, to, layer) in super::layers(motion) {

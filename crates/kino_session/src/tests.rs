@@ -58,7 +58,7 @@ fn everything_can_be_taken_back_and_done_again() {
     let mut commands: BTreeMap<&str, usize> = BTreeMap::new();
     let all: Vec<&About> = about().filter(|one| one.kind == Kind::Command).collect();
     // Each has as many rounds, however many commands there are.
-    for round in 0..all.len() * 800 {
+    for round in 0..all.len() * 1000 {
         if round % 500 == 0 {
             let again = Project::open(&world.project.to_files()).unwrap().0;
             assert!(again == world.project, "{round}");

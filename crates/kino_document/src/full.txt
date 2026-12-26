@@ -121,7 +121,7 @@
   ]
 }
 === scenes/sc_00000000000000000000000001/placements.jsonl
-{"format":"placements/3"}
+{"format":"placements/4"}
 {"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"q":{"e":[400,0,-20.5],"order":"ZYX"}}}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof","inheritScale":false},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2],"k":[0.2,0,0]},"pinned":true}
 === scenes/sc_00000000000000000000000001/scene.json

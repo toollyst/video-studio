@@ -1,6 +1,6 @@
 //! How much a scene changes when something about its project does.
 
-use kino_document::{During, Layer, PlacementId, Project, SceneId, SceneLength, TurnAxes};
+use kino_document::{During, Layer, Motion, PlacementId, Project, SceneId, SceneLength, TurnAxes};
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
 use crate::kept::Kept;
@@ -14,22 +14,39 @@ fn layers(project: &Project, scene: SceneId) -> impl Iterator<Item = &Layer> {
     motions.flat_map(|(_, motion)| that_count(motion))
 }
 
+/// The moments of a scene at which each of its things comes to those that `own` finds in how it
+/// moves. What is written there is in its own time, and one that stands still in that has none.
+pub fn moments_of<'a, T: Iterator<Item = Time> + 'a>(
+    project: &'a Project,
+    scene: SceneId,
+    own: impl Fn(&'a Motion) -> T + 'a,
+) -> impl Iterator<Item = Time> + 'a {
+    let motions = project.motions.iter();
+    let motions = motions.filter(move |((at, _), _)| *at == scene);
+    motions.flat_map(move |((_, id), motion)| {
+        let clock = project.placements.get(id).map(|(_, is)| &is.clock);
+        own(motion).filter_map(move |t| clock.map_or(Some(t), |clock| clock.seen_at(t)))
+    })
+}
+
 /// The moments that somebody gave to points of the paths and to angles in a scene, and at which
 /// something under a camera begins and ends, or has come in when it does not end.
 fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
-    let points = layers(project, scene).flat_map(points_of);
-    let angles = layers(project, scene).filter_map(Layer::turning);
-    let rigs = layers(project, scene).filter_map(|layer| layer.rig.as_ref());
-    let parts = rigs.flat_map(|rig| rig.levels().flat_map(|(_, all)| all));
-    let ranges = parts.filter_map(|part| part.range.map(|range| (range, part.blend)));
-    let ranges = ranges.flat_map(|(During { from, end }, blend)| {
-        let is_in = from.flicks().saturating_add(blend.flicks());
-        [from, end.unwrap_or(Time::from_flicks(is_in))]
-    });
-    let points = points.filter_map(|point| point.t);
-    points
-        .chain(angles.flat_map(TurnAxes::moments))
-        .chain(ranges)
+    moments_of(project, scene, |motion| {
+        let points = that_count(motion).flat_map(points_of);
+        let angles = that_count(motion).filter_map(Layer::turning);
+        let rigs = that_count(motion).filter_map(|layer| layer.rig.as_ref());
+        let parts = rigs.flat_map(|rig| rig.levels().flat_map(|(_, all)| all));
+        let ranges = parts.filter_map(|part| part.range.map(|range| (range, part.blend)));
+        let ranges = ranges.flat_map(|(During { from, end }, blend)| {
+            let is_in = from.flicks().saturating_add(blend.flicks());
+            [from, end.unwrap_or(Time::from_flicks(is_in))]
+        });
+        let points = points.filter_map(|point| point.t);
+        points
+            .chain(angles.flat_map(TurnAxes::moments))
+            .chain(ranges)
+    })
 }
 
 /// When a scene ends. One without a length of its own ends with the last thing that moves.

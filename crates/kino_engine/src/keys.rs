@@ -2,13 +2,15 @@
 
 use kino_commands::others::{Explain, Gimbal, OverTime};
 use kino_commands::{Refusal, order_named, too_far};
-use kino_document::{ANGLES, Field, Is, Json, Layer, Own, Project, Property, Turn, TurnAxes};
+use kino_document::{
+    ANGLES, Clock, Field, Is, Json, Layer, Own, Project, Property, Turn, TurnAxes,
+};
 use kino_evaluate::{
     LAYERS, Said, TIME, Turning, angles_of, apart_at_most, fit, layer_of, said, stays,
 };
 use kino_math::Quat;
 
-use crate::ask::there;
+use crate::clock::{clock_of, seen};
 use crate::outline::{object, or_nothing, text};
 
 /// The answer to `value.explain`: what a value is and who says so, the one that counts first.
@@ -16,12 +18,12 @@ use crate::outline::{object, or_nothing, text};
 /// ```json
 /// {"value":[0.5,0.5,0.5], "from":"time",
 ///  "layers":[{"layer":"time","value":[0.5,0.5,0.5]}, {"layer":"placement","value":[1,1,1]}],
-///  "keys":[{"t":0,"v":[0,0,0],"shape":"auto","in":null,"out":null}], "say":null}
+///  "keys":[{"t":0,"own":0,"v":[0,0,0],"shape":"auto","in":null,"out":null}], "say":null}
 /// ```
 pub fn explain(project: &Project, args: Explain) -> Result<Json, Refusal> {
     let Explain { of: id, field, t } = args;
-    there(project, id)?;
-    let said = said(project, id, &field, t, None, true).ok_or_else(|| {
+    let clock = clock_of(project, id)?;
+    let said = said(project, id, &field, clock.own(t), None, true).ok_or_else(|| {
         let why = format!("\"{field}\" of {id} cannot change with time");
         Refusal::bad(format!("{why}. value.overTime lists all that can"))
     })?;
@@ -35,7 +37,7 @@ pub fn explain(project: &Project, args: Explain) -> Result<Json, Refusal> {
         ("value", value),
         ("from", text(from)),
         ("layers", layers),
-        ("keys", keys(&said)),
+        ("keys", keys(&said, clock)),
         ("say", or_nothing(said.say.as_ref())),
     ]))
 }
@@ -59,7 +61,7 @@ pub fn gimbal(project: &Project, args: Gimbal) -> Result<Json, Refusal> {
         t,
         into,
     } = args;
-    there(project, id)?;
+    let clock = clock_of(project, id)?;
     let (scene, placement) = &project.placements[&id];
     let motion = project.motions.get(&(*scene, id));
     let layer = motion.and_then(|motion| layer_of(motion, into));
@@ -90,12 +92,15 @@ pub fn gimbal(project: &Project, args: Gimbal) -> Result<Json, Refusal> {
     let now = made
         .as_ref()
         .map_or(was, |axes| Turning { axes, still: &new });
-    let (much, worst, at) = kino_evaluate::gimbal(now, t);
+    let (much, worst, at) = kino_evaluate::gimbal(now, clock.own(t));
     Ok(object([
         ("order", order.write()),
         ("now", much.write()),
         ("worst", worst.write()),
-        ("worstAt", at.map_or(Is::Nothing.into(), |at| at.write())),
+        (
+            "worstAt",
+            at.map_or(Is::Nothing.into(), |at| seen(clock, at).write()),
+        ),
         ("differs", apart_at_most(was, now).write()),
     ]))
 }
@@ -111,14 +116,15 @@ pub fn gimbal(project: &Project, args: Gimbal) -> Result<Json, Refusal> {
 /// ```
 pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
     let OverTime { of: id, t, into } = args;
-    there(project, id)?;
+    let clock = clock_of(project, id)?;
+    let own = clock.own(t);
     let placement = &project.placements[&id].1;
     let entity = project.entities.get(&placement.entity);
     let fields = entity.map_or(Vec::new(), |entity| Own::of(placement, entity).keyable());
     let fields = fields.into_iter().map(|(field, _)| field);
     let fields = fields.chain(ANGLES.map(String::from));
     let all = fields.filter_map(|field| {
-        let said = said(project, id, &field, t, into, true)?;
+        let said = said(project, id, &field, own, into, true)?;
         let (from, value) = said.value();
         let off = said.channel.as_ref().map(|_| {
             let without = said.without_keys().value();
@@ -138,7 +144,7 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
             ("unit", text(unit(&field))),
             ("value", value),
             ("from", text(from)),
-            ("keys", keys(&said)),
+            ("keys", keys(&said, clock)),
             ("off", off.unwrap_or_else(|| Is::Nothing.into())),
             ("keyed", Is::Bool(said.has_keys).into()),
             ("say", or_nothing(said.say.as_ref())),
@@ -163,13 +169,14 @@ fn unit(field: &str) -> &'static str {
 }
 
 /// `null` when it has none.
-fn keys(said: &Said) -> Json {
+fn keys(said: &Said, clock: &Clock) -> Json {
     let Some(channel) = &said.channel else {
         return Is::Nothing.into();
     };
     let all = channel.keys.iter().map(|key| {
         object([
-            ("t", key.t.write()),
+            ("t", seen(clock, key.t).write()),
+            ("own", key.t.write()),
             ("v", key.v.clone()),
             ("shape", text(&key.shape)),
             ("in", key.r#in.write()),

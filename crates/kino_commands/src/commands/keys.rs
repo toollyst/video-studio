@@ -10,7 +10,7 @@ use kino_math::{AxisOrder, Time};
 
 use super::entity::check_value;
 use super::facing::says_nothing_but;
-use super::motion::{New, Spot, When, add_layer, no_use, widen};
+use super::motion::{BRIEF, New, Spot, When, add_layer, no_use, widen};
 use super::placement::not_fixed;
 use super::turning::keep_angle;
 use crate::about::define;
@@ -52,10 +52,12 @@ define! {
         of: PlacementId,
         /// The way to the value.
         field: String => ["\"at.s\""],
-        /// The moment of the scene.
+        /// The moment of the scene, as `value.overTime` lists it.
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
+        /// Instead of both the moment of its own time, as `value.overTime` lists it too.
+        own: Option<Time>,
         /// Whether all go away, and not only this one. It stays as it is at this moment then.
         all: Option<bool>,
         /// The layer that says so. Without it the uppermost that was made by hand.
@@ -70,10 +72,12 @@ define! {
         of: PlacementId,
         /// The way to the value.
         field: String => ["\"at.s\""],
-        /// The moment of the scene.
+        /// The moment of the scene, as `value.overTime` lists it.
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
+        /// Instead of both the moment of its own time, as `value.overTime` lists it too.
+        own: Option<Time>,
         /// `auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and
         /// `free` goes where the handles say. It begins with those that change nothing.
         shape: Option<String> where ["auto", "line", "step", "free"],
@@ -171,8 +175,22 @@ impl Row {
         Some(all.min_by_key(|(_, key)| far(key))?.0)
     }
 
-    fn needed(&self, when: &When) -> Done<usize> {
-        self.key(when).ok_or_else(|| {
+    /// The key that is meant: the one that `value.overTime` lists at this moment, also when it
+    /// never comes on screen, or else the one that is seen then.
+    fn needed(&self, work: &Work, when: &When) -> Done<usize> {
+        let clock = &work.placement(self.id)?.1.clock;
+        let far = |key: &Key<Json>, t: Time| {
+            let listed = clock.seen_at(key.t).unwrap_or(key.t);
+            listed.flicks().abs_diff(t.flicks())
+        };
+        let listed = when.scene.and_then(|t| {
+            let all = self.keys.iter().map(|key| far(key, t)).enumerate();
+            let all = all.filter(|(_, far)| *far <= BRIEF.unsigned_abs());
+            Some(all.min_by_key(|(_, far)| *far)?.0)
+        });
+        let found = listed.or_else(|| self.key(when));
+        let found = found.or_else(|| self.key(&when.in_between()));
+        found.ok_or_else(|| {
             let (field, id) = (&self.field, self.id);
             Refusal::unknown(match self.keys.is_empty() {
                 true => format!("\"{field}\" of {id} does not change with time"),
@@ -322,11 +340,14 @@ impl Row {
 
 fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
-    let when = When::of(work, args.t, args.film_t)?;
+    let when = When::own(work, row.id, args.t, args.film_t)?;
     if let Some(v) = &args.v {
         row.check(work, v)?;
     }
     let there = row.key(&when);
+    if there.is_none() {
+        when.placed()?;
+    }
     let v = match (args.v, there) {
         (Some(v), Some(key)) => {
             let v = row.says(work, row.keys[key].t, &v)?;
@@ -391,10 +412,10 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
 
 fn delete_keys(work: &mut Work, args: DeleteKeys) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
-    let when = When::of(work, args.t, args.film_t)?;
+    let when = When::said(work, row.id, [args.t, args.film_t, args.own])?;
     let at = row.at();
     if args.all != Some(true) || row.keys.is_empty() {
-        let index = row.needed(&when)?;
+        let index = row.needed(work, &when)?;
         if row.keys.len() > 1 {
             let path = row.way();
             return work.change(Change::Remove { at, path, index });
@@ -454,8 +475,8 @@ fn forget_angle(work: &mut Work, row: &Row, axis: (usize, AxisOrder), t: Time) -
 
 fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
-    let when = When::of(work, args.t, args.film_t)?;
-    let key = row.needed(&when)?;
+    let when = When::said(work, row.id, [args.t, args.film_t, args.own])?;
+    let key = row.needed(work, &when)?;
     if let Some(shape) = &args.shape {
         let fix = "auto, line, step or free";
         if !["auto", "line", "step", "free"].contains(&shape.as_str()) {

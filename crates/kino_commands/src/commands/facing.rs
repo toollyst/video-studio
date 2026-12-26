@@ -2,7 +2,7 @@ use kino_document::{
     Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
     Point, Project, SceneId, Step, TakeId, TurnAxes, Value, range,
 };
-use kino_evaluate::{Looks, that_count, whereabouts};
+use kino_evaluate::{Looks, moments_of, that_count, whereabouts};
 use kino_math::Time;
 
 use super::motion::{New, Spot, add_layer, points};
@@ -191,33 +191,32 @@ fn ways_to(motion: &Motion, id: PlacementId) -> Vec<Vec<Step>> {
     all
 }
 
-/// The moments at which keys say how large something in this scene is, how it is turned, or how
-/// much of a layer counts.
-fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
-    let layers = || {
-        let motions = project.motions.iter();
-        let motions = motions.filter(move |((at, _), _)| *at == scene);
-        motions.flat_map(|(_, motion)| that_count(motion))
-    };
+/// The moments of its own time at which something leaves a point, or keys say how large it is, how
+/// it is turned, or how much of a layer counts.
+fn ends(motion: &Motion) -> impl Iterator<Item = Time> {
+    let layers = || that_count(motion);
     let weights = layers().filter_map(|layer| match &layer.weight {
         Value::Keys(all) => Some(all.keys.iter().map(|key| key.t)),
         _ => None,
     });
     let rows = layers().flat_map(|layer| &layer.channels);
     let rows = rows.filter(|row| row.field == "at.s");
-    let own = project
-        .placements
-        .values()
-        .filter(move |(at, _)| *at == scene);
-    let own = own.filter_map(|(_, is)| match &is.at.s {
-        Value::Keys(all) => Some(&all.keys),
-        _ => None,
-    });
     let rows = rows.flat_map(|row| &row.keys).map(|key| key.t);
-    let rows = rows.chain(own.flatten().map(|key| key.t));
+    let points = layers().flat_map(points).filter_map(Point::leaves);
     let angles = layers().filter_map(Layer::turning);
     let angles = angles.flat_map(TurnAxes::moments);
-    rows.chain(weights.flatten()).chain(angles)
+    points.chain(rows).chain(weights.flatten()).chain(angles)
+}
+
+/// The moments of a scene at which keys that stand with something itself say how large it is.
+fn sizes(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
+    let all = project.placements.values();
+    let all = all.filter(move |(at, _)| *at == scene);
+    let all = all.filter_map(|(_, is)| match &is.at.s {
+        Value::Keys(all) => Some((&is.clock, &all.keys)),
+        _ => None,
+    });
+    all.flat_map(|(clock, keys)| keys.iter().filter_map(|key| clock.seen_at(key.t)))
 }
 
 /// Before this one goes away: whoever looks at it goes on looking where it was last.
@@ -225,10 +224,8 @@ pub fn look_there(work: &mut Work, scene: SceneId, id: PlacementId) -> Done {
     let project = &*work.project;
     // Whatever it goes along with moves it too, and that can look at what moves as well. So this
     // is when everything in the scene has come to its end.
-    let motions = project.motions.iter().filter(|((at, _), _)| *at == scene);
-    let layers = motions.flat_map(|(_, motion)| that_count(motion));
-    let points = layers.flat_map(points).filter_map(Point::leaves);
-    let last = points.chain(sizes(project, scene)).max();
+    let last = moments_of(project, scene, ends);
+    let last = last.chain(sizes(project, scene)).max();
     let last = whereabouts(project, id, last.unwrap_or_default()).map(|is| is.p);
     let placed = project.placements.get(&id).map(|(_, one)| one);
     let placed = placed.filter(|one| one.parent.is_none());

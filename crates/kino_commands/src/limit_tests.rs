@@ -31,6 +31,8 @@ placement.move placement.rotate: far
 motion.setStay: stay.least stay.most
 data.create: word item
 data.swap: item
+clock.set: hold.len step.every
+clock.hold: hold.len
 ";
 
 /// What is not as it should be in the table, if anything.

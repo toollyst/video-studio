@@ -6,6 +6,7 @@ import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
+import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 
 type Props = {
@@ -36,10 +37,12 @@ const inKmh = (speed: number) => (speed * KMH).toFixed(1);
 export function Points({ engine, placement, path, on, less, layer, run }: Props) {
   const said = useWatch(engine, "motion.legs", into("motion.legs", { placement }, layer));
   const all = said && "points" in said ? said : undefined;
+  const clock = useClock(engine, placement);
   const [slow] = less?.filter(({ point }) => all?.points.some(({ id }) => id === point)) ?? [];
   return (
     <>
       <p>Enter moves the rest along. Alt+Enter changes only this.</p>
+      {clock?.usual === false && <p>{IN_ITS_OWN}</p>}
       <ol aria-label="Points">
         {path?.points.map(({ id, name, t, shape }, at) => {
           const row = all?.points.find((row) => row.id === id);
@@ -184,7 +187,7 @@ function Passes({ placement, row, legs, run }: PassesProps) {
 
 /** The way from a point to the next one with a moment. */
 function Between({ placement, row, leg, run }: Omit<PassesProps, "legs"> & { leg: Leg }) {
-  const left = (row.t ?? 0) + row.stay;
+  const left = (row.own ?? 0) + row.stay;
   return (
     <div>
       {leg.meters.toFixed(1)} m ·{" "}
@@ -193,10 +196,10 @@ function Between({ placement, row, leg, run }: Omit<PassesProps, "legs"> & { leg
         values={[seconds(leg.time)]}
         does="motion.setPointTime"
         enter={([text = ""], alone) => {
-          const t = left + flicks(numberIn(text));
+          const own = left + flicks(numberIn(text));
           return run({
             name: "motion.setPointTime",
-            args: { placement, point: leg.to, t, ...only(alone) },
+            args: { placement, point: leg.to, own, ...only(alone) },
           });
         }}
       />

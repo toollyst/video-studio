@@ -95,9 +95,19 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         }
     }
     match at {
-        Place::Placement(..) => {
-            if let Some(is) = placed(project, at) {
+        Place::Placement(..) | Place::Within(..) if let Some(is) = placed(project, at) => {
+            if let Place::Placement(..) = at {
                 own(&is.at.s, project, at, "at.s.keys", out);
+            }
+            for (n, step) in is.clock.step.iter().enumerate() {
+                if step.range.is_some_and(|[from, end]| end <= from) {
+                    let say = format!(
+                        "a part of the clock of {} ends before it begins",
+                        project.call(at)
+                    );
+                    let path = way(&[], "clock.step.#.range", &[n]);
+                    out.push(Broken::new(Rule::Times, at, path, say, "let it end later"));
+                }
             }
         }
         Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {

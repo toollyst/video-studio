@@ -31,6 +31,9 @@ pub(crate) struct Standing<'a> {
 }
 
 struct Known<'a> {
+    /// Which moment it is for this one, and how fast that goes on.
+    time: Time,
+    fast: f64,
     /// The placement and its entity, or why neither can be calculated.
     is: Result<(&'a Placement, &'a Entity), String>,
     /// How it moves, unless that is broken, and what of it counts now.
@@ -171,7 +174,8 @@ impl Kept {
                 let layer = counts.or(shown).cloned();
                 let held = counts.is_none().then_some("its layer does nothing now");
                 let rig = layer.as_ref().and_then(|layer| layer.rig.as_ref());
-                let levels = rig::levels_now(rig.unwrap_or(&Rig::default()), time, held);
+                let own = all.all[number].time;
+                let levels = rig::levels_now(rig.unwrap_or(&Rig::default()), own, held);
                 RigNow {
                     layer,
                     camera,
@@ -205,6 +209,25 @@ pub fn rig_shown(motion: &Motion, into: Option<LayerId>) -> Option<&Layer> {
         Some(into) => layer.id == into,
         None => layer.from == "hand" && layer.rig.is_some(),
     })
+}
+
+impl Known<'_> {
+    /// How fast it is in the scene when it is so fast in its own time.
+    fn passes(&self, speed: f64) -> f64 {
+        // What stands still does so however fast it would be.
+        if self.fast == 0.0 {
+            return 0.0;
+        }
+        speed * self.fast
+    }
+
+    /// The same by how far it comes within a millisecond of its own time.
+    fn speed(&self, at: &mut dyn FnMut(Time) -> Result<[f64; 3], String>) -> Result<f64, String> {
+        let half = FLICKS_PER_SECOND / 2000;
+        let mut near = |by| at(Time::from_flicks(self.time.flicks().saturating_add(by)));
+        let [after, before] = [near(half)?, near(-half)?];
+        Ok(self.passes(length(subtract(after, before)) * 1000.0))
+    }
 }
 
 impl<'a> Standing<'a> {
@@ -387,29 +410,23 @@ impl<'a> Standing<'a> {
     fn own_spot(&self, kept: &mut Kept, number: usize, is: &Placement) -> Result<Spot<'a>, String> {
         let (project, of, known) = (self.project, (self.scene, is.id), &self.all[number]);
         let below = || fixed(&is.at.p, "position").copied();
-        let lies = places(kept, project, of, &known.stack, self.time, &below, None)?;
+        let lies = places(kept, project, of, &known.stack, known.time, &below, None)?;
         let p = lies.p.map_or_else(below, Ok)?;
         let mut spot = Spot {
             p,
             eye: p,
-            speed: lies.speed.unwrap_or_default(),
+            speed: lies.speed.map_or(0.0, |speed| known.passes(speed)),
             on: lies.on,
         };
         if let (Some(motion), Some(_), None) = (known.motion, lies.p, lies.speed) {
             // Several say where it is: how far it comes within a millisecond.
             let mut at = |time| self.lies(kept, is, motion, time).map(|(p, _)| p);
-            spot.speed = length(subtract(at(self.near(1))?, at(self.near(-1))?)) * 1000.0;
+            spot.speed = known.speed(&mut at)?;
         }
         Ok(spot)
     }
 
-    /// Half a millisecond before or after this moment.
-    fn near(&self, side: i64) -> Time {
-        let half = FLICKS_PER_SECOND / 2000;
-        Time::from_flicks(self.time.flicks().saturating_add(side * half))
-    }
-
-    /// Where its paths have it at another moment, and what counts then.
+    /// Where its paths have it at another moment of its own, and what counts then.
     fn lies(
         &self,
         kept: &mut Kept,
@@ -438,7 +455,7 @@ impl<'a> Standing<'a> {
         let (Some(rig), Some(motion)) = (known.rig, known.motion) else {
             return Ok(());
         };
-        let Some([eye, p]) = place(rig, spot.p, self.time)? else {
+        let Some([eye, p]) = place(rig, spot.p, known.time)? else {
             return Ok(());
         };
         let mut at = |time| {
@@ -447,7 +464,7 @@ impl<'a> Standing<'a> {
             let on = rig.map(|rig| place(rig, lies, time)).transpose()?.flatten();
             Ok::<_, String>(on.map_or(lies, |[_, p]| p))
         };
-        spot.speed = length(subtract(at(self.near(1))?, at(self.near(-1))?)) * 1000.0;
+        spot.speed = known.speed(&mut at)?;
         (spot.eye, spot.p) = (eye, p);
         Ok(())
     }
@@ -497,7 +514,7 @@ impl<'a> Standing<'a> {
         let turned_by = |axes: &TurnAxes| {
             let at = At::Motion(self.scene, is.id);
             let sorted = !self.project.breaks(at, Rule::Times);
-            let e = angles_at(axes, &written, self.time, sorted);
+            let e = angles_at(axes, &written, known.time, sorted);
             axes.order.turn(e).to_axes()
         };
         let mut turn = own;
@@ -566,7 +583,7 @@ impl<'a> Standing<'a> {
                         turn = is.map_or(turn, |is| laid.turn(turn, is));
                     }
                     turn = known.rig.map_or(turn, |rig| {
-                        rig.head(turn, self.time, |n, part| {
+                        rig.head(turn, known.time, |n, part| {
                             let (to, why) = self.aim(is.id, part.at.as_ref()?);
                             say.extend(why.map(|why| format!("part {} of its head: {why}", n + 1)));
                             to.map(|to| subtract(to, spot.eye))
@@ -579,7 +596,7 @@ impl<'a> Standing<'a> {
                             Ok(What::Camera(lens)) => Some(lens),
                             _ => None,
                         };
-                        rig.hand(turn, self.time, lens)
+                        rig.hand(turn, known.time, lens)
                     });
                 }
                 _ => {}
@@ -590,7 +607,7 @@ impl<'a> Standing<'a> {
             .and_then(Quat::from_axes)
             .map_or(q, |turned| turned.0);
 
-        let (k, s) = (is.at.k, now(size, "size", self.time)?);
+        let (k, s) = (is.at.k, now(size, "size", known.time)?);
         let mut stretch = along.and_then(|frame| frame.stretch);
         if is.parent.as_ref().is_some_and(|it| !it.inherit_scale) {
             stretch = None;
@@ -626,7 +643,7 @@ impl<'a> Standing<'a> {
         let on = below.find_map(|at| spot.on[at].as_ref())?;
         let (track, points, s) = on.as_ref()?;
         let calc = &self.project.settings.calc;
-        let (_, path, _) = track.walk(points, calc, self.time)?;
+        let (_, path, _) = track.walk(points, calc, known.time)?;
         facing::on_path(calc.way("facing"), path, *s, way, front, still?)
     }
 
@@ -637,7 +654,7 @@ impl<'a> Standing<'a> {
         let (body, materials) = own.map_or((&entity.body, &entity.materials), |own| {
             (&*own.body, &*own.materials)
         });
-        let mut what = what(entity, body, materials, self.time)?;
+        let mut what = what(entity, body, materials, self.all[number].time)?;
         // Handles can lead below any lens and any light. What is written down like that stays.
         match &mut what {
             _ if !sized && measured(&entity.body) => {}
@@ -692,14 +709,14 @@ impl<'a> Standing<'a> {
         if let (What::Camera(lens), Some(focus)) =
             (&mut what, focus.into_iter().find(|focus| !focus.is_empty()))
         {
-            lens.focus_m = rig::focus(focus, self.time, &mut say);
+            lens.focus_m = rig::focus(focus, known.time, &mut say);
         }
 
         let keyed = self.as_keyed(number)?;
         let front = front_of(entity);
         let mut facing = apply(turn, front);
         let axes = if matches!(what, What::Shape(..)) {
-            let size = now(&keyed.at.s, "size", self.time)?.map(|x| x * entity.scale);
+            let size = now(&keyed.at.s, "size", known.time)?.map(|x| x * entity.scale);
             let inherits = is.parent.as_ref().is_some_and(|it| it.inherit_scale);
             let stretch = within.filter(|_| inherits).and_then(|it| it.stretch);
             let axes = shaped(turn, is.at.k, size, stretch.as_ref());
@@ -744,26 +761,30 @@ impl<'a> Standing<'a> {
 }
 
 /// Where `motion` has something with what a camera stands on, in what it goes along with. `below`
-/// is where that stands without it. `None` when it does not say that.
+/// is where that stands without it, and `own_time` a moment of its own. `None` when it does not
+/// say that.
 #[must_use]
 pub fn on_rig_at(
     project: &Project,
     id: PlacementId,
     motion: &Motion,
     below: [f64; 3],
-    time: Time,
+    own_time: Time,
 ) -> Option<[f64; 3]> {
-    let lies = laid_at(project, id, motion, Some(below), time);
-    let on = rig_of(project, id, motion, time)
-        .and_then(|rig| rig.place(lies.unwrap_or(below), || Ok(below), time).ok()?);
+    let lies = laid_at(project, id, motion, Some(below), own_time);
+    let on = rig_of(project, id, motion, own_time).and_then(|rig| {
+        rig.place(lies.unwrap_or(below), || Ok(below), own_time)
+            .ok()?
+    });
     on.map(|[_, p]| p).or(lies)
 }
 
 /// Where the dolly of a camera is, in what it goes along with: without its arm, and without what
 /// puts it right. When only a part of its layer counts, it is where all of that would have it,
-/// because a place in there is written like that. `None` when nobody can say.
+/// because a place in there is written like that. `own_time` is a moment of its own time. `None`
+/// when nobody can say.
 #[must_use]
-pub fn dolly_at(project: &Project, id: PlacementId, time: Time) -> Option<[f64; 3]> {
+pub fn dolly_at(project: &Project, id: PlacementId, own_time: Time) -> Option<[f64; 3]> {
     let (scene, is) = project.placements.get(&id)?;
     let stands = || fixed(&is.at.p, "position").copied();
     let of = (*scene, id);
@@ -771,31 +792,33 @@ pub fn dolly_at(project: &Project, id: PlacementId, time: Time) -> Option<[f64; 
     if held.is_some() {
         return None;
     }
-    let stack = motion.map_or(Vec::new(), |all| stack(all, time, false, &mut Vec::new()));
+    let stack = motion.map_or(Vec::new(), |all| {
+        stack(all, own_time, false, &mut Vec::new())
+    });
     let kept = &mut Kept::default();
-    let lies = places(kept, project, of, &stack, time, &stands, None).ok()?;
+    let lies = places(kept, project, of, &stack, own_time, &stands, None).ok()?;
     let lies = lies.p.map_or_else(stands, Ok).ok()?;
     let Some(rig) = Stand::of(&stack, 1) else {
         return Some(lies);
     };
-    let on = rig.whole().place(lies, stands, time).ok()?;
+    let on = rig.whole().place(lies, stands, own_time).ok()?;
     Some(on.map_or(lies, |[_, p]| p))
 }
 
 /// The other way around: where something has to be without what a camera stands on, so that it is
-/// at `p` with that. `moves` is whether it goes there, or else stands there all the time. `None`
-/// when what it stands on alone says where it is.
+/// at `p` with that, at `own_time`. `moves` is whether it goes there, or else stands there all the
+/// time. `None` when what it stands on alone says where it is.
 #[must_use]
 pub fn under_rig(
     project: &Project,
     id: PlacementId,
-    time: Time,
+    own_time: Time,
     p: [f64; 3],
     moves: bool,
 ) -> Option<[f64; 3]> {
     let (scene, is) = project.placements.get(&id)?;
     let motion = project.motions.get(&(*scene, id));
-    let Some(rig) = motion.and_then(|motion| rig_of(project, id, motion, time)) else {
+    let Some(rig) = motion.and_then(|motion| rig_of(project, id, motion, own_time)) else {
         return Some(p);
     };
     back(p, |lies| {
@@ -803,7 +826,7 @@ pub fn under_rig(
             true => fixed(&is.at.p, "position").copied(),
             false => Ok(lies),
         };
-        let on = rig.place(lies, stands, time).ok()?;
+        let on = rig.place(lies, stands, own_time).ok()?;
         Some(on.map_or(lies, |[_, p]| p))
     })
 }
@@ -868,6 +891,9 @@ fn known<'a>(
     }: Found<'a>,
 ) -> Known<'a> {
     let mut say = Vec::from_iter(held);
+    let clock = is.as_ref().ok().map(|(is, _)| &is.clock);
+    let fast = clock.map_or(1.0, |clock| clock.times_at(time));
+    let time = clock.map_or(time, |clock| clock.own(time));
     let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
     let mut rig = Stand::of(&stack, levels);
     if let (Some(on), Ok((_, entity))) = (rig, &is) {
@@ -884,6 +910,8 @@ fn known<'a>(
     let own = is.as_ref().ok();
     let own = own.and_then(|is| own_at(project, scene, *is, &stack, time, &mut say));
     Known {
+        time,
+        fast,
         is,
         motion,
         stack,

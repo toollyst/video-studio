@@ -5,6 +5,8 @@
 mod about;
 mod answers;
 mod args;
+#[cfg(test)]
+mod clock_tests;
 mod commands;
 #[cfg(test)]
 mod cut_tests;

@@ -187,6 +187,8 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
   "layer.add": ({ layers }) => called("Layer", layers),
   "layer.set": which("layer.set"),
+  "clock.set": () => [inSeconds("shift", "How much later")],
+  "clock.hold": () => [inSeconds("t", "From when on"), inSeconds("len", "How long")],
   "layer.fade": () => [inSeconds("t", "From when on"), inSeconds("len", "How long it takes")],
   "motion.setPointName": (here, { point }) => {
     const usual = pointsOf(here).find(({ id }) => id === point)?.name;

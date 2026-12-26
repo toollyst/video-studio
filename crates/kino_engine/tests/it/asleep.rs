@@ -41,7 +41,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     (
         "placements.jsonl",
-        "release was states show/shadow show/mirror show/holdout show/catcher clock overrides",
+        "release was states show/shadow show/mirror show/holdout show/catcher overrides",
     ),
     (
         "/motion/",
@@ -203,7 +203,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 167);
+    assert_eq!(wanted.len(), 165);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

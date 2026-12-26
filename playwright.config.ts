@@ -37,6 +37,7 @@ export default defineConfig({
         "axes",
         "blocked",
         "browser-store",
+        "clock",
         "color",
         "cut",
         "engine",

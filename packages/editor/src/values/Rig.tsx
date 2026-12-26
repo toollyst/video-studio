@@ -7,6 +7,7 @@ import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
 import type { Chosen } from "../move/layer.ts";
 import { useSame, useSteady, useWatch } from "../use.ts";
+import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
 import type { Now } from "./OverTime.tsx";
@@ -58,6 +59,7 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
   const args = { placement: placement.id, t };
   const said = useWatch(t === undefined ? undefined : engine, "camera.explain", args);
   const [last, setLast] = useState(said);
+  const clock = useClock(engine, placement.id);
   if (said && said !== last) setLast(said);
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
   /** `then` is whether it is about the moment on screen. */
@@ -73,6 +75,7 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
   return (
     <fieldset aria-label="Camera levels">
       <legend>Camera levels</legend>
+      {clock?.usual === false && <p>{IN_ITS_OWN}</p>}
       {layer?.placement === placement.id && last.layer && last.layer !== layer.id && (
         <p>These are of another layer than the one that changes go into</p>
       )}
@@ -205,7 +208,7 @@ const Row = memo(function Row({ one, targets, tell }: RowProps) {
             // An end or a beginning would go away with what is not a number.
             const isWrong = (text: string) => text.trim() !== "" && !Number.isFinite(time(text));
             if (isWrong(from) || isWrong(long)) return false;
-            const begins = from.trim() ? { t: time(from) } : {};
+            const begins = from.trim() ? { own: time(from) } : {};
             const ends = long.trim() ? { len: time(long) } : { always: true };
             return set({ ...begins, ...ends, blend: time(blend) });
           }}

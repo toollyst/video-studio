@@ -4,8 +4,8 @@ use std::f64::consts::FRAC_1_SQRT_2;
 use std::time::Instant;
 
 use kino_document::{
-    Along, Body, Change, Entity, EntityId, Field, Files, Json, LookAt, Parent, Place, Placement,
-    PlacementId, Project, Rule, Scene, SceneId, Step as To, Turn, Value,
+    Along, Body, Change, Entity, EntityId, Field, Files, Hold, Json, LookAt, Parent, Place,
+    Placement, PlacementId, Project, Rule, Scene, SceneId, Step as To, Target, Turn, Value,
 };
 use kino_math::{Time, length, subtract};
 
@@ -393,5 +393,82 @@ fn what_an_older_project_has_on_something_mirrored_stays_to_the_last_bit() {
         };
         assert_eq!(seen(3), was, "{size:?}");
         assert!(length(subtract(seen(4)[2], was[2])) > 0.1, "{size:?}");
+    }
+}
+
+/// A second of its own time that one holds still at, from the second second on.
+fn holds(world: &mut World, number: usize) {
+    world.placement(number).clock.hold = vec![Hold {
+        at: at(2.0),
+        len: at(3.0),
+        ..Hold::default()
+    }];
+}
+
+/// Nobody takes over a clock. Where another one is, is asked at the moment of the scene.
+#[test]
+fn what_goes_along_with_one_that_holds_still_goes_on_by_itself() {
+    let points = |x: f64| {
+        let path = [([0.0; 3], Some(0.0)), ([x, 1.0, 0.0], Some(8.0))];
+        path.map(|(p, t)| (p, t))
+    };
+    let new = || {
+        let mut world = two([0.0; 3], Turn::default(), [1.0; 3], [0.0; 3]);
+        world.moves(BOX, &points(8.0), None);
+        world.moves(BALL, &points(-40.0), None);
+        world
+    };
+    let (still, times) = (new(), [0.0, 1.5, 2.0, 2.5, 3.5, 4.9, 5.0, 6.0, 8.0]);
+    let inside = |world: &World, t: f64| subtract(world.ask(BALL, t).p, world.ask(BOX, t).p);
+    let same = |a: [f64; 3], b: [f64; 3]| length(subtract(a, b)) < 1e-12;
+
+    // The one below holds still, and the one on it goes on in it.
+    let mut world = new();
+    holds(&mut world, BOX);
+    for t in times {
+        let late = if t < 2.0 { t } else { f64::max(2.0, t - 3.0) };
+        assert_eq!(world.ask(BOX, t).p, still.ask(BOX, late).p);
+        assert!(same(inside(&world, t), inside(&still, t)), "{t}");
+    }
+    // The one on it holds still, and goes along.
+    let mut world = new();
+    holds(&mut world, BALL);
+    for t in times {
+        let late = if t < 2.0 { t } else { f64::max(2.0, t - 3.0) };
+        assert_eq!(world.ask(BOX, t).p, still.ask(BOX, t).p);
+        assert!(same(inside(&world, t), inside(&still, late)), "{t}");
+    }
+    assert!(!same(world.ask(BALL, 2.5).p, world.ask(BALL, 4.5).p));
+
+    // One that looks at another one turns its head while it holds still.
+    let mut world = World::new();
+    world.moves(
+        BOX,
+        &[([-9.0, 0.0, 0.0], Some(0.0)), ([9.0, 0.0, 0.0], Some(8.0))],
+        None,
+    );
+    world.moves(
+        BALL,
+        &[([0.0, 0.0, 9.0], Some(0.0)), ([3.0, 0.0, 9.0], Some(8.0))],
+        None,
+    );
+    let target = world.id(BOX);
+    let (scene, ball) = (world.scene(), world.id(BALL));
+    let motion = world.0.motions.get_mut(&(scene, ball)).unwrap();
+    motion.takes[0].layers[0].facing.get_or_insert_default().at = Some(LookAt {
+        target: Target {
+            placement: Some(target),
+            ..Target::default()
+        },
+        ..LookAt::default()
+    });
+    holds(&mut world, BALL);
+    let [a, b] = [2.5, 4.5].map(|t| world.ask(BALL, t));
+    assert_eq!(a.p, b.p);
+    assert!(length(subtract(a.facing, b.facing)) > 0.1, "{a:?} {b:?}");
+    for (t, is) in [(2.5, a), (4.5, b)] {
+        let way = subtract(world.ask(BOX, t).p, is.p);
+        let way = way.map(|x| x / length(way));
+        assert!(length(subtract(is.facing, way)) < 1e-9, "{is:?} {way:?}");
     }
 }

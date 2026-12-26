@@ -469,7 +469,7 @@ batch pl 5000 3 {"placement":"ID"}"#;
         "fi_01kdvdna01e008000000000001",
     );
     let id = |kind: &str, n: usize| format!("{kind}_{n:026}");
-    let mut placed = "{\"format\":\"placements/3\"}\n".to_string();
+    let mut placed = "{\"format\":\"placements/4\"}\n".to_string();
     for n in 0..10_000 {
         let parent = format!(r#","parent":{{"placement":"{}"}}"#, id("pl", n / 2));
         let parent = if n % 3 == 1 { &parent } else { "" };

@@ -241,12 +241,19 @@ struct Ask {
     first: Option<PointId>,
 }
 
-/// A moment of the scene, and what counts as the same one: all from the one to the other.
+/// A moment of the scene or of the own time of something, and what counts as the same one: all from
+/// the one to the other.
 pub struct When {
     pub t: Time,
     same: [Time; 2],
     /// Where the shot on screen begins.
     start: Time,
+    /// The same moment without what lets it move only every so many frames.
+    between: Time,
+    /// Whether that time never goes on.
+    still: bool,
+    /// The moment of the scene that was said, if it was one.
+    pub scene: Option<Time>,
 }
 
 impl When {
@@ -257,6 +264,89 @@ impl When {
             (None, Some(t)) => when_in_scene(work, t),
             (None, None) => Err(missing("t")),
             _ => Err(Refusal::bad("either \"t\" or \"T\" says when, not both")),
+        }
+    }
+
+    /// The same for a command that also takes the own time of something as it is written.
+    pub fn said(work: &Work, id: PlacementId, all: [Option<Time>; 3]) -> Done<Self> {
+        match all {
+            [t, film, None] => Self::own(work, id, t, film),
+            [None, None, Some(own)] => Ok(Self {
+                scene: None,
+                ..Self::brief(own)
+            }),
+            _ => Err(Refusal::bad(
+                "either \"t\", \"T\" or \"own\" says when, and only one of them",
+            )),
+        }
+    }
+
+    /// This moment, and what is less than two points have to be apart from it.
+    fn brief(t: Time) -> Self {
+        Self {
+            t,
+            same: around([t; 2], BRIEF),
+            start: Time::default(),
+            between: t,
+            still: false,
+            scene: Some(t),
+        }
+    }
+
+    /// The same in the own time of something, which is where all that is said about it is written.
+    pub fn own(work: &Work, id: PlacementId, t: Option<Time>, film: Option<Time>) -> Done<Self> {
+        let when = Self::of(work, t, film)?;
+        let clock = &work.placement(id)?.1.clock;
+        if clock.is_usual() {
+            return Ok(when);
+        }
+        let t = clock.own(when.t);
+        // What it comes to within this frame. While it holds still it came there before.
+        let late = when
+            .t
+            .flicks()
+            .saturating_sub(clock.shown_at(when.t).flicks());
+        let own = |t: Time, by: i64| {
+            let t = t.flicks().saturating_sub(late).saturating_sub(by);
+            clock.own_between(Time::from_flicks(t)).flicks()
+        };
+        let [from, until] = when.same;
+        let (before, last) = (own(from, 1), own(until, 0));
+        let came = match clock.runs_back() {
+            true => [last, before.saturating_sub(1)],
+            false => [before.saturating_add(1), last],
+        };
+        let brief = around([t; 2], BRIEF).map(Time::flicks);
+        let same = [came[0].min(brief[0]), came[1].max(brief[1])];
+        Ok(Self {
+            t,
+            same: same.map(Time::from_flicks),
+            start: clock.own(when.start),
+            between: clock.own_between(when.t),
+            still: clock.stands_still(),
+            scene: when.scene,
+        })
+    }
+
+    /// For what is new at this moment, which nobody could place in a time that stands still.
+    pub fn placed(&self) -> Done {
+        if !self.still {
+            return Ok(());
+        }
+        let why = "its clock stands still, so nothing can come at another moment of its own time";
+        Err(Refusal::bad(why).fix("give it a \"rate\" first: clock.set"))
+    }
+
+    /// The same moment, also where it does not move because it only does every so many frames.
+    pub fn in_between(&self) -> Self {
+        let by = |t: Time| {
+            let by = self.between.flicks().saturating_sub(self.t.flicks());
+            Time::from_flicks(t.flicks().saturating_add(by))
+        };
+        Self {
+            t: self.between,
+            same: self.same.map(by),
+            ..*self
         }
     }
 
@@ -367,14 +457,14 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         scene: work.placement(id)?.0,
         id,
         p: tidy(args.p),
-        when: When::of(work, args.t, args.film_t)?,
+        when: When::own(work, id, args.t, args.film_t)?,
         take: args.take,
         layer: args.layer,
         point: args.point,
         first: args.start,
     };
-    let (when, at) = (&ask.when, Place::Motion(ask.scene, id));
-    let (t, start) = (when.t, when.start);
+    let at = Place::Motion(ask.scene, id);
+    let (t, start) = (ask.when.t, ask.when.start);
 
     let motion = work.project.motions.get(&(ask.scene, id));
     let mut new = New::of(motion);
@@ -386,12 +476,12 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         .filter_map(|(index, point)| Some((index, point.t?, point.p)))
         .collect();
     let nearest = (0..timed.len()).min_by_key(|i| timed[*i].1.flicks().abs_diff(t.flicks()));
-    let nearest = nearest.filter(|i| when.is(timed[*i].1));
+    let nearest = nearest.filter(|i| ask.when.is(timed[*i].1));
     let alone = motion
         .zip(layer)
         .is_none_or(|(motion, layer)| is_alone(motion, layer));
     let Some(spot) = spot.filter(|_| !timed.is_empty()) else {
-        if alone && when.is(start) {
+        if alone && ask.when.is(start) {
             let p = tidy(under(work, id, t, args.p, false)?);
             return work.set(Place::Placement(ask.scene, id), &POSITION, &p);
         }
@@ -407,6 +497,7 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
             fit(&mut fits, after, 0.0, p);
         }
     } else {
+        ask.when.placed()?;
         let (index, u) = place_in_path(&work.project.settings.calc, there, t);
         points.push((index, new.point("point", ask.point, t, ask.p)?));
         if (1..there.len()).contains(&index) {
@@ -415,7 +506,7 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         // It goes on from where it stands by then: when the shot begins, or else at once.
         let stays = timed.iter().rfind(|(_, at, _)| *at < t);
         if let Some((index, at, _)) = stays.filter(|(index, ..)| stands(&there[*index], t)) {
-            let still = !when.is(start) && earlier(start, t) && *at < start;
+            let still = !ask.when.is(start) && earlier(start, t) && *at < start;
             let until = if still { start } else { *at };
             fits[*index].stay = Time::from_flicks(until.flicks() - at.flicks());
         }
@@ -434,7 +525,7 @@ fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
         _ => None,
     };
     let beside = nearest.map_or(earlier_than(t) == next, |i| i == next || i + 1 == next);
-    if let Some((index, p)) = stood.filter(|_| beside && !when.is(start)) {
+    if let Some((index, p)) = stood.filter(|_| beside && !ask.when.is(start)) {
         // Of a scene that runs backwards one sees the new place before that.
         let index = points
             .first()
@@ -496,6 +587,7 @@ fn set_point_name(work: &mut Work, args: SetPointName) -> Done {
 /// Makes a path of two points, because one alone does not move anything: where it was when
 /// the shot began, and the new one. What lies on something else needs only the new one then.
 fn begin(work: &mut Work, ask: &Ask, spot: Option<Spot>, mut new: New) -> Done {
+    ask.when.placed()?;
     let placement = &work.placement(ask.id)?.1;
     let motion = work.project.motions.get(&(ask.scene, ask.id));
     let spot = spot.filter(|spot| spot.layer.is_some());
@@ -614,8 +706,7 @@ fn seen<'a>(work: &'a Work) -> Option<&'a (FilmId, Shot)> {
 /// screen, but never less than two points have to be apart.
 fn when_in_scene(work: &Work, t: Time) -> Done<When> {
     let Some((film, shot)) = seen(work) else {
-        let (same, start) = (around([t; 2], BRIEF), Time::default());
-        return Ok(When { t, same, start });
+        return Ok(When::brief(t));
     };
     let [frames, seconds] = work
         .project
@@ -628,6 +719,7 @@ fn when_in_scene(work: &Work, t: Time) -> Done<When> {
         t,
         same: around([t; 2], rate.share(0.5).flicks().max(BRIEF)),
         start: scene_time(shot, Time::default()),
+        ..When::brief(t)
     })
 }
 
@@ -647,6 +739,7 @@ fn when_in_film(work: &Work, film: Time) -> Done<When> {
         t,
         same: around([a.min(b).min(t), a.max(b).max(t)], BRIEF),
         start: scene_time(shot, Time::default()),
+        ..When::brief(t)
     })
 }
 

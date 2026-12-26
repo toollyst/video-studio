@@ -115,13 +115,15 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Three angles that stay as typed and turn over time took 30: reading and writing them in any
 // order, finding the keys that turn something as before, never without an end, and three things to
 // ask and to do. Making what answers questions small instead of fast took 33 away again.
-const EVERYTHING_KB: usize = 1311;
+// A time of its own for each thing took 10: which moment it is for it and back, two commands and a
+// question, and 1 of them for the page.
+const EVERYTHING_KB: usize = 1316;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
 /// something into `record!`, or into a list or a table of anything, that every one of them gets a
 /// copy of: put it into a function that takes a `dyn Record` or a `dyn Field` instead.
-const RECORD_BYTES: usize = 3360;
+const RECORD_BYTES: usize = 3220;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.
@@ -493,7 +495,7 @@ fn shapes() -> Outcome<Vec<String>> {
 
 /// How many bytes ten fields of a record have in functions that are there for one record alone,
 /// on average over all of them. What a table of names and pointers has in it does not count, and
-/// neither do the rules about what may be in a record.
+/// neither do the rules about what may be in a record, or what somebody wrote for one of them alone.
 fn ten_fields(functions: &Functions, shapes: &[String]) -> Option<usize> {
     let bare = |name: &str| name.split('<').next().unwrap_or_default().to_string();
     let mut records = BTreeMap::new();
@@ -518,11 +520,21 @@ fn ten_fields(functions: &Functions, shapes: &[String]) -> Option<usize> {
         });
         owner(name) == "kino_document"
             && !name.contains("kino_document::rules::")
+            && !is_by_hand(name)
             && types.any(|one| one.is_some_and(|one| names.contains(one)))
     };
     let own = functions.iter().filter(|(name, _)| is_of_one(name));
     let bytes: usize = own.map(|(_, size)| size).sum();
     (bytes * 10).checked_div(fields).filter(|bytes| *bytes > 0)
+}
+
+/// Whether a function belongs to a type and to no trait, like `<Clock>::own`. All that every
+/// record gets is of a trait.
+fn is_by_hand(name: &str) -> bool {
+    let of = name
+        .strip_prefix('<')
+        .and_then(|name| name.split_once(">::"));
+    of.is_some_and(|(of, _)| !of.contains(['<', ' ']))
 }
 
 fn readers(functions: &Functions) -> Vec<&'static str> {

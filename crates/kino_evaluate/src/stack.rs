@@ -328,19 +328,19 @@ fn with<'a>(motion: &'a Motion, into: LayerId, time: Time) -> Option<(Vec<Laid<'
     Some((stack, n))
 }
 
-/// What a layer has to say so that something is at `p` in what it goes along with. `None` when
-/// that is up to others.
+/// What a layer has to say so that something is at `p` in what it goes along with, at a moment of
+/// its own time. `None` when that is up to others.
 #[must_use]
 pub fn place_for(
     project: &Project,
     id: PlacementId,
     into: LayerId,
-    time: Time,
+    own_time: Time,
     p: [f64; 3],
 ) -> Option<[f64; 3]> {
     let (scene, is) = project.placements.get(&id)?;
     let of = (*scene, id);
-    let (stack, n) = with(project.motions.get(&of)?, into, time)?;
+    let (stack, n) = with(project.motions.get(&of)?, into, own_time)?;
     if !tells(stack[n].layer, "position") {
         return None;
     }
@@ -348,7 +348,7 @@ pub fn place_for(
     back(p, |x| {
         let instead = Some((stack[n].at, x));
         let kept = &mut Kept::default();
-        places(kept, project, of, &stack, time, &below, instead)
+        places(kept, project, of, &stack, own_time, &below, instead)
             .ok()?
             .p
     })
@@ -364,21 +364,21 @@ pub(crate) fn back(p: [f64; 3], seen: impl Fn([f64; 3]) -> Option<[f64; 3]>) -> 
     Some([x[0]?, x[1]?, x[2]?])
 }
 
-/// The same for the value of a field: what the keys of a layer have to be at `time`.
+/// The same for the value of a field: what the keys of a layer have to be then.
 #[must_use]
 pub fn value_for(
     project: &Project,
     id: PlacementId,
     into: LayerId,
     field: &str,
-    time: Time,
+    own_time: Time,
     v: &Json,
 ) -> Option<Json> {
     let (scene, placement) = project.placements.get(&id)?;
     let own = Own::of(placement, project.entities.get(&placement.entity)?);
     let keyed = own.keyed(field)?;
     let of = (*scene, id);
-    let (stack, n) = with(project.motions.get(&of)?, into, time)?;
+    let (stack, n) = with(project.motions.get(&of)?, into, own_time)?;
     if !tells(stack[n].layer, field) {
         return None;
     }
@@ -390,29 +390,38 @@ pub fn value_for(
     if keyed == Keyed::Switch || is_last && stack[n].is_all() {
         return Some(v.clone());
     }
-    let below = || written_at(&own, field, keyed, time);
+    let below = || written_at(&own, field, keyed, own_time);
     let seen = |x: &Json| {
         let instead = Some((stack[n].at, x));
-        value(project, of, &stack, (field, keyed), time, &below, instead)
+        value(
+            project,
+            of,
+            &stack,
+            (field, keyed),
+            own_time,
+            &below,
+            instead,
+        )
     };
     solved(keyed, v, &seen, undo)
 }
 
 /// Where `motion` has something in what it goes along with, whatever is only looked at. `below` is
-/// where that stands without it. `None` when it does not say that.
+/// where that stands without it, and `own_time` a moment of its own time. `None` when it does not
+/// say that.
 #[must_use]
 pub fn laid_at(
     project: &Project,
     id: PlacementId,
     motion: &Motion,
     below: Option<[f64; 3]>,
-    time: Time,
+    own_time: Time,
 ) -> Option<[f64; 3]> {
     let of = (project.placements.get(&id)?.0, id);
-    let stack = stack(motion, time, false, &mut Vec::new());
+    let stack = stack(motion, own_time, false, &mut Vec::new());
     let below = || below.ok_or_else(String::new);
     let kept = &mut Kept::default();
-    places(kept, project, of, &stack, time, &below, None)
+    places(kept, project, of, &stack, own_time, &below, None)
         .ok()?
         .p
 }
@@ -432,9 +441,9 @@ pub struct LayerNow<'a> {
     pub why: Option<String>,
 }
 
-/// All layers of the take of a placement that counts, from below.
+/// All layers of the take of a placement that counts, from below, at a moment of its own time.
 #[must_use]
-pub fn layers_now(project: &Project, id: PlacementId, time: Time) -> Vec<LayerNow<'_>> {
+pub fn layers_now(project: &Project, id: PlacementId, own_time: Time) -> Vec<LayerNow<'_>> {
     let Some((scene, _)) = project.placements.get(&id) else {
         return Vec::new();
     };
@@ -444,7 +453,7 @@ pub fn layers_now(project: &Project, id: PlacementId, time: Time) -> Vec<LayerNo
     };
     let solo = by_hand(motion).any(|(_, layer)| layer.on && layer.solo);
     let all = motion.layers().iter();
-    all.map(|layer| now(layer, id, time, solo, held.as_deref()))
+    all.map(|layer| now(layer, id, own_time, solo, held.as_deref()))
         .collect()
 }
 

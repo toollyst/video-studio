@@ -86,7 +86,7 @@ record! {
         parent: Option<Parent> = None, at: At = At::default(), pinned: bool = false,
         release: Option<i64> = None => asleep, was: Option<EntityId> = None => asleep,
         states: Kept<String, Value<Json>> = Kept::default() => asleep,
-        show: Show = Show::default(), clock: Clock = Clock::default() => asleep,
+        show: Show = Show::default(), clock: Clock = Clock::default(),
         overrides: Vec<Override> = vec![] => asleep,
     }
     /// Another placement that this one goes along with, or a part of it. Without `inheritScale`

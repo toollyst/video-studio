@@ -149,7 +149,7 @@ fn what_a_newer_version_wrote_is_shown() {
         for (kind, is) in [
             ("motion", 6),
             ("entity", 2),
-            ("placements", 3),
+            ("placements", 4),
             ("shots", 2),
         ] {
             text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
@@ -161,8 +161,31 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/6","files":1},{"from":"placements/1","to":"placements/3","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/2","files":5},{"from":"motion/1","to":"motion/6","files":1},{"from":"placements/1","to":"placements/4","files":1},{"from":"project/1","to":"project/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
+}
+
+/// Before `placements/4` a clock was kept and not calculated, and always had a `range`.
+#[test]
+fn an_old_clock_is_what_was_written() {
+    let files = files("every-field");
+    let path = "scenes/sc_01kdvdna02e008000000000002/placements.jsonl";
+    let now = String::from_utf8(files[path].clone()).unwrap();
+    for was in ["placements/2", "placements/3"] {
+        let old = now
+            .replace("placements/4", was)
+            .replace(r#"{"every":3},"#, "")
+            .replace(r#","fps":[25,1]"#, "");
+        let mut files = files.clone();
+        files.insert(path.into(), old.clone().into_bytes());
+        let (project, _) = Project::open(&files).unwrap();
+        assert!(project.held.is_empty() && !project.formats.raised.is_empty());
+        let mut clocks = project.placements.values().map(|(_, one)| &one.clock);
+        let clock = clocks.find(|clock| !clock.step.is_empty()).unwrap();
+        assert_eq!((clock.step[0].every, clock.step[0].fps), (2, [24, 1]));
+        let saved = String::from_utf8(project.to_files()[path].clone()).unwrap();
+        assert_eq!(saved, old.replace(was, "placements/4"));
+    }
 }
 
 /// Before `motion/4` what a camera stands on was kept and not calculated, and every part of it
