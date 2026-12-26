@@ -840,7 +840,8 @@ async function connect(next: { port: MessagePort; lock: string }): Promise<void>
     engine.port.close();
     await telling;
     saving.heard = 0;
-    say({});
+    // An engine that was never there opened nothing.
+    if (place || saving.why) say({});
   }
   [engine, uses] = [next, 0];
   for (const knows of turned.splice(0)) knows();

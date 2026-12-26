@@ -26,6 +26,7 @@ import type {
   Used,
   What,
 } from "./bridge/messages.ts";
+import { isReplaced, wasReloaded } from "./bridge/page.ts";
 import { Parts, UNFETCHED } from "./bridge/parts.ts";
 import type { Past } from "./bridge/past.ts";
 import { same } from "./bridge/same.ts";
@@ -327,8 +328,15 @@ export function Editor() {
       setTrouble(waits ? { why: waits, restart: true } : undefined);
       if (!isCard) next();
     };
+    /** Gets the newer version of this page when there is one, as long as nothing was done here. */
+    const renews = async () => {
+      if (gone || turn > 0 || wasReloaded() || !(await isReplaced())) return false;
+      location.reload();
+      return true;
+    };
     (async () => {
       const started = await Engine.start(store, list, parts);
+      if (store.isGone && (await renews())) return;
       if (gone) return started.close();
       running.current = started;
       // The graphics card comes back by itself too, for example after a computer was asleep.
@@ -347,10 +355,13 @@ export function Editor() {
       dropped.current = false;
       setTrouble(why ? { why, restart: false } : undefined);
       setState("ready");
-    })().catch((error: Error) => {
+    })().catch(async (error: Error) => {
       // Whoever has no card at all hears it at once.
       const isCard = error instanceof NoCard && past.current !== undefined;
-      fail(error.message, false, isCard);
+      if (!isCard && (await renews())) return;
+      const newer = !isCard && (await isReplaced());
+      const help = newer ? ". There is a newer version of this page, reload it" : "";
+      fail(error.message + help, false, isCard);
     });
     return () => {
       gone = true;

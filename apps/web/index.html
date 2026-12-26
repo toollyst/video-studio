@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" href="data:," />
     <title>Kopfkino</title>
+    <script>
+      // The browser can still have this page when the server has only the files of a newer one.
+      const gone = ({ target }) => {
+        if (target.type !== "module") return;
+        const [how] = performance.getEntriesByType("navigation");
+        if (how?.type !== "reload") return location.reload();
+        document.getElementById("app").textContent = "Not all of this page came. Reload it.";
+      };
+      addEventListener("error", gone, true);
+    </script>
   </head>
   <body>
     <div id="app"></div>

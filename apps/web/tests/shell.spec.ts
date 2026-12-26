@@ -422,6 +422,57 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   errors = [];
 });
 
+/** The browser still has the page of before, and the server only the files of the new one. */
+async function older(page: Page, file: RegExp) {
+  const is = { old: true, pages: 0 };
+  await page.route(file, (route) => (is.old ? route.fulfill({ status: 404 }) : route.fallback()));
+  await page.route("/", async (route) => {
+    const isPage = route.request().resourceType() === "document";
+    if (isPage && ++is.pages > 1) is.old = false;
+    if (isPage || !is.old) return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll("/index-", "/index-new-");
+    await route.fulfill({ response, body });
+  });
+  return is;
+}
+
+for (const file of [/\/index-.*\.js$/, /\/worker-.*\.js$/, /\/kino.*\.wasm$/, /\/saver-.*\.js$/]) {
+  test(`a page gets its newer version when this is gone: ${file.source}`, async ({ page }) => {
+    const is = await older(page, file);
+    await page.goto("/");
+    await expect(page.locator("[data-saved=saved]")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(is.pages).toBe(2);
+    // The browser itself writes down that the file was gone.
+    errors = [];
+  });
+}
+
+test("a page in use only says that there is a newer version", async ({ page, browser }) => {
+  await open(page);
+  const is = await older(page, /\/worker-.*\.js$/);
+  await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
+  await expect(page.getByRole("alert")).toContainText("There is a newer version of this page");
+  expect(is.pages).toBe(0);
+  errors = [];
+});
+
+test("an engine that never came says nothing about saving", async ({ page }) => {
+  const worker = /worker-.*\.js$/;
+  await page.route(worker, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("the engine stopped");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(page.getByRole("alert")).toContainText("the engine stopped");
+  await page.waitForTimeout(500);
+  await expect(page.locator("[data-saved]")).toHaveCount(0);
+  await page.unroute(worker);
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(page.locator("[data-saved=saved]")).toBeVisible();
+  errors = [];
+});
+
 test("the graphics card can go away again and again", async ({ page }) => {
   test.setTimeout(90_000);
   // Every engine gives away its card, which is there without asking anybody.
