@@ -5,9 +5,9 @@ use kino_document::{
     SceneId, Step, Take, Turn, Value,
 };
 use kino_evaluate::{
-    Axes, Frame, Heard, Kept, Now, Turning, angles_at, apart, apply, fit, has_no_size, heard,
-    in_order, leaning, limit_of, offset_for, on_rig_at, said_at, swapped, that_count, times,
-    under_rig, undone,
+    Axes, Frame, Heard, Kept, Now, Turning, angles_at, apart, apply, fit, follows, has_no_size,
+    heard, in_order, leaning, limit_of, moved_with, offset_for, on_rig_at, said_at, swapped,
+    that_count, times, under_rig, undone,
 };
 use kino_math::{Quat, Time, add, length, subtract};
 
@@ -76,8 +76,10 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
         frame_of(work, Some(&parent), t)?,
     ];
     let (seen, held) = seen_from(work, (*scene, is), frames, Some(&parent), t, None)?;
+    let mut all = others(work, *scene, &[id], t);
+    all.push((id, held));
     put(work, at, seen, Some(parent))?;
-    hold(work, &[(id, held)], t)
+    hold(work, &all, t)
 }
 
 /// Which moment of the scene is meant. Without any it is the beginning.
@@ -123,6 +125,58 @@ fn only(follow: &Follow) -> Layer {
     }
 }
 
+/// All that it follows at `t`, and where each has it then in what it goes along with.
+fn heard_at(project: &Project, is: &Placement, motion: &Motion, t: Time) -> Vec<Held> {
+    let own = is.clock.own(t);
+    let mut all = Vec::new();
+    for spot in Spot::every(motion) {
+        let Some(layer) = spot.is(motion).filter(|layer| layer.mode == "over") else {
+            continue;
+        };
+        let Some(position) = &layer.position else {
+            continue;
+        };
+        let counts = that_count(motion).any(|one| ptr::eq(one, layer));
+        let mut heard = heard(position, own);
+        heard.retain(|one| one.follow.target.placement.is_some());
+        for Heard { span, follow, .. } in heard {
+            // Without a place there is nowhere to stay.
+            if let Ok(p) = said_at(project, is.id, (spot.number(), &only(follow)), t) {
+                all.push(Held {
+                    spot,
+                    span,
+                    counts,
+                    p,
+                });
+            }
+        }
+    }
+    all
+}
+
+/// All others whose place waits for one of these, and where what they follow has them at `t`. How
+/// late they are is another distance as soon as those came there in another way.
+fn others(
+    work: &Work,
+    scene: SceneId,
+    these: &[PlacementId],
+    t: Time,
+) -> Vec<(PlacementId, Vec<Held>)> {
+    let project = &work.project;
+    let motion = |id| project.motions.get(&(scene, id));
+    let takes = project.motions.values().flat_map(|motion| &motion.takes);
+    // Mostly there is nothing to look for.
+    if !takes.flat_map(|take| &take.layers).any(follows) {
+        return Vec::new();
+    }
+    let all = moved_with(project, scene, these).into_iter();
+    let all = all.filter_map(|id| {
+        let held = heard_at(project, &project.placements.get(&id)?.1, motion(id)?, t);
+        (!held.is_empty()).then_some((id, held))
+    });
+    all.collect()
+}
+
 /// All that it follows at `t`, and where each has to have it in the new frame so that it stays.
 /// `place` leads there. What a camera stands on is said anew before, and also moved by `shift`.
 fn followed(
@@ -133,40 +187,22 @@ fn followed(
     t: Time,
 ) -> Vec<Held> {
     let now = Now::of(&is.clock, t);
-    let mut all = Vec::new();
-    for spot in Spot::every(was) {
-        let Some(layer) = spot.is(was).filter(|layer| layer.mode == "over") else {
-            continue;
-        };
-        let Some(position) = &layer.position else {
-            continue;
-        };
-        let counts = that_count(was).any(|one| ptr::eq(one, layer));
-        let mut heard = heard(position, now.own);
-        heard.retain(|one| one.follow.target.placement.is_some());
-        for Heard { span, follow, .. } in heard {
-            // Without a place there is nowhere to stay.
-            if let Ok(p) = said_at(project, is.id, (spot.number(), &only(follow)), t) {
-                let p = place(p);
-                all.push(Held {
-                    spot,
-                    span,
-                    counts,
-                    p,
-                });
-            }
-        }
-    }
+    let mut all = heard_at(project, is, was, t);
     // How much of that is left with what a camera stands on. Nobody sees it when nothing is.
     let under = |p| under_rig(project, is.id, now.own, [p; 3], true);
-    let (false, Some(none), Some(whole)) = (all.is_empty(), under(0.0), under(1.0)) else {
+    if all.is_empty() {
+        return all;
+    }
+    let (Some(none), Some(whole)) = (under(0.0), under(1.0)) else {
         return Vec::new();
     };
     let more = whole[0] - none[0] - 1.0;
-    // Stretched to one side only, an arm does not end at the same place any more.
+    // Stretched to one side only, an arm does not end at the same place any more, and what a layer
+    // adds is not as far on its way.
     let on_rig = |motion: &Motion, p| {
         let mut motion = motion.clone();
         let layers = motion.takes.iter_mut().flat_map(|take| &mut take.layers);
+        let layers = layers.filter(|layer| layer.mode == "over");
         layers.for_each(|layer| layer.position = None);
         on_rig_at(project, is.id, &motion, p, now)
     };
@@ -175,7 +211,7 @@ fn followed(
     let aside = ends.map_or([0.0; 3], |(was, is)| subtract(place(was), is));
     let aside = add(aside, subtract(aside, shift).map(|x| x * more));
     for held in &mut all {
-        held.p = add(held.p, aside);
+        held.p = add(place(held.p), aside);
     }
     all
 }
@@ -184,7 +220,7 @@ fn followed(
 /// distance in there. What cannot be calculated stays as it is. They can follow each other, so
 /// each comes after what it follows, and what does not count after all that does.
 fn hold(work: &mut Work, all: &[(PlacementId, Vec<Held>)], t: Time) -> Done {
-    let Some((first, _)) = all.first() else {
+    let Some((first, _)) = all.iter().find(|(_, held)| !held.is_empty()) else {
         return Ok(());
     };
     let row = in_order(work.project, work.placement(*first)?.0);
@@ -211,6 +247,10 @@ fn offset_then(project: &Project, id: PlacementId, held: &Held, t: Time) -> Opti
     let mut heard = heard(position, is.clock.own(t)).into_iter();
     let follow = heard.find(|one| one.span == held.span)?.follow;
     let at = held.spot.number();
+    let is = said_at(project, id, (at, &only(follow)), t);
+    if is.is_ok_and(|p| length(subtract(p, held.p)) <= 1e-7) {
+        return None;
+    }
     let was = follow.offset.unwrap_or_default();
     let solved = |offset, part| {
         let (offset, soft) = (Some(offset), follow.soft * part);
@@ -491,7 +531,8 @@ fn by_themselves(work: &mut Work, all: &[PlacementId], from: Option<Frame>, t: T
         stay.push((*id, Place::Placement(*scene, *id), seen));
     }
     // Only when all of them do is it known how late one of them comes after another.
-    let mut held = Vec::new();
+    let scene = all.first().and_then(|id| work.placement(*id).ok());
+    let mut held = scene.map_or_else(Vec::new, |(scene, _)| others(work, *scene, all, t));
     for (id, at, seen) in stay {
         let Some((seen, follows)) = seen else {
             work.clear(at, "parent")?;
