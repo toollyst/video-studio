@@ -33,6 +33,19 @@ fn the_table_is_what_the_formula_gives() {
     }
 }
 
+#[test]
+fn a_shader_keeps_its_lines_and_loses_what_only_people_read() {
+    let (out, count) = bare::<99>("a = b / c; // d\n    // e\n\n  f(1,  2);\n");
+    assert_eq!(as_text(&out[..count]), "a = b / c; \n\n\nf(1,  2);\n");
+    for (is, file) in [
+        (LIGHT, include_str!("light.wgsl")),
+        (MAPS, include_str!("maps.wgsl")),
+    ] {
+        assert!(!is.contains("//") && is.len() < file.len());
+        assert_eq!(is.lines().count(), file.lines().count());
+    }
+}
+
 /// How much of the light of a sun comes back when it was everywhere once. The suns are where the
 /// mirrors and where matte surfaces send much, each with the weight that makes it even.
 fn of_all_suns(known: &mut Known, is: &Is, v: [f64; 3]) -> f64 {

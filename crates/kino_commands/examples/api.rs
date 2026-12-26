@@ -10,6 +10,7 @@ use kino_commands::{About, Cost, Kind, Part, Shape, about};
 
 const HEAD: &str =
     "// Made by cargo xtask api from what kino_commands says. Do not change it here.\n";
+const NAME: &str = "\nimport type { Name } from \"./types.ts\";\n";
 
 const CALL: &str = "
 /** A name together with its arguments, which can be left out when none is needed. */
@@ -28,8 +29,7 @@ export type About = {
   /** Whether it can be stopped on its way. */
   cancel: boolean;
   title: { ko: string; en: string };
-  help: string;
-  args: readonly { name: string; is: string; needed: boolean; help: string }[];
+  args: readonly { name: string; is: string; needed: boolean }[];
   /** What has to be so before it can be done. The first that is not so is the reason why not. */
   when: readonly string[];
   /** Arguments to begin with, as JSON. An id in it is only its first letters, like `sh_…`. */
@@ -37,6 +37,12 @@ export type About = {
 };
 
 export const TABLE = [
+"#;
+
+/// Apart from the table, because a page that only shows a film does without it.
+const HELP: &str = r#"
+/** What everything is for, and each of its arguments. */
+export const HELP: Record<Name, { help: string; args: Readonly<Record<string, string>> }> = {
 "#;
 
 /// In which direction something goes. What is sent may say `null` for nothing. What is
@@ -54,6 +60,7 @@ fn main() {
     all.sort_by_key(|one| one.name);
     std::fs::write(folder.join("types.ts"), types(&all)).unwrap();
     std::fs::write(folder.join("table.ts"), table(&all)).unwrap();
+    std::fs::write(folder.join("help.ts"), help(&all)).unwrap();
 }
 
 fn types(all: &[&About]) -> String {
@@ -179,8 +186,25 @@ fn when(one: &About) -> Vec<&'static str> {
     engine.into_iter().chain(words).collect()
 }
 
+fn help(all: &[&About]) -> String {
+    let mut out = format!("{HEAD}{NAME}{HELP}");
+    for one in all {
+        let args = one.args.iter();
+        let args = args.map(|arg| format!("\n      {}: {:?},", arg.name, arg.help.trim()));
+        let args = args.collect::<String>();
+        let end = if args.is_empty() { "" } else { "\n    " };
+        let (name, help) = (one.name, one.help.trim());
+        write!(
+            out,
+            "  {name:?}: {{\n    help: {help:?},\n    args: {{{args}{end}}},\n  }},\n"
+        )
+        .unwrap();
+    }
+    out + "};\n"
+}
+
 fn table(all: &[&About]) -> String {
-    let mut out = format!("{HEAD}\nimport type {{ Name }} from \"./types.ts\";\n{TABLE}");
+    let mut out = format!("{HEAD}{NAME}{TABLE}");
     for one in all {
         let word = |what: &dyn std::fmt::Debug| format!("{what:?}").to_lowercase();
         let cost = if one.cost == Cost::Quick {
@@ -191,24 +215,22 @@ fn table(all: &[&About]) -> String {
         write!(
             out,
             "  {{\n    name: {:?}, kind: \"{}\", permission: \"{}\", cost: \"{cost}\", cancel: {},\n    \
-             title: {{ ko: {:?}, en: {:?} }},\n    help: {:?},\n    args: [",
+             title: {{ ko: {:?}, en: {:?} }},\n    args: [",
             one.name,
             word(&one.kind),
             word(&one.permission),
             one.cost == Cost::Stoppable,
             one.title[0],
             one.title[1],
-            one.help.trim(),
         )
         .unwrap();
         for arg in one.args {
             write!(
                 out,
-                "\n      {{ name: {:?}, is: {:?}, needed: {}, help: {:?} }},",
+                "\n      {{ name: {:?}, is: {:?}, needed: {} }},",
                 arg.name,
                 arg.looks(),
                 arg.needed,
-                arg.help.trim(),
             )
             .unwrap();
         }

@@ -1,0 +1,26 @@
+/**
+ * Every panel that the first picture does without. The page fetches them all together, right
+ * after that picture or after the film that begins by itself has begun, and has them before
+ * anybody can open one. A new panel gets a line here.
+ * Whatever else comes with the page must not take a value from these files, only types, or they
+ * come with it too.
+ */
+export { HELP } from "@kopfkino/api/help";
+export { All } from "./all/All.tsx";
+export { Cameras } from "./cameras/Cameras.tsx";
+export { Grade } from "./color/Grade.tsx";
+export { stepsOf, wayOf } from "./find/asks.ts";
+export { Find } from "./find/Find.tsx";
+export { idOf } from "./find/find.ts";
+export { Help } from "./help/Help.tsx";
+export { AllFields, Inside } from "./inside/Inside.tsx";
+export { Jobs } from "./jobs/Jobs.tsx";
+export { Plan } from "./plan/Plan.tsx";
+export { History } from "./scene/History.tsx";
+export { Problems } from "./scene/Problems.tsx";
+export { putIn, SetPicker } from "./scene/SetPicker.tsx";
+export { FilmSettings } from "./timeline/FilmSettings.tsx";
+export { Export } from "./top/Export.tsx";
+export { Projects } from "./top/Projects.tsx";
+export { CutTo } from "./values/CutTo.tsx";
+export { Values } from "./values/Values.tsx";

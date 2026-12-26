@@ -12,6 +12,12 @@ export type LayerRow = Extract<Answers["motion.layers"], { all: unknown }>["all"
 export const layersIn = (said: Answers["motion.layers"] | undefined): LayerRow[] =>
   said && "all" in said ? said.all : [];
 
+/** What they are called. Whichever has no name keeps its number when it lies somewhere else. */
+export function layerNames(all: LayerRow[]) {
+  let without = 0;
+  return all.map((row) => ({ ...row, name: row.name || `Layer ${++without}` }));
+}
+
 /** Which of them a change goes into: the one that was chosen, or the uppermost made by hand. */
 export const goesInto = (all: LayerRow[], layer?: Chosen): LayerRow | undefined =>
   all.find(({ id }) => id === layer?.id) ?? all.findLast(({ from }) => from === "hand");

@@ -32,8 +32,8 @@ test("a part that is needed is fetched once, and every engine gets it", async ()
   await vi.waitFor(() => expect(parts.value.state).toBe("failed"));
   const gone = `${BEGIN}it is not there any more, reload the page`;
   expect(first.asks).toEqual([{ do: "part", why: gone }]);
-  await expect(parts.media()).rejects.toThrow(BEGIN);
-  const all = await Promise.all([parts.media(), parts.media()]);
+  await expect(parts.get()).rejects.toThrow(BEGIN);
+  const all = await Promise.all([parts.get(), parts.get()]);
   expect(all[0]).toBe(all[1]);
   expect(states).toEqual(["getting", "failed", "getting", "failed", "getting", "here"]);
   expect(first.asks.at(-1)).toEqual({ do: "part", module: all[0] });
@@ -66,7 +66,7 @@ test("nobody reads of a part that did not come when it is there and used", async
   });
   hears({ again: "pictures" });
   expect(list.value.map(({ id }) => id)).toEqual(["jb_1", "jb_2", film]);
-  await parts.media();
+  await parts.get();
   // The film waits for somebody who wants it once more.
   expect(list.value.map(({ id }) => id)).toEqual(["jb_2", film]);
   // One that had no turn until then says it late.
@@ -87,7 +87,7 @@ test("a part that comes slowly is waited for, but not one that stopped", async (
   };
   vi.stubGlobal("fetch", get);
   const parts = new Parts();
-  const failed = expect(parts.media()).rejects.toThrow(`${BEGIN}nothing came for 30 seconds`);
+  const failed = expect(parts.get()).rejects.toThrow(`${BEGIN}nothing came for 30 seconds`);
   await vi.advanceTimersByTimeAsync(79_000);
   expect(parts.value.state).toBe("getting");
   await vi.advanceTimersByTimeAsync(2000);

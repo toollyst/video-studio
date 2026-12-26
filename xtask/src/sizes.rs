@@ -10,17 +10,17 @@ use flate2::{Compression, write::GzEncoder};
 use rustc_demangle::demangle;
 
 use crate::{
-    run::{Outcome, root},
+    run::{Outcome, output, root},
     wasm,
 };
 
 /// How the files begin that a page only gets when they are needed. All others come first.
-const LATER: [&str; 2] = ["media_bg", "png-"];
+const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 
-/// What comes first, compressed, in thousands of bytes. This is what it was before the first part
-/// was taken out of it. This one is never raised: move something into a later part or make it
-/// smaller.
-const FIRST_KB: usize = 1119;
+/// What comes first, compressed, in thousands of bytes. This one is never raised: move something
+/// into a later part or make it smaller. When much of it is gone it goes down by as much, so that
+/// it does not grow back.
+const FIRST_KB: usize = 1075;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. That number \
     is never raised: move something into a later part (LATER in xtask/src/sizes.rs) or make it \
     smaller";
@@ -131,6 +131,10 @@ const NO_RECORDS: [&str; 4] = ["Body", "Calc", "Set", "Value"];
 const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];
 /// So many crates have a line of their own.
 const LINES: usize = 15;
+/// What was counted for each commit, to compare the next ones with.
+const COUNTED: &str = "target/sizes/of";
+/// So much of what grew is named.
+const GROWN: usize = 5;
 
 pub fn check() -> Outcome {
     let mut files = Vec::new();
@@ -163,6 +167,8 @@ pub fn check() -> Outcome {
         text += &format!("\n{}", table(name, &functions));
         inside.push(functions);
     }
+    let firsts = files.iter().filter(|(name, ..)| is_first(name));
+    text += &format!("\n{}", since(&Counted::of(firsts, &inside[0]))?);
     let shapes = shapes()?;
     let record = ten_fields(&inside[0], &shapes).ok_or("the engine has no records in it")?;
     text += &format!("\na record with ten fields costs {record} bytes of {RECORD_BYTES}\n");
@@ -204,6 +210,121 @@ pub fn check() -> Outcome {
         );
     }
     Ok(())
+}
+
+/// What comes first, in bytes: the files compressed, and the functions of the engine as they are.
+#[derive(Default)]
+struct Counted {
+    files: Bytewise,
+    functions: Bytewise,
+}
+type Bytewise = BTreeMap<String, usize>;
+
+impl Counted {
+    fn of<'a>(files: impl Iterator<Item = &'a File>, functions: &Functions) -> Self {
+        let mut all = Self::default();
+        for (name, _, packed) in files {
+            *all.files.entry(unhashed(name)).or_default() += packed;
+        }
+        for (name, size) in functions {
+            *all.functions.entry(bare(name)).or_default() += size;
+        }
+        all
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let mut all: serde_json::Value = serde_json::from_str(text).ok()?;
+        let mut part = |name: &str| serde_json::from_value(all.get_mut(name)?.take()).ok();
+        let (files, functions) = (part("files")?, part("functions")?);
+        Some(Self { files, functions })
+    }
+
+    fn first(&self) -> usize {
+        self.files.values().sum()
+    }
+
+    /// What is larger than it was: the files and then the functions, each with the most first.
+    fn grown(&self, before: &Self) -> Vec<(String, usize)> {
+        let more = |now: &Bytewise, was: &Bytewise, how: &str| {
+            let one = now.iter().filter_map(|(name, size)| {
+                let more = size.saturating_sub(*was.get(name).unwrap_or(&0));
+                (more > 0).then(|| (format!("{name} ({how})"), more))
+            });
+            let mut all: Vec<_> = one.collect();
+            all.sort_by_key(|(_, more)| std::cmp::Reverse(*more));
+            all
+        };
+        let mut all = more(&self.files, &before.files, "compressed");
+        let how = "in the engine, not compressed";
+        all.extend(more(&self.functions, &before.functions, how));
+        all
+    }
+}
+
+/// How much more comes first than for the last commit that was counted here, and why. Without
+/// changes this one is counted for the next.
+fn since(now: &Counted) -> Outcome<String> {
+    let git = |args: &[&str]| output("git", args);
+    let is_clean = git(&["status", "--porcelain"])?.trim().is_empty();
+    let commits = git(&["rev-list", "--max-count=500", "HEAD"])?;
+    let folder = root().join(COUNTED);
+    let file = |commit: &str| folder.join(commit).with_extension("json");
+    let mut earlier = commits.lines().skip(usize::from(is_clean));
+    let last = earlier.find_map(|one| {
+        let before = Counted::read(&fs::read_to_string(file(one)).ok()?)?;
+        Some((&one[..7], before))
+    });
+    if let (true, Some(commit)) = (is_clean, commits.lines().next()) {
+        let (first, files, functions) = (now.first(), &now.files, &now.functions);
+        let all = serde_json::json!({ "first": first, "files": files, "functions": functions });
+        fs::create_dir_all(&folder)
+            .and_then(|()| fs::write(file(commit), all.to_string()))
+            .map_err(|e| format!("{COUNTED}: {e}"))?;
+    }
+    let Some((commit, before)) = last else {
+        return Ok("no sizes of an earlier commit here\n".into());
+    };
+    let more = now.first().cast_signed() - before.first().cast_signed();
+    let mut text = format!("since {commit}: first {more:+} bytes\n");
+    for (name, more) in now.grown(&before).into_iter().take(GROWN) {
+        text += &format!("- {name} +{more}\n");
+    }
+    Ok(text)
+}
+
+/// The name of a file without the letters that are others whenever something in it is new.
+fn unhashed(name: &str) -> String {
+    let parts = name.rsplit_once('.');
+    let its = parts.and_then(|(stem, end)| Some((stem.get(..stem.len().checked_sub(9)?)?, end)));
+    match its {
+        Some((stem, end)) if name[stem.len()..].starts_with('-') => format!("{stem}.{end}"),
+        _ => name.into(),
+    }
+}
+
+/// The name of a function without the types it was made for, so that all of these are one.
+fn bare(name: &str) -> String {
+    let (mut out, mut last) = (String::new(), ' ');
+    // Of every `<` that is still open, whether it only says for which types.
+    let mut open: Vec<bool> = Vec::new();
+    for c in name.chars() {
+        let was = open.contains(&true);
+        match c {
+            '<' => {
+                open.push(last.is_alphanumeric() || matches!(last, '_' | ':' | '}'));
+                if !was && open.last() == Some(&true) {
+                    out.truncate(out.trim_end_matches("::").len());
+                }
+            }
+            '>' if last != '-' => _ = open.pop(),
+            _ => {}
+        }
+        if !was && !open.contains(&true) {
+            out.push(c);
+        }
+        last = c;
+    }
+    out
 }
 
 /// Every function of a program for the browser: its name and how many bytes it has.
@@ -497,6 +618,49 @@ mod tests {
     }
 
     #[test]
+    fn what_grew_is_named() {
+        for (name, is) in [
+            ("a::read::<b::X<u8>>", "a::read"),
+            (
+                "<a::At<f64> as b::Record>::put::<u8>",
+                "<a::At as b::Record>::put",
+            ),
+            ("a::go::{closure#0}", "a::go::{closure#0}"),
+            ("a::go::<fn(u8) -> b::Y<u8>>::to", "a::go::to"),
+        ] {
+            assert_eq!(bare(name), is);
+        }
+        let file = |name: &str, packed| (name.to_string(), 0, packed);
+        let count = |files: &[File], functions: &[(&str, usize)]| {
+            let functions = functions
+                .iter()
+                .map(|(name, size)| (name.to_string(), *size));
+            Counted::of(files.iter(), &functions.collect())
+        };
+        let before = count(
+            &[file("index-BNBn_Qc1.js", 100), file("index.html", 5)],
+            &[("a::read::<u8>", 10), ("a::read::<u16>", 10), ("gone", 9)],
+        );
+        let kept = serde_json::json!({ "files": before.files, "functions": before.functions });
+        let before = Counted::read(&kept.to_string()).unwrap();
+        let now = count(
+            &[file("index-a-NBnQQ1.js", 107), file("index.html", 4)],
+            &[("a::read::<u8>", 40), ("new", 3)],
+        );
+        let named = now.grown(&before);
+        let named: Vec<_> = named.iter().map(|(name, more)| (&**name, *more)).collect();
+        assert_eq!(
+            named,
+            [
+                ("index.js (compressed)", 7),
+                ("a::read (in the engine, not compressed)", 20),
+                ("new (in the engine, not compressed)", 3),
+            ]
+        );
+        assert_eq!((before.first(), now.first()), (105, 111));
+    }
+
+    #[test]
     fn only_what_is_there_for_one_record_counts() {
         let functions = [
             (
@@ -527,5 +691,20 @@ mod tests {
         let shapes = [shapes[0], shapes[1], "Value<f64>\n  f64, keys: Keys\n"].map(String::from);
         assert_eq!(ten_fields(&functions, &shapes), Some(100 * 10 / 3));
         assert_eq!(ten_fields(&Vec::new(), &shapes), None);
+    }
+
+    #[test]
+    fn what_works_on_every_frame_is_not_made_as_small_as_it_can_be() {
+        let text = fs::read_to_string(root().join("Cargo.toml")).unwrap();
+        let (_, packages) = text.split_once("[profile.wasm.package]\n").unwrap();
+        let (packages, _) = packages.split_once("\n[").unwrap();
+        let quick: Vec<_> = packages.lines().collect();
+        for name in "evaluate finish frame gpu math render wasm".split(' ') {
+            let line = format!("kino_{name}.opt-level = \"s\"");
+            assert!(
+                quick.contains(&&*line),
+                "a frame takes longer without {line}"
+            );
+        }
     }
 }

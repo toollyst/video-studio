@@ -1,0 +1,1163 @@
+// Made by cargo xtask api from what kino_commands says. Do not change it here.
+
+import type { Name } from "./types.ts";
+
+/** What everything is for, and each of its arguments. */
+export const HELP: Record<Name, { help: string; args: Readonly<Record<string, string>> }> = {
+  "all.choose": {
+    help: "Chooses something from the list of everything that can be done.",
+    args: {
+      name: "Its name.",
+    },
+  },
+  "all.do": {
+    help: "Does what is chosen in that list.",
+    args: {},
+  },
+  "all.show": {
+    help: "Shows this list of everything that can be done, or hides it.",
+    args: {},
+  },
+  "all.type": {
+    help: "Writes the arguments for what is chosen in that list.",
+    args: {
+      text: "As JSON.",
+    },
+  },
+  "batch": {
+    help: "Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is.",
+    args: {
+      name: "What the step is called.",
+      commands: "The commands.",
+    },
+  },
+  "calc.run": {
+    help: "Calculates what takes long, like water or cloth.",
+    args: {},
+  },
+  "camera.addSpan": {
+    help: "Lets a level under a camera do something else from a moment on. What it did before goes on until this has come in.",
+    args: {
+      placement: "The camera.",
+      level: "As for `camera.setRig`.",
+      kind: "What it does: the first of the level without it, and `look` with a `target`.",
+      t: "The moment of the scene at which it begins.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      len: "How long it goes on. Without it to the end of the scene.",
+      blend: "How long it takes to change over. Without it as long as the one before still goes on.",
+      values: "As for `camera.setRig`.",
+      p: "As for `camera.setRig`.",
+      target: "What a `look` looks at.",
+      seed: "Another number is another hand.",
+      into: "As for `camera.setRig`.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
+  "camera.createFromView": {
+    help: "Makes a camera that sees what is seen now, and puts it there.",
+    args: {
+      id: "The camera in the scene.",
+      newEntity: "The camera itself.",
+      scene: "The scene it is put into.",
+      name: "What it is called.",
+      view: "From where one looks.",
+    },
+  },
+  "camera.deleteSpan": {
+    help: "Takes a part of a level under a camera away.",
+    args: {
+      placement: "The camera.",
+      level: "As for `camera.setRig`.",
+      span: "Which part of the level, from 0.",
+      into: "As for `camera.setRig`.",
+    },
+  },
+  "camera.explain": {
+    help: "What each level under a camera does at a moment: of a camera at `t`, or of the one that a film shows at `T`.",
+    args: {
+      placement: "The camera.",
+      t: "The moment of the scene.",
+      film: "Or the film.",
+      T: "The moment of the film.",
+    },
+  },
+  "camera.setRig": {
+    help: "Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so.",
+    args: {
+      placement: "The camera.",
+      level: "`base` is a dolly, `arm` a crane, `head` a tripod head, `hand` the hand that holds it, and `fix` puts the picture right at the end.",
+      on: "Whether the level does anything.",
+      span: "Which part of the level, from 0. Not needed when there is only one.",
+      kind: "What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the head, `shake`, and `add` for the last one.",
+      t: "The moment of the scene at which it begins.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      len: "How long it goes on. Without it as before, or to the end of the scene.",
+      always: "`true` lets it go on always.",
+      blend: "How long it takes to change over to it, and away from it.",
+      values: "Its numbers by their names, in meters and degrees: `length raise swing` of an arm, `pan tilt roll` of a head and at the end, `size roll speed` of a hand. `null` takes one away.",
+      p: "Where it stays, or how much further it goes at the end, in meters.",
+      target: "What a `look` looks at.",
+      seed: "Another number is another hand.",
+      into: "The layer that says so. Without it the uppermost that has a rig, or was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
+  "camera.setShake": {
+    help: "Lets a camera shake as if a hand held it. Only what is said changes. It is as large in the picture with every lens.",
+    args: {
+      placement: "The camera.",
+      size: "How far the picture goes from side to side, as a part of its width. At first 0.01.",
+      roll: "How far it leans from side to side, in degrees. At first 0.3.",
+      speed: "How many times as fast.",
+      seed: "Another number is another hand.",
+      span: "Which part of the level `hand`, from 0. Without it the first that shakes.",
+      into: "As for `camera.setRig`.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
+  "color.convert": {
+    help: "The same color in another space, and what it looks like on a page.",
+    args: {
+      color: "The color as it is written.",
+      to: "The other space.",
+      surface: "Whether something is made of it. Then it is never brighter than white.",
+    },
+  },
+  "data.create": {
+    help: "Makes a record for data that is too big for a text, such as the points of a model. Its pieces are files, and they are there before.",
+    args: {
+      id: "The new data.",
+      name: "What it is called.",
+      mime: "What sort of data it is.",
+      item: "So many bytes are never torn apart, like the 12 of a point.",
+      word: "After so many bytes comes something of the same kind. At most 255.",
+      parts: "The pieces, which are all of it one after another.",
+    },
+  },
+  "data.delete": {
+    help: "Takes the record away. Its pieces stay, so that this can be taken back.",
+    args: {
+      data: "The data.",
+    },
+  },
+  "data.swap": {
+    help: "Puts other pieces in the places of some, one after another. Whatever is done at once, like one stroke, is one step.",
+    args: {
+      data: "The data.",
+      swaps: "What is at an index now and what will be there. Only at the end there can be nothing.",
+    },
+  },
+  "drag.begin": {
+    help: "Begins to drag. Until it ends, the project only looks changed.",
+    args: {
+      name: "The command it will be in the end.",
+    },
+  },
+  "drag.cancel": {
+    help: "Ends it as if nothing had been.",
+    args: {},
+  },
+  "drag.commit": {
+    help: "Runs the command as it was last, as one step.",
+    args: {},
+  },
+  "drag.update": {
+    help: "Says how it is now. Only the last time counts.",
+    args: {
+      args: "All arguments of the command.",
+    },
+  },
+  "engine.card": {
+    help: "The graphics card, and how big a picture it can make.",
+    args: {},
+  },
+  "engine.restart": {
+    help: "Starts the engine again after it stopped, with everything that was done.",
+    args: {},
+  },
+  "engine.views": {
+    help: "The pictures that are on screen now, and which moment each of them shows.",
+    args: {},
+  },
+  "entity.create": {
+    help: "Makes something that can be put into scenes.",
+    args: {
+      id: "The new entity.",
+      name: "What it is called.",
+      kind: "What sort of thing it is.",
+      body: "What it is made of, with its measures in meters. A shape needs one.",
+      category: "Where it is found in the library. Without one, what its kind says.",
+    },
+  },
+  "entity.mesh": {
+    help: "What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale.",
+    args: {
+      entity: "The entity.",
+    },
+  },
+  "entity.rename": {
+    help: "Gives an entity another name.",
+    args: {
+      entity: "The entity.",
+      name: "What it is called from now on.",
+    },
+  },
+  "entity.resetMaterial": {
+    help: "Takes out what is written about the surface of an entity. It is grey plastic then.",
+    args: {
+      entity: "The entity.",
+      slot: "Which part of it. A basic shape has only `main`.",
+    },
+  },
+  "entity.setBody": {
+    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size.",
+    args: {
+      entity: "The entity.",
+      body: "The part of its body that changes.",
+    },
+  },
+  "entity.setMaterial": {
+    help: "Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1.",
+    args: {
+      entity: "The entity.",
+      slot: "Which part of it. A basic shape has only `main`.",
+      values: "What changes. `material.values` has all names, and how far each number can go.",
+      maps: "The pictures that values come from instead, by the same names. `picture.add` says what the `asset` of a file is. `null` takes one out.",
+    },
+  },
+  "entity.setSourceInfo": {
+    help: "Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there.",
+    args: {
+      entity: "The entity.",
+      by: "Who made it.",
+      license: "What it may be used for: a name of SPDX such as `CC-BY-4.0`, or any other text.",
+      url: "The address where it was found.",
+      date: "When it was received, such as `2026-12-23`.",
+      made: "Whether people made it, a model, or both.",
+    },
+  },
+  "export.open": {
+    help: "Shows how a film becomes a file, or hides it.",
+    args: {},
+  },
+  "export.pictures": {
+    help: "Begins to make the film into a zip with a PNG for every frame.",
+    args: {
+      short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+    },
+  },
+  "export.size": {
+    help: "Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can.",
+    args: {
+      short: "As big as the film, or how many points the shorter side has.",
+    },
+  },
+  "export.stop": {
+    help: "Ends the first export in the row of jobs. Nothing is left of it.",
+    args: {},
+  },
+  "export.video": {
+    help: "Begins to make the film into a video.",
+    args: {
+      short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+    },
+  },
+  "film.choose": {
+    help: "Chooses the film that the timeline and everything else is about, and looks at it.",
+    args: {
+      id: "The film.",
+    },
+  },
+  "film.create": {
+    help: "Makes a film without any shot.",
+    args: {
+      id: "The new film.",
+      name: "What it is called.",
+    },
+  },
+  "film.frames": {
+    help: "How the frames of a film are spread over its shots.",
+    args: {
+      film: "The film.",
+    },
+  },
+  "film.setFormat": {
+    help: "Changes the size, the frame rate or the first timecode of a film. Only what is given changes.",
+    args: {
+      film: "The film.",
+      size: "How many points a picture has, across and down.",
+      aspect: "The ratio of the sides. The size becomes the one with this ratio.",
+      fps: "So many frames in so many seconds.",
+      startTimecode: "What the first frame is called: hours, minutes, seconds, frames.",
+    },
+  },
+  "film.setGrade": {
+    help: "Changes how the light of a film becomes colors, and what is done to it before that. Only what is given changes.",
+    args: {
+      film: "The film.",
+      transform: "The way from light to the colors of a screen.",
+      bright: "In stops: 1 is twice the light. From -20 to 20.",
+      contrast: "How far bright and dark are from each other, from 0 to 10. 1 is as it is.",
+      temperature: "In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is.",
+      tint: "Above 0 more magenta, below 0 more green, from -150 to 150.",
+      compress: "Whether colors that are too strong for the screen are pulled in.",
+    },
+  },
+  "find.open": {
+    help: "Finds anything that can be done and does it. When it is open already it is closed.",
+    args: {
+      text: "What to look for. Then it stays open.",
+    },
+  },
+  "help.show": {
+    help: "Tells what a button does and when it can be pressed.",
+    args: {
+      name: "The name of what it does. Without it the help is closed.",
+    },
+  },
+  "history.goTo": {
+    help: "Takes back or does again until this step is the last one that is done.",
+    args: {
+      step: "The number of the step, or 0 for the beginning.",
+    },
+  },
+  "history.list": {
+    help: "What was done, the oldest step first.",
+    args: {
+      last: "So many of the newest steps. Without it 200.",
+    },
+  },
+  "history.more": {
+    help: "Shows older steps.",
+    args: {},
+  },
+  "history.redo": {
+    help: "Does the step again that was taken back last.",
+    args: {},
+  },
+  "history.size": {
+    help: "How much memory the steps need.",
+    args: {},
+  },
+  "history.undo": {
+    help: "Takes back the last step.",
+    args: {},
+  },
+  "history.undoThis": {
+    help: "Takes back the last thing that was done to these records, and nothing that was done to others since. It becomes a new step.",
+    args: {
+      records: "The ids of the records.",
+    },
+  },
+  "job.cancel": {
+    help: "Ends a job. Nothing is left of it.",
+    args: {
+      job: "The id of the job.",
+    },
+  },
+  "job.pause": {
+    help: "Lets a job rest. What it has done so far stays, and the next one goes on.",
+    args: {
+      job: "The id of the job.",
+    },
+  },
+  "job.reorder": {
+    help: "Puts a job somewhere else in the row. The first one is done first.",
+    args: {
+      job: "The id of the job.",
+      before: "The job that comes right after it. Without one it goes to the end.",
+    },
+  },
+  "job.resume": {
+    help: "Lets a job go on that rests.",
+    args: {
+      job: "The id of the job.",
+    },
+  },
+  "job.retry": {
+    help: "Does a job again that failed, with the film as it is now.",
+    args: {
+      job: "The id of the job.",
+      as: "What to make now. Without it, the same as before.",
+    },
+  },
+  "jobs.show": {
+    help: "Shows what the program is busy with, or hides it.",
+    args: {},
+  },
+  "layer.add": {
+    help: "Lays an empty layer on what moves something. What is changed in it changes what is seen, and nothing below it. As long as it is empty, all stays as it is.",
+    args: {
+      placement: "What moves.",
+      layer: "The new layer.",
+      take: "Needed when nothing moves it yet.",
+      mode: "Whether it says how much more, or covers what is below it. Without it `add`.",
+      name: "What it is called.",
+      index: "How many layers are below it. Without it all are.",
+    },
+  },
+  "layer.delete": {
+    help: "Takes a layer away. What is below it is seen again as it was.",
+    args: {
+      placement: "What moves.",
+      layer: "The layer.",
+    },
+  },
+  "layer.fade": {
+    help: "Lets a layer go away gently, so that it does nothing from a moment on, or nothing until then.",
+    args: {
+      placement: "What moves.",
+      layer: "The layer.",
+      t: "The moment of the scene from which on, or up to which, it does nothing.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      len: "How long it takes until then, or from then on.",
+      side: "Whether it does nothing after the moment, or before it. Without it `after`.",
+    },
+  },
+  "layer.reorder": {
+    help: "Puts a layer between two others, or below or on top of all.",
+    args: {
+      placement: "What moves.",
+      layer: "The layer.",
+      index: "How many of the others are below it.",
+    },
+  },
+  "layer.set": {
+    help: "Says how a layer counts. Only what is said changes.",
+    args: {
+      placement: "What moves.",
+      layer: "The layer.",
+      name: "What it is called.",
+      on: "Whether it counts at all.",
+      solo: "Whether only this one is seen, and others that say so too. A film that is made has all.",
+      locked: "Whether nobody can change it. Nothing else can be said together with that.",
+      fields: "Which values it is about: `position`, `facing` and any that has keys. None is all.",
+      mode: "Whether it says how much more, or covers what is below it. What is in it stays, and so means something else then.",
+      weight: "How much of it counts: 1 is all, and 0 is nothing.",
+      t: "Only with `weight`: the moment of the scene at which it is this much. Without a moment it always is.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "layout.resize": {
+    help: "Makes a panel bigger or smaller.",
+    args: {
+      edge: "Which one.",
+      size: "In points of the screen.",
+    },
+  },
+  "material.notDrawn": {
+    help: "What is written about surfaces and is not seen in pictures.",
+    args: {
+      entity: "Only this entity, and otherwise all of them.",
+    },
+  },
+  "material.values": {
+    help: "Everything that can be said about the surface of an entity, and what it is now.",
+    args: {
+      entity: "The entity.",
+      slot: "Which part of it. A basic shape has only `main`.",
+    },
+  },
+  "motion.clear": {
+    help: "Takes away everything that moves something, and what turns it over time. It stands still from now on. Other values that change with time go on doing that.",
+    args: {
+      placement: "What stands still.",
+      p: "Where it stands, in meters. Without it where it stood before.",
+    },
+  },
+  "motion.clearPointTime": {
+    help: "Takes the moment of a point away. It only bends the path from now on, and nothing else has another moment.",
+    args: {
+      placement: "What moves along the path.",
+      point: "The point: neither the first nor the last one with a moment.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.deleteKeys": {
+    help: "Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last.",
+    args: {
+      of: "Whose value it is.",
+      field: "The way to the value.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      all: "Whether all go away, and not only this one. It stays as it is at this moment then.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.deletePoints": {
+    help: "Takes points out of a path. When the first or the last one goes, the one that is at that end now gets the moment at which it was passed.",
+    args: {
+      placement: "What moves along the path.",
+      points: "The points.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.evenSpeed": {
+    help: "Makes something equally fast on its whole path. It begins, ends and stays when it did.",
+    args: {
+      placement: "What moves along the path.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.facing": {
+    help: "What decides which way something looks.",
+    args: {
+      placement: "What looks there.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "motion.gimbal": {
+    help: "How much two of the three axes lie on each other around which something is turned: from 0 to 100. The more, the faster it can spin around where it goes from one moment to another.",
+    args: {
+      placement: "What is turned.",
+      order: "How it would be in this order, the outermost axis first. Without it as it is.",
+      t: "The moment of the scene.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "motion.insertPoint": {
+    help: "Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once.",
+    args: {
+      placement: "What moves along the path.",
+      after: "The point right before the new one.",
+      u: "Where on the curve from that to the next point: more than 0 and less than 1.",
+      by: "How far the new point goes from there, in meters.",
+      point: "The new point.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.layers": {
+    help: "What lies on what of all that moves something, the lowest layer first.",
+    args: {
+      placement: "What moves.",
+      t: "The moment of the scene.",
+    },
+  },
+  "motion.legs": {
+    help: "How something moves along its path: when it comes to each point and how fast it is there, and from each point with a moment to the next, how far that is, how long it takes and how fast it is on average.",
+    args: {
+      placement: "What moves.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "motion.movePoints": {
+    help: "Moves points of a path. Each keeps its moment and its handles.",
+    args: {
+      placement: "What moves along the path.",
+      points: "The points.",
+      by: "How far they go, in meters.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.path": {
+    help: "The points where things have to be and when, and the way through them.",
+    args: {
+      placements: "What moves.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "motion.setArrive": {
+    help: "Says how fast something comes to a point.",
+    args: {
+      placement: "What moves along the path.",
+      point: "The point.",
+      to: "As it fits, as fast as on the way there, gently until it stands, or so many meters per second.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setFacing": {
+    help: "Says which way something looks: as it was turned by hand, where its path goes, or at something else that stands in the scene. Only one of these counts at a time.",
+    args: {
+      placement: "What looks there.",
+      kind: "`stand` is as it was turned by hand, `along` where its path goes, and `at` at `target`.",
+      reach: "Only for `along`: over how many meters of the path it turns. Without it as before, or 2.5.",
+      backwards: "Only for `along`: whether it goes backwards.",
+      tilt: "Only for `along`: whether it looks up and down with the path.",
+      target: "Only for `at`: at what.",
+      part: "Only for `at`: a part of that. So far it looks at the whole of it.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setKeyShape": {
+    help: "Says how a value goes on from a moment to the next one.",
+    args: {
+      of: "Whose value it is.",
+      field: "The way to the value.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      shape: "`auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing.",
+      in: "How far from here the handle is on the way in.",
+      out: "The same on the way out.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setLeave": {
+    help: "Says how fast something leaves a point.",
+    args: {
+      placement: "What moves along the path.",
+      point: "The point.",
+      to: "As it fits, as fast as on the way from there, gently from where it stands, or so many meters per second.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setPointAt": {
+    help: "Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began.",
+    args: {
+      placement: "What moves.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      p: "Where it is then, in meters. When it goes along with something else, as seen from there. The layer gets what it needs for that.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      point: "Needed when there is no point at this moment yet.",
+      start: "Needed when the path begins earlier with this.",
+    },
+  },
+  "motion.setPointName": {
+    help: "Gives a point of a path a name.",
+    args: {
+      placement: "What moves.",
+      point: "The point.",
+      name: "What it is called from now on. An empty text takes the name away.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setPointShape": {
+    help: "Says how a path goes through a point. Points at one place are one corner and get the same.",
+    args: {
+      placement: "What moves along the path.",
+      point: "The point.",
+      shape: "Smoothly, straight in and out, or as two handles say.",
+      in: "How far from the point the handle on the way in is, in meters. Only when it is free. Without it the way stays as it is there.",
+      out: "The same on the way out.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setPointTime": {
+    help: "Says when something comes to a point of its path. What comes later moves along just as much. A point that only bent the path has a moment from now on.",
+    args: {
+      placement: "What moves along the path.",
+      point: "The point.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      keepRest: "Whether all other points keep their moments.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setRotationOrder": {
+    help: "Says in which order the three angles of something turn it, and gives it others with which it is turned as before at every moment. What changes with time gets the keys it needs for that: at any picture it is a tenth of a degree off at most.",
+    args: {
+      placement: "What is turned.",
+      order: "The outermost axis first. \"YXZ\" turns around z first and around y last. It is what USD, Maya and Blender call ZXY.",
+    },
+  },
+  "motion.setSpeed": {
+    help: "Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along.",
+    args: {
+      placement: "What moves along the path.",
+      from: "The point where that begins.",
+      speed: "How fast it is on average, in meters per second.",
+      keepRest: "Whether all points but the next one keep their moments.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setStay": {
+    help: "Says how long something stands still at a point. It comes there when it did, and what comes later moves along.",
+    args: {
+      placement: "What moves along the path.",
+      point: "The point.",
+      stay: "How long.",
+      keepRest: "Whether all other points keep their moments.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.setValueKey": {
+    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
+    args: {
+      of: "Whose value it is: something that stands in a scene. Only there it changes.",
+      field: "The way to the value. `value.overTime` lists all that can change.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      v: "The value. Without it what it is then anyway. The layer gets what it needs for that.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "part.fetch": {
+    help: "Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more.",
+    args: {},
+  },
+  "picture.add": {
+    help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",
+    args: {},
+  },
+  "picture.save": {
+    help: "Makes the picture on screen into a file.",
+    args: {},
+  },
+  "placement.delete": {
+    help: "Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is.",
+    args: {
+      placement: "What goes away.",
+      t: "The moment of the scene at which nothing else moves by this. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.drop": {
+    help: "Puts an entity into a scene. The same one can stand in it many times.",
+    args: {
+      id: "What stands there from now on.",
+      scene: "The scene.",
+      entity: "What is put there.",
+      p: "Where, in meters. Without it in the middle.",
+      q: "Its direction, as a quaternion.",
+      s: "How many times bigger it is. Below 0 is mirrored.",
+    },
+  },
+  "placement.move": {
+    help: "Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there.",
+    args: {
+      placement: "What is moved.",
+      p: "Where it goes, in meters.",
+    },
+  },
+  "placement.rotate": {
+    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is.",
+    args: {
+      placement: "What is turned.",
+      q: "Its new direction, as a quaternion. This or `e`.",
+      e: "The same as degrees around x, y and z. They stay as they are given, also when they go around more than once.",
+      order: "In which order these turn it, the outermost axis first. Without it as before, or YXZ: first around z, then x, then y.",
+      alone: "Whether its path stays as it is. While it looks where that goes, only how it leans shows then, and while it looks at something, nothing does.",
+    },
+  },
+  "placement.scale": {
+    help: "Makes something in a scene bigger or smaller. Its path stays as it is.",
+    args: {
+      placement: "What gets another size.",
+      s: "How many times bigger it is than the entity. Below 0 is mirrored.",
+    },
+  },
+  "placement.setParent": {
+    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans.",
+    args: {
+      placement: "What goes along.",
+      parent: "With what. `null`, or nothing at all, lets it go by itself.",
+      part: "With which part of that. So far it goes along with the whole of it.",
+      inheritScale: "Whether the size of that stretches it too. Without this it is as before, or yes.",
+      t: "The moment of the scene at which it stays where it is. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "play.seek": {
+    help: "Goes to a moment of a film, also while it plays.",
+    args: {
+      film: "The film.",
+      t: "The moment of the film.",
+    },
+  },
+  "play.state": {
+    help: "Which film plays, and the frame it is at.",
+    args: {},
+  },
+  "play.stop": {
+    help: "Stops what plays.",
+    args: {},
+  },
+  "play.toggle": {
+    help: "Plays a film from where it is, or stops it.",
+    args: {
+      film: "The film.",
+    },
+  },
+  "point.choose": {
+    help: "Chooses a point of the path of what is chosen.",
+    args: {
+      point: "The point. An empty text is none.",
+      more: "Whether the others stay chosen. Then one that is chosen already is no more.",
+    },
+  },
+  "problems.show": {
+    help: "Goes to what is wrong and shows what to do about it. Doing it again hides that.",
+    args: {
+      problem: "Its number in the list, from 0 on. Without it the first one.",
+    },
+  },
+  "project.calc": {
+    help: "The ways of calculating that the project is made with, and those there are.",
+    args: {},
+  },
+  "project.download": {
+    help: "Gives the project away as one file.",
+    args: {},
+  },
+  "project.downloadEarlier": {
+    help: "Gives a project that is kept in this browser away as one file, just as it is there. That also works for one that cannot be opened.",
+    args: {
+      project: "Its id in the list of projects.",
+    },
+  },
+  "project.editHere": {
+    help: "Goes on with the project in this tab when another tab has it. That one saves everything first, and from then on only shows it.",
+    args: {},
+  },
+  "project.followOther": {
+    help: "Gives up what could not be saved here after another tab took the project over, and shows what that one does.",
+    args: {},
+  },
+  "project.keepInBrowser": {
+    help: "Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is, and so does what another tab made of it after it took it over.",
+    args: {},
+  },
+  "project.list": {
+    help: "Shows the projects that are kept in this browser, the newest first. Doing it again reads the list again.",
+    args: {},
+  },
+  "project.new": {
+    help: "Begins a new project with a camera and a shot, or one that is a single color.",
+    args: {
+      kind: "With a scene in three dimensions, or flat.",
+      color: "The color of a flat one: red, green and blue from 0 to 1.",
+    },
+  },
+  "project.open": {
+    help: "Lets somebody choose a project, and opens it. Nothing is saved in it.",
+    args: {},
+  },
+  "project.openEarlier": {
+    help: "Opens a project that is kept in this browser as it was left, with its history. The open one is saved first.",
+    args: {
+      project: "Its id in the list of projects.",
+    },
+  },
+  "project.openExample": {
+    help: "Opens the film that comes with this program, as new as the first time.",
+    args: {},
+  },
+  "project.openFolder": {
+    help: "Lets somebody choose a folder. From then on everything is saved there.",
+    args: {},
+  },
+  "project.outline": {
+    help: "Everything that is in the project, one list for every kind of record.",
+    args: {},
+  },
+  "project.problems": {
+    help: "Where something is wrong in the project, and what to do about it.",
+    args: {},
+  },
+  "project.rename": {
+    help: "Gives the project another name.",
+    args: {
+      name: "What it is called from now on.",
+    },
+  },
+  "project.saved": {
+    help: "Shows where and when the project was saved and how big it is, or hides it.",
+    args: {},
+  },
+  "project.setCalc": {
+    help: "Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done.",
+    args: {
+      name: "What is calculated.",
+      to: "The number of the way. `project.calc` says which ones there are.",
+    },
+  },
+  "project.setShotNumbers": {
+    help: "Says how shots are numbered from now on. Those that are there keep their numbers.",
+    args: {
+      style: "`tens` is 012-0030, `letters` is 12A.",
+    },
+  },
+  "project.sleeping": {
+    help: "What is written in the project and does nothing yet.",
+    args: {},
+  },
+  "project.tryCalc": {
+    help: "How much `project.setCalc` would change, without doing it: the greatest distance and turn, 24 times a second and at every moment of a path. More in between is not found.",
+    args: {
+      name: "What is calculated.",
+      to: "The number of the way.",
+    },
+  },
+  "room.enter": {
+    help: "Shows the panels for one sort of work.",
+    args: {
+      room: "The room.",
+    },
+  },
+  "scene.applySet": {
+    help: "Puts everything in a set into a scene, as something new.",
+    args: {
+      scene: "The scene.",
+      set: "The set, as `kino set` makes it.",
+      seed: "All ids of what is new are made from this one.",
+      camera: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more.",
+    },
+  },
+  "scene.create": {
+    help: "Makes a scene. It is somewhere, so it also needs a location: one that is there, or a new one.",
+    args: {
+      id: "The new scene.",
+      name: "What it is called.",
+      location: "Where it is. Not together with `newLocation`.",
+      newLocation: "A location that is made with it.",
+      locationName: "What the new location is called. Without it like the scene.",
+      sky: "What is behind everything.",
+    },
+  },
+  "scene.setNumber": {
+    help: "Gives a scene another number. Its shots keep theirs.",
+    args: {
+      scene: "The scene.",
+      number: "One line. Digits alone get zeros in front: 12 is 012.",
+    },
+  },
+  "scene.setSky": {
+    help: "Changes what is behind everything in a scene. What shines there stays.",
+    args: {
+      scene: "The scene.",
+      sky: "A day, or one color.",
+    },
+  },
+  "shot.add": {
+    help: "Puts a shot into a film: at its end, or right after another one.",
+    args: {
+      id: "The new shot.",
+      film: "The film it belongs to.",
+      scene: "The scene it shows.",
+      camera: "The camera of that scene it is taken with.",
+      length: "How long it is. It becomes whole frames.",
+      t: "The moment of the scene at which it begins. Without it at 0.",
+      after: "The shot before it. `null` is the beginning of the film.",
+    },
+  },
+  "shot.cutTo": {
+    help: "Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot.",
+    args: {
+      id: "The new shot, which has the rest.",
+      film: "The film.",
+      t: "The moment of the film.",
+      camera: "The camera from there on.",
+    },
+  },
+  "shot.delete": {
+    help: "Takes a shot out of its film. Nobody gets its number again.",
+    args: {
+      shot: "The shot.",
+    },
+  },
+  "shot.duplicate": {
+    help: "Makes a second shot like this one, with a number of its own.",
+    args: {
+      id: "The new shot.",
+      shot: "The one it is like.",
+      after: "The shot before it, without this the one it is like. `null` is the beginning.",
+    },
+  },
+  "shot.join": {
+    help: "Makes one shot of two that show the scene without a gap.",
+    args: {
+      front: "The one that stays.",
+      back: "The one right after it.",
+    },
+  },
+  "shot.rename": {
+    help: "Gives a shot a name besides its number.",
+    args: {
+      shot: "The shot.",
+      name: "What it is called from now on.",
+    },
+  },
+  "shot.reorder": {
+    help: "Puts a shot at another place of its film.",
+    args: {
+      shot: "The shot.",
+      after: "The shot before it. `null` is the beginning of the film.",
+    },
+  },
+  "shot.setCamera": {
+    help: "Takes a shot with another camera of its scene, or with none.",
+    args: {
+      shot: "The shot.",
+      camera: "The camera. `null` takes it away.",
+    },
+  },
+  "shot.setEnabled": {
+    help: "Leaves a shot out of the film, or lets it in again. It keeps its place.",
+    args: {
+      shot: "The shot.",
+      enabled: "Whether it is in the film.",
+    },
+  },
+  "shot.setNote": {
+    help: "Writes down something about a shot.",
+    args: {
+      shot: "The shot.",
+      note: "The whole note.",
+    },
+  },
+  "shot.setNumber": {
+    help: "Gives a shot a number somebody chose. The one it had is not used again.",
+    args: {
+      shot: "The shot.",
+      number: "One line, which no other shot of the film has or had.",
+    },
+  },
+  "shot.split": {
+    help: "Cuts a shot in two, right before the frame that is on screen at this moment.",
+    args: {
+      id: "The new shot, which has the rest.",
+      film: "The film.",
+      t: "The moment of the film.",
+    },
+  },
+  "under": {
+    help: "The place on which something stands. `null` when it hangs in the air.",
+    args: {
+      placement: "What stands there.",
+      t: "The moment of the scene.",
+    },
+  },
+  "value.explain": {
+    help: "What a value is at a moment, and who says so.",
+    args: {
+      of: "Whose value it is: something that stands in a scene.",
+      field: "The way to the value.",
+      t: "The moment of the scene.",
+    },
+  },
+  "value.fields": {
+    help: "Every field of a record, or of a group or list in it, also those that are not written.",
+    args: {
+      of: "The id of the record, `pl_…/motion` for how something moves, or `project`.",
+      path: "Names and numbers that lead to the group. The first entry of a list is 0. Without it the whole record.",
+    },
+  },
+  "value.overTime": {
+    help: "Every value of something in a scene that can change with time, and what it is at a moment.",
+    args: {
+      of: "Whose values: something that stands in a scene.",
+      t: "The moment of the scene.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "value.set": {
+    help: "Puts a value into any field of any record.",
+    args: {
+      of: "The id of the record, `pl_…/motion` for how something moves, `cd_…` for the text of a program, or `project`.",
+      path: "Names and numbers that lead to the field. The first entry of a list is 0.",
+      to: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole.",
+    },
+  },
+  "view.back": {
+    help: "Goes back to what was seen before somebody looked around.",
+    args: {},
+  },
+  "view.camera": {
+    help: "Looks through a camera of the scene.",
+    args: {
+      id: "The camera in the scene. An empty text is the one of the shot.",
+    },
+  },
+  "view.choose": {
+    help: "Chooses what the panels are about.",
+    args: {
+      id: "An entity, something in a scene or a shot. An empty text is nothing.",
+    },
+  },
+  "view.frame": {
+    help: "Goes to a frame of the film.",
+    args: {
+      n: "Its number. The first one is 0.",
+    },
+  },
+  "view.hide": {
+    help: "Folds the small picture away, or shows it again.",
+    args: {},
+  },
+  "view.look": {
+    help: "Looks from somewhere else, around what is in the middle now. The project stays as it is.",
+    args: {
+      x: "So many points of the screen to the right.",
+      y: "So many points of the screen down.",
+      nearer: "How far the wheel goes. Less than 0 is nearer.",
+    },
+  },
+  "view.pick": {
+    help: "What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.",
+    args: {
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      point: "From (0, 0) at the top left to (1, 1).",
+      aspect: "The width of the picture divided by its height.",
+      paths: "What moves along the paths on which a hand could take something here.",
+      open: "The point of these paths whose handles are seen.",
+      reach: "How far from the hand that can be, in heights of the picture. Without it 0.012.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "view.quality": {
+    help: "Chooses how many points the big picture is made of on this screen. Files stay as they are.",
+    args: {
+      quality: "All points of the screen, or so much of them on every side.",
+    },
+  },
+  "view.scene": {
+    help: "Looks at a scene, or at a film.",
+    args: {
+      id: "The scene or the film. An empty text is the film that is chosen.",
+    },
+  },
+  "view.small": {
+    help: "Chooses what the small picture beside the big one shows.",
+    args: {
+      what: "The scene from above, or what is chosen, alone.",
+    },
+  },
+  "view.swap": {
+    help: "Shows in the big picture what the small one shows, and the other way round.",
+    args: {},
+  },
+  "view.time": {
+    help: "Goes to a moment of the scene.",
+    args: {
+      seconds: "In seconds.",
+    },
+  },
+  "view.tool": {
+    help: "Takes the tool that cuts a shot where it is pressed, or puts it away.",
+    args: {},
+  },
+  "where": {
+    help: "Where something in a scene is at a moment, which way it faces and how fast it is.",
+    args: {
+      placement: "What stands in the scene.",
+      placements: "Instead of `placement` several at once.",
+      t: "The moment of the scene.",
+    },
+  },
+  "window.second": {
+    help: "Opens a second window that shows one of these, or closes it.",
+    args: {
+      shows: "What it shows. The panels go there and come back when it is closed.",
+    },
+  },
+  "words.missing": {
+    help: "The texts for people that are not there in a language, and how many texts there are.",
+    args: {
+      language: "As it stands in the texts.",
+    },
+  },
+};

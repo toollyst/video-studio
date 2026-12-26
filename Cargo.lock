@@ -683,6 +683,7 @@ dependencies = [
  "kino_frame",
  "kino_gpu",
  "kino_math",
+ "kino_shade",
  "pollster",
 ]
 

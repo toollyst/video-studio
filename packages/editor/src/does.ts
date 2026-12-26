@@ -1,11 +1,29 @@
 import type { When } from "@kopfkino/api/table";
 import { about } from "./all/app.ts";
 import { newId } from "./bridge/id.ts";
-import type { Job, Name, Outline, Path, Project } from "./bridge/messages.ts";
+import type { Answers, Job, Name, Outline, Path, Project } from "./bridge/messages.ts";
 import type { OnPath } from "./move/path.ts";
 import { byId, chosenIn } from "./names.ts";
 
 export type Given = Record<string, unknown>;
+
+/**
+ * What does these finds the rest itself, from what is seen or chosen at that moment. Beside each
+ * is what still has to be given.
+ */
+export const BY_ITSELF: Partial<Record<Name, string[]>> = {
+  "camera.createFromView": [],
+  "history.undoThis": [],
+  "motion.evenSpeed": [],
+  "motion.setPointAt": [],
+  "placement.drop": ["entity"],
+  "shot.add": [],
+  "shot.cutTo": ["camera"],
+  "shot.join": [],
+  "shot.split": [],
+};
+/** These are about a panel that is not on the page from the start. */
+const PANELS = /^(all|export|find|help)\.|^(jobs\.show|project\.list|scene\.applySet)$/;
 
 /** Whether each of these is so right now. */
 export type Facts = Record<When, boolean>;
@@ -114,3 +132,16 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
     }),
   );
 }
+
+/** Whether it can be done without the panels that come later, and without asking for anything. */
+export function goesAlone(name: Name, given: Given, here: Here): boolean {
+  if (PANELS.test(name)) return false;
+  const has = fill(name, given, here, () => "new");
+  const needed = about(name)?.args.flatMap(({ name, needed }) => (needed ? [name] : [])) ?? [];
+  return (BY_ITSELF[name] ?? needed).every((arg) => arg in has);
+}
+
+/** Says which problem it is, wherever it is in the list and whatever things are called. */
+export const whichOf = (one: Answers["project.problems"]["problems"][number]): string =>
+  // The file too, since what moves in two scenes has the same id in both.
+  [one.rule, one.of ?? one.line, one.file, ...one.path].join(" ");

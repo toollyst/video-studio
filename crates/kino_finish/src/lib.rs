@@ -22,7 +22,7 @@ use kino_math::color::{AP1, REC709, Rows, between, on_screen, through};
 /// What light is drawn in.
 pub const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-const CODE: &str = include_str!("finish.wgsl");
+const CODE: &str = kino_shade::wgsl!("finish.wgsl");
 const NUMBERS: u64 = 272;
 const ACES_NUMBERS: u64 = 224 + 16 * (aces2::ROWS as u64 + 91);
 
@@ -146,7 +146,7 @@ impl Finishing {
                 ..Default::default()
             });
         // Whoever does not use ACES 2.0 does not wait until its shader is read.
-        let aces2 = || shader(gpu, &[CODE, include_str!("aces2.wgsl")].concat());
+        let aces2 = || shader(gpu, &[CODE, kino_shade::wgsl!("aces2.wgsl")].concat());
         let (shader, point) = match transform {
             Transform::Plain => (&self.shader, "plain"),
             Transform::Aces2 => (&aces2(), "aces2"),

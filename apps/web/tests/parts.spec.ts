@@ -9,6 +9,7 @@ const SECOND = 705_600_000;
 const BRICKS = "tests/pictures/bricks-color.png";
 const WOOD = "tests/pictures/wood-color.png";
 const PART = "**/media_bg-*.wasm";
+const PANELS = "**/later-*.js";
 const LATE = "Getting the part that reads pictures and writes videos…";
 const FAILED = "the part that reads pictures and writes videos could not be fetched: ";
 
@@ -20,9 +21,34 @@ test.describe("what comes first", () => {
   test("nobody gets more than is allowed before the first picture", async ({ page }) => {
     const { limit, files } = JSON.parse(readFileSync("target/sizes/first.json", "utf8"));
     const got = new Map<string, Promise<number>>();
+    await page.addInitScript(() => {
+      // When each view shows its first picture.
+      const seen = new MutationObserver(() => performance.mark("picture"));
+      seen.observe(document, { subtree: true, attributeFilter: ["data-stamp"] });
+      // The film begins half a second after that, so that what does not wait for it is seen.
+      const { postMessage } = Worker.prototype;
+      let waits: (() => void)[] | undefined;
+      Worker.prototype.postMessage = function (this: Worker, ...what: unknown[]) {
+        const go = () => Reflect.apply(postMessage, this, what);
+        // The answers come in the order of the questions.
+        if (waits) return void waits.push(go);
+        if (!JSON.stringify(what[0])?.includes("play.toggle")) return go();
+        waits = [go];
+        const play = () => {
+          performance.mark("plays");
+          for (const go of waits ?? []) go();
+          waits = undefined;
+        };
+        const look = () => {
+          const isSeen = performance.getEntriesByName("picture").length > 0;
+          setTimeout(isSeen ? play : look, isSeen ? 500 : 20);
+        };
+        look();
+      };
+    });
     page.on("response", (answer) => {
       const name = new URL(answer.url()).pathname.split("/").at(-1) || "index.html";
-      if (!answer.url().startsWith("http")) return;
+      if (!answer.url().startsWith("http") || name.startsWith("later-")) return;
       got.set(
         name,
         answer.body().then((all) => gzipSync(all, { level: 9 }).length),
@@ -39,6 +65,16 @@ test.describe("what comes first", () => {
     expect(files).toEqual(expect.arrayContaining([...got.keys()]));
     const all = (await Promise.all(got.values())).reduce((sum, one) => sum + one, 0);
     expect(all).toBeLessThanOrEqual(limit * 1000);
+    // Nor does the rest come in between, but right after that.
+    const others = () =>
+      page.evaluate(() => {
+        const all = performance.getEntriesByType("resource");
+        const later = all.filter(({ name }) => name.includes("/later-"));
+        return later.map(({ startTime }) => startTime);
+      });
+    await expect.poll(others).toHaveLength(1);
+    const plays = await page.evaluate(() => performance.getEntriesByName("plays")[0]?.startTime);
+    expect((await others())[0]).toBeGreaterThan(plays ?? Number.POSITIVE_INFINITY);
   });
 });
 
@@ -105,21 +141,200 @@ test.describe("what comes when it is needed", () => {
   }
 
   /** Counts how often the part is asked for. */
-  function count(page: Page) {
+  function count(page: Page, part = "media_bg") {
     const asked: string[] = [];
-    page.on("request", (one) => one.url().includes("media_bg") && asked.push(one.url()));
+    page.on("request", (one) => one.url().includes(part) && asked.push(one.url()));
     return asked;
   }
 
   /** Nobody gets it before `go`. */
-  async function hold(page: Page) {
+  async function hold(page: Page, part = PART) {
     const held: Route[] = [];
-    await page.route(PART, (route) => void held.push(route));
-    const go = async () => {
-      await page.unroute(PART);
-      await Promise.all(held.map((route) => route.continue()));
+    await page.route(part, (route) => void held.push(route));
+    const go = async (how = (route: Route) => route.continue()) => {
+      await Promise.all(held.map(how));
+      await page.unroute(part);
     };
     return { held, go };
+  }
+
+  const finder = (page: Page) => page.getByRole("dialog", { name: "Find something to do" });
+  const find = (page: Page) => page.locator('[data-panel=top] [data-do="find.open"]');
+  const coming = (page: Page) => page.getByText("Getting this part…");
+  /** Opens the film with two shots, and waits for nothing but its shots. */
+  async function open(page: Page) {
+    await page.goto("/");
+    const choose = page.getByLabel("Open a project folder");
+    await expect(choose).toBeEnabled();
+    await choose.setInputFiles("tests/projects/two-shots");
+    await expect(page.locator("[data-shot]")).toHaveCount(2);
+  }
+
+  test("the other panels come before anybody can open one, and stay without a connection", async ({
+    page,
+    context,
+  }) => {
+    const asked = count(page, "/later-");
+    await open(page);
+    await expect(page.locator("canvas[data-view=main][data-stamp]")).toBeVisible();
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => {
+      const look = () => {
+        if (document.body.textContent.includes("Getting this part…")) document.title = "late";
+      };
+      const all = { subtree: true, childList: true, characterData: true };
+      new MutationObserver(look).observe(document.body, all);
+      look();
+    });
+    const once = { timeout: 1000 };
+    const lookAt = async () => {
+      await find(page).click();
+      await expect(finder(page).getByRole("option").first()).toBeVisible(once);
+      await page.keyboard.press("Escape");
+      await page.locator('[data-do="all.show"]').click();
+      await expect(page.getByLabel("Arguments")).toBeVisible(once);
+      await page.locator('[data-do="all.show"]').click();
+      await page.getByRole("button", { name: "Box (prop)", exact: true }).click();
+      await expect(field(page, "Name")).toHaveValue("Box", once);
+    };
+    await lookAt();
+    await context.setOffline(true);
+    await lookAt();
+    for (const name of ["jobs.show", "project.list", "export.open"]) {
+      const button = page.locator(`[data-do="${name}"]`);
+      await button.click();
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+    }
+    await find(page).hover();
+    await page.keyboard.press("F1");
+    await expect(page.locator("[data-panel=help]")).toContainText("Find");
+    const places = { "[data-room=shoot]": "cameras", "[data-room=color]": "grade" };
+    for (const [room, panel] of Object.entries(places)) {
+      await page.locator(room).click();
+      await expect(page.locator(`[data-panel=${panel}]`)).toBeVisible();
+    }
+    expect(await page.title()).not.toBe("late");
+    expect(asked).toHaveLength(1);
+    await context.setOffline(false);
+  });
+
+  test("panels that do not come are told, and come when somebody tries again", async ({
+    page,
+  }, info) => {
+    const asked = count(page, "/later-");
+    const { held, go } = await hold(page, PANELS);
+    await open(page);
+    await find(page).click();
+    await expect.poll(() => held.length).toBe(1);
+    await go((route) => route.abort());
+    await expect(alert(page)).toContainText("the rest of the panels could not be fetched: ");
+    await expect(alert(page)).toContainText("save and reload the page");
+    await expect(coming(page)).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("no-panels.png") });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Cut here", exact: true }).click();
+    await expect(page.locator("[data-shot]")).toHaveCount(3);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.locator("[data-shot]")).toHaveCount(2);
+    await expect(finder(page)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(alert(page)).toHaveCount(0);
+    await find(page).click();
+    await expect(finder(page)).toBeVisible();
+    expect(asked).toHaveLength(2);
+  });
+
+  test("panels that a newer version of the page took away say so", async ({ page }) => {
+    const { held, go } = await hold(page, PANELS);
+    await open(page);
+    await expect.poll(() => held.length).toBe(1);
+    await page.route("/", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replaceAll("/index-", "/index-new-");
+      await route.fulfill({ response, body });
+    });
+    await go((route) => route.fulfill({ status: 404 }));
+    await expect(alert(page)).toContainText("There is a newer version of this page; if it still");
+    await expect(page.locator("[data-shot]")).toHaveCount(2);
+  });
+
+  test("nothing else waits for the panels, and what does is done once", async ({ page }, info) => {
+    const { held, go } = await hold(page, PANELS);
+    await open(page);
+    await expect.poll(() => held.length).toBe(1);
+    await expect(find(page)).toHaveAttribute("title", /^.+ · Ctrl\+K$/);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Cut here", exact: true }).click();
+    await expect(page.locator("[data-shot]")).toHaveCount(3);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator("[data-shot]")).toHaveCount(2);
+    for (const _ of [1, 2]) await find(page).click();
+    await expect(coming(page).first()).toBeVisible();
+    await expect(finder(page)).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("panels-coming.png") });
+    await go();
+    await expect(finder(page)).toBeVisible();
+    // What was done before that is known too.
+    await expect(finder(page).getByRole("option").first()).toHaveAttribute(
+      "data-do",
+      "history.undo",
+    );
+    await expect(coming(page)).toHaveCount(0);
+    await expect(find(page)).toHaveAttribute("title", /^.+ · Ctrl\+K\n.+$/);
+    expect(held).toHaveLength(1);
+  });
+
+  for (const how of ["on their way", "not to be had"]) {
+    test(`a key cuts where it is pressed, also while the panels are ${how}`, async ({ page }) => {
+      const { held, go } = await hold(page, PANELS);
+      await open(page);
+      await expect.poll(() => held.length).toBe(1);
+      if (how === "not to be had") {
+        await held.pop()?.abort();
+        await expect(alert(page)).toBeVisible();
+      }
+      const shots = page.locator("[data-shot]");
+      const frame = field(page, "Frame");
+      const at = async () => +(await frame.inputValue());
+      /** The frames at which one shot ends and another begins. */
+      const cuts = async () => {
+        const all = (await shots.allInnerTexts()).map((text) => / ([\d.]+) s$/.exec(text)?.[1]);
+        let end = 0;
+        return all.slice(0, -1).map((length) => {
+          end += Math.round(Number(length) * 24);
+          return end;
+        });
+      };
+      const [between = 0] = await cuts();
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      const pressed: [number, number][] = [];
+      for (const key of ["2", "1"]) {
+        const count = await shots.count();
+        const from = (pressed.at(-1)?.[1] ?? 0) + 6;
+        await expect.poll(at, { intervals: [10] }).toBeGreaterThan(from);
+        const before = await at();
+        await page.keyboard.press(key);
+        // While it still plays, not when it stops or when the panels are here.
+        await expect(shots).toHaveCount(count + 1);
+        await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+        pressed.push([before, await at()]);
+      }
+      const both = (await cuts()).filter((cut) => cut !== between);
+      expect(both).toHaveLength(2);
+      for (const [n, [before, after]] of pressed.entries()) {
+        expect(both[n]).toBeGreaterThanOrEqual(before);
+        expect(both[n]).toBeLessThanOrEqual(after);
+      }
+      await expect(coming(page).first()).toBeVisible({ visible: how === "on their way" });
+      if (how === "not to be had") await page.getByRole("button", { name: "Try again" }).click();
+      await go();
+      await expect(find(page)).toHaveAttribute("title", /\n/);
+      await expect(coming(page)).toHaveCount(0);
+      expect((await cuts()).filter((cut) => cut !== between)).toEqual(both);
+    });
   }
 
   test("it comes once, with the first picture, and stays without a connection", async ({

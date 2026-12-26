@@ -11,8 +11,7 @@ export type About = {
   /** Whether it can be stopped on its way. */
   cancel: boolean;
   title: { ko: string; en: string };
-  help: string;
-  args: readonly { name: string; is: string; needed: boolean; help: string }[];
+  args: readonly { name: string; is: string; needed: boolean }[];
   /** What has to be so before it can be done. The first that is not so is the reason why not. */
   when: readonly string[];
   /** Arguments to begin with, as JSON. An id in it is only its first letters, like `sh_…`. */
@@ -23,9 +22,8 @@ export const TABLE = [
   {
     name: "all.choose", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "모든 일에서 고르기", en: "Choose from all commands" },
-    help: "Chooses something from the list of everything that can be done.",
     args: [
-      { name: "name", is: "a text", needed: true, help: "Its name." },
+      { name: "name", is: "a text", needed: true },
     ],
     when: [],
     example: "{\"name\":\"shot.add\"}",
@@ -33,7 +31,6 @@ export const TABLE = [
   {
     name: "all.do", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "고른 일 하기", en: "Do what is chosen" },
-    help: "Does what is chosen in that list.",
     args: [],
     when: ["list"],
     example: "{}",
@@ -41,7 +38,6 @@ export const TABLE = [
   {
     name: "all.show", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "모든 일 보기", en: "Show or hide all commands" },
-    help: "Shows this list of everything that can be done, or hides it.",
     args: [],
     when: [],
     example: "{}",
@@ -49,9 +45,8 @@ export const TABLE = [
   {
     name: "all.type", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "인자 적기", en: "Write the arguments" },
-    help: "Writes the arguments for what is chosen in that list.",
     args: [
-      { name: "text", is: "a text", needed: true, help: "As JSON." },
+      { name: "text", is: "a text", needed: true },
     ],
     when: ["list"],
     example: "{\"text\":\"{}\"}",
@@ -59,10 +54,9 @@ export const TABLE = [
   {
     name: "batch", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "여러 일을 한 번에", en: "Several commands as one step" },
-    help: "Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is.",
     args: [
-      { name: "name", is: "a text", needed: true, help: "What the step is called." },
-      { name: "commands", is: "a list, each { name, args }", needed: true, help: "The commands." },
+      { name: "name", is: "a text", needed: true },
+      { name: "commands", is: "a list, each { name, args }", needed: true },
     ],
     when: ["engine"],
     example: "{\"name\":\"A\",\"commands\":[{\"name\":\"project.rename\",\"args\":{\"name\":\"A\"}}]}",
@@ -70,7 +64,6 @@ export const TABLE = [
   {
     name: "calc.run", kind: "app", permission: "calculate", cost: "long", cancel: true,
     title: { ko: "계산하기", en: "Calculate" },
-    help: "Calculates what takes long, like water or cloth.",
     args: [],
     when: ["later"],
     example: "{}",
@@ -78,22 +71,21 @@ export const TABLE = [
   {
     name: "camera.addSpan", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "카메라 층에 구간 더하기", en: "Let a camera do something else from here" },
-    help: "Lets a level under a camera do something else from a moment on. What it did before goes on until this has come in.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "The camera." },
-      { name: "level", is: "\"base\" or \"arm\" or \"head\" or \"hand\" or \"fix\"", needed: true, help: "As for `camera.setRig`." },
-      { name: "kind", is: "\"path\" or \"stay\" or \"arm\" or \"look\" or \"turn\" or \"shake\" or \"add\"", needed: false, help: "What it does: the first of the level without it, and `look` with a `target`." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which it begins." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "len", is: "a time in flicks", needed: false, help: "How long it goes on. Without it to the end of the scene." },
-      { name: "blend", is: "a time in flicks", needed: false, help: "How long it takes to change over. Without it as long as the one before still goes on." },
-      { name: "values", is: "as in the example", needed: false, help: "As for `camera.setRig`." },
-      { name: "p", is: "a list of 3, each a number", needed: false, help: "As for `camera.setRig`." },
-      { name: "target", is: "pl_…", needed: false, help: "What a `look` looks at." },
-      { name: "seed", is: "a whole number", needed: false, help: "Another number is another hand." },
-      { name: "into", is: "ly_…", needed: false, help: "As for `camera.setRig`." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "level", is: "\"base\" or \"arm\" or \"head\" or \"hand\" or \"fix\"", needed: true },
+      { name: "kind", is: "\"path\" or \"stay\" or \"arm\" or \"look\" or \"turn\" or \"shake\" or \"add\"", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "len", is: "a time in flicks", needed: false },
+      { name: "blend", is: "a time in flicks", needed: false },
+      { name: "values", is: "as in the example", needed: false },
+      { name: "p", is: "a list of 3, each a number", needed: false },
+      { name: "target", is: "pl_…", needed: false },
+      { name: "seed", is: "a whole number", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
     ],
     when: ["engine", "placement", "here"],
     example: "{\"placement\":\"pl_…\",\"level\":\"base\",\"t\":705600000,\"blend\":352800000,\"values\":{\"length\":2,\"raise\":30},\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
@@ -101,13 +93,12 @@ export const TABLE = [
   {
     name: "camera.createFromView", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "보는 곳에 카메라 놓기", en: "Place a camera where you look from" },
-    help: "Makes a camera that sees what is seen now, and puts it there.",
     args: [
-      { name: "id", is: "a new pl_…", needed: true, help: "The camera in the scene." },
-      { name: "newEntity", is: "a new en_…", needed: true, help: "The camera itself." },
-      { name: "scene", is: "sc_…", needed: true, help: "The scene it is put into." },
-      { name: "name", is: "a text", needed: true, help: "What it is called." },
-      { name: "view", is: "{ p, q, lens, sensor }", needed: true, help: "From where one looks." },
+      { name: "id", is: "a new pl_…", needed: true },
+      { name: "newEntity", is: "a new en_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "name", is: "a text", needed: true },
+      { name: "view", is: "{ p, q, lens, sensor }", needed: true },
     ],
     when: ["engine", "stage"],
     example: "{\"id\":\"pl_…\",\"newEntity\":\"en_…\",\"scene\":\"sc_…\",\"name\":\"A\",\"view\":{\"p\":[1,1,1]}}",
@@ -115,12 +106,11 @@ export const TABLE = [
   {
     name: "camera.deleteSpan", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "카메라 층의 구간 지우기", en: "Take a part under a camera away" },
-    help: "Takes a part of a level under a camera away.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "The camera." },
-      { name: "level", is: "\"base\" or \"arm\" or \"head\" or \"hand\" or \"fix\"", needed: true, help: "As for `camera.setRig`." },
-      { name: "span", is: "a whole number", needed: true, help: "Which part of the level, from 0." },
-      { name: "into", is: "ly_…", needed: false, help: "As for `camera.setRig`." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "level", is: "\"base\" or \"arm\" or \"head\" or \"hand\" or \"fix\"", needed: true },
+      { name: "span", is: "a whole number", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"level\":\"base\",\"span\":0}",
@@ -128,12 +118,11 @@ export const TABLE = [
   {
     name: "camera.explain", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "카메라 층마다 한 일", en: "What each level under a camera does" },
-    help: "What each level under a camera does at a moment: of a camera at `t`, or of the one that a film shows at `T`.",
     args: [
-      { name: "placement", is: "pl_…", needed: false, help: "The camera." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "film", is: "fi_…", needed: false, help: "Or the film." },
-      { name: "T", is: "a time in flicks", needed: false, help: "The moment of the film." },
+      { name: "placement", is: "pl_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
@@ -141,25 +130,24 @@ export const TABLE = [
   {
     name: "camera.setRig", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "카메라 층 고치기", en: "What a camera stands on" },
-    help: "Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "The camera." },
-      { name: "level", is: "\"base\" or \"arm\" or \"head\" or \"hand\" or \"fix\"", needed: true, help: "`base` is a dolly, `arm` a crane, `head` a tripod head, `hand` the hand that holds it, and `fix` puts the picture right at the end." },
-      { name: "on", is: "true or false", needed: false, help: "Whether the level does anything." },
-      { name: "span", is: "a whole number", needed: false, help: "Which part of the level, from 0. Not needed when there is only one." },
-      { name: "kind", is: "\"path\" or \"stay\" or \"arm\" or \"look\" or \"turn\" or \"shake\" or \"add\"", needed: false, help: "What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the head, `shake`, and `add` for the last one." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which it begins." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "len", is: "a time in flicks", needed: false, help: "How long it goes on. Without it as before, or to the end of the scene." },
-      { name: "always", is: "true or false", needed: false, help: "`true` lets it go on always." },
-      { name: "blend", is: "a time in flicks", needed: false, help: "How long it takes to change over to it, and away from it." },
-      { name: "values", is: "as in the example", needed: false, help: "Its numbers by their names, in meters and degrees: `length raise swing` of an arm, `pan tilt roll` of a head and at the end, `size roll speed` of a hand. `null` takes one away." },
-      { name: "p", is: "a list of 3, each a number", needed: false, help: "Where it stays, or how much further it goes at the end, in meters." },
-      { name: "target", is: "pl_…", needed: false, help: "What a `look` looks at." },
-      { name: "seed", is: "a whole number", needed: false, help: "Another number is another hand." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that has a rig, or was made by hand." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "level", is: "\"base\" or \"arm\" or \"head\" or \"hand\" or \"fix\"", needed: true },
+      { name: "on", is: "true or false", needed: false },
+      { name: "span", is: "a whole number", needed: false },
+      { name: "kind", is: "\"path\" or \"stay\" or \"arm\" or \"look\" or \"turn\" or \"shake\" or \"add\"", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "len", is: "a time in flicks", needed: false },
+      { name: "always", is: "true or false", needed: false },
+      { name: "blend", is: "a time in flicks", needed: false },
+      { name: "values", is: "as in the example", needed: false },
+      { name: "p", is: "a list of 3, each a number", needed: false },
+      { name: "target", is: "pl_…", needed: false },
+      { name: "seed", is: "a whole number", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"level\":\"base\",\"span\":0,\"t\":705600000,\"values\":{\"length\":2,\"raise\":30},\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
@@ -167,17 +155,16 @@ export const TABLE = [
   {
     name: "camera.setShake", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "손으로 든 느낌", en: "Hold a camera in the hand" },
-    help: "Lets a camera shake as if a hand held it. Only what is said changes. It is as large in the picture with every lens.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "The camera." },
-      { name: "size", is: "a number", needed: false, help: "How far the picture goes from side to side, as a part of its width. At first 0.01." },
-      { name: "roll", is: "a number", needed: false, help: "How far it leans from side to side, in degrees. At first 0.3." },
-      { name: "speed", is: "a number", needed: false, help: "How many times as fast." },
-      { name: "seed", is: "a whole number", needed: false, help: "Another number is another hand." },
-      { name: "span", is: "a whole number", needed: false, help: "Which part of the level `hand`, from 0. Without it the first that shakes." },
-      { name: "into", is: "ly_…", needed: false, help: "As for `camera.setRig`." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "size", is: "a number", needed: false },
+      { name: "roll", is: "a number", needed: false },
+      { name: "speed", is: "a number", needed: false },
+      { name: "seed", is: "a whole number", needed: false },
+      { name: "span", is: "a whole number", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"size\":0.01,\"roll\":0.3,\"speed\":1.5,\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
@@ -185,11 +172,10 @@ export const TABLE = [
   {
     name: "color.convert", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "색 공간 바꾸기", en: "A color in another space" },
-    help: "The same color in another space, and what it looks like on a page.",
     args: [
-      { name: "color", is: "as in the example", needed: true, help: "The color as it is written." },
-      { name: "to", is: "\"srgb\" or \"p3\" or \"acescg\" or \"linear\"", needed: true, help: "The other space." },
-      { name: "surface", is: "true or false", needed: false, help: "Whether something is made of it. Then it is never brighter than white." },
+      { name: "color", is: "as in the example", needed: true },
+      { name: "to", is: "\"srgb\" or \"p3\" or \"acescg\" or \"linear\"", needed: true },
+      { name: "surface", is: "true or false", needed: false },
     ],
     when: ["engine"],
     example: "{\"color\":{\"space\":\"srgb\",\"v\":[1,0,0]},\"to\":\"srgb\"}",
@@ -197,14 +183,13 @@ export const TABLE = [
   {
     name: "data.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "큰 자료 만들기", en: "Make data" },
-    help: "Makes a record for data that is too big for a text, such as the points of a model. Its pieces are files, and they are there before.",
     args: [
-      { name: "id", is: "a new da_…", needed: true, help: "The new data." },
-      { name: "name", is: "a text", needed: true, help: "What it is called." },
-      { name: "mime", is: "a text", needed: false, help: "What sort of data it is." },
-      { name: "item", is: "a whole number from 1", needed: false, help: "So many bytes are never torn apart, like the 12 of a point." },
-      { name: "word", is: "a whole number from 1", needed: false, help: "After so many bytes comes something of the same kind. At most 255." },
-      { name: "parts", is: "a list, each Piece", needed: true, help: "The pieces, which are all of it one after another." },
+      { name: "id", is: "a new da_…", needed: true },
+      { name: "name", is: "a text", needed: true },
+      { name: "mime", is: "a text", needed: false },
+      { name: "item", is: "a whole number from 1", needed: false },
+      { name: "word", is: "a whole number from 1", needed: false },
+      { name: "parts", is: "a list, each Piece", needed: true },
     ],
     when: ["engine"],
     example: "{\"id\":\"da_…\",\"name\":\"A\",\"mime\":\"application/octet-stream\",\"item\":12,\"word\":12,\"parts\":[{\"hash\":\"2fc5d97a1a5f779f72036bc4c09f6d95c2e902d6f390cc00bce6b685a97db6f4\",\"bytes\":13,\"full\":12}]}",
@@ -212,9 +197,8 @@ export const TABLE = [
   {
     name: "data.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "큰 자료 지우기", en: "Delete data" },
-    help: "Takes the record away. Its pieces stay, so that this can be taken back.",
     args: [
-      { name: "data", is: "da_…", needed: true, help: "The data." },
+      { name: "data", is: "da_…", needed: true },
     ],
     when: ["engine"],
     example: "{\"data\":\"da_…\"}",
@@ -222,10 +206,9 @@ export const TABLE = [
   {
     name: "data.swap", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "큰 자료의 조각 바꾸기", en: "Swap pieces of data" },
-    help: "Puts other pieces in the places of some, one after another. Whatever is done at once, like one stroke, is one step.",
     args: [
-      { name: "data", is: "da_…", needed: true, help: "The data." },
-      { name: "swaps", is: "a list, each { index, from, to }", needed: true, help: "What is at an index now and what will be there. Only at the end there can be nothing." },
+      { name: "data", is: "da_…", needed: true },
+      { name: "swaps", is: "a list, each { index, from, to }", needed: true },
     ],
     when: ["engine"],
     example: "{\"data\":\"da_…\",\"swaps\":[{\"index\":0,\"from\":{\"hash\":\"2fc5d97a1a5f779f72036bc4c09f6d95c2e902d6f390cc00bce6b685a97db6f4\",\"bytes\":13,\"full\":12},\"to\":{\"hash\":\"c52e6cf3be167d9581359ed1c852b487ccc55d5dbb3c0bf9d343c420d060e42d\",\"bytes\":25,\"full\":24}}]}",
@@ -233,9 +216,8 @@ export const TABLE = [
   {
     name: "drag.begin", kind: "drag", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "끌기 시작", en: "Begin to drag" },
-    help: "Begins to drag. Until it ends, the project only looks changed.",
     args: [
-      { name: "name", is: "a text", needed: true, help: "The command it will be in the end." },
+      { name: "name", is: "a text", needed: true },
     ],
     when: ["engine"],
     example: "{\"name\":\"placement.move\"}",
@@ -243,7 +225,6 @@ export const TABLE = [
   {
     name: "drag.cancel", kind: "drag", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "끌기 그만두기", en: "Give up dragging" },
-    help: "Ends it as if nothing had been.",
     args: [],
     when: ["engine", "dragging"],
     example: "{}",
@@ -251,7 +232,6 @@ export const TABLE = [
   {
     name: "drag.commit", kind: "drag", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "놓기", en: "Let go" },
-    help: "Runs the command as it was last, as one step.",
     args: [],
     when: ["engine", "dragging"],
     example: "{}",
@@ -259,9 +239,8 @@ export const TABLE = [
   {
     name: "drag.update", kind: "drag", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "끄는 중", en: "Go on dragging" },
-    help: "Says how it is now. Only the last time counts.",
     args: [
-      { name: "args", is: "as in the example", needed: true, help: "All arguments of the command." },
+      { name: "args", is: "as in the example", needed: true },
     ],
     when: ["engine", "dragging"],
     example: "{\"args\":{\"placement\":\"pl_…\",\"p\":[1,0,2]}}",
@@ -269,7 +248,6 @@ export const TABLE = [
   {
     name: "engine.card", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "그래픽카드", en: "The graphics card" },
-    help: "The graphics card, and how big a picture it can make.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -277,7 +255,6 @@ export const TABLE = [
   {
     name: "engine.restart", kind: "app", permission: "see", cost: "long", cancel: false,
     title: { ko: "엔진 다시 켜기", en: "Restart the engine" },
-    help: "Starts the engine again after it stopped, with everything that was done.",
     args: [],
     when: [],
     example: "{}",
@@ -285,7 +262,6 @@ export const TABLE = [
   {
     name: "engine.views", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "화면의 그림들", en: "The pictures on screen" },
-    help: "The pictures that are on screen now, and which moment each of them shows.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -293,13 +269,12 @@ export const TABLE = [
   {
     name: "entity.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "엔티티 만들기", en: "Make an entity" },
-    help: "Makes something that can be put into scenes.",
     args: [
-      { name: "id", is: "a new en_…", needed: true, help: "The new entity." },
-      { name: "name", is: "a text", needed: true, help: "What it is called." },
-      { name: "kind", is: "\"shape\" or \"camera\" or \"light\"", needed: true, help: "What sort of thing it is." },
-      { name: "body", is: "as in the example", needed: false, help: "What it is made of, with its measures in meters. A shape needs one." },
-      { name: "category", is: "a text", needed: false, help: "Where it is found in the library. Without one, what its kind says." },
+      { name: "id", is: "a new en_…", needed: true },
+      { name: "name", is: "a text", needed: true },
+      { name: "kind", is: "\"shape\" or \"camera\" or \"light\"", needed: true },
+      { name: "body", is: "as in the example", needed: false },
+      { name: "category", is: "a text", needed: false },
     ],
     when: ["engine"],
     example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
@@ -307,9 +282,8 @@ export const TABLE = [
   {
     name: "entity.mesh", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "모양이 무엇으로 되어 있나", en: "What a shape is made of" },
-    help: "What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
+      { name: "entity", is: "en_…", needed: true },
     ],
     when: ["engine", "entity"],
     example: "{\"entity\":\"en_…\"}",
@@ -317,10 +291,9 @@ export const TABLE = [
   {
     name: "entity.rename", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "엔티티 이름 바꾸기", en: "Rename an entity" },
-    help: "Gives an entity another name.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
-      { name: "name", is: "a text", needed: true, help: "What it is called from now on." },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "name", is: "a text", needed: true },
     ],
     when: ["engine", "entity"],
     example: "{\"entity\":\"en_…\",\"name\":\"A\"}",
@@ -328,10 +301,9 @@ export const TABLE = [
   {
     name: "entity.resetMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "재질을 처음으로", en: "Reset the material of an entity" },
-    help: "Takes out what is written about the surface of an entity. It is grey plastic then.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
-      { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "slot", is: "a text", needed: false },
     ],
     when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\"}",
@@ -339,10 +311,9 @@ export const TABLE = [
   {
     name: "entity.setBody", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "모양과 크기 바꾸기", en: "Change the shape of an entity" },
-    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
-      { name: "body", is: "as in the example", needed: true, help: "The part of its body that changes." },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "body", is: "as in the example", needed: true },
     ],
     when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
@@ -350,12 +321,11 @@ export const TABLE = [
   {
     name: "entity.setMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "재질 바꾸기", en: "Change the material of an entity" },
-    help: "Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
-      { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
-      { name: "values", is: "as in the example", needed: false, help: "What changes. `material.values` has all names, and how far each number can go." },
-      { name: "maps", is: "as in the example", needed: false, help: "The pictures that values come from instead, by the same names. `picture.add` says what the `asset` of a file is. `null` takes one out." },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "slot", is: "a text", needed: false },
+      { name: "values", is: "as in the example", needed: false },
+      { name: "maps", is: "as in the example", needed: false },
     ],
     when: ["engine", "entity", "shape"],
     example: "{\"entity\":\"en_…\",\"values\":{\"base_color\":{\"space\":\"srgb\",\"v\":[0.8,0.2,0.1]}},\"maps\":{\"base_color\":{\"asset\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"size\":[0.5,0.5]}}}",
@@ -363,14 +333,13 @@ export const TABLE = [
   {
     name: "entity.setSourceInfo", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "어디서 왔는지 적기", en: "Say where an entity came from" },
-    help: "Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
-      { name: "by", is: "a text", needed: false, help: "Who made it." },
-      { name: "license", is: "a text", needed: false, help: "What it may be used for: a name of SPDX such as `CC-BY-4.0`, or any other text." },
-      { name: "url", is: "a text", needed: false, help: "The address where it was found." },
-      { name: "date", is: "a text", needed: false, help: "When it was received, such as `2026-12-23`." },
-      { name: "made", is: "\"human\" or \"mixed\" or \"ai\" or \"unknown\"", needed: false, help: "Whether people made it, a model, or both." },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "by", is: "a text", needed: false },
+      { name: "license", is: "a text", needed: false },
+      { name: "url", is: "a text", needed: false },
+      { name: "date", is: "a text", needed: false },
+      { name: "made", is: "\"human\" or \"mixed\" or \"ai\" or \"unknown\"", needed: false },
     ],
     when: ["engine", "entity"],
     example: "{\"entity\":\"en_…\"}",
@@ -378,7 +347,6 @@ export const TABLE = [
   {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보내기 열기", en: "Show or hide the export" },
-    help: "Shows how a film becomes a file, or hides it.",
     args: [],
     when: [],
     example: "{}",
@@ -386,9 +354,8 @@ export const TABLE = [
   {
     name: "export.pictures", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "그림으로 내보내기", en: "Export the pictures" },
-    help: "Begins to make the film into a zip with a PNG for every frame.",
     args: [
-      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false, help: "As big as the film, or how many points the shorter side has. Without it, as chosen." },
+      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
     ],
     when: ["engine", "film"],
     example: "{}",
@@ -396,9 +363,8 @@ export const TABLE = [
   {
     name: "export.size", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보낼 크기", en: "Choose the size to export" },
-    help: "Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can.",
     args: [
-      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: true, help: "As big as the film, or how many points the shorter side has." },
+      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: true },
     ],
     when: [],
     example: "{\"short\":\"film\"}",
@@ -406,7 +372,6 @@ export const TABLE = [
   {
     name: "export.stop", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보내기 멈추기", en: "Stop the export" },
-    help: "Ends the first export in the row of jobs. Nothing is left of it.",
     args: [],
     when: ["exporting"],
     example: "{}",
@@ -414,9 +379,8 @@ export const TABLE = [
   {
     name: "export.video", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "비디오로 내보내기", en: "Export a video" },
-    help: "Begins to make the film into a video.",
     args: [
-      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false, help: "As big as the film, or how many points the shorter side has. Without it, as chosen." },
+      { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
     ],
     when: ["engine", "film"],
     example: "{}",
@@ -424,9 +388,8 @@ export const TABLE = [
   {
     name: "film.choose", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "영화 고르기", en: "Choose a film" },
-    help: "Chooses the film that the timeline and everything else is about, and looks at it.",
     args: [
-      { name: "id", is: "fi_…", needed: true, help: "The film." },
+      { name: "id", is: "fi_…", needed: true },
     ],
     when: ["film"],
     example: "{\"id\":\"fi_…\"}",
@@ -434,10 +397,9 @@ export const TABLE = [
   {
     name: "film.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "영화 만들기", en: "Make a film" },
-    help: "Makes a film without any shot.",
     args: [
-      { name: "id", is: "a new fi_…", needed: true, help: "The new film." },
-      { name: "name", is: "a text", needed: true, help: "What it is called." },
+      { name: "id", is: "a new fi_…", needed: true },
+      { name: "name", is: "a text", needed: true },
     ],
     when: ["engine"],
     example: "{\"id\":\"fi_…\",\"name\":\"A\"}",
@@ -445,9 +407,8 @@ export const TABLE = [
   {
     name: "film.frames", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "영화의 프레임", en: "The frames of a film" },
-    help: "How the frames of a film are spread over its shots.",
     args: [
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
+      { name: "film", is: "fi_…", needed: true },
     ],
     when: ["engine", "film"],
     example: "{\"film\":\"fi_…\"}",
@@ -455,13 +416,12 @@ export const TABLE = [
   {
     name: "film.setFormat", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "영화 규격 바꾸기", en: "Change the format of a film" },
-    help: "Changes the size, the frame rate or the first timecode of a film. Only what is given changes.",
     args: [
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
-      { name: "size", is: "a list of 2, each a whole number from 1", needed: false, help: "How many points a picture has, across and down." },
-      { name: "aspect", is: "a list of 2, each a whole number from 1", needed: false, help: "The ratio of the sides. The size becomes the one with this ratio." },
-      { name: "fps", is: "a list of 2, each a whole number from 1", needed: false, help: "So many frames in so many seconds." },
-      { name: "startTimecode", is: "a text", needed: false, help: "What the first frame is called: hours, minutes, seconds, frames." },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "size", is: "a list of 2, each a whole number from 1", needed: false },
+      { name: "aspect", is: "a list of 2, each a whole number from 1", needed: false },
+      { name: "fps", is: "a list of 2, each a whole number from 1", needed: false },
+      { name: "startTimecode", is: "a text", needed: false },
     ],
     when: ["engine", "film"],
     example: "{\"film\":\"fi_…\",\"size\":[1920,1080],\"fps\":[24,1],\"startTimecode\":\"01:00:00:00\"}",
@@ -469,15 +429,14 @@ export const TABLE = [
   {
     name: "film.setGrade", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "영화의 색 바꾸기", en: "Change the colors of a film" },
-    help: "Changes how the light of a film becomes colors, and what is done to it before that. Only what is given changes.",
     args: [
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
-      { name: "transform", is: "\"aces2\" or \"agx\" or \"plain\"", needed: false, help: "The way from light to the colors of a screen." },
-      { name: "bright", is: "a number", needed: false, help: "In stops: 1 is twice the light. From -20 to 20." },
-      { name: "contrast", is: "a number", needed: false, help: "How far bright and dark are from each other, from 0 to 10. 1 is as it is." },
-      { name: "temperature", is: "a number", needed: false, help: "In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is." },
-      { name: "tint", is: "a number", needed: false, help: "Above 0 more magenta, below 0 more green, from -150 to 150." },
-      { name: "compress", is: "true or false", needed: false, help: "Whether colors that are too strong for the screen are pulled in." },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "transform", is: "\"aces2\" or \"agx\" or \"plain\"", needed: false },
+      { name: "bright", is: "a number", needed: false },
+      { name: "contrast", is: "a number", needed: false },
+      { name: "temperature", is: "a number", needed: false },
+      { name: "tint", is: "a number", needed: false },
+      { name: "compress", is: "true or false", needed: false },
     ],
     when: ["engine", "film"],
     example: "{\"film\":\"fi_…\",\"bright\":1,\"contrast\":1.2,\"temperature\":5000,\"tint\":10}",
@@ -485,9 +444,8 @@ export const TABLE = [
   {
     name: "find.open", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "할 일 찾기", en: "Find something to do" },
-    help: "Finds anything that can be done and does it. When it is open already it is closed.",
     args: [
-      { name: "text", is: "a text", needed: false, help: "What to look for. Then it stays open." },
+      { name: "text", is: "a text", needed: false },
     ],
     when: [],
     example: "{}",
@@ -495,9 +453,8 @@ export const TABLE = [
   {
     name: "help.show", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "도움말 보기", en: "Explain a button" },
-    help: "Tells what a button does and when it can be pressed.",
     args: [
-      { name: "name", is: "a text", needed: false, help: "The name of what it does. Without it the help is closed." },
+      { name: "name", is: "a text", needed: false },
     ],
     when: [],
     example: "{\"name\":\"shot.add\"}",
@@ -505,9 +462,8 @@ export const TABLE = [
   {
     name: "history.goTo", kind: "history", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 단계로 가기", en: "Go to a step" },
-    help: "Takes back or does again until this step is the last one that is done.",
     args: [
-      { name: "step", is: "a whole number", needed: true, help: "The number of the step, or 0 for the beginning." },
+      { name: "step", is: "a whole number", needed: true },
     ],
     when: ["engine"],
     example: "{\"step\":1}",
@@ -515,9 +471,8 @@ export const TABLE = [
   {
     name: "history.list", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "한 일의 목록", en: "What was done" },
-    help: "What was done, the oldest step first.",
     args: [
-      { name: "last", is: "a whole number from 1", needed: false, help: "So many of the newest steps. Without it 200." },
+      { name: "last", is: "a whole number from 1", needed: false },
     ],
     when: ["engine"],
     example: "{\"last\":20}",
@@ -525,7 +480,6 @@ export const TABLE = [
   {
     name: "history.more", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "기록 더 보기", en: "Show older steps" },
-    help: "Shows older steps.",
     args: [],
     when: [],
     example: "{}",
@@ -533,7 +487,6 @@ export const TABLE = [
   {
     name: "history.redo", kind: "history", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다시 하기", en: "Redo" },
-    help: "Does the step again that was taken back last.",
     args: [],
     when: ["engine", "redo"],
     example: "{}",
@@ -541,7 +494,6 @@ export const TABLE = [
   {
     name: "history.size", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "한 일의 크기", en: "How big the history is" },
-    help: "How much memory the steps need.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -549,7 +501,6 @@ export const TABLE = [
   {
     name: "history.undo", kind: "history", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "되돌리기", en: "Undo" },
-    help: "Takes back the last step.",
     args: [],
     when: ["engine", "undo"],
     example: "{}",
@@ -557,9 +508,8 @@ export const TABLE = [
   {
     name: "history.undoThis", kind: "history", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이것만 되돌리기", en: "Undo only this" },
-    help: "Takes back the last thing that was done to these records, and nothing that was done to others since. It becomes a new step.",
     args: [
-      { name: "records", is: "a list, each a text", needed: true, help: "The ids of the records." },
+      { name: "records", is: "a list, each a text", needed: true },
     ],
     when: ["engine", "chosen"],
     example: "{\"records\":[\"en_…\"]}",
@@ -567,9 +517,8 @@ export const TABLE = [
   {
     name: "job.cancel", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "하는 일 취소", en: "Cancel a job" },
-    help: "Ends a job. Nothing is left of it.",
     args: [
-      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+      { name: "job", is: "a text", needed: true },
     ],
     when: ["job"],
     example: "{\"job\":\"jb_…\"}",
@@ -577,9 +526,8 @@ export const TABLE = [
   {
     name: "job.pause", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "하는 일 멈춰 두기", en: "Pause a job" },
-    help: "Lets a job rest. What it has done so far stays, and the next one goes on.",
     args: [
-      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+      { name: "job", is: "a text", needed: true },
     ],
     when: ["job"],
     example: "{\"job\":\"jb_…\"}",
@@ -587,10 +535,9 @@ export const TABLE = [
   {
     name: "job.reorder", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "하는 일 차례 바꾸기", en: "Move a job" },
-    help: "Puts a job somewhere else in the row. The first one is done first.",
     args: [
-      { name: "job", is: "a text", needed: true, help: "The id of the job." },
-      { name: "before", is: "a text", needed: false, help: "The job that comes right after it. Without one it goes to the end." },
+      { name: "job", is: "a text", needed: true },
+      { name: "before", is: "a text", needed: false },
     ],
     when: ["job"],
     example: "{\"job\":\"jb_…\",\"before\":\"jb_…\"}",
@@ -598,9 +545,8 @@ export const TABLE = [
   {
     name: "job.resume", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "하는 일 이어 하기", en: "Resume a job" },
-    help: "Lets a job go on that rests.",
     args: [
-      { name: "job", is: "a text", needed: true, help: "The id of the job." },
+      { name: "job", is: "a text", needed: true },
     ],
     when: ["job"],
     example: "{\"job\":\"jb_…\"}",
@@ -608,10 +554,9 @@ export const TABLE = [
   {
     name: "job.retry", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "하는 일 다시 하기", en: "Do a job again" },
-    help: "Does a job again that failed, with the film as it is now.",
     args: [
-      { name: "job", is: "a text", needed: true, help: "The id of the job." },
-      { name: "as", is: "\"video\" or \"pictures\"", needed: false, help: "What to make now. Without it, the same as before." },
+      { name: "job", is: "a text", needed: true },
+      { name: "as", is: "\"video\" or \"pictures\"", needed: false },
     ],
     when: ["job"],
     example: "{\"job\":\"jb_…\"}",
@@ -619,7 +564,6 @@ export const TABLE = [
   {
     name: "jobs.show", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "하는 일 보기", en: "Show or hide the jobs" },
-    help: "Shows what the program is busy with, or hides it.",
     args: [],
     when: [],
     example: "{}",
@@ -627,14 +571,13 @@ export const TABLE = [
   {
     name: "layer.add", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "겹 얹기", en: "Lay a new layer on this motion" },
-    help: "Lays an empty layer on what moves something. What is changed in it changes what is seen, and nothing below it. As long as it is empty, all stays as it is.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "layer", is: "a new ly_…", needed: true, help: "The new layer." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "mode", is: "\"add\" or \"over\"", needed: false, help: "Whether it says how much more, or covers what is below it. Without it `add`." },
-      { name: "name", is: "a text", needed: false, help: "What it is called." },
-      { name: "index", is: "a whole number", needed: false, help: "How many layers are below it. Without it all are." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "a new ly_…", needed: true },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "mode", is: "\"add\" or \"over\"", needed: false },
+      { name: "name", is: "a text", needed: false },
+      { name: "index", is: "a whole number", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"take\":\"tk_…\"}",
@@ -642,10 +585,9 @@ export const TABLE = [
   {
     name: "layer.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "겹 지우기", en: "Take a layer away" },
-    help: "Takes a layer away. What is below it is seen again as it was.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "layer", is: "ly_…", needed: true, help: "The layer." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "ly_…", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\"}",
@@ -653,14 +595,13 @@ export const TABLE = [
   {
     name: "layer.fade", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "겹이 스며들어 사라지기", en: "Let a layer have no effect from here" },
-    help: "Lets a layer go away gently, so that it does nothing from a moment on, or nothing until then.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "layer", is: "ly_…", needed: true, help: "The layer." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene from which on, or up to which, it does nothing." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "len", is: "a time in flicks", needed: true, help: "How long it takes until then, or from then on." },
-      { name: "side", is: "\"after\" or \"before\"", needed: false, help: "Whether it does nothing after the moment, or before it. Without it `after`." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "ly_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "len", is: "a time in flicks", needed: true },
+      { name: "side", is: "\"after\" or \"before\"", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"t\":705600000,\"len\":352800000}",
@@ -668,11 +609,10 @@ export const TABLE = [
   {
     name: "layer.reorder", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "겹 차례 바꾸기", en: "Lay a layer somewhere else" },
-    help: "Puts a layer between two others, or below or on top of all.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "layer", is: "ly_…", needed: true, help: "The layer." },
-      { name: "index", is: "a whole number", needed: true, help: "How many of the others are below it." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "ly_…", needed: true },
+      { name: "index", is: "a whole number", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"index\":1}",
@@ -680,19 +620,18 @@ export const TABLE = [
   {
     name: "layer.set", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "겹 고치기", en: "How a layer counts" },
-    help: "Says how a layer counts. Only what is said changes.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "layer", is: "ly_…", needed: true, help: "The layer." },
-      { name: "name", is: "a text", needed: false, help: "What it is called." },
-      { name: "on", is: "true or false", needed: false, help: "Whether it counts at all." },
-      { name: "solo", is: "true or false", needed: false, help: "Whether only this one is seen, and others that say so too. A film that is made has all." },
-      { name: "locked", is: "true or false", needed: false, help: "Whether nobody can change it. Nothing else can be said together with that." },
-      { name: "fields", is: "a list, each a text", needed: false, help: "Which values it is about: `position`, `facing` and any that has keys. None is all." },
-      { name: "mode", is: "\"add\" or \"over\"", needed: false, help: "Whether it says how much more, or covers what is below it. What is in it stays, and so means something else then." },
-      { name: "weight", is: "a number", needed: false, help: "How much of it counts: 1 is all, and 0 is nothing." },
-      { name: "t", is: "a time in flicks", needed: false, help: "Only with `weight`: the moment of the scene at which it is this much. Without a moment it always is." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "ly_…", needed: true },
+      { name: "name", is: "a text", needed: false },
+      { name: "on", is: "true or false", needed: false },
+      { name: "solo", is: "true or false", needed: false },
+      { name: "locked", is: "true or false", needed: false },
+      { name: "fields", is: "a list, each a text", needed: false },
+      { name: "mode", is: "\"add\" or \"over\"", needed: false },
+      { name: "weight", is: "a number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"fields\":[\"position\"],\"weight\":0.5,\"t\":705600000}",
@@ -700,10 +639,9 @@ export const TABLE = [
   {
     name: "layout.resize", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "칸 크기 바꾸기", en: "Resize a panel" },
-    help: "Makes a panel bigger or smaller.",
     args: [
-      { name: "edge", is: "\"left\" or \"right\" or \"bottom\"", needed: true, help: "Which one." },
-      { name: "size", is: "a number", needed: true, help: "In points of the screen." },
+      { name: "edge", is: "\"left\" or \"right\" or \"bottom\"", needed: true },
+      { name: "size", is: "a number", needed: true },
     ],
     when: [],
     example: "{\"edge\":\"left\",\"size\":300}",
@@ -711,9 +649,8 @@ export const TABLE = [
   {
     name: "material.notDrawn", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "겉에서 아직 안 보이는 것", en: "What is not seen of a surface" },
-    help: "What is written about surfaces and is not seen in pictures.",
     args: [
-      { name: "entity", is: "en_…", needed: false, help: "Only this entity, and otherwise all of them." },
+      { name: "entity", is: "en_…", needed: false },
     ],
     when: ["engine"],
     example: "{}",
@@ -721,10 +658,9 @@ export const TABLE = [
   {
     name: "material.values", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "겉의 값 모두", en: "All values of a surface" },
-    help: "Everything that can be said about the surface of an entity, and what it is now.",
     args: [
-      { name: "entity", is: "en_…", needed: true, help: "The entity." },
-      { name: "slot", is: "a text", needed: false, help: "Which part of it. A basic shape has only `main`." },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "slot", is: "a text", needed: false },
     ],
     when: ["engine", "entity"],
     example: "{\"entity\":\"en_…\"}",
@@ -732,10 +668,9 @@ export const TABLE = [
   {
     name: "motion.clear", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "움직임 지우기", en: "Make it stand still" },
-    help: "Takes away everything that moves something, and what turns it over time. It stands still from now on. Other values that change with time go on doing that.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What stands still." },
-      { name: "p", is: "a list of 3, each a number", needed: false, help: "Where it stands, in meters. Without it where it stood before." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "p", is: "a list of 3, each a number", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\"}",
@@ -743,11 +678,10 @@ export const TABLE = [
   {
     name: "motion.clearPointTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "지점의 시각 빼기", en: "Take the time of a point away" },
-    help: "Takes the moment of a point away. It only bends the path from now on, and nothing else has another moment.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "point", is: "pt_…", needed: true, help: "The point: neither the first nor the last one with a moment." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\"}",
@@ -755,14 +689,13 @@ export const TABLE = [
   {
     name: "motion.deleteKeys", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 순간의 값 지우기", en: "Forget a value at this moment" },
-    help: "Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last.",
     args: [
-      { name: "of", is: "pl_…", needed: true, help: "Whose value it is." },
-      { name: "field", is: "a text", needed: true, help: "The way to the value." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "all", is: "true or false", needed: false, help: "Whether all go away, and not only this one. It stays as it is at this moment then." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "of", is: "pl_…", needed: true },
+      { name: "field", is: "a text", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "all", is: "true or false", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000}",
@@ -770,11 +703,10 @@ export const TABLE = [
   {
     name: "motion.deletePoints", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "지점 지우기", en: "Delete points of a path" },
-    help: "Takes points out of a path. When the first or the last one goes, the one that is at that end now gets the moment at which it was passed.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "points", is: "a list, each pt_…", needed: true, help: "The points." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "points", is: "a list, each pt_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"points\":[\"pt_…\"]}",
@@ -782,10 +714,9 @@ export const TABLE = [
   {
     name: "motion.evenSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "고른 빠르기", en: "Make it equally fast everywhere" },
-    help: "Makes something equally fast on its whole path. It begins, ends and stays when it did.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\"}",
@@ -793,10 +724,9 @@ export const TABLE = [
   {
     name: "motion.facing", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "어디를 보나 묻기", en: "What it looks at" },
-    help: "What decides which way something looks.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What looks there." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
@@ -804,12 +734,11 @@ export const TABLE = [
   {
     name: "motion.gimbal", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "축이 겹치는 정도", en: "How much its axes overlap" },
-    help: "How much two of the three axes lie on each other around which something is turned: from 0 to 100. The more, the faster it can spin around where it goes from one moment to another.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
-      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: false, help: "How it would be in this order, the outermost axis first. Without it as it is." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: false },
+      { name: "t", is: "a time in flicks", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
@@ -817,14 +746,13 @@ export const TABLE = [
   {
     name: "motion.insertPoint", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "휘는 자리 넣기", en: "Bend a path here" },
-    help: "Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "after", is: "pt_…", needed: true, help: "The point right before the new one." },
-      { name: "u", is: "a number", needed: true, help: "Where on the curve from that to the next point: more than 0 and less than 1." },
-      { name: "by", is: "a list of 3, each a number", needed: false, help: "How far the new point goes from there, in meters." },
-      { name: "point", is: "a new pt_…", needed: true, help: "The new point." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "after", is: "pt_…", needed: true },
+      { name: "u", is: "a number", needed: true },
+      { name: "by", is: "a list of 3, each a number", needed: false },
+      { name: "point", is: "a new pt_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"after\":\"pt_…\",\"u\":0.5,\"point\":\"pt_…\"}",
@@ -832,10 +760,9 @@ export const TABLE = [
   {
     name: "motion.layers", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "겹의 목록", en: "The layers of a motion" },
-    help: "What lies on what of all that moves something, the lowest layer first.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
@@ -843,10 +770,9 @@ export const TABLE = [
   {
     name: "motion.legs", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "구간마다의 빠르기", en: "How fast it moves from point to point" },
-    help: "How something moves along its path: when it comes to each point and how fast it is there, and from each point with a moment to the next, how far that is, how long it takes and how fast it is on average.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
@@ -854,12 +780,11 @@ export const TABLE = [
   {
     name: "motion.movePoints", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "지점 옮기기", en: "Move points of a path" },
-    help: "Moves points of a path. Each keeps its moment and its handles.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "points", is: "a list, each pt_…", needed: true, help: "The points." },
-      { name: "by", is: "a list of 3, each a number", needed: true, help: "How far they go, in meters." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "points", is: "a list, each pt_…", needed: true },
+      { name: "by", is: "a list of 3, each a number", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"points\":[\"pt_…\"],\"by\":[1,1,1]}",
@@ -867,10 +792,9 @@ export const TABLE = [
   {
     name: "motion.path", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "움직이는 길", en: "The path of something" },
-    help: "The points where things have to be and when, and the way through them.",
     args: [
-      { name: "placements", is: "a list, each pl_…", needed: true, help: "What moves." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine"],
     example: "{\"placements\":[\"pl_…\"]}",
@@ -878,12 +802,11 @@ export const TABLE = [
   {
     name: "motion.setArrive", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "도착하는 빠르기", en: "Say how fast it comes to a point" },
-    help: "Says how fast something comes to a point.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "point", is: "pt_…", needed: true, help: "The point." },
-      { name: "to", is: "\"auto\" or \"even\" or \"slow\" or a number", needed: true, help: "As it fits, as fast as on the way there, gently until it stands, or so many meters per second." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "to", is: "\"auto\" or \"even\" or \"slow\" or a number", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"to\":\"slow\"}",
@@ -891,18 +814,17 @@ export const TABLE = [
   {
     name: "motion.setFacing", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "어디를 보나", en: "Which way it looks" },
-    help: "Says which way something looks: as it was turned by hand, where its path goes, or at something else that stands in the scene. Only one of these counts at a time.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What looks there." },
-      { name: "kind", is: "\"stand\" or \"along\" or \"at\"", needed: true, help: "`stand` is as it was turned by hand, `along` where its path goes, and `at` at `target`." },
-      { name: "reach", is: "a number", needed: false, help: "Only for `along`: over how many meters of the path it turns. Without it as before, or 2.5." },
-      { name: "backwards", is: "true or false", needed: false, help: "Only for `along`: whether it goes backwards." },
-      { name: "tilt", is: "true or false", needed: false, help: "Only for `along`: whether it looks up and down with the path." },
-      { name: "target", is: "pl_…", needed: false, help: "Only for `at`: at what." },
-      { name: "part", is: "a text", needed: false, help: "Only for `at`: a part of that. So far it looks at the whole of it." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "kind", is: "\"stand\" or \"along\" or \"at\"", needed: true },
+      { name: "reach", is: "a number", needed: false },
+      { name: "backwards", is: "true or false", needed: false },
+      { name: "tilt", is: "true or false", needed: false },
+      { name: "target", is: "pl_…", needed: false },
+      { name: "part", is: "a text", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"kind\":\"stand\",\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
@@ -910,16 +832,15 @@ export const TABLE = [
   {
     name: "motion.setKeyShape", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다음 값까지 어떻게", en: "How a value goes on from here" },
-    help: "Says how a value goes on from a moment to the next one.",
     args: [
-      { name: "of", is: "pl_…", needed: true, help: "Whose value it is." },
-      { name: "field", is: "a text", needed: true, help: "The way to the value." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "shape", is: "\"auto\" or \"line\" or \"step\" or \"free\"", needed: false, help: "`auto` is smooth and never goes too far, `line` is even, `step` waits and jumps, and `free` goes where the handles say. It begins with those that change nothing." },
-      { name: "in", is: "as in the example", needed: false, help: "How far from here the handle is on the way in." },
-      { name: "out", is: "as in the example", needed: false, help: "The same on the way out." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "of", is: "pl_…", needed: true },
+      { name: "field", is: "a text", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "shape", is: "\"auto\" or \"line\" or \"step\" or \"free\"", needed: false },
+      { name: "in", is: "as in the example", needed: false },
+      { name: "out", is: "as in the example", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000,\"in\":{\"t\":-235200000,\"v\":[0,0,0]},\"out\":{\"t\":235200000,\"v\":[0,0,0]}}",
@@ -927,12 +848,11 @@ export const TABLE = [
   {
     name: "motion.setLeave", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "떠나는 빠르기", en: "Say how fast it leaves a point" },
-    help: "Says how fast something leaves a point.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "point", is: "pt_…", needed: true, help: "The point." },
-      { name: "to", is: "\"auto\" or \"even\" or \"slow\" or a number", needed: true, help: "As it fits, as fast as on the way from there, gently from where it stands, or so many meters per second." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "to", is: "\"auto\" or \"even\" or \"slow\" or a number", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"to\":\"slow\"}",
@@ -940,17 +860,16 @@ export const TABLE = [
   {
     name: "motion.setPointAt", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 순간에 여기", en: "At this moment it is here" },
-    help: "Says where something is at a moment. The first time this makes a path from where it stood when the shot on screen began.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it is then, in meters. When it goes along with something else, as seen from there. The layer gets what it needs for that." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
-      { name: "point", is: "a new pt_…", needed: false, help: "Needed when there is no point at this moment yet." },
-      { name: "start", is: "a new pt_…", needed: false, help: "Needed when the path begins earlier with this." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "p", is: "a list of 3, each a number", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+      { name: "point", is: "a new pt_…", needed: false },
+      { name: "start", is: "a new pt_…", needed: false },
     ],
     when: ["engine", "placement", "here"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000,\"p\":[1,1,1],\"take\":\"tk_…\",\"layer\":\"ly_…\",\"point\":\"pt_…\",\"start\":\"pt_…\"}",
@@ -958,12 +877,11 @@ export const TABLE = [
   {
     name: "motion.setPointName", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "지점 이름", en: "Name a point of a path" },
-    help: "Gives a point of a path a name.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves." },
-      { name: "point", is: "pt_…", needed: true, help: "The point." },
-      { name: "name", is: "a text", needed: true, help: "What it is called from now on. An empty text takes the name away." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "name", is: "a text", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"name\":\"A\"}",
@@ -971,14 +889,13 @@ export const TABLE = [
   {
     name: "motion.setPointShape", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "지점의 모양", en: "Shape a point of a path" },
-    help: "Says how a path goes through a point. Points at one place are one corner and get the same.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "point", is: "pt_…", needed: true, help: "The point." },
-      { name: "shape", is: "\"auto\" or \"corner\" or \"free\"", needed: true, help: "Smoothly, straight in and out, or as two handles say." },
-      { name: "in", is: "a list of 3, each a number", needed: false, help: "How far from the point the handle on the way in is, in meters. Only when it is free. Without it the way stays as it is there." },
-      { name: "out", is: "a list of 3, each a number", needed: false, help: "The same on the way out." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "shape", is: "\"auto\" or \"corner\" or \"free\"", needed: true },
+      { name: "in", is: "a list of 3, each a number", needed: false },
+      { name: "out", is: "a list of 3, each a number", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"shape\":\"auto\"}",
@@ -986,14 +903,13 @@ export const TABLE = [
   {
     name: "motion.setPointTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "지점의 시각", en: "Say when it is at a point" },
-    help: "Says when something comes to a point of its path. What comes later moves along just as much. A point that only bent the path has a moment from now on.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "point", is: "pt_…", needed: true, help: "The point." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "keepRest", is: "true or false", needed: false, help: "Whether all other points keep their moments." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "keepRest", is: "true or false", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"t\":705600000}",
@@ -1001,10 +917,9 @@ export const TABLE = [
   {
     name: "motion.setRotationOrder", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "도는 차례", en: "The order of the three angles" },
-    help: "Says in which order the three angles of something turn it, and gives it others with which it is turned as before at every moment. What changes with time gets the keys it needs for that: at any picture it is a tenth of a degree off at most.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
-      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: true, help: "The outermost axis first. \"YXZ\" turns around z first and around y last. It is what USD, Maya and Blender call ZXY." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"order\":\"XYZ\"}",
@@ -1012,13 +927,12 @@ export const TABLE = [
   {
     name: "motion.setSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "구간의 빠르기", en: "Say how fast it goes from a point" },
-    help: "Says how fast something goes from a point to the next one with a moment. So it comes there at another moment, and what comes later moves along.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "from", is: "pt_…", needed: true, help: "The point where that begins." },
-      { name: "speed", is: "a number", needed: true, help: "How fast it is on average, in meters per second." },
-      { name: "keepRest", is: "true or false", needed: false, help: "Whether all points but the next one keep their moments." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "from", is: "pt_…", needed: true },
+      { name: "speed", is: "a number", needed: true },
+      { name: "keepRest", is: "true or false", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"from\":\"pt_…\",\"speed\":13.9}",
@@ -1026,13 +940,12 @@ export const TABLE = [
   {
     name: "motion.setStay", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "머무는 시간", en: "Say how long it stays at a point" },
-    help: "Says how long something stands still at a point. It comes there when it did, and what comes later moves along.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What moves along the path." },
-      { name: "point", is: "pt_…", needed: true, help: "The point." },
-      { name: "stay", is: "a time in flicks", needed: true, help: "How long." },
-      { name: "keepRest", is: "true or false", needed: false, help: "Whether all other points keep their moments." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "point", is: "pt_…", needed: true },
+      { name: "stay", is: "a time in flicks", needed: true },
+      { name: "keepRest", is: "true or false", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\",\"stay\":705600000}",
@@ -1040,16 +953,15 @@ export const TABLE = [
   {
     name: "motion.setValueKey", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 순간의 값", en: "What a value is at this moment" },
-    help: "Says what a value is at a moment, and so makes it change with time. Between two such moments it goes from the one to the other. `turn.x`, `turn.y` and `turn.z` are the angles in degrees by which something is turned. They can go around more than once.",
     args: [
-      { name: "of", is: "pl_…", needed: true, help: "Whose value it is: something that stands in a scene. Only there it changes." },
-      { name: "field", is: "a text", needed: true, help: "The way to the value. `value.overTime` lists all that can change." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
-      { name: "v", is: "as in the example", needed: false, help: "The value. Without it what it is then anyway. The layer gets what it needs for that." },
-      { name: "take", is: "a new tk_…", needed: false, help: "Needed when nothing moves it yet." },
-      { name: "layer", is: "a new ly_…", needed: false, help: "Needed when nobody moved it by hand yet." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that says so. Without it the uppermost that was made by hand." },
+      { name: "of", is: "pl_…", needed: true },
+      { name: "field", is: "a text", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "v", is: "as in the example", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000,\"v\":[2,2,2],\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
@@ -1057,7 +969,6 @@ export const TABLE = [
   {
     name: "part.fetch", kind: "app", permission: "see", cost: "long", cancel: false,
     title: { ko: "그림과 비디오 조각 받기", en: "Get what reads pictures and writes videos" },
-    help: "Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more.",
     args: [],
     when: [],
     example: "{}",
@@ -1065,7 +976,6 @@ export const TABLE = [
   {
     name: "picture.add", kind: "app", permission: "person", cost: "long", cancel: false,
     title: { ko: "그림 넣기", en: "Add a picture" },
-    help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1073,7 +983,6 @@ export const TABLE = [
   {
     name: "picture.save", kind: "app", permission: "export", cost: "long", cancel: false,
     title: { ko: "사진 저장", en: "Save the picture" },
-    help: "Makes the picture on screen into a file.",
     args: [],
     when: ["later"],
     example: "{}",
@@ -1081,11 +990,10 @@ export const TABLE = [
   {
     name: "placement.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "씬에서 빼기", en: "Take out of the scene" },
-    help: "Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What goes away." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which nothing else moves by this. Without one the beginning." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
@@ -1093,14 +1001,13 @@ export const TABLE = [
   {
     name: "placement.drop", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬에 떨구기", en: "Put into a scene" },
-    help: "Puts an entity into a scene. The same one can stand in it many times.",
     args: [
-      { name: "id", is: "a new pl_…", needed: true, help: "What stands there from now on." },
-      { name: "scene", is: "sc_…", needed: true, help: "The scene." },
-      { name: "entity", is: "en_…", needed: true, help: "What is put there." },
-      { name: "p", is: "a list of 3, each a number", needed: false, help: "Where, in meters. Without it in the middle." },
-      { name: "q", is: "a list of 4, each a number", needed: false, help: "Its direction, as a quaternion." },
-      { name: "s", is: "a list of 3, each a number", needed: false, help: "How many times bigger it is. Below 0 is mirrored." },
+      { name: "id", is: "a new pl_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "entity", is: "en_…", needed: true },
+      { name: "p", is: "a list of 3, each a number", needed: false },
+      { name: "q", is: "a list of 4, each a number", needed: false },
+      { name: "s", is: "a list of 3, each a number", needed: false },
     ],
     when: ["engine"],
     example: "{\"id\":\"pl_…\",\"scene\":\"sc_…\",\"entity\":\"en_…\"}",
@@ -1108,10 +1015,9 @@ export const TABLE = [
   {
     name: "placement.move", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "옮기기", en: "Move" },
-    help: "Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What is moved." },
-      { name: "p", is: "a list of 3, each a number", needed: true, help: "Where it goes, in meters." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "p", is: "a list of 3, each a number", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"p\":[1,1,1]}",
@@ -1119,13 +1025,12 @@ export const TABLE = [
   {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
-    help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What is turned." },
-      { name: "q", is: "a list of 4, each a number", needed: false, help: "Its new direction, as a quaternion. This or `e`." },
-      { name: "e", is: "a list of 3, each a number", needed: false, help: "The same as degrees around x, y and z. They stay as they are given, also when they go around more than once." },
-      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: false, help: "In which order these turn it, the outermost axis first. Without it as before, or YXZ: first around z, then x, then y." },
-      { name: "alone", is: "true or false", needed: false, help: "Whether its path stays as it is. While it looks where that goes, only how it leans shows then, and while it looks at something, nothing does." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "q", is: "a list of 4, each a number", needed: false },
+      { name: "e", is: "a list of 3, each a number", needed: false },
+      { name: "order", is: "\"XYZ\" or \"XZY\" or \"YXZ\" or \"YZX\" or \"ZXY\" or \"ZYX\"", needed: false },
+      { name: "alone", is: "true or false", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
@@ -1133,10 +1038,9 @@ export const TABLE = [
   {
     name: "placement.scale", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "크기 바꾸기", en: "Resize" },
-    help: "Makes something in a scene bigger or smaller. Its path stays as it is.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What gets another size." },
-      { name: "s", is: "a list of 3, each a number", needed: true, help: "How many times bigger it is than the entity. Below 0 is mirrored." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "s", is: "a list of 3, each a number", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"s\":[1,1,1]}",
@@ -1144,14 +1048,13 @@ export const TABLE = [
   {
     name: "placement.setParent", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "붙이기", en: "Attach" },
-    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What goes along." },
-      { name: "parent", is: "pl_… or null", needed: false, help: "With what. `null`, or nothing at all, lets it go by itself." },
-      { name: "part", is: "a text", needed: false, help: "With which part of that. So far it goes along with the whole of it." },
-      { name: "inheritScale", is: "true or false", needed: false, help: "Whether the size of that stretches it too. Without this it is as before, or yes." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which it stays where it is. Without one the beginning." },
-      { name: "T", is: "a time in flicks", needed: false, help: "Instead of `t` the moment of the film, as the shot on screen shows it." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "parent", is: "pl_… or null", needed: false },
+      { name: "part", is: "a text", needed: false },
+      { name: "inheritScale", is: "true or false", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
@@ -1159,10 +1062,9 @@ export const TABLE = [
   {
     name: "play.seek", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생 머리 옮기기", en: "Go to a moment of a film" },
-    help: "Goes to a moment of a film, also while it plays.",
     args: [
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the film." },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
     ],
     when: ["engine", "filmSeen"],
     example: "{\"film\":\"fi_…\",\"t\":705600000}",
@@ -1170,7 +1072,6 @@ export const TABLE = [
   {
     name: "play.state", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생 상태", en: "What plays" },
-    help: "Which film plays, and the frame it is at.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1178,7 +1079,6 @@ export const TABLE = [
   {
     name: "play.stop", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "멈추기", en: "Stop" },
-    help: "Stops what plays.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1186,9 +1086,8 @@ export const TABLE = [
   {
     name: "play.toggle", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생하고 멈추기", en: "Play or stop" },
-    help: "Plays a film from where it is, or stops it.",
     args: [
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
+      { name: "film", is: "fi_…", needed: true },
     ],
     when: ["engine", "filmSeen"],
     example: "{\"film\":\"fi_…\"}",
@@ -1196,10 +1095,9 @@ export const TABLE = [
   {
     name: "point.choose", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "지점 고르기", en: "Choose a point of a path" },
-    help: "Chooses a point of the path of what is chosen.",
     args: [
-      { name: "point", is: "a text", needed: true, help: "The point. An empty text is none." },
-      { name: "more", is: "true or false", needed: false, help: "Whether the others stay chosen. Then one that is chosen already is no more." },
+      { name: "point", is: "a text", needed: true },
+      { name: "more", is: "true or false", needed: false },
     ],
     when: ["moves"],
     example: "{\"point\":\"pt_…\"}",
@@ -1207,9 +1105,8 @@ export const TABLE = [
   {
     name: "problems.show", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "잘못된 곳 보기", en: "Show a problem" },
-    help: "Goes to what is wrong and shows what to do about it. Doing it again hides that.",
     args: [
-      { name: "problem", is: "a whole number", needed: false, help: "Its number in the list, from 0 on. Without it the first one." },
+      { name: "problem", is: "a whole number", needed: false },
     ],
     when: [],
     example: "{\"problem\":0}",
@@ -1217,7 +1114,6 @@ export const TABLE = [
   {
     name: "project.calc", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "계산법", en: "Ways of calculating" },
-    help: "The ways of calculating that the project is made with, and those there are.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1225,7 +1121,6 @@ export const TABLE = [
   {
     name: "project.download", kind: "app", permission: "export", cost: "quick", cancel: false,
     title: { ko: "프로젝트 내려받기", en: "Download the project" },
-    help: "Gives the project away as one file.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1233,9 +1128,8 @@ export const TABLE = [
   {
     name: "project.downloadEarlier", kind: "app", permission: "export", cost: "quick", cancel: false,
     title: { ko: "앞 작품 내려받기", en: "Download an earlier project" },
-    help: "Gives a project that is kept in this browser away as one file, just as it is there. That also works for one that cannot be opened.",
     args: [
-      { name: "project", is: "a text", needed: true, help: "Its id in the list of projects." },
+      { name: "project", is: "a text", needed: true },
     ],
     when: ["engine"],
     example: "{\"project\":\"br_…\"}",
@@ -1243,7 +1137,6 @@ export const TABLE = [
   {
     name: "project.editHere", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "여기서 편집", en: "Edit here" },
-    help: "Goes on with the project in this tab when another tab has it. That one saves everything first, and from then on only shows it.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1251,7 +1144,6 @@ export const TABLE = [
   {
     name: "project.followOther", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다른 탭 따라 보기", en: "Follow the other tab" },
-    help: "Gives up what could not be saved here after another tab took the project over, and shows what that one does.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1259,7 +1151,6 @@ export const TABLE = [
   {
     name: "project.keepInBrowser", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "브라우저에 두기", en: "Keep it in this browser" },
-    help: "Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is, and so does what another tab made of it after it took it over.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1267,7 +1158,6 @@ export const TABLE = [
   {
     name: "project.list", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작품 목록", en: "Projects" },
-    help: "Shows the projects that are kept in this browser, the newest first. Doing it again reads the list again.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1275,10 +1165,9 @@ export const TABLE = [
   {
     name: "project.new", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "새 프로젝트", en: "New project" },
-    help: "Begins a new project with a camera and a shot, or one that is a single color.",
     args: [
-      { name: "kind", is: "\"3d\" or \"flat\"", needed: true, help: "With a scene in three dimensions, or flat." },
-      { name: "color", is: "a list of 3, each a number", needed: false, help: "The color of a flat one: red, green and blue from 0 to 1." },
+      { name: "kind", is: "\"3d\" or \"flat\"", needed: true },
+      { name: "color", is: "a list of 3, each a number", needed: false },
     ],
     when: ["engine"],
     example: "{\"kind\":\"3d\"}",
@@ -1286,7 +1175,6 @@ export const TABLE = [
   {
     name: "project.open", kind: "app", permission: "person", cost: "long", cancel: false,
     title: { ko: "프로젝트 열기", en: "Open a project" },
-    help: "Lets somebody choose a project, and opens it. Nothing is saved in it.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1294,9 +1182,8 @@ export const TABLE = [
   {
     name: "project.openEarlier", kind: "app", permission: "edit", cost: "long", cancel: false,
     title: { ko: "앞 작품 열기", en: "Open an earlier project" },
-    help: "Opens a project that is kept in this browser as it was left, with its history. The open one is saved first.",
     args: [
-      { name: "project", is: "a text", needed: true, help: "Its id in the list of projects." },
+      { name: "project", is: "a text", needed: true },
     ],
     when: ["engine"],
     example: "{\"project\":\"br_…\"}",
@@ -1304,7 +1191,6 @@ export const TABLE = [
   {
     name: "project.openExample", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "예제 열기", en: "Open the example" },
-    help: "Opens the film that comes with this program, as new as the first time.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1312,7 +1198,6 @@ export const TABLE = [
   {
     name: "project.openFolder", kind: "app", permission: "person", cost: "long", cancel: false,
     title: { ko: "폴더 열고 저장", en: "Open a folder to save in" },
-    help: "Lets somebody choose a folder. From then on everything is saved there.",
     args: [],
     when: ["engine", "folder"],
     example: "{}",
@@ -1320,7 +1205,6 @@ export const TABLE = [
   {
     name: "project.outline", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "프로젝트에 있는 것", en: "What is in the project" },
-    help: "Everything that is in the project, one list for every kind of record.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1328,7 +1212,6 @@ export const TABLE = [
   {
     name: "project.problems", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작품에서 잘못된 곳", en: "What is wrong in the project" },
-    help: "Where something is wrong in the project, and what to do about it.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1336,9 +1219,8 @@ export const TABLE = [
   {
     name: "project.rename", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "프로젝트 이름 바꾸기", en: "Rename the project" },
-    help: "Gives the project another name.",
     args: [
-      { name: "name", is: "a text", needed: true, help: "What it is called from now on." },
+      { name: "name", is: "a text", needed: true },
     ],
     when: ["engine"],
     example: "{\"name\":\"A\"}",
@@ -1346,7 +1228,6 @@ export const TABLE = [
   {
     name: "project.saved", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "저장 상태 보기", en: "Show how it is saved" },
-    help: "Shows where and when the project was saved and how big it is, or hides it.",
     args: [],
     when: ["saved"],
     example: "{}",
@@ -1354,10 +1235,9 @@ export const TABLE = [
   {
     name: "project.setCalc", kind: "command", permission: "person", cost: "quick", cancel: false,
     title: { ko: "계산법 바꾸기", en: "Change a way of calculating" },
-    help: "Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done.",
     args: [
-      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true, help: "What is calculated." },
-      { name: "to", is: "a whole number", needed: true, help: "The number of the way. `project.calc` says which ones there are." },
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true },
+      { name: "to", is: "a whole number", needed: true },
     ],
     when: ["engine"],
     example: "{\"name\":\"path\",\"to\":1}",
@@ -1365,9 +1245,8 @@ export const TABLE = [
   {
     name: "project.setShotNumbers", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 번호 매기는 법", en: "Choose how shots are numbered" },
-    help: "Says how shots are numbered from now on. Those that are there keep their numbers.",
     args: [
-      { name: "style", is: "\"tens\" or \"letters\"", needed: true, help: "`tens` is 012-0030, `letters` is 12A." },
+      { name: "style", is: "\"tens\" or \"letters\"", needed: true },
     ],
     when: ["engine"],
     example: "{\"style\":\"tens\"}",
@@ -1375,7 +1254,6 @@ export const TABLE = [
   {
     name: "project.sleeping", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "적혀 있지만 아직 안 하는 것", en: "What does nothing yet" },
-    help: "What is written in the project and does nothing yet.",
     args: [],
     when: ["engine"],
     example: "{}",
@@ -1383,10 +1261,9 @@ export const TABLE = [
   {
     name: "project.tryCalc", kind: "question", permission: "see", cost: "long", cancel: false,
     title: { ko: "계산법 바꾸면 달라지는 것", en: "What another way of calculating changes" },
-    help: "How much `project.setCalc` would change, without doing it: the greatest distance and turn, 24 times a second and at every moment of a path. More in between is not found.",
     args: [
-      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true, help: "What is calculated." },
-      { name: "to", is: "a whole number", needed: true, help: "The number of the way." },
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true },
+      { name: "to", is: "a whole number", needed: true },
     ],
     when: ["engine"],
     example: "{\"name\":\"path\",\"to\":1}",
@@ -1394,9 +1271,8 @@ export const TABLE = [
   {
     name: "room.enter", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "방 바꾸기", en: "Enter a room" },
-    help: "Shows the panels for one sort of work.",
     args: [
-      { name: "room", is: "\"make\" or \"place\" or \"move\" or \"shoot\" or \"join\" or \"sound\" or \"color\"", needed: true, help: "The room." },
+      { name: "room", is: "\"make\" or \"place\" or \"move\" or \"shoot\" or \"join\" or \"sound\" or \"color\"", needed: true },
     ],
     when: [],
     example: "{\"room\":\"make\"}",
@@ -1404,12 +1280,11 @@ export const TABLE = [
   {
     name: "scene.applySet", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "세트 놓기", en: "Put a set into a scene" },
-    help: "Puts everything in a set into a scene, as something new.",
     args: [
-      { name: "scene", is: "sc_…", needed: true, help: "The scene." },
-      { name: "set", is: "as in the example", needed: true, help: "The set, as `kino set` makes it." },
-      { name: "seed", is: "a new sd_…", needed: true, help: "All ids of what is new are made from this one." },
-      { name: "camera", is: "pl_…", needed: false, help: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more." },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "set", is: "as in the example", needed: true },
+      { name: "seed", is: "a new sd_…", needed: true },
+      { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/8\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
@@ -1417,14 +1292,13 @@ export const TABLE = [
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬 만들기", en: "Make a scene" },
-    help: "Makes a scene. It is somewhere, so it also needs a location: one that is there, or a new one.",
     args: [
-      { name: "id", is: "a new sc_…", needed: true, help: "The new scene." },
-      { name: "name", is: "a text", needed: true, help: "What it is called." },
-      { name: "location", is: "lo_…", needed: false, help: "Where it is. Not together with `newLocation`." },
-      { name: "newLocation", is: "a new lo_…", needed: false, help: "A location that is made with it." },
-      { name: "locationName", is: "a text", needed: false, help: "What the new location is called. Without it like the scene." },
-      { name: "sky", is: "as in the example", needed: false, help: "What is behind everything." },
+      { name: "id", is: "a new sc_…", needed: true },
+      { name: "name", is: "a text", needed: true },
+      { name: "location", is: "lo_…", needed: false },
+      { name: "newLocation", is: "a new lo_…", needed: false },
+      { name: "locationName", is: "a text", needed: false },
+      { name: "sky", is: "as in the example", needed: false },
     ],
     when: ["engine"],
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
@@ -1432,10 +1306,9 @@ export const TABLE = [
   {
     name: "scene.setNumber", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬 번호 바꾸기", en: "Change the number of a scene" },
-    help: "Gives a scene another number. Its shots keep theirs.",
     args: [
-      { name: "scene", is: "sc_…", needed: true, help: "The scene." },
-      { name: "number", is: "a text", needed: true, help: "One line. Digits alone get zeros in front: 12 is 012." },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "number", is: "a text", needed: true },
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"number\":\"A\"}",
@@ -1443,10 +1316,9 @@ export const TABLE = [
   {
     name: "scene.setSky", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "하늘 바꾸기", en: "Change the sky" },
-    help: "Changes what is behind everything in a scene. What shines there stays.",
     args: [
-      { name: "scene", is: "sc_…", needed: true, help: "The scene." },
-      { name: "sky", is: "as in the example", needed: true, help: "A day, or one color." },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "sky", is: "as in the example", needed: true },
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"sky\":{\"kind\":\"color\",\"color\":{\"space\":\"srgb\",\"v\":[0,0,0.2]}}}",
@@ -1454,15 +1326,14 @@ export const TABLE = [
   {
     name: "shot.add", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 더하기", en: "Add a shot" },
-    help: "Puts a shot into a film: at its end, or right after another one.",
     args: [
-      { name: "id", is: "a new sh_…", needed: true, help: "The new shot." },
-      { name: "film", is: "fi_…", needed: true, help: "The film it belongs to." },
-      { name: "scene", is: "sc_…", needed: true, help: "The scene it shows." },
-      { name: "camera", is: "pl_…", needed: false, help: "The camera of that scene it is taken with." },
-      { name: "length", is: "a time in flicks", needed: true, help: "How long it is. It becomes whole frames." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene at which it begins. Without it at 0." },
-      { name: "after", is: "sh_… or null", needed: false, help: "The shot before it. `null` is the beginning of the film." },
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "length", is: "a time in flicks", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "after", is: "sh_… or null", needed: false },
     ],
     when: ["engine", "film", "anyScene"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"scene\":\"sc_…\",\"length\":705600000}",
@@ -1470,12 +1341,11 @@ export const TABLE = [
   {
     name: "shot.cutTo", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다른 카메라로 자르기", en: "Cut to another camera" },
-    help: "Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot.",
     args: [
-      { name: "id", is: "a new sh_…", needed: true, help: "The new shot, which has the rest." },
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the film." },
-      { name: "camera", is: "pl_…", needed: true, help: "The camera from there on." },
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+      { name: "camera", is: "pl_…", needed: true },
     ],
     when: ["engine", "filmSeen", "camera"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000,\"camera\":\"pl_…\"}",
@@ -1483,9 +1353,8 @@ export const TABLE = [
   {
     name: "shot.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "샷 지우기", en: "Delete a shot" },
-    help: "Takes a shot out of its film. Nobody gets its number again.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
+      { name: "shot", is: "sh_…", needed: true },
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\"}",
@@ -1493,11 +1362,10 @@ export const TABLE = [
   {
     name: "shot.duplicate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 복제", en: "Duplicate a shot" },
-    help: "Makes a second shot like this one, with a number of its own.",
     args: [
-      { name: "id", is: "a new sh_…", needed: true, help: "The new shot." },
-      { name: "shot", is: "sh_…", needed: true, help: "The one it is like." },
-      { name: "after", is: "sh_… or null", needed: false, help: "The shot before it, without this the one it is like. `null` is the beginning." },
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "after", is: "sh_… or null", needed: false },
     ],
     when: ["engine", "shot"],
     example: "{\"id\":\"sh_…\",\"shot\":\"sh_…\"}",
@@ -1505,10 +1373,9 @@ export const TABLE = [
   {
     name: "shot.join", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 붙이기", en: "Join two shots" },
-    help: "Makes one shot of two that show the scene without a gap.",
     args: [
-      { name: "front", is: "sh_…", needed: true, help: "The one that stays." },
-      { name: "back", is: "sh_…", needed: true, help: "The one right after it." },
+      { name: "front", is: "sh_…", needed: true },
+      { name: "back", is: "sh_…", needed: true },
     ],
     when: ["engine", "joint"],
     example: "{\"front\":\"sh_…\",\"back\":\"sh_…\"}",
@@ -1516,10 +1383,9 @@ export const TABLE = [
   {
     name: "shot.rename", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 이름 바꾸기", en: "Rename a shot" },
-    help: "Gives a shot a name besides its number.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
-      { name: "name", is: "a text", needed: true, help: "What it is called from now on." },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "name", is: "a text", needed: true },
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"name\":\"A\"}",
@@ -1527,10 +1393,9 @@ export const TABLE = [
   {
     name: "shot.reorder", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 순서 바꾸기", en: "Move a shot in the film" },
-    help: "Puts a shot at another place of its film.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
-      { name: "after", is: "sh_… or null", needed: true, help: "The shot before it. `null` is the beginning of the film." },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "after", is: "sh_… or null", needed: true },
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"after\":\"sh_…\"}",
@@ -1538,10 +1403,9 @@ export const TABLE = [
   {
     name: "shot.setCamera", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷의 카메라 바꾸기", en: "Choose the camera of a shot" },
-    help: "Takes a shot with another camera of its scene, or with none.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
-      { name: "camera", is: "pl_… or null", needed: true, help: "The camera. `null` takes it away." },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "camera", is: "pl_… or null", needed: true },
     ],
     when: ["engine", "filmSeen", "camera"],
     example: "{\"shot\":\"sh_…\",\"camera\":\"pl_…\"}",
@@ -1549,10 +1413,9 @@ export const TABLE = [
   {
     name: "shot.setEnabled", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 켜고 끄기", en: "Turn a shot on or off" },
-    help: "Leaves a shot out of the film, or lets it in again. It keeps its place.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
-      { name: "enabled", is: "true or false", needed: true, help: "Whether it is in the film." },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "enabled", is: "true or false", needed: true },
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"enabled\":true}",
@@ -1560,10 +1423,9 @@ export const TABLE = [
   {
     name: "shot.setNote", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷에 메모", en: "Write a note on a shot" },
-    help: "Writes down something about a shot.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
-      { name: "note", is: "a text", needed: true, help: "The whole note." },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "note", is: "a text", needed: true },
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"note\":\"A\"}",
@@ -1571,10 +1433,9 @@ export const TABLE = [
   {
     name: "shot.setNumber", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 번호 바꾸기", en: "Change the number of a shot" },
-    help: "Gives a shot a number somebody chose. The one it had is not used again.",
     args: [
-      { name: "shot", is: "sh_…", needed: true, help: "The shot." },
-      { name: "number", is: "a text", needed: true, help: "One line, which no other shot of the film has or had." },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "number", is: "a text", needed: true },
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"number\":\"A\"}",
@@ -1582,11 +1443,10 @@ export const TABLE = [
   {
     name: "shot.split", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 자르기", en: "Cut a shot in two" },
-    help: "Cuts a shot in two, right before the frame that is on screen at this moment.",
     args: [
-      { name: "id", is: "a new sh_…", needed: true, help: "The new shot, which has the rest." },
-      { name: "film", is: "fi_…", needed: true, help: "The film." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the film." },
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
     ],
     when: ["engine", "filmSeen"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000}",
@@ -1594,10 +1454,9 @@ export const TABLE = [
   {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "무엇 위에 있나", en: "What something stands on" },
-    help: "The place on which something stands. `null` when it hangs in the air.",
     args: [
-      { name: "placement", is: "pl_…", needed: true, help: "What stands there." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
@@ -1605,11 +1464,10 @@ export const TABLE = [
   {
     name: "value.explain", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "왜 이 값인가", en: "Why a value is what it is" },
-    help: "What a value is at a moment, and who says so.",
     args: [
-      { name: "of", is: "pl_…", needed: true, help: "Whose value it is: something that stands in a scene." },
-      { name: "field", is: "a text", needed: true, help: "The way to the value." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+      { name: "of", is: "pl_…", needed: true },
+      { name: "field", is: "a text", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
     ],
     when: ["engine", "placement"],
     example: "{\"of\":\"pl_…\",\"field\":\"at.s\",\"t\":705600000}",
@@ -1617,10 +1475,9 @@ export const TABLE = [
   {
     name: "value.fields", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "칸 모두", en: "All fields of something" },
-    help: "Every field of a record, or of a group or list in it, also those that are not written.",
     args: [
-      { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, or `project`." },
-      { name: "path", is: "a list, each as in the example", needed: false, help: "Names and numbers that lead to the group. The first entry of a list is 0. Without it the whole record." },
+      { name: "of", is: "a text", needed: true },
+      { name: "path", is: "a list, each as in the example", needed: false },
     ],
     when: ["engine"],
     example: "{\"of\":\"project\",\"path\":[]}",
@@ -1628,11 +1485,10 @@ export const TABLE = [
   {
     name: "value.overTime", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "시간마다 바뀌는 값 모두", en: "All values that can change with time" },
-    help: "Every value of something in a scene that can change with time, and what it is at a moment.",
     args: [
-      { name: "of", is: "pl_…", needed: true, help: "Whose values: something that stands in a scene." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+      { name: "of", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],
     example: "{\"of\":\"pl_…\",\"t\":705600000}",
@@ -1640,11 +1496,10 @@ export const TABLE = [
   {
     name: "value.set", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "칸 하나 바꾸기", en: "Change any field" },
-    help: "Puts a value into any field of any record.",
     args: [
-      { name: "of", is: "a text", needed: true, help: "The id of the record, `pl_…/motion` for how something moves, `cd_…` for the text of a program, or `project`." },
-      { name: "path", is: "a list, each as in the example", needed: true, help: "Names and numbers that lead to the field. The first entry of a list is 0." },
-      { name: "to", is: "as in the example", needed: false, help: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole." },
+      { name: "of", is: "a text", needed: true },
+      { name: "path", is: "a list, each as in the example", needed: true },
+      { name: "to", is: "as in the example", needed: false },
     ],
     when: ["engine"],
     example: "{\"of\":\"project\",\"path\":[\"name\"],\"to\":\"A\"}",
@@ -1652,7 +1507,6 @@ export const TABLE = [
   {
     name: "view.back", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "보던 곳으로", en: "Back to where you were" },
-    help: "Goes back to what was seen before somebody looked around.",
     args: [],
     when: ["around"],
     example: "{}",
@@ -1660,9 +1514,8 @@ export const TABLE = [
   {
     name: "view.camera", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "카메라로 보기", en: "Look through a camera" },
-    help: "Looks through a camera of the scene.",
     args: [
-      { name: "id", is: "a text", needed: true, help: "The camera in the scene. An empty text is the one of the shot." },
+      { name: "id", is: "a text", needed: true },
     ],
     when: ["camera"],
     example: "{\"id\":\"A\"}",
@@ -1670,9 +1523,8 @@ export const TABLE = [
   {
     name: "view.choose", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "고르기", en: "Choose" },
-    help: "Chooses what the panels are about.",
     args: [
-      { name: "id", is: "a text", needed: true, help: "An entity, something in a scene or a shot. An empty text is nothing." },
+      { name: "id", is: "a text", needed: true },
     ],
     when: [],
     example: "{\"id\":\"A\"}",
@@ -1680,9 +1532,8 @@ export const TABLE = [
   {
     name: "view.frame", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "프레임으로 가기", en: "Go to a frame" },
-    help: "Goes to a frame of the film.",
     args: [
-      { name: "n", is: "a whole number", needed: true, help: "Its number. The first one is 0." },
+      { name: "n", is: "a whole number", needed: true },
     ],
     when: ["filmSeen"],
     example: "{\"n\":1}",
@@ -1690,7 +1541,6 @@ export const TABLE = [
   {
     name: "view.hide", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작은 그림 접기", en: "Show or hide the small picture" },
-    help: "Folds the small picture away, or shows it again.",
     args: [],
     when: ["small"],
     example: "{}",
@@ -1698,11 +1548,10 @@ export const TABLE = [
   {
     name: "view.look", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "둘러보기", en: "Look around" },
-    help: "Looks from somewhere else, around what is in the middle now. The project stays as it is.",
     args: [
-      { name: "x", is: "a number", needed: false, help: "So many points of the screen to the right." },
-      { name: "y", is: "a number", needed: false, help: "So many points of the screen down." },
-      { name: "nearer", is: "a number", needed: false, help: "How far the wheel goes. Less than 0 is nearer." },
+      { name: "x", is: "a number", needed: false },
+      { name: "y", is: "a number", needed: false },
+      { name: "nearer", is: "a number", needed: false },
     ],
     when: ["scene"],
     example: "{\"x\":40}",
@@ -1710,20 +1559,19 @@ export const TABLE = [
   {
     name: "view.pick", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "그림에서 짚기", en: "What is at a point of the picture" },
-    help: "What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.",
     args: [
-      { name: "film", is: "fi_…", needed: false, help: "The film." },
-      { name: "n", is: "a whole number", needed: false, help: "The number of its frame. The first one is 0." },
-      { name: "scene", is: "sc_…", needed: false, help: "Or the scene." },
-      { name: "t", is: "a time in flicks", needed: false, help: "The moment of the scene." },
-      { name: "camera", is: "pl_…", needed: false, help: "The camera in the scene that it is seen through." },
-      { name: "view", is: "{ p, q, lens, sensor }", needed: false, help: "Or from where it is seen." },
-      { name: "point", is: "a list of 2, each a number", needed: true, help: "From (0, 0) at the top left to (1, 1)." },
-      { name: "aspect", is: "a number", needed: true, help: "The width of the picture divided by its height." },
-      { name: "paths", is: "a list, each pl_…", needed: false, help: "What moves along the paths on which a hand could take something here." },
-      { name: "open", is: "pt_…", needed: false, help: "The point of these paths whose handles are seen." },
-      { name: "reach", is: "a number", needed: false, help: "How far from the hand that can be, in heights of the picture. Without it 0.012." },
-      { name: "into", is: "ly_…", needed: false, help: "The layer that is meant. When it is not there, the uppermost that was made by hand." },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor }", needed: false },
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "aspect", is: "a number", needed: true },
+      { name: "paths", is: "a list, each pl_…", needed: false },
+      { name: "open", is: "pt_…", needed: false },
+      { name: "reach", is: "a number", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine"],
     example: "{\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
@@ -1731,9 +1579,8 @@ export const TABLE = [
   {
     name: "view.quality", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "그림의 화질", en: "Choose the quality on screen" },
-    help: "Chooses how many points the big picture is made of on this screen. Files stay as they are.",
     args: [
-      { name: "quality", is: "\"full\" or \"half\" or \"quarter\"", needed: true, help: "All points of the screen, or so much of them on every side." },
+      { name: "quality", is: "\"full\" or \"half\" or \"quarter\"", needed: true },
     ],
     when: [],
     example: "{\"quality\":\"full\"}",
@@ -1741,9 +1588,8 @@ export const TABLE = [
   {
     name: "view.scene", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "씬이나 영화 보기", en: "Look at a scene" },
-    help: "Looks at a scene, or at a film.",
     args: [
-      { name: "id", is: "a text", needed: true, help: "The scene or the film. An empty text is the film that is chosen." },
+      { name: "id", is: "a text", needed: true },
     ],
     when: [],
     example: "{\"id\":\"A\"}",
@@ -1751,9 +1597,8 @@ export const TABLE = [
   {
     name: "view.small", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작은 그림 고르기", en: "Choose the small picture" },
-    help: "Chooses what the small picture beside the big one shows.",
     args: [
-      { name: "what", is: "\"above\" or \"chosen\"", needed: true, help: "The scene from above, or what is chosen, alone." },
+      { name: "what", is: "\"above\" or \"chosen\"", needed: true },
     ],
     when: ["small"],
     example: "{\"what\":\"above\"}",
@@ -1761,7 +1606,6 @@ export const TABLE = [
   {
     name: "view.swap", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "바꿔 크게", en: "Swap the pictures" },
-    help: "Shows in the big picture what the small one shows, and the other way round.",
     args: [],
     when: ["small"],
     example: "{}",
@@ -1769,9 +1613,8 @@ export const TABLE = [
   {
     name: "view.time", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "순간으로 가기", en: "Go to a moment" },
-    help: "Goes to a moment of the scene.",
     args: [
-      { name: "seconds", is: "a number", needed: true, help: "In seconds." },
+      { name: "seconds", is: "a number", needed: true },
     ],
     when: ["sceneSeen"],
     example: "{\"seconds\":1}",
@@ -1779,7 +1622,6 @@ export const TABLE = [
   {
     name: "view.tool", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "자르기 도구", en: "Take the cut tool" },
-    help: "Takes the tool that cuts a shot where it is pressed, or puts it away.",
     args: [],
     when: [],
     example: "{}",
@@ -1787,11 +1629,10 @@ export const TABLE = [
   {
     name: "where", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "어디에 있나", en: "Where something is" },
-    help: "Where something in a scene is at a moment, which way it faces and how fast it is.",
     args: [
-      { name: "placement", is: "pl_…", needed: false, help: "What stands in the scene." },
-      { name: "placements", is: "a list, each pl_…", needed: false, help: "Instead of `placement` several at once." },
-      { name: "t", is: "a time in flicks", needed: true, help: "The moment of the scene." },
+      { name: "placement", is: "pl_…", needed: false },
+      { name: "placements", is: "a list, each pl_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: true },
     ],
     when: ["engine"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
@@ -1799,9 +1640,8 @@ export const TABLE = [
   {
     name: "window.second", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "두 번째 창", en: "Open a second window" },
-    help: "Opens a second window that shows one of these, or closes it.",
     args: [
-      { name: "shows", is: "\"picture\" or \"timeline\" or \"library\" or \"none\"", needed: true, help: "What it shows. The panels go there and come back when it is closed." },
+      { name: "shows", is: "\"picture\" or \"timeline\" or \"library\" or \"none\"", needed: true },
     ],
     when: [],
     example: "{\"shows\":\"picture\"}",
@@ -1809,9 +1649,8 @@ export const TABLE = [
   {
     name: "words.missing", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "빠진 글", en: "Which texts are missing" },
-    help: "The texts for people that are not there in a language, and how many texts there are.",
     args: [
-      { name: "language", is: "a text", needed: true, help: "As it stands in the texts." },
+      { name: "language", is: "a text", needed: true },
     ],
     when: ["engine"],
     example: "{\"language\":\"en\"}",

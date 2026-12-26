@@ -14,7 +14,7 @@ use crate::scene_pass::{POINT, THING, THING_BYTES};
 
 /// What draws, for every paint.
 pub(crate) static REST: LazyLock<String> =
-    LazyLock::new(|| primaries() + include_str!("scene_pass.wgsl"));
+    LazyLock::new(|| primaries() + kino_shade::wgsl!("scene_pass.wgsl"));
 
 /// A paint that cannot be used. Things that have it are grey squares.
 #[derive(Clone, Debug, PartialEq, Eq)]

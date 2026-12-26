@@ -15,6 +15,7 @@ workspace = true
 kino_frame.workspace = true
 kino_gpu.workspace = true
 kino_math.workspace = true
+kino_shade.workspace = true
 
 [dev-dependencies]
 pollster.workspace = true

@@ -148,7 +148,7 @@ export class Engine {
       if ("needs" in data) {
         if (parts.value.state === "here") return this.#tellPart();
         // Whether it comes is heard in another way.
-        return void parts.media().catch(() => {});
+        return void parts.get().catch(() => {});
       }
       if ("opened" in data) {
         this.past.opened([]);
@@ -310,7 +310,7 @@ export class Engine {
    * has it on it yet. Fails when it cannot be used.
    */
   async addPicture(file: File): Promise<PictureFile | Refused> {
-    const reader = new Reader(this.parts.media());
+    const reader = new Reader(this.parts.get());
     try {
       const said = await reader.ask({ file, name: file.name });
       if (!("answer" in said)) throw new Error("it could not be read");

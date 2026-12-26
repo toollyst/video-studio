@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::run::{Outcome, root, run};
 
 const SRC: &str = "packages/api/src";
-const FILES: [&str; 2] = ["types.ts", "table.ts"];
+const FILES: [&str; 3] = ["types.ts", "table.ts", "help.ts"];
 
 pub fn write() -> Outcome {
     write_to(&root().join(SRC))

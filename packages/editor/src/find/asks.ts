@@ -1,8 +1,9 @@
+import { HELP } from "@kopfkino/api/help";
 import { TABLE } from "@kopfkino/api/table";
 import { about } from "../all/app.ts";
 import type { Job, Name } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks } from "../bridge/time.ts";
-import { fill, type Given, type Here, meant } from "../does.ts";
+import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
 import { KINDS } from "../library/Make.tsx";
 import { camerasIn, nextName, numbered } from "../names.ts";
 import { DAY } from "../scene/Scene.tsx";
@@ -105,8 +106,6 @@ const aValue = (here: Here): Step[] => {
   return [pick("field", "Which value", all), inSeconds("t", "When")];
 };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
-/** Everything else about these follows from what is seen and chosen, or is pressed there. */
-const nothing = () => [];
 
 const KOREAN = { Box: "상자", Ball: "공", Plane: "판", Sun: "해", Camera: "카메라" };
 const makes = (Object.keys(KINDS) as (keyof typeof KINDS)[]).map((kind): Way => {
@@ -129,22 +128,17 @@ const aspects = ASPECTS.map(([name, one]): [string, string] => [one.join("/"), n
 const aLevel = () => pick("level", "Which level", words(["base", "arm", "head", "hand", "fix"]));
 
 const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
+  ...Object.fromEntries(Object.keys(BY_ITSELF).map((name) => [name, () => []])),
   "film.setGrade": which("film.setGrade"),
   "view.look": which("view.look"),
   "entity.setSourceInfo": which("entity.setSourceInfo"),
   "help.show": anyName,
   "all.choose": anyName,
-  "camera.createFromView": nothing,
   "camera.setRig": () => [
     aLevel(),
     pick("on", "Whether it does anything", YES_NO, undefined, (said: string) => said === "true"),
   ],
   "camera.addSpan": () => [aLevel(), inSeconds("t", "From when on")],
-  "history.undoThis": nothing,
-  "motion.setPointAt": nothing,
-  "shot.add": nothing,
-  "shot.join": nothing,
-  "shot.split": nothing,
   "shot.cutTo": ofShot,
   "shot.setCamera": ofShot,
   "view.camera": (here) => camera("id", here, here.scene, here.now["view.camera"]),
@@ -217,7 +211,6 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const as = (kmh: number) => kmh / 3.6;
     return [aPoint(here, "from"), { arg: "speed", label: "How fast, in km/h", type: "number", as }];
   },
-  "motion.evenSpeed": nothing,
   "motion.setArrive": pace,
   "motion.setLeave": pace,
   "motion.setStay": (here) => [aPoint(here), inSeconds("stay", "How long")],
@@ -292,7 +285,7 @@ const YES_NO: Options = Object.entries({ true: "Yes", false: "No" });
 /** How to ask for an argument of which nothing more is known than what the table says. */
 function plainly(name: Name, arg: string, here: Here): Step | undefined {
   const { args = [], kind } = about(name) ?? {};
-  const { is = "", help = "" } = args.find((one) => one.name === arg) ?? {};
+  const { is = "" } = args.find((one) => one.name === arg) ?? {};
   const { film, shot, ...others } = meant(here);
   const rows: Record<string, object | undefined> = {
     ...others,
@@ -302,7 +295,7 @@ function plainly(name: Name, arg: string, here: Here): Step | undefined {
   const target = args.find(({ name }) => name in rows)?.name;
   const row = (target ? rows[target] : here.outline) as Given | undefined;
   const usual = here.now[name] ?? (kind === "command" ? row?.[arg] : undefined);
-  const label = help.replace(/\.$/, "");
+  const label = (HELP[name].args[arg] ?? "").replace(/\.$/, "");
 
   if (is.startsWith('"')) {
     const all = is.split(" or ").map((word) => JSON.parse(word));
@@ -329,4 +322,11 @@ export function stepsOf(way: Way, here: Here, given: Given, which?: string): Ste
       : left.filter((arg) => !(arg in has)).map((arg) => plainly(way.name, arg, here));
   if (steps.includes(undefined)) return undefined;
   return steps.filter((step) => step !== undefined && !(step.arg in has)) as Step[];
+}
+
+/** The line that says what is done here, when a name has more than one. */
+export function wayOf(name: Name, given: Given): Way {
+  const same = ({ given: its = {} }: Way) =>
+    Object.keys(its).every((key) => JSON.stringify(its[key]) === JSON.stringify(given[key]));
+  return WAYS.find((way) => way.name === name && same(way)) ?? { name };
 }

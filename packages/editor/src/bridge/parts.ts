@@ -6,43 +6,70 @@ const PATIENCE = 30;
 
 /** With this begins why something that needs the part could not be done. */
 export const UNFETCHED = "the part that reads pictures and writes videos could not be fetched: ";
+/** The same for the panels that come after the first picture. */
+export const NO_PANELS = "the rest of the panels could not be fetched: ";
 
-/** How far a part of the engine is that is only fetched when somebody needs it. */
-export type PartState =
+/** How far something is that does not come with the page. */
+export type PartState<Module = WebAssembly.Module> =
   | { state: "none" | "getting" }
-  | { state: "here"; module: WebAssembly.Module }
+  | { state: "here"; module: Module }
   | { state: "failed"; why: string };
 
-/**
- * The part that reads pictures and writes videos. The page keeps it, so it is fetched only once
- * and outlives every engine. After that no connection is needed any more.
- */
-export class Parts extends Value<PartState> {
-  #media: Promise<WebAssembly.Module> | undefined;
+/** Something that does not come with the page. The page keeps it, so it is fetched only once. */
+export class Part<Module> extends Value<PartState<Module>> {
+  #coming: Promise<Module> | undefined;
+  #fetch: () => Promise<Module>;
+  #unfetched: string;
+  #more: string;
 
-  constructor() {
+  /** Why it did not come is said between the two texts. */
+  constructor(fetch: () => Promise<Module>, unfetched: string, more = "") {
     super({ state: "none" });
+    [this.#fetch, this.#unfetched, this.#more] = [fetch, unfetched, more];
+  }
+
+  /** Nothing as long as it is not here. */
+  get here(): Module | undefined {
+    return this.value.state === "here" ? this.value.module : undefined;
+  }
+
+  /** Does something with it as soon as it is here, however often it does not come before. */
+  whenHere(does: (module: Module) => void): void {
+    const hear = () => {
+      if (!this.here) return;
+      stop();
+      does(this.here);
+    };
+    const stop = this.subscribe(hear);
+    hear();
   }
 
   /** Fetches it when it is not here yet. One that did not come is fetched again the next time. */
-  media(): Promise<WebAssembly.Module> {
-    this.#media ??= this.#get();
-    return this.#media;
+  get(): Promise<Module> {
+    this.#coming ??= this.#get();
+    return this.#coming;
   }
 
-  async #get(): Promise<WebAssembly.Module> {
+  async #get(): Promise<Module> {
     this.value = { state: "getting" };
     try {
-      const module = await WebAssembly.compile(await fetchAll(url));
+      const module = await this.#fetch();
       this.value = { state: "here", module };
       return module;
     } catch (error) {
       const is = error instanceof Error ? error.message : String(error);
-      const why = UNFETCHED + is;
-      this.#media = undefined;
+      const why = this.#unfetched + is + this.#more;
+      this.#coming = undefined;
       this.value = { state: "failed", why };
       throw new Error(why);
     }
+  }
+}
+
+/** The part that reads pictures and writes videos. It outlives every engine. */
+export class Parts extends Part<WebAssembly.Module> {
+  constructor() {
+    super(async () => WebAssembly.compile(await fetchAll(url)), UNFETCHED);
   }
 }
 

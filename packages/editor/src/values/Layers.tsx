@@ -6,18 +6,12 @@ import type { Command, Name } from "../bridge/messages.ts";
 import { flicks } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
-import { type Chosen, goesInto, handGoesInto, type LayerRow, layersIn } from "../move/layer.ts";
+import { type Chosen, goesInto, handGoesInto, layerNames, layersIn } from "../move/layer.ts";
 import { nextName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { Fields, numberIn } from "./Fields.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
-
-/** What they are called. Whichever has no name keeps its number when it lies somewhere else. */
-export function layerNames(all: LayerRow[]) {
-  let without = 0;
-  return all.map((row) => ({ ...row, name: row.name || `Layer ${++without}` }));
-}
 
 type Props = {
   engine: Engine | undefined;

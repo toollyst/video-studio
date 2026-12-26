@@ -1,3 +1,4 @@
+import { HELP } from "@kopfkino/api/help";
 import { useSyncExternalStore } from "react";
 import { about } from "../all/app.ts";
 import type { Name } from "../bridge/messages.ts";
@@ -18,11 +19,11 @@ export function Help({ name, facts, close }: Props) {
       <h2>
         {is?.title.en} · {is?.title.ko} {key && <kbd>{key}</kbd>}
       </h2>
-      <p>{is?.help}</p>
+      <p>{HELP[name].help}</p>
       <ul>
-        {is?.args.map(({ name, help }) => (
-          <li key={name}>
-            <b>{name}</b>: {help}
+        {Object.entries(HELP[name].args).map(([arg, help]) => (
+          <li key={arg}>
+            <b>{arg}</b>: {help}
           </li>
         ))}
       </ul>

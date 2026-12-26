@@ -1,3 +1,4 @@
+import { HELP } from "@kopfkino/api/help";
 import { TABLE } from "@kopfkino/api/table";
 import { type Ref, useImperativeHandle, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
@@ -100,13 +101,13 @@ export function All({ ref, open, setOpen, engine, tell, app, here, ready }: Prop
                 </optgroup>
               ))}
             </select>{" "}
-            {is?.help}
+            {HELP[name].help}
           </p>
           <ul>
-            {is?.args.map(({ name, is, needed, help }) => (
-              <li key={name}>
-                <b>{name}</b>: {is}
-                {!needed && ", can be left out"}. {help}
+            {is?.args.map(({ name: arg, is, needed }) => (
+              <li key={arg}>
+                <b>{arg}</b>: {is}
+                {!needed && ", can be left out"}. {HELP[name].args[arg]}
               </li>
             ))}
           </ul>

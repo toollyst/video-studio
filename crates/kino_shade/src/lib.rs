@@ -7,17 +7,21 @@
 
 use std::collections::BTreeSet;
 
+mod bare;
 #[cfg(test)]
 mod by_hand;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
 
+#[doc(hidden)]
+pub use bare::{as_text, bare};
+
 /// The two types that a paint knows.
-const WORDS: &str = include_str!("words.wgsl");
+const WORDS: &str = wgsl!("words.wgsl");
 
 /// What pictures say about a surface.
-const MAPS: &str = include_str!("maps.wgsl");
+const MAPS: &str = wgsl!("maps.wgsl");
 /// The same for a surface without any. A card without real branches would do all of it.
 const NO_MAPS: &str = "
 fn kino_pictured(own: Surface, takes: vec2u, place: vec3f, uv: vec2f) -> Surface { return own; }
@@ -25,11 +29,11 @@ fn kino_pictured(own: Surface, takes: vec2u, place: vec3f, uv: vec2f) -> Surface
 
 /// Calculates the light as well as this version can. Like [`PLAIN`] and [`CHECKS`] it is a
 /// function `kino_light`.
-pub const LIGHT: &str = include_str!("light.wgsl");
+pub const LIGHT: &str = wgsl!("light.wgsl");
 /// Calculates it as simply as possible, for as long as the shader of a paint is not ready.
-pub const PLAIN: &str = include_str!("plain.wgsl");
+pub const PLAIN: &str = wgsl!("plain.wgsl");
 /// Shows that a paint is wrong.
-pub const CHECKS: &str = include_str!("checks.wgsl");
+pub const CHECKS: &str = wgsl!("checks.wgsl");
 
 /// How much of the light from all around a rough mirror sends back: 32 rows of 32 pairs of
 /// numbers with 16 bits, the low ones first. See [`split`].

@@ -151,25 +151,28 @@ opt-level = 2
 inherits = "dev"
 debug = true
 
-# What the browser downloads. Every byte counts here.
+# What the browser downloads. Every byte counts here: with "s" the engine is 35 KB larger, and
+# opening or changing a project with 3,000 things takes as long.
 [profile.wasm]
 inherits = "release"
-opt-level = "s"
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
 # wasm-bindgen reads the rest and takes it out itself.
 strip = "debuginfo"
 
-# These read, write and change a project. That is not faster when they are larger: opening one
-# with 3,000 entities and 8,400 placements takes as long, and the engine is 26 KB smaller.
-# What answers questions about it and hands out the work is 33 KB smaller like this. Where
-# everything is at a moment and what is drawn are calculated elsewhere.
+# These work on every frame. With "z" too the first four take a sixth longer, and the others
+# a few hundredths.
 [profile.wasm.package]
-kino_commands.opt-level = "z"
-kino_document.opt-level = "z"
-kino_store.opt-level = "z"
-kino_engine.opt-level = "z"
+kino_evaluate.opt-level = "s"
+kino_finish.opt-level = "s"
+kino_math.opt-level = "s"
+kino_render.opt-level = "s"
+kino_frame.opt-level = "s"
+kino_gpu.opt-level = "s"
+kino_wasm.opt-level = "s"
+wgpu.opt-level = "s"
 
 # The same for working on it: larger and slower, but ready in seconds.
 [profile.wasm-quick]

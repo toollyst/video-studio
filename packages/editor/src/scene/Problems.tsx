@@ -2,14 +2,10 @@ import { useEffect, useEffectEvent } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import { whichOf } from "../does.ts";
 import { useWatch } from "../use.ts";
 
 type Said = Answers["project.problems"];
-
-/** Says which problem it is, wherever it is in the list and whatever things are called. */
-export const whichOf = ({ rule, of, path, file, line }: Said["problems"][number]): string =>
-  // The file too, since what moves in two scenes has the same id in both.
-  [rule, of ?? line, file, ...path].join(" ");
 
 type Props = {
   engine: Engine | undefined;

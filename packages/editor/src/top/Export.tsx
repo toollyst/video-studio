@@ -4,9 +4,8 @@ import { askEncoder, type Choice, sizesFor, videoSizes } from "../bridge/codec.t
 import type { Engine } from "../bridge/engine.ts";
 import type { Export as File, Lists } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { layersIn } from "../move/layer.ts";
+import { layerNames, layersIn } from "../move/layer.ts";
 import { useWatch, useWatchEach } from "../use.ts";
-import { layerNames } from "../values/Layers.tsx";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;

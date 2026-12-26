@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { HELP } from "../../../packages/api/src/help.ts";
 import { TABLE } from "../../../packages/api/src/table.ts";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 import { again } from "./again.ts";
@@ -106,7 +107,7 @@ test("everything that can be pressed or dragged has a name that the table knows"
   for (const { name, says, off } of found.filter(({ says }) => says !== undefined)) {
     const is = TABLE.find((one) => one.name === name);
     expect(says).toContain(is?.title.en);
-    expect(says).toContain(is?.help);
+    expect(says).toContain(is && HELP[is.name].help);
     // Without an engine only what stands in the list can be off by itself.
     if (name !== "all.do") expect(says?.split("\n"), says).toHaveLength(off ? 3 : 2);
   }
