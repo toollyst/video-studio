@@ -15,7 +15,10 @@ const TWO_SHOTS = "tests/projects/two-shots";
 const test = base.extend({
   context: async ({ launchOptions, channel, baseURL }, use, info) => {
     const how = { ...launchOptions, ...(channel && { channel }), ...(baseURL && { baseURL }) };
-    const context = await chromium.launchPersistentContext(info.outputPath("browser"), how);
+    // High enough that the list of all commands leaves room for the buttons that are pressed.
+    const viewport = { width: 1280, height: 1080 };
+    const folder = info.outputPath("browser");
+    const context = await chromium.launchPersistentContext(folder, { ...how, viewport });
     await context.addInitScript(() => localStorage.setItem("kopfkino.example", "seen"));
     await use(context);
     await context.close();
@@ -70,28 +73,8 @@ async function two(page: Page, folder = TWO_SHOTS): Promise<[Page, Page]> {
   return [page, other];
 }
 
-/**
- * The files of the project as the engine of this page has them. The page hears nothing of it.
- * When nothing comes it says who does not answer, instead of waiting until the test is over.
- */
-async function files(page: Page): Promise<string> {
-  let end: ReturnType<typeof setTimeout> | undefined;
-  const none = new Promise<string>((late) => {
-    end = setTimeout(late, 20_000, "");
-  });
-  const is = await Promise.race([filesOfEngine(page), none]);
-  clearTimeout(end);
-  if (is) return is;
-  const runs = worker(page, "worker").evaluate(() => "runs, and something keeps its row of asks");
-  const engine = await Promise.race([
-    runs,
-    new Promise((late) => setTimeout(late, 3000, "stands")),
-  ]);
-  const shown = await page.evaluate(() => document.visibilityState);
-  throw new Error(`no files came in 20 seconds: the engine ${engine}, and its page is ${shown}`);
-}
-
-const filesOfEngine = (page: Page): Promise<string> =>
+/** The files of the project as the engine of this page has them. The page hears nothing of it. */
+const files = (page: Page): Promise<string> =>
   worker(page, "worker").evaluate(
     () =>
       new Promise((done) => {
