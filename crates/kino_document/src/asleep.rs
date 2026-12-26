@@ -225,6 +225,39 @@ pub fn own_ids<T: Field + Clone>(of: &T) -> Vec<String> {
     all
 }
 
+/// What is written in something and does nothing yet, or only a newer version knows: the name of
+/// each, and what stands there.
+pub fn idle(of: &mut dyn Field) -> Vec<(String, Json)> {
+    fn find(field: &mut dyn Field, json: &Json, all: &mut Vec<(String, Json)>) {
+        match field.inside() {
+            Inside::Record(record) | Inside::Changing(record) => {
+                let (fields, unknown) = record.fields_mut();
+                all.extend(unknown.iter().map(|(name, is)| (name.clone(), is.clone())));
+                for (name, _, asleep, field) in fields {
+                    match json.get(name) {
+                        Some(json) if asleep => all.push((name.into(), json.clone())),
+                        Some(json) => find(field, json, all),
+                        None => {}
+                    }
+                }
+            }
+            Inside::List(fields) => {
+                let written = json.is.list().unwrap_or_default();
+                fields.each(|nth, field| {
+                    if let Some(json) = written.get(nth) {
+                        find(field, json, all);
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    let json = of.write();
+    find(of, &json, &mut all);
+    all
+}
+
 impl Place {
     /// Whether nothing happens because of anything in it yet.
     fn sleeps(&self) -> bool {

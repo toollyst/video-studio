@@ -34,6 +34,8 @@ use crate::problems::count;
 ///  "less":[{"point":"pt_…", "what":"arrive", "asked":60, "is":41.25}]}
 /// ```
 ///
+/// One that makes layers into others says what became of them, as `"baked":[{"layer":"ly_…", …}]`.
+///
 /// `placement.delete` says what looked at it, as `"targetGone":["pl_…"]`, and `scene.applySet`
 /// which formulas the set was made with otherwise, as `"calcDiffers":["facing"]`. What a command
 /// on a whole motion left as it was is in `left`:
@@ -65,6 +67,10 @@ pub fn answer(
         }
         let less = paced.and_then(|paced| paced.less(project));
         all.extend(less.map(|less| ("less".into(), less)));
+        let baked = history.take_baked();
+        if !baked.is_empty() {
+            all.push(("baked".into(), Is::List(baked).into()));
+        }
         looked.retain(|id| project.placements.contains_key(id));
         if !looked.is_empty() {
             let looked = looked.into_iter().map(text).collect();

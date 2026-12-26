@@ -30,6 +30,7 @@ export type Assets = { all: Packed[]; lost: Unread[] };
 
 export type {
   Args,
+  Baked,
   Body,
   Changed,
   Color,

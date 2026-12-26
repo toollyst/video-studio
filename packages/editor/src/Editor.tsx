@@ -9,6 +9,7 @@ import { JobList } from "./bridge/job-list.ts";
 import type {
   Answers,
   Args,
+  Baked,
   Command,
   Done,
   FilmLook,
@@ -234,6 +235,7 @@ export function Editor() {
   const [recount, setRecount] = useState<Recount>();
   /** What it made slower than somebody said. */
   const [less, setLess] = useState<Less[]>();
+  const [baked, setBaked] = useState<Baked[]>();
   /** How many things looked at what it took away. */
   const [gone, setGone] = useState(0);
   /** What it could not do, and why. */
@@ -713,6 +715,7 @@ export function Editor() {
         if (command.name.startsWith("drag.")) setDragging(!/commit|cancel/.test(command.name));
         setRecount(said.frames);
         setLess(said.less);
+        setBaked(said.baked);
         setGone(said.targetGone?.length ?? 0);
         setLeftOut(said.left);
         return said;
@@ -1724,6 +1727,7 @@ export function Editor() {
                 layer={layer}
                 chooseLayer={setWanted}
                 less={less}
+                baked={baked}
                 gone={gone}
                 left={leftOut}
                 now={overTime}

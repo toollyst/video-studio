@@ -8,6 +8,7 @@
 #[cfg(test)]
 mod adding_tests;
 mod alone;
+mod bake;
 mod color;
 mod differs;
 mod drawn;
@@ -35,6 +36,7 @@ mod progress;
 mod rig;
 #[cfg(test)]
 mod rig_tests;
+mod same;
 mod scene;
 mod stack;
 #[cfg(test)]
@@ -52,6 +54,10 @@ mod waiting_tests;
 mod way;
 
 pub use alone::{above, evaluate_entity};
+pub use bake::{
+    About, Fit, Four, Sight, Which, bake_keys, bake_path, bake_turn, just_within, mapped,
+    mapped_path, new_point, path_in,
+};
 pub use color::{chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of, moments_of};
 pub use drawn::as_drawn;
@@ -63,18 +69,19 @@ pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
 pub use frame::{Frame, apart, leaning, swapped, times, undone};
 pub use kept::Kept;
-pub use keys::{cut, handles_as_now, keys_at, numbers_of, value_at};
+pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use path::SAME;
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
+pub use same::{Off, Times, reach};
 pub use scene::{
     SceneMoment, Shape, StillNeeds, Through, Whereabouts, camera_at, camera_of, evaluate_scene,
     shapes_in, whereabouts,
 };
 pub use stack::{
-    LayerNow, Now, angle_hidden, is_alone, laid_at, layers_now, looks, order_of, place_for,
-    that_count, that_lean, value_for,
+    Angles, LayerNow, Now, adds, angle_hidden, is_alone, laid_at, layers_now, looks, order_of,
+    place_for, tells, that_count, that_lean, value_for,
 };
 pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};

@@ -117,6 +117,11 @@ fn every_answer_looks_as_described() {
         let of = format!(r#""placement":"{camera}""#);
         let new = format!(r#"{of},"take":"tk_{0:026}","layer":"ly_{0:026}""#, 200);
         let some = [
+            // By chance a camera hardly ever follows something else that is there.
+            (
+                "camera.follow",
+                &format!(r#"{{{new},"target":"{placement}"}}"#)[..],
+            ),
             // By chance hardly any camera has a part to take away.
             (
                 "camera.setRig",

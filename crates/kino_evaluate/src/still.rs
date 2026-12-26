@@ -93,7 +93,7 @@ impl Stills {
         was: Option<&(Rc<Self>, BTreeSet<PlacementId>)>,
     ) -> Self {
         let has_changed = |id| was.is_none_or(|(_, changed)| changed.contains(&id));
-        let find = |number: usize| Found::of(project, scene, order.needs[number].0);
+        let mut find = |number: usize| Found::of(project, scene, order.needs[number].0);
         // All of these are in the order of the ids.
         let mut old = was.iter().flat_map(|(was, _)| was.each()).peekable();
         let mut there = project.placements.iter().peekable();
@@ -102,7 +102,7 @@ impl Stills {
         let (of, now) = ((project, scene), Time::default());
         // A few at a time that need nothing of the others, right after they were looked at: to
         // come back to ten thousand of them takes as long as to calculate them.
-        let mut alone = Standing::new(kept, of, (&order, &none), now, find);
+        let mut alone = Standing::new(kept, of, (&order, &none), now, &mut find);
         let mut few: Vec<usize> = Vec::new();
         // Which ones are to be calculated again, and with them all that needs them.
         let mut again = Vec::new();
@@ -169,7 +169,7 @@ impl Stills {
         let is_new = |number: &usize| !moves[*number] && matches!(slots[*number], Slot::Moves);
         let new = (0..slots.len()).filter(is_new).collect();
         let part = Part::of(&order, slots, new);
-        let mut standing = Standing::new(kept, of, (&order, &part), now, find);
+        let mut standing = Standing::new(kept, of, (&order, &part), now, &mut find);
         let known = keep(kept, &mut standing, &part.here, &mut seen);
         let Part {
             mut slots, here, ..

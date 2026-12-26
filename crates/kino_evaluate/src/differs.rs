@@ -7,7 +7,9 @@ use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
 use crate::follow::follows;
 use crate::kept::Kept;
+use crate::order::Order;
 use crate::stack::that_count;
+use crate::still::Part;
 use crate::way::points_of;
 
 /// The layers of everything in a scene.
@@ -100,6 +102,10 @@ pub struct Differs {
     pub moved: usize,
     /// How many were compared.
     pub of: usize,
+    /// Whether somebody can say of only one of them where something is.
+    pub lost: bool,
+    /// The first moment at which nobody can say where something was.
+    pub unseen: Option<Time>,
 }
 
 /// The longest scenes are not looked at more often than this.
@@ -139,7 +145,7 @@ pub fn differs(a: &Project, b: &Project) -> Differs {
 
 impl Differs {
     /// Whether this one is ever different.
-    fn compare(
+    pub(crate) fn compare(
         &mut self,
         [a, b]: [&Project; 2],
         [a_kept, b_kept]: &mut [Kept; 2],
@@ -148,11 +154,21 @@ impl Differs {
         times: &[Time],
     ) -> bool {
         let mut moved = false;
+        // What it needs is the same at every moment.
+        let [one, two] = [a, b].map(|project| {
+            let order = Order::up_to(project, scene, placement);
+            let part = Part::all(&order);
+            (order, part)
+        });
+        let of = (scene, placement);
         for time in times.iter().copied() {
-            let (Ok(was), Ok(is)) = (
-                a_kept.stands(a, placement, time),
-                b_kept.stands(b, placement, time),
-            ) else {
+            let was = a_kept.stands_in(a, of, (&one.0, &one.1), time);
+            let is = b_kept.stands_in(b, of, (&two.0, &two.1), time);
+            self.lost |= was.is_ok() != is.is_ok();
+            if was.is_err() {
+                self.unseen.get_or_insert(time);
+            }
+            let (Ok(was), Ok(is)) = (was, is) else {
                 continue;
             };
             let [was, is] = [was, is].map(|is| (is.whereabouts.p, is.q));
@@ -166,12 +182,9 @@ impl Differs {
                 scene,
                 time,
             };
-            most(
-                &mut self.far,
-                &mut self.at,
-                length(subtract(is.0, was.0)),
-                here,
-            );
+            let far = length(subtract(is.0, was.0));
+            self.lost |= !far.is_finite();
+            most(&mut self.far, &mut self.at, far, here);
             most(
                 &mut self.turn,
                 &mut self.turn_at,

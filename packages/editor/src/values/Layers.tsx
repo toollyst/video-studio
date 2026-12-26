@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
-import type { Command, Name } from "../bridge/messages.ts";
+import type { Baked, Command, Name } from "../bridge/messages.ts";
 import { flicks } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
@@ -24,6 +24,8 @@ type Props = {
   choose: (layer: Chosen) => void;
   run: (command: Command) => Promise<boolean>;
   drag: (name: string, seenShot?: string) => Drag;
+  /** What the last command says of the layers that it made into others. */
+  baked: Baked[] | undefined;
 };
 const SWITCHES = [
   ["on", "On"],
@@ -47,8 +49,22 @@ const withIts = (all: [string, string][], is: string, name = is): [string, strin
   all.some(([one]) => one === is) ? all : [...all, [is, name]];
 const percent = (weight: number | null) => Math.round((weight ?? 0) * 1000) / 10;
 
+/** What became of a layer, for whoever wants to know how much is left as it was. */
+function Became({ exact, keys, most, froze, dropped }: Baked) {
+  const count = `${keys} ${keys === 1 ? "key" : "keys"}`;
+  const [mm, degrees] = [most.m * 1000, most.degrees].map((x) => x.toFixed(2));
+  return (
+    <p role="status">
+      {exact ? `Moved as it was, ${count}` : `${count}, at most ${mm} mm and ${degrees}° away`}
+      {froze.length > 0 && `. No longer follows what is below: ${froze.join(", ")}`}
+      {dropped.length > 0 && `. Gone: ${dropped.join(", ")}`}
+    </p>
+  );
+}
+
 /** What lies on what of all that moves something, the uppermost first. */
-export function Layers({ engine, placement, moves, now, layer, choose, run, drag }: Props) {
+export function Layers(props: Props) {
+  const { engine, placement, moves, now, layer, choose, run, drag, baked } = props;
   // While it plays, all stays as it was when that began.
   const [t, setT] = useState(now.t);
   if (now.t !== undefined && now.t !== t) setT(now.t);
@@ -75,6 +91,11 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
   const fade = (side: "after" | "before") => () =>
     tell("layer.fade", { layer: goes?.id, ...when, len: flicks(numberIn(seconds)), side });
   const none = goes ? undefined : "There is no layer";
+  const below = all[all.findIndex(({ id }) => id === goes?.id) - 1]?.id;
+  const merge = async () => {
+    if (below && (await tell("layer.mergeDown", { layer: goes?.id })))
+      choose({ placement, id: below });
+  };
   return (
     <fieldset aria-label="Layers">
       <legend>Layers</legend>
@@ -145,10 +166,10 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
               ))}
               <Choice
                 label=""
-                does="layer.set"
+                does="layer.convert"
                 value={mode}
                 options={withIts(MODES, mode)}
-                choose={(mode) => set({ mode })}
+                choose={(mode) => tell("layer.convert", { layer: id, mode })}
               />{" "}
               {mode === "add" && (
                 <Choice
@@ -198,6 +219,13 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
       >
         Delete
       </Do>{" "}
+      <Do
+        name="layer.mergeDown"
+        off={none ?? (below ? undefined : "There is no layer below it")}
+        onClick={merge}
+      >
+        Merge with the one below
+      </Do>{" "}
       <Do name="layer.fade" off={none} onClick={fade("after")}>
         No effect from here
       </Do>{" "}
@@ -215,6 +243,11 @@ export function Layers({ engine, placement, moves, now, layer, choose, run, drag
         />{" "}
         s
       </label>
+      {baked
+        ?.filter((one) => all.some(({ id }) => id === one.layer))
+        .map((one) => (
+          <Became key={one.layer} {...one} />
+        ))}
     </fieldset>
   );
 }

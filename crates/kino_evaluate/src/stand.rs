@@ -18,7 +18,7 @@ use crate::order::{AROUND, Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, fixed, measured, now, what};
-use crate::stack::{Laid, Now, On, adds, back, laid_at, looks, places, stack};
+use crate::stack::{Angles, Laid, Now, On, adds, back, laid_at, looks, places, stack};
 use crate::still::{Part, Slot, Stills};
 
 /// What is found of a scene, one grain after another in their order.
@@ -43,8 +43,9 @@ struct Known<'a> {
     stack: Vec<Laid<'a>>,
     /// What it stands on, when it is a camera.
     rig: Option<Stand<'a>>,
-    /// How many levels of that are looked at.
+    /// How many levels of that are looked at, and how many of its layers can turn it.
     levels: usize,
+    turning: usize,
     /// The same as its keys make it now, when it has any, and whether its size comes from them.
     own: Option<Box<(Own<'a>, bool)>>,
     /// What of it does nothing.
@@ -71,6 +72,8 @@ pub(crate) struct Turned {
     pub frame: Frame,
     /// How that is turned, to the last digit of what stands in the file when nothing turns it.
     q: [f64; 4],
+    /// Its angles, when it is turned just as somebody wrote them down.
+    angles: Angles,
     /// Whether keys say how large it is, or what it takes its size from.
     sized: bool,
     /// Why it stands still when it would move, or does not look where it would.
@@ -105,6 +108,20 @@ impl Kept {
         self.only(project, id, time, |all, number| all.stands(number))
     }
 
+    /// The same when somebody asks often: the order goes up to it.
+    pub(crate) fn stands_in(
+        &mut self,
+        project: &Project,
+        (scene, id): (SceneId, PlacementId),
+        (order, part): (&Order, &Part),
+        time: Time,
+    ) -> Result<Stands, String> {
+        let number = order.number(id).ok_or("it is not there")?;
+        let mut found = |one: usize| Found::of(project, scene, order.needs[one].0);
+        let all = Standing::new(self, (project, scene), (order, part), time, &mut found);
+        all.stands(number)
+    }
+
     /// What everything stands in at `time` that goes along with this one.
     ///
     /// # Errors
@@ -121,6 +138,36 @@ impl Kept {
         })
     }
 
+    /// How the lowest `count` layers of a placement turn it within what it goes along with, when
+    /// the scene is at `time` and it is at `own` in its own time. What a camera does with its head
+    /// and its hand is not in it. Also its angles, when it is turned just as they say. The order
+    /// goes up to it.
+    pub(crate) fn turned_by(
+        &mut self,
+        project: &Project,
+        (scene, id): (SceneId, PlacementId),
+        (order, part): (&Order, &Part),
+        [time, own]: [Time; 2],
+        count: usize,
+    ) -> Result<(Quat, Angles), String> {
+        let number = order.number(id).ok_or("it is not there")?;
+        let mut found = |one: usize| {
+            let mut found = Found::of(project, scene, order.needs[one].0);
+            if one == number {
+                (found.levels, found.turning, found.own) = (2, count, Some(own));
+            }
+            found
+        };
+        let all = Standing::new(self, (project, scene), (order, part), time, &mut found);
+        let turned = all.all[number].turned.as_ref().map_err(Clone::clone)?;
+        let along = all.along(all.is(number)?.0)?;
+        let q = match along {
+            Some(frame) => Quat::from_axes(times(&swapped(&frame.turn), &turned.frame.turn)),
+            None => Some(Quat(turned.q)),
+        };
+        Ok((q.ok_or("its direction is none")?, turned.angles))
+    }
+
     fn only<T>(
         &mut self,
         project: &Project,
@@ -132,8 +179,8 @@ impl Kept {
         let order = Order::up_to(project, *scene, id);
         let number = order.number(id).ok_or("it is not there")?;
         let part = Part::all(&order);
-        let found = |number: usize| Found::of(project, *scene, order.needs[number].0);
-        let standing = Standing::new(self, (project, *scene), (&order, &part), time, found);
+        let mut found = |number: usize| Found::of(project, *scene, order.needs[number].0);
+        let standing = Standing::new(self, (project, *scene), (&order, &part), time, &mut found);
         look(&standing, number)
     }
 
@@ -157,14 +204,14 @@ impl Kept {
         let number = order.number(id).ok_or("it is not there")?;
         let part = Part::all(&order);
         // The head turns it once more, and so does the hand.
-        let found = |one: usize| {
+        let mut found = |one: usize| {
             let mut found = Found::of(project, *scene, order.needs[one].0);
             if one == number {
                 found.levels = 2;
             }
             found
         };
-        let all = Standing::new(self, (project, *scene), (&order, &part), time, found);
+        let all = Standing::new(self, (project, *scene), (&order, &part), time, &mut found);
         let (is, _) = all.is(number)?;
         let turned = all.all[number].turned.as_ref().map_err(Clone::clone)?;
         let along = all.along(is)?.map(|frame| frame.turn);
@@ -174,8 +221,8 @@ impl Kept {
         let turn = turned.frame.turn;
         let q = (turn != still).then(|| along.map_or(turn, |to| times(&swapped(&to), &turn)));
 
-        let found = |one: usize| Found::of(project, *scene, order.needs[one].0);
-        let all = Standing::new(self, (project, *scene), (&order, &part), time, found);
+        let mut found = |one: usize| Found::of(project, *scene, order.needs[one].0);
+        let all = Standing::new(self, (project, *scene), (&order, &part), time, &mut found);
         let mut spot = all.own_spot(self, number, is)?;
         let mut stack = all.all[number].stack.iter();
         let goes = spot.on.iter().any(Option::is_some) || stack.any(|laid| follows(laid.layer));
@@ -212,7 +259,7 @@ impl Kept {
         let shown = motion.and_then(|motion| rig_shown(motion, None));
         let mut now = None;
         for level in 0..Rig::LEVELS.len() {
-            let found = |one: usize| {
+            let mut found = |one: usize| {
                 let mut found = Found::of(project, *scene, order.needs[one].0);
                 if one == number {
                     found.levels = level + 1;
@@ -220,7 +267,7 @@ impl Kept {
                 found
             };
             let (of, order) = ((project, *scene), (&order, &part));
-            let all = Standing::new(self, of, order, time, found);
+            let all = Standing::new(self, of, order, time, &mut found);
             let stands = all.stands(number)?;
             let What::Camera(camera) = stands.what else {
                 return Err("it is not a camera".into());
@@ -327,8 +374,8 @@ impl<'a> Standing<'a> {
         time: Time,
     ) -> Self {
         let (order, part) = (&*stills.order, &stills.part);
-        let found = |number: usize| Found::of(project, scene, order.needs[number].0);
-        Self::new(kept, (project, scene), (order, part), time, found)
+        let mut found = |number: usize| Found::of(project, scene, order.needs[number].0);
+        Self::new(kept, (project, scene), (order, part), time, &mut found)
     }
 
     /// `found` gives what is written about a number of the order.
@@ -337,7 +384,7 @@ impl<'a> Standing<'a> {
         (project, scene): (&'a Project, SceneId),
         (order, part): (&'a Order, &'a Part),
         time: Time,
-        mut found: impl FnMut(usize) -> Found<'a>,
+        found: &mut dyn FnMut(usize) -> Found<'a>,
     ) -> Self {
         let known = part.here.iter().map(|number| {
             let found = found(*number);
@@ -588,9 +635,8 @@ impl<'a> Standing<'a> {
         // From the first one on that looks at something, where that is counts too.
         let all = known.stack.iter();
         let all = all.map(|laid| {
-            known
-                .motion
-                .map_or(Looks::Still, |all| looks(all, laid.layer))
+            let motion = known.motion.filter(|_| laid.at < known.turning);
+            motion.map_or(Looks::Still, |all| looks(all, laid.layer))
         });
         let all: Vec<_> = all.collect();
         let first = all.iter().position(|looks| matches!(looks, Looks::At(_)));
@@ -750,6 +796,7 @@ impl<'a> Standing<'a> {
         Ok(Turned {
             frame,
             q,
+            angles,
             sized,
             say,
         })
@@ -979,8 +1026,11 @@ pub(crate) struct Found<'a> {
     pub motion: Option<&'a Motion>,
     /// Why its motion does not count.
     held: Option<String>,
-    /// How many levels of what it stands on are looked at.
+    /// How many levels of what it stands on are looked at, and how many layers can turn it.
     levels: usize,
+    turning: usize,
+    /// Its own time, when its clock does not say that.
+    own: Option<Time>,
 }
 
 impl<'a> Found<'a> {
@@ -1002,6 +1052,8 @@ impl<'a> Found<'a> {
             motion,
             held,
             levels,
+            turning: usize::MAX,
+            own: None,
         }
     }
 }
@@ -1016,12 +1068,14 @@ fn known<'a>(
         motion,
         held,
         levels,
+        turning,
+        own,
     }: Found<'a>,
 ) -> Known<'a> {
     let mut say = Vec::from_iter(held);
     let clock = is.as_ref().ok().map(|(is, _)| &is.clock);
     let fast = clock.map_or(1.0, |clock| clock.times_at(time));
-    let time = clock.map_or(time, |clock| clock.own(time));
+    let time = own.unwrap_or_else(|| clock.map_or(time, |clock| clock.own(time)));
     let stack = motion.map_or(Vec::new(), |motion| stack(motion, time, true, &mut say));
     let mut rig = Stand::of(&stack, levels);
     if let (Some(on), Ok((_, entity))) = (rig, &is) {
@@ -1045,6 +1099,7 @@ fn known<'a>(
         stack,
         rig,
         levels,
+        turning,
         own,
         say,
         spot: Err(String::new()),

@@ -6,14 +6,14 @@ use kino_document::{Color, Field, Handle, Is, Json, Key, Keyed, Keys, Property, 
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 /// As many numbers as any value has. Those that it does not have are 0.
-type Numbers = [f64; 4];
+pub(crate) type Numbers = [f64; 4];
 
 /// A color with nothing said about that is as bright as an ordinary screen.
-const NITS: f64 = 100.0;
+pub(crate) const NITS: f64 = 100.0;
 
 /// The numbers that go from one key to the next. Of a color that is how much light it is, in
 /// ACEScg, and how bright 1 is on a screen. `None` when it is another sort of value.
-fn numbers(keyed: Keyed, json: &Json) -> Option<Numbers> {
+pub(crate) fn numbers(keyed: Keyed, json: &Json) -> Option<Numbers> {
     let mut all = Numbers::default();
     match keyed {
         Keyed::Number => all[0] = number(json)?,
@@ -46,7 +46,7 @@ fn number(json: &Json) -> Option<f64> {
 
 /// How far a handle is from its key. That of a color is a difference of light, which can be
 /// below 0.
-fn away(keyed: Keyed, json: &Json) -> Option<Numbers> {
+pub(crate) fn away(keyed: Keyed, json: &Json) -> Option<Numbers> {
     if keyed != Keyed::Color {
         return numbers(keyed, json);
     }
@@ -56,7 +56,7 @@ fn away(keyed: Keyed, json: &Json) -> Option<Numbers> {
 }
 
 /// As a file has it. `nits` is only written when somebody spoke of it.
-fn written(keyed: Keyed, all: Numbers, nits: bool) -> Json {
+pub(crate) fn written(keyed: Keyed, all: Numbers, nits: bool) -> Json {
     match keyed {
         Keyed::Number | Keyed::Switch => all[0].write(),
         Keyed::Numbers(count) => {
@@ -472,6 +472,17 @@ pub fn numbers_of(keyed: Keyed, json: &Json, handle: bool) -> Option<Vec<f64>> {
         _ => 1,
     };
     Some(read(keyed, json)?[..count].to_vec())
+}
+
+/// Whether everything that a key says can be read here, also how far its handles are.
+#[must_use]
+pub fn is_read(keyed: Keyed, key: &Key<Json>) -> bool {
+    let read = |json: &Json, handle| match keyed {
+        Keyed::Switch => matches!(json.is, Is::Bool(_)),
+        _ => numbers_of(keyed, json, handle).is_some(),
+    };
+    let mut handles = [&key.r#in, &key.out].into_iter().flatten();
+    read(&key.v, false) && handles.all(|handle| read(&handle.v, true))
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ mod film;
 pub mod follow;
 mod keys;
 mod layer;
+mod merge;
 mod motion;
 mod pace;
 mod parent;
@@ -44,7 +45,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent motion facing turning keys layer rig follow clock pace points whole shot cut data batch value
+    film project entity camera scene set placement parent motion facing turning keys layer merge rig follow clock pace points whole shot cut data batch value
 }
 
 const _: () = all_different(ABOUT);

@@ -417,8 +417,8 @@ impl Kept {
             here: vec![own],
             row: row[..1 + usize::from(turn)].to_vec(),
         };
-        let found = |_| Found::of(project, scene, id);
-        let mut is = Standing::new(self, (project, scene), (&small, &part), time, found);
+        let mut found = |_| Found::of(project, scene, id);
+        let mut is = Standing::new(self, (project, scene), (&small, &part), time, &mut found);
         let known = is.known().next();
         known.map_or_else(|| no(""), |(spot, turned)| StillOne { spot, turned })
     }

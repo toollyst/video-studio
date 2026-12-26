@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Command, Left, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
+import type { Baked, Command, Left, Less, Look, Outline, Path, Point } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
@@ -43,6 +43,8 @@ type ValuesProps = Does & {
   chooseLayer: (layer: Chosen) => void;
   /** What the last command made slower than somebody said. */
   less: Less[] | undefined;
+  /** What the last command says of the layers that it made into others. */
+  baked: Baked[] | undefined;
   /** How many things looked at what the last command took away. */
   gone: number;
   /** What the last command could not do, and why. */
@@ -56,7 +58,7 @@ type ValuesProps = Does & {
 export function Values(props: ValuesProps) {
   const { engine, outline, run, drag, chosen, where, paths, on, less, gone, left, now, children } =
     props;
-  const { layer, chooseLayer: choose } = props;
+  const { layer, chooseLayer: choose, baked } = props;
   /** What the motion of was copied. It is read when it is pasted. */
   const [copied, copy] = useState<string>();
   const { entity, placements } = chosenIn(outline, chosen);
@@ -138,7 +140,7 @@ export function Values(props: ValuesProps) {
               )}
               {now.scene === placement.scene && (
                 <Layers
-                  {...{ engine, now, layer, choose, run, drag }}
+                  {...{ engine, now, layer, choose, run, drag, baked }}
                   placement={placement.id}
                   moves={placement.moves}
                 />

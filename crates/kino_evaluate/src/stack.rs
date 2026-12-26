@@ -52,15 +52,17 @@ pub(crate) struct Laid<'a> {
 }
 
 /// Three angles that somebody wrote down, and their order.
-pub(crate) type Angles = Option<(AxisOrder, [f64; 3])>;
+pub type Angles = Option<(AxisOrder, [f64; 3])>;
 
 /// Whether the layer adds to what is below it, and does not replace that.
-pub(crate) fn adds(layer: &Layer) -> bool {
+#[must_use]
+pub fn adds(layer: &Layer) -> bool {
     layer.mode == "add"
 }
 
 /// Whether a layer is about this field: `position`, `facing` or one that has keys.
-pub(crate) fn tells(layer: &Layer, field: &str) -> bool {
+#[must_use]
+pub fn tells(layer: &Layer, field: &str) -> bool {
     layer.fields.is_empty() || layer.fields.iter().any(|one| one == field)
 }
 

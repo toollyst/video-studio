@@ -264,6 +264,12 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "layer.set": [box, (page) => field(page, "Layer 1: On").click(), ["on", "No"]],
   "layer.reorder": [twoLayers, { index: 0 }, ["0"]],
   "layer.delete": [box, presses("Delete layer")],
+  "layer.mergeDown": [twoLayers, presses("Merge with the one below")],
+  "layer.convert": [
+    twoLayers,
+    (page) => page.locator("[data-layer] select").first().selectOption("over"),
+    ["over"],
+  ],
   "layer.fade": [box, { t: 0, len: 705600000 }, ["0", "1"]],
   "shot.add": [null, presses("+ Shot")],
   "shot.duplicate": [shot, presses("Duplicate")],

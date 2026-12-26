@@ -26,6 +26,8 @@ pub struct History {
     pub(crate) limit: usize,
     logged: Option<Logged>,
     left: Vec<Left>,
+    /// What the last command says of the layers that it made into others.
+    baked: Vec<Json>,
 }
 
 /// What a command changed, for whoever keeps a journal.
@@ -50,6 +52,7 @@ impl Default for History {
             limit: LIMIT,
             logged: None,
             left: Vec::new(),
+            baked: Vec::new(),
         }
     }
 }
@@ -97,8 +100,7 @@ impl History {
         project: &mut Project,
         envelope: Envelope,
     ) -> Result<Vec<Place>, Refusal> {
-        self.logged = None;
-        self.left.clear();
+        (self.logged, self.left, self.baked) = (None, Vec::new(), Vec::new());
         sees(project, &envelope)?;
         let to = match envelope.name.as_str() {
             "history.undo" | "history.redo" => {
@@ -238,6 +240,12 @@ impl History {
         std::mem::take(&mut self.left)
     }
 
+    /// What the last command says of the layers that it made into others, once. The answer has it
+    /// as `baked`.
+    pub fn take_baked(&mut self) -> Vec<Json> {
+        std::mem::take(&mut self.baked)
+    }
+
     /// The number of the newest step there ever was.
     #[must_use]
     pub fn last(&self) -> u64 {
@@ -266,6 +274,7 @@ impl History {
 
     /// Adds a step, which ends what could be done again. Gives back the records it changed.
     pub(crate) fn push(&mut self, entry: Entry, done: Worked) -> Vec<Place> {
+        self.baked = done.baked;
         let touched = done.touched;
         self.left = done.left;
         if done.back.is_empty() {

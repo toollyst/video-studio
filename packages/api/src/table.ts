@@ -648,6 +648,18 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"take\":\"tk_…\"}",
   },
   {
+    name: "layer.convert", kind: "command", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "겹의 뜻 바꾸기", en: "Let a layer add or cover and look the same" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "ly_…", needed: true },
+      { name: "mode", is: "\"add\" or \"over\"", needed: true },
+      { name: "addBy", is: "\"layer\" or \"axes\"", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"mode\":\"add\"}",
+  },
+  {
     name: "layer.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "겹 지우기", en: "Take a layer away" },
     args: [
@@ -670,6 +682,16 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\",\"t\":705600000,\"len\":352800000}",
+  },
+  {
+    name: "layer.mergeDown", kind: "command", permission: "edit", cost: "long", cancel: false,
+    title: { ko: "겹을 아래와 합치기", en: "Merge a layer with the one below" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "layer", is: "ly_…", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"layer\":\"ly_…\"}",
   },
   {
     name: "layer.reorder", kind: "command", permission: "edit", cost: "quick", cancel: false,

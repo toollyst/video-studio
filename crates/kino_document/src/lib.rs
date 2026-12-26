@@ -40,7 +40,7 @@ mod shape;
 mod tests;
 mod value;
 
-pub use asleep::{Inner, Missing, own_ids};
+pub use asleep::{Inner, Missing, idle, own_ids};
 pub use calc::{Calc, WAYS, Way};
 pub use change::{Change, Place, Step};
 pub use data::{Data, Hash, Piece, Swap};

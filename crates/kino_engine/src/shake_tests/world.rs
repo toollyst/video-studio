@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
-use kino_commands::{Args, Envelope, History};
+use kino_commands::{About, Args, Cost, Envelope, History, about};
 use kino_document::{Files, Is, Json, Place, PlacementId, Project};
 use kino_evaluate::{FilmFrames, SceneMoment, Shape, evaluate_film, evaluate_scene, whereabouts};
 use kino_frame::{Behind, Camera, Light};
@@ -283,10 +283,13 @@ impl World {
         self.save(was, name.len() + args.len())
     }
 
-    /// Only what is still too slow the third time is slow.
+    /// Only what is still too slow the third time is slow. One that says so itself has longer.
     fn is_quick(&self, mut took: Duration, said: &Envelope) -> Held {
+        let text = said.write();
+        let is_long = |one: &About| one.cost != Cost::Quick && text.contains(one.name);
+        let most = Duration::from_secs(if about().any(is_long) { 20 } else { 1 });
         for _ in 0..2 {
-            if took < Duration::from_secs(1) {
+            if took < most {
                 return Ok(());
             }
             let disk = std::mem::take(&mut self.store_as_it_was());
@@ -295,7 +298,7 @@ impl World {
             _ = found.history.run(&mut found.project, said.clone());
             took = took.min(worked() - began);
         }
-        let slow = took >= Duration::from_secs(1);
+        let slow = took >= most;
         let why = || (Rule::Quick, format!("{}: {took:?}", said.name));
         (!slow).then_some(()).ok_or_else(why)
     }

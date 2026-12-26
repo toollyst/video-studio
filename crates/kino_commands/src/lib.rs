@@ -30,6 +30,8 @@ mod keys_tests;
 mod layer_tests;
 #[cfg(test)]
 mod limit_tests;
+#[cfg(test)]
+mod merge_tests;
 mod new_project;
 pub mod others;
 #[cfg(test)]

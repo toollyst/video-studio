@@ -54,6 +54,18 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
 
 /// Arguments for this one. Nothing when it needs something the project does not have.
 pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> Option<String> {
+    if of.name == "layer.mergeDown" {
+        // Any two of them hardly ever go together.
+        let above = project.motions.iter().flat_map(|((_, id), motion)| {
+            let layers = motion.layers().iter().skip(1);
+            layers.map(move |layer| (*id, layer.id))
+        });
+        if let Some((placement, layer)) = dice.pick(&above.collect::<Vec<_>>()) {
+            return Some(format!(
+                r#"{{"placement":"{placement}","layer":"{layer}"}}"#
+            ));
+        }
+    }
     let mut all = Vec::new();
     let key = some_key(of.name, project, dice);
     let has_level = of.args.iter().any(|arg| arg.name == "level");

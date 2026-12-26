@@ -65,6 +65,15 @@ fn everything_can_be_taken_back_and_done_again() {
         }
         let of = dice.pick(&all).unwrap();
         let name = of.name;
+        let mut motions = world.project.motions.values();
+        if name == "layer.mergeDown" && motions.all(|is| is.layers().len() < 2) {
+            // There are hardly ever two on each other.
+            let add = all.iter().find(|one| one.name == "layer.add").unwrap();
+            for _ in 0..2 {
+                let more = some_args(add, &world.project, &mut dice, 0);
+                _ = more.map(|more| world.run(add.name, &more));
+            }
+        }
         let Some(args) = some_args(of, &world.project, &mut dice, 0) else {
             // It needs something that was deleted.
             _ = world.run("history.undo", "{}");
@@ -108,13 +117,14 @@ fn everything_can_be_taken_back_and_done_again() {
             }
             _ => {
                 // What does not go together is refused, so it is thrown again.
-                let mut ok = world.run(name, &args).is_ok();
+                let (mut ok, mut last) = (world.run(name, &args).is_ok(), args);
                 for _ in 0..30 {
                     let again = some_args(of, &world.project, &mut dice, 0);
-                    let Some(args) = again.filter(|_| !ok) else {
+                    // The same again is refused again.
+                    let Some(args) = again.filter(|again| !ok && *again != last) else {
                         break;
                     };
-                    ok = world.run(name, &args).is_ok();
+                    (ok, last) = (world.run(name, &args).is_ok(), args);
                 }
                 *commands.entry(name).or_default() += usize::from(ok);
                 ok

@@ -330,3 +330,58 @@ test("a turn is added as one or by axis, and goes away with its layer", async ({
   await expect(field(page, "Layer 2: On")).toBeChecked();
   await isTurned(page, 220);
 });
+
+test("two layers become one, and nothing looks different", async ({ page }, info) => {
+  await open(page);
+  await choose(page, "Box");
+  await enter(page, "Frame", "24");
+  await expect(goesInto(page)).toHaveText("Changes go into: Layer 1");
+  const merge = page.locator('[data-do="layer.mergeDown"]');
+  await expect(merge).toBeDisabled();
+  await expect(merge).toHaveAttribute("title", /There is no layer below it/);
+  const below = await place(page);
+  await press(page, "New layer");
+  await expect(goesInto(page)).toHaveText("Changes go into: Layer 2");
+  await drag(page, below, 120);
+  await expect.poll(async () => (await place(page))[0]).toBeGreaterThan((below[0] ?? 0) + 0.5);
+
+  const frames = ["0", "12", "24", "47"];
+  const all: number[][] = [];
+  for (const frame of frames) {
+    const last = await place(page);
+    await enter(page, "Frame", frame);
+    await expect.poll(() => place(page)).not.toEqual(last);
+    all.push(await place(page));
+  }
+  const isSame = async () => {
+    for (const [n, frame] of frames.entries()) {
+      await enter(page, "Frame", frame);
+      await isAt(page, all[n] ?? []);
+    }
+  };
+  const mode = layers(page).first().getByRole("combobox").first();
+  await mode.selectOption("over");
+  await expect(mode).toHaveValue("over");
+  await isSame();
+  await undo(page);
+  await expect(mode).toHaveValue("add");
+
+  await merge.click();
+  await expect(layers(page)).toHaveCount(1);
+  await expect(goesInto(page)).toHaveText("Changes go into: Layer 1");
+  const group = page.getByRole("group", { name: "Layers" });
+  await expect(group.getByRole("status")).toContainText(/\d+ keys/);
+  await page.screenshot({ path: info.outputPath("merged.png") });
+  await isSame();
+  await expect(merge).toBeDisabled();
+  await undo(page);
+  await expect(layers(page)).toHaveCount(2);
+  await isSame();
+
+  // Why it cannot be is said, and nothing is different.
+  await turn(page, "Layer 1: Locked", true);
+  await press(page, "Layer 2");
+  await merge.click();
+  await expect(page.getByRole("alert").first()).toContainText("is locked");
+  await expect(layers(page)).toHaveCount(2);
+});

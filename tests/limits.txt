@@ -71,8 +71,10 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | entity.setSourceInfo | "made" is a word, and a newer version can know more of them
 - | film.create | its values are the usual ones
 - | layer.add | V-15 looks at nothing in a layer that is empty
+- | layer.convert | it writes only what is seen already, and refuses what cannot be written
 - | layer.delete | it only takes a layer away
 - | layer.fade | "len" is not written, only the moments that it leads to
+- | layer.mergeDown | it writes only what is seen already, and refuses what cannot be written
 - | layer.reorder | "index" is not written
 - | layer.set | how much of it counts can be any number
 - | motion.clear | "p" can be anywhere

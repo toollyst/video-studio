@@ -452,6 +452,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       index: "How many layers are below it. Without it all are.",
     },
   },
+  "layer.convert": {
+    help: "Lets a layer add that covered what is below it, or the other way around, and changes what is in it so that all is seen as before. `layer.set` with a `mode` changes only what it means.",
+    args: {
+      placement: "What moves.",
+      layer: "The layer.",
+      mode: "Whether it says how much more, or covers what is below it.",
+      addBy: "How the angles of one that adds are added: all three as one turn in its own axes, or each to the same one below. Without it `layer`.",
+    },
+  },
   "layer.delete": {
     help: "Takes a layer away. What is below it is seen again as it was.",
     args: {
@@ -468,6 +477,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
       len: "How long it takes until then, or from then on.",
       side: "Whether it does nothing after the moment, or before it. Without it `after`.",
+    },
+  },
+  "layer.mergeDown": {
+    help: "Makes one layer of this one and the next one below it, which keeps its id and its name. All is seen as before at every picture. What cannot be written as it was gets the points and keys that it needs for that, and the answer says how much it is off at most.",
+    args: {
+      placement: "What moves.",
+      layer: "The upper one of the two. It goes away.",
     },
   },
   "layer.reorder": {

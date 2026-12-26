@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 
 use kino_document::{
-    Breaks, Broken, Change, Entity, EntityId, Field, Film, FilmId, Motion, Order, Place, Placement,
-    PlacementId, Project, Rule, Scene, SceneId, Shot, ShotId, Step, Was,
+    Breaks, Broken, Change, Entity, EntityId, Field, Film, FilmId, Json, Motion, Order, Place,
+    Placement, PlacementId, Project, Rule, Scene, SceneId, Shot, ShotId, Step, Was,
 };
 
 use crate::envelope::{Code, Refusal};
@@ -26,6 +26,8 @@ pub struct Work<'a> {
     pub project: &'a mut Project,
     /// The shot that was on screen.
     pub seen: Option<ShotId>,
+    /// What its layers became that were made into others, one after another.
+    pub baked: Vec<Json>,
     back: Vec<Change>,
     /// The same work once more, from the first change to the last.
     forth: Vec<Change>,
@@ -47,6 +49,8 @@ pub struct Worked {
     pub touched: Vec<Place>,
     /// What it left as it was.
     pub left: Vec<Left>,
+    /// See [`Work::baked`].
+    pub baked: Vec<Json>,
 }
 
 impl<'a> Work<'a> {
@@ -56,6 +60,7 @@ impl<'a> Work<'a> {
         Self {
             project,
             seen,
+            baked: Vec::new(),
             back,
             forth,
             changed,
@@ -86,6 +91,7 @@ impl<'a> Work<'a> {
 
     fn worked(self) -> Worked {
         Worked {
+            baked: self.baked,
             back: self.back,
             forth: self.forth,
             touched: self.changed.into_iter().map(|(at, _)| at).collect(),

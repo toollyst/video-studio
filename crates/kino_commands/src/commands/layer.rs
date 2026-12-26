@@ -109,18 +109,18 @@ define! {
 }
 
 /// A layer of the take that counts, whoever made it.
-struct One {
-    at: Place,
+pub struct One {
+    pub at: Place,
     /// The way to all layers of the take, and how many there are.
-    layers: Vec<Step>,
+    pub layers: Vec<Step>,
     count: usize,
     /// Which of them it is.
-    index: usize,
-    is: Layer,
+    pub index: usize,
+    pub is: Layer,
 }
 
 impl One {
-    fn of(work: &Work, id: PlacementId, layer: LayerId) -> Done<Self> {
+    pub fn of(work: &Work, id: PlacementId, layer: LayerId) -> Done<Self> {
         let scene = work.placement(id)?.0;
         let motion = work.project.motions.get(&(scene, id));
         let found = motion.and_then(|motion| {
@@ -166,7 +166,7 @@ impl One {
 }
 
 /// Whether a word is one of the two that there are.
-fn known((name, all): (&str, [&str; 2]), is: Option<&String>) -> Done {
+pub fn known((name, all): (&str, [&str; 2]), is: Option<&String>) -> Done {
     match is.filter(|is| !all.contains(&is.as_str())) {
         Some(is) => {
             let why = format!("\"{name}\" cannot be \"{is}\"");
@@ -176,8 +176,8 @@ fn known((name, all): (&str, [&str; 2]), is: Option<&String>) -> Done {
     }
 }
 
-const MODE: (&str, [&str; 2]) = ("mode", ["add", "over"]);
-const ADD_BY: (&str, [&str; 2]) = ("addBy", ["layer", "axes"]);
+pub const MODE: (&str, [&str; 2]) = ("mode", ["add", "over"]);
+pub const ADD_BY: (&str, [&str; 2]) = ("addBy", ["layer", "axes"]);
 
 fn add(work: &mut Work, args: Add) -> Done {
     let id = args.placement;

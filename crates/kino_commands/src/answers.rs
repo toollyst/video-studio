@@ -46,6 +46,8 @@ pub(crate) const DONE: Shape = Either(&[
         /// Only after a command about when something is where on its path: what is slower now than
         /// somebody said, because it would have to go back or be there in no time.
         less: List(&LESS) => maybe,
+        /// Only after `layer.mergeDown` and `layer.convert`: what became of each layer.
+        baked: List(&BAKED) => maybe,
         /// Only after `placement.delete`: what looked at it. It looks where that was last.
         targetGone: List(&Text) => maybe,
         /// Only after `scene.applySet`: the formulas with which what moves in the set was made
@@ -74,6 +76,23 @@ const LESS: Shape = named!["Less":
     asked: Number,
     /// What it is instead.
     is: Number,
+];
+
+const BAKED: Shape = named!["Baked":
+    /// The one that is there now.
+    layer: Text,
+    /// Whether what was written went over as it was, and nothing had to be found anew.
+    exact: Yes,
+    /// How many points and keys it has.
+    keys: Whole,
+    /// How much anything is off at most at any picture: metres, degrees, and a part of how much a
+    /// value changes.
+    most: Group(group![m: Number, degrees: Number, value: Number]),
+    /// What no longer follows what is below it or what it looked at.
+    froze: List(&Text),
+    /// What is gone: a layer that was not seen, the name of a point, or what moved only after the
+    /// end of the scene.
+    dropped: List(&Text),
 ];
 
 const RECOUNT: Shape = named!["Recount":

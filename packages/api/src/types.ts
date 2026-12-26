@@ -23,8 +23,10 @@ export type CommandName =
   | "film.setFormat"
   | "film.setGrade"
   | "layer.add"
+  | "layer.convert"
   | "layer.delete"
   | "layer.fade"
+  | "layer.mergeDown"
   | "layer.reorder"
   | "layer.set"
   | "motion.clear"
@@ -708,6 +710,17 @@ export type Args = {
     /** How many layers are below it. Without it all are. */
     index?: number | null | undefined;
   };
+  /** Lets a layer add that covered what is below it, or the other way around, and changes what is in it so that all is seen as before. `layer.set` with a `mode` changes only what it means. */
+  "layer.convert": {
+    /** What moves. */
+    placement: string;
+    /** The layer. */
+    layer: string;
+    /** Whether it says how much more, or covers what is below it. */
+    mode: "add" | "over";
+    /** How the angles of one that adds are added: all three as one turn in its own axes, or each to the same one below. Without it `layer`. */
+    addBy?: "layer" | "axes" | null | undefined;
+  };
   /** Takes a layer away. What is below it is seen again as it was. */
   "layer.delete": {
     /** What moves. */
@@ -729,6 +742,13 @@ export type Args = {
     len: number;
     /** Whether it does nothing after the moment, or before it. Without it `after`. */
     side?: "after" | "before" | null | undefined;
+  };
+  /** Makes one layer of this one and the next one below it, which keeps its id and its name. All is seen as before at every picture. What cannot be written as it was gets the points and keys that it needs for that, and the answer says how much it is off at most. */
+  "layer.mergeDown": {
+    /** What moves. */
+    placement: string;
+    /** The upper one of the two. It goes away. */
+    layer: string;
   };
   /** Puts a layer between two others, or below or on top of all. */
   "layer.reorder": {
@@ -1673,8 +1693,10 @@ export type Answers = {
   "job.retry": Record<string, never> | Refused;
   "jobs.show": Record<string, never> | Refused;
   "layer.add": Done | Refused;
+  "layer.convert": Done | Refused;
   "layer.delete": Done | Refused;
   "layer.fade": Done | Refused;
+  "layer.mergeDown": Done | Refused;
   "layer.reorder": Done | Refused;
   "layer.set": Done | Refused;
   "layout.resize": Record<string, never> | Refused;
@@ -1789,6 +1811,25 @@ export type Answers = {
   } | Refused;
   "window.second": Record<string, never> | Refused;
   "words.missing": Missing | Refused;
+};
+
+export type Baked = {
+  /** The one that is there now. */
+  layer: string;
+  /** Whether what was written went over as it was, and nothing had to be found anew. */
+  exact: boolean;
+  /** How many points and keys it has. */
+  keys: number;
+  /** How much anything is off at most at any picture: metres, degrees, and a part of how much a value changes. */
+  most: {
+    m: number;
+    degrees: number;
+    value: number;
+  };
+  /** What no longer follows what is below it or what it looked at. */
+  froze: string[];
+  /** What is gone: a layer that was not seen, the name of a point, or what moved only after the end of the scene. */
+  dropped: string[];
 };
 
 export type Body = {
@@ -1918,6 +1959,8 @@ export type Done = {
   frames?: Recount;
   /** Only after a command about when something is where on its path: what is slower now than somebody said, because it would have to go back or be there in no time. */
   less?: Less[];
+  /** Only after `layer.mergeDown` and `layer.convert`: what became of each layer. */
+  baked?: Baked[];
   /** Only after `placement.delete`: what looked at it. It looks where that was last. */
   targetGone?: string[];
   /** Only after `scene.applySet`: the formulas with which what moves in the set was made otherwise than what is in this project. It can move a little otherwise here. */
