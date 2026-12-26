@@ -288,6 +288,8 @@ async function isTurned(page: Page, degrees: number) {
   await expect(async () => {
     await page.getByLabel("Arguments").fill(args);
     await press(page, "Do");
+    // It is empty until the answer is there.
+    await expect(page.getByLabel("Answer")).not.toBeEmpty();
     const { all } = JSON.parse(await page.getByLabel("Answer").innerText());
     const [, y, z] = all[0].facing;
     const far = Math.atan2(-y, z) * (180 / Math.PI) - degrees;

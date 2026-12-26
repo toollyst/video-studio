@@ -51,8 +51,8 @@ async function open(page: Page, name: string, at: string) {
     .setInputFiles("tests/projects/two-shots");
   await expect(page.locator('[data-do="play.toggle"]')).toHaveText("Play");
   await allPanels(page);
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name, exact: true }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name, exact: true }).click();
   const frame = page.getByLabel("Frame", { exact: true });
   await frame.fill(at);
   await frame.press("Enter");
@@ -153,8 +153,8 @@ test("what follows is turned and dragged where it is", async ({ page }) => {
   await expect(list(page, "Follows")).toHaveValue("");
 
   // The hand puts the ball elsewhere in the picture, and it goes along with the box from there.
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Ball", exact: true }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Ball", exact: true }).click();
   await list(page, "Follows").selectOption({ label: "Box" });
   await expect(list(page, "Follows")).toHaveValue(BOX);
   await expect(told).toHaveText(new RegExp(`${STANDS} or by dragging it in the picture$`));

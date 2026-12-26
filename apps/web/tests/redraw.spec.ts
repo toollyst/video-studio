@@ -45,6 +45,7 @@ function count() {
   const drawn: Drawn = { beside: 0, times: {}, last: 0, wrong: [] };
   const [FUNCTION, ELEMENT, FORWARDS, MEMO, WORKED] = [0, 5, 11, 15, 1];
   const nameOf = (one: Element) => {
+    if (one.matches("[role=treeitem]")) return `line of ${one.closest("[role=tree]")?.ariaLabel}`;
     if (one.matches("li")) return `line of ${one.parentElement?.ariaLabel}`;
     if (one.matches("[data-shot]")) return "shot";
     return one.matches("input") ? `field ${one.ariaLabel}` : one.localName;
@@ -102,13 +103,16 @@ test("only what shows something new is drawn again", async ({ page }, info) => {
   await choose.setInputFiles(project);
   const rows = (name: string) => page.getByRole("list", { name, exact: true }).locator("li");
   await expect(rows("Entities")).toHaveCount(300);
-  await expect(rows("In this scene")).toHaveCount(1000);
-  await rows("Entities").getByRole("button", { name: "Ball 100 (prop)" }).click();
+  const all = page.getByRole("tree", { name: "In this scene" }).locator("> div");
+  await expect(all).toHaveCSS("height", `${1000 * 24}px`);
+  await rows("Entities").getByRole("button", { name: "Ball 2 (prop)" }).click();
   const color = page.getByLabel("color", { exact: true });
   await expect(color).toBeVisible();
   const first = await drawn(page);
   expect(first.times["line of Entities"]).toBeGreaterThanOrEqual(300);
-  expect(first.times["line of In this scene"]).toBeGreaterThanOrEqual(1000);
+  // Only those that can be seen are there.
+  expect(first.times["line of In this scene"]).toBeGreaterThanOrEqual(20);
+  expect(first.times["line of In this scene"]).toBeLessThan(500);
   const those = (times: Record<string, number>) =>
     Object.entries(times).filter(([name]) => /^(line of (Ent|In)|shot|field )/.test(name));
 
@@ -134,10 +138,10 @@ test("only what shows something new is drawn again", async ({ page }, info) => {
   const renamed = await drawn(page);
   const [fields, others] = [renamed.times["field Name"], those(renamed.times)];
   expect(fields).toBeGreaterThanOrEqual(1);
-  // It is in the scene four times.
+  // It is in the scene four times, and one of them can be seen.
   expect(others.filter(([name]) => name !== "field Name").sort()).toEqual([
     ["line of Entities", 1],
-    ["line of In this scene", 4],
+    ["line of In this scene", 1],
   ]);
   expect(renamed.wrong).toEqual([]);
 });

@@ -44,7 +44,7 @@ const canvas = (page: Page) => page.locator("[data-panel=view] canvas");
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 /** Every row of every list of what is in the scene: an old list that is still there counts too. */
 const standing = (page: Page) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("listitem");
+  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
 const asked = (page: Page) =>
   page.evaluate(() => (window as unknown as { asked: string[] }).asked.map((x) => JSON.parse(x)));
 
@@ -256,7 +256,7 @@ test("what is typed belongs to its field alone", async ({ page }) => {
   await expect(field(page, "width")).toHaveValue("1");
   await enter(page, "height", "2");
   await expect
-    .poll(async () => (await asked(page)).at(-1).args.body?.params.size)
+    .poll(async () => (await asked(page)).at(-1).args.body?.params?.size)
     .toEqual([1, 2, 1]);
 
   // Taking back is about the letters as long as there are some.
@@ -289,10 +289,11 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   const picture = await shot(page);
   await field(page, "Color behind everything").fill("#102030");
   await shows(page, picture, false);
-  const camera = page.getByRole("button", { name: "Camera A (camera)" });
-  await expect(camera).toHaveCount(2);
+  const camera = page.getByRole("treeitem", { name: "Camera A (camera)" });
+  await expect(camera).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Camera A (camera)" })).toHaveCount(1);
   await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Camera A");
-  await camera.first().click();
+  await camera.click();
   await expect(field(page, "turn y")).toHaveValue("0");
 
   await make(page, "Plane");
@@ -316,7 +317,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   const box = await canvas(page).boundingBox();
   const [x, y] = [(box?.x ?? 0) + 400, (box?.y ?? 0) + 200];
   // What is chosen would be moved, and a press alone chooses.
-  await camera.first().click();
+  await camera.click();
   for (const [right, down, wheel, wanted] of [
     [0, 0, 0, 2696],
     [60, 40, 0, 4310],

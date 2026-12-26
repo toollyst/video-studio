@@ -66,8 +66,8 @@ test("a camera gets an arm, a head and a hand, and each can be switched off", as
 }, info) => {
   await open(page);
   await goes(page);
-  const scene = page.getByRole("list", { name: "In this scene" });
-  await scene.getByRole("button", { name: "Camera A (camera)", exact: true }).click();
+  const scene = page.getByRole("tree", { name: "In this scene" });
+  await scene.getByRole("treeitem", { name: "Camera A (camera)", exact: true }).click();
   await enter(page, "Frame", "48");
   await isNow(page, [4, 2.2, 14, 0, 0, -1]);
   await expect(field(page, "Dolly: On")).toBeChecked();
@@ -119,7 +119,7 @@ test("a camera gets an arm, a head and a hand, and each can be switched off", as
 });
 
 const inScene = (page: Page, name: string) =>
-  page.getByRole("list", { name: "In this scene" }).getByRole("button").filter({ hasText: name });
+  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem").filter({ hasText: name });
 /** Where the box and the camera are at frame 70. */
 async function both(page: Page): Promise<number[][]> {
   const args = { placements: [BOX, CAMERA], t: (70 * 705_600_000) / 24 };
@@ -152,7 +152,7 @@ test("a hand moves a camera on an arm as far as it goes itself", async ({ page }
   await enter(page, "Frame", "70");
   await isNow(page, [0, 4.2, 14]);
   await drag(page, at, [0, 0]);
-  await expect(inScene(page, "Box")).toHaveAttribute("aria-pressed", "true");
+  await expect(inScene(page, "Box")).toHaveAttribute("aria-selected", "true");
   await inScene(page, "Camera A").click({ modifiers: ["Control"] });
 
   const near = (a: number[] = [], b: number[] = []) =>

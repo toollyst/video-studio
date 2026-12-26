@@ -1234,6 +1234,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Chooses what the panels are about.",
     args: {
       id: "An entity, something in a scene or a shot. An empty text is nothing.",
+      more: "Whether the others stay chosen. Then one that is chosen already is no more.",
     },
   },
   "view.frame": {

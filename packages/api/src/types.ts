@@ -1573,6 +1573,8 @@ export type Args = {
   "view.choose": {
     /** An entity, something in a scene or a shot. An empty text is nothing. */
     id: string;
+    /** Whether the others stay chosen. Then one that is chosen already is no more. */
+    more?: boolean | null | undefined;
   };
   /** Goes to a frame of the film. */
   "view.frame": {

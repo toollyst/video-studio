@@ -485,6 +485,8 @@ define! {
     Choose {
         /// An entity, something in a scene or a shot. An empty text is nothing.
         id: String,
+        /// Whether the others stay chosen. Then one that is chosen already is no more.
+        more: Option<bool>,
     }
 
     /// Chooses a point of the path of what is chosen.

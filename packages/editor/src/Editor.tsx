@@ -184,6 +184,8 @@ export function Editor() {
   /** The ids of what is chosen. The panels are about the first one. */
   const [all, setAll] = useState<string[]>([]);
   const [chosen = ""] = all;
+  /** Those in a scene that hide what goes along with them. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   /** What the next press on the picture puts there: all of the above, or nothing. */
   const [here, setHere] = useState<string[]>();
   /** Whose fields are all shown. */
@@ -999,6 +1001,11 @@ export function Editor() {
     });
     setJoint(undefined);
   }, []);
+  /** Chooses these and nothing else. All is about the first one. */
+  const chooseAll = useCallback((ids: string[]) => {
+    setAll(ids);
+    setJoint(undefined);
+  }, []);
 
   /** Goes to the record in which something is wrong. */
   async function showProblem(at: number) {
@@ -1264,11 +1271,11 @@ export function Editor() {
       setRoom(room);
       setSwapped(false);
     },
-    "view.choose": ({ id }) => {
+    "view.choose": ({ id, more }) => {
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
       if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
-      choose(id);
+      choose(id, more ?? false);
     },
     "point.choose": ({ point, more }) => {
       if (!point) return setPoints(undefined);
@@ -1284,7 +1291,10 @@ export function Editor() {
       if (n < 0 || n >= all.frames) return refused("outOfRange", `there is no frame ${n}`);
       go({ moment: startOf(n, all.fps) });
     },
-    "view.time": ({ seconds }) => go({ seconds }),
+    "view.time": ({ seconds }) =>
+      filmId
+        ? refused("badValue", "a film is seen now, and no scene", "view.frame goes to its frames")
+        : go({ seconds }),
     "view.scene": ({ id }) => {
       const there = byId<{ id: string }>(
         [...(outline?.films ?? []), ...(outline?.scenes ?? [])],
@@ -1678,7 +1688,9 @@ export function Editor() {
                 quiet={quiet}
                 run={run}
                 all={all}
-                choose={choose}
+                choose={chooseAll}
+                folded={closed}
+                fold={setClosed}
                 problems={
                   later && (
                     <later.Problems
