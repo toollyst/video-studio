@@ -95,6 +95,7 @@ export const FilmSettings = memo(function FilmSettings(props: Props) {
         labels={["Width", "Height"]}
         values={film.size.map(String)}
         does={does}
+        whole
         enter={(texts) => set({ size: texts.map(Number) })}
       />
       <Choice
