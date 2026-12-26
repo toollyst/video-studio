@@ -116,7 +116,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await press(page, "Be here at 00:00:03:00");
   await pull(page, [0.3, 0.7], [0, 0]);
   await page.mouse.up();
-  await expect.poll(() => arrives(page)).toEqual(["0.000", "3.000"]);
+  await expect.poll(() => arrives(page)).toEqual(["00:00:00:00", "00:00:03:00"]);
   await field(page, "Frame").fill("144");
   await expect(page.getByRole("button", { name: "Be here at 00:00:06:00" })).toBeEnabled();
   await settled(page);
@@ -125,7 +125,7 @@ test("a box moves because it is put somewhere else in another second", async ({ 
   await expect(hand(page)).toHaveText("Here at 00:00:06:00");
   await page.screenshot({ path: info.outputPath("dragging.png") });
   await page.mouse.up();
-  await expect.poll(() => arrives(page)).toEqual(["0.000", "3.000", "6.000"]);
+  await expect.poll(() => arrives(page)).toEqual(["00:00:00:00", "00:00:03:00", "00:00:06:00"]);
   await expect(history(page)).toHaveCount(steps + 2);
 
   await field(page, "Point 2").fill("교차로");

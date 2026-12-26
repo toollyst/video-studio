@@ -700,7 +700,8 @@ pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
 
 pub(crate) const TIME_READ: Shape = Either(&[
     named!["TimeRead":
-        /// The moment of the film at which `frame` begins. A start has neither.
+        /// The moment at which `frame` begins, or exactly what was typed when it is not one of the
+        /// film. A start has neither.
         t: Whole => maybe,
         /// The frame nearest to what was typed, from 0.
         frame: Whole => maybe,

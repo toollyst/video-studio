@@ -14,7 +14,8 @@ const oneFrame = ([frames, seconds]: Rate) => (FLICKS_PER_SECOND * seconds) / fr
 export function startOf(n: number, [frames, seconds]: Rate): number {
   // The products are bigger than what an ordinary number holds.
   const [all, rate] = [BigInt(n) * BigInt(FLICKS_PER_SECOND) * BigInt(seconds), BigInt(frames)];
-  return Number((all + rate - 1n) / rate);
+  // Without its rest it goes towards 0, and that is the first whole one only below 0.
+  return Number(all > 0n ? (all + rate - 1n) / rate : all / rate);
 }
 
 /**
@@ -48,6 +49,36 @@ export function timecode(n: number, rate: Rate, start = ""): string {
   );
   const frame = `${all % names}`.padStart(digits, "0");
   return `${at < 0 ? "-" : ""}${hour}:${minute}:${second}${drop ? ";" : ":"}${frame}`;
+}
+
+/** How the frames of what begins at 0 are counted: like those of a film, also with drop frame. */
+export type Count = { rate: Rate; zero: string };
+export const countOf = (film?: { fps: Rate; startTimecode: string }): Count => ({
+  rate: film?.fps ?? [24, 1],
+  zero: film?.startTimecode[8] === ";" ? "00:00:00;00" : "",
+});
+
+/**
+ * What a moment of a scene or a length is called, and what that does not say. Whatever is nearer
+ * to a frame than a thousandth of a second is the same moment for the engine.
+ */
+export function called(t: number, { rate, zero }: Count) {
+  const n = nearestFrame(t, rate);
+  const between = Math.abs(t - startOf(n, rate)) >= FLICKS_PER_SECOND / 1000;
+  const exact = `${Number((t / FLICKS_PER_SECOND).toFixed(6))} s`;
+  return { text: timecode(n, rate, zero), between, exact };
+}
+
+/** The same in a text. Between two frames there is a `~` behind it. */
+export function timeText(t: number, count: Count): string {
+  const { text, between } = called(t, count);
+  return between ? `${text}~` : text;
+}
+
+/** So many frames later, and as far from the nearest frame as before. */
+export function movedBy(t: number, frames: number, { rate }: Count): number {
+  const n = nearestFrame(t, rate);
+  return startOf(n + frames, rate) + t - startOf(n, rate);
 }
 
 /** How many names a minute leaves out with drop frame. 0 where there is no such thing. */

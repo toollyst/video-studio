@@ -117,13 +117,6 @@ impl Args {
         self.value(name, read, why, "60")
     }
 
-    /// A moment of the film.
-    pub fn time(&self, name: &str) -> Result<Option<Time>, Stop> {
-        let read = |text: &str| time(text).filter(|time| *time >= Time::default());
-        let why = "a time is seconds with an s behind them, or a whole number of flicks, and not before 0";
-        self.value(name, read, why, "2.5s")
-    }
-
     /// Points from left to right and from top to bottom.
     pub fn size(&self, name: &str) -> Result<Option<[u32; 2]>, Stop> {
         let read = |text: &str| {
@@ -145,12 +138,14 @@ impl Args {
         let Some(text) = self.text(name) else {
             return Ok(None);
         };
-        let value = read(&text).ok_or_else(|| {
-            let what = format!("{name} cannot be \"{text}\"");
-            Stop::unable(what, why, format!("try {name} {example}"))
-        });
+        let value = read(&text)
+            .ok_or_else(|| cannot_be(name, &text, why, &format!("try {name} {example}")));
         value.map(Some)
     }
+}
+
+pub fn cannot_be(name: &str, text: &str, why: &str, fix: &str) -> Stop {
+    Stop::unable(format!("{name} cannot be \"{text}\""), why, fix)
 }
 
 /// Seconds with an `s` at the end, or flicks.

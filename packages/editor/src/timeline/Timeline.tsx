@@ -1,12 +1,13 @@
 import { Choice } from "@kopfkino/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use } from "react";
 import type { FilmLook, Look, Outline } from "../bridge/messages.ts";
-import { startOf } from "../bridge/time.ts";
+import { called, countOf, FLICKS_PER_SECOND, flicks, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { nextName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen } from "../seen.ts";
-import type { ReadTime } from "../values/TimeField.tsx";
+import { CellsContext } from "../values/cells.ts";
+import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { FilmBar } from "./FilmBar.tsx";
 
 /**
@@ -66,20 +67,20 @@ export function Timeline(props: Props) {
           {props.strip}
         </FilmBar>
       )}
-      {!frames && !waiting && (
-        <Seconds seconds={seconds} go={(seconds) => go({ seconds })} disabled={disabled} />
-      )}
+      {!frames && !waiting && <InScene {...{ seconds, go, disabled }} read={props.read} />}
       {!frames && props.strip}
       {props.children}
     </Panel>
   );
 }
 
-type SecondsProps = { seconds: number; go: (seconds: number) => void; disabled: boolean };
+type InSceneProps = Pick<Props, "seconds" | "go" | "read" | "disabled">;
 
-function Seconds({ seconds, go, disabled }: SecondsProps) {
-  /** What stands in the box for the time while it is typed. */
-  const [typed, setTyped] = useState<string>();
+/** The time of a scene alone, which begins at 0. */
+function InScene({ seconds, go, read, disabled }: InSceneProps) {
+  const { count = countOf() } = use(CellsContext) ?? {};
+  const now = flicks(seconds);
+  const { text, between, exact } = called(now, count);
   return (
     <fieldset disabled={disabled}>
       <input
@@ -90,21 +91,22 @@ function Seconds({ seconds, go, disabled }: SecondsProps) {
         max={10}
         step={0.01}
         value={seconds}
-        onChange={({ target }) => go(target.valueAsNumber)}
+        onChange={({ target }) => go({ seconds: target.valueAsNumber })}
       />
-      <input
-        type="number"
-        step={0.01}
-        aria-label="Seconds"
-        data-do="view.time"
-        value={typed ?? seconds}
-        onChange={({ target }) => {
-          setTyped(target.value);
-          if (Number.isFinite(target.valueAsNumber)) go(target.valueAsNumber);
+      <TimeField
+        label="Timecode"
+        as="scene"
+        film={undefined}
+        value={text}
+        now={now}
+        does="view.time"
+        read={read}
+        enter={({ t = now }) => {
+          go({ seconds: t / FLICKS_PER_SECOND });
+          return true;
         }}
-        onBlur={() => setTyped(undefined)}
-      />{" "}
-      s
+      />
+      <span title={exact}>{between && "~"} in the scene</span>
     </fieldset>
   );
 }

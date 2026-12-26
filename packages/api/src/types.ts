@@ -1510,15 +1510,15 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of the film. */
+  /** Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way. */
   "time.read": {
     /** What was typed. */
     text: string;
-    /** A moment of the film, or what its first frame is called. */
-    as: "film" | "start";
-    /** The film, for its rate and its first timecode. */
-    film: string;
-    /** The moment from which `+` and `-` go on. Without it the beginning of the film. */
+    /** A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame. */
+    as: "film" | "start" | "scene" | "length" | "shift";
+    /** The film, for its rate and its first timecode. Without it 24 frames in a second, from 0. */
+    film?: string | null | undefined;
+    /** What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it. */
     now?: number | null | undefined;
   };
   /** The place on which something stands. `null` when it hangs in the air. */
@@ -2735,7 +2735,7 @@ export type SurfaceValues = {
 };
 
 export type TimeRead = {
-  /** The moment of the film at which `frame` begins. A start has neither. */
+  /** The moment at which `frame` begins, or exactly what was typed when it is not one of the film. A start has neither. */
   t?: number;
   /** The frame nearest to what was typed, from 0. */
   frame?: number;

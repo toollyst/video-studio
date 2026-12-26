@@ -186,7 +186,7 @@ test("a thing that begins later waits as it will go, or as somebody says", async
   await go("0");
   await expect.poll(looks).toBe(begins);
   const begin = await howMany(history(page));
-  await field(page, "Later by").fill("1");
+  await field(page, "Later by").fill("1s");
   await page.keyboard.press("Enter");
   await expect(history(page)).toHaveCount(begin + 1);
   const waits = await before.inputValue();
@@ -201,7 +201,9 @@ test("a thing that begins later waits as it will go, or as somebody says", async
   await press(page, "Looks there from here on");
   await expect.poll(looks).toBe(begins);
   await expect(before).toHaveValue("here");
-  await expect(before.locator("option:checked")).toHaveText("Where it will go, from 0.5 s on");
+  await expect(before.locator("option:checked")).toHaveText(
+    "Where it will go, from 00:00:00:12 on",
+  );
   await go("11");
   await expect.poll(looks).toBe("0.00, 0.00, 1.00");
   await page.screenshot({ path: info.outputPath("from here on.png") });

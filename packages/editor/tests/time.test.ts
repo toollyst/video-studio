@@ -1,6 +1,16 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { flicks, lengthText, nearestFrame, type Rate, timecode } from "../src/bridge/time.ts";
+import {
+  countOf,
+  flicks,
+  lengthText,
+  movedBy,
+  nearestFrame,
+  type Rate,
+  startOf,
+  timecode,
+  timeText,
+} from "../src/bridge/time.ts";
 
 const URL_ = new URL("../../../tests/values/timecodes.txt", import.meta.url);
 const TABLE = readFileSync(URL_, "utf8").trim().split("\n");
@@ -26,6 +36,36 @@ test("frames are called as the engine calls them, all day long", () => {
   }
   expect(days).toBe(6);
 }, 120_000);
+
+test("frames before 0 begin where the engine says", () => {
+  const second = 705_600_000;
+  expect([-24, -1, 0, 1].map((n) => startOf(n, [24, 1]))).toEqual([
+    -second,
+    -second / 24,
+    0,
+    second / 24,
+  ]);
+  // No whole number of flicks, so it is the first one that belongs to the frame.
+  expect([-1, 1].map((n) => startOf(n, [11, 1]))).toEqual([-64_145_454, 64_145_455]);
+});
+
+test("what begins at 0 is called in frames, and says when it is none", () => {
+  const cinema = countOf();
+  expect(timeText(flicks(7.5), cinema)).toBe("00:00:07:12");
+  expect(timeText(flicks(-0.5), cinema)).toBe("-00:00:00:12");
+  expect(timeText(flicks(7.2), cinema)).toBe("00:00:07:05~");
+  expect(timeText(flicks(1) + 1, cinema)).toBe("00:00:01:00");
+  // The hour at which a film begins has nothing to do with it, but its drop frame has.
+  const drop = countOf({ fps: [30_000, 1001], startTimecode: "01:00:00;00" });
+  expect(timeText(startOf(17982, drop.rate), drop)).toBe("00:10:00;00");
+  const hour = countOf({ fps: [25, 1], startTimecode: "01:00:00:00" });
+  expect(timeText(flicks(1), hour)).toBe("00:00:01:00");
+  // As far from the nearest frame as before.
+  const [at, frame] = [flicks(1.234), 705_600_000 / 24];
+  expect([-40, 0, 12].map((n) => movedBy(at, n, cinema) - at)).toEqual(
+    [-40, 0, 12].map((n) => n * frame),
+  );
+});
 
 test("a length is said in seconds and in frames", () => {
   expect(lengthText(flicks(4.5), [24, 1])).toBe("4.5 s · 108 f");

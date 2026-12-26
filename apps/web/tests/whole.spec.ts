@@ -85,7 +85,7 @@ test("a motion is copied to others, turned around, mirrored, made longer and tak
   await enter(page, "Length %", "200");
   await goes(page, BALL, { 0: [23, 1, -6], 4: [13, 1, -2], 8: [3, 1, -4] });
   await expect(field(page, "Length %")).toHaveValue("100");
-  await enter(page, "Motion later by", "1");
+  await enter(page, "Motion later by", "1s");
   await goes(page, BALL, { 0: [23, 1, -6], 1: [23, 1, -6], 5: [13, 1, -2], 9: [3, 1, -4] });
 
   await enter(page, "Frame", "48");

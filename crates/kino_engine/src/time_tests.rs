@@ -83,6 +83,39 @@ fn a_time_is_read_from_the_first_timecode_on() {
         let is = world.typed(film, what, text, "");
         assert!(is.starts_with(said), "{text}: {is}");
     }
+    // A scene begins at 0 and is not on a frame by itself. Its frames are called as in the film.
+    for (what, text, now, said) in [
+        (
+            "scene",
+            "7.2s",
+            0,
+            r#"{"t":5080320000,"frame":216,"text":"00:00:07;06"}"#,
+        ),
+        (
+            "scene",
+            "+1s",
+            705_600_000,
+            r#"{"t":1411200000,"frame":60,"text":"00:00:02;00"}"#,
+        ),
+        (
+            "length",
+            "0.5s",
+            5,
+            r#"{"t":352800000,"frame":15,"text":"00:00:00;15"}"#,
+        ),
+        (
+            "shift",
+            "-0.25s",
+            5,
+            r#"{"t":-176400000,"frame":-7,"text":"-00:00:00;07"}"#,
+        ),
+    ] {
+        let is = world.typed(film, what, text, &format!(r#","now":{now}"#));
+        assert_eq!(is, said, "{what} {text}");
+    }
+    let without = world.ask("time.read", r#"{"text":"1:12","as":"length"}"#);
+    let said = r#"{"t":1058400000,"frame":36,"text":"00:00:01:12"}"#;
+    assert_eq!(line(&without).trim_end(), said);
     let gone = world.typed(FilmId::default(), "film", "705", "");
     assert!(gone.contains("unknownId"), "{gone}");
 }

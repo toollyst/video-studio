@@ -1174,12 +1174,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "time.read": {
-    help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning of the film.",
+    help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way.",
     args: {
       text: "What was typed.",
-      as: "A moment of the film, or what its first frame is called.",
-      film: "The film, for its rate and its first timecode.",
-      now: "The moment from which `+` and `-` go on. Without it the beginning of the film.",
+      as: "A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame.",
+      film: "The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.",
+      now: "What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it.",
     },
   },
   "under": {
