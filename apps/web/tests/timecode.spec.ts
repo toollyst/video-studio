@@ -48,7 +48,6 @@ test("a moment is typed as editors type it", async ({ page }, info) => {
     await time.press("Enter");
     await expect(time).toHaveValue(name);
     await expect(frame).toHaveValue(`${n}`);
-    await time.blur();
   };
   await type("705", "00:00:07:05", 173);
   await type("+12", "00:00:07:17", 185);
@@ -64,7 +63,7 @@ test("a moment is typed as editors type it", async ({ page }, info) => {
   await type("-1:00:00", "00:00:00:00", 0);
   await type("9:00:00", "00:02:02:11", 2939);
 
-  // One after another without leaving the field, and Escape takes back what was typed.
+  // One after another without another press, and Escape takes back what was typed.
   await time.click();
   await page.keyboard.type("1");
   await time.press("Enter");
@@ -75,6 +74,15 @@ test("a moment is typed as editors type it", async ({ page }, info) => {
   await page.keyboard.type("50");
   await time.press("Escape");
   await expect(time).toHaveValue("00:00:00:03");
+
+  // The second press puts the caret, so that a part can be typed anew.
+  await time.click();
+  await time.click();
+  await time.press("End");
+  await time.press("Backspace");
+  await page.keyboard.type("5");
+  await time.press("Enter");
+  await expect(frame).toHaveValue("5");
 });
 
 test("all timecodes of a film begin with its first one", async ({ page }, info) => {

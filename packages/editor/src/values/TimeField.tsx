@@ -32,20 +32,27 @@ export function TimeField({ label, as, film, value, now, does, read, enter }: Pr
   useLayoutEffect(() => {
     if (!held && isIn()) input()?.select();
   }, [held, value]);
-  /** Whoever comes in by a press has all of it selected. The next press puts the caret. */
+  /** Whether nobody pressed or typed here since the last time was entered. */
+  const fresh = useRef(true);
+  /** Whoever begins by a press has all of it selected. The next press puts the caret. */
   const press = (event: MouseEvent) => {
-    if (event.target !== input() || isIn()) return;
+    if (event.target !== input() || !fresh.current) return;
+    fresh.current = false;
     // The browser would put the caret there, and sometimes only after the click.
     event.preventDefault();
     input()?.focus();
     input()?.select();
   };
   const hold = () => {
+    fresh.current = false;
     if (held) return;
     from.current = now;
     setHeld({ value, now });
   };
-  const letGo = () => setHeld(undefined);
+  const letGo = () => {
+    fresh.current = true;
+    setHeld(undefined);
+  };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: all of it is about the field in here
     <span
