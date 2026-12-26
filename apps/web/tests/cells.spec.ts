@@ -95,6 +95,53 @@ test("what is typed in a number is calculated, and what makes no sense is told",
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("the next number takes the place of the last one after Enter", async ({ page }) => {
+  await openBall(page);
+  const x = field(page, "x");
+  const type = async (text: string, is: string) => {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(x).toHaveValue(is);
+  };
+  await x.click();
+  await type("2", "2");
+  // Another press selects all of it again, as the first one did.
+  await x.click();
+  await type("-1", "-1");
+  await x.click();
+  await type("50cm", "0.5");
+  // So does Enter alone, also when it brings nothing new.
+  await type("3", "3");
+  await type("3", "3");
+  await type("+1", "4");
+  // Both before the first one is there.
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await type("8", "8");
+  // One more press puts the caret, so that a part can be typed anew.
+  await x.click();
+  await x.click();
+  await page.keyboard.press("End");
+  await type("5", "85");
+  await page.keyboard.press("End");
+  await type(".5", "85.5");
+  // It is dragged again as well. What was there already is no step.
+  await expect(history(page)).toHaveCount(1 + 9);
+  await pull(page, "x", 24);
+  await page.mouse.up();
+  await expect(x).toHaveValue("85.7");
+  await expect(history(page)).toHaveCount(1 + 10);
+
+  const width = page.getByLabel("Width", { exact: true });
+  await width.click();
+  for (const text of ["720", "1080"]) {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(width).toHaveValue(text);
+    await width.click();
+  }
+});
+
 test("a number is dragged as one step, and a short press is a click", async ({ page }) => {
   await openBall(page);
   const count = await howMany(history(page));
