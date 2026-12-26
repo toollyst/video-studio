@@ -135,7 +135,11 @@ fn position_moves(position: &Position) -> bool {
         unknown: _,
     } = position;
     let path = path.as_ref().is_some_and(|path| {
-        let Path { points, unknown: _ } = path;
+        let Path {
+            points,
+            early: _,
+            unknown: _,
+        } = path;
         points.iter().any(point_moves)
     });
     path || axes.is_some() || raw.is_some() || follow.is_some() || !spans.is_empty()

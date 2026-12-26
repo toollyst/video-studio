@@ -816,10 +816,10 @@ impl<'a> Standing<'a> {
         let covers = |at: &usize| *at == n || known.stack[*at].layer.mode == "over";
         let mut below = (0..=n).rev().filter(covers);
         let on = below.find_map(|at| spot.on[at].as_ref())?;
-        let (track, points, s) = on.as_ref()?;
+        let (track, points, t) = on.as_ref()?;
         let calc = &self.project.settings.calc;
-        let (_, path, _) = track.walk(points, calc, known.time)?;
-        facing::on_path(calc.way("facing"), path, *s, way, front, still?)
+        let (_, path, (s, _)) = track.walk(points, calc, *t)?;
+        facing::on_path(calc.way("facing"), path, s, way, front, still?)
     }
 
     /// What is seen of it. `sized` is whether keys say how large it is.

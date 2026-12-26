@@ -7,7 +7,9 @@ import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
+import { seconds } from "./Clock.tsx";
 import { Fields, numberIn } from "./Fields.tsx";
+import type { Now } from "./OverTime.tsx";
 import { Angles } from "./Turned.tsx";
 
 type Asked = Args["motion.setFacing"];
@@ -15,6 +17,7 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline;
   placement: Outline["placements"][number];
+  now: Now;
   layer: Chosen | undefined;
   run: (command: Command) => Promise<boolean>;
 };
@@ -24,6 +27,14 @@ export const LOOKS: [Asked["kind"], string][] = [
   ["along", "Where it goes"],
   ["at", "At something"],
 ];
+
+/** Where something looks while its path has not begun. */
+const EARLY: [string, string][] = [
+  ["start", "As placed"],
+  ["always", "Where it will go"],
+];
+
+const since = (t: number | null) => `Where it will go, from ${seconds(t ?? 0)} s on`;
 
 /** All that something can look at: whatever else stands in its scene. */
 export function targetsOf(
@@ -37,7 +48,7 @@ export function targetsOf(
 }
 
 /** How it is turned by hand, and what else decides which way it looks. */
-export function Direction({ engine, outline, placement, layer, run }: Props) {
+export function Direction({ engine, outline, placement, now, layer, run }: Props) {
   const { id } = placement;
   const moves = placement.moves && !placement.follows;
   const said = useWatch(engine, "motion.facing", into("motion.facing", { placement: id }, layer));
@@ -46,11 +57,14 @@ export function Direction({ engine, outline, placement, layer, run }: Props) {
   /** "At something" was chosen, and not yet at what. */
   const [asks, setAsks] = useState(false);
   const [alone, setAlone] = useState(false);
-  const set = (facing: Omit<Asked, "placement">) => {
+  const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
+  const set = (facing: Omit<Asked, "placement">, seen = {}) => {
     setAsks(false);
     const ids = { take: newId("tk"), layer: newId("ly") };
-    return run({ name: "motion.setFacing", args: { placement: id, ...facing, ...ids } });
+    const args = { placement: id, ...facing, ...ids };
+    return run({ name: "motion.setFacing", args, ...seen } as Command);
   };
+  const early = is?.along?.early;
   const target = is?.at?.target ?? "";
   const name = placementName(outline, target);
   const only = alone && moves;
@@ -130,6 +144,28 @@ export function Direction({ engine, outline, placement, layer, run }: Props) {
               Tilts uphill
             </Do>
             {!moves && " It has no path yet"}
+            {early && (
+              <>
+                {" "}
+                <Choice
+                  label="Before it starts"
+                  does="motion.setFacing"
+                  value={early}
+                  options={early === "here" ? [...EARLY, ["here", since(is.along.from)]] : EARLY}
+                  choose={(how) =>
+                    how !== "here" && set({ kind: "along", early: how as Asked["early"] })
+                  }
+                />{" "}
+                {now.scene === placement.scene && (
+                  <Do
+                    name="motion.setFacing"
+                    onClick={() => set({ kind: "along", early: "here", ...when }, { seenShot })}
+                  >
+                    Looks there from here on
+                  </Do>
+                )}
+              </>
+            )}
           </>
         )}
       </p>

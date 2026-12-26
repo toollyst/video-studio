@@ -85,6 +85,11 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         if of.name == "camera.follow" && rare && dice.below(4) > 0 {
             continue;
         }
+        // It goes only with some others.
+        let rare = ["early", "t", "T"].contains(&arg.name);
+        if of.name == "motion.setFacing" && rare && dice.below(6) > 0 {
+            continue;
+        }
         // Many that follow each other over long times would take the tests most of their time.
         if of.name == "camera.follow" && arg.name == "soft" && dice.below(8) > 0 {
             all.push(r#""soft":0.1"#.into());

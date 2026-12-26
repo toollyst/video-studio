@@ -88,6 +88,6 @@ pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, unde
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use way::{
-    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, layer_of, only_follows,
-    passes_at, place_at, place_in_path, rests, way_of,
+    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, layer_of, looks_from,
+    only_follows, passes_at, place_at, place_in_path, rests, way_of,
 };

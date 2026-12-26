@@ -10,6 +10,7 @@ use kino_evaluate::{
 };
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, atan2, length, split, subtract, unit};
 
+use super::early::{self, begins_here};
 use super::follow::{all_of, pull, says_where};
 use super::placement::{DIRECTION, POSITION, not_fixed};
 use crate::about::define;
@@ -713,13 +714,19 @@ fn begin(work: &mut Work, ask: &Ask, spot: Option<Spot>, mut new: New) -> Done {
         if new && turns {
             let path = [&spot.layer()[..], &["facing", "along"].map(Step::Field)].concat();
             work.set(at, &path, &Along::default())?;
+            let early = begins_here(work, ask.id, &points);
+            early::say(work, at, spot, early.as_ref())?;
         }
         return widen(work, at, spot);
     }
 
     let mut layer = Layer::default();
     let path = &mut layer.position.get_or_insert_default().path;
-    path.get_or_insert_default().points = points;
+    let path = path.get_or_insert_default();
+    if turns {
+        path.early = begins_here(work, ask.id, &points);
+    }
+    path.points = points;
     if turns {
         layer.facing.get_or_insert_default().along = Some(Along::default());
     }

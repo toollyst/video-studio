@@ -7,7 +7,7 @@ use kino_commands::others::{
     LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, TimeRead,
     TryCalc, Under, WhereIs, WordsMissing,
 };
-use kino_commands::{Args, History, Refusal, other_calc, tidy};
+use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
     Broken, Color, Field, Files, Home, Is, Json, LayerId, Place, Placement, PlacementId, Project,
     Remark, Value, WAYS,
@@ -301,10 +301,13 @@ fn facing(project: &Project, id: PlacementId, into: Option<LayerId>) -> Json {
     let kind = match layer.map_or(Looks::Still, Looks::of) {
         Looks::Still | Looks::Turned(_) => "stand",
         Looks::Along(is) => {
+            let early = early_of(project, id, into);
             along = object([
                 ("reach", is.reach.write()),
                 ("backwards", is.backwards.write()),
                 ("tilt", is.tilt.write()),
+                ("early", or_nothing(early.map(|(word, _)| word))),
+                ("from", early.and_then(|(_, from)| from).write()),
             ]);
             "along"
         }

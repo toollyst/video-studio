@@ -1,12 +1,13 @@
 use kino_document::{
-    Along, Change, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place, PlacementId,
-    Point, Project, SceneId, Step, TakeId, TurnAxes, Value, range,
+    Along, Change, Early, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place,
+    PlacementId, Point, Project, SceneId, Step, TakeId, TurnAxes, Value, range,
 };
 use kino_evaluate::{Looks, end_of, moments_of, that_count, whereabouts};
 use kino_math::Time;
 
+use super::early::{self, looked_along};
 use super::follow::stay_there;
-use super::motion::{New, Spot, add_layer, points};
+use super::motion::{New, Spot, When, add_layer, points};
 use crate::about::define;
 use crate::args::{missing, within};
 use crate::envelope::Refusal;
@@ -28,6 +29,14 @@ define! {
         backwards: Option<bool>,
         /// Only for `along`: whether it looks up and down with the path.
         tilt: Option<bool>,
+        /// Only for `along`: from when on, while its path has not begun. `start` is only when that
+        /// begins, `always` from the beginning, and `here` from a moment on. `usual` is `always`
+        /// for a path that begins at 0 of its own time, and else `start`.
+        early: Option<String> where ["usual", "start", "always", "here"],
+        /// Only for `early` `here`: the moment of the scene.
+        t: Option<Time>,
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
         /// Only for `at`: at what.
         target: Option<PlacementId>,
         /// Only for `at`: a part of that. So far it looks at the whole of it.
@@ -48,6 +57,7 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
         ("reach", args.reach.is_some(), "along"),
         ("backwards", args.backwards.is_some(), "along"),
         ("tilt", args.tilt.is_some(), "along"),
+        ("early", args.early.is_some(), "along"),
         ("target", args.target.is_some(), "at"),
         ("part", args.part.is_some(), "at"),
     ];
@@ -58,6 +68,7 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
         return Err(Refusal::bad(format!("\"{name}\" is only for {kind}")));
     }
 
+    let says = says_early(work, &args)?;
     let at = Place::Motion(scene, id);
     let motion = work.project.motions.get(&(scene, id));
     let spot = Spot::into(motion, args.into)?;
@@ -131,7 +142,43 @@ fn set_facing(work: &mut Work, args: SetFacing) -> Done {
     if empty {
         return work.change(Change::Set { at, path, to: None });
     }
-    work.set(at, &path, &facing)
+    work.set(at, &path, &facing)?;
+    match says {
+        Some((spot, is)) => early::say(work, at, spot, is.as_ref()),
+        None => Ok(()),
+    }
+}
+
+/// From when on it looks along which path, when somebody says that.
+fn says_early(work: &Work, args: &SetFacing) -> Done<Option<(Spot, Option<Early>)>> {
+    let here = args.early.as_deref() == Some("here");
+    if !here && (args.t.is_some() || args.film_t.is_some()) {
+        return Err(Refusal::bad("a moment is only for \"early\" \"here\""));
+    }
+    let Some(early) = &args.early else {
+        return Ok(None);
+    };
+    let early = match early.as_str() {
+        "usual" => None,
+        "here" => {
+            let when = When::own(work, args.placement, args.t, args.film_t)?;
+            when.placed()?;
+            Some(Early::At(when.t))
+        }
+        word @ (Early::START | Early::ALWAYS) => Some(Early::Word(word.into())),
+        word => {
+            let why = format!("there is no \"{word}\" for \"early\"");
+            return Err(Refusal::bad(why).fix("usual, start, always or here"));
+        }
+    };
+    let scene = work.placement(args.placement)?.0;
+    let motion = work.project.motions.get(&(scene, args.placement));
+    let spot = Spot::into(motion, args.into)?;
+    let path = motion.zip(spot);
+    let path = path.and_then(|(motion, spot)| looked_along(motion, spot));
+    let none =
+        || Refusal::bad("it has no path that could begin").fix("motion.setPointAt makes one");
+    Ok(Some((path.ok_or_else(none)?, early)))
 }
 
 /// Whether a record has no other fields than these. What is as usual is not written.

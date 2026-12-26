@@ -7,6 +7,7 @@
 mod entity_1;
 mod entity_2;
 mod motion_1;
+mod motion_10;
 mod motion_2;
 mod motion_3;
 mod motion_4;
@@ -25,6 +26,7 @@ mod set_10;
 mod set_11;
 mod set_12;
 mod set_13;
+mod set_14;
 mod set_2;
 mod set_3;
 mod set_4;
@@ -54,7 +56,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 30] = [
+const ALL: [Raise; 32] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -65,6 +67,7 @@ const ALL: [Raise; 30] = [
     motion_7::RAISE,
     motion_8::RAISE,
     motion_9::RAISE,
+    motion_10::RAISE,
     entity_1::RAISE,
     entity_2::RAISE,
     set_1::RAISE,
@@ -80,6 +83,7 @@ const ALL: [Raise; 30] = [
     set_11::RAISE,
     set_12::RAISE,
     set_13::RAISE,
+    set_14::RAISE,
     placements_1::RAISE,
     placements_2::RAISE,
     placements_3::RAISE,

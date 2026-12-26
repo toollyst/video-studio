@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use kino_document::{
-    Facing, Field, Is, Json, Key, Keyed, Keys, Layer, LayerId, Motion, Own, Pace, Place,
+    Early, Facing, Field, Is, Json, Key, Keyed, Keys, Layer, LayerId, Motion, Own, Pace, Place,
     PlacementId, Point, Position, Project, Rule, Turn, TurnAxes, Value,
 };
 use kino_evaluate::{
@@ -71,6 +71,10 @@ fn path(layer: &Layer) -> &[Point] {
     } else {
         &[]
     }
+}
+
+fn path_of(layer: &Layer) -> Option<&kino_document::Path> {
+    layer.position.as_ref()?.path.as_ref()
 }
 
 /// Its angles, when it has any and does not look at something. With a path to look along they do
@@ -152,6 +156,8 @@ fn moments(layer: &Layer, about: Option<About>) -> Vec<i64> {
     }
     if about.is_none() {
         all.extend(turned_at(layer));
+        let early = path_of(layer).and_then(kino_document::Path::early_at);
+        all.extend(early.map(Time::flicks));
     }
     all
 }
@@ -1163,9 +1169,7 @@ fn convert(work: &mut Work, args: Convert) -> Done {
 
 /// The names of the points of some layers that have one.
 fn named(layers: &[Layer]) -> Vec<&String> {
-    let paths = layers
-        .iter()
-        .filter_map(|layer| layer.position.as_ref()?.path.as_ref());
+    let paths = layers.iter().filter_map(path_of);
     let points = paths.flat_map(|path| &path.points);
     points.filter_map(|point| point.name.as_ref()).collect()
 }
@@ -1193,8 +1197,10 @@ fn strange(own: &Own, layer: &Layer) -> Vec<(String, Json)> {
             all.push((say, Json::default()));
         }
     };
-    let paths = layer.position.iter().filter_map(|is| is.path.as_ref());
-    for point in paths.flat_map(|path| &path.points) {
+    if let Some(Early::Word(is)) = path_of(layer).and_then(|path| path.early.as_ref()) {
+        word(is, &[Early::START, Early::ALWAYS]);
+    }
+    for point in path_of(layer).into_iter().flat_map(|path| &path.points) {
         word(&point.shape, &["auto", "corner", "free"]);
         for pace in [&point.arrive, &point.leave] {
             if let Pace::Word(is) = pace {
@@ -1416,8 +1422,7 @@ fn seconds(t: Time) -> f64 {
 
 /// How many points and keys a layer has.
 fn count(layer: &Layer) -> i64 {
-    let points = layer.position.as_ref().and_then(|is| is.path.as_ref());
-    let points = points.map_or(0, |path| path.points.len());
+    let points = path_of(layer).map_or(0, |path| path.points.len());
     let weights = match &layer.weight {
         Value::Keys(Keys { keys, .. }) => keys.len(),
         _ => 0,

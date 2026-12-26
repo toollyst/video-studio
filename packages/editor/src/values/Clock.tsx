@@ -19,7 +19,7 @@ export function useClock(engine: Engine | undefined, placement: string, t = 0) {
 
 /** Said where there are lengths and speeds. */
 export const IN_ITS_OWN = "Lengths and speeds are in its own time";
-const seconds = (t: number) => String(Math.round((t / FLICKS_PER_SECOND) * 1000) / 1000);
+export const seconds = (t: number) => String(Math.round((t / FLICKS_PER_SECOND) * 1000) / 1000);
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
 const BY_HAND: [string, string] = ["", "set by hand"];
 const EVERY: [string, string][] = [

@@ -286,9 +286,9 @@ pub(crate) fn stack<'a>(
     all.collect()
 }
 
-/// How far something is on the path of a layer: its measured path, its points, and how many
-/// metres. `None` when its way does not count yet, or it leads nowhere.
-pub(crate) type On<'a> = Option<(std::rc::Rc<Track>, &'a [kino_document::Point], f64)>;
+/// Where on the path of a layer something looks along it: its measured path, its points, and at
+/// which moment. `None` when its way does not count yet, or it leads nowhere.
+pub(crate) type On<'a> = Option<(std::rc::Rc<Track>, &'a [kino_document::Point], Time)>;
 
 /// Where the layers have something, in what it goes along with.
 #[derive(Default)]
@@ -356,12 +356,10 @@ fn lay_all<'a>(
                 says = Some(path.place(s));
                 let alone = !adds(laid.layer) && laid.layer.weight.fixed() == Some(&1.0);
                 all.speed = alone.then_some(speed);
-                // Before the path begins it is still turned as it stands. But with 5, what only
-                // waits for its own time to begin already looks where it will go.
-                let calc = &project.settings.calc;
-                let waits = track.first == Some(Time::default()) && calc.way("facing") > 4;
-                let goes = (waits || track.first <= Some(own)) && path.length() > 0.0;
-                on = Some(goes.then(|| (std::rc::Rc::clone(&track), points, s)));
+                // Before the path begins it is still turned as it stands, if nobody says otherwise.
+                let early = position.and_then(|is| is.path.as_ref()?.early.as_ref());
+                let goes = track.looked_at(points, &project.settings.calc, early, own);
+                on = Some(goes.map(|t| (std::rc::Rc::clone(&track), points, t)));
             }
         }
         if !heard.is_empty() {
