@@ -95,6 +95,12 @@ pub struct Programs {
 }
 
 impl Paint {
+    /// Whether it pushes the surface to where the shape has none.
+    #[must_use]
+    pub fn pushes(&self) -> bool {
+        defined(&words(&self.text)).any(|word| word.text == "push")
+    }
+
     /// Puts the paint in front of `light`, which is one of the constants here, and `rest`, which
     /// draws with both. Only with `pictured` there can be pictures on the surface. Nothing is wrong
     /// with one of the two that is not with the other.

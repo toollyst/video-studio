@@ -279,7 +279,7 @@ impl OnScreen {
     fn draw(
         &mut self,
         gpu: &Gpu,
-        moment: &Moment,
+        moment: (&Moment, Vec<u32>),
         meshes: &Meshes,
         pictures: &Pictures,
     ) -> Result<bool, GpuError> {
@@ -444,20 +444,24 @@ impl Engine {
     pub fn show_frame(&mut self, moment: &Moment) {
         self.still = None;
         let pictures = &self.album.borrow().on_card;
-        self.views
-            .show(|one| one.on.draw(&self.gpu, moment, &self.meshes, pictures));
+        self.views.show(|one| {
+            let bare = (moment, Vec::new());
+            one.on.draw(&self.gpu, bare, &self.meshes, pictures)
+        });
     }
 
     /// Shows a moment of the project, in every view what that one shows of it. `scene` is which
     /// one, and when, and `shot` the one that films it.
     pub(super) fn show_moment(
         &mut self,
-        at: &mut Moment,
+        all: &mut SceneMoment,
         scene: Option<(SceneId, Time)>,
         shot: Option<ShotId>,
     ) {
         self.still = None;
         self.views.evaluated += 1;
+        let marked = self.marked(&all.numbers);
+        let at = &mut all.moment;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
         let mut all: Vec<_> = self.drag.look(project, |project, _| {
             let mut kept = self.kept.borrow_mut();
@@ -481,12 +485,12 @@ impl Engine {
             *say = why;
             at.camera = usual;
             let moment = match &shows {
-                Shows::AsItIs => &*at,
+                Shows::AsItIs => (&*at, marked.clone()),
                 Shows::Through(camera) => {
                     at.camera = *camera;
-                    &*at
+                    (&*at, marked.clone())
                 }
-                Shows::Alone(alone) => &alone.moment,
+                Shows::Alone(alone) => (&alone.moment, Vec::new()),
             };
             on.draw(&self.gpu, moment, &self.meshes, pictures)
         });

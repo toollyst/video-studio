@@ -1,6 +1,6 @@
 use kino_math::{cross, dot, length, pow, subtract, unit};
 
-use crate::{Bounds, Model, Solid, Tree};
+use crate::{Bounds, Model, Side, Solid, Tree};
 
 /// The same numbers every time.
 struct Dice(u64);
@@ -191,4 +191,77 @@ fn however_boxes_lie_each_is_found_and_nothing_breaks() {
         assert!(found.into_iter().all(|is| is));
     }
     _ = Tree::new(&vec![[[f32::NAN; 3], [f32::INFINITY; 3]]; 99]);
+}
+
+/// What is cut off by flat sides is told as looking at many points of every triangle tells it.
+#[test]
+fn a_shape_is_within_sides_when_any_of_it_is() {
+    let mut dice = Dice(11);
+    let (mut within, mut near) = (0, 0);
+    for model in closed() {
+        let triangles = corners(&model);
+        let solid = Solid::new(model.draw(0));
+        for _ in 0..150 {
+            // Four sides through a point, as a part of a picture has, and one across.
+            let at = [0; 3].map(|_| dice.roll() * 6.0);
+            let middle = [0; 3].map(|_| dice.roll() * 2.0);
+            let Some(ahead) = unit(subtract(middle, at)) else {
+                continue;
+            };
+            let Some(right) = unit(cross(ahead, dice.way())) else {
+                continue;
+            };
+            let up = cross(right, ahead);
+            let size = 0.02 + 0.3 * dice.roll().abs();
+            let side = |axis: [f64; 3], sign: f64| {
+                let way = [0, 1, 2].map(|i| axis[i] * sign + ahead[i] * size);
+                Side {
+                    way,
+                    far: -dot(way, at),
+                }
+            };
+            let before = Side {
+                way: ahead,
+                far: -dot(ahead, at) - 1.0,
+            };
+            let sides = [
+                side(right, 1.0),
+                side(right, -1.0),
+                side(up, 1.0),
+                side(up, -1.0),
+                before,
+            ];
+            // How far inside all sides the innermost of many points is.
+            let inside = |p: [f64; 3]| {
+                let all = sides.iter().map(|side| side.of(p) / length(side.way));
+                all.fold(f64::MAX, f64::min)
+            };
+            let steps = 12;
+            let mut most = f64::MIN;
+            for three in &triangles {
+                let widest =
+                    length(subtract(three[1], three[0])).max(length(subtract(three[2], three[0])));
+                if inside(three[0]) + 2.0 * widest < most.min(0.0) {
+                    continue;
+                }
+                for n in 0..=steps {
+                    for m in 0..=steps - n {
+                        let part = [n, m].map(|x| f64::from(x) / f64::from(steps));
+                        most = most.max(inside(on(*three, part)));
+                    }
+                }
+            }
+            let is = solid.is_within(&sides);
+            if most >= 1e-6 {
+                assert!(is, "{most}");
+                within += 1;
+            } else if most < -0.3 {
+                assert!(!is, "{most}");
+            } else {
+                near += 1;
+            }
+        }
+        assert!(solid.is_within(&[]));
+    }
+    assert!(within > 250 && near < 700, "{within} {near}");
 }

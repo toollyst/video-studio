@@ -34,8 +34,9 @@ export function wrong({ args }: About, given: unknown): Refused | undefined {
 /** Whether a value is what the table says. Only the few shapes that the page itself needs. */
 function fits(is: string, value: unknown): boolean {
   if (is.startsWith('"')) return is.split(" or ").includes(JSON.stringify(value));
-  if (is === "a list of 3, each a number") {
-    return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+  const long = is.match(/^a list of (\d), each a number$/)?.[1];
+  if (long) {
+    return Array.isArray(value) && value.length === Number(long) && value.every(Number.isFinite);
   }
   if (is.startsWith("a whole number")) return Number.isSafeInteger(value);
   if (is === "a number" || is === "a time in flicks") return Number.isFinite(value);

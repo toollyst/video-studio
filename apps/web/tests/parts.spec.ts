@@ -93,7 +93,7 @@ test.describe("what comes when it is needed", () => {
   /** Whoever says that it did not come. */
   const complaints = (page: Page) => page.getByText(FAILED.trim());
 
-  /** How much of the picture has the color of bricks. Nothing else in this film has it. */
+  /** How much of the picture has the color of bricks, which is more red than the line around them. */
   async function bricks(page: Page) {
     // Without what lies over it. Some machines draw letters with colored edges.
     const style = "* { visibility: hidden } [data-panel=view] canvas { visibility: visible }";
@@ -107,8 +107,10 @@ test.describe("what comes when it is needed", () => {
       context?.drawImage(image, 0, 0);
       const { data } = context?.getImageData(0, 0, width, height) ?? { data: [] };
       let count = 0;
-      for (let i = 0; i < data.length; i += 4)
-        if ((data[i] ?? 0) > 40 + (data[i + 2] ?? 0)) count++;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r = 0, g = 0, b = 0] = data.slice(i, i + 3);
+        if (r > 40 + b && g - b < 0.4 * (r - b)) count++;
+      }
       return count / width / height;
     }, png);
   }

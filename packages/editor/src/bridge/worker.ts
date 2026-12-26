@@ -94,7 +94,7 @@ let media: PromiseWithResolvers<WebAssembly.Module> | undefined;
 const unread = new Set<string>();
 /** Whether a hand moves something right now. */
 let dragging = false;
-/** The placements that somebody wants to know the place of. */
+/** The placements that somebody wants to know the place of. They have a line around them. */
 let near: string[] = [];
 
 const ELSEWHERE = ["this project is being edited in another tab", "use project.editHere"] as const;
@@ -243,6 +243,7 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: "" };
   }
   if (ask.do === "ask") return { value: engine.ask(ask.question) };
+  if (ask.do === "inBox") return { value: await engine.inBox(ask.question) };
   if (ask.do === "play") {
     const value = engine.play(ask.command);
     const said: PlayState | Refused = JSON.parse(value);
@@ -516,12 +517,14 @@ function look(engine: Engine, view: SceneView): string {
   const { scene, film, camera, eye, flicks, placements } = view;
   const from = eye && JSON.stringify(eye);
   engine.chooseFilm(film);
+  engine.mark(placements.join(" "));
   const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
 
 function lookFilm(engine: Engine, { film, n, placements }: FilmView, resized: boolean): string {
   near = placements;
+  engine.mark(placements.join(" "));
   const plays = playing?.playing && playing.film === film;
   // The first picture comes by itself, and would only come later after another one of the same.
   if (plays && begins && !resized) return "null";

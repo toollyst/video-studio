@@ -167,6 +167,19 @@ impl Engine {
         self.engine.ask(question)
     }
 
+    /// See `kino_engine::Engine::in_box`.
+    #[wasm_bindgen(js_name = inBox, unchecked_return_type = "Promise<string>")]
+    pub fn in_box(&mut self, question: &str) -> Promise {
+        let said = self.engine.in_box(question);
+        future_to_promise(async move { Ok(said.await.map_err(JsError::from)?.into()) })
+    }
+
+    /// See `kino_engine::Engine::mark`. There is a space between two of them.
+    pub fn mark(&mut self, placements: &str) {
+        let all = placements.split(' ').filter_map(PlacementId::parse);
+        self.engine.mark(all.collect());
+    }
+
     /// See `kino_engine::Engine::files`.
     #[must_use]
     pub fn files(&self) -> String {

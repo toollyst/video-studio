@@ -76,7 +76,17 @@ function touched(from: Sight, spot: Spot, foot: Point | null, seen = true): Touc
   const hits = seen ? [{ placement: "pl_1", at: [0, 0, 0] as Point }] : [];
   const moment = { ask: {}, when: { t: 0 }, shot: undefined, says: "" };
   const along = () => undefined;
-  return { moment, spot, sight: from, hits, placements: [], where: [], along, foot };
+  return {
+    moment,
+    spot,
+    sight: from,
+    hits,
+    first: hits[0],
+    placements: [],
+    where: [],
+    along,
+    foot,
+  };
 }
 const after = (p: Point, way: Point | undefined) => p.map((x, i) => x + (way?.[i] ?? 9e9)) as Point;
 /** Where a camera sees something that is there. */

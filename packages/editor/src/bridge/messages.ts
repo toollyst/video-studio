@@ -246,6 +246,8 @@ export type Ask =
   | { do: "keepInBrowser" }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
+  /** The same for `view.inBox`, for which something has to be drawn. */
+  | { do: "inBox"; question: string }
   | { do: "play"; command: string }
   /** From here on these are wanted and no others. */
   | { do: "wantSmall"; all: Wanted[] }

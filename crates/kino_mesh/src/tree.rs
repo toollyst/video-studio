@@ -51,6 +51,32 @@ fn middle([least, most]: Bounds) -> [f32; 3] {
     [0, 1, 2].map(|i| least[i] + most[i])
 }
 
+/// Everything on one side of something flat: a point `p` with `p · way + far` of 0 or more.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Side {
+    /// Into which side that is.
+    pub way: [f64; 3],
+    /// How far inside the origin is, in lengths of `way`.
+    pub far: f64,
+}
+
+impl Side {
+    /// How far inside a point is. Below 0 it is outside.
+    #[must_use]
+    pub fn of(&self, p: [f64; 3]) -> f64 {
+        dot(self.way, p) + self.far
+    }
+
+    /// The same for the point of a box that is furthest inside.
+    fn most(&self, [least, most]: Bounds) -> f64 {
+        let axis = |i: usize| {
+            let [a, b] = [least[i], most[i]].map(|x| f64::from(x) * self.way[i]);
+            a.max(b)
+        };
+        axis(0) + axis(1) + axis(2) + self.far
+    }
+}
+
 impl Tree {
     /// A tree for things that are in these boxes, each with its place in the list as its number.
     #[must_use]
@@ -139,6 +165,27 @@ impl Tree {
                 count += 1;
             }
         }
+    }
+
+    /// Gives `look` the number of everything whose box can reach into what is on all of these
+    /// sides, until it says `true`. Gives whether it did.
+    pub fn within(&self, sides: &[Side], mut look: impl FnMut(u32) -> bool) -> bool {
+        let mut open = Vec::from_iter((!self.nodes.is_empty()).then_some(0));
+        while let Some(at) = open.pop() {
+            let node: &Node = &self.nodes[at as usize];
+            if sides.iter().any(|side| side.most(node.bounds) < 0.0) {
+                continue;
+            }
+            if node.count == 0 {
+                open.extend([node.first, node.first + 1]);
+                continue;
+            }
+            let its = &self.order[node.first as usize..][..node.count as usize];
+            if its.iter().any(|one| look(*one)) {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -233,6 +280,38 @@ impl Solid {
     #[must_use]
     pub fn points(&self) -> &[[f32; 3]] {
         &self.points
+    }
+
+    /// Whether any of it is on all of these sides.
+    #[must_use]
+    pub fn is_within(&self, sides: &[Side]) -> bool {
+        self.tree.within(sides, |number| {
+            let three = self.triangles[number as usize];
+            let mut piece: Vec<_> = three
+                .map(|at| self.points[at as usize].map(f64::from))
+                .into();
+            // What is left of the triangle when all that is outside is cut off.
+            for side in sides {
+                let mut left = Vec::with_capacity(piece.len() + 1);
+                let mut from = piece[piece.len() - 1];
+                for to in piece {
+                    let (a, b) = (side.of(from), side.of(to));
+                    if (a < 0.0) != (b < 0.0) {
+                        let part = a / (a - b);
+                        left.push([0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * part));
+                    }
+                    if b >= 0.0 {
+                        left.push(to);
+                    }
+                    from = to;
+                }
+                if left.is_empty() {
+                    return false;
+                }
+                piece = left;
+            }
+            true
+        })
     }
 
     /// What a ray meets first between `near` and `far`, which are in lengths of `way`.

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use kino_frame::MeshKey;
 use kino_gpu::{Gpu, wgpu};
@@ -99,6 +100,15 @@ impl Meshes {
         let there = self.all.values().filter_map(|kept| kept.on_card.as_ref());
         let bytes = there.map(|mesh| mesh.points.size() + mesh.corners.size());
         (self.all.len(), bytes.sum())
+    }
+
+    /// Draws the things of these rows, which have this shape.
+    pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, key: MeshKey, rows: Range<u32>) {
+        if let Some(Some(mesh)) = self.get(key) {
+            pass.set_vertex_buffer(0, mesh.points.slice(..));
+            pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..mesh.count, 0, rows);
+        }
     }
 
     /// `None` when the shape was never put here, `Some(None)` when it is empty.

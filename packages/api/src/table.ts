@@ -1788,6 +1788,28 @@ export const TABLE = [
     example: "{\"id\":\"A\"}",
   },
   {
+    name: "view.chooseAt", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "그림의 한 점에 있는 것 고르기", en: "Choose what is at a point" },
+    args: [
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "more", is: "true or false", needed: false },
+      { name: "pinned", is: "true or false", needed: false },
+    ],
+    when: ["scene"],
+    example: "{\"point\":[0.5,0.5]}",
+  },
+  {
+    name: "view.chooseIn", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "네모 안의 것 고르기", en: "Choose what is in a box" },
+    args: [
+      { name: "box", is: "a list of 4, each a number", needed: true },
+      { name: "more", is: "true or false", needed: false },
+      { name: "covered", is: "true or false", needed: false },
+    ],
+    when: ["scene"],
+    example: "{\"box\":[0.2,0.2,0.6,0.5]}",
+  },
+  {
     name: "view.frame", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "프레임으로 가기", en: "Go to a frame" },
     args: [
@@ -1802,6 +1824,25 @@ export const TABLE = [
     args: [],
     when: ["small"],
     example: "{}",
+  },
+  {
+    name: "view.inBox", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "네모 안에 보이는 것", en: "What is in a part of the picture" },
+    args: [
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor }", needed: false },
+      { name: "box", is: "a list of 4, each a number", needed: true },
+      { name: "size", is: "a list of 2, each a whole number from 1", needed: true },
+      { name: "covered", is: "true or false", needed: false },
+      { name: "pinned", is: "true or false", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"film\":\"fi_…\",\"n\":0,\"box\":[0.2,0.2,0.6,0.5],\"size\":[960,540]}",
   },
   {
     name: "view.look", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -1831,6 +1872,7 @@ export const TABLE = [
       { name: "open", is: "pt_…", needed: false },
       { name: "reach", is: "a number", needed: false },
       { name: "into", is: "ly_…", needed: false },
+      { name: "pinned", is: "true or false", needed: false },
     ],
     when: ["engine"],
     example: "{\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
