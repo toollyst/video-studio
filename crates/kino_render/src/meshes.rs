@@ -32,6 +32,8 @@ pub(crate) struct OnCard {
     pub(crate) count: u32,
     /// Whether it has coordinates. They are all 0 when not.
     pub(crate) uvs: bool,
+    /// The least and the most of all its places along each axis.
+    pub(crate) ends: [[f32; 3]; 2],
 }
 
 impl Meshes {
@@ -122,6 +124,13 @@ fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
     if mesh.points.is_empty() || mesh.triangles.is_empty() {
         return None;
     }
+    let mut ends = [[f32::MAX; 3], [f32::MIN; 3]];
+    for point in &mesh.points {
+        for (axis, x) in point.iter().enumerate() {
+            ends[0][axis] = ends[0][axis].min(*x);
+            ends[1][axis] = ends[1][axis].max(*x);
+        }
+    }
     let uvs = mesh.uvs.iter().copied().chain(std::iter::repeat([0.0; 2]));
     let points = mesh.points.iter().zip(&mesh.normals).zip(uvs);
     let points = points.map(|(([a, b, c], [x, y, z]), [u, v])| [*a, *b, *c, *x, *y, *z, u, v]);
@@ -133,6 +142,7 @@ fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
         corners: upload(gpu, wgpu::BufferUsages::INDEX, &each.collect::<Vec<_>>()),
         count: corners.len() as u32,
         uvs: !mesh.uvs.is_empty(),
+        ends,
     })
 }
 

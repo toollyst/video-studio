@@ -31,14 +31,20 @@ type Lines = Vec<((wgpu::TextureFormat, bool), wgpu::RenderPipeline)>;
 #[derive(Default)]
 pub(crate) struct Marks {
     marked: Marked,
-    /// How far away the things are, as if there were nothing else. It is of the last picture when
-    /// `is_there`.
+    /// How far away the things are, as if there were nothing else.
     pub(crate) depth: Option<wgpu::Texture>,
-    is_there: bool,
+    /// The part of the last picture in which there are lines around things.
+    part: Option<Part>,
     /// The places of all ways of the last picture as its camera sees them, and which are of one.
     ways: Option<(wgpu::Buffer, Vec<Range<u32>>)>,
     lines: Rc<RefCell<Lines>>,
 }
+
+/// From the left, from the top, and how wide and high, in points of the picture.
+type Part = [u32; 4];
+
+/// The lines go so far beyond what they are around, and one point is for what is cut off.
+const BESIDE: f64 = 3.0;
 
 /// How many bytes the place of a way takes.
 const PLACE: u64 = 12;
@@ -59,6 +65,59 @@ impl Marks {
             true => Vec::new(),
             false => runs(ready, &is_marked),
         }
+    }
+
+    /// In which part of a picture lines around what is marked can be. Looking for them everywhere
+    /// takes as long as drawing a small scene when no real card does it.
+    pub(crate) fn part(
+        &self,
+        ready: &[Ready],
+        meshes: &Meshes,
+        camera: &Camera,
+        size: wgpu::Extent3d,
+    ) -> Option<Part> {
+        let [wide, high] = [size.width, size.height].map(f64::from);
+        let [sx, sy] = camera.scale(wide / high);
+        let (mut least, mut most) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for one in ready {
+            if self.marked.numbers.binary_search(&one.number).is_err() {
+                continue;
+            }
+            let ends = meshes.get(one.mesh).flatten().map(|mesh| mesh.ends);
+            // A paint can move the surface anywhere.
+            let ends = ends.filter(|_| one.paint == PaintKey::default());
+            let Some(ends) = ends else {
+                return Some([0, 0, size.width, size.height]);
+            };
+            let [at, x, y, z, ..] = one.values;
+            for corner in 0..8_usize {
+                let own = [0, 1, 2].map(|axis| ends[corner >> axis & 1][axis]);
+                let [right, up, back] = [0, 1, 2].map(|i| {
+                    let axes = [x, y, z].map(|axis| f64::from(axis[i]));
+                    f64::from(at[i]) + dot(axes, own.map(f64::from))
+                });
+                if -back <= camera.near {
+                    return Some([0, 0, size.width, size.height]);
+                }
+                let spot = [
+                    (1.0 - sx * right / back) / 2.0 * wide,
+                    (1.0 + sy * up / back) / 2.0 * high,
+                ];
+                least = [0, 1].map(|i| least[i].min(spot[i]));
+                most = [0, 1].map(|i| most[i].max(spot[i]));
+            }
+        }
+        let [left, top] = least.map(|x| (x - BESIDE).max(0.0));
+        let [right, low] = [(most[0], wide), (most[1], high)].map(|(x, end)| {
+            let x = x + BESIDE;
+            x.min(end)
+        });
+        // Beside the picture there is nothing of it.
+        (right > left && low > top).then(|| {
+            let [left, top] = [left, top].map(|x| x as u32);
+            let [right, low] = [right, low].map(|x| x.ceil() as u32);
+            [left, top, right - left, low - top]
+        })
     }
 
     /// Gets the ways onto the card. Says whether there are any.
@@ -121,11 +180,11 @@ impl ScenePass {
         gpu: &Gpu,
         work: &mut wgpu::CommandEncoder,
         size: wgpu::Extent3d,
-        marked: &[Run],
+        (marked, part): (&[Run], Option<Part>),
         meshes: &Meshes,
     ) {
-        self.marks.is_there = !marked.is_empty();
-        if marked.is_empty() {
+        self.marks.part = part.filter(|_| !marked.is_empty());
+        if self.marks.part.is_none() {
             return;
         }
         let depth = depth(gpu, &mut self.marks.depth, size).create_view(&Default::default());
@@ -135,8 +194,9 @@ impl ScenePass {
     /// Draws the lines of what is marked in the last picture, over all else that is on `view`.
     /// Where something is in front of them, they are faint.
     pub fn draw_marks(&self, gpu: &Gpu, view: &wgpu::TextureView) {
-        let Marks { ways, is_there, .. } = &self.marks;
-        let Some(scene) = self.depth.as_ref().filter(|_| *is_there || ways.is_some()) else {
+        let Marks { ways, part, .. } = &self.marks;
+        let there = part.is_some() || ways.is_some();
+        let Some(scene) = self.depth.as_ref().filter(|_| there) else {
             return;
         };
         let look = |depth: &wgpu::Texture| depth.create_view(&Default::default());
@@ -160,8 +220,11 @@ impl ScenePass {
             });
             (pipeline, bindings)
         };
-        let around = self.marks.depth.as_ref().filter(|_| *is_there).map(look);
-        let around = around.map(|depth| begun(false, wgpu::BindingResource::TextureView(&depth)));
+        let around = self.marks.depth.as_ref().map(look).zip(*part);
+        let around = around.map(|(depth, part)| {
+            let begun = begun(false, wgpu::BindingResource::TextureView(&depth));
+            (begun, part)
+        });
         let ways = ways.as_ref();
         let ways = ways.map(|ways| (ways, begun(true, self.input.as_entire_binding())));
         let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -178,10 +241,13 @@ impl ScenePass {
             })],
             ..Default::default()
         });
-        if let Some((pipeline, bindings)) = &around {
+        if let Some(((pipeline, bindings), [x, y, wide, high])) = &around {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, bindings, &[]);
+            pass.set_scissor_rect(*x, *y, *wide, *high);
             pass.draw(0..3, 0..1);
+            let whole = view.texture().size();
+            pass.set_scissor_rect(0, 0, whole.width, whole.height);
         }
         if let Some(((places, which), (pipeline, bindings))) = &ways {
             pass.set_pipeline(pipeline);

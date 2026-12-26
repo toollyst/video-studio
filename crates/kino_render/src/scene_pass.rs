@@ -73,7 +73,7 @@ pub(crate) struct Ready {
     maps: Option<Arc<Maps>>,
     pub(crate) mesh: MeshKey,
     pub(crate) number: u32,
-    values: [[f32; 3]; 7],
+    pub(crate) values: [[f32; 3]; 7],
     surface: [f32; 16],
 }
 
@@ -211,7 +211,8 @@ impl ScenePass {
             }
         }
         drop(pass);
-        self.draw_marked(gpu, &mut work, size, &marked, meshes);
+        let part = self.marks.part(&ready, meshes, &moment.camera, size);
+        self.draw_marked(gpu, &mut work, size, (&marked, part), meshes);
         gpu.queue.submit([work.finish()]);
         skipped
     }
