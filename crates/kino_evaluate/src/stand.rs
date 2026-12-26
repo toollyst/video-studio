@@ -556,7 +556,7 @@ impl<'a> Standing<'a> {
             say: lies.say,
         };
         // Nobody who only looks at where something is asks how fast it is.
-        let motion = known.motion.filter(|_| !kept.inside);
+        let motion = known.motion.filter(|_| !kept.inside && !kept.no_speeds);
         if let (Some(motion), Some(_), None) = (motion, lies.p, lies.speed) {
             // Several say where it is: how far it comes within a millisecond.
             let mut at = |now| self.lies(kept, is, motion, now).map(|(p, _)| p);
@@ -602,7 +602,7 @@ impl<'a> Standing<'a> {
         let Some([eye, p]) = place(rig, spot.p, known.time)? else {
             return Ok(());
         };
-        let is_inside = kept.inside;
+        let asks = !kept.inside && !kept.no_speeds;
         let mut at = |now: Now| {
             let (lies, stack) = self.lies(kept, is, motion, now)?;
             let rig = Stand::of(&stack, known.levels);
@@ -610,7 +610,7 @@ impl<'a> Standing<'a> {
             let on = on.transpose()?.flatten();
             Ok::<_, String>(on.map_or(lies, |[_, p]| p))
         };
-        if !is_inside {
+        if asks {
             spot.speed = known.speed(self.time, &mut at)?;
         }
         (spot.eye, spot.p) = (eye, p);
