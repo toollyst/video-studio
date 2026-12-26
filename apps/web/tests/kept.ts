@@ -21,8 +21,13 @@ export const disk = (page: Page): Promise<Disk> =>
     const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
       for await (const [name, one] of folder.entries()) {
         if (one instanceof FileSystemFileHandle) {
-          const bytes = await (await one.getFile()).arrayBuffer();
-          all[inside + name] = new TextDecoder("latin1").decode(bytes);
+          // What is saved right then cannot be read, and a moment later it can.
+          const read = async (): Promise<ArrayBuffer> =>
+            (await one.getFile()).arrayBuffer().catch((error: DOMException) => {
+              if (error.name !== "NotReadableError") throw error;
+              return read();
+            });
+          all[inside + name] = new TextDecoder("latin1").decode(await read());
         } else await walk(one as FileSystemDirectoryHandle, `${inside}${name}/`);
       }
     };
