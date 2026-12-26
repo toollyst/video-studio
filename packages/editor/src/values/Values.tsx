@@ -201,6 +201,8 @@ type PositionProps = Outline["placements"][number] & Does;
 function Position({ id, scene, p, parent, outline, run, drag, ...one }: PositionProps) {
   const sceneNumber = outline.scenes.find((one) => one.id === scene)?.number;
   const inside = parent && ` inside ${placementName(outline, parent.placement)}`;
+  // It is looked through, so there is nothing of it to drag.
+  const isCamera = byId(outline.entities, one.entity)?.kind === "camera";
   const now = useSteady(() => p);
   if (!p) return <p>In {sceneNumber}: not a fixed value</p>;
   return (
@@ -226,7 +228,9 @@ function Position({ id, scene, p, parent, outline, run, drag, ...one }: Position
         }}
       />
       {one.moves && !one.follows && "moves the whole path"}
-      {one.follows && "Not seen while it follows something: drag it in the picture"}
+      {one.follows &&
+        "Where it stands when it follows nothing. While a layer makes it follow something, its place is changed under Follow of that layer"}
+      {one.follows && !isCamera && " or by dragging it in the picture"}
     </p>
   );
 }

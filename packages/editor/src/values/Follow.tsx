@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
-import type { Args, Command, Follow as Followed, Outline } from "../bridge/messages.ts";
+import type { Args, Command, Follow as Followed, Outline, Point } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Choice } from "../Choice.tsx";
 import { Do } from "../Do.tsx";
@@ -126,6 +126,28 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
               enter={([text = ""]) => set({ distance: numberIn(text) })}
             />
           )}
+        </>
+      )}
+      {one && (
+        <Fields
+          labels={
+            one.target && one.side
+              ? ["Follow right m", "Follow up m", "Follow back m"]
+              : ["Follow x m", "Follow y m", "Follow z m"]
+          }
+          values={one.offset.map(round)}
+          does="camera.follow"
+          // The answer comes later than the command, so the others are asked for again.
+          enter={(texts, _, at) =>
+            set((fresh) => {
+              const { offset } = heard(fresh) ?? one;
+              return { offset: offset.with(at, numberIn(texts[at] ?? "")) as Point };
+            })
+          }
+        />
+      )}
+      {one?.target && (
+        <>
           <Fields
             labels={["Follow softness s"]}
             values={[round(one.soft)]}

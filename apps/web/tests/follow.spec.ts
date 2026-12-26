@@ -16,6 +16,8 @@ const CAMERA = "pl_01kdvdna0ce00800000000000c";
 const BOX = "pl_01kdvdna0ae00800000000000a";
 const BALL = "pl_01kdvdna0be00800000000000b";
 const SECOND = 705_600_000;
+const STANDS =
+  "Where it stands when it follows nothing. While a layer makes it follow something, its place is changed under Follow of that layer";
 
 const follow = (page: Page) => page.getByRole("group", { name: "Follow", exact: true });
 const field = (page: Page, name: string) => follow(page).getByLabel(name, { exact: true });
@@ -29,6 +31,16 @@ async function at(page: Page, placement: string, t: number): Promise<number[]> {
   return JSON.parse(await call(page, "where", { placement, t })).p;
 }
 const far = (a: number[], b: number[]) => Math.hypot(...a.map((x, i) => x - (b[i] ?? 0)));
+const own = (page: Page) =>
+  page.locator(`[data-placement="${CAMERA}"]`).getByLabel("y", { exact: true });
+const moment = (frame: number) => (frame * SECOND) / 24;
+const told = async (page: Page, frame: number) =>
+  JSON.parse(await call(page, "motion.follow", { placement: CAMERA, t: moment(frame) }));
+/** The page says that the camera is there, along the axis with this number. */
+async function says(page: Page, axis: 0 | 1, is: number) {
+  const now = new RegExp(`now: ${"\\S+ ".repeat(axis)}${is.toFixed(2)},`);
+  await expect(page.locator(`[data-now="${CAMERA}"]`)).toHaveText(now);
+}
 
 /** The film with two shots, at a frame, and one of its things chosen. */
 async function open(page: Page, name: string, at: string) {
@@ -120,10 +132,11 @@ test("a camera follows a box, and something else from a moment on", async ({ pag
 
 test("what follows is turned and dragged where it is", async ({ page }) => {
   await open(page, "Camera A (camera)", "0");
-  const told = "Not seen while it follows something: drag it in the picture";
-  await expect(page.getByText(told)).toHaveCount(0);
+  const told = page.getByText("Where it stands when it follows nothing");
+  await expect(told).toHaveCount(0);
   await list(page, "Follows").selectOption({ label: "Box" });
-  await expect(page.getByText(told)).toHaveCount(1);
+  // Nobody can drag what they look through.
+  await expect(told).toHaveText(new RegExp(`${STANDS}$`));
   const stood = await at(page, CAMERA, 0);
   const turn = page.getByLabel("turn y", { exact: true });
   await turn.fill("-40");
@@ -142,6 +155,7 @@ test("what follows is turned and dragged where it is", async ({ page }) => {
   await scene.getByRole("button", { name: "Ball", exact: true }).click();
   await list(page, "Follows").selectOption({ label: "Box" });
   await expect(list(page, "Follows")).toHaveValue(BOX);
+  await expect(told).toHaveText(new RegExp(`${STANDS} or by dragging it in the picture$`));
   const [from, later] = [await at(page, BALL, 0), await at(page, BALL, SECOND)];
   // A lens of 35 mm at 0, 2.2, 14 that looks along -z.
   const canvas = await page.locator("[data-panel=view] canvas").boundingBox();
@@ -183,4 +197,137 @@ test("from here on while it holds still is once it goes on", async ({ page }) =>
   expect(is.slice(0, 4)).toEqual(was.slice(0, 4));
   expect(far(is[4] ?? [], is[3] ?? [])).toBeLessThan(1e-4);
   expect(far(is[4] ?? [], was[4] ?? [])).toBeGreaterThan(0.1);
+});
+
+test("how far off it follows is changed while it follows", async ({ page }) => {
+  await open(page, "Camera A (camera)", "24");
+  await list(page, "Follows").selectOption({ label: "Box" });
+  const shown = await field(page, "Follow y m").inputValue();
+  const was = await told(page, 24);
+  const stood = await at(page, CAMERA, SECOND);
+  const [x, y, z] = was.always.offset;
+  const [, height = 0] = stood;
+  await enter(page, "Follow y m", String(y + 2));
+  await says(page, 1, height + 2);
+  expect((await at(page, CAMERA, SECOND))[1]).toBeCloseTo(height + 2, 5);
+  // Nothing else changes, except how late it can be when nobody said that.
+  const limitIs = expect.any(Number);
+  const is = await told(page, 24);
+  expect(is.always).toEqual({ ...was.always, offset: [x, y + 2, z], limitIs });
+
+  // One step takes it back, and what is not a number changes nothing.
+  await page.keyboard.press("Control+z");
+  await expect(field(page, "Follow y m")).toHaveValue(shown);
+  await enter(page, "Follow y m", "abc");
+  await expect(field(page, "Follow y m")).toHaveValue(shown);
+  expect(await told(page, 24)).toEqual(was);
+  expect(await at(page, CAMERA, SECOND)).toEqual(stood);
+
+  // It still goes along.
+  await enter(page, "Follow y m", String(y + 2));
+  await says(page, 1, height + 2);
+  await list(page, "Follow when").selectOption({ label: "Exactly" });
+  await expect(follow(page)).toContainText("0.00 m late");
+  for (const t of [SECOND, moment(36)]) {
+    const [side = 0, up = 0, back = 0] = await at(page, BOX, t);
+    expect(far(await at(page, CAMERA, t), [side + x, up + y + 2, back + z])).toBeLessThan(1e-5);
+  }
+  expect(far(await at(page, BOX, SECOND), await at(page, BOX, moment(36)))).toBeGreaterThan(0.1);
+
+  // Seen from the box. Two that are typed faster than the answer to the first both count.
+  await list(page, "Follow side").selectOption({ label: "Behind" });
+  await expect(field(page, "Follow back m")).toBeVisible();
+  await enter(page, "Follow distance m", "6");
+  await expect.poll(async () => (await told(page, 24)).always.distance).toBe(6);
+  for (let n = 1; n <= 5; n++) {
+    const from = await at(page, CAMERA, SECOND);
+    const [, up, back] = (await told(page, 24)).always.offset;
+    const both = { "Follow up m": String(up + 1), "Follow right m": String(n / 2) };
+    await page.evaluate((both) => {
+      const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ?? {};
+      for (const [name, text] of Object.entries(both)) {
+        const field = document.querySelector(`[aria-label="${name}"]`) as HTMLInputElement;
+        field.focus();
+        // React would not hear of it when it was set as usual.
+        set?.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      }
+    }, both);
+    await expect
+      .poll(async () => (await told(page, 24)).always)
+      .toMatchObject({ side: "back", distance: 6, offset: [n / 2, up + 1, back] });
+    expect((await at(page, CAMERA, SECOND))[1]).toBeCloseTo((from[1] ?? 0) + 1, 5);
+  }
+
+  // Where it stands when it follows nothing can be typed all the same.
+  const along = await at(page, CAMERA, SECOND);
+  await own(page).fill("9");
+  await own(page).press("Enter");
+  await expect(own(page)).not.toHaveAttribute("data-unsent");
+  expect(await at(page, CAMERA, SECOND)).toEqual(along);
+  await list(page, "Follows").selectOption({ label: "Nothing" });
+  await expect(field(page, "Follow up m")).toHaveCount(0);
+  expect((await at(page, CAMERA, SECOND))[1]).toBeCloseTo(9, 5);
+});
+
+test("how far off it follows is changed from a moment on", async ({ page }) => {
+  const frame = await open(page, "Camera A (camera)", "24");
+  await list(page, "Follows").selectOption({ label: "Box" });
+  await list(page, "Follow when").selectOption({ label: "Exactly" });
+  await expect(follow(page)).toContainText("0.00 m late");
+  await list(page, "From here on").selectOption({ label: "Ball" });
+  await follow(page).getByRole("button", { name: "Change", exact: true }).click();
+  await expect(list(page, "Follows")).toHaveValue(BALL);
+  await frame.fill("36");
+  await frame.press("Enter");
+  const early = await at(page, CAMERA, moment(12));
+  const later = await at(page, CAMERA, moment(36));
+  const [, height = 0] = later;
+  const was = await told(page, 36);
+  const [x, y, z] = was.spans[0].is.offset;
+  await enter(page, "Follow y m", String(y + 1));
+  await says(page, 1, height + 1);
+  const is = await told(page, 36);
+  expect(is.always).toEqual(was.always);
+  // It takes half a second, so that it does not jump.
+  const changed = { offset: [x, y + 1, z], blend: SECOND / 2, limitIs: expect.any(Number) };
+  expect(is.spans[0].is).toEqual({ ...was.spans[0].is, ...changed });
+  expect(await at(page, CAMERA, moment(12))).toEqual(early);
+  expect((await at(page, CAMERA, moment(36)))[1]).toBeCloseTo(height + 1, 5);
+  await page.keyboard.press("Control+z");
+  await says(page, 1, height);
+  expect(await told(page, 36)).toEqual(was);
+  expect(await at(page, CAMERA, moment(36))).toEqual(later);
+
+  // Where it stays in the world is changed in the same way.
+  await follow(page).getByRole("button", { name: "Change", exact: true }).click();
+  await expect(list(page, "Follows")).toHaveValue("world");
+  await frame.fill("48");
+  await frame.press("Enter");
+  const [side = 0, ...other] = await at(page, CAMERA, moment(48));
+  const [right, ...rest] = (await told(page, 48)).spans[1].is.offset;
+  await enter(page, "Follow x m", String(right + 1));
+  await says(page, 0, side + 1);
+  const { target, offset } = (await told(page, 48)).spans[1].is;
+  expect([target, offset]).toEqual([null, [right + 1, ...rest]]);
+  expect(far(await at(page, CAMERA, moment(48)), [side + 1, ...other])).toBeLessThan(1e-5);
+  await expect(list(page, "Follows")).toHaveValue("world");
+
+  // Another layer does not make it follow anything, so there is nothing to change there.
+  await page.getByRole("button", { name: "New layer", exact: true }).click();
+  await expect(field(page, "Follow x m")).toHaveCount(0);
+  await expect(page.getByText(STANDS)).toBeVisible();
+  await page.getByRole("button", { name: "Layer 1", exact: true }).click();
+  await expect(field(page, "Follow x m")).toBeVisible();
+
+  // Before any of that begins, where it stands is where it is.
+  await frame.fill("6");
+  await frame.press("Enter");
+  await list(page, "Follows").selectOption({ label: "Nothing" });
+  await expect(field(page, "Follow y m")).toHaveCount(0);
+  await expect(page.getByText(STANDS)).toBeVisible();
+  await own(page).fill("5");
+  await own(page).press("Enter");
+  await says(page, 1, 5);
 });

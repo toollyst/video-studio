@@ -109,8 +109,8 @@ type FieldsProps = {
   labels: string[];
   values: string[];
   does: Name;
-  /** `alone` is whether Alt was held with Enter. */
-  enter: (texts: string[], alone: boolean) => Promise<boolean>;
+  /** `alone` is whether Alt was held with Enter, and `at` which one of them was typed. */
+  enter: (texts: string[], alone: boolean, at: number) => Promise<boolean>;
   /** Numbers can also be changed by dragging their names, by so much from where they were. */
   slide?: (at: number) => Slide;
   /** The id of a `datalist` with texts to choose from. */
@@ -138,7 +138,7 @@ export function Fields(props: FieldsProps) {
     const sent = last.current.then(async () => {
       const before = newest.current;
       const values = before.values.with(at, text);
-      const done = await before.enter(values, alone);
+      const done = await before.enter(values, alone, at);
       // Fields that went away meanwhile do not hear what is there now.
       if (done && newest.current === before) newest.current = { ...before, values };
       return done;
