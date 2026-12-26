@@ -107,6 +107,7 @@ export const Cell = memo(function Cell(props: CellProps) {
     if (fresh.current && isIn()) input()?.select();
   });
   const wholes = {
+    "data-do": does,
     onKeyDown: ({ nativeEvent }: KeyboardEvent) => {
       fresh.current = entered(nativeEvent);
       again();
