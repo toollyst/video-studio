@@ -45,6 +45,14 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
   const change = (name: Name, args: object) =>
     run({ name, args: { of: id, ...when, ...args }, seenShot } as Command);
+  /** "Over time" can be pressed just before a number is typed, and `rows` only come after that. */
+  const hasKeys = async (is: string) => {
+    const all = await engine?.ask(
+      "value.overTime",
+      into("value.overTime", { of: id, t: t ?? 0 }, layer),
+    );
+    return all && "all" in all && all.all.some(({ field, keys }) => field === is && keys !== null);
+  };
   const axes = ["x", "y", "z"].map((axis, at) => {
     const row = rows.find(({ field }) => field === `turn.${axis}`);
     const has = row?.keys != null;
@@ -56,9 +64,9 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
         take: newId("tk"),
         layer: newId("ly"),
       });
-    const enter = ([text = ""]: string[]) => {
+    const enter = async ([text = ""]: string[]) => {
       const v = text === short(is) ? is : numberIn(text);
-      if (has) return set(v);
+      if (await hasKeys(`turn.${axis}`)) return set(v);
       const only = moves && axis !== "y" ? { alone: true } : {};
       const args = { placement: id, e: turn.e.with(at, v) as Point, ...only };
       return run({ name: "placement.rotate", args });

@@ -103,6 +103,31 @@ test("angles stay as typed, change with time, and turn it in any order", async (
   await expect.poll(async () => first.equals(await picture(page))).toBe(true);
 });
 
+test("an angle that was just made to change with time gets a key", async ({ page }) => {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(page.locator('[data-now-shot^="sh_01kdvdna"]')).toBeVisible();
+  await press(page, "Box (prop)");
+  await page.getByText("Precisely", { exact: true }).click();
+  await expect(page.locator("[data-overlap]")).toBeVisible();
+  // All of it comes before the page knows what the button did.
+  await page.evaluate(() => {
+    const at = (name: string) => document.querySelector<HTMLElement>(`[aria-label="${name}"]`);
+    at("Turn x over time")?.click();
+    const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ?? {};
+    const angle = at("Precise turn x");
+    angle?.focus();
+    set?.call(angle, "1260");
+    angle?.dispatchEvent(new Event("input", { bubbles: true }));
+    angle?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await expect(field(page, "Precise turn x")).toHaveValue("1260");
+  // Where it stands is as before.
+  await expect(field(page, "turn x")).toHaveValue("0");
+  await expect(page.locator('[data-field="turn.x"]')).toContainText("off: 0");
+});
+
 /** How much two pictures differ on average, of 255. The page itself reads them. */
 function apart(page: Page, a: Buffer, b: Buffer): Promise<number> {
   const both = [a, b].map((png) => png.toString("base64"));
