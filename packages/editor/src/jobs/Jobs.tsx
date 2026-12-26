@@ -53,7 +53,8 @@ function One({ job, row, list, app }: { job: Job; row: Job[]; list: JobList; app
     );
   };
   const move = (text: string, way: string, past?: Job, before?: Job) => {
-    const more = { "aria-label": `${title} ${way}`, disabled: !past };
+    const off = past ? undefined : "There is nothing to change places with";
+    const more = { "aria-label": `${title} ${way}`, off };
     return press("job.reorder", text, { before: before?.id }, more);
   };
   const [at, file, asked] = [row.indexOf(job), list.file(id), list.asked(id)];

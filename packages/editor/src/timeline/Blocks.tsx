@@ -5,7 +5,7 @@ import type { Name, Outline } from "../bridge/messages.ts";
 import { lengthText, nearestFrame, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { placementName, quietCamera } from "../names.ts";
-import { useValue } from "../use.ts";
+import { SmallPicture } from "../view/SmallPicture.tsx";
 
 /** So far a hand may tremble before a press becomes a drag, in CSS pixels. */
 const TREMBLE = 4;
@@ -210,7 +210,7 @@ const Block = memo(function Block(props: BlockProps) {
       onPointerCancel={end}
       onClick={({ clientX }) => click(shot.id, clientX)}
     >
-      {isWide && <Small engine={engine} shot={shot.id} />}
+      {isWide && <SmallPicture engine={engine} of={{ shot: shot.id }} />}
       <b>{number}</b> <small>{shot.number}</small> {shot.name}
       <br />
       {camera} {time}
@@ -229,20 +229,4 @@ function camera(outline: Outline, { kind, scene, camera }: Shot): string {
   if (kind !== "live") return kind;
   if (camera && quietCamera(outline, scene)?.id === camera) return "";
   return placementName(outline, camera) || "No camera";
-}
-
-/** The middle of a shot. Empty until the engine had time for it. */
-function Small({ engine, shot }: { engine: Engine | undefined; shot: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const small = useValue(engine?.shotPicture(shot));
-  useEffect(() => {
-    if (!small || !canvas.current) return;
-    const { width, height, points } = small;
-    // Also the same size again would make the browser lay out the page once more.
-    const { width: wide, height: high } = canvas.current;
-    if (wide !== width || high !== height) Object.assign(canvas.current, { width, height });
-    const image = new ImageData(new Uint8ClampedArray(points.buffer), width, height);
-    canvas.current.getContext("2d")?.putImageData(image, 0, 0);
-  }, [small]);
-  return <canvas ref={canvas} data-drawn={small?.drawn ?? 0} />;
 }
