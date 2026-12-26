@@ -221,19 +221,59 @@ const ENTITY: Shape = named!["EntityRow":
     color: OrNull(&COLOR),
 ];
 
+const ORIGIN: Shape = Word(&["middle", "floor"]);
+
+/// Lengths are in meters, and `null` when they change with time.
 const BODY: Shape = Named(
     "Body",
     &Either(&[
         Group(group![
             shape: Word(&["box"]),
-            /// In meters, like all of these. `null` when it changes with time.
             size: OrNull(&POINT),
+            round: OrNull(&Number),
+            roundSteps: Whole,
+            origin: ORIGIN,
         ]),
-        Group(group![shape: Word(&["ball"]), radius: OrNull(&Number)]),
+        Group(group![
+            shape: Word(&["ball"]),
+            radius: OrNull(&Number),
+            around: Whole,
+            up: Whole,
+            origin: ORIGIN,
+        ]),
+        Group(group![
+            shape: Word(&["cylinder", "cone"]),
+            radius: OrNull(&Number),
+            height: OrNull(&Number),
+            around: Whole,
+            origin: ORIGIN,
+        ]),
         Group(group![
             shape: Word(&["plane"]),
             /// Along x and z.
             size: OrNull(&PAIR),
+            origin: ORIGIN,
+        ]),
+        Group(group![
+            shape: Word(&["capsule"]),
+            radius: OrNull(&Number),
+            /// Only the straight part between its two round ends.
+            length: OrNull(&Number),
+            around: Whole,
+            up: Whole,
+            origin: ORIGIN,
+        ]),
+        Group(group![
+            shape: Word(&["stairs"]),
+            size: OrNull(&POINT),
+            steps: Whole,
+            origin: ORIGIN,
+        ]),
+        Group(group![shape: Word(&["ramp"]), size: OrNull(&POINT), origin: ORIGIN]),
+        Group(group![
+            form: Text,
+            /// `null` when nobody gave it one. Then it is orange.
+            color: OrNull(&COLOR),
         ]),
         Group(group![
             shape: Word(&["sun"]),

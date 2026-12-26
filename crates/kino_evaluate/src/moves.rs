@@ -6,11 +6,11 @@
 //! wherever it could be about that.
 
 use kino_document::{
-    Along, At, Axes, BallSize, Body, BoxSize, Channel, Entity, Facing, Layer, LookAt, Map,
-    Material, Motion, Parent, Path, Placement, PlaneSize, Point, Position, ShapeBody, Show,
-    SunBody, Take, Target, Tile, TurnAxes, Variants,
+    Along, At, Axes, Body, Channel, Entity, Facing, Layer, LookAt, Map, Material, Motion, Parent,
+    Path, Placement, Point, Position, Show, Take, Target, Tile, TurnAxes, Variants,
 };
 
+use crate::scene::measured;
 use crate::stack::that_count;
 use crate::stand::Found;
 use crate::surface::changes;
@@ -276,36 +276,11 @@ fn entity_moves(entity: &Entity) -> bool {
 
 fn body_moves(body: &Body) -> bool {
     match body {
-        Body::Box(is) => {
-            let BoxSize { size, unknown: _ } = params(is);
-            size.fixed().is_none()
-        }
-        Body::Ball(is) => {
-            let BallSize { radius, unknown: _ } = params(is);
-            radius.fixed().is_none()
-        }
-        Body::Plane(is) => {
-            let PlaneSize { size, unknown: _ } = params(is);
-            size.fixed().is_none()
-        }
-        Body::Sun(is) => {
-            let SunBody { power, unknown: _ } = params(is);
-            power.fixed().is_none()
-        }
         // There are only a few of them, and a shot can say something else about the one it is
         // seen through.
         Body::Camera(_) | Body::Drawing(_) => true,
-        Body::Other(_) => false,
+        _ => !measured(body),
     }
-}
-
-fn params<P>(body: &ShapeBody<P>) -> &P {
-    let ShapeBody {
-        shape: _,
-        params,
-        unknown: _,
-    } = body;
-    params
 }
 
 /// Whoever asks about all materials of an entity takes [`changes`], which remembers it.
@@ -435,7 +410,7 @@ mod tests {
         // of its layers only those of the one that counts are looked at.
         let fine = ["Placement.clock", "Point.stay", "Take.layers", "Take.range"].map(String::from);
         assert_eq!(passed_over(own), BTreeSet::from(fine));
-        let some = "Position.path Point.t Layer.facing Entity.edits ShapeBody.params BoxSize.size";
+        let some = "Position.path Point.t Layer.facing Entity.edits";
         for one in some.split(' ').chain(["Material.maps", "Placement.at"]) {
             let (record, field) = one.split_once('.').unwrap();
             let from = own.find(&format!("let {record} {{")).unwrap();

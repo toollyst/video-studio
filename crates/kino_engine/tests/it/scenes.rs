@@ -93,7 +93,7 @@ fn a_frame_of_a_film_is_its_shot_seen_by_its_camera() {
     let (last, said) = frame(&mut engine, &files, 59);
     assert_eq!(
         said.trim_end(),
-        r#"{"shot":"sh_01kdvdna0pe00800000000000p","k":59,"t":1734600000,"still":false,"scene":"sc_01kdvdna02e008000000000002","nothing":null,"leftOut":[],"camera":{"p":[0,2.2,14],"q":[0,0,0,1],"lens":35,"sensor":[36,20.25],"right":[0.5142857142857143,0,0],"up":[0,0.2892857142857143,0],"back":[0,0,1]}}"#
+        r#"{"shot":"sh_01kdvdna0pe00800000000000p","k":59,"t":1734600000,"still":false,"scene":"sc_01kdvdna02e008000000000002","nothing":null,"leftOut":[],"overlays":[],"camera":{"p":[0,2.2,14],"q":[0,0,0,1],"lens":35,"sensor":[36,20.25],"right":[0.5142857142857143,0,0],"up":[0,0.2892857142857143,0],"back":[0,0,1]}}"#
     );
     let (first, said) = frame(&mut engine, &files, 60);
     let begin = r#"{"shot":"sh_01kdvdna0qe00800000000000q","k":0,"t":1764000000,"#;
@@ -135,7 +135,9 @@ fn a_shot_without_a_scene_is_one_color() {
         files.insert(shots, format!("{shot}{kind}}}\n").into_bytes());
         engine.open(&files).unwrap();
         let (picture, said) = frame(&mut engine, &files, 0);
-        let expected = format!(r#""scene":null,"nothing":{nothing},"leftOut":[],"camera":null}}"#);
+        let expected = format!(
+            r#""scene":null,"nothing":{nothing},"leftOut":[],"overlays":[],"camera":null}}"#
+        );
         assert!(said.trim_end().ends_with(&expected), "{said}");
         for point in picture.unwrap().rgba.as_chunks::<4>().0 {
             let mut colors = point.iter().zip(color);

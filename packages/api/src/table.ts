@@ -348,12 +348,12 @@ export const TABLE = [
     args: [
       { name: "id", is: "a new en_…", needed: true },
       { name: "name", is: "a text", needed: true },
-      { name: "kind", is: "\"shape\" or \"camera\" or \"light\"", needed: true },
+      { name: "kind", is: "\"shape\" or \"point\" or \"camera\" or \"light\"", needed: true },
       { name: "body", is: "as in the example", needed: false },
       { name: "category", is: "a text", needed: false },
     ],
     when: ["engine"],
-    example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"params\":{\"size\":[1,2,3]}}}",
+    example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"origin\":\"floor\",\"params\":{\"size\":[1,2,3],\"round\":0.05}}}",
   },
   {
     name: "entity.mesh", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -1489,7 +1489,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/15\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/16\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

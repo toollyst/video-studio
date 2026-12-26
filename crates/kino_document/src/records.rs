@@ -8,7 +8,7 @@ use crate::calc::Calc;
 use crate::entity_records::{
     CameFrom, Code, DrawingBody, Edit, Material, Part, Physics, Standin, Variants, Wearing,
 };
-use crate::field::{Field, Inside, Names, Notes, Plain, Read, called, made, record};
+use crate::field::{Field, Inside, Names, Notes, Plain, Read, Record, called, made, record};
 use crate::film_records::{
     Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, Panel, Parked, Performed, Pin,
     Print, Section, ShotLayer, Source, StoryPart,
@@ -48,12 +48,37 @@ record! {
         locked: bool = false => asleep, source: CameFrom = CameFrom::default(),
         code: Vec<Code> = vec![] => asleep,
     }
-    /// `shape` says which one, and that decides the parameters.
-    ShapeBody<P> { shape: String, params: P = P::default(), }
-    BoxSize { size: Value<[f64; 3]> = Value::Fixed([1.0; 3]), }
-    BallSize { radius: Value<f64> = Value::Fixed(0.5), }
+    /// `shape` says which one, and that decides the parameters. `origin` says what of it is where
+    /// it is put: the middle of it, or `floor`, that of what it stands on. A plane has no height,
+    /// so for that it is the same.
+    ShapeBody<P> { shape: String, origin: String = "middle".into(), params: P = P::default(), }
+    /// `round` is the radius of the edges, and half a corner has `roundSteps` pieces.
+    BoxSize {
+        size: Value<[f64; 3]> = Value::Fixed([1.0; 3]), round: Value<f64> = Value::Fixed(0.0),
+        round_steps as "roundSteps": i64 = 4,
+    }
+    /// So many pieces around, and up from the bottom to the top.
+    BallSize { radius: Value<f64> = Value::Fixed(0.5), around: i64 = 64, up: i64 = 32, }
+    /// For a cylinder and for a cone.
+    RoundSize {
+        radius: Value<f64> = Value::Fixed(0.5), height: Value<f64> = Value::Fixed(1.0),
+        around: i64 = 64,
+    }
+    /// `length` is only the straight part between the two round ends, and each of those has `up`
+    /// pieces.
+    CapsuleSize {
+        radius: Value<f64> = Value::Fixed(0.25), length: Value<f64> = Value::Fixed(0.5),
+        around: i64 = 64, up: i64 = 16,
+    }
+    /// All of them together. They go up from the front to the back.
+    StairsSize { size: Value<[f64; 3]> = Value::Fixed([1.0, 0.9, 1.4]), steps: i64 = 5, }
+    /// It goes up from the front to the back.
+    RampSize { size: Value<[f64; 3]> = Value::Fixed([1.0, 0.5, 2.0]), }
     /// Along x and z.
     PlaneSize { size: Value<[f64; 2]> = Value::Fixed([1.0; 2]), }
+    /// Only for whoever makes the film: it has a place and is in no picture. `form` is one of
+    /// [`Body::FORMS`]. Without a color it is orange.
+    PointBody { form: String = "cross".into(), color: Option<Json> = None, }
     /// In millimeters.
     CameraBody { sensor: [f64; 2] = [36.0, 20.25], lens: Value<f64> = Value::Fixed(35.0), }
     /// From where something is seen. A camera without a name, and no part of any file.
@@ -63,6 +88,7 @@ record! {
     }
     /// In lux. It shines along its own -z, the way a camera looks.
     SunBody { power: Value<f64> = Value::Fixed(100_000.0), }
+    SunLight { shape: String, params: SunBody = SunBody::default(), }
 
     /// `north` is in degrees, and `latlong` is where on earth it is.
     Location {
@@ -313,9 +339,15 @@ impl Output {
 pub enum Body {
     Box(ShapeBody<BoxSize>),
     Ball(ShapeBody<BallSize>),
+    Cylinder(ShapeBody<RoundSize>),
+    Cone(ShapeBody<RoundSize>),
     Plane(ShapeBody<PlaneSize>),
+    Capsule(ShapeBody<CapsuleSize>),
+    Stairs(ShapeBody<StairsSize>),
+    Ramp(ShapeBody<RampSize>),
+    Point(PointBody),
     Camera(CameraBody),
-    Sun(ShapeBody<SunBody>),
+    Sun(SunLight),
     Drawing(DrawingBody),
     /// Kept as it is.
     Other(Json),
@@ -336,7 +368,12 @@ impl Field for Body {
         match self {
             Self::Box(body) => body.write(),
             Self::Ball(body) => body.write(),
+            Self::Cylinder(body) | Self::Cone(body) => body.write(),
             Self::Plane(body) => body.write(),
+            Self::Capsule(body) => body.write(),
+            Self::Stairs(body) => body.write(),
+            Self::Ramp(body) => body.write(),
+            Self::Point(body) => body.write(),
             Self::Camera(body) => body.write(),
             Self::Sun(body) => body.write(),
             Self::Drawing(body) => body.write(),
@@ -347,7 +384,12 @@ impl Field for Body {
         match self {
             Self::Box(body) => body.inside(),
             Self::Ball(body) => body.inside(),
+            Self::Cylinder(body) | Self::Cone(body) => body.inside(),
             Self::Plane(body) => body.inside(),
+            Self::Capsule(body) => body.inside(),
+            Self::Stairs(body) => body.inside(),
+            Self::Ramp(body) => body.inside(),
+            Self::Point(body) => body.inside(),
             Self::Camera(body) => body.inside(),
             Self::Sun(body) => body.inside(),
             Self::Drawing(body) => body.inside(),
@@ -359,9 +401,15 @@ impl Field for Body {
         let all = [
             ("shape box", ShapeBody::<BoxSize>::shape(to)),
             ("shape ball", ShapeBody::<BallSize>::shape(to)),
+            ("shape cylinder", ShapeBody::<RoundSize>::shape(to)),
+            ("shape cone", ShapeBody::<RoundSize>::shape(to)),
             ("shape plane", ShapeBody::<PlaneSize>::shape(to)),
+            ("shape capsule", ShapeBody::<CapsuleSize>::shape(to)),
+            ("shape stairs", ShapeBody::<StairsSize>::shape(to)),
+            ("shape ramp", ShapeBody::<RampSize>::shape(to)),
+            ("point", PointBody::shape(to)),
             ("camera", CameraBody::shape(to)),
-            ("light sun", ShapeBody::<SunBody>::shape(to)),
+            ("light sun", SunLight::shape(to)),
             ("drawing", DrawingBody::shape(to)),
             ("other", Json::shape(to)),
         ];
@@ -370,19 +418,149 @@ impl Field for Body {
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
-        *self = match random.below(7) {
+        *self = match random.below(13) {
             0 => Self::Box(random.any()),
             1 => Self::Ball(random.any()),
             2 => Self::Plane(random.any()),
             3 => Self::Camera(random.any()),
             4 => Self::Sun(random.any()),
             5 => Self::Drawing(random.any()),
+            6 => Self::Cylinder(random.any()),
+            7 => Self::Cone(random.any()),
+            8 => Self::Capsule(random.any()),
+            9 => Self::Stairs(random.any()),
+            10 => Self::Ramp(random.any()),
+            11 => Self::Point(random.any()),
             _ => Self::Other(random.json()),
         };
     }
 }
 
+/// A value of a body that says how large, how long or how bright something is.
+#[derive(Clone, Copy, Debug)]
+#[allow(missing_docs)]
+pub enum Length<'a> {
+    One(&'a Value<f64>),
+    Two(&'a Value<[f64; 2]>),
+    Three(&'a Value<[f64; 3]>),
+}
+
+impl<'a> Length<'a> {
+    /// `None` when it changes with time or is calculated.
+    #[must_use]
+    pub fn fixed(self) -> Option<&'a [f64]> {
+        match self {
+            Self::One(is) => is.fixed().map(std::slice::from_ref),
+            Self::Two(is) => is.fixed().map(<[f64; 2]>::as_slice),
+            Self::Three(is) => is.fixed().map(<[f64; 3]>::as_slice),
+        }
+    }
+}
+
+/// How many pieces something has: the way to it, how many, and what it can be.
+pub type Count = (&'static str, i64, [i64; 2]);
+
 impl Body {
+    /// The names of the shapes.
+    pub const SHAPES: [&str; 8] = [
+        "box", "ball", "cylinder", "cone", "plane", "capsule", "stairs", "ramp",
+    ];
+    /// What can be where a shape is put.
+    pub const ORIGINS: [&str; 2] = ["middle", "floor"];
+    /// How a point can look.
+    pub const FORMS: [&str; 3] = ["cross", "ball", "arrow"];
+
+    /// The word that says what of a shape is where it is put. `None` for all that is no shape.
+    #[must_use]
+    pub fn origin(&self) -> Option<&str> {
+        Some(match self {
+            Self::Box(is) => &is.origin,
+            Self::Ball(is) => &is.origin,
+            Self::Cylinder(is) | Self::Cone(is) => &is.origin,
+            Self::Plane(is) => &is.origin,
+            Self::Capsule(is) => &is.origin,
+            Self::Stairs(is) => &is.origin,
+            Self::Ramp(is) => &is.origin,
+            Self::Point(_) | Self::Camera(_) | Self::Sun(_) => return None,
+            Self::Drawing(_) | Self::Other(_) => return None,
+        })
+    }
+
+    /// The first name in it that nobody here knows.
+    #[must_use]
+    pub fn stranger<'a>(&'a self) -> Option<&'a str> {
+        let groups: [&'a dyn Record; 2] = match self {
+            Self::Box(is) => [is, &is.params],
+            Self::Ball(is) => [is, &is.params],
+            Self::Cylinder(is) | Self::Cone(is) => [is, &is.params],
+            Self::Plane(is) => [is, &is.params],
+            Self::Capsule(is) => [is, &is.params],
+            Self::Stairs(is) => [is, &is.params],
+            Self::Ramp(is) => [is, &is.params],
+            Self::Sun(is) => [is, &is.params],
+            Self::Point(is) => [is, is],
+            Self::Camera(is) => [is, is],
+            Self::Drawing(_) | Self::Other(_) => return None,
+        };
+        let first = |group: &'a dyn Record| {
+            let unknown = group.values(&mut Vec::new());
+            unknown.keys().map(String::as_str).next()
+        };
+        groups.into_iter().find_map(first)
+    }
+
+    /// Every value that can change with time, with the way to it.
+    #[must_use]
+    pub fn lengths(&self) -> [Option<(&'static str, Length<'_>)>; 2] {
+        use Length::{One, Three, Two};
+        let size = |is| [Some(("params.size", is)), None];
+        let radius = |is| Some(("params.radius", One(is)));
+        match self {
+            Self::Box(is) => [
+                Some(("params.size", Three(&is.params.size))),
+                Some(("params.round", One(&is.params.round))),
+            ],
+            Self::Ball(is) => [radius(&is.params.radius), None],
+            Self::Cylinder(is) | Self::Cone(is) => [
+                radius(&is.params.radius),
+                Some(("params.height", One(&is.params.height))),
+            ],
+            Self::Plane(is) => size(Two(&is.params.size)),
+            Self::Capsule(is) => [
+                radius(&is.params.radius),
+                Some(("params.length", One(&is.params.length))),
+            ],
+            Self::Stairs(is) => size(Three(&is.params.size)),
+            Self::Ramp(is) => size(Three(&is.params.size)),
+            Self::Camera(is) => [Some(("lens", One(&is.lens))), None],
+            Self::Sun(is) => [Some(("params.power", One(&is.params.power))), None],
+            Self::Point(_) | Self::Drawing(_) | Self::Other(_) => [None; 2],
+        }
+    }
+
+    /// Every number of pieces.
+    #[must_use]
+    pub fn counts(&self) -> [Option<Count>; 2] {
+        let around = |is| Some(("params.around", is, [3, 1024]));
+        match self {
+            Self::Box(is) => [
+                Some(("params.roundSteps", is.params.round_steps, [1, 64])),
+                None,
+            ],
+            Self::Ball(is) => [
+                around(is.params.around),
+                Some(("params.up", is.params.up, [2, 1024])),
+            ],
+            Self::Cylinder(is) | Self::Cone(is) => [around(is.params.around), None],
+            Self::Capsule(is) => [
+                around(is.params.around),
+                Some(("params.up", is.params.up, [1, 512])),
+            ],
+            Self::Stairs(is) => [Some(("params.steps", is.params.steps, [1, 1024])), None],
+            _ => [None; 2],
+        }
+    }
+
     /// Reads the body of an entity of this kind. One nobody here knows is [`Body::Other`].
     ///
     /// # Errors
@@ -400,7 +578,13 @@ impl Body {
         Ok(match (kind, shape.as_deref()) {
             ("shape", Some("box")) => Self::Box(made(json, notes)?),
             ("shape", Some("ball")) => Self::Ball(made(json, notes)?),
+            ("shape", Some("cylinder")) => Self::Cylinder(made(json, notes)?),
+            ("shape", Some("cone")) => Self::Cone(made(json, notes)?),
             ("shape", Some("plane")) => Self::Plane(made(json, notes)?),
+            ("shape", Some("capsule")) => Self::Capsule(made(json, notes)?),
+            ("shape", Some("stairs")) => Self::Stairs(made(json, notes)?),
+            ("shape", Some("ramp")) => Self::Ramp(made(json, notes)?),
+            ("point", _) => Self::Point(made(json, notes)?),
             ("camera", _) => Self::Camera(made(json, notes)?),
             ("light", Some("sun")) => Self::Sun(made(json, notes)?),
             ("drawing", _) => Self::Drawing(made(json, notes)?),

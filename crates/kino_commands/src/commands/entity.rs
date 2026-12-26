@@ -19,12 +19,22 @@ define! {
         /// What it is called.
         name: String,
         /// What sort of thing it is.
-        kind: String where ["shape", "camera", "light"],
-        /// What it is made of, with its measures in meters. A shape needs one.
+        kind: String where ["shape", "point", "camera", "light"],
+        /// What it is made of, with its measures in meters. A shape needs one. `origin` says
+        /// what of it is where it is put: its `middle`, or the `floor` that it stands on, which
+        /// is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something
+        /// else. The `length` of a capsule is the straight part between its two round ends. A
+        /// point is only seen while a film is made, and is in no picture.
         body: Option<Json> => [
-            r#"{"shape":"box","params":{"size":[1,2,3]}}"#,
+            r#"{"shape":"box","origin":"floor","params":{"size":[1,2,3],"round":0.05}}"#,
             r#"{"shape":"ball","params":{"radius":0.5}}"#,
+            r#"{"shape":"cylinder","params":{"radius":0.2,"height":1.5,"around":32}}"#,
+            r#"{"shape":"cone","origin":"middle"}"#,
             r#"{"shape":"plane"}"#,
+            r#"{"shape":"capsule","params":{"radius":0.25,"length":1.2}}"#,
+            r#"{"shape":"stairs","params":{"size":[1.2,1.8,2.8],"steps":10}}"#,
+            r#"{"shape":"ramp"}"#,
+            r#"{"form":"arrow","color":{"space":"srgb","v":[0,0.6,1]}}"#,
             r#"{"lens":50}"#,
             r#"{"shape":"sun","params":{"power":50000}}"#,
         ],
@@ -42,7 +52,7 @@ define! {
     }
 
     /// Changes what an entity is made of. Only what is given changes. A new shape starts with
-    /// its usual size.
+    /// its usual size, and stands where the old one did.
     Command "entity.setBody" => set_body, Edit, Quick,
         ["모양과 크기 바꾸기", "Change the shape of an entity"] when ["entity", "shape"],
     SetBody {
@@ -52,6 +62,8 @@ define! {
         body: Json => [
             r#"{"shape":"box","params":{"size":[1,2,3]}}"#,
             r#"{"shape":"ball"}"#,
+            r#"{"origin":"floor","params":{"steps":12}}"#,
+            r#"{"form":"ball"}"#,
             r#"{"lens":85}"#,
             r#"{"params":{"power":80000}}"#,
         ],
@@ -119,11 +131,20 @@ fn create(work: &mut Work, args: Create) -> Done {
         category,
     } = args;
     let (category_of_kind, body) = match kind.as_str() {
-        "shape" => ("prop", body.ok_or_else(|| missing("body"))?),
-        "camera" => (
-            "camera",
-            body.unwrap_or_else(|| Is::Object(Vec::new()).into()),
-        ),
+        "shape" => {
+            let mut body = body.ok_or_else(|| missing("body"))?;
+            let shape = body.get("shape").and_then(|shape| shape.is.text());
+            let old = shape.is_none_or(|shape| ["box", "ball", "plane"].contains(&shape));
+            let says = old || body.get("origin").is_some();
+            if let (Is::Object(all), false) = (&mut body.is, says) {
+                all.push(("origin".into(), Is::Text("floor".into()).into()));
+            }
+            ("prop", body)
+        }
+        "camera" | "point" => {
+            let empty = || Is::Object(Vec::new()).into();
+            (&*kind, body.unwrap_or_else(empty))
+        }
         "light" => {
             let sun = || {
                 Json::from(Is::Object(vec![(
@@ -135,7 +156,7 @@ fn create(work: &mut Work, args: Create) -> Done {
         }
         _ => {
             let why = format!("nothing of the kind \"{kind}\" can be made");
-            return Err(Refusal::bad(why).fix("the kinds are shape, camera and light"));
+            return Err(Refusal::bad(why).fix("the kinds are shape, point, camera and light"));
         }
     };
     let category = category.unwrap_or_else(|| category_of_kind.to_string());
@@ -285,7 +306,7 @@ fn change_material(
     change: impl FnOnce(&mut Material) -> Done,
 ) -> Done {
     let entity = work.entity(id)?;
-    if !matches!(entity.body, Body::Box(_) | Body::Ball(_) | Body::Plane(_)) {
+    if entity.body.origin().is_none() {
         let why = format!("a \"{}\" of this sort has no surface", entity.kind);
         return Err(Refusal::bad(why));
     }
@@ -386,23 +407,46 @@ fn put_over(all: &mut Group, given: Group) {
 
 /// Reads a body in which this version knows everything.
 fn known(kind: &str, json: Json) -> Done<Body> {
-    let body = Body::of(kind, json).map_err(|problem| problem.named("body"))?;
-    let unknown = match &body {
-        Body::Box(body) => [&body.unknown, &body.params.unknown],
-        Body::Ball(body) => [&body.unknown, &body.params.unknown],
-        Body::Plane(body) => [&body.unknown, &body.params.unknown],
-        Body::Camera(body) => [&body.unknown, &body.unknown],
-        Body::Sun(body) => [&body.unknown, &body.params.unknown],
-        Body::Drawing(_) | Body::Other(_) => {
-            let why = "there is no such \"shape\" in the body";
-            return Err(
-                Refusal::bad(why).fix("the shapes are box, ball and plane, and sun for a light")
-            );
+    let shape = json.get("shape").cloned();
+    let body = Body::of(kind, json).map_err(|problem| {
+        // A number that is not whole cannot even be read, so nothing else says how many there
+        // can be.
+        let shape = shape.map(|shape| ("shape".into(), shape));
+        let usual = Body::of(kind, Is::Object(shape.into_iter().collect()).into());
+        let counts = usual.map(|body| body.counts()).unwrap_or_default();
+        let name = problem.name.clone().unwrap_or_default();
+        let mut counts = counts.into_iter().flatten();
+        let is = counts.find(|(path, ..)| path.rsplit('.').next() == Some(&*name));
+        let refusal = Refusal::from(problem.named("body"));
+        match is {
+            Some((_, _, [least, most])) => {
+                refusal.fix(format!("write a whole number from {least} to {most}"))
+            }
+            None => refusal,
         }
-    };
-    if let Some((name, _)) = unknown.into_iter().flatten().next() {
+    })?;
+    if matches!(body, Body::Drawing(_) | Body::Other(_)) {
+        let why = "there is no such \"shape\" in the body";
+        let all = Body::SHAPES.join(", ");
+        return Err(Refusal::bad(why).fix(format!("the shapes are {all}, and sun for a light")));
+    }
+    if let Some(name) = body.stranger() {
         let why = format!("\"{name}\" is not known in this body");
         return Err(Refusal::bad(why));
+    }
+    let form = match &body {
+        Body::Point(point) => Some(&*point.form),
+        _ => None,
+    };
+    for (name, is, words) in [
+        ("origin", body.origin(), &Body::ORIGINS[..]),
+        ("form", form, &Body::FORMS),
+    ] {
+        if let Some(is) = is.filter(|is| !words.contains(is)) {
+            let why = format!("\"{name}\" cannot be \"{is}\"");
+            let fix = format!("it is one of {}", words.join(", "));
+            return Err(Refusal::bad(why).fix(fix));
+        }
     }
     within(range::body(&body))?;
     Ok(body)

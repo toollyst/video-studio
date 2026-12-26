@@ -17,6 +17,8 @@ use limits::{TABLE, limits, named};
 /// Which commands keep to which limits.
 const WHO: &str = "
 entity.create entity.setBody: power size.box size.plane radius sensor lens
+entity.create entity.setBody: height length round count
+entity.create entity.setBody: value.color value.nits value.least value.most
 camera.createFromView: sensor lens
 scene.create scene.setSky: sky.color sky.nits sky.least sky.most
 entity.setMaterial: value.color value.nits value.least value.most value.number value.switch

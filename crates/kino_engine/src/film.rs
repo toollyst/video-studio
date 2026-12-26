@@ -8,8 +8,9 @@ use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
 use kino_evaluate::{
-    FilmFrames, FilmMoment, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
+    FilmFrames, FilmMoment, Overlay, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
 };
+use kino_math::color::on_screen;
 use kino_math::{Amount, FrameRate, Sign, Time, Timecode, Unread};
 
 use crate::answer::line;
@@ -131,7 +132,7 @@ pub fn frames_of(project: &Project, id: FilmId) -> Result<(&Film, FilmFrames), R
 ///
 /// ```json
 /// {"shot":"sh_…", "k":0, "t":1764000000, "still":false, "scene":"sc_…", "nothing":null,
-///  "leftOut":[],
+///  "leftOut":[], "overlays":[],
 ///  "camera":{"p":[0,1.6,8], "q":[0,0,0,1], "lens":35, "sensor":[36,20.25],
 ///            "right":[0.514,0,0], "up":[0,0.289,0], "back":[0,0,1]}}
 /// ```
@@ -152,17 +153,36 @@ pub fn shown(is: Option<&FilmMoment>, aspect: f64) -> Json {
         ("scene", or_nothing(is.scene)),
         ("nothing", or_nothing(is.nothing.as_ref())),
         ("leftOut", left_out_rows(&is.at)),
+        ("overlays", overlays(&is.at)),
         ("camera", camera(&is.at, aspect)),
     ])
 }
 
-/// The same for a scene, which only has `leftOut` and `camera`.
+/// The same for a scene, which only has `leftOut`, `overlays` and `camera`.
 pub fn seen(is: &SceneMoment, aspect: f64) -> String {
     let left_out = left_out_rows(is);
     line(&object([
         ("leftOut", left_out),
+        ("overlays", overlays(is)),
         ("camera", camera(is, aspect)),
     ]))
+}
+
+/// The points in the scene, which are drawn over the picture and never in it: where each is,
+/// where its axes and its front go, and its color in sRGB from 0 to 1.
+fn overlays(is: &SceneMoment) -> Json {
+    let row = |(id, is): &(PlacementId, Overlay)| {
+        let color = is.color.map(|x| on_screen(x.into()).clamp(0.0, 1.0));
+        object([
+            ("placement", text(id)),
+            ("form", text(is.form)),
+            ("p", is.place.at.write()),
+            ("axes", is.place.turn.columns().to_vec().write()),
+            ("front", is.facing.write()),
+            ("color", color.write()),
+        ])
+    };
+    Is::List(is.overlays.iter().map(row).collect()).into()
 }
 
 pub fn camera(is: &SceneMoment, aspect: f64) -> Json {

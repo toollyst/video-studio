@@ -159,6 +159,8 @@ test("a ball goes up and down alone, as a path, and each axis alone again", asyn
   const to = async (name: string, text: string) => {
     await field(page, name).fill(text);
     await page.keyboard.press("Enter");
+    // Until it is done the field shows what was typed, whatever is there.
+    await expect(page.locator("[data-unsent]")).toHaveCount(0);
   };
   const go = async (frame: string) => {
     await to("Frame", frame);

@@ -605,6 +605,40 @@ fn every_transform_makes_the_colors_it_makes_there() {
     }
 }
 
+/// An editor shows them over the picture, and nothing of that is ever in a file.
+#[test]
+fn points_are_in_no_picture() {
+    let folder = fresh("points");
+    if !has_card(&folder) {
+        return;
+    }
+    let all = fs::read_to_string(root().join("tests/commands/shapes.txt")).unwrap();
+    let is_point = |line: &&str| line.contains("$goal");
+    let without: Vec<_> = all.lines().filter(|line| !is_point(line)).collect();
+    let mut with = without.join("\n");
+    for (n, form) in ["cross", "arrow", "ball"]
+        .iter()
+        .cycle()
+        .take(20)
+        .enumerate()
+    {
+        with += &format!(
+            "\npoint{n} = entity.create {{\"name\":\"{n}\",\"kind\":\"point\",\"body\":{{\"form\":\"{form}\"}}}}\n\
+             placement.drop {{\"scene\":\"$set\",\"entity\":\"$point{n}\",\"p\":[{},0.5,2]}}",
+            f64::from(n as u32) / 4.0 - 2.5
+        );
+    }
+    let draw = |name: &str, commands: &str| {
+        let file = folder.join(format!("{name}.txt"));
+        fs::write(&file, commands).unwrap();
+        assert_eq!(run(&folder.join(name), &file), (0, String::new()));
+        let words = format!("picture {name} --frame 0 --size 320x180 -o {name}.png");
+        answer(&folder, &words);
+        fs::read(folder.join(format!("{name}.png"))).unwrap()
+    };
+    assert!(draw("without", &without.join("\n")) == draw("with", &with));
+}
+
 #[test]
 fn pictures_are_kept_with_the_project_and_seen_on_its_things() {
     let folder = fresh("add");

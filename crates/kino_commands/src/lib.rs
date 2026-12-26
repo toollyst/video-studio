@@ -58,6 +58,8 @@ mod script;
 mod set_tests;
 mod shape;
 #[cfg(test)]
+mod shape_tests;
+#[cfg(test)]
 mod shot_tests;
 #[cfg(test)]
 mod span_tests;
