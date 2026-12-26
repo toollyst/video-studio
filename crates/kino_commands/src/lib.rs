@@ -6,6 +6,8 @@ mod about;
 mod answers;
 mod args;
 #[cfg(test)]
+mod axes_tests;
+#[cfg(test)]
 mod clock_tests;
 mod commands;
 #[cfg(test)]
@@ -74,6 +76,7 @@ pub use about::{About, Cost, Kind, Permission};
 pub use args::Args;
 pub use commands::early::early_of;
 pub use commands::facing::looking_at;
+pub use commands::merge::try_as;
 pub use commands::project::other_calc;
 pub use commands::set::{Set, calc_differs, set_of};
 pub use commands::turning::{order_named, too_far};

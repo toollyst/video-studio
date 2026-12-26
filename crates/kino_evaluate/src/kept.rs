@@ -32,6 +32,8 @@ pub struct Kept {
     pub(crate) open: Vec<Moment>,
     /// Whether one of them is calculated right now.
     pub(crate) inside: bool,
+    /// Whether somebody only looks at where things are, and not at how fast.
+    pub(crate) no_speeds: bool,
     /// How many of them were calculated.
     #[cfg(test)]
     pub looked: usize,

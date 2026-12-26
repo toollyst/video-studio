@@ -6,9 +6,9 @@
 //! wherever it could be about that.
 
 use kino_document::{
-    Along, At, BallSize, Body, BoxSize, Channel, Entity, Facing, Layer, LookAt, Map, Material,
-    Motion, Parent, Path, Placement, PlaneSize, Point, Position, ShapeBody, Show, SunBody, Take,
-    Target, Tile, TurnAxes, Variants,
+    Along, At, Axes, BallSize, Body, BoxSize, Channel, Entity, Facing, Layer, LookAt, Map,
+    Material, Motion, Parent, Path, Placement, PlaneSize, Point, Position, ShapeBody, Show,
+    SunBody, Take, Target, Tile, TurnAxes, Variants,
 };
 
 use crate::stack::that_count;
@@ -142,7 +142,10 @@ fn position_moves(position: &Position) -> bool {
         } = path;
         points.iter().any(point_moves)
     });
-    path || axes.is_some() || raw.is_some() || follow.is_some() || !spans.is_empty()
+    path || axes.as_ref().is_some_and(axis_moves)
+        || raw.is_some()
+        || follow.is_some()
+        || !spans.is_empty()
 }
 
 /// Without a moment it only bends the path, however fast it says something passes.
@@ -201,6 +204,16 @@ fn facing_moves(facing: &Facing) -> bool {
         unknown: _,
     } = facing;
     axes.as_ref().is_some_and(axes_move) || !keys.is_empty() || raw.is_some() || !spans.is_empty()
+}
+
+fn axis_moves(axes: &Axes) -> bool {
+    let Axes {
+        x,
+        y,
+        z,
+        unknown: _,
+    } = axes;
+    [x, y, z].into_iter().any(|axis| !axis.keys.is_empty())
 }
 
 /// Its angles as they are written and their order turn nothing, only their keys do.

@@ -15,6 +15,7 @@ use crate::frame::{swapped, times};
 use crate::kept::Kept;
 use crate::keys::{amount_at, keys_at, lay, solved};
 use crate::layers::{motion_of, written_at};
+use crate::place::places_at;
 use crate::way::{Track, points_of};
 
 /// A moment of the scene, and which one that is in the own time of something. What is written about
@@ -362,6 +363,17 @@ fn lay_all<'a>(
                 on = Some(goes.map(|t| (std::rc::Rc::clone(&track), points, t)));
             }
         }
+        let going = laid
+            .layer
+            .going()
+            .filter(|_| position.is_some() && !covered);
+        if let Some(axes) = going {
+            // What adds begins at nothing, however it stands.
+            let has_all = adds(laid.layer) || axes.all().iter().all(|axis| !axis.keys.is_empty());
+            let still = if has_all { [0.0; 3] } else { below()? };
+            let sorted = !project.breaks(Place::Motion(of.0, of.1), Rule::Times);
+            says = Some(places_at(axes, still, own, sorted));
+        }
         if !heard.is_empty() {
             (all.speed, on) = (None, None);
             let before = || match (says, all.p) {
@@ -601,7 +613,10 @@ fn now<'a>(
     if !points.is_empty() {
         let none = points.iter().all(|point| point.t.is_none());
         let none = none && !follows(layer);
+        let none = none && layer.going().is_none();
         part("position", none.then_some("no point has a moment"));
+    } else if layer.going().is_some() {
+        part("position", None);
     } else if follows(layer) {
         let not = "only what covers can follow something";
         part("position", adds(layer).then_some(not));

@@ -49,6 +49,14 @@ impl World {
     }
 }
 
+/// These write a motion anew and look whether it would be the same, which takes long.
+const ANEW: [&str; 4] = [
+    "layer.convert",
+    "layer.mergeDown",
+    "motion.toAxes",
+    "motion.toPath",
+];
+
 #[test]
 fn everything_can_be_taken_back_and_done_again() {
     let mut world = World::new();
@@ -65,6 +73,11 @@ fn everything_can_be_taken_back_and_done_again() {
         }
         let of = dice.pick(&all).unwrap();
         let name = of.name;
+        // They have a third of the rounds.
+        let anew = ANEW.contains(&name);
+        if anew && dice.below(3) > 0 {
+            continue;
+        }
         let mut motions = world.project.motions.values();
         if name == "layer.mergeDown" && motions.all(|is| is.layers().len() < 2) {
             // There are hardly ever two on each other.
@@ -116,9 +129,7 @@ fn everything_can_be_taken_back_and_done_again() {
                 world.run("history.undoThis", &args).is_ok()
             }
             _ => {
-                // What does not go together is refused, so it is thrown again. That takes long when
-                // a motion is written anew to see whether it would be the same.
-                let anew = ["layer.convert", "layer.mergeDown"].contains(&name);
+                // What does not go together is refused, so it is thrown again.
                 let (mut ok, mut last) = (world.run(name, &args).is_ok(), args);
                 for _ in 0..if anew { 3 } else { 30 } {
                     let again = some_args(of, &world.project, &mut dice, 0);
@@ -136,7 +147,9 @@ fn everything_can_be_taken_back_and_done_again() {
     }
     assert!(done.iter().all(|count| *count > 100), "{done:?}");
     assert_eq!(commands.len(), all.len());
-    assert!(commands.values().all(|count| *count > 100), "{commands:?}");
+    let enough = |name| if ANEW.contains(name) { 30 } else { 100 };
+    let often = commands.iter().all(|(name, count)| *count > enough(name));
+    assert!(often, "{commands:?}");
     while world.steps().1 > 0 {
         world.run("history.redo", "{}").unwrap();
     }
