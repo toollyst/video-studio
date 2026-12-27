@@ -2,6 +2,7 @@ import type { Name } from "./bridge/messages.ts";
 
 /** The key of everything that has one, right beside `shortcut`, which hears them. */
 export const KEYS = {
+  "audio.deleteClip": "Delete",
   "find.open": "Ctrl+K",
   "help.show": "F1",
   "history.undo": "Ctrl+Z",
@@ -30,7 +31,7 @@ export function keyOf(name: Name): string | undefined {
 }
 
 /** The key of `shot.delete` stands for these too. */
-type Too = "shot.join" | "motion.deletePoints";
+type Too = "audio.deleteClip" | "shot.join" | "motion.deletePoints";
 /** `camera` is its number, from 1 to 9. */
 export type Pressed = { does: Exclude<keyof typeof KEYS, Too>; camera?: number };
 

@@ -1,15 +1,37 @@
-// Reads one picture, apart from the engine and from the page.
-import init, { Levels, pictureFile, pictureSum } from "../../wasm/media.js";
-import type { ReaderSays, ToReader } from "./pictures.ts";
+// Reads one picture, or mixes the sounds of a film, apart from the engine and from the page.
+import init, { Levels, pictureFile, pictureSum, Sounds, soundFile } from "../../wasm/media.js";
+import type { Mixed, ReaderSays, ToReader } from "./pictures.ts";
 
 let levels: Levels | undefined;
+let sounds: Sounds | undefined;
+
+const bytesOf = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
+
+function mixed(sounds: Sounds, piece: Uint8Array<ArrayBuffer>): Mixed {
+  const left = sounds.pieces();
+  return { piece, needed: sounds.needed(), left, said: left > 0 ? "" : sounds.said() };
+}
 
 async function answer(ask: ToReader): Promise<ReaderSays> {
   if (ask === "next") return { level: levels?.next() };
+  if ("give" in ask) {
+    if (!sounds) throw new Error("there is no list of sounds");
+    for (const [hash, file] of ask.give) {
+      // One that cannot be read any more is as good as gone.
+      const bytes = file && (await bytesOf(file).catch(() => undefined));
+      sounds.give(hash, bytes);
+    }
+    return mixed(sounds, sounds.next());
+  }
   await init({ module_or_path: ask.part });
-  const bytes = new Uint8Array(await ask.file.arrayBuffer());
+  if ("list" in ask) {
+    sounds = new Sounds(ask.list);
+    return mixed(sounds, sounds.head());
+  }
+  const bytes = await bytesOf(ask.file);
   if ("name" in ask) {
-    const [path, answer] = pictureFile(ask.name, bytes);
+    const read = ask.of === "sound" ? soundFile : pictureFile;
+    const [path, answer] = read(ask.name, bytes);
     return { path, answer };
   }
   const sum = ask.sum && pictureSum(bytes);
@@ -23,6 +45,6 @@ self.onmessage = async ({ data }: MessageEvent<ToReader>) => {
     // Whatever stops in the middle has said nothing about why.
     why: error instanceof WebAssembly.RuntimeError ? "it could not be read" : error.message,
   }));
-  const transfer = "level" in says && says.level ? [says.level.buffer] : [];
-  self.postMessage(says, { transfer });
+  const bytes = "level" in says ? says.level : "piece" in says ? says.piece : undefined;
+  self.postMessage(says, { transfer: bytes ? [bytes.buffer] : [] });
 };

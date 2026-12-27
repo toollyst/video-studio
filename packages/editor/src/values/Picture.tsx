@@ -1,4 +1,4 @@
-import { choosePicture, type Engine } from "../bridge/engine.ts";
+import { chooseFile, type Engine } from "../bridge/engine.ts";
 import type { SurfaceValue } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { Numbers } from "./Numbers.tsx";
@@ -40,7 +40,7 @@ type AddProps = {
 /** Puts a picture there instead of the value. */
 export function AddPicture({ engine, is, set, fail }: AddProps) {
   const add = async () => {
-    const file = await choosePicture();
+    const file = await chooseFile("picture");
     if (!file || !engine) return;
     fail("");
     try {

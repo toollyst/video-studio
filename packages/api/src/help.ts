@@ -415,6 +415,10 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       short: "As big as the film, or how many points the shorter side has.",
     },
   },
+  "export.sound": {
+    help: "Begins to make a WAV file out of all sounds of the film, with 24 bits and 48000 samples in a second.",
+    args: {},
+  },
   "export.stop": {
     help: "Ends the first export in the row of jobs. Nothing is left of it.",
     args: {},
@@ -1331,6 +1335,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the film.",
     },
   },
+  "sound.add": {
+    help: "Lets somebody choose a WAV, FLAC or MP3 file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film.",
+    args: {
+      track: "The track. Without it that of the chosen sound, or the first one, or a new one.",
+    },
+  },
+  "sound.listen": {
+    help: "Makes one file out of all sounds of the film to listen to here. It goes on beside the work, and what is changed after that is not in it.",
+    args: {},
+  },
   "time.read": {
     help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way.",
     args: {
@@ -1391,7 +1405,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "view.choose": {
     help: "Chooses what the panels are about.",
     args: {
-      id: "An entity, something in a scene or a shot. An empty text is nothing.",
+      id: "An entity, something in a scene, a shot or a sound. An empty text is nothing.",
       more: "Whether the others stay chosen. Then one that is chosen already is no more.",
     },
   },

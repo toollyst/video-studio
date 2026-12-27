@@ -54,7 +54,7 @@ pub use engine::{Engine, Small, export::Export};
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
-pub use kino_audio::{Depth, is_wav as is_sound};
+pub use kino_audio::{Depth, is_sound};
 #[cfg(target_arch = "wasm32")]
 pub use kino_commands::COMPOSE;
 pub use kino_commands::{

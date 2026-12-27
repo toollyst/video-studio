@@ -15,6 +15,7 @@ const scene = {
   } as unknown as Outline,
   ...{ scene: "sc", film: row("fi", { size: [16, 9], fps: [24, 1] })[0], shot: undefined },
   ...{ chosen: "", paths: {}, on: undefined, layers: [], layer: undefined, jobs: [], projects: [] },
+  ...{ sounds: undefined, sound: "" },
   now: {},
 } satisfies Here;
 const { outline } = scene;

@@ -173,8 +173,10 @@ test("a job is paused, resumed and cancelled by its name as well", async ({ page
     await page.keyboard.press("ControlOrMeta+k");
     await finder.locator("input").fill(name);
     await page.keyboard.press("Enter");
-    await expect(finder.getByRole("option")).toHaveCount(there);
-    await finder.getByRole("option").last().click();
+    // Small pictures can be on their way too.
+    const films = finder.getByRole("option").filter({ hasText: ", as of " });
+    await expect(films).toHaveCount(there);
+    await films.last().click();
     await expect.poll(states).toEqual(after);
   }
   await on(page).stop.click();

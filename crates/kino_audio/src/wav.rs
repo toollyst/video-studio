@@ -192,26 +192,27 @@ impl Wav {
     }
 
     /// How much of each channel is heard on the left and on the right.
-    #[must_use]
     pub fn sides(&self) -> Vec<[f32; 2]> {
-        // As loud as it is on both sides, so that every meter shows what the file has.
-        if self.channels == 1 {
-            return vec![[1.0; 2]];
-        }
-        let usual = [0, 0, 0x3, 0x7, 0x33, 0x37, 0x3f, 0x70f, 0x63f];
-        let known = usual.get(self.channels).copied().unwrap_or(0x3);
-        let mut left = if self.speakers == 0 {
-            known
-        } else {
-            self.speakers
-        };
-        let sides = (0..self.channels).map(|_| {
-            let speaker = left.isolate_lowest_one();
-            left &= !speaker;
-            side(speaker)
-        });
-        sides.collect()
+        sides_of(self.channels, self.speakers)
     }
+}
+
+/// The same for so many channels. `speakers` has one bit for each loudspeaker that they are for,
+/// or is 0 when nobody said that.
+pub fn sides_of(channels: usize, speakers: u32) -> Vec<[f32; 2]> {
+    // As loud as it is on both sides, so that every meter shows what the file has.
+    if channels == 1 {
+        return vec![[1.0; 2]];
+    }
+    let usual = [0, 0, 0x3, 0x7, 0x33, 0x37, 0x3f, 0x70f, 0x63f];
+    let known = usual.get(channels).copied().unwrap_or(0x3);
+    let mut left = if speakers == 0 { known } else { speakers };
+    let sides = (0..channels).map(|_| {
+        let speaker = left.isolate_lowest_one();
+        left &= !speaker;
+        side(speaker)
+    });
+    sides.collect()
 }
 
 /// How the channels of more than two loudspeakers go into two, as ITU-R BS.775 says it: what
@@ -243,7 +244,7 @@ fn each<const N: usize>(from: &[u8], to: &mut [f32], read: impl Fn(&[u8; N]) -> 
 
 /// What nobody can hear is silence. Without that, very small numbers would make everything slow,
 /// and in a browser nothing can turn them off.
-fn sane(x: f32) -> f32 {
+pub fn sane(x: f32) -> f32 {
     let is_heard = x.is_finite() && x.abs() > 1e-10;
     if is_heard { x } else { 0.0 }
 }

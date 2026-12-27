@@ -79,6 +79,18 @@ fn a_part_of_a_film_sounds_like_all_of_it() {
         let (part, _) = make(&project, ends.map(Some));
         assert!(part == whole[from..to], "{ends:?}");
     }
+    // Somebody with another memory makes the same.
+    let [from, to] = [7, 31].map(|second| Some(Time::from_flicks(second * 705_600_000)));
+    let sound = SoundFile::new(&project, film, [from, to], RATE, Depth::TwentyFour).unwrap();
+    let list = sound.write();
+    let there = SoundFile::read(&list).unwrap();
+    assert_eq!((there.pieces(), there.head()), (3, sound.head()));
+    assert_eq!(there.files(), sound.files());
+    assert!(all_of(there, Some(&file)) == all_of(sound, Some(&file)));
+    for end in (0..list.len()).step_by(7) {
+        assert!(SoundFile::read(&list[..end]).is_none());
+    }
+
     // In which order the lines of a file stand does not matter.
     let mut files = project.to_files();
     let sounds = files
@@ -99,11 +111,9 @@ fn what_cannot_be_heard_is_said_once() {
         let sound = SoundFile::new(&project, film, [None; 2], RATE, Depth::Sixteen).unwrap();
         all_of(sound, file)
     };
-    let slow = noise(1, 44_100);
     for (file, why) in [
-        (None, ".wav is missing"),
-        (Some(&b"RIFF no sound"[..]), "it"),
-        (Some(&slow[..]), "44100 samples in a second"),
+        (None, ".* is missing"),
+        (Some(&b"RIFF no sound"[..]), "it is no sound"),
     ] {
         let (bytes, said) = make(file);
         assert!(bytes.iter().all(|byte| *byte == 0) && bytes.len() == 60 * 48_000 * 4);
@@ -111,6 +121,62 @@ fn what_cannot_be_heard_is_said_once() {
             said.len() == 2 && said.iter().all(|say| say.contains(why)),
             "{said:?}"
         );
+    }
+}
+
+/// A file with another number of samples in a second begins and ends when the others do, and what
+/// is packed goes on from one piece to the next.
+#[test]
+fn every_kind_of_file_is_heard() {
+    let (mut project, film) = world(&mut Dice(4), 0);
+    let mut lines = project.rows.values_mut().filter_map(|(_, row)| match row {
+        Row::Sound(sound) => Some(sound),
+        _ => None,
+    });
+    // Alone, from right before the second piece on, and as long as its file is.
+    let one = lines.next().unwrap();
+    one.anchor.to = "film".into();
+    one.anchor.offset = Time::from_flicks(705_600_000 * 99 / 10);
+    (one.from, one.len, one.gain) = (Time::default(), None, Value::Fixed(0.0));
+    (one.fade_in, one.fade_out) = (Time::default(), Time::default());
+    lines.for_each(|other| other.len = Some(Time::default()));
+    // Those in `tests/sounds` are silent for 3000 samples, and a third of a second long.
+    for (file, first, long) in [
+        (
+            &include_bytes!("../../../tests/sounds/two.flac")[..],
+            3000 * 160 / 147,
+            16_000,
+        ),
+        (
+            include_bytes!("../../../tests/sounds/steady.mp3"),
+            3000 * 160 / 147,
+            16_000,
+        ),
+        (
+            include_bytes!("../../../tests/sounds/slow.mp3"),
+            3000 * 320 / 147,
+            16_000,
+        ),
+        (
+            include_bytes!("../../../tests/sounds/fine.flac"),
+            1500,
+            16_000,
+        ),
+        (&noise(1, 44_100), 0, 48_000),
+    ] {
+        let sound = SoundFile::new(&project, film, [None; 2], RATE, Depth::TwentyFour).unwrap();
+        let (bytes, said) = all_of(sound, Some(file));
+        assert!(said.is_empty(), "{said:?}");
+        let all = bytes.as_chunks::<6>().0.iter();
+        let is_silent = |all: &&[u8; 6]| all[2].cast_signed().unsigned_abs() < 2;
+        let begins = all.clone().take_while(is_silent).count() as i64 - 475_200;
+        let end = 60 * 48_000 - all.rev().take_while(is_silent).count() as i64 - 475_200;
+        // What is packed is a little unsure right before something loud.
+        assert!(
+            (first - 25..=first + 1).contains(&begins),
+            "{begins} {first}"
+        );
+        assert!((long - 3..=long).contains(&end), "{end} {long}");
     }
 }
 

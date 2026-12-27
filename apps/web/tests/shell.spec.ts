@@ -85,7 +85,7 @@ test("a room only changes which panels are there", async ({ page }) => {
     const has = (panel: string) => (panels as readonly string[]).includes(panel);
     if (has("timeline")) await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
     if (has("values")) await expect(page.getByLabel("Name")).toHaveValue("Box");
-    if (has("empty")) await expect(page.getByText("Not here yet")).toBeVisible();
+    if (has("sounds")) await expect(page.getByText("No track for sounds yet")).toBeVisible();
   }
 });
 

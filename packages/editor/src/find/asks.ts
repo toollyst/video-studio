@@ -32,8 +32,8 @@ export type Way = {
   name: Name;
   title?: { ko: string; en: string };
   given?: Given;
-  /** What it asks for. Without it that follows from the arguments. */
-  ask?: (here: Here, given: Given) => Step[];
+  /** What it asks for. Without it that follows from the arguments. Nothing is what it cannot. */
+  ask?: (here: Here, given: Given) => (Step | undefined)[];
 };
 
 /** What a shape without a color looks like: it sends half of the light back. */
@@ -111,6 +111,18 @@ const aValue = (here: Here): Step[] => {
   ].map(([field, label]) => [field, label]);
   return [pick("field", "Which value", all), inTime("t", "When")];
 };
+/** Asks which track or sound is meant, and what about it. Nobody knows them where none is seen. */
+const heard =
+  (arg: "track" | "clip", more?: NonNullable<Way["ask"]>) =>
+  (here: Here, given: Given): (Step | undefined)[] => {
+    const { tracks = [], sounds = [] } = here.sounds ?? {};
+    const all: Options =
+      arg === "track"
+        ? tracks.map(({ track, name }) => [track, name || track])
+        : sounds.map(({ sound, name }) => [sound, name || sound]);
+    if (all.length === 0 && !(arg in given)) return [undefined];
+    return [pick(arg, arg === "track" ? "Track" : "Sound", all), ...(more?.(here, given) ?? [])];
+  };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 
 const KOREAN: Record<Kind, string> = {
@@ -292,6 +304,13 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
       pick("before", "Where", [["", "At the end"], ...before], undefined, as),
     ];
   },
+  "audio.setTrack": heard("track", which("audio.setTrack")),
+  "audio.deleteTrack": heard("track"),
+  // Nobody knows the hash of a file. `sound.add` is for people.
+  "audio.addClip": () => [undefined],
+  "audio.setClip": heard("clip", which("audio.setClip")),
+  "audio.trimClip": heard("clip", which("audio.trimClip")),
+  "audio.deleteClip": heard("clip"),
   "film.choose": ({ outline, now }) => [
     pick("id", "Film", listed(outline?.films, byName), now["film.choose"]),
   ],

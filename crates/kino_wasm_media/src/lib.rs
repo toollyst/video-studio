@@ -19,6 +19,79 @@ pub fn picture_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
     Ok(Array::of2(&path.into(), &answer.into()))
 }
 
+/// The same for a sound, see `kino_engine::sound_file`.
+///
+/// # Errors
+/// When it is no sound that can be used.
+#[wasm_bindgen(js_name = soundFile, unchecked_return_type = "[path: string, answer: string]")]
+pub fn sound_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
+    let (path, answer) =
+        kino_engine::sound_file(name, bytes).map_err(|refusal| JsError::new(&refusal.say))?;
+    Ok(Array::of2(&path.into(), &answer.into()))
+}
+
+/// All sounds of a film as one file, see `kino_engine::SoundFile`.
+#[wasm_bindgen]
+pub struct Sounds(kino_engine::SoundFile);
+
+#[wasm_bindgen]
+impl Sounds {
+    /// `list` is what the engine said.
+    ///
+    /// # Errors
+    /// When it is none.
+    #[wasm_bindgen(constructor)]
+    pub fn new(list: &[u8]) -> Result<Sounds, JsError> {
+        let is = kino_engine::SoundFile::read(list);
+        let none = || JsError::new("this is no list of sounds");
+        Ok(Self(is.ok_or_else(none)?))
+    }
+
+    /// What stands at the beginning of the file. It has to be asked for before any piece.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
+    #[must_use]
+    pub fn head(&self) -> Uint8Array {
+        Uint8Array::from(&self.0.head()[..])
+    }
+
+    /// How many pieces are left.
+    #[must_use]
+    pub fn pieces(&self) -> f64 {
+        self.0.pieces() as f64
+    }
+
+    /// The hashes of the files that have to be given before the next piece.
+    pub fn needed(&mut self) -> Vec<String> {
+        self.0.needed()
+    }
+
+    /// The file with this hash, or nothing when there is none.
+    pub fn give(&mut self, hash: &str, bytes: Option<Vec<u8>>) {
+        self.0.give(hash, bytes);
+    }
+
+    /// The next piece of the file.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
+    pub fn next(&mut self) -> Uint8Array {
+        let mut to = Vec::new();
+        self.0.next(&mut to);
+        Uint8Array::from(&to[..])
+    }
+
+    /// What is in the file, and what is not as it should be.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let many = if self.0.sounds == 1 { "" } else { "s" };
+        let mut all = vec![format!("{} sound{many}", self.0.sounds)];
+        if self.0.loud > 0 {
+            let loud = self.0.loud;
+            all.push(format!("{loud} samples are too loud and were cut off"));
+        }
+        all.extend(self.0.remarks());
+        all.join("; ")
+    }
+}
+
 /// A picture that is made ready, one level after another.
 #[wasm_bindgen]
 pub struct Levels(kino_engine::FoundPicture, kino_engine::Levels);

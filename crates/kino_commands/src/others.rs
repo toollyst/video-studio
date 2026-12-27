@@ -2,7 +2,9 @@
 //! about the program and not about the project. This only describes them. Whoever does them or
 //! answers reads the arguments from here.
 
-use kino_document::{EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, ShotId, View};
+use kino_document::{
+    EntityId, FilmId, Json, LayerId, PlacementId, PointId, SceneId, ShotId, TrackId, View,
+};
 use kino_math::Time;
 
 use crate::about::define;
@@ -534,6 +536,22 @@ define! {
     App "picture.add" -> NOTHING, Person, Long, ["그림 넣기", "Add a picture"] when ["engine"],
     AddPicture {}
 
+    /// Lets somebody choose a WAV, FLAC or MP3 file, keeps it with the project and lets it begin
+    /// at the frame of the film that is on screen. An effect or somebody who speaks goes along with
+    /// the shot there, and music and ambience with the film.
+    App "sound.add" -> NOTHING, Person, Long, ["소리 파일 넣기", "Add a sound file"]
+        when ["engine", "film"],
+    AddSound {
+        /// The track. Without it that of the chosen sound, or the first one, or a new one.
+        track: Option<TrackId>,
+    }
+
+    /// Makes one file out of all sounds of the film to listen to here. It goes on beside the work,
+    /// and what is changed after that is not in it.
+    App "sound.listen" -> NOTHING, See, Long, ["소리 들어 보기", "Listen to the film"]
+        when ["engine", "film"],
+    Listen {}
+
     /// Shows the projects that are kept in this browser, the newest first. Doing it again reads
     /// the list again.
     App "project.list" -> PROJECTS, See, Quick, ["작품 목록", "Projects"] when ["engine"],
@@ -579,7 +597,7 @@ define! {
     /// Chooses what the panels are about.
     App "view.choose" -> NOTHING, See, Quick, ["고르기", "Choose"],
     Choose {
-        /// An entity, something in a scene or a shot. An empty text is nothing.
+        /// An entity, something in a scene, a shot or a sound. An empty text is nothing.
         id: String,
         /// Whether the others stay chosen. Then one that is chosen already is no more.
         more: Option<bool>,
@@ -867,6 +885,12 @@ define! {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
         short: Option<String> where ["film", "720", "1080"],
     }
+
+    /// Begins to make a WAV file out of all sounds of the film, with 24 bits and 48000 samples in a
+    /// second.
+    App "export.sound" -> NOTHING, Export, Stoppable, ["소리로 내보내기", "Export the sound"]
+        when ["engine", "film"],
+    ExportSound {}
 
     /// Ends the first export in the row of jobs. Nothing is left of it.
     App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"] when ["exporting"],

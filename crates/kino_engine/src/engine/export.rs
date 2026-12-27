@@ -4,12 +4,14 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use kino_audio::Depth;
 use kino_document::{FilmId, Motion, Project};
 use kino_evaluate::{FilmFrames, FilmMoment, Kept};
 use kino_gpu::{GpuError, Picture};
 
 use super::Engine;
 use crate::film::frames_of;
+use crate::sounds::SoundFile;
 
 /// A film as it was when it was asked for. What is done to the project after that changes the
 /// project and not this.
@@ -71,6 +73,14 @@ impl Engine {
             not_shown: RefCell::default(),
             kept: RefCell::default(),
         })
+    }
+
+    /// All that is heard in a film as it is now, without what is being dragged.
+    ///
+    /// # Errors
+    /// When there is no such film, or it has no frames.
+    pub fn sound(&self, film: FilmId, rate: u32, depth: Depth) -> Result<SoundFile, String> {
+        SoundFile::new(&self.project, film, [None; 2], rate, depth)
     }
 
     /// Asks for all pictures on the surfaces of its frame `n`, and gives whether they are there.

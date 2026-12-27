@@ -9,11 +9,11 @@ packages/editor     the editor's screens: a folder for each panel, and `rooms.ts
 packages/ui         fields, lists and marks that know nothing of the engine or the project
 packages/api        what can be done, as types and a table; made by `cargo xtask api`
 crates/kino_wasm    the engine as the browser sees it
-crates/kino_wasm_media  what a page only fetches when it reads a picture or writes a video
+crates/kino_wasm_media  what a page only fetches when it reads a picture or a sound, or writes a video
 apps/cli            the program `kino`: the engine without a window
 crates/kino_media   pictures and films as files. `kino` also encodes with it, a browser does that itself
 crates/kino_assets  files that somebody brought along, made ready for the graphics card
-crates/kino_audio   sounds as files, and all that is heard at a moment added together
+crates/kino_audio   sounds as files (WAV, FLAC, MP3), and all that is heard at a moment added together
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
@@ -168,4 +168,4 @@ All tests of a crate that live outside its code are one program (`tests/it/main.
 
 - **On your disk:** debug information is cut to what a readable backtrace needs. `cargo xtask` clears `target` when Rust gets a new version, and when it grows too big.
 - **In CI:** only main writes to the cache, and only what others made, not our own results. A change to texts alone skips everything but the check for private files and typos.
-- **For visitors:** what comes before the first picture and everything together each have a budget in `xtask/src/sizes.rs`. The first is never raised. Whatever is large and not needed at once goes into a later part, like `kino_wasm_media`, which the page fetches by itself. The panels that the first picture does without are all in `packages/editor/src/later.ts`, which the page gets right after that picture, and after a film that begins by itself has begun. Whatever is pressed before that and needs one of them is done as soon as they are there. CI shows every file's size, how much of the engine each crate is and how much a record costs, and stops when it is over.
+- **For visitors:** what comes before the first picture and everything together each have a budget in `xtask/src/sizes.rs`, which is only raised by the change that needs it, with the reason beside it. Whatever is large and not needed at once goes into a later part, like `kino_wasm_media`, which the page fetches by itself. The panels that the first picture does without are all in `packages/editor/src/later.ts`, which the page gets right after that picture, and after a film that begins by itself has begun. Whatever is pressed before that and needs one of them is done as soon as they are there. CI shows every file's size, how much of the engine each crate is and how much a record costs, and stops when it is over.

@@ -30,5 +30,9 @@
   "multicam": ["shot.cutTo"],
   "screenshot": ["picture.save"],
   "grading": ["film.setGrade"],
-  "preset": ["scene.applySet"]
+  "preset": ["scene.applySet"],
+  "audio 오디오 wav 음원 효과음 sfx": ["sound.add"],
+  "mixdown 믹스다운 bounce": ["export.sound"],
+  "mute 뮤트 음소거 solo 솔로": ["audio.setTrack"],
+  "volume 볼륨 음량 gain 게인": ["audio.setClip"]
 }

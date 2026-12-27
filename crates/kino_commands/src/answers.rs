@@ -752,6 +752,18 @@ pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
         end: OrNull(&Whole),
         /// Where in its file it begins.
         from: Whole,
+        /// `null` when it goes on to the end of its file.
+        len: OrNull(&Whole),
+        /// `shot` or `film`, or what it cannot go along with yet.
+        to: Text,
+        /// How long after the beginning of that.
+        at: Whole,
+        /// In dB. `null` when it changes with time.
+        gain: OrNull(&Number),
+        fadeIn: Whole,
+        fadeOut: Whole,
+        /// `goOn` or `cut`.
+        onShotEnd: Text,
         heard: Yes,
         /// What is not as it should be, for people.
         say: List(&Text),
