@@ -209,6 +209,30 @@ test("what is heard is in one file, and stays so with the project", async ({ pag
   await expect(page.locator("[data-job] output").first()).toContainText("is missing");
 });
 
+test("a sound stays with its picture when its shot is cut and the beginning goes", async ({
+  page,
+}) => {
+  await open(page);
+  const door = noise(0.5, 1);
+  await add(page, "door.wav", door, 48);
+  await expect(blocks(page)).toHaveCount(1);
+  expect(between(await make(page), 2, 2.5).equals(door.subarray(44))).toBe(true);
+  await field(page, "Frame").fill("24");
+  await field(page, "Frame").blur();
+  const shots = page.locator("[data-shot]");
+  await expect(shots).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(shots).toHaveCount(3);
+  // Nothing is heard elsewhere because of that.
+  expect(between(await make(page), 2, 2.5).equals(door.subarray(44))).toBe(true);
+  await shots.first().click();
+  await page.keyboard.press("Delete");
+  await expect(shots).toHaveCount(2);
+  const file = await make(page);
+  expect(between(file, 1, 1.5).equals(door.subarray(44))).toBe(true);
+  expect(between(file, 1.5, 3).every((byte) => byte === 0)).toBe(true);
+});
+
 test("the film can be listened to on the page", async ({ page }) => {
   await open(page);
   await add(page, "door.wav", noise(1, 1));

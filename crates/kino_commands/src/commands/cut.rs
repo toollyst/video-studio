@@ -1,5 +1,6 @@
 //! Shots are cut in two and put together again. Neither changes a picture: both parts keep the
-//! same map from their time to that of the scene, and only begin and end elsewhere in it.
+//! same map from their time to that of the scene, and only begin and end elsewhere in it. And
+//! neither changes a sound: each goes along with the part in which it begins.
 
 use kino_document::{FilmId, Origin, Override, Place, PlacementId, Shot, ShotId, Span, Step};
 use kino_evaluate::{FilmFrames, scene_time, spans, speed};
@@ -82,6 +83,7 @@ fn on_screen(work: &Work, film: FilmId, t: Time) -> Done<(ShotId, Time)> {
 /// Ends the shot at `from` and puts a new one right behind it that has the rest.
 fn cut(work: &mut Work, id: ShotId, from: Time, new: ShotId, camera: Option<PlacementId>) -> Done {
     let (film, whole) = work.shot(id)?.clone();
+    super::audio::split(work, film, id, from, new)?;
     let row = row(work, film);
     let (at, order) = place(work, film, &row, Some(Some(id)))?;
     let rest = Shot {

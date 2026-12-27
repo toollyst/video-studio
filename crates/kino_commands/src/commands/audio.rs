@@ -368,47 +368,130 @@ fn on_shot(work: &Work, film: FilmId, t: Time) -> Done<Anchor> {
         why.fix("let it begin elsewhere first, by \"at\"")
     };
     let shot = shot.ok_or_else(none)?;
-    Ok(Anchor {
+    let first = frames.rate.start_of(shot.first);
+    Ok(on(shot.shot, apart(t, first)))
+}
+
+/// All sounds that go along with a shot.
+fn along(work: &Work, shot: ShotId) -> Vec<(Place, Sound)> {
+    let shot = shot.to_string();
+    let rows = work.project.rows.iter();
+    let along = rows.filter_map(|(id, (home, row))| match row {
+        Row::Sound(sound) if sound.anchor.of.as_ref() == Some(&shot) => {
+            Some((Place::Row(*home, *id), (**sound).clone()))
+        }
+        _ => None,
+    });
+    along.collect()
+}
+
+const ANCHOR: [Step; 1] = [Step::Field("anchor")];
+const LEN: [Step; 1] = [Step::Field("len")];
+const FADE_OUT: [Step; 1] = [Step::Field("fadeOut")];
+
+/// Attached to a shot, so long after its beginning.
+fn on(shot: ShotId, offset: Time) -> Anchor {
+    Anchor {
         to: "shot".into(),
-        of: Some(shot.shot.to_string()),
-        offset: apart(t, frames.rate.start_of(shot.first)),
+        of: Some(shot.to_string()),
+        offset,
         ..Anchor::default()
-    })
+    }
+}
+
+/// A shot is cut in two `from` there on, and `back` is the second part. A sound goes along with
+/// the part in which it begins. One that ends with its shot is cut too, so that it goes on.
+pub(super) fn split(
+    work: &mut Work,
+    film: FilmId,
+    front: ShotId,
+    from: Time,
+    back: ShotId,
+) -> Done {
+    let skip = work.shot(front)?.1.skip;
+    for (n, (at, is)) in (0..).zip(along(work, front)) {
+        // How long after its beginning the shot is cut.
+        let before = apart(from, is.anchor.offset);
+        let before = match is.anchor.to.as_str() {
+            "shot" => before,
+            "map" => add(before, skip),
+            _ => continue,
+        };
+        if before <= NO_TIME {
+            let anchor = match is.anchor.to.as_str() {
+                "shot" => on(back, apart(is.anchor.offset, from)),
+                // The second part has the same own time.
+                _ => Anchor {
+                    of: Some(back.to_string()),
+                    ..is.anchor
+                },
+            };
+            work.set(at, &ANCHOR, &anchor)?;
+        } else if is.on_shot_end == "cut" && is.len.is_none_or(|len| len > before) {
+            let id = SoundId::parse(&back.nth(n, "au")).unwrap_or_default();
+            work.set(at, &FADE_OUT, &NO_TIME)?;
+            let rest = Sound {
+                id,
+                anchor: on(back, NO_TIME),
+                from: add(is.from, before),
+                len: is.len.map(|len| long(apart(len, before))),
+                fade_in: NO_TIME,
+                ..is
+            };
+            work.create(Place::Row(Home::Film(film), RowId::Sound(id)), &rest)?;
+        }
+    }
+    Ok(())
 }
 
 /// Two shots become one. What goes along with the second one has to go along with the first one
 /// then, and is heard when it was.
 pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -> Done {
-    let back = back.to_string();
-    let rows = work
-        .project
-        .rows
-        .iter()
-        .filter_map(|(id, (home, row))| match row {
-            Row::Sound(sound) if sound.anchor.of.as_ref() == Some(&back) => {
-                Some((Place::Row(*home, *id), sound))
-            }
-            _ => None,
-        });
-    let rows: Vec<_> = rows.collect();
-    if rows.is_empty() {
+    let [ends, mut moves] = [front, back].map(|shot| along(work, shot));
+    if ends.is_empty() && moves.is_empty() {
         return Ok(());
     }
     let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
-    let first = frames.shots.iter().find(|shot| shot.shot == front);
-    let first = first.map_or(NO_TIME, |shot| frames.rate.start_of(shot.first));
-    let moved = rows.into_iter().filter_map(|(at, sound)| {
-        let begins = begins(work.project, film, sound).ok()?;
-        let anchor = Anchor {
-            to: "shot".into(),
-            of: Some(front.to_string()),
-            offset: apart(begins, first),
-            ..Anchor::default()
+    let first = |shot| {
+        let is = frames.shots.iter().find(|one| one.shot == shot);
+        is.map_or(NO_TIME, |shot| frames.rate.start_of(shot.first))
+    };
+    let (first, cut) = (first(front), first(back));
+    // One that ended with the first shot does not go on now, unless the second one has the rest.
+    for (at, is) in ends {
+        let Ok(begins) = begins(work.project, film, &is) else {
+            continue;
         };
-        Some((at, anchor))
-    });
-    for (at, anchor) in moved.collect::<Vec<_>>() {
-        work.set(at, &[Step::Field("anchor")], &anchor)?;
+        let heard = long(apart(cut, begins));
+        if is.on_shot_end != "cut" || is.len.is_some_and(|len| len <= heard) {
+            continue;
+        }
+        let rest = moves.iter().position(|(_, rest)| {
+            let whole = Sound {
+                id: is.id,
+                anchor: is.anchor.clone(),
+                from: is.from,
+                len: is.len,
+                fade_in: is.fade_in,
+                fade_out: is.fade_out,
+                ..rest.clone()
+            };
+            rest.anchor == on(back, NO_TIME) && rest.from == add(is.from, heard) && whole == is
+        });
+        let (len, fade_out) = match rest.map(|rest| moves.remove(rest)) {
+            Some((at, rest)) => {
+                work.delete(at)?;
+                (rest.len.map(|len| add(heard, len)), rest.fade_out)
+            }
+            None => (Some(heard), is.fade_out),
+        };
+        work.set(at, &LEN, &len)?;
+        work.set(at, &FADE_OUT, &fade_out)?;
+    }
+    for (at, is) in moves {
+        if let Ok(begins) = begins(work.project, film, &is) {
+            work.set(at, &ANCHOR, &on(front, apart(begins, first)))?;
+        }
     }
     Ok(())
 }
