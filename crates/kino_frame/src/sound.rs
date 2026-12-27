@@ -43,6 +43,8 @@ pub struct Sounding {
     pub gain: Vec<(i64, f32)>,
     /// How long it takes to come and to go.
     pub fades: [i64; 2],
+    /// How much of that was over before it begins, and how much comes after its end.
+    pub faded: [i64; 2],
     /// Which bus it goes into.
     pub bus: usize,
 }
