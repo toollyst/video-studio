@@ -496,7 +496,8 @@ fn stands(point: &Point, t: Time) -> bool {
 }
 
 /// At an end of a path nobody sees the handle that points away from it, so one without a length
-/// was not made by hand. When the path goes on there to `p`, it goes straight through that point.
+/// was not made by hand. When the path goes on there to `p`, it goes straight through that point,
+/// but never lower or higher than from there to `p`: what comes down to a floor stays on it.
 fn go_on(points: &mut [Point], index: usize, p: [f64; 3]) {
     let Some(last) = points.len().checked_sub(1) else {
         return;
@@ -514,7 +515,9 @@ fn go_on(points: &mut [Point], index: usize, p: [f64; 3]) {
     if points[end].shape != "free" || length(inside) <= SAME || length(away(&points[end])) > SAME {
         return;
     }
-    let handle = Some(tidy(way.map(|x| -x * (length(far) / 3.0))));
+    let mut handle = way.map(|x| -x * (length(far) / 3.0));
+    handle[1] = handle[1].clamp(far[1].min(0.0), far[1].max(0.0));
+    let handle = Some(tidy(handle));
     let corner = corner_of(points, end);
     for point in &mut points[corner] {
         if point.shape == "free" {

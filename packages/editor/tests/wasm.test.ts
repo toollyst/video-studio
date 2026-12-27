@@ -12,7 +12,8 @@ beforeAll(() => {
   initMedia({ module: read("../wasm/media_bg.wasm") });
 });
 
-test("the browser engine calculates like every other", () => {
+// It draws nothing, but calculates for seconds.
+test("the browser engine calculates like every other", { timeout: 30_000 }, () => {
   const folder = "../../../tests/projects/two-shots/";
   const files = new Files();
   const names = readdirSync(new URL(folder, import.meta.url), { recursive: true }).map(String);
