@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
@@ -82,9 +82,9 @@ async function shows(page: Page, canvas: Locator, picture: Buffer, wanted = true
     await expect(same).toPass({ timeout: 10_000, intervals: [50] });
   } catch (why) {
     // Without these nobody could see what is different.
-    const contentType = "image/png";
-    await test.info().attach("wanted", { body: picture, contentType });
-    await test.info().attach("shown", { body: now, contentType });
+    for (const [name, is] of Object.entries({ wanted: picture, shown: now })) {
+      writeFileSync(test.info().outputPath(`${name}.png`), is);
+    }
     throw why;
   }
 }
