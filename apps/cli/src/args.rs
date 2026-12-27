@@ -128,6 +128,20 @@ impl Args {
         self.value(name, read, why, "960x540")
     }
 
+    /// One of a few numbers, and what it stands for.
+    pub fn one_of<T: Copy>(
+        &self,
+        name: &str,
+        all: &[(u32, T)],
+        why: &str,
+    ) -> Result<Option<T>, Stop> {
+        let read = |text: &str| {
+            let number: u32 = text.parse().ok()?;
+            all.iter().find(|(is, _)| *is == number).map(|(_, is)| *is)
+        };
+        self.value(name, read, why, &all[0].0.to_string())
+    }
+
     fn value<T>(
         &self,
         name: &str,

@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 kino_assets = { path = "crates/kino_assets" }
+kino_audio = { path = "crates/kino_audio" }
 kino_commands = { path = "crates/kino_commands" }
 kino_document = { path = "crates/kino_document" }
 kino_engine = { path = "crates/kino_engine" }

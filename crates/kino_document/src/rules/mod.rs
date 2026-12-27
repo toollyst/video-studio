@@ -7,6 +7,7 @@ mod cycle;
 mod first;
 mod locked_cut;
 mod locked_layer;
+mod locked_track;
 mod numbers;
 mod numbers_once;
 mod pinned;
@@ -56,15 +57,16 @@ pub enum Rule {
     Slots,
     Range,
     LockedLayer,
+    LockedTrack,
 }
 
 impl Rule {
-    /// `V-01` to `V-16`, or `read`.
+    /// `V-01` to `V-17`, or `read`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        const ALL: [&str; 17] = [
+        const ALL: [&str; 18] = [
             "read", "V-01", "V-02", "V-03", "V-04", "V-05", "V-06", "V-07", "V-08", "V-09", "V-10",
-            "V-11", "V-12", "V-13", "V-14", "V-15", "V-16",
+            "V-11", "V-12", "V-13", "V-14", "V-15", "V-16", "V-17",
         ];
         ALL[self as usize]
     }
@@ -329,6 +331,7 @@ impl Project {
         pinned::look(self, changed, &mut never);
         locked_cut::look(self, changed, &mut never);
         locked_layer::look(self, changed, &mut never);
+        locked_track::look(self, changed, &mut never);
         numbers_once::given_back(self, changed, &mut never);
         released::changed(self, changed, &mut never);
         never

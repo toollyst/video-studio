@@ -619,6 +619,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kino_audio"
+version = "0.0.0"
+dependencies = [
+ "kino_frame",
+ "kino_math",
+ "proptest",
+]
+
+[[package]]
 name = "kino_cli"
 version = "0.0.0"
 dependencies = [
@@ -651,6 +660,7 @@ name = "kino_engine"
 version = "0.0.0"
 dependencies = [
  "kino_assets",
+ "kino_audio",
  "kino_commands",
  "kino_document",
  "kino_evaluate",

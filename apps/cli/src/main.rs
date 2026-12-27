@@ -6,6 +6,7 @@ mod help;
 mod mesh;
 mod new_file;
 mod picture;
+mod sound;
 mod video;
 
 use std::ffi::OsString;
@@ -15,8 +16,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, look, picture_file,
-    run_text, set_of, where_is,
+    Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, is_sound, look,
+    picture_file, run_text, set_of, sound_file, where_is,
 };
 
 use crate::new_file::NewFile;
@@ -36,9 +37,10 @@ kino <command>
         Every command is saved as soon as it is done, and \"saved up to line 12\" says how far
         that is. When a command is refused, nothing in the file is done.
 
-  add <project folder> <picture> [<picture> ...]
-        keeps these pictures with the project, and says what each one is: one line of JSON.
-        entity.setMaterial puts one on a surface, by its \"asset\". PNG, JPEG and WebP are fine.
+  add <project folder> <file> [<file> ...]
+        keeps these pictures and sounds with the project, and says what each one is: one line of
+        JSON. entity.setMaterial puts a picture on a surface, and audio.addClip a sound on a
+        track, by its \"asset\". PNG, JPEG, WebP and WAV are fine.
 
   ask <project folder> where <what> <time> [<time> ...]
         says where something in a scene is at these times, which way it looks and how fast it
@@ -84,6 +86,12 @@ kino <command>
 
         --progress says after every frame how many are done and how long the rest takes.
         It goes to where the errors go, so the answer stays the same.
+
+  sound <project folder> [--from <number>] [--to <number>] [--rate 48000|96000]
+        [--bits 16|24|32] -o <file.wav>
+        all sounds of the film, or of these frames and all in between, as one WAV with a left and
+        a right side. Without --rate it has 48000 samples in a second, and without --bits 24 bits
+        in each. With 32 nothing is ever too loud for it. What could not be heard is said.
 
   set <project folder> <scene> -o <file>
         writes everything that stands in a scene into one file, which can be put into any scene
@@ -139,11 +147,11 @@ fn main() -> ExitCode {
             )),
         },
         Some("add") => match &args[1..] {
-            [project, pictures @ ..] if !project.is_empty() && !pictures.is_empty() => {
-                add(Path::new(project), pictures)
+            [project, files @ ..] if !project.is_empty() && !files.is_empty() => {
+                add(Path::new(project), files)
             }
             _ => Err(Stop::Unable(
-                "usage: kino add <project folder> <picture> [<picture> ...]".into(),
+                "usage: kino add <project folder> <file> [<file> ...]".into(),
             )),
         },
         Some("ask") => match &args[1..] {
@@ -191,6 +199,7 @@ fn main() -> ExitCode {
         Some("picture") => picture::picture(&args[1..]),
         Some("pictures") => picture::pictures(&args[1..]),
         Some("video") => video::video(&args[1..]),
+        Some("sound") => sound::sound(&args[1..]),
         Some(other) => Err(Stop::Unable(format!(
             "there is no command \"{other}\". See: kino --help"
         ))),
@@ -275,18 +284,22 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
 }
 
 /// Those that can be used are kept, also when others cannot.
-fn add(project: &Path, pictures: &[OsString]) -> Result<(), Stop> {
-    // One that cannot be read says so elsewhere, and a picture beside it does no harm.
+fn add(project: &Path, files: &[OsString]) -> Result<(), Stop> {
+    // One that cannot be read says so elsewhere, and a file beside it does no harm.
     if let Ok(found) = found(project) {
         may_change(project, &found)?;
     }
     let mut stop = Ok(());
-    for path in pictures.iter().map(Path::new) {
+    for path in files.iter().map(Path::new) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let added = std::fs::read(path)
             .map_err(|e| Stop::Unable(format!("{}: {e}", path.display())))
             .and_then(|bytes| {
-                let (to, said) = picture_file(&name, &bytes).map_err(|no| Stop::Wrong(no.say))?;
+                let file = match is_sound(&bytes) {
+                    true => sound_file(&name, &bytes),
+                    false => picture_file(&name, &bytes),
+                };
+                let (to, said) = file.map_err(|no| Stop::Wrong(no.say))?;
                 let folder = Folder::new(project);
                 folder.put_asset(&to, &bytes).map_err(Stop::Unable)?;
                 print(&said, "the answer")

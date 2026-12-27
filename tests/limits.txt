@@ -76,6 +76,13 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 hold.len | clock.set {"placement":"$moving","hold":[{"at":0,"len":-5}]} | {"of":"$moving","path":["clock","hold"],"to":[{"at":0,"len":-5}]}
 hold.len | clock.hold {"placement":"$moving","t":0,"len":0} | {"of":"$moving","path":["clock","hold"],"to":[{"at":0,"len":0}]}
 step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$moving","path":["clock","step"],"to":[{"every":0}]}
+- | audio.addClip | how loud it is can be any number, and one that is too long ends with its file
+- | audio.addTrack | V-01 looks at the bus
+- | audio.deleteClip | it only takes a record away
+- | audio.deleteTrack | it only takes records away
+- | audio.setClip | less than no time to come or to go is none
+- | audio.setTrack | V-01 looks at the bus
+- | audio.trimClip | V-17 looks at the track, and nothing begins before its file
 - | batch | what is in it is looked at like everything else
 - | camera.addSpan | as for camera.setRig
 - | camera.deleteSpan | it only takes a part away
