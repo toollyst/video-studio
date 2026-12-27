@@ -676,8 +676,9 @@ const HELD: Shape = Named(
 );
 
 /// A point (x, y) of the picture, from (0, 0) at the top left to (1, 1), lies in the direction
-/// right · (2x − 1) + up · (1 − 2y) − back.
-const SIGHT: Shape = named!["Sight":
+/// right · (2x − 1) + up · (1 − 2y) − back. With `across` the direction is always −back, and the
+/// others say how far beside `p` it begins.
+pub(crate) const SIGHT: Shape = named!["Sight":
     p: POINT,
     /// Turned as a camera is.
     q: TURN,
@@ -685,6 +686,8 @@ const SIGHT: Shape = named!["Sight":
     lens: Number,
     /// In millimeters.
     sensor: PAIR,
+    /// So many meters from left to right, when nothing gets smaller with the distance.
+    across: OrNull(&Number),
     /// From the middle of the picture to its right edge.
     right: POINT,
     /// From the middle of the picture to its upper edge.

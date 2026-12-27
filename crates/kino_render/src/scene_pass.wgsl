@@ -4,8 +4,10 @@
 
 struct kino_Input {
     // What one metre, one metre ahead, takes up of half the picture (x, y), and the nearest
-    // distance that is seen (z).
+    // distance that is seen (z). That is 0 in a flat picture, where all rays go the same way.
     lens: vec4f,
+    // The depth of a place in a flat one is its product with xyz, and w more.
+    deep: vec4f,
     toward_sun: vec4f,
     // What a white surface that faces the light sends to the camera. 1 is white.
     sun: vec4f,
@@ -49,6 +51,16 @@ struct kino_Corner {
     @location(11) @interpolate(flat) takes: vec2u,
 }
 
+// Where in the picture a place is, and how deep. That is `near / distance`: 1 at the nearest, 0
+// without end. Small distances and large ones are told apart equally well that way.
+fn kino_position(here: vec3f) -> vec4f {
+    if kino_input.lens.z == 0.0 {
+        let deep = dot(kino_input.deep.xyz, here) + kino_input.deep.w;
+        return vec4f(kino_input.lens.xy * here.xy, deep, 1.0);
+    }
+    return vec4f(kino_input.lens.xy * here.xy, kino_input.lens.z, -here.z);
+}
+
 @vertex
 fn kino_corner(
     @location(0) point: vec3f,
@@ -66,9 +78,7 @@ fn kino_corner(
 ) -> kino_Corner {
     let place = point + push(Point(point, normal));
     let here = turn_x * place.x + turn_y * place.y + turn_z * place.z + at;
-    // The depth is `near / distance`: 1 at the nearest, 0 without end. Small distances and
-    // large ones are told apart equally well that way.
-    let position = vec4f(kino_input.lens.xy * here.xy, kino_input.lens.z, -here.z);
+    let position = kino_position(here);
     let is = kino_rows[row];
     return kino_Corner(
         position, here, place, normal, normal_x, normal_y, normal_z, is.base, is.below, is.coat,
@@ -107,8 +117,10 @@ fn kino_point(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(
     // On a very flat thing this can be so short that its square is zero.
     let largest = max(abs(faces.x), max(abs(faces.y), abs(faces.z)));
     let normal = normalize(faces / largest);
+    let is_flat = kino_input.lens.z == 0.0;
     let light = kino_light(
-        s, select(-normal, normal, front), normalize(-in.here), kino_input.toward_sun.xyz,
+        s, select(-normal, normal, front),
+        normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)), kino_input.toward_sun.xyz,
         kino_input.sun.rgb, kino_input.around.rgb, in.position.xy,
     );
     // As much as a picture of 16 bit floats can hold.

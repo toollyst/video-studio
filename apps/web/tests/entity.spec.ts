@@ -87,7 +87,7 @@ test("what nobody knows is a grey box with its name, and can be chosen", async (
   });
   writeFileSync(join(folder, SCENE), `${lines.join("\n")}\n`, { flag: "a" });
   await open(page, folder);
-  const boxes = page.locator("[data-box]");
+  const boxes = page.locator("[data-panel=view] [data-box]");
   await expect(boxes).toHaveText(names);
   await expect(page.getByText("Not as it should be yet")).toHaveCount(0);
   await expect(page.getByText('Smoke: "새것" is not known here')).toBeVisible();

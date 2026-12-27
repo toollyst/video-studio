@@ -106,7 +106,13 @@ fn one_layer_is_what_it_always_was() {
         for _ in 0..5 {
             // This has every digit of every number.
             let is = format!("{:?}", seen(&world, &world.0, dice.part() * 4.0));
-            let is = is.replace(", focus_m: None", "");
+            let is = [
+                ", focus_m: None",
+                ", flat: None",
+                ", across: None, cut: None",
+            ]
+            .iter()
+            .fold(is, |is, new| is.replace(new, ""));
             // How a shape is written down is nothing to a layer.
             let (first, rest) = is.split_once("shapes: {").unwrap();
             let rest = &rest[rest.find("pictures: ").unwrap()..];

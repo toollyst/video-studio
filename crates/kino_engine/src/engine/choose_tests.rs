@@ -10,10 +10,10 @@ const SIZE: [u32; 2] = [480, 270];
 const ASPECT: f64 = 480.0 / 270.0;
 
 /// The same numbers every time.
-struct Dice(u64);
+pub(super) struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self, from: f64, to: f64) -> f64 {
+    pub(super) fn roll(&mut self, from: f64, to: f64) -> f64 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -22,7 +22,7 @@ impl Dice {
     }
 }
 
-fn engine() -> Option<Engine> {
+pub(super) fn engine() -> Option<Engine> {
     match pollster::block_on(Engine::start()) {
         Ok(engine) => Some(engine),
         Err(GpuError::NoCard(_)) if std::env::var_os("KINO_GPU").is_none() => None,
@@ -31,19 +31,19 @@ fn engine() -> Option<Engine> {
 }
 
 /// A scene with these lines, and the names of the shapes that they can drop there.
-fn open(engine: &mut Engine, lines: &str) -> SceneId {
+pub(super) fn open(engine: &mut Engine, lines: &str) -> SceneId {
     let begin = SHAPES.split("placement.drop").next().unwrap();
     let files = run_file(&Files::new(), &format!("{begin}{lines}")).unwrap();
     engine.open(&files.files).unwrap();
     *engine.project.scenes.keys().next().unwrap()
 }
 
-fn drop(name: &str, p: [f64; 3], rest: &str) -> String {
+pub(super) fn drop(name: &str, p: [f64; 3], rest: &str) -> String {
     format!("placement.drop {{\"scene\":\"$set\",\"entity\":\"${name}\",\"p\":{p:?}{rest}}}\n")
 }
 
 /// All that is named in an answer, in its order.
-fn placements(said: &str) -> Vec<PlacementId> {
+pub(super) fn placements(said: &str) -> Vec<PlacementId> {
     let ids = said.split("pl_").skip(1);
     ids.map(|rest| PlacementId::parse(&format!("pl_{}", &rest[..26])).unwrap())
         .collect()

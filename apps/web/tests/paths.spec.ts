@@ -136,8 +136,8 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
     steps += 2;
     await expect(history(page)).toHaveCount(steps - 1);
     // The picture shows only the one that is there.
-    await expect(page.locator("[data-chosen=true]")).toHaveCount(seen);
-    await expect(page.locator("[data-handle]")).toHaveCount(seen * 2);
+    await expect(page.locator("[data-panel=view] [data-chosen=true]")).toHaveCount(seen);
+    await expect(page.locator("[data-panel=view] [data-handle]")).toHaveCount(seen * 2);
     await page.keyboard.press("Delete");
     await expect(points.getByRole("listitem")).toHaveCount(2);
   }
@@ -146,8 +146,8 @@ test("points in a scene that is not seen are chosen in their list", async ({ pag
 test("what stands on its feet has its path where it is seen itself", async ({ page }, info) => {
   await openWithBox(page, TWO_SHOTS);
   const second = "[data-point] rect >> nth=1";
-  const dot = page.locator("[data-dot]");
-  const name = page.locator("[data-path] text");
+  const dot = page.locator("[data-panel=view] [data-dot]");
+  const name = page.locator("[data-panel=view] [data-path] text");
   // It is not in the picture yet: its name is where its line comes in.
   await expect(dot).toHaveCount(0);
   await expect(name).toHaveText("Box");
@@ -203,11 +203,11 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   await expect(points(page)).toHaveCount(4);
   await expect(points(page).nth(2)).toContainText("bends only");
   await expect(marks(page).locator("> circle")).toHaveCount(1);
-  await expect(page.locator("[data-chosen=true]")).toHaveCount(1);
+  await expect(page.locator("[data-panel=view] [data-chosen=true]")).toHaveCount(1);
 
   // Pressing twice puts a point there, and the picture stays as it is.
   await page.keyboard.press("Escape");
-  await expect(page.locator("[data-chosen=true]")).toHaveCount(0);
+  await expect(page.locator("[data-panel=view] [data-chosen=true]")).toHaveCount(0);
   const before = await picture(page);
   await page.mouse.dblclick(...(await onLine(page, 0)));
   await one("twice");
@@ -220,14 +220,14 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   await page.screenshot({ path: info.outputPath("corner.png") });
   await shape(page).selectOption("free");
   await one("by hand");
-  await expect(page.locator("[data-handle]")).toHaveCount(2);
+  await expect(page.locator("[data-panel=view] [data-handle]")).toHaveCount(2);
   const was = await picture(page);
   // Escape takes back what the hand did, and nothing else.
   for (const css of ["[data-handle=out] circle", "[data-chosen=true] > circle"]) {
     expect(await pull(page, await middle(page, css), [40, 20], true)).not.toBe("");
     await expect.poll(async () => was.equals(await picture(page))).toBe(true);
-    await expect(page.locator("[data-handle]")).toHaveCount(2);
-    await expect(page.locator("[data-chosen=true]")).toHaveCount(1);
+    await expect(page.locator("[data-panel=view] [data-handle]")).toHaveCount(2);
+    await expect(page.locator("[data-panel=view] [data-chosen=true]")).toHaveCount(1);
   }
   expect(await pull(page, await middle(page, "[data-handle=out] circle"), [30, -70])).toBe(
     "Handle of point 2",
@@ -239,7 +239,7 @@ test("a path gets its shape by hand and keeps its times", async ({ page }, info)
   await page.keyboard.press("Delete");
   await one("taken away");
   await expect(points(page)).toHaveCount(4);
-  await expect(page.locator("[data-chosen=true]")).toHaveCount(0);
+  await expect(page.locator("[data-panel=view] [data-chosen=true]")).toHaveCount(0);
 
   for (let n = 0; n < 7; n++) await press(page, "Undo");
   await expect(page.locator('[data-do="history.undo"]').first()).toBeDisabled();

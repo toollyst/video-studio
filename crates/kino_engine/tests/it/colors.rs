@@ -146,7 +146,7 @@ fn a_ball_in_blue_light_has_no_black_holes() {
             let mut lit = 0;
             for (x, y) in (0..90).flat_map(|y| (0..160).map(move |x| (x, y))) {
                 let middle = [(x as f64 + 0.5) / 160.0, (y as f64 + 0.5) / 90.0];
-                let ray = unit(moment.camera.ray(middle, 16.0 / 9.0).unwrap()).unwrap();
+                let ray = moment.camera.ray(middle, 16.0 / 9.0).unwrap().1;
                 // Where it meets the ball, which is 5 away.
                 let (b, c) = (-5.0 * ray[2], 24.0);
                 let inside = b * b - c;
