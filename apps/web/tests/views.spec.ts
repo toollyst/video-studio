@@ -72,11 +72,22 @@ const shot = (canvas: Locator) =>
   });
 
 /** Waits until this shows the same picture, or until it is another one. */
-const shows = (page: Page, canvas: Locator, picture: Buffer, wanted = true) =>
-  expect(async () => {
-    const { most } = await compare(page, await shot(canvas), picture);
-    expect(most <= 1).toBe(wanted);
-  }).toPass({ timeout: 10_000, intervals: [50] });
+async function shows(page: Page, canvas: Locator, picture: Buffer, wanted = true) {
+  let now = picture;
+  const same = async () => {
+    now = await shot(canvas);
+    expect((await compare(page, now, picture)).most <= 1).toBe(wanted);
+  };
+  try {
+    await expect(same).toPass({ timeout: 10_000, intervals: [50] });
+  } catch (why) {
+    // Without these nobody could see what is different.
+    const contentType = "image/png";
+    await test.info().attach("wanted", { body: picture, contentType });
+    await test.info().attach("shown", { body: now, contentType });
+    throw why;
+  }
+}
 
 const view = (page: Page, id: string) => page.locator(`[data-view=${id}]`);
 const stamp = async (canvas: Locator) => Number(await canvas.getAttribute("data-stamp"));
