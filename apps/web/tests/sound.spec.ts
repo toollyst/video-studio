@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type FileChooser, type Locator, type Page, test } from "@playwright/test";
 import { canLook, listen, made, on, pictures } from "./film.ts";
 import { call, disk } from "./kept.ts";
 
@@ -141,6 +141,21 @@ async function make(page: Page): Promise<Buffer> {
   expect(file.suggestedFilename()).toBe("Two shots.wav");
   return readFileSync(await file.path());
 }
+
+test("sounds that come right after each other go onto one track", async ({ page }) => {
+  await open(page);
+  // All of them are read at the same time.
+  const choosers: FileChooser[] = [];
+  for (let n = 0; n < 3; n++) {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add a sound file" }).click();
+    choosers.push(await chooser);
+  }
+  const file = (n: number) => ({ mimeType: "audio/wav", buffer: noise(1, n), name: `${n}.wav` });
+  await Promise.all(choosers.map((chooser, n) => chooser.setFiles(file(n))));
+  await expect(blocks(page)).toHaveCount(3);
+  await expect(page.locator("[data-track]")).toHaveCount(1);
+});
 
 test("what is heard is in one file, and stays so with the project", async ({ page }, info) => {
   await open(page);

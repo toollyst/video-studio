@@ -305,6 +305,8 @@ export function Editor() {
   const differs = (what: Partial<Vary>) => setVary((old) => ({ ...old, ...what }));
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
+  /** Until the last sound that was chosen has its place. */
+  const adding = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
@@ -1166,7 +1168,12 @@ export function Editor() {
     const at = seen.film ? atOnce() : nearestFrame(time.moment, fps);
     const file = await chooseFile("sound");
     if (!file) return refused("badValue", "no sound was chosen");
+    // One that comes right after another goes onto the track that this one has to make first.
+    const before = adding.current;
+    const { promise, resolve: done } = Promise.withResolvers<void>();
+    adding.current = promise;
     try {
+      await before;
       const is = await engine.addSound(file);
       if ("refused" in is) return is;
       const { putSound } = panels.here ?? (await panels.get());
@@ -1185,6 +1192,8 @@ export function Editor() {
       setAdded({ sound: id, silence: is.silence });
     } catch (error) {
       return refused("badValue", error instanceof Error ? error.message : String(error));
+    } finally {
+      done();
     }
   }
 
