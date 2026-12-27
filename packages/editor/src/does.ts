@@ -1,7 +1,7 @@
 import type { When } from "@kopfkino/api/table";
 import { about } from "./all/app.ts";
 import { newId } from "./bridge/id.ts";
-import type { Answers, Job, Name, Outline, Path, Project } from "./bridge/messages.ts";
+import type { Answers, Job, Name, Outline, Path, Project, Refused } from "./bridge/messages.ts";
 import type { OnPath } from "./move/path.ts";
 import { byId, chosenIn } from "./names.ts";
 
@@ -86,6 +86,9 @@ export type Here = {
   jobs: Job[];
   /** What is kept in the browser. */
   projects: Project[];
+  /** The sounds of the film and their tracks, where they are on screen, and the chosen one. */
+  sounds: Exclude<Answers["film.sounds"], Refused> | undefined;
+  sound: string;
   /** What is chosen of what the page keeps itself. */
   now: Partial<Record<Name, string>>;
 };
@@ -115,6 +118,10 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
   const all: Partial<Record<string, { id: string }>> = meant(here);
   // The camera on screen is the one to change, whatever is chosen.
   if (name === "shot.setCamera") all.shot = here.shot;
+  if (name.startsWith("audio.")) {
+    const clip = here.sounds?.sounds.find(({ sound }) => sound === here.sound);
+    if (clip) Object.assign(all, { clip: { id: clip.sound }, track: { id: clip.track } });
+  }
   const { placement = "", points: [id = ""] = [] } = here.on ?? {};
   const onPath =
     id && /^motion\.(.+Points?(Name|Shape|Time)?|set(Speed|Arrive|Leave|Stay))$/.test(name);

@@ -5,9 +5,9 @@ use std::ops::Range;
 
 use kino_audio::{Depth, Mixer, Wav, wav_head, write_samples};
 use kino_commands::Refusal;
-use kino_document::{Field, FilmId, Is, Json, Project};
+use kino_document::{Field, FilmId, Is, Json, Project, Value};
 use kino_evaluate::{heard_of, sample_at, sounds_of};
-use kino_frame::Heard;
+use kino_frame::{Heard, Joined, Sounding};
 use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_store::sum;
 
@@ -83,6 +83,10 @@ pub fn answer_sounds(project: &Project, id: FilmId) -> Result<Json, Refusal> {
     let tracks: Vec<Json> = tracks.collect();
     let sounds = all.iter().map(|one| {
         let sound = one.sound;
+        let gain = match sound.gain {
+            Value::Fixed(gain) => Some(gain),
+            _ => None,
+        };
         object([
             ("sound", text(sound.id)),
             ("track", text(sound.track)),
@@ -93,6 +97,13 @@ pub fn answer_sounds(project: &Project, id: FilmId) -> Result<Json, Refusal> {
             ("start", one.start.write()),
             ("end", one.end.write()),
             ("from", sound.from.write()),
+            ("len", sound.len.write()),
+            ("to", text(&sound.anchor.to)),
+            ("at", sound.anchor.offset.write()),
+            ("gain", gain.write()),
+            ("fadeIn", sound.fade_in.write()),
+            ("fadeOut", sound.fade_out.write()),
+            ("onShotEnd", text(&sound.on_shot_end)),
             ("heard", one.heard.write()),
             ("say", one.say.write()),
         ])
@@ -101,6 +112,60 @@ pub fn answer_sounds(project: &Project, id: FilmId) -> Result<Json, Refusal> {
         ("tracks", Is::List(tracks).into()),
         ("sounds", Is::List(sounds.collect()).into()),
     ]))
+}
+
+/// A list for somebody with another memory: numbers with 8 bytes, and texts after their length.
+struct Out(Vec<u8>);
+
+impl Out {
+    fn all<const N: usize>(&mut self, all: [i64; N]) {
+        for one in all {
+            self.0.extend(one.to_le_bytes());
+        }
+    }
+
+    fn count(&mut self, count: usize) {
+        self.all([count as i64]);
+    }
+
+    fn text(&mut self, text: &str) {
+        self.count(text.len());
+        self.0.extend(text.as_bytes());
+    }
+}
+
+struct In<'a>(&'a [u8]);
+
+impl In<'_> {
+    fn number(&mut self) -> Option<i64> {
+        let (number, rest) = self.0.split_first_chunk()?;
+        self.0 = rest;
+        Some(i64::from_le_bytes(*number))
+    }
+
+    fn all<const N: usize>(&mut self) -> Option<[i64; N]> {
+        let mut all = [0; N];
+        for one in &mut all {
+            *one = self.number()?;
+        }
+        Some(all)
+    }
+
+    fn text(&mut self) -> Option<String> {
+        let len = usize::try_from(self.number()?).ok()?;
+        let (text, rest) = self.0.split_at_checked(len)?;
+        self.0 = rest;
+        String::from_utf8(text.to_vec()).ok()
+    }
+}
+
+/// So that it is the very same number again.
+fn real(x: f32) -> i64 {
+    i64::from(x.to_bits())
+}
+
+fn unreal(bits: i64) -> f32 {
+    f32::from_bits(bits as u32)
 }
 
 /// A file of sounds, or why it cannot be used.
@@ -169,10 +234,114 @@ impl SoundFile {
         })
     }
 
+    /// The hashes of all files that are heard in it.
+    #[must_use]
+    pub fn files(&self) -> Vec<String> {
+        let all = kino_math::set(self.heard.sounds.iter().map(|one| &one.file));
+        all.into_iter().cloned().collect()
+    }
+
+    /// All of it before the first piece, for somebody with another memory. Only the same version
+    /// can [`read`](Self::read) it.
+    #[must_use]
+    pub fn write(&self) -> Vec<u8> {
+        let mut to = Out(Vec::new());
+        let heard = &self.heard;
+        to.all([i64::from(heard.rate), heard.length]);
+        to.all([self.left.start, self.left.end, self.depth as i64]);
+        to.count(heard.buses.len());
+        for bus in &heard.buses {
+            to.all([bus.to as i64, real(bus.gain)]);
+        }
+        to.count(heard.sounds.len());
+        for one in &heard.sounds {
+            to.text(&one.file);
+            to.all([one.number as i64, one.start, one.from]);
+            // No length is below 0.
+            to.all([one.len.unwrap_or(-1), one.fades[0], one.fades[1]]);
+            to.all([one.bus as i64]);
+            to.count(one.gain.len());
+            for (at, gain) in &one.gain {
+                to.all([*at, real(*gain)]);
+            }
+        }
+        to.count(self.names.len());
+        for (name, say) in &self.names {
+            to.text(name);
+            to.count(say.len());
+            say.iter().for_each(|say| to.text(say));
+        }
+        to.0
+    }
+
+    /// What was [written](Self::write), or `None` when it is something else.
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        let from = &mut In(bytes);
+        let [rate, length] = from.all()?;
+        let [first, end, depth] = from.all()?;
+        let depths = [Depth::Sixteen, Depth::TwentyFour, Depth::Float];
+        let mut heard = Heard {
+            rate: u32::try_from(rate).ok()?,
+            length,
+            ..Heard::default()
+        };
+        for _ in 0..from.number()? {
+            let [to, gain] = from.all()?;
+            heard.buses.push(Joined {
+                to: to as usize,
+                gain: unreal(gain),
+            });
+        }
+        for _ in 0..from.number()? {
+            let file = from.text()?;
+            let [number, start, begins, len, comes, goes, bus] = from.all()?;
+            let mut one = Sounding {
+                number: number as usize,
+                file,
+                start,
+                from: begins,
+                len: (len >= 0).then_some(len),
+                gain: Vec::new(),
+                fades: [comes, goes],
+                bus: bus as usize,
+            };
+            for _ in 0..from.number()? {
+                let [at, gain] = from.all()?;
+                one.gain.push((at, unreal(gain)));
+            }
+            heard.sounds.push(one);
+        }
+        let mut names = Vec::new();
+        for _ in 0..from.number()? {
+            let (name, mut say) = (from.text()?, Vec::new());
+            for _ in 0..from.number()? {
+                say.push(from.text()?);
+            }
+            names.push((name, say));
+        }
+        Some(Self {
+            sounds: heard.sounds.len(),
+            names,
+            heard,
+            left: first..end,
+            depth: depths.into_iter().find(|one| *one as i64 == depth)?,
+            files: BTreeMap::new(),
+            loud: 0,
+        })
+    }
+
     /// How many samples are left.
     #[must_use]
     pub fn left(&self) -> i64 {
         self.left.end - self.left.start
+    }
+
+    /// How many pieces that is.
+    #[must_use]
+    pub fn pieces(&self) -> i64 {
+        let piece = PIECE * i64::from(self.heard.rate);
+        (self.left() + piece - 1) / piece
     }
 
     /// What stands at the beginning of the file. It has to be asked for before any piece.

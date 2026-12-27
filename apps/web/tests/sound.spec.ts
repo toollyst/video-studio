@@ -1,0 +1,279 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { listen } from "./film.ts";
+import { call, disk } from "./kept.ts";
+
+listen();
+test.use({ viewport: { width: 1600, height: 1100 } });
+
+/** So many bytes stand before the samples of a file with 24 bits, and of each moment. */
+const [HEAD, STEP] = [104, 6];
+
+/** Two channels with another number at every moment, in 24 bits. */
+function noise(seconds: number, seed: number, rate = 48_000): Buffer {
+  const count = Math.round(seconds * rate);
+  const file = Buffer.alloc(44 + count * STEP);
+  file.write("RIFF");
+  file.writeUInt32LE(36 + count * STEP, 4);
+  file.write("WAVEfmt ", 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20);
+  file.writeUInt16LE(2, 22);
+  file.writeUInt32LE(rate, 24);
+  file.writeUInt32LE(rate * STEP, 28);
+  file.writeUInt16LE(STEP, 32);
+  file.writeUInt16LE(24, 34);
+  file.write("data", 36);
+  file.writeUInt32LE(count * STEP, 40);
+  let is = seed;
+  for (let at = 0; at < count * 2; at++) {
+    is = (is * 48_271) % 2_147_483_647;
+    file.writeIntLE((is % 2_000_000) - 1_000_000, 44 + at * 3, 3);
+  }
+  return file;
+}
+
+async function open(page: Page) {
+  await page.goto("/");
+  const choose = page.getByLabel("Open a project folder");
+  await expect(choose).toBeEnabled();
+  await choose.setInputFiles("tests/projects/two-shots");
+  await expect(page.getByRole("status").first()).toHaveText("Two shots");
+  await page.locator("[data-room=sound]").click();
+}
+
+const blocks = (page: Page) => page.locator("[data-sound]");
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const choice = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
+const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
+
+/** Puts a file where frame `n` of the film is. */
+async function add(page: Page, name: string, buffer: Buffer, n = 0) {
+  await field(page, "Frame").fill(`${n}`);
+  await field(page, "Frame").blur();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add a WAV file" }).click();
+  await (await chooser).setFiles({ name, mimeType: "audio/wav", buffer });
+}
+
+/** Where something is in its line: where it begins and ends, in seconds of a film of 4. */
+async function place(block: Locator) {
+  return block.evaluate((block) => {
+    const [is, line] = [block, block.parentElement ?? block].map((one) =>
+      one.getBoundingClientRect(),
+    );
+    if (!is || !line) return [];
+    return [is.left, is.right].map((x) => Math.round(((x - line.left) / line.width) * 400) / 100);
+  });
+}
+
+/** Takes hold of something and lets go so many seconds later. */
+async function drag(page: Page, what: Locator, seconds: number, before?: () => Promise<unknown>) {
+  const line = await page.locator(".lane").first().boundingBox();
+  const box = await what.boundingBox();
+  if (!box || !line) throw new Error("it is not there");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  // A hand goes 4 pixels before it counts.
+  const by = (seconds / 4) * line.width + Math.sign(seconds) * 4;
+  await page.mouse.move(x + by, y, { steps: 5 });
+  await before?.();
+  await page.mouse.up();
+}
+
+test("a file goes onto a track, and a hand moves it and takes away from its ends", async ({
+  page,
+}) => {
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await expect(blocks(page)).toHaveCount(1);
+  await expect(blocks(page)).toContainText("door");
+  expect(await place(blocks(page))).toEqual([1, 2]);
+  await expect(choice(page, "Goes along with")).toHaveValue("shot");
+  // The track came with it, and so it goes with it.
+  await undo(page);
+  await expect(page.locator("[data-track]")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(blocks(page)).toHaveCount(1);
+
+  const [start, end] = ["start", "end"].map((end) => page.locator(`[data-end=${end}]`));
+  if (!start || !end) throw new Error();
+  await drag(page, blocks(page), 0.5, async () => {
+    // It is seen before anybody lets go.
+    await expect.poll(() => place(blocks(page))).toEqual([1.5, 2.5]);
+  });
+  await expect(field(page, "Begins")).toHaveValue("00:00:01:12");
+  expect(await place(blocks(page))).toEqual([1.5, 2.5]);
+  await drag(page, start, 0.25);
+  await expect.poll(() => place(blocks(page))).toEqual([1.75, 2.5]);
+  await expect(field(page, "Left out before")).toHaveValue("00:00:00:06");
+  await drag(page, end, -0.25);
+  await expect.poll(() => place(blocks(page))).toEqual([1.75, 2.25]);
+  await expect(field(page, "Length")).toHaveValue("00:00:00:12");
+  // There is nothing before the file.
+  await drag(page, start, -1);
+  await expect.poll(() => place(blocks(page))).toEqual([1.5, 2.25]);
+  await drag(page, blocks(page), 1, () => page.keyboard.press("Escape"));
+  await expect.poll(() => place(blocks(page))).toEqual([1.5, 2.25]);
+  // Every time it was one step.
+  for (const was of [
+    [1.75, 2.25],
+    [1.75, 2.5],
+    [1.5, 2.5],
+    [1, 2],
+  ]) {
+    await undo(page);
+    await expect.poll(() => place(blocks(page))).toEqual(was);
+  }
+});
+
+/** What is in a WAV file of ours at these seconds of the film. */
+const between = (file: Buffer, from: number, to: number) =>
+  file.subarray(HEAD + from * 48_000 * STEP, HEAD + to * 48_000 * STEP);
+
+/** All sounds of the film as one file. */
+async function make(page: Page): Promise<Buffer> {
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Make a WAV file" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("Two shots.wav");
+  return readFileSync(await file.path());
+}
+
+test("what is heard is in one file, and stays so with the project", async ({ page }, info) => {
+  await open(page);
+  const [door, steps] = [noise(1, 1), noise(0.5, 2)];
+  await add(page, "door.wav", door, 24);
+  await add(page, "steps.wav", steps, 72);
+  await expect(blocks(page)).toHaveCount(2);
+  const whole = await make(page);
+  expect(whole.length).toBe(HEAD + 4 * 48_000 * STEP);
+  expect(between(whole, 1, 2).equals(door.subarray(44))).toBe(true);
+  expect(between(whole, 3, 3.5).equals(steps.subarray(44))).toBe(true);
+  for (const [from, to] of [
+    [0, 1],
+    [2, 3],
+    [3.5, 4],
+  ] as const) {
+    expect(between(whole, from, to).every((byte) => byte === 0)).toBe(true);
+  }
+
+  // A track that is off is in no file, and one that is listened to alone changes nothing there.
+  await page.getByRole("button", { name: "+ Music" }).click();
+  await expect(page.locator("[data-track]")).toHaveCount(2);
+  await field(page, "Music: Only this").click();
+  await expect(page.locator("[data-sound][data-quiet]")).toHaveCount(2);
+  expect((await make(page)).equals(whole)).toBe(true);
+  await choice(page, "Track").selectOption("Music");
+  await field(page, "Effects: On").click();
+  await expect(page.locator("[data-sound][data-quiet]")).toHaveCount(1);
+  const music = await make(page);
+  expect(between(music, 0, 3).every((byte) => byte === 0)).toBe(true);
+  expect(between(music, 3, 4).equals(between(whole, 3, 4))).toBe(true);
+
+  // After the page was closed, and in another folder too.
+  await expect(page.locator("[data-saved]").first()).toHaveText("Saved");
+  const kept = Object.values(await disk(page)).map((bytes) => bytes.length);
+  expect(kept).toEqual(expect.arrayContaining([steps.length, door.length]));
+  await page.reload();
+  await page.locator("[data-room=sound]").click();
+  await expect(blocks(page)).toHaveCount(2);
+  expect((await make(page)).equals(music)).toBe(true);
+  writeFileSync(info.outputPath("page.wav"), music);
+  const zip = page.waitForEvent("download");
+  await page.locator('[data-do="project.download"]').first().click();
+  const folder = info.outputPath("Two shots");
+  mkdirSync(folder, { recursive: true });
+  await (await zip).saveAs(`${folder}.zip`);
+  execFileSync("unzip", ["-q", `${folder}.zip`, "-d", folder]);
+  await page.locator('[data-do="project.new"]').first().click();
+  await expect(page.getByRole("status").first()).toContainText("Untitled");
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(blocks(page)).toHaveCount(2);
+  expect((await make(page)).equals(music)).toBe(true);
+
+  // Without its file it is silent and says so, and the rest is there.
+  const files = readdirSync(folder, { recursive: true }).map((name) => `${folder}/${name}`);
+  const gone = files.filter((name) => statSync(name).size === steps.length);
+  expect(gone).toHaveLength(1);
+  for (const name of gone) rmSync(name);
+  await page.getByLabel("Open a project folder").setInputFiles(folder);
+  await expect(page.getByRole("status").first()).toHaveText("Two shots");
+  await field(page, "Effects: On").click();
+  const rest = await make(page);
+  expect(between(rest, 1, 2).equals(door.subarray(44))).toBe(true);
+  expect(between(rest, 3, 4).every((byte) => byte === 0)).toBe(true);
+  await page.getByRole("button", { name: "Jobs" }).click();
+  await expect(page.locator("[data-job] output").first()).toContainText("is missing");
+});
+
+test("the film can be listened to on the page", async ({ page }) => {
+  await open(page);
+  await add(page, "door.wav", noise(1, 1));
+  await expect(blocks(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Listen" }).click();
+  const player = page.locator("audio");
+  await expect(player).toHaveCount(1);
+  const ends = () => player.evaluate((player: HTMLAudioElement) => player.duration);
+  await expect.poll(ends).toBe(4);
+  const now = () => player.evaluate((player: HTMLAudioElement) => player.currentTime);
+  await expect.poll(now).toBeGreaterThan(0.1);
+  await expect(page.locator("[data-panel=sounds] output")).toHaveText("1 sound");
+});
+
+test("what cannot be heard says why", async ({ page }) => {
+  await open(page);
+  await add(page, "text.wav", Buffer.from("no sound at all"));
+  await expect(page.getByRole("alert")).toContainText("text.wav");
+  await expect(page.locator("[data-track]")).toHaveCount(0);
+
+  await add(page, "disc.wav", noise(0.5, 3, 44_100));
+  await add(page, "door.wav", noise(1, 1), 24);
+  await expect(blocks(page)).toHaveCount(2);
+  const file = await make(page);
+  expect(between(file, 1, 2).equals(noise(1, 1).subarray(44))).toBe(true);
+  await page.getByRole("button", { name: "Jobs" }).click();
+  await expect(page.locator("[data-job] output")).toContainText("44100 samples in a second");
+
+  // One that belongs to a shot is silent when that is not in the film any more.
+  await call(page, "shot.setEnabled", { shot: "sh_01kdvdna0pe00800000000000p", enabled: false });
+  await expect(blocks(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "door", exact: true }).click();
+  await expect(page.locator("[data-panel=sounds]").getByRole("alert")).toContainText(
+    "is not in the film",
+  );
+});
+
+test("a locked track keeps its sounds as they are", async ({ page }) => {
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await field(page, "Effects: Locked").click();
+  await expect(page.locator("[data-end]")).toHaveCount(0);
+  await drag(page, blocks(page), 1);
+  expect(await place(blocks(page))).toEqual([1, 2]);
+  await field(page, "Gain").fill("-6");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("locked");
+  await field(page, "Effects: Locked").click();
+  await field(page, "Gain").fill("-6");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-unsent]")).toHaveCount(0);
+  await expect(field(page, "Gain")).toHaveValue("-6");
+
+  // The finder is about the chosen one, and so is the key that deletes. A shot stays.
+  await page.keyboard.press("ControlOrMeta+k");
+  const finder = page.getByRole("dialog", { name: "Find something to do" });
+  for (const text of ["Change a sound", "gain", "-3"]) {
+    await finder.locator("input").first().fill(text);
+    await page.keyboard.press("Enter");
+  }
+  await expect(field(page, "Gain")).toHaveValue("-3");
+  await page.locator("[data-shot]").first().click();
+  await expect(field(page, "Gain")).toHaveCount(0);
+  await blocks(page).getByRole("button").click();
+  await page.keyboard.press("Delete");
+  await expect(blocks(page)).toHaveCount(0);
+  await expect(page.locator("[data-shot]")).toHaveCount(2);
+});

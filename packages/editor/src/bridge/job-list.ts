@@ -10,6 +10,8 @@ export type JobArgs = Args["job.reorder"] & Args["job.retry"];
 /** How to ask the engine. It answers with nothing, or with why it refuses. */
 type Tell = (ask: Extract<Ask, { do: "addJob" | "job" }>) => Promise<string>;
 
+/** What the name of the file ends with. */
+const ENDS = { video: ".mp4", pictures: "-pictures.zip", sound: ".wav", listen: "-listen.wav" };
 /** So many that ended are still there. */
 const KEPT = 20;
 
@@ -48,7 +50,7 @@ export class JobList extends Value<Job[]> {
   /** Puts a film as it is now to the end of the row. `project` is what it is called now. */
   async add(of: Export, project: string): Promise<Refused | undefined> {
     const id = newId("jb");
-    const name = of.as === "video" ? `${project}.mp4` : `${project}-pictures.zip`;
+    const name = `${project}${ENDS[of.as]}`;
     const now = new Date();
     const time = [now.getHours(), now.getMinutes()].map((part) => `${part}`.padStart(2, "0"));
     this.#asked.set(id, { of, name });
@@ -69,7 +71,8 @@ export class JobList extends Value<Job[]> {
       const of = this.asked(id);
       if (this.#find(id)?.state !== "failed") return no("this job has not failed");
       if (!of) return no("this is done again by itself after the next change");
-      const refused = await this.add({ ...of, as: as ?? of.as }, project);
+      const again = "width" in of ? { ...of, as: as ?? of.as } : of;
+      const refused = await this.add(again, project);
       if (!refused) this.#keep(this.value.filter((job) => job.id !== id));
       return refused;
     }
@@ -108,10 +111,10 @@ export class JobList extends Value<Job[]> {
   }
 
   made(id: string, file: Blob): void {
-    const { name } = this.#asked.get(id) ?? {};
+    const { name, of } = this.#asked.get(id) ?? {};
     if (!name || this.#cancelled.has(id)) return;
     this.#files.set(id, { url: URL.createObjectURL(file), name });
-    this.#save(file, name);
+    if (of?.as !== "listen") this.#save(file, name);
   }
 
   /** The engine is gone. Small pictures are asked for again anyway. */

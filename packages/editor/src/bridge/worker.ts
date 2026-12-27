@@ -27,6 +27,7 @@ import type {
   ProjectFile,
   Refused,
   SceneView,
+  Sounded,
   Tell,
   Told,
   Turned,
@@ -34,6 +35,7 @@ import type {
 } from "./messages.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./pictures.ts";
 import { SmallWork, type Wanted } from "./small.ts";
+import { SoundWork } from "./sounds.ts";
 import { type Rate, startOf } from "./time.ts";
 import { ZIP } from "./zip.ts";
 
@@ -591,10 +593,9 @@ function tell(what: Answer | Lost | Played | News, transfer: Transferable[] = []
 const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue", say, fix } });
 
 /** Puts a film as it is now into the row. What is asked for after this changes nothing in it. */
-function addJob(
-  engine: Engine,
-  { id, title, film, width, height, as }: Extract<Ask, { do: "addJob" }>,
-): Refused | undefined {
+function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | undefined {
+  if (!("width" in ask)) return addSounds(engine, ask);
+  const { id, title, film, width, height, as } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
     const what = as === "video" ? "a video" : "the pictures";
@@ -634,6 +635,26 @@ function addJob(
           return new Video(name, level, width, height, rate, frames);
         }),
   );
+}
+
+function addSounds(
+  engine: Engine,
+  { id, title, film, as }: { id: string; title: string } & Sounded,
+): Refused | undefined {
+  // Every browser plays 16 bits, and not every one more.
+  const [list, paths] = engine.soundList(film, as === "listen" ? 16 : 24);
+  // Asked for at once, because another project can be open by the time they are needed.
+  const find = async (all: string[]) => {
+    for (const path of all) {
+      const file = await fileOf(path).catch(() => undefined);
+      if (file) return file;
+    }
+  };
+  const files = new Map(paths.map(([hash = "", ...all]) => [hash, find(all)]));
+  jobs.add({ id, kind: "export", title, total: 0 }, (says) => {
+    return new SoundWork({ list, files }, says, () => new Reader(needMedia()));
+  });
+  return undefined;
 }
 
 /** Whoever asks while it is on its way gets the same one, and hears the same when it fails. */

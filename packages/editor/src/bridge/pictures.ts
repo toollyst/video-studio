@@ -1,5 +1,6 @@
 // The pictures on surfaces. The engine says which ones it needs. A worker of its own reads each
-// of them, so nobody waits for that, and all the memory it took is given back in the end.
+// of them, so nobody waits for that, and all the memory it took is given back in the end. Sounds
+// are read and mixed in such a worker too.
 import type { Says, Work } from "./jobs.ts";
 import PictureWorker from "./picture-worker.ts?worker&inline";
 
@@ -8,12 +9,17 @@ const PIECE = 8 << 20;
 
 /**
  * What the reader is given first. With a `name` it only says what the file is, and with a `sum`,
- * which is a SHA-256, it only reads a file that has it.
+ * which is a SHA-256, it only reads a file that has it. A `list` is that of the sounds of a film.
  */
-type First = { file: Blob } & ({ name: string } | { wanted: string; sum?: string | undefined });
-export type ReaderAsk = First | "next";
+type First =
+  | { file: Blob; name: string; of: "picture" | "sound" }
+  | { file: Blob; wanted: string; sum?: string | undefined }
+  | { list: Uint8Array<ArrayBuffer> };
+/** The files of sounds that it said it needs, each with its hash. */
+type Give = { give: [hash: string, file: Blob | undefined][] };
+export type ReaderAsk = First | Give | "next";
 /** With the first ask goes the code that reads. */
-export type ToReader = (First & { part: WebAssembly.Module }) | "next";
+export type ToReader = (First & { part: WebAssembly.Module }) | Give | "next";
 /** It answers every ask once. After the last level comes one that is nothing. */
 export type ReaderSays =
   | { path: string; answer: string }
@@ -21,9 +27,20 @@ export type ReaderSays =
   | { sum: string }
   | { line: string }
   | { level: Uint8Array<ArrayBuffer> | undefined }
+  | Mixed
   | { why: string };
+/**
+ * The next piece of a file with sounds, first its head. For the one after that these files are
+ * `needed`. So many are `left`, and after the last one it says what is in the file.
+ */
+export type Mixed = {
+  piece: Uint8Array<ArrayBuffer>;
+  needed: string[];
+  left: number;
+  said: string;
+};
 
-/** A worker that reads one picture, as soon as the code for that is there. */
+/** A worker that reads one file, or the sounds of a film, as soon as the code for that is there. */
 export class Reader {
   // It is in the text of whoever starts it, so nothing has to be fetched for that.
   #worker = new PictureWorker();
@@ -42,7 +59,7 @@ export class Reader {
         "why" in data ? fail(new Error(data.why)) : answer(data);
       // It has no room for a picture that large, or it could not be loaded.
       this.#worker.onerror = () => fail(new Error("reading it took more memory than there is"));
-      if (ask === "next") return this.#worker.postMessage(ask);
+      if (ask === "next" || "give" in ask) return this.#worker.postMessage(ask);
       const begin = (part: WebAssembly.Module) => {
         this.#worker.postMessage({ ...ask, part } satisfies ToReader);
       };

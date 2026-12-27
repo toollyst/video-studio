@@ -2,7 +2,7 @@ import { type Ref, useEffect, useImperativeHandle, useReducer, useState } from "
 import { type App, refused } from "../all/app.ts";
 import { askEncoder, type Choice, sizesFor, videoSizes } from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Export as File, Lists } from "../bridge/messages.ts";
+import type { Seen as File, Lists } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { layerNames, layersIn } from "../move/layer.ts";
 import { useWatch, useWatchEach } from "../use.ts";
@@ -91,6 +91,10 @@ export function Export({ ref, engine, film, disabled }: Props) {
     "export.size": ({ short }) => choose(short),
     "export.video": ({ short }) => make("video", short),
     "export.pictures": ({ short }) => make("pictures", short),
+    "export.sound": () =>
+      disabled || !engine || !film
+        ? refused("badValue", "there is no film to export yet")
+        : engine.export({ film: film.id, as: "sound" }),
     "export.stop": stop,
   };
   useImperativeHandle(ref, () => does);
@@ -117,7 +121,8 @@ export function Export({ ref, engine, film, disabled }: Props) {
               choose={(to) => setShort({ ...short, pictures: to })}
             />
           )}
-          <Do name="export.pictures">Make the pictures</Do>
+          <Do name="export.pictures">Make the pictures</Do>{" "}
+          <Do name="export.sound">Make a WAV file</Do>
           {!film && " There is no film to export yet"}
           {alone.length > 0 && (
             <p>"Only this" is on for {alone.join(", ")}. The film has all layers.</p>

@@ -80,6 +80,7 @@ export default defineConfig({
         "saving",
         "shapes",
         "shell",
+        "sound",
         "strip",
         "surface",
         "timecode",
