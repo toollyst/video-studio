@@ -7,9 +7,11 @@ mod aac;
 mod bits;
 mod codes;
 mod flac;
+mod low_bits;
 mod mix;
 mod mp3;
 mod mp4;
+mod ogg;
 #[cfg(test)]
 mod packet_tests;
 mod packets;
@@ -18,6 +20,7 @@ mod rate;
 mod rate_tests;
 #[cfg(test)]
 mod tests;
+mod vorbis;
 mod wav;
 mod waves;
 
