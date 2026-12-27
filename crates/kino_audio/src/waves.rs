@@ -1,4 +1,5 @@
-//! Turns the spectra of AAC into sound (ISO/IEC 14496-3, 4.6.11).
+//! Turns spectra into sound, for everything that is packed that way, and lets the windows of AAC
+//! follow each other (ISO/IEC 14496-3, 4.6.11).
 
 use std::f64::consts::PI;
 
@@ -45,26 +46,30 @@ impl Rest {
 }
 
 /// Turns spectra with so many numbers into twice as many samples.
-struct Turn {
+pub struct Turn {
     /// Turns a number before and after everything else.
     around: Vec<Two>,
     /// The steps of a circle.
     steps: Vec<Two>,
-    /// How the two windows rise.
+}
+
+/// One of the two lengths of windows, and how both kinds of them rise.
+struct Size {
+    turn: Turn,
     rising: [Vec<f64>; 2],
 }
 
-/// What is needed for both lengths of windows.
+/// What is needed for the windows of AAC.
 pub struct Waves {
-    long: Turn,
-    short: Turn,
+    long: Size,
+    short: Size,
 }
 
 impl Waves {
     pub fn new() -> Self {
         Self {
-            long: Turn::new(EACH, 4.0),
-            short: Turn::new(SHORT, 6.0),
+            long: Size::new(EACH, 4.0),
+            short: Size::new(SHORT, 6.0),
         }
     }
 
@@ -82,7 +87,7 @@ impl Waves {
             let short = &self.short;
             for (i, spectrum) in spectrum.as_chunks::<SHORT>().0.iter().enumerate() {
                 let mut one = [0.0; 2 * SHORT];
-                short.back(spectrum, &mut one);
+                short.turn.back(spectrum, &mut one, 1.0 / SHORT as f64);
                 let before = if i == 0 { kinds[0] } else { kinds[1] };
                 let rising = [before, kinds[1]].map(|kind| &short.rising[kind]);
                 window(&mut one, rising[0], rising[1]);
@@ -91,7 +96,7 @@ impl Waves {
                 }
             }
         } else {
-            self.long.back(spectrum, &mut both);
+            self.long.turn.back(spectrum, &mut both, 1.0 / EACH as f64);
             let (from, to) = match windows {
                 Windows::Start => (&self.long, &self.short),
                 Windows::Stop => (&self.short, &self.long),
@@ -108,7 +113,7 @@ impl Waves {
 }
 
 /// Lets samples rise in the middle of their first half and fall in that of the second one.
-fn window(both: &mut [f64], rising: &[f64], falling: &[f64]) {
+pub fn window(both: &mut [f64], rising: &[f64], falling: &[f64]) {
     let half = both.len() / 2;
     let (first, second) = both.split_at_mut(half);
     let edge = |shape: &[f64]| (half - shape.len()) / 2;
@@ -136,30 +141,37 @@ fn times(a: Two, b: Two) -> Two {
     [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]
 }
 
-impl Turn {
-    /// For spectra with `half` numbers. The window of Kaiser has this `alpha`.
+impl Size {
+    /// The window of Kaiser has this `alpha`.
     fn new(half: usize, alpha: f64) -> Self {
+        let sine = (0..half).map(|n| sin(PI / (2.0 * half as f64) * (n as f64 + 0.5)));
+        Self {
+            turn: Turn::new(half),
+            rising: [sine.collect(), kaiser(half, alpha)],
+        }
+    }
+}
+
+impl Turn {
+    /// For spectra with `half` numbers, which is a power of two.
+    pub fn new(half: usize) -> Self {
         let circle = |part: f64| [cos(2.0 * PI * part), sin(2.0 * PI * part)];
         let (whole, few) = (2.0 * half as f64, half / 2);
         let around = (0..few).map(|k| circle((k as f64 + 0.125) / whole));
         let steps = (0..few).map(|k| circle(k as f64 / few as f64));
-        let sine = (0..half).map(|n| sin(PI / whole * (n as f64 + 0.5)));
         Self {
             around: around.collect(),
             steps: steps.collect(),
-            rising: [sine.collect(), kaiser(half, alpha)],
         }
     }
 
-    /// What `spectrum` sounds like: the sum of a cosine for each of its numbers, found with a
-    /// fast Fourier transform of a quarter of the length.
-    fn back(&self, spectrum: &[f64], to: &mut [f64]) {
+    /// What `spectrum` sounds like: the sum of a cosine for each of its numbers, `by` times as
+    /// loud, found with a fast Fourier transform of a quarter of the length.
+    pub fn back(&self, spectrum: &[f64], to: &mut [f64], by: f64) {
         let half = spectrum.len();
         let few = half / 2;
-        let mut all = [[0.0; 2]; EACH / 2];
-        let all = &mut all[..few];
+        let mut all = vec![[0.0; 2]; few];
         let bits = few.trailing_zeros();
-        let by = 1.0 / half as f64;
         let forth = spectrum.iter().step_by(2);
         let back = spectrum.iter().rev().step_by(2);
         for (k, ((x, y), turn)) in back.zip(forth).zip(&self.around).enumerate() {
@@ -168,7 +180,7 @@ impl Turn {
             let place = (k as u32).reverse_bits() >> (32 - bits);
             all[place as usize] = times(two, *turn);
         }
-        self.whirl(all);
+        self.whirl(&mut all);
         for (two, turn) in all.iter_mut().zip(&self.around) {
             *two = times(*two, *turn);
         }
@@ -249,13 +261,13 @@ mod tests {
 
     #[test]
     fn the_fast_way_is_the_same_as_the_long_one() {
-        for half in [SHORT, EACH] {
-            let turn = Turn::new(half, 4.0);
+        for half in [32, SHORT, 512, EACH, 4096] {
+            let turn = Turn::new(half);
             let spectrum: Vec<f64> = (0..half)
                 .map(|k| ((k * 7919 % 1009) as f64 - 500.0) * 3.0)
                 .collect();
             let mut to = vec![0.0; 2 * half];
-            turn.back(&spectrum, &mut to);
+            turn.back(&spectrum, &mut to, 1.0 / half as f64);
             let whole = 2.0 * half as f64;
             let middle = f64::midpoint(half as f64, 1.0);
             for n in (0..2 * half).step_by(13) {
@@ -270,8 +282,8 @@ mod tests {
 
     #[test]
     fn what_falls_and_what_rises_are_one_together() {
-        for turn in [Turn::new(EACH, 4.0), Turn::new(SHORT, 6.0)] {
-            for rising in &turn.rising {
+        for size in [Size::new(EACH, 4.0), Size::new(SHORT, 6.0)] {
+            for rising in &size.rising {
                 for (a, b) in rising.iter().zip(rising.iter().rev()) {
                     assert!((a * a + b * b - 1.0).abs() < 1e-12);
                 }

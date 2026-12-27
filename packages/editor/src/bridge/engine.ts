@@ -76,7 +76,10 @@ export type SoundFile = {
   float: boolean;
 };
 
-const ACCEPT = { picture: ".png,.jpg,.jpeg,.webp", sound: ".wav,.wave,.flac,.mp3,.m4a,.aac" };
+const ACCEPT = {
+  picture: ".png,.jpg,.jpeg,.webp",
+  sound: ".wav,.wave,.flac,.mp3,.m4a,.aac,.ogg,.oga",
+};
 
 /** Asks for the file of one of these. Gives nothing when nobody chose one. */
 export function chooseFile(of: keyof typeof ACCEPT): Promise<File | undefined> {
