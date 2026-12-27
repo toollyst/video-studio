@@ -10,12 +10,14 @@ export const KEYS = {
   "motion.deletePoints": "Delete",
   "motion.setPointAt": "Shift+P",
   "placement.toGround": "D",
+  "plan.fit": "F",
   "play.toggle": "Space",
   "shot.cutTo": "1–9",
   "shot.delete": "Delete",
   "shot.join": "Delete",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "view.swap": "V",
   "view.tool": "B",
 } as const satisfies Partial<Record<Name, string>>;
 
@@ -68,6 +70,8 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     return alone ? { does: "view.tool" } : undefined;
   }
   if (is("d") && alone) return { does: "placement.toGround" };
+  if (is("f") && alone) return { does: "plan.fit" };
+  if (is("v") && alone) return { does: "view.swap" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };
   return alone && (key === "Delete" || key === "Backspace") ? { does: "shot.delete" } : undefined;
 }

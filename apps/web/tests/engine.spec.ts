@@ -231,7 +231,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
 
   await page.getByRole("button", { name: "Box (prop)" }).click();
   // Its path lies over the picture, and in no picture that is compared.
-  await expect(page.locator("[data-path]")).toHaveCount(1);
+  await expect(page.locator("[data-panel=view] [data-path]")).toHaveCount(1);
   await page.addStyleTag({ content: "[data-panel=view] svg { visibility: hidden }" });
   await expect(now).toHaveText(
     /^now: -10\.00, 0\.70, 0\.00 m · facing 0\.98, 0\.00, .* 0\.00 m\/s$/,

@@ -15,7 +15,7 @@ mod finish;
 mod picture;
 mod surface;
 
-pub use camera::Camera;
+pub use camera::{Camera, Flat};
 pub use finish::{Finish, Transform};
 use kino_math::Mat3;
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
@@ -52,6 +52,10 @@ impl Moment {
         })
     }
 }
+
+/// How bright white is: a camera set for a sunny day, exposure value 15 at ISO 100. The 1.2
+/// is the usual allowance for what a lens keeps for itself. The shader has the same number.
+pub const WHITE: f64 = 1.2 * 32768.0;
 
 /// Written as if there was one list of things, because [`Moment::fingerprint`] is made of this.
 impl fmt::Debug for Moment {

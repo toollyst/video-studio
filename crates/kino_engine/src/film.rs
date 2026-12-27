@@ -10,6 +10,7 @@ use kino_document::{
 use kino_evaluate::{
     FilmFrames, FilmMoment, Overlay, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
 };
+use kino_frame::Camera;
 use kino_math::color::on_screen;
 use kino_math::{Amount, FrameRate, Sign, Time, Timecode, Unread};
 
@@ -186,13 +187,22 @@ fn overlays(is: &SceneMoment) -> Json {
 }
 
 pub fn camera(is: &SceneMoment, aspect: f64) -> Json {
-    let both = is.camera.as_ref().zip(is.moment.camera.sides(aspect));
-    both.map_or(Is::Nothing.into(), |(view, [right, up, back])| {
+    let view = is.camera.as_ref();
+    view.map_or(Is::Nothing.into(), |view| {
+        sight(view, &is.moment.camera, aspect)
+    })
+}
+
+/// The camera of this view. `null` when it sees nothing.
+pub fn sight(view: &View, camera: &Camera, aspect: f64) -> Json {
+    let sides = camera.sides(aspect);
+    sides.map_or(Is::Nothing.into(), |[right, up, back]| {
         object([
             ("p", view.p.write()),
             ("q", view.q.write()),
             ("lens", view.lens.write()),
             ("sensor", view.sensor.write()),
+            ("across", view.across.write()),
             ("right", right.write()),
             ("up", up.write()),
             ("back", back.write()),

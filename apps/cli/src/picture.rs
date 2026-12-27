@@ -21,7 +21,7 @@ use crate::{Stop, film_is_wrong, open, print};
 pub fn picture(args: &[OsString]) -> Result<(), Stop> {
     let args = Args::read(
         args,
-        &["--at", "--frame", "--size", "--camera", "-o"],
+        &["--at", "--frame", "--size", "--camera", "--what", "-o"],
         &["--report"],
     )?;
     let (at, frame) = (args.text("--at"), args.frame("--frame")?);
@@ -44,9 +44,21 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
     };
     let camera = args.text("--camera");
     let camera = camera.map(|which| film.camera(n, &which)).transpose()?;
+    let what = args.text("--what");
+    if let Some(what) = &what
+        && (what != "plan" || camera.is_some())
+    {
+        let why = match camera {
+            Some(_) => "a camera films, and a plan is seen from above",
+            None => "the one thing that can be shown instead of what is filmed is a plan",
+        };
+        let fix = "add --what plan, or leave one of them out";
+        return Err(Stop::unable(format!("--what is \"{what}\""), why, fix));
+    }
     has_place(&to)?;
 
     let mut studio = Studio::new(&film, size, camera)?;
+    studio.is_plan = what.is_some();
     studio.draw(n, &to)?;
     let (name, all) = (film.names.write(n), film.frames.frames);
     let said = format!("frame {n} ({name}) of {all}: {}\n", to.display());
@@ -242,6 +254,8 @@ pub struct Studio<'a> {
     film: &'a Film,
     size: [u32; 2],
     camera: Option<PlacementId>,
+    /// Whether the scene is seen from above, instead of what is filmed.
+    is_plan: bool,
     engine: Option<Engine>,
     /// When the first card was opened.
     since: Option<Instant>,
@@ -267,6 +281,7 @@ impl<'a> Studio<'a> {
             film,
             size,
             camera,
+            is_plan: false,
             engine: None,
             since: None,
             took: Duration::ZERO,
@@ -287,14 +302,19 @@ impl<'a> Studio<'a> {
     /// Draws a frame, and says what is not in it if nobody has heard it yet.
     pub fn picture(&mut self, n: i64) -> Result<Picture, Stop> {
         self.since.get_or_insert_with(now);
-        let (film, size, camera) = (self.film, self.size, self.camera);
+        let (film, size, camera, is_plan) = (self.film, self.size, self.camera, self.is_plan);
         let drawn = drawn(
             &mut self.engine,
             || start(film, size),
             |engine| {
                 let [width, height] = size;
-                let picture = engine.picture_of_film(&film.frames, n, camera, width, height);
-                pollster::block_on(picture).map_err(|e| e.to_string())
+                let frames = &film.frames;
+                let picture = if is_plan {
+                    pollster::block_on(engine.plan_of_film(frames, n, None, (width, height)))
+                } else {
+                    pollster::block_on(engine.picture_of_film(frames, n, camera, width, height))
+                };
+                picture.map_err(|e| e.to_string())
             },
             Engine::lost_card,
             |why| {

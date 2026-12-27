@@ -131,6 +131,7 @@ export type QuestionName =
   | "value.overTime"
   | "view.inBox"
   | "view.pick"
+  | "view.plan"
   | "where"
   | "words.missing";
 
@@ -160,6 +161,11 @@ export type AppName =
   | "part.fetch"
   | "picture.add"
   | "picture.save"
+  | "plan.cut"
+  | "plan.fit"
+  | "plan.pan"
+  | "plan.turn"
+  | "plan.zoom"
   | "play.seek"
   | "play.stop"
   | "play.toggle"
@@ -288,6 +294,10 @@ export type Args = {
       lens?: number | undefined;
       /** In millimeters. */
       sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
     };
   };
   /** Takes a part of a level under a camera away. */
@@ -571,7 +581,7 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
   };
-  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. */
+  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that. */
   "entity.setBody": {
     /** The entity. */
     entity: string;
@@ -1311,6 +1321,35 @@ export type Args = {
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
   };
+  /** Leaves out of the plan what is higher than this, like the roof of a house. */
+  "plan.cut": {
+    /** In meters. Without it everything is seen. */
+    height?: number | null | undefined;
+  };
+  /** Shows all of the scene in the plan, or all of what is chosen. */
+  "plan.fit": {
+    /** What has to be in it. */
+    what: "all" | "chosen";
+  };
+  /** Moves what the plan shows. */
+  "plan.pan": {
+    /** So many meters to the right of what is in its middle now. */
+    x?: number | null | undefined;
+    /** So many meters farther up in it. */
+    y?: number | null | undefined;
+  };
+  /** Looks at the plan more from the side, or straight down again. */
+  "plan.turn": {
+    /** So many degrees from straight down, up to 89. Without it from the side, or back. */
+    tilt?: number | null | undefined;
+    /** So many degrees around what is in the middle. */
+    turn?: number | null | undefined;
+  };
+  /** Shows more or less in the plan. */
+  "plan.zoom": {
+    /** So many meters from left to right, from 0.01 to 100000. */
+    across: number;
+  };
   /** Goes to a moment of a film, also while it plays. */
   "play.seek": {
     /** The film. */
@@ -1666,6 +1705,10 @@ export type Args = {
       lens?: number | undefined;
       /** In millimeters. */
       sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
     } | null | undefined;
     /** Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. */
     box: [number, number, number, number];
@@ -1709,6 +1752,10 @@ export type Args = {
       lens?: number | undefined;
       /** In millimeters. */
       sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
     } | null | undefined;
     /** From (0, 0) at the top left to (1, 1). */
     point: [number, number];
@@ -1724,6 +1771,21 @@ export type Args = {
     into?: string | null | undefined;
     /** Whether what is pinned counts. Without it it does. */
     pinned?: boolean | null | undefined;
+  };
+  /** From where a plan shows all of a scene, or all of some things: from above, and nothing gets smaller with the distance. It can be the `view` of `view.pick` and of the pictures. */
+  "view.plan": {
+    /** The scene. */
+    scene: string;
+    /** These things as they are at `t`. Without them everything, at any time. */
+    placements?: string[] | null | undefined;
+    /** The moment of the scene. Without it the first one. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** From where, turned as a camera is. Without it straight down. */
+    q?: [number, number, number, number] | null | undefined;
+    /** The width of the picture divided by its height. */
+    aspect: number;
   };
   /** Chooses how many points the big picture is made of on this screen. Files stay as they are. */
   "view.quality": {
@@ -1908,6 +1970,11 @@ export type Answers = {
   "placement.scale": Done | Refused;
   "placement.setParent": Done | Refused;
   "placement.toGround": Done | Refused;
+  "plan.cut": Record<string, never> | Refused;
+  "plan.fit": Record<string, never> | Refused;
+  "plan.pan": Record<string, never> | Refused;
+  "plan.turn": Record<string, never> | Refused;
+  "plan.zoom": Record<string, never> | Refused;
   "play.seek": PlayState | Refused;
   "play.state": PlayState;
   "play.stop": PlayState | Refused;
@@ -1971,6 +2038,7 @@ export type Answers = {
   } | Refused;
   "view.look": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
+  "view.plan": Sight | Refused;
   "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
@@ -2797,6 +2865,8 @@ export type Sight = {
   lens: number;
   /** In millimeters. */
   sensor: [number, number];
+  /** So many meters from left to right, when nothing gets smaller with the distance. */
+  across: number | null;
   /** From the middle of the picture to its right edge. */
   right: Point;
   /** From the middle of the picture to its upper edge. */

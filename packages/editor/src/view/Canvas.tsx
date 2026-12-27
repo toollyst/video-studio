@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Size, What } from "../bridge/messages.ts";
+import type { Eye, Size, What } from "../bridge/messages.ts";
 import { measure, points } from "./measure.ts";
 
 type Props = {
@@ -9,6 +9,8 @@ type Props = {
   engine: Engine | undefined;
   /** Without it there is only grey. */
   what: What | undefined;
+  /** From where, when that is not what `what` says. */
+  from?: Eye | undefined;
   /** How many points it has on every side, compared with the screen. */
   quality?: number;
   /** The shape of the film. */
@@ -24,13 +26,14 @@ export const shapeOf = (size: Size | undefined): Size =>
   size && size[0] > 0 && size[1] > 0 ? size : [16, 9];
 
 /** One picture of the moment that is on screen, in any window. */
-export function Canvas({ id, engine, what, quality = 1, shape, refuse, children }: Props) {
+export function Canvas(props: Props) {
+  const { id, engine, what, from, quality = 1, shape, refuse, children } = props;
   const place = useRef<HTMLDivElement>(null);
   const size = useRef<Size>([0, 0]);
   const name = typeof what === "object" ? what.entity : (what ?? "");
   const failed = useEffectEvent(refuse);
   const wanted = useEffectEvent((page: Document) => {
-    return { ...(what && { what }), quality, hidden: !what || page.hidden };
+    return { ...(what && { what }), from: from ?? null, quality, hidden: !what || page.hidden };
   });
   const tell = useEffectEvent(() => {
     const canvas = place.current?.querySelector("canvas");
@@ -76,7 +79,7 @@ export function Canvas({ id, engine, what, quality = 1, shape, refuse, children 
   }, [engine, id]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are what is told
-  useEffect(() => tell(), [engine, name, quality]);
+  useEffect(() => tell(), [engine, name, from, quality]);
 
   const [width, height] = shapeOf(shape);
   const style = { "--width": width, "--height": height } as CSSProperties;

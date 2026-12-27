@@ -135,8 +135,10 @@ test("a box moves because it is put somewhere else in another second", async ({ 
 
   await field(page, "Point 2").fill("교차로");
   await field(page, "Point 2").press("Enter");
-  await expect(page.locator("[data-point]").filter({ hasText: "교차로" })).toHaveCount(1);
-  await expect(page.locator("[data-path='3']")).toContainText("Box");
+  await expect(
+    page.locator("[data-panel=view] [data-point]").filter({ hasText: "교차로" }),
+  ).toHaveCount(1);
+  await expect(page.locator("[data-panel=view] [data-path='3']")).toContainText("Box");
 
   // The whole path goes along with Shift, and no new point comes.
   await page.keyboard.down("Shift");
@@ -286,7 +288,7 @@ test("several go together, and what is let go of can be undone at once", async (
     .filter({ hasText: "Box" })
     .click({ modifiers: ["Control"] });
   await expect(inScene(page).filter({ hasText: "Box" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("[data-path]")).toHaveCount(1);
+  await expect(page.locator("[data-panel=view] [data-path]")).toHaveCount(1);
   const steps = await howMany(history(page));
   const [before, x] = [await now(page).textContent(), field(page, "x")];
   const stood = await x.inputValue();
@@ -308,9 +310,9 @@ test("several go together, and what is let go of can be undone at once", async (
   }
   await page.keyboard.press("Control+Shift+Z");
   await expect(x).not.toHaveValue(stood);
-  await expect(page.locator("[data-point]")).toHaveCount(4);
+  await expect(page.locator("[data-panel=view] [data-point]")).toHaveCount(4);
   await page.keyboard.press("Control+z");
-  await expect(page.locator("[data-point]")).toHaveCount(3);
+  await expect(page.locator("[data-panel=view] [data-point]")).toHaveCount(3);
 
   // Escape is as if nothing had been.
   await pull(page, at, [80, 0]);

@@ -10,6 +10,7 @@ use crate::tests::{World, after};
 
 const COLOR: &str = "materials.main.base.base_color";
 const RADIUS: &str = "body.params.radius";
+const SIZE: &str = "body.params.size";
 const NEW: &str =
     r#","take":"tk_00000000000000000000000001","layer":"ly_00000000000000000000000001""#;
 const RED: &str = r#"{"space":"srgb","v":[1,0,0]}"#;
@@ -392,4 +393,51 @@ fn a_row_without_keys_hides_no_other() {
     assert_eq!(world.value(ball, RADIUS, 0), "2");
     assert_eq!(world.value(ball, RADIUS, SECOND), "4");
     assert_eq!(world.channels(ball)[0].keys.len(), 2);
+}
+
+/// The size of a plane is two numbers and that of a box three. Whatever changes it over time
+/// goes on doing that in the other one, and can be written there.
+#[test]
+fn a_size_over_time_stays_one_in_another_shape() {
+    let mut world = World::new();
+    let ball = world.called("Ball");
+    let entity = world.project.placements[&ball].1.entity;
+    let made = |world: &mut World, body: &str| {
+        let args = format!(r#"{{"entity":"{entity}","body":{body}}}"#);
+        world.run("entity.setBody", &args).unwrap();
+    };
+    made(&mut world, r#"{"shape":"box"}"#);
+    let moments = [0, SECOND / 3, SECOND, 2 * SECOND, 3 * SECOND];
+    let sizes = |world: &World| moments.map(|t| world.value(ball, SIZE, t));
+    world.set(ball, SIZE, 0, "[1,1,1]");
+    world.set(ball, SIZE, 2 * SECOND, "[2,3,0.5]");
+    let of_box = (world.project.clone(), sizes(&world));
+
+    made(&mut world, r#"{"shape":"plane"}"#);
+    let flat = of_box.1.clone().map(|size| {
+        let size: Vec<_> = size.trim_matches(['[', ']']).split(',').collect();
+        format!("[{},{}]", size[0], size[2])
+    });
+    assert_eq!(sizes(&world), flat);
+    world.set(ball, SIZE, 2 * SECOND, "[4,0.5]");
+    assert_eq!(world.value(ball, SIZE, 2 * SECOND), "[4,0.5]");
+
+    // As high as it is without that.
+    made(
+        &mut world,
+        r#"{"shape":"ramp","params":{"size":[1,1.5,1]}}"#,
+    );
+    assert_eq!(world.value(ball, SIZE, 2 * SECOND), "[4,1.5,0.5]");
+    assert_eq!(world.value(ball, SIZE, 0), "[1,1.5,1]");
+    world.set(ball, SIZE, 0, "[1,2,1]");
+
+    // What has no such size leaves it as it is, for one that has.
+    let before = sizes(&world);
+    made(&mut world, r#"{"shape":"ball"}"#);
+    made(&mut world, r#"{"shape":"stairs"}"#);
+    assert_eq!(sizes(&world), before);
+    for _ in 0..6 {
+        world.run("history.undo", "{}").unwrap();
+    }
+    assert!(world.project == of_box.0);
 }

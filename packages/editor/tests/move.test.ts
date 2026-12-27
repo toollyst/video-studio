@@ -21,7 +21,8 @@ function sight(p: Point, turn: number, down: number): Sight {
   const [wide, high] = [between(0.2, 1), between(0.1, 0.6)];
   const right: Point = [c * wide, 0, -s * wide];
   const up: Point = [-s * u * high, v * high, -c * u * high];
-  return { p, right, up, back: [s * v, u, c * v], q: [0, 0, 0, 1], lens: 35, sensor: [36, 20] };
+  const back: Point = [s * v, u, c * v];
+  return { p, right, up, back, q: [0, 0, 0, 1], lens: 35, sensor: [36, 20], across: null };
 }
 
 test("what a hand holds stays under it, whatever the camera", () => {
