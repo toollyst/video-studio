@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
@@ -72,11 +72,22 @@ const shot = (canvas: Locator) =>
   });
 
 /** Waits until this shows the same picture, or until it is another one. */
-const shows = (page: Page, canvas: Locator, picture: Buffer, wanted = true) =>
-  expect(async () => {
-    const { most } = await compare(page, await shot(canvas), picture);
-    expect(most <= 1).toBe(wanted);
-  }).toPass({ timeout: 10_000, intervals: [50] });
+async function shows(page: Page, canvas: Locator, picture: Buffer, wanted = true) {
+  let now = picture;
+  const same = async () => {
+    now = await shot(canvas);
+    expect((await compare(page, now, picture)).most <= 1).toBe(wanted);
+  };
+  try {
+    await expect(same).toPass({ timeout: 10_000, intervals: [50] });
+  } catch (why) {
+    // Without these nobody could see what is different.
+    for (const [name, is] of Object.entries({ wanted: picture, shown: now })) {
+      writeFileSync(test.info().outputPath(`${name}.png`), is);
+    }
+    throw why;
+  }
+}
 
 const view = (page: Page, id: string) => page.locator(`[data-view=${id}]`);
 const stamp = async (canvas: Locator) => Number(await canvas.getAttribute("data-stamp"));

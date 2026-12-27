@@ -80,7 +80,11 @@ async function find(page: Page, name: string, ys: number[]): Promise<[number, nu
 async function box(page: Page, kind?: string) {
   await page.goto("/");
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
-  if (kind) await press(page, `New: ${kind}`);
+  if (kind) {
+    await press(page, `New: ${kind}`);
+    // Until it is open, what is done goes into the project that is still there.
+    await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
+  }
   await press(page, "+ Make");
   await press(page, "Box");
   await field(page, "Name of the new one").press("Enter");
