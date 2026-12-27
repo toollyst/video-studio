@@ -78,7 +78,7 @@ fn meets(thing: &Thing, solid: &Solid, (from, way): Ray, near: f64) -> Option<(M
 
 impl Kept {
     /// The triangles of a shape, for rays. They are made when something first comes near.
-    fn solid(&mut self, key: MeshKey, shape: &Shape) -> Rc<Solid> {
+    pub(crate) fn solid(&mut self, key: MeshKey, shape: &Shape) -> Rc<Solid> {
         if let Some((_, solid)) = self.solids.iter().find(|(is, _)| *is == key) {
             return Rc::clone(solid);
         }

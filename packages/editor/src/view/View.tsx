@@ -23,6 +23,8 @@ type Props = {
   show: (show: Show) => void;
   /** Whether somebody looks from anywhere right now. */
   free: boolean;
+  /** Whether a hand carries something that it can put there. */
+  carrying: boolean;
   /** What the mouse is over. */
   hit: ReturnType<typeof useBelow>["hit"];
 };
@@ -81,6 +83,9 @@ export function View(props: Props) {
           </span>
         )}
         <Below hit={hit} outline={outline} />
+        {props.carrying && (
+          <p>Let go where it should be. Alt: in the air · Shift: one more · Esc: put it back</p>
+        )}
         <Surfaces engine={engine} />
         {outline &&
           (film || scene) &&

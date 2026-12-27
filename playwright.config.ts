@@ -42,6 +42,7 @@ export default defineConfig({
         "clock",
         "color",
         "cut",
+        "drop",
         "engine",
         "entity",
         "example",

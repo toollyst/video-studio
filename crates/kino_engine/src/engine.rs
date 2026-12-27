@@ -34,6 +34,8 @@ mod choose_tests;
 pub mod export;
 #[cfg(test)]
 mod keys_tests;
+#[cfg(test)]
+mod landing_tests;
 pub(crate) mod pictures;
 #[cfg(test)]
 mod plan_tests;
