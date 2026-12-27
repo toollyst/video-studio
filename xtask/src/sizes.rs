@@ -174,7 +174,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // listens, brings a sound in or makes a file, 7 of the engine, which tells what is heard when, and 4
 // of the page.
 // MP3 and FLAC files, and sounds with another number of samples in a second, took 30 in the same part.
-const EVERYTHING_KB: usize = 1682;
+// M4A files took 16 there: the codes of AAC are a third of it.
+const EVERYTHING_KB: usize = 1698;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

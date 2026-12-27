@@ -28,7 +28,7 @@ fn path_of(hash: &str, ending: &str) -> String {
 
 /// Every place where the sound with this hash can be: a project does not say of what sort it is.
 #[must_use]
-pub fn sound_paths(hash: &str) -> [String; 3] {
+pub fn sound_paths(hash: &str) -> [String; Format::ALL.len()] {
     Format::ALL.map(|format| path_of(hash, format.ending()))
 }
 

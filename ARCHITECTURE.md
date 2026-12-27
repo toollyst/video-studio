@@ -13,7 +13,7 @@ crates/kino_wasm_media  what a page only fetches when it reads a picture or a so
 apps/cli            the program `kino`: the engine without a window
 crates/kino_media   pictures and films as files. `kino` also encodes with it, a browser does that itself
 crates/kino_assets  files that somebody brought along, made ready for the graphics card
-crates/kino_audio   sounds as files (WAV, FLAC, MP3), and all that is heard at a moment added together
+crates/kino_audio   sounds as files (WAV, FLAC, MP3, M4A), and all that is heard at a moment added together
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
