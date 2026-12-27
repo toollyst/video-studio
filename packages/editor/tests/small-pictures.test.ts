@@ -95,7 +95,7 @@ test("everything goes on while a small picture is drawn, and none begins while a
     takeWrites = () => [];
     tick = () => calls.push("tick");
     ask = () => '{"side":64}';
-    export = () => ({ frames: 1, rate: [24, 1], cuts: [0], free: () => {} });
+    export = () => ({ frames: 1, rate: [24, 1], cuts: [0], parts: [0, 1], free: () => {} });
     pictureOf = () => {
       calls.push("draws a film");
       throw new Error("no card");

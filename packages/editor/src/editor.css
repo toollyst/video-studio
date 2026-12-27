@@ -78,8 +78,9 @@ main [data-panel="top"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  /* What opens from here lies over the rest. */
+  /* What opens from here lies over the rest, and below all that can be pressed here. */
   overflow: visible;
+  position: relative;
 }
 main [data-panel="top"] [role="alert"] {
   flex-basis: 100%;
@@ -90,14 +91,11 @@ main .export select {
   /* Why a size cannot be done is long, and only has to be read in the list. */
   max-width: 200px;
 }
-main .jobs {
-  position: relative;
-}
 main [data-panel="jobs"] {
   position: absolute;
   z-index: 1;
   top: 100%;
-  right: 0;
+  right: calc(50% - 30px);
   width: 200px;
   background: #1e1e1e;
 }

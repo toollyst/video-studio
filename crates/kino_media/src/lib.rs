@@ -19,7 +19,7 @@ pub use crate::av1::Av1;
 pub use crate::codec::Codec;
 pub use crate::encoder::{Encoder, Piece, Source};
 pub use crate::mp4::{
-    Color, Mp4Head, Mp4Sound, Mp4Writer, SoundTrack, Track, look_again, read_mp4_head,
+    Color, Mp4Head, Mp4Sound, Mp4Writer, SoundTrack, Tape, Track, look_again, read_mp4_head,
 };
 pub use crate::orientation::upright;
 pub use crate::parts::Parts;

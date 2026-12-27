@@ -1,5 +1,5 @@
 import { useSteady } from "@kopfkino/ui";
-import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, memo, type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Name, Outline } from "../bridge/messages.ts";
 import { lengthText, nearestFrame, timecode } from "../bridge/time.ts";
@@ -25,16 +25,20 @@ type Props = {
   film: Film;
   /** The shot on screen, as long as nothing plays. */
   now: string | undefined;
-  chosen: string;
+  /** All that is chosen, which can be something else than shots. */
+  chosen: string[];
   joint: Joint | undefined;
   tool: boolean;
-  press: (shot: string) => void;
+  /** With `more` the others stay chosen. */
+  press: (shot: string, more: boolean) => void;
   pressJoint: (joint: Joint) => void;
   /** How far from the beginning somebody pressed who wants to cut there: 1 is the end. */
   cut: (part: number) => void;
   /** `after` is `null` for the beginning. */
   reorder: (shot: string, after: string | null) => void;
 };
+
+const isMore = (event: MouseEvent) => event.ctrlKey || event.metaKey;
 
 /**
  * All shots of a film. There can be thousands, so they are only gone through when something
@@ -64,6 +68,7 @@ export const Blocks = memo(function Blocks(props: Props) {
     return [{ shot, number, length, end: whole }];
   });
   const part = (length: number) => length / (whole || 1);
+  const isOn = new Set(chosen);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
@@ -112,10 +117,10 @@ export const Blocks = memo(function Blocks(props: Props) {
     const [is, at] = [on.findIndex((one) => one.shot.id === shot), place(clientX)];
     if (at !== is && at !== is + 1) reorder(shot, on[at - 1]?.shot.id ?? null);
   });
-  const click = useSteady((id: string, x: number) => {
+  const click = useSteady((id: string, event: MouseEvent) => {
     const { left, width } = bar.current?.getBoundingClientRect() ?? { left: 0, width: 0 };
-    if (tool) cut((x - left) / width);
-    else if (!moved.current) press(id);
+    if (tool) cut((event.clientX - left) / width);
+    else if (!moved.current) press(id, isMore(event));
     moved.current = false;
   });
 
@@ -129,7 +134,7 @@ export const Blocks = memo(function Blocks(props: Props) {
             camera={camera(outline, shot)}
             time={timeOf(shot.length, to - length, film)}
             isNow={shot.id === now}
-            isChosen={shot.id === chosen}
+            isChosen={isOn.has(shot.id)}
             isWide={width * part(length) >= NARROW}
           />
         ))}
@@ -161,8 +166,8 @@ export const Blocks = memo(function Blocks(props: Props) {
               key={id}
               name="view.choose"
               data-off={id}
-              aria-pressed={id === chosen}
-              onClick={() => press(id)}
+              aria-pressed={isOn.has(id)}
+              onClick={(event) => press(id, isMore(event))}
             >
               {number} <small>{its}</small>
             </Do>
@@ -190,7 +195,7 @@ type BlockProps = {
   move: (event: PointerEvent) => void;
   letGo: (event: PointerEvent) => void;
   end: () => void;
-  click: (id: string, x: number) => void;
+  click: (id: string, event: MouseEvent) => void;
 };
 
 /** One shot. It is drawn again when something about it is new, whatever happens to the others. */
@@ -208,7 +213,7 @@ const Block = memo(function Block(props: BlockProps) {
       onPointerMove={move}
       onPointerUp={letGo}
       onPointerCancel={end}
-      onClick={({ clientX }) => click(shot.id, clientX)}
+      onClick={(event) => click(shot.id, event)}
     >
       {isWide && <SmallPicture engine={engine} of={{ shot: shot.id }} />}
       <b>{number}</b> <small>{shot.number}</small> {shot.name}

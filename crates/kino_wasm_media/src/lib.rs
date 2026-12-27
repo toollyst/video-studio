@@ -4,7 +4,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use kino_engine::{FilmSound, SoundFile};
-use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Track, look_again};
+use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Tape, Track, look_again};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::js_sys::{Array, Uint8Array};
 
@@ -200,7 +200,7 @@ pub struct Video {
 #[wasm_bindgen]
 impl Video {
     /// The codec is `H.264`, `VP9` or `AV1`, and `level` only counts for VP9. `sounds` is what
-    /// the engine said is heard, if anything is.
+    /// the engine said is heard, if anything is, and `tape` what the frames are called.
     ///
     /// # Errors
     /// When it is another one, or the film is too large.
@@ -213,6 +213,8 @@ impl Video {
         rate: &[u32],
         frames: f64,
         sounds: Option<Vec<u8>>,
+        tape: &[i32],
+        title: String,
     ) -> Result<Video, JsError> {
         let codec = match codec {
             "H.264" => Codec::H264,
@@ -238,9 +240,11 @@ impl Video {
                     samples: sound.samples,
                     description: sound.description,
                 }),
+            tape: Tape::read(tape),
+            title,
         };
         let frames = frames as u64;
-        let mut mp4 = Mp4Writer::new(Parts::default(), track, frames).map_err(failed)?;
+        let mut mp4 = Mp4Writer::new(Parts::default(), track.clone(), frames).map_err(failed)?;
         mp4.to().begin();
         Ok(Video {
             mp4: Some(mp4),

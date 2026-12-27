@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::io::BufWriter;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Engine, Field, Files, FilmFrames, Folder, Pace, Picture, PlacementId, Project, Time, Timecode,
-    camera_of_shot, first_film, frame_of, placement_name, seconds, timecode_of,
+    Engine, Field, Files, FilmFrames, FilmId, Folder, Pace, Parts, Picture, PlacementId, Project,
+    ShotId, Time, Timecode, camera_of_shot, first_film, frame_of, placement_name, seconds,
+    timecode_of,
 };
 use kino_media::PngWriter;
 
@@ -69,21 +69,21 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
 pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     let args = Args::read(
         args,
-        &["--from", "--to", "--size", "-o"],
+        &["--shots", "--from", "--to", "--size", "-o"],
         &["--again", "--progress", "--report"],
     )?;
-    let range = args.range()?;
+    let ends = args.range()?;
     let size = args.size("--size")?;
     let folder = args.to("pictures")?;
 
     let film = Film::open(&args.project)?;
-    let range = film.range(range)?;
+    let parts = film.parts(&args, ends)?;
     fs::create_dir_all(&folder).map_err(|e| no_place(&folder, &e.to_string()))?;
 
     let mut studio = Studio::new(&film, size, None)?;
     let mut kept = 0;
-    let mut progress = Progress::new(&args, (range.end - range.start).unsigned_abs());
-    for n in range {
+    let mut progress = Progress::new(&args, parts.frames().unsigned_abs());
+    for n in parts.each().iter().cloned().flatten() {
         let path = folder.join(format!("film-{n:06}.png"));
         let draws = args.has("--again") || !path.exists();
         if draws {
@@ -169,6 +169,7 @@ pub struct Film {
     pub folder: PathBuf,
     files: Files,
     pub project: Project,
+    pub id: FilmId,
     pub size: [u32; 2],
     /// Frames in seconds: `[24000, 1001]`.
     pub rate: [u32; 2],
@@ -196,6 +197,7 @@ impl Film {
             folder: folder.into(),
             files,
             project,
+            id,
             size,
             rate,
             frames,
@@ -221,10 +223,37 @@ impl Film {
         there.ok_or_else(|| self.has_no(&format!("frame {n}")))
     }
 
-    /// From the first to the last frame that are wanted, and all of the film without them.
-    pub fn range(&self, [from, to]: [Option<i64>; 2]) -> Result<Range<i64>, Stop> {
+    /// What is wanted of the film: only some shots, and nothing before the first or after the last
+    /// of these two frames. All of it when nothing is said.
+    pub fn parts(&self, args: &Args, [from, to]: [Option<i64>; 2]) -> Result<Parts, Stop> {
         let from = self.frame(from.unwrap_or(0))?;
-        Ok(from..self.frame(to.unwrap_or(self.frames.frames - 1))? + 1)
+        let end = self.frame(to.unwrap_or(self.frames.frames - 1))? + 1;
+        let shots = args.text("--shots");
+        let shots = shots.map(|shots| self.shots(&shots)).transpose()?;
+        Parts::of(&self.frames, shots.as_deref(), from..end).map_err(|why| {
+            let fix = "give other frames to --from and --to, or other shots";
+            Stop::wrong("nothing of the film is left", why, fix)
+        })
+    }
+
+    /// The shots with these numbers or ids.
+    fn shots(&self, text: &str) -> Result<Vec<ShotId>, Stop> {
+        let mut found = Vec::new();
+        let there: Vec<_> = self.frames.shots.iter().map(|shot| shot.shot).collect();
+        let number = |id: &ShotId| &self.project.shots[id].1.number;
+        for which in text.split(',').map(str::trim) {
+            let before = found.len();
+            let is_meant = |id: &ShotId| number(id) == which || ShotId::parse(which) == Some(*id);
+            found.extend(there.iter().copied().filter(is_meant));
+            if found.len() == before {
+                let all: Vec<_> = there.iter().map(|id| number(id).as_str()).collect();
+                let what = format!("the film has no shot \"{which}\"");
+                let why = format!("its shots are {}", all.join(", "));
+                let fix = "give some of these numbers, with a comma between two of them";
+                return Err(Stop::wrong(what, why, fix));
+            }
+        }
+        Ok(found)
     }
 
     fn has_no(&self, what: &str) -> Stop {

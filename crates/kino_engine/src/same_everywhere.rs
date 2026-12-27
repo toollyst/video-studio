@@ -139,7 +139,7 @@ impl Sum {
         {
             let mut file = wav_head(72_000, 48_000, depth);
             write_samples(&tone, depth, &mut file);
-            let Ok(mut all) = SoundFile::new(project, film, [None; 2], 48_000, depth) else {
+            let Ok(mut all) = SoundFile::new(project, film, None, 48_000, depth) else {
                 continue;
             };
             let mut bytes = all.head();
@@ -151,7 +151,7 @@ impl Sum {
             }
             self.add(&bytes);
             // And as it goes into a film.
-            let all = SoundFile::new(project, film, [None; 2], 48_000, depth).ok();
+            let all = SoundFile::new(project, film, None, 48_000, depth).ok();
             let Some(mut all) = all.and_then(FilmSound::new) else {
                 continue;
             };

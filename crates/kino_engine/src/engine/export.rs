@@ -5,13 +5,30 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use kino_audio::Depth;
-use kino_document::{FilmId, Motion, Project};
-use kino_evaluate::{FilmFrames, FilmMoment, Kept};
+use kino_document::{FilmId, Motion, Project, ShotId};
+use kino_evaluate::{FilmFrames, FilmMoment, Kept, Parts};
 use kino_gpu::{GpuError, Picture};
+use kino_math::Time;
 
 use super::Engine;
-use crate::film::frames_of;
+use crate::film::{frames_of, tape_of};
 use crate::sounds::SoundFile;
+
+/// What of a film is wanted: all of it, only these shots, and nothing before or after a moment.
+/// The frame that is seen at the last one is in it too.
+#[derive(Clone, Debug, Default)]
+pub struct Part {
+    /// The shots, in whatever order. They come in the order of the film.
+    pub shots: Option<Vec<ShotId>>,
+    /// The first moment and the last one.
+    pub ends: [Option<Time>; 2],
+}
+
+impl Part {
+    fn of(&self, frames: &FilmFrames) -> Result<Parts, String> {
+        Parts::between(frames, self.shots.as_deref(), self.ends)
+    }
+}
 
 /// A film as it was when it was asked for. What is done to the project after that changes the
 /// project and not this.
@@ -19,8 +36,12 @@ pub struct Export {
     project: Arc<Project>,
     /// `[24000, 1001]` is 24000 frames in 1001 seconds.
     pub rate: [u32; 2],
-    /// Its frames.
+    /// All of its frames.
     pub frames: FilmFrames,
+    /// Those that the file has.
+    pub parts: Parts,
+    /// What they are called, see [`tape_of`].
+    pub tape: Vec<i32>,
     not_shown: RefCell<BTreeSet<(String, String)>>,
     /// Its own, because the project of the engine goes another way.
     kept: RefCell<Kept>,
@@ -41,11 +62,24 @@ fn with_all_layers(project: &Arc<Project>) -> Arc<Project> {
 }
 
 impl Export {
+    /// What the film is called.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.project.settings.name
+    }
+
     /// The pictures on the surfaces of its frames so far that could not be used: what the file
     /// was called, and why.
     #[must_use]
     pub fn not_shown(&self) -> Vec<(String, String)> {
         self.not_shown.borrow().iter().cloned().collect()
+    }
+
+    /// What the frame `n` of the file shows.
+    fn at(&self, n: i64) -> Option<FilmMoment> {
+        let frame = self.parts.at(n)?;
+        let mut kept = self.kept.borrow_mut();
+        kept.evaluate_film(&self.project, &self.frames, frame, 0.0)
     }
 }
 
@@ -61,13 +95,16 @@ impl Engine {
     /// project is copied once when it is used for the next time, for as long as this is there.
     ///
     /// # Errors
-    /// When there is no such film, or its frames cannot be counted.
-    pub fn export(&self, film: FilmId) -> Result<Export, String> {
-        let (film, frames) = frames_of(&self.project, film).map_err(|refusal| refusal.say)?;
+    /// When there is no such film, its frames cannot be counted, or there is no such part of it.
+    pub fn export(&self, id: FilmId, part: &Part) -> Result<Export, String> {
+        let (film, frames) = frames_of(&self.project, id).map_err(|refusal| refusal.say)?;
+        let parts = part.of(&frames)?;
         self.album.borrow_mut().hold(&self.project);
         let rate = film.fps;
         Ok(Export {
             rate,
+            tape: tape_of(&self.project, id, &parts),
+            parts,
             frames,
             project: with_all_layers(&self.project),
             not_shown: RefCell::default(),
@@ -75,19 +112,26 @@ impl Engine {
         })
     }
 
-    /// All that is heard in a film as it is now, without what is being dragged.
+    /// All that is heard in a film as it is now, or in a part of it, without what is being dragged.
     ///
     /// # Errors
-    /// When there is no such film, or it has no frames.
-    pub fn sound(&self, film: FilmId, rate: u32, depth: Depth) -> Result<SoundFile, String> {
-        SoundFile::new(&self.project, film, [None; 2], rate, depth)
+    /// When there is no such film or part of it, or it has no frames.
+    pub fn sound(
+        &self,
+        film: FilmId,
+        part: &Part,
+        rate: u32,
+        depth: Depth,
+    ) -> Result<SoundFile, String> {
+        let (_, frames) = frames_of(&self.project, film).map_err(|refusal| refusal.say)?;
+        let parts = part.of(&frames)?;
+        SoundFile::new(&self.project, film, Some(&parts), rate, depth)
     }
 
-    /// Asks for all pictures on the surfaces of its frame `n`, and gives whether they are there.
+    /// Asks for all pictures on the surfaces of the frame `n` of the file, and gives whether they are there.
     /// One that cannot be used is not waited for, and is among [`Export::not_shown`] from then on.
     pub fn is_ready(&self, export: &Export, n: i64) -> bool {
-        let mut kept = export.kept.borrow_mut();
-        let Some(is) = kept.evaluate_film(&export.project, &export.frames, n, 0.0) else {
+        let Some(is) = export.at(n) else {
             return true;
         };
         let is_ready = self.has_pictures(is.at.all_pictures());
@@ -98,7 +142,7 @@ impl Engine {
         is_ready
     }
 
-    /// The frame `n` of it, as [`Engine::picture_of_film`] makes it.
+    /// The frame `n` of the file, as [`Engine::picture_of_film`] makes it.
     pub fn picture_of_export(
         &mut self,
         export: &Export,
@@ -106,10 +150,7 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        let mut kept = export.kept.borrow_mut();
-        let is = kept.evaluate_film(&export.project, &export.frames, n, 0.0);
-        drop(kept);
-        self.picture_of_moment(is, width, height)
+        self.picture_of_moment(export.at(n), width, height)
     }
 }
 
@@ -172,7 +213,7 @@ mod tests {
             let drawn = engine.picture_of_export(export, 30, 64, 36);
             pollster::block_on(drawn).unwrap().unwrap().0
         };
-        let export = engine.export(film()).unwrap();
+        let export = engine.export(film(), &Part::default()).unwrap();
         // Somebody leaves before the second one is read.
         assert!(!engine.is_ready(&export, 30));
         assert_eq!(read(&mut engine, &files[..1]).matches("asset\"").count(), 2);
@@ -198,14 +239,14 @@ mod tests {
         // It is the same as when nobody leaves.
         let project = export.project.to_files();
         engine.open(&project).unwrap();
-        let stayed = engine.export(film()).unwrap();
+        let stayed = engine.export(film(), &Part::default()).unwrap();
         assert!(engine.is_ready(&stayed, 30) && engine.bad_pictures().is_empty());
         assert!(draw(&mut engine, &stayed) == away);
         // Nothing stays longer than it is needed.
         drop((export, stayed));
         engine.open(&other).unwrap();
         engine.open(&project).unwrap();
-        let again = engine.export(film()).unwrap();
+        let again = engine.export(film(), &Part::default()).unwrap();
         assert!(!engine.is_ready(&again, 30));
     }
 
@@ -228,7 +269,7 @@ mod tests {
         let args = format!(r#""t":705600000,"p":[-2,2,1],"into":"{new}",{point}"#);
         run(&mut engine, "motion.setPointAt", &args);
         let draw = |engine: &mut Engine| {
-            let export = engine.export(film()).unwrap();
+            let export = engine.export(film(), &Part::default()).unwrap();
             let drawn = engine.picture_of_export(&export, 24, 64, 36);
             let film = pollster::block_on(drawn).unwrap().unwrap().0;
             let seen = engine.picture_of_film(&export.frames, 24, None, 64, 36);
@@ -249,7 +290,7 @@ mod tests {
         let Some(mut engine) = engine() else {
             return;
         };
-        let export = engine.export(film()).unwrap();
+        let export = engine.export(film(), &Part::default()).unwrap();
         assert!(engine.is_ready(&export, 30) && export.not_shown().is_empty());
         let hash = |n: usize| n.to_string().repeat(64);
         let mut run = |name: &str, args: &str| {
@@ -269,7 +310,7 @@ mod tests {
             let args = format!(r#"{{"entity":"{entity}","maps":{{"base_color":{map}}}}}"#);
             run("entity.setMaterial", &args);
         }
-        let export = engine.export(film()).unwrap();
+        let export = engine.export(film(), &Part::default()).unwrap();
         assert!(!engine.is_ready(&export, 30) && export.not_shown().is_empty());
         let key = |n| {
             let (asset, wanted) = (hash(n), "file-upright");
@@ -298,7 +339,7 @@ mod tests {
             let drawn = engine.picture_of_export(export, 30, 64, 36);
             pollster::block_on(drawn).unwrap().unwrap().0
         };
-        let export = engine.export(film()).unwrap();
+        let export = engine.export(film(), &Part::default()).unwrap();
         assert!(Arc::ptr_eq(&engine.project, &export.project));
         let before = draw(&mut engine, &export);
 
@@ -315,14 +356,17 @@ mod tests {
         assert!(draw(&mut engine, &export) == before);
         // There were never more than two of them.
         assert_eq!(Arc::strong_count(&export.project), 1);
-        let after = engine.export(film()).unwrap();
+        let after = engine.export(film(), &Part::default()).unwrap();
         assert!(draw(&mut engine, &after) != before);
         drop((export, after));
         assert_eq!(Arc::strong_count(&engine.project), 1);
         assert!(engine.files().contains("[2,1.4,2.2]"));
         assert!(
             engine
-                .export(FilmId::parse("fi_01kdvdna01e008000000000009").unwrap())
+                .export(
+                    FilmId::parse("fi_01kdvdna01e008000000000009").unwrap(),
+                    &Part::default()
+                )
                 .is_err()
         );
     }

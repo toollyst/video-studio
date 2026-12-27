@@ -47,6 +47,7 @@ export default defineConfig({
         "entity",
         "example",
         "export",
+        "export-part",
         "export-size",
         "facing",
         "film-color",
