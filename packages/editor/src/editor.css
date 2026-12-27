@@ -34,9 +34,7 @@ main .middle {
 main aside {
   display: flex;
   flex-direction: column;
-}
-main [data-panel="plan"] {
-  flex: none;
+  overflow: auto;
 }
 main [data-panel] {
   box-sizing: border-box;
@@ -44,6 +42,13 @@ main [data-panel] {
   min-height: 0;
   padding: 4px;
   border: 1px solid gray;
+}
+main [data-panel="plan"] {
+  flex: 0 1 auto;
+}
+main aside [data-panel="values"] {
+  /* However low the window is, what can be done with what is chosen stays there. */
+  min-height: 96px;
 }
 main [data-panel] :is(h2, p, ul, ol) {
   margin: 4px 0;
@@ -158,7 +163,6 @@ main :is([data-panel="small"], [data-panel="plan"]) .canvas {
   aspect-ratio: var(--width) / var(--height);
 }
 main [data-panel="plan"] .canvas {
-  /* The values below it need some room too. */
   max-height: 22vh;
 }
 /* What is in the second window. */
