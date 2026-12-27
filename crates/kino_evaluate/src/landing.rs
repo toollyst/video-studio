@@ -1,0 +1,234 @@
+//! Where something comes to be that a hand lets go of in a picture.
+
+use kino_document::{EntityId, PlacementId, Project};
+use kino_frame::Camera;
+use kino_math::{Quat, Time, add, cross, dot, subtract, unit};
+
+use crate::hit::Ray;
+use crate::kept::Kept;
+use crate::scene::{SceneMoment, What, what};
+
+/// How a hand lets go of something.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LetGo {
+    /// The point of the picture, and its shape.
+    pub point: [f64; 2],
+    #[allow(missing_docs)]
+    pub aspect: f64,
+    /// Whether it stays in the air, whatever there is.
+    pub air: bool,
+    /// What does not count, because it is in the hand.
+    pub without: Option<PlacementId>,
+    /// It is turned by up to so many degrees to either side.
+    pub turn: f64,
+    /// It is larger or smaller by up to such a part.
+    pub size: f64,
+    /// With the same one it is turned and sized in the same way.
+    pub seed: i64,
+}
+
+/// Where that is, and on what.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub struct Landing {
+    pub p: [f64; 3],
+    pub q: Quat,
+    pub s: f64,
+    pub on: Option<PlacementId>,
+    /// `floor`, `wall`, `ceiling` or `air`.
+    pub side: &'static str,
+}
+
+const UP: [f64; 3] = [0.0, 1.0, 0.0];
+const AXES: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], UP, [0.0, 0.0, 1.0]];
+/// No turn.
+const STILL: Quat = Quat([0.0, 0.0, 0.0, 1.0]);
+/// What looks more than half of a right angle to the side is a wall.
+const STEEP: f64 = std::f64::consts::FRAC_1_SQRT_2;
+/// Farther away than this many metres nobody means the ground.
+const FAR: f64 = 100.0;
+/// As far as one looks when there is nothing at all.
+const AHEAD: f64 = 10.0;
+/// A camera is as high above a floor as the eyes of somebody who stands there.
+const EYES: f64 = 1.6;
+
+/// Two numbers from -1 to 1 that look like chance.
+fn chance(seed: i64) -> [f64; 2] {
+    let mut state = seed.cast_unsigned();
+    [(); 2].map(|()| {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = state;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((x ^ (x >> 31)) >> 11) as f64 / (1_u64 << 52) as f64 - 1.0
+    })
+}
+
+/// What something looks like from the front: to its right, up and ahead. What looks up or down
+/// has its top at the back.
+fn own_axes(forward: [f64; 3]) -> [[f64; 3]; 3] {
+    let ahead = unit(forward).unwrap_or([0.0, 0.0, 1.0]);
+    let side = |up| unit(cross(up, ahead));
+    let right = side(UP).or_else(|| side([0.0, 0.0, -ahead[1]]));
+    let right = right.unwrap_or([1.0, 0.0, 0.0]);
+    [right, cross(ahead, right), ahead]
+}
+
+/// The turn that takes one set of axes to another one.
+fn between(from: [[f64; 3]; 3], to: [[f64; 3]; 3]) -> Quat {
+    let axes = [0, 1, 2].map(|i| {
+        let part = |n: usize| to[n].map(|x| x * from[n][i]);
+        add(add(part(0), part(1)), part(2))
+    });
+    Quat::from_axes(axes).unwrap_or(STILL)
+}
+
+/// How far these reach along each of three ways, back and ahead. What is higher than `up_to` along
+/// the second one does not count. There can be a million of them for every step of a hand.
+fn reach(points: &[[f32; 3]], ways: [[f64; 3]; 3], up_to: f64) -> [[f64; 2]; 3] {
+    let mut all = [[f64::INFINITY, f64::NEG_INFINITY]; 3];
+    for point in points {
+        let point = point.map(f64::from);
+        let far = ways.map(|way| dot(point, way));
+        if far[1] <= up_to {
+            for (all, far) in all.iter_mut().zip(far) {
+                *all = [all[0].min(far), all[1].max(far)];
+            }
+        }
+    }
+    all
+}
+
+fn middle([a, b]: [f64; 2]) -> f64 {
+    (a + b) / 2.0
+}
+
+/// Where a ray meets the height 0, when somebody can mean that.
+fn ground(camera: &Camera, (from, way): Ray) -> Option<[f64; 3]> {
+    let far = -from[1] / way[1];
+    let is_near = match camera.flat {
+        Some(_) => way[1].abs() > 0.1 && far.is_finite(),
+        None => far > 0.0 && far <= FAR,
+    };
+    is_near.then(|| [from[0] + way[0] * far, 0.0, from[2] + way[2] * far])
+}
+
+impl Kept {
+    /// Where an entity comes to be when a hand lets go of it there: it stands on what looks up,
+    /// has its back to a wall and hangs from what looks down. Where nothing is it stands at the
+    /// height 0, and in the sky it is as far away as what is in the middle of the picture.
+    ///
+    /// # Errors
+    /// When nothing is seen there, or there is no such entity. The text says why.
+    pub fn landing(
+        &mut self,
+        project: &Project,
+        is: &SceneMoment,
+        entity: EntityId,
+        how: &LetGo,
+    ) -> Result<Landing, String> {
+        let entity = project.entities.get(&entity).ok_or("it is not there")?;
+        let camera = &is.moment.camera;
+        let ray = |point| camera.ray(point, how.aspect);
+        let ray_here = ray(how.point).ok_or("no camera sees anything there")?;
+        let [by_turn, by_size] = chance(how.seed);
+        let s = 1.0 + by_size * how.size;
+        let turned = |axis| Quat::about(axis, (by_turn * how.turn).to_radians());
+        let turned = |axis| turned(axis).unwrap_or(STILL);
+
+        let solid = match what(entity, &entity.body, &entity.materials, Time::default())? {
+            What::Shape(shape, ..) => Some(self.solid(shape.key(), &shape)),
+            _ => None,
+        };
+        let points = solid.as_ref().map_or(&[[0.0; 3]][..], |is| is.points());
+        let own = |q: Quat, axes: [[f64; 3]; 3]| {
+            axes.map(|axis| q.back().turn(axis).map(|x| x * entity.scale * s))
+        };
+        let has_eyes = ["camera", "light"].contains(&&*entity.kind);
+        let upright = match (&*entity.kind, camera.axes()) {
+            // It sees what is seen now, but in a plan that would be the floor.
+            ("camera", Some(axes)) if camera.flat.is_none() => {
+                Quat::from_axes(axes).unwrap_or(STILL)
+            }
+            ("camera", _) => STILL,
+            ("light", _) => {
+                let aside = Quat::about(UP, 40_f64.to_radians());
+                let down = Quat::about([1.0, 0.0, 0.0], (-45_f64).to_radians());
+                aside.zip(down).map_or(STILL, |(a, b)| a * b)
+            }
+            _ => turned(UP),
+        };
+
+        let mut first = |ray: Ray| {
+            let hits = self.hits(is, ray, camera.begins(ray.1)).into_iter();
+            let mut hits = hits.filter(|hit| Some(hit.placement) != how.without);
+            hits.next()
+        };
+        let hit = (!how.air).then(|| first(ray_here)).flatten();
+        let surface = hit.map(|hit| (hit.at, hit.normal, Some(hit.placement)));
+        let surface = surface.or_else(|| {
+            let at = ground(camera, ray_here).filter(|_| !how.air)?;
+            Some((at, UP, None))
+        });
+        let land = |at: [f64; 3], q: Quat, off: [f64; 3], (on, side)| Landing {
+            p: subtract(at, off).map(|x| (x * 1e6).round() / 1e6 + 0.0),
+            q,
+            s,
+            on,
+            side,
+        };
+        let Some((at, normal, on)) = surface else {
+            let off = reach(points, own(upright, AXES), f64::INFINITY).map(middle);
+            let at = self.in_the_air(is, how, ray_here);
+            return Ok(land(at, upright, off, (None, "air")));
+        };
+        if normal[1].abs() < STEEP {
+            let high = subtract(UP, normal.map(|x| x * normal[1]));
+            let high = unit(high).unwrap_or(UP);
+            let axes = [cross(high, normal), high, normal];
+            let q = match has_eyes {
+                true => upright,
+                false => turned(normal) * between(own_axes(entity.forward), axes),
+            };
+            let [right, high, ahead] = reach(points, own(q, axes), f64::INFINITY);
+            let back = [middle(right), middle(high), ahead[0]];
+            let part = |n: usize| axes[n].map(|x| x * back[n]);
+            let off = add(add(part(0), part(1)), part(2));
+            return Ok(land(at, q, off, (on, "wall")));
+        }
+        let ways = own(upright, AXES);
+        let all @ [wide, high, deep] = reach(points, ways, f64::INFINITY);
+        if normal[1] < 0.0 {
+            let off = [middle(wide), high[1], middle(deep)];
+            return Ok(land(at, upright, off, (on, "ceiling")));
+        }
+        // It stands on the middle of the lowest of it, as when it is put onto the ground.
+        let most = all.map(|[a, b]| b - a).into_iter().fold(0.0, f64::max);
+        let [wide, _, deep] = reach(points, ways, high[0] + most * 1e-5).map(middle);
+        let eyes = if has_eyes { EYES } else { 0.0 };
+        let off = [wide, high[0] - eyes, deep];
+        Ok(land(at, upright, off, (on, "floor")))
+    }
+
+    /// The place in this direction that is as far ahead as what somebody looks at.
+    fn in_the_air(&mut self, is: &SceneMoment, how: &LetGo, (from, way): Ray) -> [f64; 3] {
+        let camera = &is.moment.camera;
+        let Some([.., back]) = camera.axes() else {
+            return from;
+        };
+        if camera.flat.is_some() {
+            // Level, unless that is seen from the side.
+            let normal = if back[1].abs() > 0.1 { UP } else { back };
+            let far = dot(subtract(camera.place.at, from), normal) / dot(way, normal);
+            return add(from, way.map(|x| x * far));
+        }
+        let ahead = |at| -dot(subtract(at, camera.place.at), back);
+        let there = camera.ray([0.5, 0.5], how.aspect).and_then(|ray| {
+            let hits = self.hits(is, ray, camera.begins(ray.1)).into_iter();
+            let mut hits = hits.filter(|hit| Some(hit.placement) != how.without);
+            hits.next().map(|hit| hit.at).or(ground(camera, ray))
+        });
+        let far = there.map_or(AHEAD, ahead) / -dot(way, back);
+        add(from, way.map(|x| x * far))
+    }
+}

@@ -130,6 +130,7 @@ export type QuestionName =
   | "value.fields"
   | "value.overTime"
   | "view.inBox"
+  | "view.landing"
   | "view.pick"
   | "view.plan"
   | "where"
@@ -161,6 +162,8 @@ export type AppName =
   | "part.fetch"
   | "picture.add"
   | "picture.save"
+  | "placement.hold"
+  | "placement.vary"
   | "plan.cut"
   | "plan.fit"
   | "plan.pan"
@@ -1270,6 +1273,11 @@ export type Args = {
     /** How many times bigger it is. Below 0 is mirrored. */
     s?: [number, number, number] | null | undefined;
   };
+  /** Takes something from the library in hand. The next press on a picture puts it there. */
+  "placement.hold": {
+    /** What to put there. */
+    entity: string;
+  };
   /** Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there. */
   "placement.move": {
     /** What is moved. */
@@ -1320,6 +1328,13 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+  };
+  /** Chooses how different things are from each other that a hand puts into a scene. */
+  "placement.vary": {
+    /** Up to so many degrees each is turned to either side, from 0 to 180. */
+    turn?: number | null | undefined;
+    /** Up to such a part of its size each is larger or smaller, from 0 to 0.9. */
+    size?: number | null | undefined;
   };
   /** Leaves out of the plan what is higher than this, like the roof of a house. */
   "plan.cut": {
@@ -1719,6 +1734,52 @@ export type Args = {
     /** Whether what is pinned is in there. Without it it is. */
     pinned?: boolean | null | undefined;
   };
+  /** Where an entity comes to be when a hand lets go of it at a point of the picture. It stands on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is it stands at the height 0, and in the sky it is as far away as what is in the middle of the picture. `placement.drop` puts it there with this `p`, `q` and `s`. */
+  "view.landing": {
+    /** What the hand holds. */
+    entity: string;
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
+    /** From (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+    /** Whether it stays in the air, whatever there is. */
+    air?: boolean | null | undefined;
+    /** What does not count, because it is in the hand already. */
+    without?: string | null | undefined;
+    /** Up to so many degrees it is turned to either side. Without it not at all. */
+    turn?: number | null | undefined;
+    /** Up to such a part of its size it is larger or smaller, below 1. Without it not at all. */
+    size?: number | null | undefined;
+    /** With the same number it is turned and sized in the same way. */
+    seed?: number | null | undefined;
+  };
   /** Looks from somewhere else, around what is in the middle now. The project stays as it is. */
   "view.look": {
     /** So many points of the screen to the right. */
@@ -1965,11 +2026,13 @@ export type Answers = {
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
+  "placement.hold": Record<string, never> | Refused;
   "placement.move": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
   "placement.setParent": Done | Refused;
   "placement.toGround": Done | Refused;
+  "placement.vary": Record<string, never> | Refused;
   "plan.cut": Record<string, never> | Refused;
   "plan.fit": Record<string, never> | Refused;
   "plan.pan": Record<string, never> | Refused;
@@ -2036,6 +2099,7 @@ export type Answers = {
   "view.inBox": {
     placements: string[];
   } | Refused;
+  "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.plan": Sight | Refused;
@@ -2431,6 +2495,15 @@ export type Hold = {
   t: number | null;
   /** For how long, in the time of the scene. */
   len: number;
+};
+
+export type Landing = {
+  p: Point;
+  q: Turn;
+  s: Point;
+  /** What it stands on or hangs from. */
+  on: string | null;
+  side: "floor" | "wall" | "ceiling" | "air";
 };
 
 export type LayerNow = {

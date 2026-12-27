@@ -15,6 +15,8 @@ export { idOf } from "./find/find.ts";
 export { Help } from "./help/Help.tsx";
 export { AllFields, Inside } from "./inside/Inside.tsx";
 export { Jobs } from "./jobs/Jobs.tsx";
+export { Vary } from "./library/Vary.tsx";
+export { carry } from "./move/carry.ts";
 export { Marks } from "./plan/Marks.tsx";
 export { Plan, Tools } from "./plan/Plan.tsx";
 export { History } from "./scene/History.tsx";

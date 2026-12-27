@@ -1247,6 +1247,15 @@ export const TABLE = [
     example: "{\"id\":\"pl_…\",\"scene\":\"sc_…\",\"entity\":\"en_…\"}",
   },
   {
+    name: "placement.hold", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "손에 들기", en: "Take in hand" },
+    args: [
+      { name: "entity", is: "en_…", needed: true },
+    ],
+    when: ["entity", "scene"],
+    example: "{\"entity\":\"en_…\"}",
+  },
+  {
     name: "placement.move", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "옮기기", en: "Move" },
     args: [
@@ -1303,6 +1312,16 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "here"],
     example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "placement.vary", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "하나마다 다르게", en: "Make each one differ" },
+    args: [
+      { name: "turn", is: "a number", needed: false },
+      { name: "size", is: "a number", needed: false },
+    ],
+    when: [],
+    example: "{\"turn\":15,\"size\":0.1}",
   },
   {
     name: "plan.cut", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -1890,6 +1909,29 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"film\":\"fi_…\",\"n\":0,\"box\":[0.2,0.2,0.6,0.5],\"size\":[960,540]}",
+  },
+  {
+    name: "view.landing", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "놓일 자리", en: "Where something would land" },
+    args: [
+      { name: "entity", is: "en_…", needed: true },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "aspect", is: "a number", needed: true },
+      { name: "air", is: "true or false", needed: false },
+      { name: "without", is: "pl_…", needed: false },
+      { name: "turn", is: "a number", needed: false },
+      { name: "size", is: "a number", needed: false },
+      { name: "seed", is: "a whole number", needed: false },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\",\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
   },
   {
     name: "view.look", kind: "app", permission: "see", cost: "quick", cancel: false,

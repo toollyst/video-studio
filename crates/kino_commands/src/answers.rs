@@ -696,6 +696,15 @@ pub(crate) const SIGHT: Shape = named!["Sight":
     back: POINT,
 ];
 
+pub(crate) const LANDING: Shape = named!["Landing":
+    p: POINT,
+    q: TURN,
+    s: POINT,
+    /// What it stands on or hangs from.
+    on: OrNull(&Text),
+    side: Word(&["floor", "wall", "ceiling", "air"]),
+];
+
 pub(crate) const IN_BOX: Shape = Group(group![placements: List(&Text)]);
 
 pub(crate) const UNDER: Shape = Either(&[Group(group![at: OrNull(&POINT)]), REFUSED]);
