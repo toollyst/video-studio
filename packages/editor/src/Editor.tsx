@@ -14,6 +14,7 @@ import type {
   Baked,
   Command,
   Done,
+  Eye,
   FilmLook,
   InTheWay,
   Left,
@@ -84,6 +85,8 @@ import {
 } from "./names.ts";
 import { Panel } from "./Panel.tsx";
 import { placeOf } from "./place.ts";
+import { LEAST, LOWEST, MOST, moved, zoomed } from "./plan/plan.ts";
+import { usePlan } from "./plan/usePlan.ts";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { saveAs } from "./save-as.ts";
 import { Scene } from "./scene/Scene.tsx";
@@ -101,9 +104,11 @@ import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
+import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
+import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
-import { type Keys, type Pressed, type Presses, type Quality, View } from "./view/View.tsx";
+import { type Quality, View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], overlays: [], camera: null, where: {} };
 
@@ -214,7 +219,8 @@ export function Editor() {
   const [free, setFree] = useState<Free>();
   /** What the small picture shows, and whether that is in the big one instead. */
   const [small, setSmall] = useState<SmallWhat>("above");
-  const [swapped, setSwapped] = useState(false);
+  /** In which rooms the other picture is the big one. */
+  const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
   const [quality, setQuality] = useState<Quality>("full");
   const [second, setSecond] = useState<Second>();
@@ -429,6 +435,12 @@ export function Editor() {
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
+  /** One room has a small picture, and two others have the plan, which can both be the big one. */
+  const hasPlan = (ROOMS[room].panels as readonly Is[]).includes("plan");
+  const hasTwo = room === "shoot" || hasPlan;
+  const swapped = hasTwo && swaps[room] === true;
+  const planScene = hasPlan || (room === "shoot" && small === "above") ? inView : undefined;
+  const plan = usePlan(engine, planScene, shapeOf(settings?.size));
   const at = flicks(time.seconds);
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
@@ -583,6 +595,20 @@ export function Editor() {
     room === "shoot"
       ? does()
       : refused("badValue", "there is no small picture in this room", "room.enter shoot has one");
+
+  const planned =
+    <A,>(does: (args: A) => unknown) =>
+    (args: A) =>
+      planScene ? does(args) : refused("badValue", "there is no plan on screen");
+
+  /** All of the scene in the plan, or all of what is chosen as it is now. */
+  function fitPlan({ what }: Args["plan.fit"]) {
+    if (what === "all") return plan.all();
+    const placements = picked.map(({ id }) => id);
+    if (placements.length === 0) return refused("badValue", "nothing in this scene is chosen");
+    const t = "t" in look ? look.t : at;
+    return plan.fit({ placements, t, shot: "shot" in look ? look.shot : undefined });
+  }
 
   /** Looks at the film that is chosen, or at a scene through one of its cameras. */
   function lookAt(to: Show) {
@@ -878,21 +904,27 @@ export function Editor() {
   }
 
   /** What frame `n` shows, or a scene when no film is looked at. */
-  function moment(n: number): Moment | undefined {
+  function moment(n: number, plan?: Eye): Moment | undefined {
+    const view = plan ?? eye;
     if (outline && film && rate) {
       const says = timecode(n, rate, film.startTimecode);
       const when = { T: startOf(n, rate) };
-      return { ask: { film: film.id, n }, when, shot: shotAt(outline, film, n)?.id, says };
+      return {
+        ask: { film: film.id, n, ...(plan && { view: plan }) },
+        when,
+        shot: shotAt(outline, film, n)?.id,
+        says,
+      };
     }
     if (!sceneId) return undefined;
     const t = flicks(time.seconds);
-    const ask = { scene: sceneId, t, ...(eye ? { view: eye } : { camera: cameraId }) };
+    const ask = { scene: sceneId, t, ...(view ? { view } : { camera: cameraId }) };
     const shot = isFree ? free.shot : undefined;
     return { ask, when: { t }, shot, says: timeText(t, countOf(settings)) };
   }
 
-  function touchAt(spot: Spot, aspect: number, { again, ...how }: Presses) {
-    const [turn, now, engine] = [newTurn(), moment(atOnce()), running.current];
+  function touchAt(spot: Spot, aspect: number, { again, ...how }: Presses, eye?: Eye) {
+    const [turn, now, engine] = [newTurn(), moment(atOnce(), eye), running.current];
     const touched = turn.before.then(() => {
       // Neither may be what it was when the hand came: something can still have been on its way.
       const chosen = () => {
@@ -1009,8 +1041,11 @@ export function Editor() {
   }
 
   /** Chooses all that is in a part of the picture and not pinned. */
-  async function chooseIn({ box, more = false, covered = false }: Args["view.chooseIn"]) {
-    const [now, engine] = [moment(atOnce()), running.current];
+  async function chooseIn(
+    { box, more = false, covered = false }: Args["view.chooseIn"],
+    eye?: Eye,
+  ) {
+    const [now, engine] = [moment(atOnce(), eye), running.current];
     if (!now || !engine) return refused("badValue", "no scene is seen");
     const shape = shapeOf(settings?.size);
     const size = shape.map((side) => Math.max(1, Math.round((side * 1920) / Math.max(...shape))));
@@ -1115,7 +1150,8 @@ export function Editor() {
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
     const deletes = pressed?.does === "shot.delete" && on !== undefined;
-    const always = deletes || /^(history|motion|placement|find|help)/.test(pressed?.does ?? "");
+    const always =
+      deletes || /^(history|motion|placement|plan|find|help|view\.swap)/.test(pressed?.does ?? "");
     return always || (ready && filmId) ? pressed : undefined;
   }
 
@@ -1146,6 +1182,7 @@ export function Editor() {
     if (event.repeat) return;
     if (does === "help.show") return explain(event);
     if (does === "shot.delete" && on) return act("motion.deletePoints");
+    if (does === "plan.fit") return act(does, { what: "chosen" });
     if (does === "shot.delete" && joint) return act("shot.join");
     if (!camera) return act(does);
     const shot = outline && film && shotAt(outline, film, atOnce());
@@ -1232,6 +1269,13 @@ export function Editor() {
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
   const seenNow = moment(n);
+  const below = useBelow(({ spot: point, aspect, isPlan }) => {
+    const now = playing ? undefined : moment(n, isPlan ? plan.eye : undefined);
+    return now && engine?.ask("view.pick", { ...now.ask, point, aspect });
+  });
+  // Then something else is there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these say so
+  useEffect(() => void below.again(), [look, plan.eye, swapped]);
   const says = seenNow?.says;
   const inShot = seen.frames?.shots.find((one) => "shot" in look && one.shot === look.shot);
   const overTime = {
@@ -1324,10 +1368,7 @@ export function Editor() {
       }
     },
     "engine.restart": restart,
-    "room.enter": ({ room }) => {
-      setRoom(room);
-      setSwapped(false);
-    },
+    "room.enter": ({ room }) => setRoom(room),
     "view.choose": ({ id, more }) => {
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
@@ -1374,8 +1415,24 @@ export function Editor() {
     "view.back": () =>
       isFree ? lookBack(free) : refused("badValue", "nobody looked around in this scene"),
     "view.small": ({ what }) => beside(() => setSmall(what))(),
-    "view.swap": beside(() => setSwapped(!swapped)),
+    "view.swap": () =>
+      hasTwo
+        ? setSwaps({ ...swaps, [room]: !swapped })
+        : refused("badValue", "there is only one picture in this room"),
     "view.hide": beside(() => setFolded(!folded)),
+    "plan.pan": planned(({ x, y }) => plan.change((is) => moved(is, x ?? 0, y ?? 0))),
+    "plan.zoom": planned(({ across }) =>
+      across >= LEAST && across <= MOST
+        ? plan.change((is) => zoomed(is, shapeOf(settings?.size), across))
+        : refused("outOfRange", `a plan is from ${LEAST} to ${MOST} meters wide`),
+    ),
+    "plan.fit": planned(fitPlan),
+    "plan.turn": planned(({ tilt, turn }) =>
+      (tilt ?? 0) < 0 || (tilt ?? 0) > LOWEST
+        ? refused("outOfRange", `it can be seen from 0 to ${LOWEST} degrees beside straight down`)
+        : plan.tilt(tilt ?? undefined, turn ?? undefined),
+    ),
+    "plan.cut": planned(({ height }) => plan.setCut(height ?? undefined)),
     "view.quality": ({ quality }) => setQuality(quality),
     "window.second": ({ shows }) => showSecond(shows),
     "layout.resize": ({ edge, size }) => {
@@ -1456,7 +1513,9 @@ export function Editor() {
     filmSeen: filmId !== undefined,
     camera: outline !== undefined && camerasIn(outline, inView).length > 0,
     around: isFree,
+    beside: hasTwo,
     small: room === "shoot",
+    plan: planScene !== undefined,
     folder: picker() !== undefined,
     dragging,
     list: listed,
@@ -1619,8 +1678,34 @@ export function Editor() {
   const chooses = { chosen, choose };
   const entity = chosenIn(outline, chosen).entity?.id;
   const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
-  const big = swapped ? beyond : "filmed";
-  const picture = { engine, shape: settings?.size, refuse };
+  /** What is beside what is filmed, unless that is the big one. */
+  const other = hasPlan ? (inView ? "above" : undefined) : beyond;
+  const [big, little] = swapped ? [other, "filmed" as const] : ["filmed" as const, other];
+  /** A picture is nothing that somebody did, so nobody misses it when the engine has stopped. */
+  const refuseToShow = (why: unknown) => running.current && refuse(why);
+  const picture = { engine, shape: settings?.size, refuse: refuseToShow };
+  const shared: Shared = {
+    engine,
+    refuse: refuseToShow,
+    turn,
+    outline,
+    look,
+    plan,
+    below,
+    lookAround,
+    touch: touchAt,
+    press: pressAt,
+    grab,
+    box: (box, more, covered, eye) => {
+      chooseIn({ box, more, covered }, eye).then((why) => why && refuse(why.refused.say));
+    },
+    size: settings?.size,
+    placing: here !== undefined,
+    all: every.map(({ id }) => id),
+    paths: seenPaths,
+    points: seenOn?.points ?? [],
+    open: bent,
+  };
   const library = outline && (
     <Library engine={engine} outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />
   );
@@ -1798,48 +1883,23 @@ export function Editor() {
         {left && <Edge of="left" sizes={sizes} change={setSizes} />}
         <div className="picture">
           <View
-            canvas={(over) => (
-              <Canvas id="main" what={big} quality={QUALITIES[quality]} {...picture}>
-                {over}
-              </Canvas>
-            )}
-            turn={turn}
-            filmed={big === "filmed"}
-            quality={quality}
-            setQuality={setQuality}
-            outline={outline}
-            size={picture.shape}
-            seen={seen}
-            look={look}
+            {...{ quality, setQuality, engine, outline, seen, look }}
             show={chooseShow}
-            lookAround={lookAround}
             free={isFree}
-            touch={touchAt}
-            pick={(at) => {
-              const { spot: point, aspect } = at;
-              if (playing || !seenNow) return;
-              return engine?.ask("view.pick", { ...seenNow.ask, point, aspect });
-            }}
-            press={pressAt}
-            grab={grab}
-            box={(box, more, covered) => {
-              chooseIn({ box, more, covered }).then((why) => why && refuse(why.refused.say));
-            }}
-            all={every.map(({ id }) => id)}
-            placing={here !== undefined}
-            engine={engine}
-            paths={seenPaths}
-            points={seenOn?.points ?? []}
-            open={bent}
-          />
+            hit={below.hit}
+          >
+            <Picture id="main" what={big} quality={QUALITIES[quality]} {...shared} />
+          </View>
           {has("small") && (
             <Small
-              canvas={<Canvas id="small" what={swapped ? "filmed" : beyond} {...picture} />}
+              canvas={<Picture id="small" what={little} {...shared} />}
               what={small}
               choose={setSmall}
               swapped={swapped}
               folded={folded}
-            />
+            >
+              {small === "above" && later && <later.Tools plan={plan} read={readAmount} />}
+            </Small>
           )}
         </div>
         {right && <Edge of="right" sizes={sizes} change={setSizes} />}
@@ -1853,7 +1913,11 @@ export function Editor() {
             {outline && has("values") && film && shot && later && (
               <later.CutTo outline={outline} shot={shot} />
             )}
-            {has("plan") && later && <later.Plan />}
+            {has("plan") && later && (
+              <later.Plan plan={plan} read={readAmount} swapped={swapped}>
+                <Picture id="plan" what={little} {...shared} />
+              </later.Plan>
+            )}
             {outline && has("grade") && later && (
               <later.Grade film={settings} run={run} drag={startDrag} />
             )}

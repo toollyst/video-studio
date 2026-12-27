@@ -96,12 +96,16 @@ impl Marks {
                     let axes = [x, y, z].map(|axis| f64::from(axis[i]));
                     f64::from(at[i]) + dot(axes, own.map(f64::from))
                 });
-                if -back <= camera.near {
-                    return Some([0, 0, size.width, size.height]);
-                }
+                let ahead = match camera.flat {
+                    Some(_) => 1.0,
+                    None if -back <= camera.near => {
+                        return Some([0, 0, size.width, size.height]);
+                    }
+                    None => -back,
+                };
                 let spot = [
-                    (1.0 - sx * right / back) / 2.0 * wide,
-                    (1.0 + sy * up / back) / 2.0 * high,
+                    (1.0 + sx * right / ahead) / 2.0 * wide,
+                    (1.0 - sy * up / ahead) / 2.0 * high,
                 ];
                 least = [0, 1].map(|i| least[i].min(spot[i]));
                 most = [0, 1].map(|i| most[i].max(spot[i]));

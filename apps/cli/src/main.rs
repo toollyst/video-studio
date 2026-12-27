@@ -63,11 +63,12 @@ kino <command>
         It ends with 1 when the file is broken, and says where. The file stays as it is.
 
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
-          [--camera <which>] [--report] -o <file.png>
+          [--camera <which> | --what plan] [--report] -o <file.png>
         one frame of the first film as a PNG. The first frame is 0.
         <time> is 2.5s, a timecode of the film like 00:00:07:05 or 7:05, 173f, or a whole number
         of flicks, of which a second has 705600000.
         <which> is another camera in the scene of that shot: its id, its label or its name.
+        A plan is all of that scene from above, and every kind of thing has one color in it.
         Without --size, the picture is as large as the film.
 
   pictures <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]

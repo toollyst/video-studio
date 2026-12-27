@@ -87,10 +87,10 @@ test("points are seen over the picture, as large wherever they are", async ({ pa
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await page.getByLabel("Open a project folder").setInputFiles(folder);
-  const marks = page.locator("[data-mark]");
+  const marks = page.locator("[data-panel=view] [data-mark]");
   await expect(marks).toHaveCount(20);
   await expect(page.getByText("Not as it should be yet")).toHaveCount(0);
-  const mark = (n: number) => page.locator(`[data-mark=pl_${id(n)}]`);
+  const mark = (n: number) => page.locator(`[data-panel=view] [data-mark=pl_${id(n)}]`);
   await expect(mark(1)).toHaveAttribute("fill", "rgb(0 255 0)");
   await expect(mark(0)).toHaveAttribute("fill", "rgb(255 153 0)");
   await expect(mark(0)).toContainText("P0");

@@ -19,18 +19,27 @@ const added = (a: Point, b: Point, times = 1): Point => [
   a[2] + b[2] * times,
 ];
 
-/** The direction in which a point of the picture lies. Its length means nothing. */
-function ray({ right, up, back }: Sight, [x, y]: Spot): Point {
-  const [a, b] = [2 * x - 1, 1 - 2 * y];
-  return [0, 1, 2].map(
-    (i) => (right[i] ?? 0) * a + (up[i] ?? 0) * b - (back[i] ?? 0),
-  ) as unknown as Point;
+/** Whether nothing gets smaller with the distance, as in a plan. */
+const isFlat = ({ across }: Sight) => across !== null;
+
+/**
+ * From where a point of the picture is seen, and in which direction. Its length means nothing.
+ * In a plan that is the same one everywhere, and what is behind the beginning is seen too.
+ */
+function ray(sight: Sight, [x, y]: Spot): [Point, Point] {
+  const { p, right, up, back } = sight;
+  const beside = added(added([0, 0, 0], right, 2 * x - 1), up, 1 - 2 * y);
+  return isFlat(sight)
+    ? [added(p, beside), added([0, 0, 0], back, -1)]
+    : [p, added(beside, back, -1)];
 }
 
-/** How far to the right, up and ahead of the camera something is. */
-function from({ p, right, up, back }: Sight, at: Point): Point {
+/** How far to the right, up and ahead of the camera something is. In a plan nothing is nearer. */
+function from(sight: Sight, at: Point): Point {
+  const { p, right, up, back } = sight;
   const way = added(at, p, -1);
-  return [dot(way, right) / dot(right, right), dot(way, up) / dot(up, up), -dot(way, back)];
+  const ahead = isFlat(sight) ? 1 : -dot(way, back);
+  return [dot(way, right) / dot(right, right), dot(way, up) / dot(up, up), ahead];
 }
 
 const spot = ([x, y, ahead]: Point): Spot => [(1 + x / ahead) / 2, (1 - y / ahead) / 2];
@@ -59,9 +68,11 @@ export function pieceOf(sight: Sight, a: Point, b: Point): [Spot, Spot] | undefi
  * What a hand moves something on that it holds at `held`, and by which point of it. What has a
  * `foot` stands on something and stays as high as it is, wherever it is taken and however low
  * the camera is. Anything else hangs in the air. It is moved level when the camera looks up or
- * down at it, and as in a flat picture when it looks straight ahead.
+ * down at it, and as in a flat picture when it looks straight ahead. In a plan it is always level,
+ * unless that is seen from the side.
  */
 export function planeOf(sight: Sight, held: Point, foot: Point | null): Plane {
+  if (isFlat(sight)) return { through: held, normal: levelIn(sight) };
   const way = added(held, sight.p, -1);
   const steep = way[1] / Math.hypot(...way);
   const level: Point = [0, 1, 0];
@@ -80,9 +91,14 @@ export function meets(
   at: Spot,
   most = FAR,
 ): Point | undefined {
-  const [way, to] = [ray(sight, at), added(through, sight.p, -1)];
+  const [start, way] = ray(sight, at);
+  const to = added(through, start, -1);
   const times = dot(to, normal) / dot(way, normal);
+  if (isFlat(sight)) return Number.isFinite(times) ? added(start, way, times) : undefined;
   const far = times * Math.hypot(...way);
   if (!(times > 0 && far <= most * Math.hypot(...to))) return undefined;
-  return added(sight.p, way, times);
+  return added(start, way, times);
 }
+
+/** What a hand moves something on in a plan. */
+export const levelIn = ({ back }: Sight): Point => (Math.abs(back[1]) < FLAT ? back : [0, 1, 0]);

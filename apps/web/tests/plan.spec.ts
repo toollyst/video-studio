@@ -1,0 +1,222 @@
+import { expect, type Page, test } from "@playwright/test";
+import { hash, howMany, listen } from "./film.ts";
+import { call } from "./kept.ts";
+
+test.use({ viewport: { width: 1601, height: 1200 } });
+listen();
+
+const SCENE = "sc_01kdvdna02e008000000000002";
+const BOX = "pl_01kdvdna0ae00800000000000a";
+const BALL = "pl_01kdvdna0be00800000000000b";
+type Point = [number, number, number];
+type Spot = readonly [number, number];
+
+const rows = (page: Page) =>
+  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+const chosen = (page: Page) => rows(page).and(page.locator("[aria-selected=true]"));
+const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
+const plan = (page: Page) => page.locator("[data-panel=plan] canvas");
+const big = (page: Page) => page.locator("[data-panel=view] canvas");
+const does = (page: Page, name: string) => page.locator(`[data-panel=plan] [data-do="${name}"]`);
+
+async function open(page: Page) {
+  await page.goto("/");
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(page.locator('[data-now-shot^="sh_"]')).toBeVisible();
+  await expect(plan(page)).toHaveAttribute("data-stamp", /^[1-9]/);
+}
+
+/** Once nothing changes there any more. */
+async function picture(page: Page, of = plan): Promise<string> {
+  let last = "";
+  await expect(async () => {
+    const before = last;
+    last = hash(await of(page).screenshot());
+    expect(last === before).toBe(true);
+  }).toPass();
+  return last;
+}
+
+/** Everything that the plan shows from the start, as the engine says it. */
+async function whole(page: Page): Promise<{ p: Point; across: number }> {
+  return JSON.parse(await call(page, "view.plan", { scene: SCENE, aspect: 16 / 9 }));
+}
+const ball = async (page: Page): Promise<Point> =>
+  JSON.parse(await call(page, "where", { placement: BALL, t: 0 })).p;
+
+/** Where a place is seen then. */
+function spotOf({ p, across }: { p: Point; across: number }, at: Point): Spot {
+  return [0.5 + (at[0] - p[0]) / across, 0.5 + ((at[2] - p[2]) / across) * (16 / 9)];
+}
+
+async function on(page: Page, [x, y]: Spot, [right, down]: Spot = [0, 0], of = plan) {
+  const box = await of(page).boundingBox();
+  if (!box) throw new Error("there is no picture");
+  await page.mouse.move(box.x + box.width * x + right, box.y + box.height * y + down);
+  return box.width;
+}
+async function drag(page: Page, from: Spot, by: Spot, button: "left" | "middle" | "right") {
+  const width = await on(page, from);
+  await page.mouse.down({ button });
+  await on(page, from, [by[0] / 2, by[1] / 2]);
+  await on(page, from, by);
+  await page.mouse.up({ button });
+  return width;
+}
+
+test("what is taken in the plan is chosen, and goes with the hand as high as it is", async ({
+  page,
+}) => {
+  await open(page);
+  const all = await whole(page);
+  const before = await ball(page);
+  const at = spotOf(all, before);
+  const steps = await howMany(history(page));
+  await on(page, at);
+  await expect(page.locator("[data-below]")).toHaveText(/Ball · top$/);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(chosen(page)).toHaveText(["Ball"]);
+  await expect(history(page)).toHaveCount(steps);
+
+  // The line around it is there by now.
+  const filmed = await picture(page, big);
+  // Only now does it go with the hand, and not the plan with it.
+  await page.waitForTimeout(450);
+  const width = await drag(page, at, [30, 45], "left");
+  await expect(history(page)).toHaveCount(steps + 1);
+  const after = await ball(page);
+  const meters = all.across / width;
+  for (const [i, way] of [30 * meters, 0, 45 * meters].entries()) {
+    expect(Math.abs((after[i] ?? 0) - (before[i] ?? 0) - way)).toBeLessThan(meters / 2);
+  }
+  // It is where the hand let go of it.
+  await on(page, at, [30, 45]);
+  await expect(page.locator("[data-below]")).toHaveText(/^\s*Ball/);
+  await expect(async () => expect(await picture(page, big)).not.toBe(filmed)).toPass();
+  await does(page, "plan.fit").first().click();
+  await call(page, "history.undo");
+  expect(await ball(page)).toEqual(before);
+  expect(await picture(page, big)).toBe(filmed);
+});
+
+test("the points of a path are taken in the plan too", async ({ page }) => {
+  await open(page);
+  const all = await whole(page);
+  await rows(page).filter({ hasText: "Box" }).click();
+  // The same ones are in both pictures.
+  const points = page.locator("[data-panel=plan] [data-point]");
+  await expect(points).toHaveCount(3);
+  await expect(page.locator("[data-panel=view] [data-point]")).toHaveCount(3);
+  const steps = await howMany(history(page));
+  const second = async (): Promise<Spot> => {
+    const [mark, box] = [
+      await points.nth(1).locator("rect").boundingBox(),
+      await plan(page).boundingBox(),
+    ];
+    if (!mark || !box) throw new Error("there is no point");
+    const [x, y] = [mark.x + mark.width / 2, mark.y + mark.height / 2];
+    return [(x - box.x) / box.width, (y - box.y) / box.height];
+  };
+  const places = async (): Promise<Point[]> => {
+    const { paths } = JSON.parse(await call(page, "motion.path", { placements: [BOX] }));
+    return paths[0].points.map(({ p }: { p: Point }) => p);
+  };
+  const [before, from] = [await places(), await second()];
+  const width = await drag(page, from, [30, -20], "left");
+  await expect(history(page)).toHaveCount(steps + 1);
+  await expect.poll(async () => (await second())[0] - from[0]).toBeCloseTo(30 / width, 2);
+  const [after, meters] = [await places(), all.across / width];
+  for (const [n, was] of before.entries()) {
+    const way = n === 1 ? [30 * meters, 0, -20 * meters] : [0, 0, 0];
+    for (const [i, x] of was.entries()) {
+      expect(Math.abs((after[n]?.[i] ?? 0) - x - (way[i] ?? 0))).toBeLessThan(meters / 2);
+    }
+  }
+});
+
+test("a hand draws the plan, makes it wider, turns it and cuts it", async ({ page }) => {
+  await open(page);
+  const all = await whole(page);
+  const at = spotOf(all, await ball(page));
+  const filmed = await picture(page, big);
+  const first = await picture(page);
+  const steps = await howMany(history(page));
+  const below = page.locator("[data-below]");
+
+  // What was under the hand still is.
+  await drag(page, at, [40, 60], "middle");
+  await expect(below).toHaveText(/Ball/);
+  await page.mouse.wheel(0, -800);
+  const near = await picture(page);
+  expect(near).not.toBe(first);
+  await on(page, at, [44, 64]);
+  await expect(below).toHaveText(/Ball/);
+  await does(page, "plan.fit").first().click();
+  await expect(async () => expect(await picture(page)).toBe(first)).toPass();
+
+  // From the side, and back to what was seen before.
+  const side = does(page, "plan.turn");
+  await drag(page, [0.5, 0.5], [30, 0], "middle");
+  const drawn = await picture(page);
+  await side.click();
+  await expect(side).toHaveAttribute("aria-pressed", "true");
+  const tilted = await picture(page);
+  expect(tilted).not.toBe(drawn);
+  await drag(page, [0.5, 0.5], [60, 20], "right");
+  expect(await picture(page)).not.toBe(tilted);
+  await side.click();
+  await expect(side).toHaveAttribute("aria-pressed", "false");
+  await expect(async () => expect(await picture(page)).toBe(drawn)).toPass();
+  await does(page, "plan.fit").first().click();
+
+  // The floor is lower than that, and the ball is higher.
+  const cut = does(page, "plan.cut");
+  await cut.fill("5cm");
+  await cut.press("Enter");
+  await expect(cut).toHaveValue("0.05");
+  await on(page, [at[0] + 0.001, at[1]]);
+  await expect(below).toHaveText(/Ball · /);
+  await expect(async () => expect(await picture(page)).not.toBe(first)).toPass();
+  await cut.fill("");
+  await cut.press("Enter");
+  await expect(async () => expect(await picture(page)).toBe(first)).toPass();
+
+  // All of that is in no project, and in no other picture.
+  await expect(history(page)).toHaveCount(steps);
+  expect(await picture(page, big)).toBe(filmed);
+});
+
+test("the plan can be the big picture, in every room for itself", async ({ page }) => {
+  await open(page);
+  const first = await picture(page);
+  const what = async (one: string, other: string) => {
+    await expect(big(page)).toHaveAttribute("data-what", one);
+    await expect(plan(page)).toHaveAttribute("data-what", other);
+  };
+  await what("filmed", "above");
+  await page.keyboard.press("v");
+  await what("above", "filmed");
+  const at = spotOf(await whole(page), await ball(page));
+  await on(page, at, [0, 0], big);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(chosen(page)).toHaveText(["Ball"]);
+  // So near that hardly anything else is seen.
+  await page.keyboard.press("f");
+  await on(page, [0.3, 0.5], [0, 0], big);
+  await expect(page.locator("[data-below]")).toHaveText(/Ball/);
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await what("filmed", "above");
+  await page.getByRole("button", { name: "Place", exact: true }).click();
+  await what("above", "filmed");
+  await page.keyboard.press("v");
+  await what("filmed", "above");
+  await does(page, "plan.fit").first().click();
+  await rows(page)
+    .filter({ hasText: "Ball" })
+    .click({ modifiers: ["Control"] });
+  await expect(chosen(page)).toHaveCount(0);
+  await expect(async () => expect(await picture(page)).toBe(first)).toPass();
+});

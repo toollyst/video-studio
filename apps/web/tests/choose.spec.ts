@@ -198,7 +198,7 @@ test("what is pinned is in nobody's way, and a point can be pressed", async ({ p
   const [id, scene] = ["pl_01kdvdna99e008000000000099", "sc_01kdvdna02e008000000000002"];
   const dropped = await call(page, "placement.drop", { id, scene, entity: goal, p: [0, 2.2, -4] });
   expect([made, dropped]).toEqual(["Done: 1 changed", "Done: 1 changed"]);
-  const mark = page.locator("[data-mark]");
+  const mark = page.locator("[data-panel=view] [data-mark]");
   await expect(mark).toBeVisible();
   await press(page, [0.02, 0.05]);
   await expect(chosen(page)).toHaveCount(0);

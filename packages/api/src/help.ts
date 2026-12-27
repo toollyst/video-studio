@@ -941,6 +941,38 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
     },
   },
+  "plan.cut": {
+    help: "Leaves out of the plan what is higher than this, like the roof of a house.",
+    args: {
+      height: "In meters. Without it everything is seen.",
+    },
+  },
+  "plan.fit": {
+    help: "Shows all of the scene in the plan, or all of what is chosen.",
+    args: {
+      what: "What has to be in it.",
+    },
+  },
+  "plan.pan": {
+    help: "Moves what the plan shows.",
+    args: {
+      x: "So many meters to the right of what is in its middle now.",
+      y: "So many meters farther up in it.",
+    },
+  },
+  "plan.turn": {
+    help: "Looks at the plan more from the side, or straight down again.",
+    args: {
+      tilt: "So many degrees from straight down, up to 89. Without it from the side, or back.",
+      turn: "So many degrees around what is in the middle.",
+    },
+  },
+  "plan.zoom": {
+    help: "Shows more or less in the plan.",
+    args: {
+      across: "So many meters from left to right, from 0.01 to 100000.",
+    },
+  },
   "play.seek": {
     help: "Goes to a moment of a film, also while it plays.",
     args: {
@@ -1335,6 +1367,17 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       reach: "How far from the hand that can be, in heights of the picture. Without it 0.012.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
       pinned: "Whether what is pinned counts. Without it it does.",
+    },
+  },
+  "view.plan": {
+    help: "From where a plan shows all of a scene, or all of some things: from above, and nothing gets smaller with the distance. It can be the `view` of `view.pick` and of the pictures.",
+    args: {
+      scene: "The scene.",
+      placements: "These things as they are at `t`. Without them everything, at any time.",
+      t: "The moment of the scene. Without it the first one.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      q: "From where, turned as a camera is. Without it straight down.",
+      aspect: "The width of the picture divided by its height.",
     },
   },
   "view.quality": {

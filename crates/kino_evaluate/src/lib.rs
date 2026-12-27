@@ -41,6 +41,9 @@ mod path_tests;
 mod place;
 #[cfg(test)]
 mod place_tests;
+mod plan;
+#[cfg(test)]
+mod plan_tests;
 mod progress;
 mod rig;
 #[cfg(test)]
@@ -68,7 +71,7 @@ mod trace_tests;
 mod waiting_tests;
 mod way;
 
-pub use alone::{above, evaluate_entity};
+pub use alone::evaluate_entity;
 pub use bake::{
     About, Fit, Four, Sight, Which, bake_axes, bake_keys, bake_path, bake_turn, just_within,
     mapped, mapped_axes, mapped_path, new_point, path_in,
@@ -91,6 +94,7 @@ pub use legs::{Leg, Legs, Passed, legs_of};
 pub use order::{in_order, moved_with};
 pub use path::SAME;
 pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
+pub use plan::{DOWN, above, above_these};
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};
 pub use scene::{

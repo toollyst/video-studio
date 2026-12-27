@@ -171,6 +171,7 @@ test("how much later is typed with its own sign, and read as frames", async ({ p
 
   // Every four pixels are a frame, and it stays as far from the nearest one as it was.
   const name = page.getByText("Later by", { exact: true }).first();
+  await name.scrollIntoViewIfNeeded();
   const at = await name.boundingBox();
   const [x, y] = [(at?.x ?? 0) + 5, (at?.y ?? 0) + (at?.height ?? 0) / 2];
   await page.mouse.move(x, y);

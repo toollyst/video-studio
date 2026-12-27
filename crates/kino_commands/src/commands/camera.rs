@@ -38,6 +38,10 @@ fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
     if let Some((name, _)) = view.unknown.first_key_value() {
         return Err(Refusal::bad(format!("\"{name}\" is not known in \"view\"")));
     }
+    if view.across.is_some() || view.cut.is_some() {
+        let why = "a view with \"across\" is a plan, and no camera sees like that yet";
+        return Err(Refusal::bad(why));
+    }
     work.scene(scene)?;
     let body = Body::Camera(CameraBody {
         sensor: view.sensor,

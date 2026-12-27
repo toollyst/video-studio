@@ -118,7 +118,7 @@ export async function start(
   await page.locator('[data-do="jobs.show"]').click();
 }
 
-const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+export const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 /** Where a project keeps this picture. */
 export const pathOf = (bytes: Buffer) => `assets/${hash(bytes).slice(0, 2)}/${hash(bytes)}.png`;
 

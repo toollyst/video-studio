@@ -67,7 +67,7 @@ fn a_ball_is_what_the_formulas_say() {
                 [(point[0] + 0.5) / 320.0, (point[1] + 0.5) / 180.0],
                 320.0 / 180.0,
             );
-            let ray = ray.unwrap();
+            let (_, ray) = ray.unwrap();
             let (b, c) = (dot([0.0, 0.0, 4.0], ray), 15.0);
             let inside = b * b - c;
             assert!(inside > 0.1, "it is on the ball");
