@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use kino_audio::{Depth, Mixer, Wav, wav_head, write_samples};
+use kino_audio::{Depth, Format, Mixer, Rate, Sound, wav_head, write_samples};
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
 use kino_evaluate::{heard_of, sample_at, sounds_of};
@@ -17,45 +17,58 @@ use crate::outline::{object, or_nothing, text};
 /// So many seconds are mixed at once. Only the files that are heard in these are needed.
 const PIECE: i64 = 10;
 
+/// Nobody hears what is no louder than this: 60 dB less than the loudest there is.
+const QUIET: f32 = 0.001;
+
 /// How a file is called that somebody can only listen to.
-fn path_of(hash: &str) -> String {
+fn path_of(hash: &str, ending: &str) -> String {
     let folder = hash.get(..2).unwrap_or_default();
-    format!("assets/{folder}/{hash}.wav")
+    format!("assets/{folder}/{hash}.{ending}")
 }
 
 /// Every place where the sound with this hash can be: a project does not say of what sort it is.
 #[must_use]
-pub fn sound_paths(hash: &str) -> [String; 1] {
-    [path_of(hash)]
+pub fn sound_paths(hash: &str) -> [String; 3] {
+    Format::ALL.map(|format| path_of(hash, format.ending()))
+}
+
+/// Where to look for it, for whoever reads that.
+#[must_use]
+pub(crate) fn sound_place(hash: &str) -> String {
+    path_of(hash, "*")
 }
 
 /// The answer to `sound.add`: what this file is, and where in a project it has to be kept.
-/// `length` is in flicks.
+/// `length` is in flicks, and so is `silence`, which is how long nobody hears anything at its
+/// beginning. `bits` is 0 in a file that has no numbers of its own.
 ///
 /// ```json
-/// {"asset":"9f86…", "name":"door.wav", "length":705600000, "rate":48000, "channels":2,
-///  "bits":24, "float":false}
+/// {"asset":"9f86…", "name":"door.wav", "format":"wav", "length":705600000, "silence":0,
+///  "rate":48000, "channels":2, "bits":24, "float":false}
 /// ```
 ///
 /// # Errors
 /// When it is no sound that can be used.
 pub fn sound_file(name: &str, bytes: &[u8]) -> Result<(String, String), Refusal> {
-    let wav = Wav::of(bytes).map_err(|why| Refusal::bad(format!("{name}: {why}")))?;
+    let sound = Sound::of(bytes).map_err(|why| Refusal::bad(format!("{name}: {why}")))?;
+    let long = |frames| time_of(frames, sound.rate).write();
     let hash = sum(bytes);
     let is = object([
         ("asset", text(&hash)),
         ("name", text(name)),
-        ("length", length_of(&wav).write()),
-        ("rate", i64::from(wav.rate).write()),
-        ("channels", (wav.channels as i64).write()),
-        ("bits", i64::from(wav.bits).write()),
-        ("float", wav.float.write()),
+        ("format", text(sound.format.ending())),
+        ("length", long(sound.frames)),
+        ("silence", long(sound.silence(bytes, QUIET))),
+        ("rate", i64::from(sound.rate).write()),
+        ("channels", (sound.channels as i64).write()),
+        ("bits", i64::from(sound.bits).write()),
+        ("float", sound.float.write()),
     ]);
-    Ok((path_of(&hash), line(&is)))
+    Ok((path_of(&hash, sound.format.ending()), line(&is)))
 }
 
-fn length_of(wav: &Wav) -> Time {
-    let flicks = i128::from(wav.frames) * i128::from(FLICKS_PER_SECOND) / i128::from(wav.rate);
+fn time_of(frames: i64, rate: u32) -> Time {
+    let flicks = i128::from(frames) * i128::from(FLICKS_PER_SECOND) / i128::from(rate);
     Time::from_flicks(i64::try_from(flicks).unwrap_or(i64::MAX))
 }
 
@@ -169,7 +182,7 @@ fn unreal(bits: i64) -> f32 {
 }
 
 /// A file of sounds, or why it cannot be used.
-type Opened = Result<(Wav, Vec<u8>), String>;
+type Opened = Result<(Sound, Vec<u8>), String>;
 
 /// Makes one file out of all sounds of a film, one piece after another: ask what is
 /// [`needed`](Self::needed), [`give`](Self::give) all of it, and take the [`next`](Self::next)
@@ -182,6 +195,8 @@ pub struct SoundFile {
     left: Range<i64>,
     depth: Depth,
     files: BTreeMap<String, Opened>,
+    /// For every number of samples in a second that a file has and the film has not.
+    rates: Vec<Rate>,
     /// How many samples were too loud for the file.
     pub loud: usize,
     /// How many sounds were heard.
@@ -230,6 +245,7 @@ impl SoundFile {
             left: from..to,
             depth,
             files: BTreeMap::new(),
+            rates: Vec::new(),
             loud: 0,
         })
     }
@@ -327,6 +343,7 @@ impl SoundFile {
             left: first..end,
             depth: depths.into_iter().find(|one| *one as i64 == depth)?,
             files: BTreeMap::new(),
+            rates: Vec::new(),
             loud: 0,
         })
     }
@@ -375,17 +392,14 @@ impl SoundFile {
     /// The file with this hash, or `None` when there is none.
     pub fn give(&mut self, hash: &str, bytes: Option<Vec<u8>>) {
         let rate = self.heard.rate;
-        let opened = bytes.ok_or_else(|| format!("its file {} is missing", path_of(hash)));
-        let opened = opened.and_then(|bytes| {
-            let wav = Wav::of(&bytes)?;
-            if wav.rate != rate {
-                return Err(format!(
-                    "its file has {} samples in a second, and only {rate} can be used yet",
-                    wav.rate
-                ));
+        let opened = bytes.ok_or_else(|| format!("its file {} is missing", sound_place(hash)));
+        let opened = opened.and_then(|bytes| Ok((Sound::of(&bytes)?, bytes)));
+        if let Ok((sound, _)) = &opened {
+            let has = sound.rate;
+            if has != rate && !self.rates.iter().any(|one| one.from == has) {
+                self.rates.push(Rate::new(has, rate));
             }
-            Ok((wav, bytes))
-        });
+        }
         if let Err(why) = &opened {
             for one in self.heard.sounds.iter().filter(|one| one.file == hash) {
                 let say = &mut self.names[one.number].1;
@@ -406,8 +420,9 @@ impl SoundFile {
         }
         let mut samples = vec![[0.0; 2]; (piece.end - piece.start) as usize];
         let find = |hash: &str| {
-            let (wav, bytes) = self.files.get(hash)?.as_ref().ok()?;
-            Some((wav, &bytes[..]))
+            let (sound, bytes) = self.files.get(hash)?.as_ref().ok()?;
+            let rate = self.rates.iter().find(|one| one.from == sound.rate);
+            Some((sound, &bytes[..], rate))
         };
         Mixer::new(&self.heard, piece.clone(), &find).mix(piece.start, &mut samples);
         self.loud += write_samples(samples.as_flattened(), self.depth, to);

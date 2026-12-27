@@ -207,6 +207,8 @@ export function Editor() {
   const [joint, setJoint] = useState<Joint>();
   /** The sound of the film that is chosen when nothing else is. */
   const [sound, setSound] = useState("");
+  /** How long the one that was added last is silent at its beginning. */
+  const [added, setAdded] = useState<{ sound: string; silence: number }>();
   /** Whether a press on the strip cuts there. */
   const [tool, setTool] = useState(false);
   const [time, setTime] = useState(BEGINNING);
@@ -1178,7 +1180,9 @@ export function Editor() {
       const more = { tracks: all.tracks, track: track ?? its };
       const isShot = "frames" in shots && at < shots.frames;
       const t = startOf(at, fps);
-      if (await run(putSound({ id, film, file: is, t, isShot, ...more }))) chooseSound(id);
+      if (!(await run(putSound({ id, film, file: is, t, isShot, ...more })))) return;
+      chooseSound(id);
+      setAdded({ sound: id, silence: is.silence });
     } catch (error) {
       return refused("badValue", error instanceof Error ? error.message : String(error));
     }
@@ -2035,7 +2039,13 @@ export function Editor() {
               <later.Grade film={settings} run={run} drag={startDrag} />
             )}
             {has("sounds") && later && (
-              <later.Sounds {...{ engine, run }} film={settings} chosen={sound} jobs={list} />
+              <later.Sounds
+                {...{ engine, run }}
+                film={settings}
+                chosen={sound}
+                added={added}
+                jobs={list}
+              />
             )}
             {outline && has("values") && later && (
               <later.Values

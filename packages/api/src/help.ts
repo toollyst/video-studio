@@ -1336,7 +1336,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "sound.add": {
-    help: "Lets somebody choose a WAV file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film.",
+    help: "Lets somebody choose a WAV, FLAC or MP3 file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film.",
     args: {
       track: "The track. Without it that of the chosen sound, or the first one, or a new one.",
     },

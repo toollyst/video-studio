@@ -53,7 +53,7 @@ async function add(page: Page, name: string, buffer: Buffer, n = 0) {
   await field(page, "Frame").fill(`${n}`);
   await field(page, "Frame").blur();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add a WAV file" }).click();
+  await page.getByRole("button", { name: "Add a sound file" }).click();
   await (await chooser).setFiles({ name, mimeType: "audio/wav", buffer });
 }
 
@@ -223,20 +223,55 @@ test("the film can be listened to on the page", async ({ page }) => {
   await expect(page.locator("[data-panel=sounds] output")).toHaveText("1 sound");
 });
 
+test("an MP3, a FLAC and what comes from a disc are heard as well", async ({ page }, info) => {
+  await open(page);
+  const files = ["steady.mp3", "two.flac", "fine.flac"];
+  for (const [i, name] of files.entries()) {
+    await add(page, name, readFileSync(`tests/sounds/${name}`), 24 * i);
+    await expect(blocks(page)).toHaveCount(i + 1);
+  }
+  // Each of them is silent for 3000 samples, and a third of a second long.
+  await expect(blocks(page)).toHaveText(["steady", "two", "fine"]);
+  expect(await place(blocks(page).nth(1))).toEqual([1, 1.33]);
+  const panel = page.locator("[data-panel=sounds]");
+  await expect(panel).toContainText("Its first 31 ms are silent");
+  await panel.getByRole("button", { name: "Cut them off" }).click();
+  await expect(panel).not.toContainText("silent");
+  expect(await place(blocks(page).nth(2))).toEqual([2, 2.3]);
+  await undo(page);
+  await expect(panel).toContainText("Its first 31 ms are silent");
+
+  // On the desktop the same comes out of it, to the last bit.
+  const made = await make(page);
+  writeFileSync(info.outputPath("page.wav"), made);
+  await expect(page.locator("[data-saved]").first()).toHaveText("Saved");
+  const zip = page.waitForEvent("download");
+  await page.locator('[data-do="project.download"]').first().click();
+  await (await zip).saveAs(info.outputPath("project.zip"));
+  const loud = (from: number) => {
+    const all = between(made, from, from + 0.4);
+    let at = 0;
+    while (at < all.length && Math.abs(all.readInt16LE(at + 1)) < 300) at += STEP;
+    return at / STEP;
+  };
+  // An MP3 is a little unsure right before something loud.
+  for (const [from, first, most] of [
+    [0, 3265, 40],
+    [1, 3265, 5],
+    [2, 1500, 5],
+  ] as const) {
+    expect(Math.abs(loud(from) - first), `${from}`).toBeLessThanOrEqual(most);
+  }
+});
+
 test("what cannot be heard says why", async ({ page }) => {
   await open(page);
   await add(page, "text.wav", Buffer.from("no sound at all"));
   await expect(page.getByRole("alert")).toContainText("text.wav");
   await expect(page.locator("[data-track]")).toHaveCount(0);
 
-  await add(page, "disc.wav", noise(0.5, 3, 44_100));
   await add(page, "door.wav", noise(1, 1), 24);
-  await expect(blocks(page)).toHaveCount(2);
-  const file = await make(page);
-  expect(between(file, 1, 2).equals(noise(1, 1).subarray(44))).toBe(true);
-  await page.getByRole("button", { name: "Jobs" }).click();
-  await expect(page.locator("[data-job] output")).toContainText("44100 samples in a second");
-
+  await expect(blocks(page)).toHaveCount(1);
   // One that belongs to a shot is silent when that is not in the film any more.
   await call(page, "shot.setEnabled", { shot: "sh_01kdvdna0pe00800000000000p", enabled: false });
   await expect(blocks(page)).toHaveCount(0);
