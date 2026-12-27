@@ -118,6 +118,7 @@ pub fn answer_sounds(project: &Project, id: FilmId) -> Result<Json, Refusal> {
             ("gain", gain.write()),
             ("fadeIn", sound.fade_in.write()),
             ("fadeOut", sound.fade_out.write()),
+            ("faded", sound.faded.write()),
             ("onShotEnd", text(&sound.on_shot_end)),
             ("heard", one.heard.write()),
             ("say", one.say.write()),
@@ -276,7 +277,9 @@ impl SoundFile {
             to.text(&one.file);
             to.all([one.number as i64, one.start, one.from]);
             // No length is below 0.
-            to.all([one.len.unwrap_or(-1), one.fades[0], one.fades[1]]);
+            to.all([one.len.unwrap_or(-1)]);
+            to.all(one.fades);
+            to.all(one.faded);
             to.all([one.bus as i64]);
             to.count(one.gain.len());
             for (at, gain) in &one.gain {
@@ -313,7 +316,8 @@ impl SoundFile {
         }
         for _ in 0..from.number()? {
             let file = from.text()?;
-            let [number, start, begins, len, comes, goes, bus] = from.all()?;
+            let [number, start, begins, len] = from.all()?;
+            let (fades, faded, [bus]) = (from.all()?, from.all()?, from.all()?);
             let mut one = Sounding {
                 number: number as usize,
                 file,
@@ -321,7 +325,8 @@ impl SoundFile {
                 from: begins,
                 len: (len >= 0).then_some(len),
                 gain: Vec::new(),
-                fades: [comes, goes],
+                fades,
+                faded,
                 bus: bus as usize,
             };
             for _ in 0..from.number()? {

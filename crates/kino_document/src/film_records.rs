@@ -151,14 +151,15 @@ record! {
     /// `speech`, `voice`, `crowd`, `effect`, `foley`, `ambience` or `music`. What is `spoken` is
     /// another one in each language. It begins `from` there in its file. `gain` is in dB, and
     /// the moments of its keys are those of the file. When `onShotEnd` is `cut`, it ends together
-    /// with the shot that it is attached to.
+    /// with the shot that it is attached to. `faded` is how much of `fadeIn` was over before it
+    /// begins, and how much of `fadeOut` comes after its end, because it was cut there.
     Sound {
         id: SoundId, track: TrackId, name: String = String::new(), asset: Option<String> = None,
         entity: Option<EntityId> = None => asleep, kind: String = String::new(),
         spoken: bool = false => asleep, anchor: Anchor,
         from: Time = Time::default(), len: Option<Time> = None,
         gain: Value<f64> = Value::Fixed(0.0), fade_in as "fadeIn": Time = Time::default(),
-        fade_out as "fadeOut": Time = Time::default(),
+        fade_out as "fadeOut": Time = Time::default(), faded: [Time; 2] = [Time::default(); 2],
         on_shot_end as "onShotEnd": String = String::new(),
         line: Option<LineId> = None => asleep, fx: Json = none() => asleep,
         sends: Json = none() => asleep,

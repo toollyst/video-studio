@@ -217,6 +217,8 @@ function heard(file: string): Float32Array {
 }
 
 test("a film with pictures has its sounds in it, at the same moment", async ({ page }, info) => {
+  // Two films of 96 pictures take long without a graphics card.
+  test.setTimeout(120_000);
   await open(page);
   await add(page, "door.wav", noise(1, 1), 24);
   await add(page, "steps.wav", noise(0.5, 2, 44_100), 72);

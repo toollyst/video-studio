@@ -247,6 +247,7 @@ pub fn heard_of(
             len: end.map(|end| (end - start).max(0)),
             gain: gains(&sound.gain, rate, first, last),
             fades: [sound.fade_in, sound.fade_out].map(|len| sample_at(len, rate).max(0)),
+            faded: sound.faded.map(|len| sample_at(len, rate).max(0)),
             bus: bus(sound.track).unwrap_or(0),
         })
     });

@@ -5,6 +5,7 @@
 //! constant, only `Json` and what is here. It never changes an `id`.
 
 mod audio_1;
+mod audio_2;
 mod entity_1;
 mod entity_2;
 mod entity_3;
@@ -59,7 +60,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 35] = [
+const ALL: [Raise; 36] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -95,6 +96,7 @@ const ALL: [Raise; 35] = [
     placements_4::RAISE,
     shots_1::RAISE,
     audio_1::RAISE,
+    audio_2::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {
