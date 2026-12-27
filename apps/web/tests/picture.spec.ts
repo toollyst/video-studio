@@ -461,7 +461,9 @@ test("a project whose pictures have no room is not opened, and nothing is left o
   const before = await projects();
   await only(4 << 20);
   await page.getByLabel("Open a project folder").setInputFiles(folder);
-  await expect(page.getByRole("alert")).toContainText("there is no room left");
+  // As much as there is room for is written first.
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("there is no room left", { timeout: 20_000 });
   await expect(field(page, "Metal")).toHaveValue("1");
   expect(await projects()).toEqual(before);
   // The one that is open is still saved.

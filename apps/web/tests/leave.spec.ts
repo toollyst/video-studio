@@ -140,6 +140,8 @@ test("letters can be marked past the edge of a field while something is typed", 
   page,
 }) => {
   await entity(page, "Box").click();
+  // Its scene opens, which moves everything a line down.
+  await expect(page.getByRole("region", { name: "Cut to" })).toBeVisible();
   // To ask the engine would leave the field.
   const steps = page.getByRole("list", { name: "History" }).getByRole("listitem");
   let count = await howMany(steps);

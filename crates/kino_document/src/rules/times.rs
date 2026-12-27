@@ -8,7 +8,7 @@ use crate::change::{Place, Step};
 use crate::field::During;
 use crate::files::Project;
 use crate::records::{Length, Motion, Point, TurnAxes};
-use crate::scene_records::Axes;
+use crate::scene_records::{Axes, Row};
 use crate::value::{Key, Value};
 
 /// Keys that come too early are left out, so nothing stops because of them.
@@ -150,6 +150,9 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                     out.push(Broken::new(Rule::Times, at, path, say, "let it end later"));
                 }
             }
+        }
+        Place::Row(_, id) if let Some((_, Row::Sound(is))) = project.rows.get(&id) => {
+            own(&is.gain, project, at, vec![field("gain")], out);
         }
         Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
             for (path, is) in entity.body.lengths().into_iter().flatten() {

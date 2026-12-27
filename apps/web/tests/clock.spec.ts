@@ -149,6 +149,7 @@ test("how much later is typed with its own sign, and read as frames", async ({ p
     ["0.25s", "00:00:00:06", 0.25],
     ["-1:00", "-00:00:01:00", -1],
     ["6", "00:00:00:06", 0.25],
+    ["+0.5s", "00:00:00:18", 0.75],
     // This is no frame, and stays exactly what it was.
     ["0.26s", "00:00:00:06", 0.26],
   ] as const) {

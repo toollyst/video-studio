@@ -38,6 +38,14 @@ pub struct Flat {
     pub last: f64,
 }
 
+impl Flat {
+    /// Whether something there is not cut off.
+    #[must_use]
+    pub fn shows(&self, at: [f64; 3]) -> bool {
+        dot(self.toward, at) <= self.first
+    }
+}
+
 impl Default for Camera {
     fn default() -> Self {
         Self {

@@ -109,6 +109,12 @@ fn a_time_is_read_from_the_first_timecode_on() {
             5,
             r#"{"t":-176400000,"frame":-7,"text":"-00:00:00;07"}"#,
         ),
+        (
+            "shift",
+            "+1s",
+            -352_800_000,
+            r#"{"t":352800000,"frame":15,"text":"00:00:00;15"}"#,
+        ),
     ] {
         let is = world.typed(film, what, text, &format!(r#","now":{now}"#));
         assert_eq!(is, said, "{what} {text}");

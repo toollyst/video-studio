@@ -74,7 +74,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     (
         "film.json",
-        "aspect basedOn lock grades sections layers audio",
+        "aspect basedOn lock grades sections layers audio/buses/*/channels audio/buses/*/fx",
     ),
     (
         "shots.jsonl",
@@ -85,7 +85,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ("transitions.jsonl", "all transition"),
     ("layers.jsonl", "all clip"),
     ("markers.jsonl", "all marker"),
-    ("audio.jsonl", "all sound"),
+    ("audio.jsonl", "entity spoken line fx sends"),
     ("story/lines.jsonl", "all line"),
     ("scores/", "all score"),
     ("editions/", "all edition"),
@@ -219,7 +219,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 176);
+    assert_eq!(wanted.len(), 181);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

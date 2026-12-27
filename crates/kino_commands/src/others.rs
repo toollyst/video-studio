@@ -8,9 +8,9 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
-    FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
-    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SIGHT,
-    SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
+    NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
+    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -261,6 +261,45 @@ define! {
         aspect: f64 => ["1.7778"],
     }
 
+    /// Where an entity comes to be when a hand lets go of it at a point of the picture. It stands
+    /// on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is
+    /// it stands at the height 0, and in the sky it is as far away as what is in the middle of the
+    /// picture. `placement.drop` puts it there with this `p`, `q` and `s`.
+    Question "view.landing" -> Either(&[LANDING, REFUSED]), See, Quick,
+        ["놓일 자리", "Where something would land"],
+    LandingOf {
+        /// What the hand holds.
+        entity: EntityId => ["\"en_…\""],
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// From (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.7778"],
+        /// Whether it stays in the air, whatever there is.
+        air: Option<bool>,
+        /// What does not count, because it is in the hand already.
+        without: Option<PlacementId>,
+        /// Up to so many degrees it is turned to either side. Without it not at all.
+        turn: Option<f64>,
+        /// Up to such a part of its size it is larger or smaller, below 1. Without it not at all.
+        size: Option<f64>,
+        /// With the same number it is turned and sized in the same way.
+        seed: Option<i64>,
+    }
+
     /// The place on which something stands. `null` when it hangs in the air.
     Question "under" -> UNDER, See, Quick, ["무엇 위에 있나", "What something stands on"],
     Under {
@@ -278,6 +317,14 @@ define! {
         film: FilmId,
     }
 
+    /// The tracks of a film, and when every sound on them begins and ends.
+    Question "film.sounds" -> Either(&[FILM_SOUNDS, REFUSED]), See, Quick,
+        ["영화의 소리", "The sounds of a film"],
+    SoundsOf {
+        /// The film.
+        film: FilmId,
+    }
+
     /// Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames,
     /// `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning.
     /// How long something is and how much later are read in the same way.
@@ -290,8 +337,8 @@ define! {
         kind as "as": String where ["film", "start", "scene", "length", "shift"],
         /// The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.
         film: Option<FilmId>,
-        /// What it is now, from which `+` and `-` go on. Without it 0. How much later is not
-        /// counted from there: `-12` is 12 frames earlier than without it.
+        /// What it is now, from which `+` and `-` go on. Without it 0. Only for how much later,
+        /// `-12` is 12 frames below 0, and not less than now.
         now: Option<Time>,
     }
 
@@ -615,6 +662,22 @@ define! {
         y: Option<f64>,
         /// How far the wheel goes. Less than 0 is nearer.
         nearer: Option<f64>,
+    }
+
+    /// Takes something from the library in hand. The next press on a picture puts it there.
+    App "placement.hold" -> NOTHING, See, Quick, ["손에 들기", "Take in hand"] when ["entity", "scene"],
+    HoldEntity {
+        /// What to put there.
+        entity: EntityId => ["\"en_…\""],
+    }
+
+    /// Chooses how different things are from each other that a hand puts into a scene.
+    App "placement.vary" -> NOTHING, See, Quick, ["하나마다 다르게", "Make each one differ"],
+    VaryPlaced {
+        /// Up to so many degrees each is turned to either side, from 0 to 180.
+        turn: Option<f64> => ["15"],
+        /// Up to such a part of its size each is larger or smaller, from 0 to 0.9.
+        size: Option<f64> => ["0.1"],
     }
 
     /// Goes back to what was seen before somebody looked around.

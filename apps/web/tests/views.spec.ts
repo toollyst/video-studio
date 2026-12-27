@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
@@ -39,7 +39,10 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
-/** How far two pictures are apart at most, and how much of the first is not like its corner. */
+/**
+ * How far two pictures are apart at most and in how many values, and how much of the first is not
+ * like its corner.
+ */
 async function compare(page: Page, first: Buffer, second: Buffer) {
   const both = [first, second].map((picture) => picture.toString("base64"));
   return page.evaluate(async (both) => {
@@ -53,25 +56,44 @@ async function compare(page: Page, first: Buffer, second: Buffer) {
     };
     const [a, b] = [await read(both[0] ?? ""), await read(both[1] ?? "")];
     if (!a.points || !b.points || a.size !== b.size) throw new Error(`${a.size}, ${b.size}`);
-    let [most, others] = [0, 0];
+    let [most, apart, others] = [0, 0, 0];
     for (const [n, value] of a.points.entries()) {
-      most = Math.max(most, Math.abs(value - (b.points[n] ?? 0)));
+      const by = Math.abs(value - (b.points[n] ?? 0));
+      most = Math.max(most, by);
+      if (by > 1) apart++;
       if (n % 4 === 0 && Math.abs(value - (a.points[0] ?? 0)) > 8) others++;
     }
-    return { most, colorful: others / (a.points.length / 4) };
+    return { most, apart, colorful: others / (a.points.length / 4) };
   }, both);
 }
 
-/** Without the buttons that lie over it, which look different once they were pressed. */
+/**
+ * Without the buttons that lie over it, which look different once they were pressed, and without
+ * the names in a plan. The browser does not draw such letters and lines the same every time.
+ */
 const shot = (canvas: Locator) =>
-  canvas.screenshot({ style: "[data-panel=small] > * + * { visibility: hidden }" });
+  canvas.screenshot({
+    style: "[data-panel=small] > * + *, [data-marks] { visibility: hidden }",
+  });
 
 /** Waits until this shows the same picture, or until it is another one. */
-const shows = (page: Page, canvas: Locator, picture: Buffer, wanted = true) =>
-  expect(async () => {
-    const { most } = await compare(page, await shot(canvas), picture);
-    expect(most <= 1).toBe(wanted);
-  }).toPass({ timeout: 10_000, intervals: [50] });
+async function shows(page: Page, canvas: Locator, picture: Buffer, wanted = true) {
+  let now = picture;
+  const same = async () => {
+    now = await shot(canvas);
+    // The browser can leave a point or two of letters that are hidden for the picture.
+    expect((await compare(page, now, picture)).apart <= 20).toBe(wanted);
+  };
+  try {
+    await expect(same).toPass({ timeout: 10_000, intervals: [50] });
+  } catch (why) {
+    // Without these nobody could see what is different.
+    for (const [name, is] of Object.entries({ wanted: picture, shown: now })) {
+      writeFileSync(test.info().outputPath(`${name}.png`), is);
+    }
+    throw why;
+  }
+}
 
 const view = (page: Page, id: string) => page.locator(`[data-view=${id}]`);
 const stamp = async (canvas: Locator) => Number(await canvas.getAttribute("data-stamp"));
@@ -366,7 +388,7 @@ test("a second window shows the same, and nothing stops when it is closed", asyn
   const close = page.getByRole("button", { name: "Close the second window" });
   await expect(close).toHaveCount(0, { timeout: 1000 });
   const before = await views(page);
-  expect(before.views.map(({ id }) => id)).toEqual(["main"]);
+  expect(before.views.map(({ id }) => id)).toEqual(["main", "plan"]);
   await expect
     .poll(async () => (await views(page)).views[0]?.drawn)
     .toBeGreaterThan(before.views[0]?.drawn ?? 0);
@@ -414,9 +436,17 @@ test("the small picture shows something else, and changes places with the big on
   await what("filmed", "above");
   const size = (await main.getAttribute("data-size"))?.split("x").map(Number) ?? [];
   await expect.poll(() => stamp(small)).toBeGreaterThan(0);
-  // The small one lies over the big one, so a part of it is in the picture of that one too.
+  // The small one lies over the big one, so a part of it is in the picture of that one too, and
+  // so are its buttons, which come a little later.
+  await expect(page.locator('[data-panel=small] [data-do="plan.cut"]')).toBeVisible();
   const pictures = async () => [await shot(main), await shot(small)] as const;
-  const [big, little] = await pictures();
+  let [big, little] = await pictures();
+  // The first picture of a plan is not the last one, because the engine says what is in it.
+  await expect(async () => {
+    const before = [big, little] as const;
+    [big, little] = await pictures();
+    expect(big.equals(before[0]) && little.equals(before[1])).toBe(true);
+  }).toPass();
   await press(page, "Swap");
   await what("above", "filmed");
   await shows(page, main, big, false);

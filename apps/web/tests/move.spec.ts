@@ -80,7 +80,11 @@ async function find(page: Page, name: string, ys: number[]): Promise<[number, nu
 async function box(page: Page, kind?: string) {
   await page.goto("/");
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
-  if (kind) await press(page, `New: ${kind}`);
+  if (kind) {
+    await press(page, `New: ${kind}`);
+    // Until it is open, what is done goes into the project that is still there.
+    await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
+  }
   await press(page, "+ Make");
   await press(page, "Box");
   await field(page, "Name of the new one").press("Enter");
@@ -135,7 +139,9 @@ test("a box moves because it is put somewhere else in another second", async ({ 
 
   await field(page, "Point 2").fill("교차로");
   await field(page, "Point 2").press("Enter");
-  await expect(page.locator("[data-panel=view] [data-point]").filter({ hasText: "교차로" })).toHaveCount(1);
+  await expect(
+    page.locator("[data-panel=view] [data-point]").filter({ hasText: "교차로" }),
+  ).toHaveCount(1);
   await expect(page.locator("[data-panel=view] [data-path='3']")).toContainText("Box");
 
   // The whole path goes along with Shift, and no new point comes.

@@ -29,6 +29,7 @@ mod in_shot;
 mod in_shot_tests;
 mod kept;
 mod keys;
+mod landing;
 mod layers;
 mod legs;
 mod moves;
@@ -53,6 +54,7 @@ mod scene;
 mod shape;
 #[cfg(test)]
 mod shape_tests;
+mod sounds;
 mod stack;
 #[cfg(test)]
 mod stack_tests;
@@ -89,12 +91,13 @@ pub use frame::{Frame, apart, leaning, swapped, times, undone};
 pub use hit::{Foot, Ground, Hit, Ray, side_of};
 pub use kept::Kept;
 pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
+pub use landing::{Landing, LetGo};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use order::{in_order, moved_with};
 pub use path::SAME;
 pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
-pub use plan::{DOWN, above, above_these};
+pub use plan::{DOWN, Marks, Named, Unseen, above, above_these, unseen};
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};
 pub use scene::{
@@ -102,6 +105,7 @@ pub use scene::{
     shapes_in, whereabouts,
 };
 pub use shape::{Form, Shape};
+pub use sounds::{FilmSound, begins, heard_of, sample_at, sounds_of};
 pub use stack::{
     Angles, LayerNow, Now, adds, angle_hidden, is_alone, laid_at, layers_now, looks, order_of,
     place_for, tells, that_count, that_lean, value_for,

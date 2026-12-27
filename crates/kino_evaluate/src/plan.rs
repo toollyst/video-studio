@@ -4,16 +4,16 @@
 use std::sync::Arc;
 
 use kino_document::{PlacementId, Project, SceneId, View};
-use kino_frame::{Behind, Camera, Finish, Light, Moment, PaintKey, Surface, Thing, WHITE};
+use kino_frame::{Behind, Camera, Finish, Light, Moment, PaintKey, Place, Surface, Thing, WHITE};
 use kino_math::color::{Space, light};
-use kino_math::{Quat, Time, add, dot, sqrt};
+use kino_math::{Quat, Time, add, dot, sqrt, unit};
 
 use crate::follow::all_of;
 use crate::hit::{bounds_of, reach};
 use crate::kept::Kept;
 use crate::order::moved_with;
 use crate::place::places_at;
-use crate::scene::{SceneMoment, camera_of};
+use crate::scene::{Overlay, SceneMoment, camera_of};
 use crate::stack::that_count;
 use crate::stand::Standing;
 use crate::way::points_of;
@@ -224,5 +224,199 @@ impl SceneMoment {
         let more = 1.0 + (high - low) / 100.0;
         flat.first = flat.first.min(high + more);
         flat.last = low.min(flat.first) - more;
+    }
+}
+
+/// What is nowhere to be seen in a picture and still stands somewhere in a scene: a camera, with
+/// what it sees, or a light.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub struct Unseen {
+    pub placement: PlacementId,
+    pub p: [f64; 3],
+    pub camera: Option<Camera>,
+}
+
+/// All of those in `scene` at the time `t`, by their ids.
+pub fn unseen(kept: &mut Kept, project: &Project, (scene, t): (SceneId, Time)) -> Vec<Unseen> {
+    let mut these = Vec::new();
+    for entity in project.entities.values() {
+        if ["camera", "light"].contains(&&*entity.kind) {
+            these.push(entity.id);
+        }
+    }
+    let mut all = Vec::new();
+    for (id, (at, is)) in &project.placements {
+        if *at != scene || these.binary_search(&is.entity).is_err() {
+            continue;
+        }
+        let camera = kept.camera_at(project, scene, *id, t).ok();
+        let p = match &camera {
+            Some(camera) => Some(camera.place.at),
+            None => kept.whereabouts(project, *id, t).ok().map(|is| is.p),
+        };
+        all.extend(p.map(|p| Unseen {
+            placement: *id,
+            p,
+            camera,
+        }));
+    }
+    all
+}
+
+/// Something in a plan that has a name there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Named {
+    /// What it is.
+    pub placement: PlacementId,
+    /// The middle of it.
+    pub p: [f64; 3],
+    /// Whether there is nothing to be seen of it, or so little that it needs a dot.
+    pub dot: bool,
+}
+
+/// What is written and drawn over a plan. It is in no picture that is given out.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Marks {
+    /// What should have its name there, the most important first.
+    pub names: Vec<Named>,
+    /// The cameras and lights.
+    pub unseen: Vec<Unseen>,
+    /// Where the sun is, with length 1.
+    pub sun: Option<[f64; 3]>,
+}
+
+/// No more names than this, however much there is. In every part of a plan of which so many are
+/// beside and below each other there is only one.
+const NAMES: usize = 200;
+const PARTS: [usize; 2] = [32, 18];
+
+/// Smaller than this part of the width of a plan, and something needs a dot.
+const TINY: f64 = 0.01;
+
+/// Whose name is there first, when there is no room for all of them.
+fn rank_of(project: &Project, id: PlacementId) -> u8 {
+    let entity = project.placements.get(&id).map(|(_, one)| one.entity);
+    let entity = entity.and_then(|id| project.entities.get(&id));
+    match entity.map_or("", |is| &is.category) {
+        "camera" => 1,
+        "person" => 2,
+        "vehicle" => 3,
+        "background" => 5,
+        _ => 4,
+    }
+}
+
+impl SceneMoment {
+    /// What is written and drawn over the plan that `camera` sees. What has one of the numbers
+    /// `chosen` comes first, which are in order.
+    #[must_use]
+    pub fn marks(
+        &self,
+        project: &Project,
+        mut unseen: Vec<Unseen>,
+        chosen: &[u32],
+        (camera, aspect): (&Camera, f64),
+    ) -> Marks {
+        let Some(flat) = camera.flat else {
+            return Marks::default();
+        };
+        let mut parts = vec![None; PARTS[0] * PARTS[1]];
+        let mut put = |is: Named, is_chosen: bool| {
+            let Some(at) = camera.point(is.p, aspect) else {
+                return;
+            };
+            if !at.iter().all(|x| (0.0..1.0).contains(x)) {
+                return;
+            }
+            let [x, y] = [0, 1].map(|i| (at[i] * PARTS[i] as f64) as usize);
+            let part: &mut Option<(u8, Named)> = &mut parts[y * PARTS[0] + x];
+            if let Some((0, _)) = part {
+                return;
+            }
+            let rank = if is_chosen {
+                0
+            } else {
+                rank_of(project, is.placement)
+            };
+            if part.as_ref().is_none_or(|(was, _)| rank < *was) {
+                *part = Some((rank, is));
+            }
+        };
+        let is_chosen = |id: &PlacementId| {
+            let number = self.numbers.binary_search(id);
+            number.is_ok_and(|at| chosen.binary_search(&(at as u32)).is_ok())
+        };
+        let mut without: Vec<_> = self
+            .overlays
+            .iter()
+            .map(|(id, is)| (*id, is.place.at))
+            .collect();
+        without.extend(unseen.iter().map(|is| (is.placement, is.p)));
+        for (placement, p) in without {
+            if flat.shows(p) {
+                let one = Named {
+                    placement,
+                    p,
+                    dot: true,
+                };
+                put(one, is_chosen(&placement));
+            }
+        }
+        for thing in self.moment.all().filter(|thing| thing.seen) {
+            let ends = bounds_of(thing, self.shape(thing.mesh)).map(|end| end.map(f64::from));
+            // The corner that is seen last when it is cut.
+            let last = [0, 1, 2].map(|i| ends[usize::from(flat.toward[i] < 0.0)][i]);
+            if !flat.shows(last) {
+                continue;
+            }
+            let far = [0, 1, 2].map(|i| ends[1][i] - ends[0][i]);
+            let one = Named {
+                placement: self.numbers[thing.number as usize],
+                p: [0, 1, 2].map(|i| ends[0][i] + far[i] / 2.0),
+                dot: dot(far, far) < (TINY * flat.across) * (TINY * flat.across),
+            };
+            put(one, chosen.binary_search(&thing.number).is_ok());
+        }
+        let mut names: Vec<_> = parts.into_iter().flatten().collect();
+        kino_math::sort_by(&mut names, |(a, one), (b, two)| {
+            a.cmp(b).then(one.placement.cmp(&two.placement))
+        });
+        names.truncate(NAMES);
+        unseen.retain(|is| flat.shows(is.p));
+        if unseen.len() > NAMES {
+            // Of so many only those that have a name there. Nobody can tell the others apart.
+            let mut named: Vec<_> = names.iter().map(|(_, one)| one.placement).collect();
+            kino_math::sort_by(&mut named, PlacementId::cmp);
+            unseen.retain(|is| named.binary_search(&is.placement).is_ok());
+        }
+        let sun = self.moment.lights.iter().find_map(|light| match light {
+            Light::Sun { toward, .. } => unit(toward.map(f64::from)),
+            _ => None,
+        });
+        Marks {
+            names: names.into_iter().map(|(_, one)| one).collect(),
+            unseen,
+            sun,
+        }
+    }
+
+    /// Shows all of these as points, and none that is cut off from the plan.
+    pub fn with_points(&mut self, unseen: &[Unseen]) {
+        for is in unseen {
+            let overlay = Overlay {
+                form: "ball",
+                place: Place {
+                    at: is.p,
+                    ..Place::default()
+                },
+                facing: [0.0, 0.0, 1.0],
+                color: [1.0; 3],
+            };
+            self.overlays.push((is.placement, overlay));
+        }
+        if let Some(flat) = self.moment.camera.flat {
+            self.overlays.retain(|(_, is)| flat.shows(is.place.at));
+        }
     }
 }

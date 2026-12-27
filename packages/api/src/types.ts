@@ -1,6 +1,13 @@
 // Made by cargo xtask api from what kino_commands says. Do not change it here.
 
 export type CommandName =
+  | "audio.addClip"
+  | "audio.addTrack"
+  | "audio.deleteClip"
+  | "audio.deleteTrack"
+  | "audio.setClip"
+  | "audio.setTrack"
+  | "audio.trimClip"
   | "batch"
   | "camera.addSpan"
   | "camera.createFromView"
@@ -107,6 +114,7 @@ export type QuestionName =
   | "engine.views"
   | "entity.mesh"
   | "film.frames"
+  | "film.sounds"
   | "history.list"
   | "history.size"
   | "material.notDrawn"
@@ -130,6 +138,7 @@ export type QuestionName =
   | "value.fields"
   | "value.overTime"
   | "view.inBox"
+  | "view.landing"
   | "view.pick"
   | "view.plan"
   | "where"
@@ -161,6 +170,8 @@ export type AppName =
   | "part.fetch"
   | "picture.add"
   | "picture.save"
+  | "placement.hold"
+  | "placement.vary"
   | "plan.cut"
   | "plan.fit"
   | "plan.pan"
@@ -233,6 +244,109 @@ export type Args = {
     now?: number | null | undefined;
     /** The film whose frames are counted in `12f`. */
     film?: string | null | undefined;
+  };
+  /** Lets a sound begin at a moment of the film, or so long after a shot begins. Then it goes along with that. */
+  "audio.addClip": {
+    /** The new sound. */
+    id: string;
+    /** The film. */
+    film: string;
+    /** The track that it is on. */
+    track: string;
+    /** The hash of its file. */
+    asset: string;
+    /** What it is called. */
+    name?: string | null | undefined;
+    /** What kind of sound it is. */
+    kind?: "speech" | "voice" | "crowd" | "effect" | "foley" | "ambience" | "music" | null | undefined;
+    /** The shot that it goes along with. Without one it stays where it is in the film. */
+    shot?: string | null | undefined;
+    /** The moment of the film, or how long after the first picture of the shot. */
+    at: number;
+    /** Where in the file it begins. */
+    from?: number | null | undefined;
+    /** How long it is. Without this up to the end of the file. */
+    len?: number | null | undefined;
+    /** How much louder it is than in the file, in dB. -6 is about half. */
+    gain?: number | null | undefined;
+  };
+  /** Adds a track for sounds under the others. The bus that it goes into is made when there is none yet, and so is the one into which all of them go. */
+  "audio.addTrack": {
+    /** The new track. */
+    id: string;
+    /** The film. */
+    film: string;
+    /** What it is called. */
+    name: string;
+    /** Which sounds it is for. All of one kind can be made louder together. */
+    bus: "dialogue" | "effects" | "ambience" | "music";
+    /** The bus, if it has to be made. */
+    newBus: string;
+    /** And the one of the whole film. */
+    newMaster: string;
+  };
+  /** Takes a sound out of the film. Its file stays in the project. */
+  "audio.deleteClip": {
+    /** The sound. */
+    clip: string;
+  };
+  /** Deletes a track with all of its sounds. */
+  "audio.deleteTrack": {
+    /** The film. */
+    film: string;
+    /** The track. */
+    track: string;
+  };
+  /** Changes a sound. Only what is given changes. */
+  "audio.setClip": {
+    /** The sound. */
+    clip: string;
+    /** The track that it is on from now on. */
+    track?: string | null | undefined;
+    /** What it is called from now on. */
+    name?: string | null | undefined;
+    /** What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard. */
+    to?: "shot" | "film" | null | undefined;
+    /** The moment of the film, or how long after the first picture of its shot. */
+    at?: number | null | undefined;
+    /** How much louder it is than in the file, in dB. -6 is about half. */
+    gain?: number | null | undefined;
+    /** How long it takes until all of it is there. */
+    fadeIn?: number | null | undefined;
+    /** How long it takes to go away before its end. */
+    fadeOut?: number | null | undefined;
+    /** What happens at the end of the shot that it goes along with: it goes on, or it ends there too. */
+    onShotEnd?: "goOn" | "cut" | null | undefined;
+  };
+  /** Changes a track. Only what is given changes. */
+  "audio.setTrack": {
+    /** The film. */
+    film: string;
+    /** The track. */
+    track: string;
+    /** What it is called from now on. */
+    name?: string | null | undefined;
+    /** Whether it is heard. */
+    on?: boolean | null | undefined;
+    /** Whether only this one is heard while somebody works, and others like it. A file always gets all of them. */
+    solo?: boolean | null | undefined;
+    /** Whether its sounds stay as they are. */
+    locked?: boolean | null | undefined;
+    /** Which sounds it is for. */
+    bus?: "dialogue" | "effects" | "ambience" | "music" | null | undefined;
+    /** The bus, if it has to be made. */
+    newBus: string;
+    /** And the one of the whole film. */
+    newMaster: string;
+  };
+  /** Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is. */
+  "audio.trimClip": {
+    /** The sound. */
+    clip: string;
+    /** How much goes away at its beginning. Below 0 that comes back. */
+    start?: number | null | undefined;
+    /** How long it is then. */
+    len?: number | null | undefined;
   };
   /** Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is. */
   "batch": {
@@ -581,7 +695,7 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
   };
-  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. */
+  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that. */
   "entity.setBody": {
     /** The entity. */
     entity: string;
@@ -686,6 +800,11 @@ export type Args = {
     tint?: number | null | undefined;
     /** Whether colors that are too strong for the screen are pulled in. */
     compress?: boolean | null | undefined;
+  };
+  /** The tracks of a film, and when every sound on them begins and ends. */
+  "film.sounds": {
+    /** The film. */
+    film: string;
   };
   /** Finds anything that can be done and does it. When it is open already it is closed. */
   "find.open": {
@@ -1270,6 +1389,11 @@ export type Args = {
     /** How many times bigger it is. Below 0 is mirrored. */
     s?: [number, number, number] | null | undefined;
   };
+  /** Takes something from the library in hand. The next press on a picture puts it there. */
+  "placement.hold": {
+    /** What to put there. */
+    entity: string;
+  };
   /** Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there. */
   "placement.move": {
     /** What is moved. */
@@ -1320,6 +1444,13 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+  };
+  /** Chooses how different things are from each other that a hand puts into a scene. */
+  "placement.vary": {
+    /** Up to so many degrees each is turned to either side, from 0 to 180. */
+    turn?: number | null | undefined;
+    /** Up to such a part of its size each is larger or smaller, from 0 to 0.9. */
+    size?: number | null | undefined;
   };
   /** Leaves out of the plan what is higher than this, like the roof of a house. */
   "plan.cut": {
@@ -1598,7 +1729,7 @@ export type Args = {
     as: "film" | "start" | "scene" | "length" | "shift";
     /** The film, for its rate and its first timecode. Without it 24 frames in a second, from 0. */
     film?: string | null | undefined;
-    /** What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it. */
+    /** What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now. */
     now?: number | null | undefined;
   };
   /** The place on which something stands. `null` when it hangs in the air. */
@@ -1718,6 +1849,52 @@ export type Args = {
     covered?: boolean | null | undefined;
     /** Whether what is pinned is in there. Without it it is. */
     pinned?: boolean | null | undefined;
+  };
+  /** Where an entity comes to be when a hand lets go of it at a point of the picture. It stands on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is it stands at the height 0, and in the sky it is as far away as what is in the middle of the picture. `placement.drop` puts it there with this `p`, `q` and `s`. */
+  "view.landing": {
+    /** What the hand holds. */
+    entity: string;
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
+    /** From (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+    /** Whether it stays in the air, whatever there is. */
+    air?: boolean | null | undefined;
+    /** What does not count, because it is in the hand already. */
+    without?: string | null | undefined;
+    /** Up to so many degrees it is turned to either side. Without it not at all. */
+    turn?: number | null | undefined;
+    /** Up to such a part of its size it is larger or smaller, below 1. Without it not at all. */
+    size?: number | null | undefined;
+    /** With the same number it is turned and sized in the same way. */
+    seed?: number | null | undefined;
   };
   /** Looks from somewhere else, around what is in the middle now. The project stays as it is. */
   "view.look": {
@@ -1841,6 +2018,13 @@ export type Answers = {
   "all.show": Record<string, never> | Refused;
   "all.type": Record<string, never> | Refused;
   "amount.read": AmountRead | Refused;
+  "audio.addClip": Done | Refused;
+  "audio.addTrack": Done | Refused;
+  "audio.deleteClip": Done | Refused;
+  "audio.deleteTrack": Done | Refused;
+  "audio.setClip": Done | Refused;
+  "audio.setTrack": Done | Refused;
+  "audio.trimClip": Done | Refused;
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
   "camera.addSpan": Done | Refused;
@@ -1892,6 +2076,7 @@ export type Answers = {
   "film.frames": FilmFrames | Refused;
   "film.setFormat": Done | Refused;
   "film.setGrade": Done | Refused;
+  "film.sounds": FilmSounds | Refused;
   "find.open": Record<string, never> | Refused;
   "help.show": Record<string, never> | Refused;
   "history.goTo": Done | Refused;
@@ -1965,11 +2150,13 @@ export type Answers = {
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
+  "placement.hold": Record<string, never> | Refused;
   "placement.move": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
   "placement.setParent": Done | Refused;
   "placement.toGround": Done | Refused;
+  "placement.vary": Record<string, never> | Refused;
   "plan.cut": Record<string, never> | Refused;
   "plan.fit": Record<string, never> | Refused;
   "plan.pan": Record<string, never> | Refused;
@@ -2036,6 +2223,7 @@ export type Answers = {
   "view.inBox": {
     placements: string[];
   } | Refused;
+  "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.plan": Sight | Refused;
@@ -2352,6 +2540,39 @@ export type FilmRow = {
   };
 };
 
+export type FilmSounds = {
+  /** From the uppermost to the lowest. */
+  tracks: {
+    track: string;
+    name: string;
+    /** `dialogue`, `effects`, `ambience` or `music`. */
+    bus: string | null;
+    on: boolean;
+    solo: boolean;
+    locked: boolean;
+    /** Not when it is off, or when somebody listens to others alone. */
+    heard: boolean;
+  }[];
+  sounds: {
+    sound: string;
+    track: string;
+    name: string;
+    kind: string;
+    asset: string | null;
+    /** The one that it goes along with. Without one it stays where it is in the film. */
+    shot: string | null;
+    /** The moment of the film. `null` when nobody can say it yet. */
+    start: number | null;
+    /** `null` when that is where its file ends. */
+    end: number | null;
+    /** Where in its file it begins. */
+    from: number;
+    heard: boolean;
+    /** What is not as it should be, for people. */
+    say: string[];
+  }[];
+};
+
 export type Follow = {
   /** Which of the spans counts at this moment. -1 is `always`, and `null` nothing. */
   now: number | null;
@@ -2431,6 +2652,15 @@ export type Hold = {
   t: number | null;
   /** For how long, in the time of the scene. */
   len: number;
+};
+
+export type Landing = {
+  p: Point;
+  q: Turn;
+  s: Point;
+  /** What it stands on or hangs from. */
+  on: string | null;
+  side: "floor" | "wall" | "ceiling" | "air";
 };
 
 export type LayerNow = {
@@ -2594,6 +2824,23 @@ export type Outline = {
   readOnly: string | null;
 };
 
+export type OverPlan = {
+  /** What has its name there, the most important first: the middle of it, and whether it needs a dot because hardly anything of it is seen. */
+  names: {
+    placement: string;
+    p: Point;
+    dot: boolean;
+  }[];
+  /** The cameras, and which ways the left and the right end of what they see are. */
+  cameras: {
+    placement: string;
+    p: Point;
+    ends: Point[];
+  }[];
+  /** In which direction the sun is. */
+  sun: Point | null;
+};
+
 export type Overlap = {
   /** The outermost axis first. */
   order: string;
@@ -2709,7 +2956,7 @@ export type Point = [number, number, number];
 
 export type Problems = {
   problems: {
-    /** `V-01` to `V-16`, or `read` for what cannot be read. */
+    /** `V-01` to `V-17`, or `read` for what cannot be read. */
     rule: string;
     /** The id of the record, that with `/motion`, or `project`. `null` when it cannot be read. */
     of: string | null;
@@ -3042,6 +3289,8 @@ export type Views = {
     drawn: number;
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;
+    /** What is written and drawn over it when it shows a plan. */
+    plan: OverPlan | null;
   }[];
   /** How many surfaces are drawn in a simple way because their shaders are not ready. The same picture is another one a little later. */
   waiting: number;

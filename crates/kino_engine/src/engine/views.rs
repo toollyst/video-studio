@@ -8,7 +8,7 @@ use kino_commands::{Args, Refusal};
 use kino_document::{
     EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
 };
-use kino_evaluate::{DOWN, Kept, SceneMoment, above, camera_of, evaluate_entity};
+use kino_evaluate::{DOWN, Kept, Marks, SceneMoment, above, camera_of, evaluate_entity, unseen};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
@@ -111,6 +111,8 @@ struct One<S> {
     stamp: i64,
     drawn: i64,
     say: Option<String>,
+    /// What is written and drawn over it, when it shows a plan.
+    marks: Option<Marks>,
 }
 
 /// All views. What `S` is only matters to whoever draws.
@@ -143,6 +145,7 @@ impl<S> Views<S> {
             stamp: 0,
             drawn: 0,
             say: None,
+            marks: None,
         });
     }
 
@@ -225,6 +228,7 @@ impl<S> Views<S> {
                 ("stamp", one.stamp.write()),
                 ("drawn", one.drawn.write()),
                 ("say", or_nothing(one.say.as_ref())),
+                ("plan", one.marks.as_ref().map(over_plan).write()),
             ])
         });
         let seen = self.all.iter().filter(|one| !one.view.hidden);
@@ -308,6 +312,35 @@ impl Views<OnScreen> {
         let [width, height] = filmed.map_or([16, 9], |one| one.on.size()).map(f64::from);
         width / height
     }
+}
+
+/// What is written and drawn over a plan, as JSON.
+fn over_plan(marks: &Marks) -> Json {
+    let names = marks.names.iter().map(|is| {
+        object([
+            ("placement", text(is.placement)),
+            ("p", is.p.write()),
+            ("dot", is.dot.write()),
+        ])
+    });
+    let cameras = marks.unseen.iter().filter_map(|is| {
+        // What it sees from left to right, a metre ahead.
+        let [right, _, back] = is.camera?.sides(1.0)?;
+        let ends = [-1.0, 1.0].map(|way| [0, 1, 2].map(|i| right[i] * way - back[i]));
+        Some(object([
+            ("placement", text(is.placement)),
+            ("p", is.p.write()),
+            (
+                "ends",
+                Is::List(ends.iter().map(Field::write).collect()).into(),
+            ),
+        ]))
+    });
+    object([
+        ("names", Is::List(names.collect()).into()),
+        ("cameras", Is::List(cameras.collect()).into()),
+        ("sun", marks.sun.write()),
+    ])
 }
 
 /// What one view shows of a moment.
@@ -482,20 +515,22 @@ impl Engine {
             let seen = views.all.iter().filter(|one| !one.view.hidden);
             let all = seen.map(|one| {
                 let [width, height] = one.on.size().map(f64::from);
-                shows(
-                    &mut kept,
-                    project,
-                    is,
-                    &one.view,
-                    width / height,
-                    scene,
-                    shot,
-                )
+                let (view, aspect) = (&one.view, width / height);
+                let (shows, why) = shows(&mut kept, project, is, view, aspect, scene, shot);
+                let marks = match (&shows, scene) {
+                    (Shows::Plan(plan), Some(when)) => {
+                        let (kept, project) = kept.in_shot(project, shot);
+                        let (unseen, seen) = (unseen(kept, project, when), &plan.camera);
+                        Some(is.marks(project, unseen, &marked.numbers, (seen, aspect)))
+                    }
+                    _ => None,
+                };
+                (shows, why, marks)
             });
             all.collect()
         });
         let at = &mut all.moment;
-        for (shows, _) in &mut shown {
+        for (shows, ..) in &mut shown {
             if let Shows::Alone(alone) = shows {
                 self.ready_too(alone, true);
                 alone.moment.finish = at.finish;
@@ -503,9 +538,9 @@ impl Engine {
         }
         let (usual, mut all) = (at.camera, shown.into_iter());
         let pictures = &self.album.borrow().on_card;
-        self.views.show(|One { on, say, .. }| {
-            let (shows, why) = all.next().unwrap_or((Shows::AsItIs, None));
-            *say = why;
+        self.views.show(|one| {
+            let (shows, why, marks) = all.next().unwrap_or((Shows::AsItIs, None, None));
+            (one.say, one.marks) = (why, marks);
             at.camera = usual;
             let moment = match &shows {
                 Shows::AsItIs => (&*at, marked.clone()),
@@ -516,7 +551,7 @@ impl Engine {
                 Shows::Plan(plan) => (&**plan, marked.clone()),
                 Shows::Alone(alone) => (&alone.moment, Marked::default()),
             };
-            on.draw(&self.gpu, moment, &self.meshes, pictures)
+            one.on.draw(&self.gpu, moment, &self.meshes, pictures)
         });
         at.camera = usual;
     }
@@ -524,6 +559,10 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
+    use kino_evaluate::Unseen;
+    use kino_frame::Place;
+    use kino_math::{Quat, cross, dot, length, unit};
+
     use super::*;
 
     fn views(all: [&str; 2]) -> Views<()> {
@@ -556,6 +595,45 @@ mod tests {
             .iter()
             .map(|one| (field(one, "id"), field(one, "stamp")));
         (field(&is, "gone"), all.collect())
+    }
+
+    /// The two ends of what a camera sees are as far from each other as its lens says.
+    #[test]
+    fn a_camera_opens_in_a_plan_as_wide_as_it_sees() {
+        let turned = |axis, degrees: f64| Quat::about(axis, degrees.to_radians()).unwrap();
+        for (focal_mm, degrees) in [(24.0, 73.7398), (35.0, 54.4322), (85.0, 23.9132)] {
+            for turn in 0..12 {
+                let turn = f64::from(turn) * 30.0;
+                let turn = turned([0.0, 1.0, 0.0], turn) * turned([1.0, 0.0, 0.0], turn / 9.0);
+                let camera = Camera {
+                    place: Place {
+                        at: [1.0, 2.0, 3.0],
+                        turn: turn.to_mat3().unwrap(),
+                    },
+                    focal_mm,
+                    ..Camera::default()
+                };
+                let one = Unseen {
+                    placement: PlacementId::default(),
+                    p: camera.place.at,
+                    camera: Some(camera),
+                };
+                let marks = Marks {
+                    unseen: vec![one],
+                    ..Marks::default()
+                };
+                let is = crate::answer::line(&over_plan(&marks));
+                let ends = is.split("\"ends\":").nth(1).unwrap();
+                let ends = ends.split(']').take(2).flat_map(|end| {
+                    let numbers = end.trim_matches([',', '[']).split(',');
+                    numbers.map(|x| x.parse::<f64>().unwrap())
+                });
+                let ends: Vec<_> = ends.collect();
+                let [a, b] = [0, 3].map(|n| unit([ends[n], ends[n + 1], ends[n + 2]]).unwrap());
+                let is = kino_math::atan2(length(cross(a, b)), dot(a, b)).to_degrees();
+                assert!((is - degrees).abs() < 0.001, "{is} {degrees}");
+            }
+        }
     }
 
     #[test]

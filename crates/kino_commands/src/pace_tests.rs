@@ -405,6 +405,56 @@ fn a_path_ends_where_it_comes_to_and_goes_on_smoothly() {
     }
 }
 
+/// What comes down to a floor by handles of its own, as a path does that was made of keys, goes on
+/// along the floor from there. So does one that begins on it when it has to begin earlier.
+#[test]
+fn a_path_that_goes_on_is_never_lower_than_its_points() {
+    let mut moving = Moving::new();
+    let mut dice = Dice(24);
+    let mut down = 0;
+    for round in 0..200 {
+        let mut roll = |far: f64| (part(&mut dice) - 0.5) * 2.0 * far;
+        let floor = [2.0, 0.5, 0.0];
+        let (high, handle) = (
+            [0.0, 3.0, roll(3.0)],
+            [roll(1.0), roll(1.0).abs(), roll(1.0)],
+        );
+        // Level, up or down from there.
+        let to = [roll(9.0), [0.5, 0.5 + roll(2.0)][round % 2], roll(9.0)];
+        let is_end = round % 4 < 2;
+        let (first, second, then) = if is_end {
+            (high, floor, 5)
+        } else {
+            (floor, high, 0)
+        };
+        let mut points = [
+            point(0, first, Some(2 * SECOND)),
+            point(1, second, Some(3 * SECOND)),
+        ];
+        let end = &mut points[usize::from(is_end)];
+        end.shape = "free".into();
+        *(if is_end { &mut end.r#in } else { &mut end.out }) = Some(handle);
+        moving.put(&points);
+        let new = PointId::new(9, [1; 10]);
+        let then = then * SECOND;
+        moving.did(&format!(
+            r#"setPointAt "t":{then},"p":{to:?},"point":"{new}""#
+        ));
+        assert_eq!(moving.points().len(), 3);
+        let new = if is_end { 3 * SECOND } else { 0 };
+        let heights = (0..=200).map(|n| moving.p(new + n * SECOND / 100)[1]);
+        let (least, most) = (to[1].min(0.5) - 1e-6, to[1].max(0.5) + 1e-6);
+        for y in heights {
+            assert!(
+                (least..=most).contains(&y),
+                "{round}: {y} {to:?} {handle:?}"
+            );
+        }
+        down += usize::from(to[1] < 0.4);
+    }
+    assert!(down > 20, "{down}");
+}
+
 #[test]
 fn what_cannot_be_says_why() {
     let (mut moving, mut points, _) = five();

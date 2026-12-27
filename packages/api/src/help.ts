@@ -33,6 +33,82 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       film: "The film whose frames are counted in `12f`.",
     },
   },
+  "audio.addClip": {
+    help: "Lets a sound begin at a moment of the film, or so long after a shot begins. Then it goes along with that.",
+    args: {
+      id: "The new sound.",
+      film: "The film.",
+      track: "The track that it is on.",
+      asset: "The hash of its file.",
+      name: "What it is called.",
+      kind: "What kind of sound it is.",
+      shot: "The shot that it goes along with. Without one it stays where it is in the film.",
+      at: "The moment of the film, or how long after the first picture of the shot.",
+      from: "Where in the file it begins.",
+      len: "How long it is. Without this up to the end of the file.",
+      gain: "How much louder it is than in the file, in dB. -6 is about half.",
+    },
+  },
+  "audio.addTrack": {
+    help: "Adds a track for sounds under the others. The bus that it goes into is made when there is none yet, and so is the one into which all of them go.",
+    args: {
+      id: "The new track.",
+      film: "The film.",
+      name: "What it is called.",
+      bus: "Which sounds it is for. All of one kind can be made louder together.",
+      newBus: "The bus, if it has to be made.",
+      newMaster: "And the one of the whole film.",
+    },
+  },
+  "audio.deleteClip": {
+    help: "Takes a sound out of the film. Its file stays in the project.",
+    args: {
+      clip: "The sound.",
+    },
+  },
+  "audio.deleteTrack": {
+    help: "Deletes a track with all of its sounds.",
+    args: {
+      film: "The film.",
+      track: "The track.",
+    },
+  },
+  "audio.setClip": {
+    help: "Changes a sound. Only what is given changes.",
+    args: {
+      clip: "The sound.",
+      track: "The track that it is on from now on.",
+      name: "What it is called from now on.",
+      to: "What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard.",
+      at: "The moment of the film, or how long after the first picture of its shot.",
+      gain: "How much louder it is than in the file, in dB. -6 is about half.",
+      fadeIn: "How long it takes until all of it is there.",
+      fadeOut: "How long it takes to go away before its end.",
+      onShotEnd: "What happens at the end of the shot that it goes along with: it goes on, or it ends there too.",
+    },
+  },
+  "audio.setTrack": {
+    help: "Changes a track. Only what is given changes.",
+    args: {
+      film: "The film.",
+      track: "The track.",
+      name: "What it is called from now on.",
+      on: "Whether it is heard.",
+      solo: "Whether only this one is heard while somebody works, and others like it. A file always gets all of them.",
+      locked: "Whether its sounds stay as they are.",
+      bus: "Which sounds it is for.",
+      newBus: "The bus, if it has to be made.",
+      newMaster: "And the one of the whole film.",
+    },
+  },
+  "audio.trimClip": {
+    help: "Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is.",
+    args: {
+      clip: "The sound.",
+      start: "How much goes away at its beginning. Below 0 that comes back.",
+      len: "How long it is then.",
+    },
+  },
   "batch": {
     help: "Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is.",
     args: {
@@ -290,7 +366,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "entity.setBody": {
-    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did.",
+    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that.",
     args: {
       entity: "The entity.",
       body: "The part of its body that changes.",
@@ -388,6 +464,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       temperature: "In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is.",
       tint: "Above 0 more magenta, below 0 more green, from -150 to 150.",
       compress: "Whether colors that are too strong for the screen are pulled in.",
+    },
+  },
+  "film.sounds": {
+    help: "The tracks of a film, and when every sound on them begins and ends.",
+    args: {
+      film: "The film.",
     },
   },
   "find.open": {
@@ -898,6 +980,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       s: "How many times bigger it is. Below 0 is mirrored.",
     },
   },
+  "placement.hold": {
+    help: "Takes something from the library in hand. The next press on a picture puts it there.",
+    args: {
+      entity: "What to put there.",
+    },
+  },
   "placement.move": {
     help: "Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there.",
     args: {
@@ -939,6 +1027,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placements: "What goes there, all in one scene.",
       t: "The moment of the scene at which it stands there. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.vary": {
+    help: "Chooses how different things are from each other that a hand puts into a scene.",
+    args: {
+      turn: "Up to so many degrees each is turned to either side, from 0 to 180.",
+      size: "Up to such a part of its size each is larger or smaller, from 0 to 0.9.",
     },
   },
   "plan.cut": {
@@ -1242,7 +1337,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       text: "What was typed.",
       as: "A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame.",
       film: "The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.",
-      now: "What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it.",
+      now: "What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now.",
     },
   },
   "under": {
@@ -1340,6 +1435,26 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       size: "How many points the picture has.",
       covered: "Whether what is all behind something else is in there too.",
       pinned: "Whether what is pinned is in there. Without it it is.",
+    },
+  },
+  "view.landing": {
+    help: "Where an entity comes to be when a hand lets go of it at a point of the picture. It stands on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is it stands at the height 0, and in the sky it is as far away as what is in the middle of the picture. `placement.drop` puts it there with this `p`, `q` and `s`.",
+    args: {
+      entity: "What the hand holds.",
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      point: "From (0, 0) at the top left to (1, 1).",
+      aspect: "The width of the picture divided by its height.",
+      air: "Whether it stays in the air, whatever there is.",
+      without: "What does not count, because it is in the hand already.",
+      turn: "Up to so many degrees it is turned to either side. Without it not at all.",
+      size: "Up to such a part of its size it is larger or smaller, below 1. Without it not at all.",
+      seed: "With the same number it is turned and sized in the same way.",
     },
   },
   "view.look": {

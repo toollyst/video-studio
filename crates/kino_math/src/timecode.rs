@@ -35,8 +35,8 @@ pub struct Typed {
 pub enum Sign {
     /// So much later or earlier than what is there now.
     From(Time),
-    /// It is above or below 0 itself.
-    Its,
+    /// So much more than what is there now, but with `-` it is below 0 itself.
+    Its(Time),
 }
 
 /// Why something could not be read.
@@ -283,7 +283,7 @@ impl Timecode {
                 sum.frames = i128::from(sign.unwrap_or(1)) * frames - self.start;
             }
             _ => {
-                if let (Some(_), Sign::From(now)) = (sign, signs) {
+                if let (Some(_), Sign::From(now)) | (Some(1), Sign::Its(now)) = (sign, signs) {
                     let frame = self.rate.nearest_frame(now);
                     let begins = self.rate.start_of(frame).flicks();
                     sum.frames = i128::from(frame);

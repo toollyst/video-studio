@@ -1,0 +1,9 @@
+
+# Sounds over the two shots. Comes after `two-shots.txt`.
+step_track = audio.addTrack {"film":"$film","name":"Steps","bus":"effects"}
+song_track = audio.addTrack {"film":"$film","name":"Song","bus":"music"}
+knock = audio.addClip {"film":"$film","track":"$step_track","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","at":352800000,"from":35280000,"len":1411200000,"gain":-3.5}
+audio.setClip {"clip":"$knock","to":"shot"}
+audio.setClip {"clip":"$knock","at":-352800000,"fadeIn":70560000,"fadeOut":141120000}
+tune = audio.addClip {"film":"$film","track":"$song_track","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","at":705614700}
+value.set {"of":"$tune","path":["gain"],"to":{"keys":[{"t":0,"v":-60},{"t":352800000,"v":2.5},{"t":1058400000,"v":-20}]}}

@@ -2,7 +2,8 @@
 //! needs, so a new one is in the tests by itself. `kino_session` uses this file too.
 
 use kino_document::{
-    ANGLES, EntityId, Is, Json, Kept, LayerId, Own, PLACES, Place, PlacementId, PointId, Project,
+    ANGLES, EntityId, FilmId, Is, Json, Kept, LayerId, Own, PLACES, Place, PlacementId, PointId,
+    Project, RowId, TrackId,
 };
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -53,7 +54,12 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
     if one.name == "value.set" && dice.below(8) > 0 {
         return Some((one.name, some_field(project, dice)?));
     }
-    Some((one.name, some_args(one, project, dice, depth)?))
+    match some_args(one, project, dice, depth) {
+        Some(args) => Some((one.name, args)),
+        // There are no sounds in most projects.
+        None if one.name.starts_with("audio.") => inside(project, dice, depth),
+        None => None,
+    }
 }
 
 /// Arguments for this one. Nothing when it needs something the project does not have.
@@ -74,6 +80,12 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
     let key = some_key(of.name, project, dice);
     let has_level = of.args.iter().any(|arg| arg.name == "level");
     let rig = (has_level && dice.below(8) > 0).then(|| some_rig(project, dice));
+    let has_track = of.args.iter().any(|arg| arg.name == "track");
+    let on = if has_track {
+        Some(dice.pick(&tracks(project))?)
+    } else {
+        None
+    };
     for arg in of.args {
         if let Some(rig) = &rig {
             if let Some((_, value)) = rig.iter().find(|(name, _)| *name == arg.name) {
@@ -88,6 +100,17 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         let rare = ["span", "kind", "blend", "into"].contains(&arg.name);
         if of.name == "camera.follow" && rare && dice.below(4) > 0 {
             continue;
+        }
+        match (arg.name, on) {
+            ("film", Some((film, _))) => {
+                all.push(format!(r#""film":"{film}""#));
+                continue;
+            }
+            ("track", Some((_, track))) if arg.needed => {
+                all.push(format!(r#""track":"{track}""#));
+                continue;
+            }
+            _ => {}
         }
         // It goes only with some others.
         let rare = ["early", "t", "T"].contains(&arg.name);
@@ -116,7 +139,11 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
             continue;
         }
         let value = match dice.pick(arg.examples) {
-            Some(example) if matches!(arg.is, Shape::Any) || dice.below(2) == 0 => example.into(),
+            Some(example)
+                if matches!(arg.is, Shape::Any) || arg.name == "asset" || dice.below(2) == 0 =>
+            {
+                example.into()
+            }
             _ if arg.new => some_id(&arg.is, dice),
             _ => value(&arg.is, project, dice, depth)?,
         };
@@ -209,6 +236,7 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
                 Some(layer) => format!("\"{layer}\""),
                 None => dice.id(kind),
             },
+            "au" => format!("\"{}\"", dice.pick(&sounds(project))?),
             _ => dice.id(kind),
         },
         Shape::Row(count, of) => list(of, *count, dice)?,
@@ -236,6 +264,18 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
             format!("[{}]", some.collect::<Vec<_>>().join(","))
         }
     })
+}
+
+/// Every track with its film. By chance hardly any two of them go together.
+fn tracks(project: &Project) -> Vec<(FilmId, TrackId)> {
+    let films = project.films.values();
+    let all = films.flat_map(|film| film.audio.tracks.iter().map(|track| (film.id, track.id)));
+    all.collect()
+}
+
+fn sounds(project: &Project) -> Vec<RowId> {
+    let all = project.rows.keys().copied();
+    all.filter(|id| matches!(id, RowId::Sound(_))).collect()
 }
 
 fn layers(project: &Project) -> Vec<LayerId> {

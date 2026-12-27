@@ -4,8 +4,8 @@ use std::cell::RefCell;
 
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
-    Gimbal, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
-    PlanOf, TimeRead, TryAs, TryCalc, Under, WhereIs, WordsMissing,
+    Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
+    PathOf, Pick, PlanOf, SoundsOf, TimeRead, TryAs, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -26,6 +26,7 @@ use crate::engine::play;
 use crate::film;
 use crate::follow::follow_of;
 use crate::keys::{explain, gimbal, over_time};
+use crate::landing::answer_landing;
 use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
@@ -33,6 +34,7 @@ use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
+use crate::sounds::answer_sounds;
 
 /// What is not in a picture because it could not be calculated, and why.
 pub type LeftOut = Vec<(PlacementId, String)>;
@@ -106,6 +108,7 @@ pub struct Around<'a> {
 /// {"at":[0,0,2]}
 ///
 /// {"name":"film.frames", "args":{"film":"fi_…"}}
+/// {"name":"film.sounds", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
 ///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
 ///
@@ -205,6 +208,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
         "view.plan" => answer_plan(project, around.kept, PlanOf::read(args)?),
+        "view.landing" => answer_landing(project, around.kept, LandingOf::read(args)?),
         // It takes a picture that has to be drawn first, see `Engine::in_box`.
         "view.inBox" => Err(Refusal::bad(
             "the answer to \"view.inBox\" has to be waited for",
@@ -219,6 +223,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(object([("at", at.write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
+        "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
@@ -302,7 +307,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, under, film.frames, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, under, film.frames, film.sounds, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

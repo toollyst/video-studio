@@ -12,7 +12,8 @@ beforeAll(() => {
   initMedia({ module: read("../wasm/media_bg.wasm") });
 });
 
-test("the browser engine calculates like every other", () => {
+// It draws nothing, but calculates for seconds.
+test("the browser engine calculates like every other", { timeout: 30_000 }, () => {
   const folder = "../../../tests/projects/two-shots/";
   const files = new Files();
   const names = readdirSync(new URL(folder, import.meta.url), { recursive: true }).map(String);
@@ -21,7 +22,8 @@ test("the browser engine calculates like every other", () => {
   }
   const expected = read("../../../tests/same-everywhere.txt").toString().trim();
   const text = (name: string) => read(`../../../tests/commands/${name}.txt`).toString();
-  const commands = ["two-shots", "keys", "rig", "follow", "axes"].map(text).join("");
+  const made = ["two-shots", "keys", "rig", "follow", "axes", "sounds"];
+  const commands = made.map(text).join("");
   const pictures = new Files();
   const small = "../../../tests/pictures/small/";
   for (const name of readdirSync(new URL(small, import.meta.url))) {

@@ -45,6 +45,7 @@ export type How = {
 
 const TIMED =
   "7:05 and 705 are 7 seconds and 5 frames, 7.2s and 173f can be typed too. +12 is 12 frames more.";
+const LATER = `${TIMED} -12 is 12 frames below 0.`;
 const BETWEEN = "between two frames";
 /** Every fourth pixel is a frame. */
 const timed = (count: Count) => ({
@@ -115,6 +116,7 @@ export function Numbers({ as, does, args, now, seen, after, ...more }: NumbersPr
     <NumberCells
       title={TITLE}
       {...(time ? timed(count) : KINDS[as as As])}
+      {...(time === "shift" && { title: LATER })}
       {...more}
       does={does}
       read={async (text, is, turn) => {
