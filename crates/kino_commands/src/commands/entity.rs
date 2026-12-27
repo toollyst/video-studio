@@ -1,6 +1,6 @@
 use kino_document::{
     Body, CameFrom, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR,
-    Place, Project, Property, Step, Value, range,
+    Place, PlacementId, Project, Property, Step, Value, range,
 };
 use kino_math::Time;
 
@@ -99,7 +99,8 @@ define! {
     }
 
     /// Changes what an entity is made of. Only what is given changes. A new shape starts with
-    /// its usual size, and stands where the old one did.
+    /// its usual size, and stands where the old one did. A size that changes with time goes on
+    /// doing that.
     Command "entity.setBody" => set_body, Edit, Quick,
         ["모양과 크기 바꾸기", "Change the shape of an entity"] when ["entity", "shape"],
     SetBody {
@@ -374,7 +375,68 @@ fn set_body(
     }
     put_over(&mut body, given);
     let body: Json = Is::Object(body).into();
-    work.set(Place::Entity(id), &[Step::Field("body")], &body)
+    work.set(Place::Entity(id), &[Step::Field("body")], &body)?;
+    sizes_fit(work, id)
+}
+
+/// The size of a plane is two numbers and that of a box three, so what changes it over time does
+/// not say anything of the other one. It keeps its width and its depth, and is as high as it is
+/// without it.
+fn sizes_fit(work: &mut Work, id: EntityId) -> Done {
+    const SIZE: &str = "body.params.size";
+    let usual = match &work.entity(id)?.body {
+        Body::Plane(_) => None,
+        Body::Box(is) => is.params.size.fixed(),
+        Body::Stairs(is) => is.params.size.fixed(),
+        Body::Ramp(is) => is.params.size.fixed(),
+        _ => return Ok(()),
+    };
+    let high = usual.map(|size| size[1]);
+    let fit = |json: &mut Json, high: Option<f64>| match (json.clone().to::<Vec<f64>>(), high) {
+        (Ok(is), None) if is.len() == 3 => *json = [is[0], is[2]].write(),
+        (Ok(is), Some(high)) if is.len() == 2 => *json = [is[0], high, is[1]].write(),
+        _ => {}
+    };
+    let project = &*work.project;
+    let its = |own: &PlacementId| {
+        project
+            .placements
+            .get(own)
+            .is_some_and(|is| is.1.entity == id)
+    };
+    let all = project.motions.iter().filter(|((_, own), _)| its(own));
+    let mut changed = Vec::new();
+    for ((scene, own), motion) in all {
+        for (take, is) in motion.takes.iter().enumerate() {
+            for (layer, is) in is.layers.iter().enumerate() {
+                let rows = is.channels.iter().enumerate();
+                for (row, channel) in rows.filter(|(_, row)| row.field == SIZE) {
+                    let mut keys = channel.keys.clone();
+                    // One that adds to the size does not make it higher, and a handle says how
+                    // much further it is than its key.
+                    let own_high = high.map(|high| if is.mode == "add" { 0.0 } else { high });
+                    for key in &mut keys {
+                        fit(&mut key.v, own_high);
+                        for handle in [&mut key.r#in, &mut key.out].into_iter().flatten() {
+                            fit(&mut handle.v, high.map(|_| 0.0));
+                        }
+                    }
+                    if keys != channel.keys {
+                        let field = Step::Field;
+                        let [take, layer, row] = [take, layer, row].map(Step::At);
+                        let layer = [field("takes"), take, field("layers"), layer];
+                        let row = [field("channels"), row, field("keys")];
+                        let way = [&layer[..], &row].concat();
+                        changed.push((Place::Motion(*scene, *own), way, keys));
+                    }
+                }
+            }
+        }
+    }
+    for (at, way, keys) in changed {
+        work.set(at, &way, &keys)?;
+    }
+    Ok(())
 }
 
 fn set_material(work: &mut Work, args: SetMaterial) -> Done {

@@ -290,7 +290,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "entity.setBody": {
-    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did.",
+    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that.",
     args: {
       entity: "The entity.",
       body: "The part of its body that changes.",

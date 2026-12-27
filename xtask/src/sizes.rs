@@ -162,7 +162,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // A plan of a scene, in which nothing gets smaller with the distance, that can be moved, tilted and
 // cut, and in which a hand does the same as in what is filmed, took 7: 5 of the engine and 2 of the
 // page.
-const EVERYTHING_KB: usize = 1582;
+// What stands still before it is somewhere along an axis, and sizes that fit another shape, took 2.
+const EVERYTHING_KB: usize = 1584;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

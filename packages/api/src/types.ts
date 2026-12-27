@@ -581,7 +581,7 @@ export type Args = {
     /** Which part of it. A basic shape has only `main`. */
     slot?: string | null | undefined;
   };
-  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. */
+  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that. */
   "entity.setBody": {
     /** The entity. */
     entity: string;
