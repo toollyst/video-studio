@@ -39,7 +39,9 @@ export function putSound({ id, film, file, t, isShot, tracks, track: wanted }: P
     const args = { id: track, film, name: "Effects", bus: "effects" as const, ...buses };
     commands.push({ name: "audio.addTrack", args });
   }
-  const name = [...file.name.replace(/\.(wave?|flac|mp3)$/i, "")].slice(0, LETTERS).join("");
+  const name = [...file.name.replace(/\.(wave?|flac|mp3|m4a|aac)$/i, "")]
+    .slice(0, LETTERS)
+    .join("");
   const args = { id, film, track, asset: file.asset, name, at: t, len: file.length };
   commands.push({ name: "audio.addClip", args });
   // What is seen makes these. The others lie under several shots.

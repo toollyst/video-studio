@@ -83,7 +83,8 @@ impl Rate {
         (from, (last - from + 1) as usize)
     }
 
-    /// The sample of the file before this one, and how far behind that it is, in `up`ths.
+    /// The sample of the file before this one, and how far behind that it is, in parts of which
+    /// `up` are one.
     fn place(&self, at: i64) -> (i64, i64) {
         let at = i128::from(at) * i128::from(self.down);
         let up = i128::from(self.up);

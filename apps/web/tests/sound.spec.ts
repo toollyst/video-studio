@@ -209,6 +209,30 @@ test("what is heard is in one file, and stays so with the project", async ({ pag
   await expect(page.locator("[data-job] output").first()).toContainText("is missing");
 });
 
+test("a sound stays with its picture when its shot is cut and the beginning goes", async ({
+  page,
+}) => {
+  await open(page);
+  const door = noise(0.5, 1);
+  await add(page, "door.wav", door, 48);
+  await expect(blocks(page)).toHaveCount(1);
+  expect(between(await make(page), 2, 2.5).equals(door.subarray(44))).toBe(true);
+  await field(page, "Frame").fill("24");
+  await field(page, "Frame").blur();
+  const shots = page.locator("[data-shot]");
+  await expect(shots).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(shots).toHaveCount(3);
+  // Nothing is heard elsewhere because of that.
+  expect(between(await make(page), 2, 2.5).equals(door.subarray(44))).toBe(true);
+  await shots.first().click();
+  await page.keyboard.press("Delete");
+  await expect(shots).toHaveCount(2);
+  const file = await make(page);
+  expect(between(file, 1, 1.5).equals(door.subarray(44))).toBe(true);
+  expect(between(file, 1.5, 3).every((byte) => byte === 0)).toBe(true);
+});
+
 test("the film can be listened to on the page", async ({ page }) => {
   await open(page);
   await add(page, "door.wav", noise(1, 1));
@@ -223,21 +247,23 @@ test("the film can be listened to on the page", async ({ page }) => {
   await expect(page.locator("[data-panel=sounds] output")).toHaveText("1 sound");
 });
 
-test("an MP3, a FLAC and what comes from a disc are heard as well", async ({ page }, info) => {
+test("an MP3, a FLAC, an M4A and what comes from a disc are heard as well", async ({
+  page,
+}, info) => {
   await open(page);
-  const files = ["steady.mp3", "two.flac", "fine.flac"];
+  const files = ["steady.mp3", "two.flac", "phone.m4a", "fine.flac"];
   for (const [i, name] of files.entries()) {
     await add(page, name, readFileSync(`tests/sounds/${name}`), 24 * i);
     await expect(blocks(page)).toHaveCount(i + 1);
   }
   // Each of them is silent for 3000 samples, and a third of a second long.
-  await expect(blocks(page)).toHaveText(["steady", "two", "fine"]);
+  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "fine"]);
   expect(await place(blocks(page).nth(1))).toEqual([1, 1.33]);
   const panel = page.locator("[data-panel=sounds]");
   await expect(panel).toContainText("Its first 31 ms are silent");
   await panel.getByRole("button", { name: "Cut them off" }).click();
   await expect(panel).not.toContainText("silent");
-  expect(await place(blocks(page).nth(2))).toEqual([2, 2.3]);
+  expect(await place(blocks(page).nth(3))).toEqual([3, 3.3]);
   await undo(page);
   await expect(panel).toContainText("Its first 31 ms are silent");
 
@@ -254,11 +280,12 @@ test("an MP3, a FLAC and what comes from a disc are heard as well", async ({ pag
     while (at < all.length && Math.abs(all.readInt16LE(at + 1)) < 300) at += STEP;
     return at / STEP;
   };
-  // An MP3 is a little unsure right before something loud.
+  // What is packed small is a little unsure right before something loud.
   for (const [from, first, most] of [
     [0, 3265, 40],
     [1, 3265, 5],
-    [2, 1500, 5],
+    [2, 3265, 40],
+    [3, 1500, 5],
   ] as const) {
     expect(Math.abs(loud(from) - first), `${from}`).toBeLessThanOrEqual(most);
   }

@@ -1,6 +1,7 @@
 //! FLAC, as RFC 9639 says it: what stands at the beginning, where its frames are, and each of them
 //! by itself.
 
+use crate::bits::Bits;
 use crate::packets::{About, Found, Packet};
 
 /// What stands in front of one frame.
@@ -386,83 +387,4 @@ fn check(bytes: &[u8]) -> u16 {
     bytes.iter().fold(0, |sum, byte| {
         sum << 8 ^ TABLE[usize::from((sum >> 8) as u8 ^ byte)]
     })
-}
-
-/// Reads bits, the highest one of each byte first.
-struct Bits<'a> {
-    bytes: &'a [u8],
-    /// The next byte that is not in `held` yet.
-    at: usize,
-    /// The next bits, from the highest one on.
-    held: u64,
-    count: u32,
-}
-
-impl<'a> Bits<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self {
-            bytes,
-            at: 0,
-            held: 0,
-            count: 0,
-        }
-    }
-
-    fn fill(&mut self) {
-        while self.count <= 56 {
-            let Some(byte) = self.bytes.get(self.at) else {
-                return;
-            };
-            self.held |= u64::from(*byte) << (56 - self.count);
-            self.count += 8;
-            self.at += 1;
-        }
-    }
-
-    /// Up to 56 of them.
-    fn take(&mut self, bits: u32) -> Option<u64> {
-        if bits == 0 {
-            return Some(0);
-        }
-        if self.count < bits {
-            self.fill();
-        }
-        if self.count < bits {
-            return None;
-        }
-        let is = self.held >> (64 - bits);
-        self.held = self.held.checked_shl(bits).unwrap_or(0);
-        self.count -= bits;
-        Some(is)
-    }
-
-    fn signed(&mut self, bits: u32) -> Option<i64> {
-        let away = 64 - bits;
-        Some((self.take(bits)? << away) as i64 >> away)
-    }
-
-    /// How many are 0 before the next one that is not, which is taken too.
-    fn zeros(&mut self) -> Option<u32> {
-        let mut all = 0;
-        loop {
-            if self.count == 0 {
-                self.fill();
-            }
-            if self.count == 0 {
-                return None;
-            }
-            let many = self.held.leading_zeros().min(self.count);
-            all += many;
-            let is_there = many < self.count;
-            self.take(if is_there { many + 1 } else { many })?;
-            if is_there {
-                return Some(all);
-            }
-        }
-    }
-
-    /// How many bytes were begun.
-    fn whole_bytes(&self) -> usize {
-        self.at - (self.count / 8) as usize
-    }
 }

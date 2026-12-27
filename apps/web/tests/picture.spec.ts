@@ -733,9 +733,17 @@ test("a film on its way keeps its pictures when another project is opened", asyn
   const [bricks, wood] = [BRICKS, "tests/pictures/wood-color.png"].map((it) => readFileSync(it));
   if (!bricks || !wood) throw new Error("there are two");
   // The second one is not read before somebody says so.
-  const slow = `self.Worker = class extends Worker {
+  const slow = `let late = [];
+  self.read = () => {
+    const all = late;
+    late = undefined;
+    for (const go of all) go();
+  };
+  self.Worker = class extends Worker {
     postMessage(ask, ...more) {
-      if (self.reads || ask.file?.size !== ${wood.length}) super.postMessage(ask, ...more);
+      const go = () => super.postMessage(ask, ...more);
+      if (late && ask.file?.size === ${wood.length}) late.push(go);
+      else go();
     }
   }`;
   await start(page, info, 58_800_000, 58_800_000, slow);
@@ -750,8 +758,9 @@ test("a film on its way keeps its pictures when another project is opened", asyn
   await page.getByRole("button", { name: "New: 3D" }).click();
   await expect(page.locator("strong[role=status]")).not.toHaveText("Two shots");
   const engine = page.workers().find((worker) => worker.url().includes("/worker-"));
-  await engine?.evaluate(() => Reflect.set(self, "reads", true));
-  const away = await made(info, "Two shots-pictures.zip", "away.zip");
+  const its = made(info, "Two shots-pictures.zip", "away.zip");
+  await engine?.evaluate("self.read()");
+  const away = await its;
 
   await page.getByLabel("Open a project folder").setInputFiles(folder);
   await expect(page.locator("strong[role=status]")).toHaveText("Two shots");
