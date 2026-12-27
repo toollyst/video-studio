@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
     Gimbal, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
-    TimeRead, TryAs, TryCalc, Under, WhereIs, WordsMissing,
+    PlanOf, TimeRead, TryAs, TryCalc, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -30,7 +30,7 @@ use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
 use crate::outline::{object, or_nothing, outline, text};
-use crate::pick::{answer_pick, under};
+use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
 
@@ -204,6 +204,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
+        "view.plan" => answer_plan(project, around.kept, PlanOf::read(args)?),
         // It takes a picture that has to be drawn first, see `Engine::in_box`.
         "view.inBox" => Err(Refusal::bad(
             "the answer to \"view.inBox\" has to be waited for",

@@ -37,7 +37,6 @@ main aside {
 }
 main [data-panel="plan"] {
   flex: none;
-  height: 96px;
 }
 main [data-panel] {
   box-sizing: border-box;
@@ -155,8 +154,12 @@ main [data-panel="small"] {
   width: max(160px, 30%);
   background: #1e1e1e;
 }
-main [data-panel="small"] .canvas {
+main :is([data-panel="small"], [data-panel="plan"]) .canvas {
   aspect-ratio: var(--width) / var(--height);
+}
+main [data-panel="plan"] .canvas {
+  /* The values below it need some room too. */
+  max-height: 22vh;
 }
 /* What is in the second window. */
 main[data-second] {

@@ -1,10 +1,14 @@
 // A line around what is marked, over the finished picture. How far away everything is comes as
-// `near / distance`: 1 at the nearest, and 0 where nothing is.
+// `near / distance`: 1 at the nearest, and 0 where nothing is. In a flat picture it goes evenly.
 
 @group(0) @binding(0) var scene: texture_depth_2d;
 @group(0) @binding(1) var marked: texture_depth_2d;
 // See `kino_Input` in scene_pass.wgsl, of which this is the beginning.
-@group(0) @binding(2) var<uniform> lens: vec4f;
+struct Input {
+    lens: vec4f,
+    deep: vec4f,
+}
+@group(0) @binding(2) var<uniform> input: Input;
 
 // So many points wide it is.
 const WIDE: i32 = 2;
@@ -56,8 +60,9 @@ fn end(
     @location(0) start: vec3f,
     @location(1) stop: vec3f,
 ) -> End {
-    let near = lens.z;
-    let far = -vec2f(start.z, stop.z);
+    let near = input.lens.z;
+    let is_flat = near == 0.0;
+    let far = select(-vec2f(start.z, stop.z), vec2f(1.0), is_flat);
     if max(far.x, far.y) <= near {
         return End(vec4f(0.0, 0.0, 2.0, 1.0), 0.0);
     }
@@ -65,15 +70,21 @@ fn end(
     let cut = select(vec2f(), (near - far) / (far.yx - far), far < vec2f(near));
     let ends = array(mix(start, stop, cut.x), mix(stop, start, cut.y));
     let half_size = vec2f(textureDimensions(scene)) / 2.0;
-    let a = lens.xy * ends[0].xy / -ends[0].z * half_size;
-    let b = lens.xy * ends[1].xy / -ends[1].z * half_size;
+    let ahead = select(-vec2f(ends[0].z, ends[1].z), vec2f(1.0), is_flat);
+    let a = input.lens.xy * ends[0].xy / ahead.x * half_size;
+    let b = input.lens.xy * ends[1].xy / ahead.y * half_size;
     let long = max(length(b - a), 1e-6);
     let beside = vec2f(a.y - b.y, b.x - a.x) / long;
     let corner = array(0u, 1u, 2u, 2u, 1u, 3u)[index];
     let is_last = (corner & 1u) == 1u;
     let side = select(-1.0, 1.0, corner > 1u) * (f32(WIDE) / 2.0 + 0.5);
     let here = ends[u32(is_last)];
-    let at = vec4f(lens.xy * here.xy, near, -here.z);
+    let deep = dot(input.deep.xyz, here) + input.deep.w;
+    // A way can go on where nothing else is seen any more.
+    let at = select(
+        vec4f(input.lens.xy * here.xy, near, -here.z),
+        vec4f(input.lens.xy * here.xy, clamp(deep, 0.0, 1.0), 1.0), is_flat,
+    );
     return End(at + vec4f(beside * side / half_size * at.w, 0.0, 0.0), side);
 }
 

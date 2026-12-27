@@ -4,12 +4,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kino_commands::Refusal;
-use kino_commands::others::Pick;
+use kino_commands::others::{Pick, PlanOf};
 use kino_document::{
     Field, FilmId, Is, Json, PlacementId, PointId, Project, SceneId, ShotId, View,
 };
 use kino_evaluate::{
-    Form, Ground, Hit, Kept, PIECES, SceneMoment, Through, Trace, corner_of, side_of,
+    DOWN, Form, Ground, Hit, Kept, PIECES, SceneMoment, Through, Trace, above, above_these,
+    camera_of, corner_of, side_of,
 };
 use kino_frame::Thing;
 use kino_math::{Time, add, dot, length, on_curve, subtract, unit};
@@ -17,7 +18,7 @@ use kino_mesh::Side;
 use kino_session::{Grip, Hand, take};
 
 use crate::ask::{shows, there};
-use crate::film::{camera, frames_of};
+use crate::film::{camera, frames_of, sight};
 use crate::outline::{object, or_nothing, text};
 
 /// Which picture somebody means: a frame of a film, or a scene at a moment.
@@ -37,13 +38,18 @@ impl Which {
     /// What there is in it. It has no `scene` when the shot has none.
     pub fn at(self, project: &Project, kept: &mut Kept) -> Result<Seen, Refusal> {
         let none = (None, None);
-        if let ((Some(film), Some(n)), scene, None, None) =
+        if let ((Some(film), Some(n)), scene, None, None | Some(Through::View(_))) =
             (self.film, self.scene, self.shot, &self.through)
             && scene == none
         {
             let (_, frames) = frames_of(project, film)?;
             let is = kept.evaluate_film(project, &frames, n, 0.0);
-            let is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
+            let mut is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
+            if let Some(Through::View(view)) = self.through
+                && !is.at.see_from(view)
+            {
+                return Err(Refusal::bad("this \"view\" has no direction, or no lens"));
+            }
             let (at, t, scene, shot) = (is.at, is.t, is.scene, Some(is.shot));
             Ok(Seen { at, t, scene, shot })
         } else if let ((None, None), (Some(scene), Some(t))) = (self.film, self.scene) {
@@ -128,6 +134,33 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
     ]))
 }
 
+/// The answer to `view.plan`.
+pub fn answer_plan(project: &Project, kept: &RefCell<Kept>, args: PlanOf) -> Result<Json, Refusal> {
+    let kept = &mut *kept.borrow_mut();
+    let (scene, aspect) = (args.scene, args.aspect);
+    if aspect <= 0.0 {
+        return Err(Refusal::bad("\"aspect\" is not more than 0"));
+    }
+    if !project.scenes.contains_key(&scene) {
+        return Err(Refusal::unknown(format!("there is no scene {scene}")));
+    }
+    let q = args.q.unwrap_or(DOWN);
+    let view = match args.placements {
+        None => above(kept, project, scene, q, aspect),
+        Some(these) => {
+            these.iter().try_for_each(|id| there(project, *id))?;
+            shows(project, args.shot, |shown| shown == scene)?;
+            let t = args.t.unwrap_or_default();
+            let is = kept.evaluate_in_shot(project, args.shot, (scene, t), Through::Camera(None));
+            let (kept, project) = kept.in_shot(project, args.shot);
+            above_these(kept, project, (scene, t, &is), &these, q, aspect)
+        }
+    };
+    let camera = camera_of(&view);
+    let camera = camera.ok_or_else(|| Refusal::bad("\"q\" is no direction"))?;
+    Ok(sight(&view, &camera, aspect))
+}
+
 /// How far from a hand what it takes can be, in heights of the picture.
 const REACH: f64 = 0.012;
 
@@ -139,11 +172,7 @@ fn on_path(
     hand: &Hand,
 ) -> Option<Json> {
     let camera = &is.moment.camera;
-    let [.., back] = camera.axes()?;
-    let seen = |at| {
-        let ahead = -dot(subtract(at, camera.place.at), back);
-        Some((camera.point(at, hand.aspect)?, ahead))
-    };
+    let seen = |at| Some((camera.point(at, hand.aspect)?, camera.ahead(at)?));
     let (mut grips, mut are) = (Vec::new(), Vec::new());
     let mut put = |rank, places: [[f64; 3]; 2], what| {
         if let [Some(from), Some(to)] = places.map(seen) {
@@ -210,7 +239,11 @@ fn points_at(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<PointAt> {
             continue;
         };
         let [x, y] = [(x - point[0]) * aspect, y - point[1]];
-        let way = subtract(camera.place.at, at);
+        // In a flat picture it is seen from where all rays begin.
+        let from = camera
+            .ray([x, y], aspect)
+            .map_or(camera.place.at, |(from, _)| from);
+        let way = subtract(from, at);
         if let Some(normal) = unit(way).filter(|_| x * x + y * y <= POINT * POINT) {
             all.push((*id, at, normal, length(way)));
         }
@@ -254,10 +287,14 @@ impl Part {
             return Vec::new();
         };
         let [sx, sy] = camera.scale(aspect);
-        // What is at `at` of half the picture lies on the side of a plane through the camera.
-        let side = |axis: [f64; 3], scale: f64, at: f64, way: f64| {
-            let way = [0, 1, 2].map(|i| (axis[i] * scale + back[i] * at) * way);
-            (way, 0.0)
+        // What is at `at` of half the picture lies on the side of a plane through the camera, or
+        // beside it when that is flat.
+        let side = |axis: [f64; 3], scale: f64, at: f64, way: f64| match camera.flat {
+            None => (
+                [0, 1, 2].map(|i| (axis[i] * scale + back[i] * at) * way),
+                0.0,
+            ),
+            Some(_) => (axis.map(|x| x * scale * way), at * way),
         };
         let ([left, top], [far, low]) = (self.least, self.most);
         let sides = [
@@ -267,10 +304,16 @@ impl Part {
             side(up, sy, 1.0 - 2.0 * top, -1.0),
             (back.map(|x| -x), camera.near),
         ];
-        let sides = sides.map(|(way, near)| Side {
+        let mut sides = sides.map(|(way, near)| Side {
             way,
             far: -dot(way, camera.place.at) - near,
         });
+        if let Some(flat) = camera.flat {
+            sides[4] = Side {
+                way: flat.toward.map(|x| -x),
+                far: flat.first,
+            };
+        }
         kept.within(is, &sides)
     }
 }
@@ -278,12 +321,8 @@ impl Part {
 /// What the ray through a point of the picture meets, the nearest first.
 fn hits(kept: &mut Kept, is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<Hit> {
     let camera = &is.moment.camera;
-    let (Some(ray), Some([.., back])) = (camera.ray(point, aspect), camera.axes()) else {
-        return Vec::new();
-    };
-    // Along the ray it is a bit further to what lies at the side.
-    let near = camera.near / -dot(ray, back);
-    kept.hits(is, (camera.place.at, ray), near)
+    let ray = camera.ray(point, aspect);
+    ray.map_or(Vec::new(), |ray| kept.hits(is, ray, camera.begins(ray.1)))
 }
 
 /// What a thing stands on: the place right under the middle of it, when something is there. A
@@ -348,7 +387,7 @@ mod tests {
         for round in 0..200 {
             let point = [0; 2].map(|_| between(&mut dice, 0.05, 0.95));
             let (ray, far) = (
-                camera.ray(point, 1.5).unwrap(),
+                camera.ray(point, 1.5).unwrap().1,
                 between(&mut dice, 8.0, 90.0),
             );
             let turn = Quat([0; 4].map(|_| between(&mut dice, -1.0, 1.0)))

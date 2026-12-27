@@ -14,10 +14,12 @@ type Props = {
   /** Whether the big one shows what this one showed. */
   swapped: boolean;
   folded: boolean;
+  /** What else can be done with what it shows. */
+  children?: ReactNode;
 };
 
 /** A second look at the same moment, over a corner of the big picture. */
-export function Small({ canvas, what, choose, swapped, folded }: Props) {
+export function Small({ canvas, what, choose, swapped, folded, children }: Props) {
   return (
     <Panel is="small" label="Beside the picture">
       <div hidden={folded}>{canvas}</div>
@@ -34,7 +36,7 @@ export function Small({ canvas, what, choose, swapped, folded }: Props) {
       <Do name="view.swap" aria-pressed={swapped}>
         Swap
       </Do>{" "}
-      <Do name="view.hide">{folded ? "Show" : "Hide"}</Do>
+      <Do name="view.hide">{folded ? "Show" : "Hide"}</Do> {!folded && children}
     </Panel>
   );
 }

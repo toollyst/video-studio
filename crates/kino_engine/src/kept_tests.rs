@@ -4,7 +4,7 @@ use kino_commands::{Envelope, History, run_file};
 use kino_document::{
     Change, Field, Files, Parent, Place, PlacementId, Project, Rule, SceneId, Step,
 };
-use kino_evaluate::{FilmFrames, Kept, above, evaluate_film, evaluate_scene};
+use kino_evaluate::{DOWN, FilmFrames, Kept, above, evaluate_film, evaluate_scene};
 use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_session::Drag;
 
@@ -105,10 +105,10 @@ fn is_the_same(kept: &mut Kept, project: &Project, dice: &mut Dice, why: &str) {
         let is = kept.evaluate_scene(project, scene, camera, t);
         let new = evaluate_scene(project, scene, camera, t);
         assert_eq!(format!("{is:?}"), format!("{new:?}"), "{why}");
-        let is = above(kept, project, scene, 1.5);
+        let is = above(kept, project, scene, DOWN, 1.5);
         assert_eq!(
             is,
-            above(&mut Kept::default(), project, scene, 1.5),
+            above(&mut Kept::default(), project, scene, DOWN, 1.5),
             "{why}"
         );
         let Some(one) = camera else { continue };
