@@ -58,6 +58,7 @@ export default defineConfig({
         "keys",
         "layers",
         "leave",
+        "zz",
         "library",
         "list",
         "make",
