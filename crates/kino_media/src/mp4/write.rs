@@ -1,7 +1,8 @@
+use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use super::boxes::{ftyp, moov, per_chunk};
-use super::{Sample, Track};
+use super::{Sample, SoundTrack, Stored, Track};
 use crate::Piece;
 
 /// The description from the encoder is only known at the end. This much fits.
@@ -18,9 +19,9 @@ pub struct Mp4Writer<W> {
     room: [u64; 2],
     /// Where the next piece goes.
     at: u64,
-    samples: Vec<Sample>,
-    /// Where each second of pictures begins.
-    chunks: Vec<u64>,
+    stored: Stored,
+    /// The packets of sound that are not stored yet.
+    waiting: VecDeque<Vec<u8>>,
 }
 
 impl<W: Write + Seek> Mp4Writer<W> {
@@ -37,10 +38,16 @@ impl<W: Write + Seek> Mp4Writer<W> {
         // The most that can be needed. Every picture: a row of 8 bytes in `ctts`, 4 in `stss`
         // and 4 in `stsz`. Once: a row in `stts`, two in `stsc`, the beginning of `ctts`, and
         // the beginning of the empty box that fills what is left.
-        let empty = moov(&track, &[], &[], &[0; DESCRIPTION])?.len() as u64;
+        let empty = moov(&track, &Stored::default(), &[0; DESCRIPTION])?.len() as u64;
         let chunks = frames.div_ceil(u64::from(per_chunk(&track)));
-        let once = u128::from(empty) + 8 + 24 + 16 + 8;
-        let room = u32::try_from(once + u128::from(frames) * 16 + u128::from(chunks) * 8);
+        let mut all = u128::from(empty) + 8 + 24 + 16 + 8;
+        all += u128::from(frames) * 16 + u128::from(chunks) * 8;
+        if let Some(sound) = &track.sound {
+            // Every packet: 4 in `stsz`. Every second, and what is left at the end: a row of 12
+            // in `stsc` and 8 in `co64`. Once: two rows in `stts`.
+            all += u128::from(sound.packets()) * 4 + u128::from(chunks + 1) * 20 + 16;
+        }
+        let room = u32::try_from(all);
         let room = u64::from(room.map_err(|_| "the film has too many pictures")?);
         let filled = to.write_all(&head).and_then(|()| {
             io::copy(&mut io::repeat(0).take(room), &mut to)?;
@@ -53,8 +60,8 @@ impl<W: Write + Seek> Mp4Writer<W> {
             frames,
             room: [start, start + room],
             at: start + room + mdat(0).len() as u64,
-            samples: Vec::new(),
-            chunks: Vec::new(),
+            stored: Stored::default(),
+            waiting: VecDeque::new(),
         })
     }
 
@@ -63,22 +70,80 @@ impl<W: Write + Seek> Mp4Writer<W> {
         &mut self.to
     }
 
+    /// Whether more packets of [`sound`](Self::sound) have to come before the picture that is
+    /// stored as this one, from 0 on. What is heard in a second lies in front of its pictures.
+    #[must_use]
+    pub fn needs_sound(&self, picture: u64) -> bool {
+        let is = self.stored.packets.len() + self.waiting.len();
+        (is as u64) < self.until(picture / u64::from(per_chunk(&self.track)))
+    }
+
+    /// How many packets there are until the end of this second.
+    fn until(&self, second: u64) -> u64 {
+        let Some(sound) = &self.track.sound else {
+            return 0;
+        };
+        let (scale, step) = self.track.rate;
+        let end = u128::from(second + 1) * u128::from(per_chunk(&self.track));
+        let samples = end * u128::from(step) * u128::from(sound.rate) / u128::from(scale);
+        let packets = samples / u128::from(sound.packet) + 2;
+        packets.min(u128::from(sound.packets())) as u64
+    }
+
+    /// The next packets of its sound. They are kept until their second is stored.
+    ///
+    /// # Errors
+    /// When there are enough already.
+    pub fn sound(&mut self, packets: impl IntoIterator<Item = Vec<u8>>) -> Result<(), String> {
+        self.waiting.extend(packets);
+        let is = (self.stored.packets.len() + self.waiting.len()) as u64;
+        let said = self.track.sound.as_ref().map_or(0, SoundTrack::packets);
+        if is > said {
+            return Err(format!(
+                "the film was said to have {said} packets of sound, not {is}"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Stores the sound until there are so many packets.
+    fn store_sound(&mut self, until: u64) -> Result<(), String> {
+        let is = self.stored.packets.len();
+        let many = (until as usize).saturating_sub(is);
+        if many > self.waiting.len() {
+            return Err("some of the sound is missing".into());
+        }
+        if many == 0 {
+            return Ok(());
+        }
+        self.stored.sounds.push((self.at, many as u32));
+        for _ in 0..many {
+            let packet = self.waiting.pop_front().unwrap_or_default();
+            self.to.write_all(&packet).map_err(|e| e.to_string())?;
+            self.at += packet.len() as u64;
+            self.stored.packets.push(packet.len() as u32);
+        }
+        Ok(())
+    }
+
     /// The next piece.
     ///
     /// # Errors
-    /// When there are enough already, or it cannot be written.
+    /// When there are enough already, the sound for it is not there yet, or it cannot be written.
     pub fn piece(&mut self, piece: &Piece) -> Result<(), String> {
-        let n = self.samples.len() as u64;
+        let n = self.stored.pictures.len() as u64;
         if n == self.frames {
             return Err(format!("the film was said to have {n} pictures, not more"));
         }
         let size = u32::try_from(piece.data.len()).map_err(|_| "a picture is too large")?;
-        self.to.write_all(&piece.data).map_err(|e| e.to_string())?;
-        if n.is_multiple_of(u64::from(per_chunk(&self.track))) {
-            self.chunks.push(self.at);
+        let per = u64::from(per_chunk(&self.track));
+        if n.is_multiple_of(per) {
+            self.store_sound(self.until(n / per))?;
+            self.stored.seconds.push(self.at);
         }
+        self.to.write_all(&piece.data).map_err(|e| e.to_string())?;
         self.at += u64::from(size);
-        self.samples.push(Sample {
+        self.stored.pictures.push(Sample {
             size,
             key: piece.key,
             later: piece.number.cast_signed() - n.cast_signed(),
@@ -92,7 +157,7 @@ impl<W: Write + Seek> Mp4Writer<W> {
     /// # Errors
     /// When pieces are missing, or it cannot be written.
     pub fn finish(mut self, description: &[u8]) -> Result<W, String> {
-        let (is, said) = (self.samples.len() as u64, self.frames);
+        let (is, said) = (self.stored.pictures.len() as u64, self.frames);
         if is != said {
             return Err(format!(
                 "the film was said to have {said} pictures, not {is}"
@@ -102,7 +167,8 @@ impl<W: Write + Seek> Mp4Writer<W> {
             let is = description.len();
             return Err(format!("{is} bytes of description are too many"));
         }
-        let mut front = moov(&self.track, &self.samples, &self.chunks, description)?;
+        self.store_sound(self.track.sound.as_ref().map_or(0, SoundTrack::packets))?;
+        let mut front = moov(&self.track, &self.stored, description)?;
         let [start, end] = self.room;
         // The rest of the room is an empty box. What is in it is zero already.
         let left = (end - start) as u32 - front.len() as u32;

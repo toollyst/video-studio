@@ -5,9 +5,13 @@
 //! sample is that is asked for. That way a sample is the same to the last bit, whatever was read
 //! before it.
 
+use crate::aac::{self, Aac};
 use crate::flac::{self, Frame};
 use crate::mp3::{self, Mp3};
+use crate::mp4;
+use crate::ogg::{self, Parts};
 use crate::rate::Rate;
+use crate::vorbis::Vorbis;
 use crate::wav::{Wav, is_wav, sane, sides_of};
 
 /// A part of a file that is only read as a whole.
@@ -47,11 +51,24 @@ pub enum Format {
     Flac,
     /// Much smaller, without what most people do not hear.
     Mp3,
+    /// The same with newer ways to do that (AAC), as phones and shops write it.
+    M4a,
+    /// The same without anything around it.
+    Aac,
+    /// As small, and free for everybody from the beginning on (Vorbis).
+    Ogg,
 }
 
 impl Format {
     /// All of them.
-    pub const ALL: [Self; 3] = [Self::Wav, Self::Flac, Self::Mp3];
+    pub const ALL: [Self; 6] = [
+        Self::Wav,
+        Self::Flac,
+        Self::Mp3,
+        Self::M4a,
+        Self::Aac,
+        Self::Ogg,
+    ];
 
     /// How the name of such a file ends.
     #[must_use]
@@ -60,10 +77,14 @@ impl Format {
             Self::Wav => "wav",
             Self::Flac => "flac",
             Self::Mp3 => "mp3",
+            Self::M4a => "m4a",
+            Self::Aac => "aac",
+            Self::Ogg => "ogg",
         }
     }
 
-    /// At which packets somebody begins, and how many of those before it count too.
+    /// At which packets somebody begins anew, and how many of those before it count too. Where it
+    /// is 0 nobody has to: going on is the same.
     fn begins(self) -> (usize, usize) {
         match self {
             // Every frame says all about itself.
@@ -71,6 +92,8 @@ impl Format {
             // A frame can use what was left over in up to nine before it, and two more are heard
             // in it.
             Self::Mp3 => (64, 12),
+            // The end of the one before it is heard in every packet.
+            Self::M4a | Self::Aac | Self::Ogg => (0, 1),
         }
     }
 }
@@ -97,13 +120,19 @@ pub struct Sound {
 enum Is {
     Plain(Wav),
     Packets(Vec<Packet>),
+    /// Some of them go on in another place of the file.
+    Parts(Vec<Packet>, Parts),
 }
 
 /// Whether a file begins like one of sounds, also when it is one that cannot be read.
 #[must_use]
 pub fn is_sound(bytes: &[u8]) -> bool {
     let is_frame = matches!(bytes, [0xff, second, ..] if second & 0xe0 == 0xe0);
-    let is_mp4 = bytes.get(4..11) == Some(b"ftypM4A");
+    // Pictures come in such files too, and say so.
+    let is_mp4 = bytes.get(4..8) == Some(b"ftyp") && {
+        let kind = bytes.get(8..12).unwrap_or_default();
+        !(kind.starts_with(b"avi") || kind.starts_with(b"he") || kind.ends_with(b"f1"))
+    };
     let begins = [&b"fLaC"[..], b"OggS", b"ID3"];
     is_wav(bytes) || is_frame || is_mp4 || begins.iter().any(|name| bytes.starts_with(name))
 }
@@ -129,6 +158,7 @@ impl Sound {
         // Names and pictures that somebody put in front of the sound.
         let begins = nanomp3::id3v2_len(bytes);
         let inside = bytes.get(begins..).unwrap_or_default();
+        let mut parts = None;
         let (format, found) = if inside.starts_with(b"fLaC") {
             let mut found = flac::find(inside)?;
             for packet in &mut found.packets {
@@ -136,11 +166,19 @@ impl Sound {
             }
             (Format::Flac, found)
         } else if inside.starts_with(b"OggS") {
-            return Err("it is an Ogg file, and these cannot be read yet".into());
-        } else if inside.get(4..8) == Some(b"ftyp") {
-            return Err("it is an MP4 or M4A file, and these cannot be read yet".into());
+            let (found, its) = ogg::find(bytes)?;
+            parts = Some(its);
+            (Format::Ogg, found)
+        } else if bytes.get(4..8) == Some(b"ftyp") {
+            (Format::M4a, mp4::find(bytes)?)
+        } else if let Some(found) = mp4::find_plain(inside) {
+            let mut found = found?;
+            for packet in &mut found.packets {
+                packet.at += begins;
+            }
+            (Format::Aac, found)
         } else {
-            let none = "it is no sound that can be read: WAV, FLAC and MP3 can";
+            let none = "it is no sound that can be read: WAV, FLAC, MP3, M4A and OGG can";
             (Format::Mp3, mp3::find(bytes).ok_or(none)??)
         };
         let Found {
@@ -158,7 +196,10 @@ impl Sound {
             frames,
             bits: about.bits,
             float: false,
-            is: Is::Packets(packets),
+            is: match parts {
+                Some(parts) => Is::Parts(packets, parts),
+                None => Is::Packets(packets),
+            },
         })
     }
 
@@ -167,7 +208,15 @@ impl Sound {
     pub fn sides(&self) -> Vec<[f32; 2]> {
         match &self.is {
             Is::Plain(wav) => wav.sides(),
-            Is::Packets(_) => sides_of(self.channels, 0),
+            _ => {
+                let is_aac = matches!(self.format, Format::M4a | Format::Aac);
+                let speakers = if is_aac {
+                    aac::speakers(self.channels)
+                } else {
+                    0
+                };
+                sides_of(self.channels, speakers)
+            }
         }
     }
 
@@ -189,6 +238,12 @@ impl Sound {
     }
 }
 
+enum State {
+    Mp3(Box<Mp3>),
+    Aac(Box<Aac>),
+    Vorbis(Box<Vorbis>),
+}
+
 /// Somebody who reads a file from one place on, and only seldom from another one.
 pub struct Reading<'a> {
     sound: &'a Sound,
@@ -200,7 +255,8 @@ pub struct Reading<'a> {
     from: i64,
     /// The packet that comes after it, as soon as something was read.
     next: Option<usize>,
-    mp3: Option<Box<Mp3>>,
+    /// Who reads the packets, where one depends on those before it.
+    state: Option<State>,
     /// All channels of what is changed, and one alone.
     all: Vec<f32>,
     line: Vec<f32>,
@@ -217,7 +273,7 @@ impl<'a> Reading<'a> {
             held: Vec::new(),
             from: 0,
             next: None,
-            mp3: None,
+            state: None,
             all: Vec::new(),
             line: Vec::new(),
         }
@@ -253,7 +309,7 @@ impl<'a> Reading<'a> {
     fn plain(&mut self, first: i64, to: &mut [f32]) {
         let packets = match &self.sound.is {
             Is::Plain(wav) => return wav.read(self.bytes, first, to),
-            Is::Packets(packets) => packets,
+            Is::Packets(packets) | Is::Parts(packets, _) => packets,
         };
         to.fill(0.0);
         let channels = self.sound.channels;
@@ -272,7 +328,7 @@ impl<'a> Reading<'a> {
             self.from = begins;
         } else {
             self.held.clear();
-            self.mp3 = None;
+            self.state = None;
             let there = packets.get(next);
             self.from = there.map_or(begins, |one| one.first.min(begins));
         }
@@ -306,36 +362,71 @@ impl<'a> Reading<'a> {
     /// Reads this packet and holds what is in it.
     fn packet(&mut self, packets: &[Packet], which: usize) {
         let (every, before) = self.sound.format.begins();
-        let begins = which / every * every;
-        if which == begins || self.mp3.is_none() {
-            self.mp3 = None;
-            for packet in &packets[begins.saturating_sub(before)..which] {
-                self.one(packet);
+        let begins = which.checked_div(every).map_or(which, |n| n * every);
+        if (every > 0 && which == begins) || self.state.is_none() {
+            self.state = None;
+            for before in begins.saturating_sub(before)..which {
+                self.one(packets, before);
             }
         }
-        let samples = self.one(&packets[which]);
+        let samples = self.one(packets, which);
         self.held.extend(samples);
     }
 
-    fn one(&mut self, packet: &Packet) -> Vec<f32> {
-        let channels = self.sound.channels;
+    fn one(&mut self, packets: &[Packet], which: usize) -> Vec<f32> {
+        let Sound {
+            channels,
+            rate,
+            bits,
+            ..
+        } = *self.sound;
+        let packet = &packets[which];
         let mut to = vec![0.0; packet.count * channels];
-        let bytes = self.bytes.get(packet.at..packet.at + packet.len);
-        let bytes = bytes.unwrap_or_default();
-        if self.sound.format == Format::Mp3 {
-            let mp3 = self.mp3.get_or_insert_with(|| Box::new(Mp3::new()));
-            mp3.next(bytes, channels, &mut to);
-            to.iter_mut().for_each(|x| *x = sane(*x));
-        } else {
-            let about = About {
-                channels,
-                rate: self.sound.rate,
-                bits: self.sound.bits,
-            };
-            if let Some(frame) = Frame::read(bytes, about) {
-                frame.write(&mut to);
+        let range = packet.at..packet.at + packet.len;
+        let bytes = match &self.sound.is {
+            Is::Parts(_, parts) => parts.get(self.bytes, range),
+            _ => self.bytes.get(range).unwrap_or_default(),
+        };
+        match self.sound.format {
+            Format::Wav | Format::Flac => {
+                let about = About {
+                    channels,
+                    rate,
+                    bits,
+                };
+                if let Some(frame) = Frame::read(bytes, about) {
+                    frame.write(&mut to);
+                }
+                return to;
+            }
+            Format::Mp3 => {
+                let new = || State::Mp3(Box::new(Mp3::new()));
+                if let State::Mp3(mp3) = self.state.get_or_insert_with(new) {
+                    mp3.next(bytes, channels, &mut to);
+                }
+            }
+            Format::M4a | Format::Aac => {
+                if self.state.is_none() {
+                    let aac = Aac::new(rate, channels);
+                    self.state = aac.map(|aac| State::Aac(Box::new(aac)));
+                }
+                if let Some(State::Aac(aac)) = &mut self.state {
+                    aac.next(bytes, which, &mut to);
+                }
+            }
+            Format::Ogg => {
+                if let Is::Parts(_, parts) = &self.sound.is
+                    && self.state.is_none()
+                {
+                    let vorbis = parts.vorbis(self.bytes).ok();
+                    self.state = vorbis.map(|is| State::Vorbis(Box::new(is)));
+                }
+                if let Some(State::Vorbis(vorbis)) = &mut self.state {
+                    vorbis.next(bytes, &mut to);
+                }
             }
         }
+        to.iter_mut().for_each(|x| *x = sane(*x));
         to
     }
 }

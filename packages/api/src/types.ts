@@ -1726,7 +1726,7 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Lets somebody choose a WAV, FLAC or MP3 file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
+  /** Lets somebody choose a WAV, FLAC, MP3, M4A, AAC or OGG file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
   "sound.add": {
     /** The track. Without it that of the chosen sound, or the first one, or a new one. */
     track?: string | null | undefined;
@@ -2592,6 +2592,8 @@ export type FilmSounds = {
     gain: number | null;
     fadeIn: number;
     fadeOut: number;
+    /** How much of the first of them was over before it begins, and how much of the second one comes after its end. A sound that was cut there has the rest. */
+    faded: number[];
     /** `goOn` or `cut`. */
     onShotEnd: string;
     heard: boolean;

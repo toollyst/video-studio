@@ -3,12 +3,17 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::BufWriter;
+use std::ops::Range;
 
-use kino_media::{Av1, Codec, Color, Encoder, Mp4Writer, Piece, Source, Track, look_again};
+use kino_engine::{Depth, FilmSound, Folder, SoundFile, first_film};
+use kino_media::{
+    Av1, Codec, Color, Encoder, Mp4Writer, Piece, SoundTrack, Source, Track, look_again,
+};
 
 use crate::args::Args;
 use crate::new_file::NewFile;
 use crate::picture::{Film, Progress, Studio, has_place, not_written};
+use crate::sound::{give_files, say_what_is_wrong};
 use crate::{Stop, print};
 
 pub fn video(args: &[OsString]) -> Result<(), Stop> {
@@ -34,6 +39,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     }
     has_place(&to)?;
 
+    let mut sound = sound_of(&film, &range)?;
     let [width, height] = size;
     let track = Track {
         width,
@@ -41,6 +47,13 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         rate: film.rate.into(),
         codec: Codec::Av1.boxes(),
         color: Color::SRGB,
+        sound: sound.as_ref().map(|sound| SoundTrack {
+            rate: sound.rate(),
+            channels: 2,
+            packet: FilmSound::PACKET,
+            samples: sound.samples,
+            description: sound.description,
+        }),
     };
     let (first, end) = (range.start, range.end);
     let frames = (end - first).unsigned_abs();
@@ -56,7 +69,24 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         .map_err(not_encoded)?;
     // One picture at a time, and what comes out goes into the file at once: a film may be longer
     // than what fits into the memory.
-    let mut put = |pieces: Vec<Piece>| pieces.iter().try_for_each(|piece| mp4.piece(piece));
+    let folder = Folder::new(&film.folder);
+    let mut stored = 0;
+    let mut put = |pieces: Vec<Piece>| {
+        for piece in pieces {
+            // What is heard in a second comes before the pictures of it.
+            while mp4.needs_sound(stored) {
+                let Some(sound) = &mut sound else { break };
+                give_files(&mut sound.file, &folder)?;
+                let Some(packets) = sound.packets() else {
+                    break;
+                };
+                mp4.sound(packets).map_err(not_written)?;
+            }
+            mp4.piece(&piece).map_err(not_written)?;
+            stored += 1;
+        }
+        Ok(())
+    };
     let mut progress = Progress::new(&args, frames);
     for (number, n) in (0..).zip(range) {
         let picture = studio.picture(n)?;
@@ -66,10 +96,17 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
             rgba: &picture.rgba,
         };
         let pieces = encoder.push(picture, number).map_err(not_encoded)?;
-        put(pieces).map_err(not_written)?;
+        put(pieces)?;
         progress.done(true);
     }
-    put(encoder.finish().map_err(not_encoded)?).map_err(not_written)?;
+    put(encoder.finish().map_err(not_encoded)?)?;
+    if let Some(sound) = &mut sound {
+        while sound.file.left() > 0 {
+            give_files(&mut sound.file, &folder)?;
+            let packets = sound.packets().unwrap_or_default();
+            mp4.sound(packets).map_err(not_written)?;
+        }
+    }
     let file = mp4.finish(&encoder.description()).map_err(not_written)?;
     let file = file.into_inner().map_err(|e| not_written(e.to_string()))?;
     let again = File::open(&new.beside).map_err(|e| e.to_string());
@@ -86,8 +123,34 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         _ => format!("{first} to {}", end - 1),
     };
     let (seconds, to) = (seconds(frames, film.rate), to.display());
-    let said = format!("frames {which} of {all}, {seconds} s, {width}x{height}: {to}\n");
+    let heard = match &sound {
+        Some(sound) => {
+            say_what_is_wrong(&sound.file, "");
+            format!(", sounds: {}", sound.file.sounds)
+        }
+        None => String::new(),
+    };
+    let said = format!("frames {which} of {all}, {seconds} s, {width}x{height}{heard}: {to}\n");
     print(&said, "the answer")
+}
+
+/// What is heard in these frames, or `None` when nothing is.
+fn sound_of(film: &Film, range: &Range<i64>) -> Result<Option<FilmSound>, Stop> {
+    if range.is_empty() {
+        return Ok(None);
+    }
+    let id = first_film(&film.project).unwrap_or_default();
+    let times = [range.start, range.end].map(|frame| Some(film.frames.rate.start_of(frame)));
+    let sound = SoundFile::new(&film.project, id, times, 48_000, Depth::TwentyFour);
+    let sound = sound.map_err(|why| {
+        let fix = "see what is wrong with: kino check";
+        Stop::wrong("this film cannot be heard", why, fix)
+    })?;
+    if sound.files().is_empty() {
+        say_what_is_wrong(&sound, "");
+        return Ok(None);
+    }
+    Ok(FilmSound::new(sound))
 }
 
 /// What is wrong with a size, why, and what to do.

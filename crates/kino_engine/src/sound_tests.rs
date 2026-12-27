@@ -158,6 +158,16 @@ fn every_kind_of_file_is_heard() {
             16_000,
         ),
         (
+            include_bytes!("../../../tests/sounds/phone.m4a"),
+            3000 * 160 / 147,
+            16_000,
+        ),
+        (
+            include_bytes!("../../../tests/sounds/two.ogg"),
+            3000 * 160 / 147,
+            16_000,
+        ),
+        (
             include_bytes!("../../../tests/sounds/fine.flac"),
             1500,
             16_000,
@@ -168,9 +178,9 @@ fn every_kind_of_file_is_heard() {
         let (bytes, said) = all_of(sound, Some(file));
         assert!(said.is_empty(), "{said:?}");
         let all = bytes.as_chunks::<6>().0.iter();
-        let is_silent = |all: &&[u8; 6]| all[2].cast_signed().unsigned_abs() < 2;
-        let begins = all.clone().take_while(is_silent).count() as i64 - 475_200;
-        let end = 60 * 48_000 - all.rev().take_while(is_silent).count() as i64 - 475_200;
+        let is_below = |loud| move |all: &&[u8; 6]| all[2].cast_signed().unsigned_abs() < loud;
+        let begins = all.clone().take_while(is_below(8)).count() as i64 - 475_200;
+        let end = 60 * 48_000 - all.rev().take_while(is_below(2)).count() as i64 - 475_200;
         // What is packed is a little unsure right before something loud.
         assert!(
             (first - 25..=first + 1).contains(&begins),

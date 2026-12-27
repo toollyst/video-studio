@@ -1,12 +1,12 @@
 import init, { Engine, Files, newProject, Pace } from "../../wasm/kino.js";
 import initMedia, { Video } from "../../wasm/media.js";
 import { sumOfAll } from "./browser.ts";
-import { tooLarge } from "./codec.ts";
+import { type Codec, tooLarge } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
 import { type Film, PicturesWork, type Source, VideoWork } from "./export.ts";
 import { newId } from "./id.ts";
-import { Jobs, type Says } from "./jobs.ts";
+import { Jobs, type Says, type Work } from "./jobs.ts";
 import type {
   Alone,
   Answer,
@@ -35,7 +35,7 @@ import type {
 } from "./messages.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./pictures.ts";
 import { SmallWork, type Wanted } from "./small.ts";
-import { SoundWork } from "./sounds.ts";
+import { Mixing, type SoundsOf, SoundWork } from "./sounds.ts";
 import { type Rate, startOf } from "./time.ts";
 import { ZIP } from "./zip.ts";
 
@@ -627,22 +627,22 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     notShown: () => kept.notShown(),
     free: () => kept.free(),
   };
-  jobs.add({ id, kind: "export", title, total: frames }, (says) =>
-    as === "pictures"
-      ? new PicturesWork(about, source, says)
-      : new VideoWork(about, source, says, async ({ name, level }) => {
-          await initMedia({ module_or_path: await needMedia() });
-          return new Video(name, level, width, height, rate, frames);
-        }),
-  );
+  const add = (make: (says: Says) => Work) =>
+    jobs.add({ id, kind: "export", title, total: frames }, make);
+  if (as === "pictures") return void add((says) => new PicturesWork(about, source, says));
+  const all = soundsOf(engine, film, 24);
+  const sounds = all.files.size > 0 ? all : undefined;
+  const open = async ({ name, level }: Codec) => {
+    await initMedia({ module_or_path: await needMedia() });
+    return new Video(name, level, width, height, rate, frames, sounds?.list);
+  };
+  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), true));
+  add((says) => new VideoWork(about, source, says, open, mix));
 }
 
-function addSounds(
-  engine: Engine,
-  { id, title, film, as }: { id: string; title: string } & Sounded,
-): Refused | undefined {
-  // Every browser plays 16 bits, and not every one more.
-  const [list, paths] = engine.soundList(film, as === "listen" ? 16 : 24);
+/** What is heard in a film as it is now, and the files for that. */
+function soundsOf(engine: Engine, film: string, bits: number): SoundsOf {
+  const [list, paths] = engine.soundList(film, bits);
   // Asked for at once, because another project can be open by the time they are needed.
   const find = async (all: string[]) => {
     for (const path of all) {
@@ -650,9 +650,17 @@ function addSounds(
       if (file) return file;
     }
   };
-  const files = new Map(paths.map(([hash = "", ...all]) => [hash, find(all)]));
+  return { list, files: new Map(paths.map(([hash = "", ...all]) => [hash, find(all)])) };
+}
+
+function addSounds(
+  engine: Engine,
+  { id, title, film, as }: { id: string; title: string } & Sounded,
+): Refused | undefined {
+  // Every browser plays 16 bits, and not every one more.
+  const sounds = soundsOf(engine, film, as === "listen" ? 16 : 24);
   jobs.add({ id, kind: "export", title, total: 0 }, (says) => {
-    return new SoundWork({ list, files }, says, () => new Reader(needMedia()));
+    return new SoundWork(sounds, says, () => new Reader(needMedia()));
   });
   return undefined;
 }

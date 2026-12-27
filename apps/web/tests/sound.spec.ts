@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { canLook, listen, made, on, pictures } from "./film.ts";
 import { call, disk } from "./kept.ts";
 
 listen();
@@ -209,6 +209,81 @@ test("what is heard is in one file, and stays so with the project", async ({ pag
   await expect(page.locator("[data-job] output").first()).toContainText("is missing");
 });
 
+/** What another program hears in a file: both sides, one after the other. */
+function heard(file: string): Float32Array {
+  const args = ["-v", "error", "-i", file, "-vn", "-f", "f32le", "-"];
+  const all = execFileSync("ffmpeg", args, { maxBuffer: Number.POSITIVE_INFINITY });
+  return new Float32Array(all.buffer.slice(all.byteOffset, all.byteOffset + all.length));
+}
+
+test("a film with pictures has its sounds in it, at the same moment", async ({ page }, info) => {
+  // Two films of 96 pictures take long without a graphics card.
+  test.setTimeout(120_000);
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await add(page, "steps.wav", noise(0.5, 2, 44_100), 72);
+  await expect(blocks(page)).toHaveCount(2);
+  writeFileSync(info.outputPath("page.wav"), await make(page));
+  await page.locator('[data-do="export.open"]').click();
+  await page.locator('[data-do="export.size"]').selectOption("720");
+  await page.getByRole("button", { name: "Jobs" }).click();
+  await on(page).make.click();
+  const film = await made(info, "Two shots.mp4", "film.mp4");
+  const says = "96 frames, 4.000 s, H.264 and AAC, 2 sounds";
+  await expect(on(page).says).toHaveText(says);
+  test.skip(!canLook, "there is no ffmpeg");
+  const what = "stream=codec_name,sample_rate,channels,duration";
+  const args = ["-v", "error", "-select_streams", "a", "-show_entries", what, "-of", "json", film];
+  expect(JSON.parse(`${execFileSync("ffprobe", args)}`).streams).toEqual([
+    { codec_name: "aac", sample_rate: "48000", channels: 2, duration: "4.000000" },
+  ]);
+  expect(pictures(film)).toHaveLength(96);
+  const [is, was] = [heard(film), heard(info.outputPath("page.wav"))];
+  // How far off it is when it is taken to be so many samples late.
+  const wrong = (late: number) => {
+    let sum = 0;
+    for (let at = 4; at < was.length - 4; at++) {
+      sum += ((is[at + late * 2] ?? 0) - (was[at] ?? 0)) ** 2;
+    }
+    return sum;
+  };
+  const all = was.reduce((sum, x) => sum + x * x, 0);
+  expect(was.length).toBe(4 * 96_000);
+  expect(wrong(0)).toBeLessThan(all / 8);
+  for (const late of [-1, 1]) expect(wrong(late)).toBeGreaterThan(all / 2);
+
+  // Without its files the film is made all the same, and says what is not in it.
+  await field(page, "Effects: On").click();
+  await expect(page.locator("[data-sound][data-quiet]")).toHaveCount(2);
+  await on(page).make.click();
+  await made(info, "Two shots.mp4", "silent.mp4");
+  await expect(on(page).says).toHaveText("96 frames, 4.000 s, H.264");
+});
+
+test("a sound stays with its picture when its shot is cut and the beginning goes", async ({
+  page,
+}) => {
+  await open(page);
+  const door = noise(0.5, 1);
+  await add(page, "door.wav", door, 48);
+  await expect(blocks(page)).toHaveCount(1);
+  expect(between(await make(page), 2, 2.5).equals(door.subarray(44))).toBe(true);
+  await field(page, "Frame").fill("24");
+  await field(page, "Frame").blur();
+  const shots = page.locator("[data-shot]");
+  await expect(shots).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(shots).toHaveCount(3);
+  // Nothing is heard elsewhere because of that.
+  expect(between(await make(page), 2, 2.5).equals(door.subarray(44))).toBe(true);
+  await shots.first().click();
+  await page.keyboard.press("Delete");
+  await expect(shots).toHaveCount(2);
+  const file = await make(page);
+  expect(between(file, 1, 1.5).equals(door.subarray(44))).toBe(true);
+  expect(between(file, 1.5, 3).every((byte) => byte === 0)).toBe(true);
+});
+
 test("the film can be listened to on the page", async ({ page }) => {
   await open(page);
   await add(page, "door.wav", noise(1, 1));
@@ -223,21 +298,23 @@ test("the film can be listened to on the page", async ({ page }) => {
   await expect(page.locator("[data-panel=sounds] output")).toHaveText("1 sound");
 });
 
-test("an MP3, a FLAC and what comes from a disc are heard as well", async ({ page }, info) => {
+test("an MP3, a FLAC, an M4A, an OGG and what comes from a disc are heard as well", async ({
+  page,
+}, info) => {
   await open(page);
-  const files = ["steady.mp3", "two.flac", "fine.flac"];
+  const files = ["steady.mp3", "two.flac", "phone.m4a", "slow.ogg", "fine.flac"];
   for (const [i, name] of files.entries()) {
-    await add(page, name, readFileSync(`tests/sounds/${name}`), 24 * i);
+    await add(page, name, readFileSync(`tests/sounds/${name}`), 18 * i);
     await expect(blocks(page)).toHaveCount(i + 1);
   }
   // Each of them is silent for 3000 samples, and a third of a second long.
-  await expect(blocks(page)).toHaveText(["steady", "two", "fine"]);
-  expect(await place(blocks(page).nth(1))).toEqual([1, 1.33]);
+  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "slow", "fine"]);
+  expect(await place(blocks(page).nth(1))).toEqual([0.75, 1.08]);
   const panel = page.locator("[data-panel=sounds]");
   await expect(panel).toContainText("Its first 31 ms are silent");
   await panel.getByRole("button", { name: "Cut them off" }).click();
   await expect(panel).not.toContainText("silent");
-  expect(await place(blocks(page).nth(2))).toEqual([2, 2.3]);
+  expect(await place(blocks(page).nth(4))).toEqual([3, 3.3]);
   await undo(page);
   await expect(panel).toContainText("Its first 31 ms are silent");
 
@@ -251,14 +328,16 @@ test("an MP3, a FLAC and what comes from a disc are heard as well", async ({ pag
   const loud = (from: number) => {
     const all = between(made, from, from + 0.4);
     let at = 0;
-    while (at < all.length && Math.abs(all.readInt16LE(at + 1)) < 300) at += STEP;
+    while (at < all.length && Math.abs(all.readInt16LE(at + 1)) < 1500) at += STEP;
     return at / STEP;
   };
-  // An MP3 is a little unsure right before something loud.
+  // What is packed small is a little unsure right before something loud.
   for (const [from, first, most] of [
     [0, 3265, 40],
-    [1, 3265, 5],
-    [2, 1500, 5],
+    [0.75, 3265, 5],
+    [1.5, 3265, 40],
+    [2.25, 6531, 40],
+    [3, 1500, 5],
   ] as const) {
     expect(Math.abs(loud(from) - first), `${from}`).toBeLessThanOrEqual(most);
   }

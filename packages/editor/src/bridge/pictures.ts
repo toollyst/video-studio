@@ -9,12 +9,13 @@ const PIECE = 8 << 20;
 
 /**
  * What the reader is given first. With a `name` it only says what the file is, and with a `sum`,
- * which is a SHA-256, it only reads a file that has it. A `list` is that of the sounds of a film.
+ * which is a SHA-256, it only reads a file that has it. A `list` is that of the sounds of a film,
+ * which become a WAV file, or are `packed` for a video.
  */
 type First =
   | { file: Blob; name: string; of: "picture" | "sound" }
   | { file: Blob; wanted: string; sum?: string | undefined }
-  | { list: Uint8Array<ArrayBuffer> };
+  | { list: Uint8Array<ArrayBuffer>; packed: boolean };
 /** The files of sounds that it said it needs, each with its hash. */
 type Give = { give: [hash: string, file: Blob | undefined][] };
 export type ReaderAsk = First | Give | "next";
@@ -30,7 +31,7 @@ export type ReaderSays =
   | Mixed
   | { why: string };
 /**
- * The next piece of a file with sounds, first its head. For the one after that these files are
+ * The next piece of a file with sounds, first its head, or packets for a video, first none. For the one after that these files are
  * `needed`. So many are `left`, and after the last one it says what is in the file.
  */
 export type Mixed = {

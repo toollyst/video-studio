@@ -99,6 +99,67 @@ fn a_film_gives_its_sounds_as_one_file() {
     assert!(part[head..] == whole[head + 60_000 * 8..head + 120_000 * 8]);
 }
 
+/// The sound in a film is the one of `kino sound`, at the same moment and nearly the same.
+#[test]
+fn a_film_has_its_sounds_in_it() {
+    let folder = fresh("film-with-sound");
+    with_sounds(&folder);
+    for (part, seconds, samples) in [
+        ("", "4.000", 192_000),
+        (" --from 30 --to 59", "1.250", 60_000),
+    ] {
+        let film = answer(&folder, &format!("video p --size 64x36{part} -o a.mp4"));
+        assert!(
+            film.contains(&format!("{seconds} s, 64x36, sounds: 2: a.mp4")),
+            "{film}"
+        );
+        answer(&folder, &format!("sound p{part} --bits 32 -o a.wav"));
+        let args = "-show_entries stream=codec_name,duration -of csv=p=0";
+        let Some(is) = ask("ffprobe", &folder.join("a.mp4"), args) else {
+            return;
+        };
+        let expected = format!("av1,{seconds}000 aac,{seconds}000");
+        let is = str::from_utf8(&is).unwrap();
+        assert_eq!(
+            is.split_whitespace().collect::<Vec<_>>().join(" "),
+            expected
+        );
+        let [is, was] = ["a.mp4", "a.wav"].map(|file| {
+            let bytes = ask("ffmpeg", &folder.join(file), "-vn -f f32le -").unwrap();
+            let all = bytes.as_chunks::<4>().0.iter();
+            all.map(|x| f64::from(f32::from_le_bytes(*x)))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(was.len(), samples * 2);
+        // Some leave the rest of the last packet there.
+        assert!(
+            (was.len()..was.len() + 2048).contains(&is.len()),
+            "{}",
+            is.len()
+        );
+        let wrong = |late: usize| {
+            let both = is[late * 2..].iter().zip(&was);
+            both.map(|(is, was)| (is - was) * (is - was)).sum::<f64>()
+        };
+        let all: f64 = was.iter().map(|x| x * x).sum();
+        assert!(wrong(0) < all / 100.0, "{} of {all}", wrong(0));
+        assert!(wrong(0) < wrong(1), "it is a sample too late");
+    }
+    // One that is missing is said here too.
+    let sounds: Vec<_> = crate::files(&folder.join("p/assets")).into_keys().collect();
+    for file in sounds {
+        fs::remove_file(folder.join("p/assets").join(file)).unwrap();
+    }
+    let (number, answer, beside) = said(&mut kino(&folder, "video p --size 64x36 --to 3 -o b.mp4"));
+    assert!(
+        number == 0 && !answer.contains("sounds"),
+        "{answer}{beside}"
+    );
+    let (number, answer, beside) = said(&mut kino(&folder, "video p --size 64x36 -o b.mp4"));
+    assert!(number == 0 && answer.contains("sounds: 0"), "{answer}");
+    assert_eq!(beside.matches("is missing").count(), 2, "{beside}");
+}
+
 #[test]
 fn what_is_not_heard_is_said_beside_the_answer() {
     let folder = fresh("silent");

@@ -40,7 +40,8 @@ kino <command>
   add <project folder> <file> [<file> ...]
         keeps these pictures and sounds with the project, and says what each one is: one line of
         JSON. entity.setMaterial puts a picture on a surface, and audio.addClip a sound on a
-        track, by its \"asset\". PNG, JPEG, WebP, WAV, FLAC and MP3 are fine.
+        track, by its \"asset\". PNG, JPEG, WebP, WAV, FLAC, MP3, M4A,
+        AAC and OGG are fine.
 
   ask <project folder> where <what> <time> [<time> ...]
         says where something in a scene is at these times, which way it looks and how fast it
@@ -82,7 +83,8 @@ kino <command>
 
   video <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
         [--progress] -o <file.mp4>
-        the film, or these frames and all in between, as one MP4 with AV1 in it, without sound.
+        the film, or these frames and all in between, as one MP4 with AV1 in it, and AAC when
+        something is heard.
 
         --progress says after every frame how many are done and how long the rest takes.
         It goes to where the errors go, so the answer stays the same.
