@@ -388,11 +388,17 @@ pub fn new_project(project: &str) -> Result<String, JsError> {
 /// When `files` is not a project, or a command is refused.
 #[cfg(feature = "checks")]
 #[wasm_bindgen(js_name = sameEverywhere)]
-pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Result<String, JsError> {
+pub fn same_everywhere(
+    files: &Files,
+    commands: &str,
+    pictures: &Files,
+    sounds: &Files,
+) -> Result<String, JsError> {
     Ok(kino_engine::same_everywhere(
         &files.0,
         commands,
         &pictures.0,
+        &sounds.0,
     )?)
 }
 

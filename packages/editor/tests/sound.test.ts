@@ -3,15 +3,16 @@ import { JobList } from "../src/bridge/job-list.ts";
 import type { Mixed, Reader, ReaderAsk } from "../src/bridge/pictures.ts";
 import { SoundWork } from "../src/bridge/sounds.ts";
 import { inRows, type Sound, type Track } from "../src/sound/Lanes.tsx";
-import { putSound } from "../src/sound/put.ts";
+import { cutSilence, putSound } from "../src/sound/put.ts";
 
-const FILE = { asset: "9f", name: "a door.WAV", length: 70, rate: 48000, channels: 2, bits: 24 };
+const KIND = { format: "wav", rate: 48000, channels: 2, bits: 24, float: false };
+const FILE = { ...KIND, asset: "9f", name: "a door.WAV", length: 70, silence: 0 };
 const track = (track: string, bus: string, locked = false): Track => {
   return { track, name: "", bus, on: true, solo: false, locked, heard: true };
 };
 const put = (tracks: Track[], more: { track?: string; isShot?: boolean; name?: string } = {}) => {
   const { track, isShot = true, name = FILE.name } = more;
-  const file = { ...FILE, float: false, name };
+  const file = { ...FILE, name };
   const said = putSound({ id: "au_1", film: "fi_1", file, t: 5, isShot, tracks, track });
   if (said.name !== "batch") throw new Error();
   return said.args.commands as { name: string; args: Record<string, unknown> }[];
@@ -34,6 +35,15 @@ test("a sound goes onto the track that is meant, and there is always one", () =>
   // Without a picture there is no shot that it could go with.
   expect(put(both, { track: "tr_3", isShot: false })).toHaveLength(1);
   expect(put(both, { name: `${"😀".repeat(300)}.wav` })[0]?.args.name).toBe("😀".repeat(200));
+  expect(put(both, { name: "a.wav.mp3" })[0]?.args.name).toBe("a.wav");
+});
+
+test("what is heard comes to where the silence began", () => {
+  const said = cutSilence({ sound: "au_1", at: 50 } as Sound, 7);
+  expect(said.name === "batch" && said.args.commands).toEqual([
+    { name: "audio.trimClip", args: { clip: "au_1", start: 7 } },
+    { name: "audio.setClip", args: { clip: "au_1", at: 50 } },
+  ]);
 });
 
 test("sounds that are heard at the same time stand below each other", () => {

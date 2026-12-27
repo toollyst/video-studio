@@ -1,6 +1,6 @@
 use kino_engine::{Files, run_file, same_everywhere};
 
-use crate::maps::small_pictures;
+use crate::maps::{all_in, small_pictures};
 use crate::projects::two_shots;
 
 const COMMANDS: &str = include_str!("../../../../tests/commands/two-shots.txt");
@@ -14,7 +14,8 @@ const SOUNDS: &str = include_str!("../../../../tests/commands/sounds.txt");
 fn this_system_calculates_like_every_other() {
     let expected = include_str!("../../../../tests/same-everywhere.txt").trim();
     let commands = [COMMANDS, KEYS, RIG, FOLLOW, AXES, SOUNDS].concat();
-    let number = same_everywhere(&two_shots(), &commands, &small_pictures());
+    let sounds = all_in("sounds");
+    let number = same_everywhere(&two_shots(), &commands, &small_pictures(), &sounds);
     assert_eq!(number.unwrap(), expected);
 }
 

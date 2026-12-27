@@ -1,5 +1,5 @@
 use kino_assets::prepare;
-use kino_audio::{Depth, wav_head, write_samples};
+use kino_audio::{Depth, Rate, Reading, Sound, wav_head, write_samples};
 use kino_commands::{Wrong, run_file};
 use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
@@ -16,11 +16,16 @@ use crate::sounds::SoundFile;
 /// project would look different on the two. `files` is a project to open and write again, and to
 /// look at through each of its cameras for 240 moments, as it is and with paths that climb.
 /// `commands` is a text that makes a new one, which is looked at in the same way and listened to,
-/// and `pictures` are made ready for every use.
+/// `pictures` are made ready for every use, and `sounds` are read from beginning to end.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
-pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Result<String, Wrong> {
+pub fn same_everywhere(
+    files: &Files,
+    commands: &str,
+    pictures: &Files,
+    sounds: &Files,
+) -> Result<String, Wrong> {
     let mut sum = Sum::default();
     let film = FrameRate::new(24000, 1001);
     let mut angle = 0.1;
@@ -72,6 +77,18 @@ pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Resul
                 sum.add(found.line().as_bytes());
                 levels.for_each(|level| sum.add(&level));
             }
+        }
+    }
+    for file in sounds.values() {
+        let Ok(sound) = Sound::of(file) else {
+            continue;
+        };
+        let rate = Rate::new(sound.rate, 48_000);
+        for rate in [None, Some(&rate)] {
+            let mut reading = Reading::new(&sound, file, rate);
+            let mut all = vec![0.0; reading.frames() as usize * sound.channels];
+            reading.read(0, &mut all);
+            all.iter().for_each(|x| sum.add(&x.to_le_bytes()));
         }
     }
     sum.shape();
