@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::task::{Context, Poll, Wake, Waker};
 
 use kino_frame::{
-    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, PictureKind, PictureShape,
-    Place, Repeat, Slot, Surface, Take, Thing,
+    Behind, Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, PictureKind,
+    PictureShape, Place, Repeat, Slot, Surface, Take, Thing,
 };
 use kino_gpu::{Gpu, Picture, wgpu};
 use kino_math::Mat3;
@@ -610,6 +610,40 @@ fn a_line_goes_around_what_is_marked() {
         // What is not in the picture has no line, nor what nobody knows.
         assert!(scene.marked(&moment, around(7)) == bare);
     }
+}
+
+/// Whatever has a paint of its own can be anywhere, so its lines are looked for in the whole
+/// picture. The others are only looked for where they can be, and nothing is missing there.
+#[test]
+fn lines_are_looked_for_where_they_can_be() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let same = scene.put(1, "Same", &format!("{OPEN}{CLOSE}"));
+    let mut most = 0;
+    let flat = Flat {
+        across: 3.0,
+        toward: [0.0, 0.0, 1.0],
+        first: 5.0,
+        last: -20.0,
+    };
+    for turn in 0..80 {
+        let at = f64::from(turn);
+        let [sin, cos] = [kino_math::sin(at), kino_math::cos(at)].map(|x| x as f32);
+        let mut moment = boxes();
+        moment.camera.flat = (turn % 2 == 1).then_some(flat);
+        // Anywhere: beside the picture, at its edges, around the camera and behind it.
+        moment.things[1].place = Place {
+            at: [2.5 * f64::from(sin), 2.0 * f64::from(cos), -3.5 + at % 5.0],
+            turn: Mat3([[cos, sin, 0.0], [-sin, cos, 0.3], [0.0, 0.2, 1.0]]),
+        };
+        let part = scene.marked(&moment, around(1));
+        let (bare, _) = scene.draw(&moment);
+        most = most.max((0..bare.len()).filter(|i| part[*i] != bare[*i]).count());
+        moment.things[1].paint = same;
+        assert!(scene.marked(&moment, around(1)) == part, "{turn}");
+    }
+    assert!(most > 100, "{most}");
 }
 
 /// In front of everything the whole way is seen, and behind the boxes only a little of it. Where two

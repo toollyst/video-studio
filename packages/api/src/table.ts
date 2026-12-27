@@ -110,7 +110,7 @@ export const TABLE = [
       { name: "newEntity", is: "a new en_…", needed: true },
       { name: "scene", is: "sc_…", needed: true },
       { name: "name", is: "a text", needed: true },
-      { name: "view", is: "{ p, q, lens, sensor }", needed: true },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: true },
     ],
     when: ["engine", "stage"],
     example: "{\"id\":\"pl_…\",\"newEntity\":\"en_…\",\"scene\":\"sc_…\",\"name\":\"A\",\"view\":{\"p\":[1,1,1]}}",
@@ -1305,6 +1305,53 @@ export const TABLE = [
     example: "{\"placements\":[\"pl_…\"]}",
   },
   {
+    name: "plan.cut", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "평면도에서 위를 자르기", en: "Cut off the plan" },
+    args: [
+      { name: "height", is: "a number", needed: false },
+    ],
+    when: ["plan"],
+    example: "{\"height\":2.5}",
+  },
+  {
+    name: "plan.fit", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "평면도에 담기", en: "Fit the plan" },
+    args: [
+      { name: "what", is: "\"all\" or \"chosen\"", needed: true },
+    ],
+    when: ["plan"],
+    example: "{\"what\":\"all\"}",
+  },
+  {
+    name: "plan.pan", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "평면도 밀기", en: "Move the plan" },
+    args: [
+      { name: "x", is: "a number", needed: false },
+      { name: "y", is: "a number", needed: false },
+    ],
+    when: ["plan"],
+    example: "{\"x\":2}",
+  },
+  {
+    name: "plan.turn", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "평면도 기울이기", en: "Tilt the plan" },
+    args: [
+      { name: "tilt", is: "a number", needed: false },
+      { name: "turn", is: "a number", needed: false },
+    ],
+    when: ["plan"],
+    example: "{\"tilt\":45}",
+  },
+  {
+    name: "plan.zoom", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "평면도 넓이", en: "Zoom the plan" },
+    args: [
+      { name: "across", is: "a number", needed: true },
+    ],
+    when: ["plan"],
+    example: "{\"across\":20}",
+  },
+  {
     name: "play.seek", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생 머리 옮기기", en: "Go to a moment of a film" },
     args: [
@@ -1835,7 +1882,7 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: false },
       { name: "shot", is: "sh_…", needed: false },
       { name: "camera", is: "pl_…", needed: false },
-      { name: "view", is: "{ p, q, lens, sensor }", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
       { name: "box", is: "a list of 4, each a number", needed: true },
       { name: "size", is: "a list of 2, each a whole number from 1", needed: true },
       { name: "covered", is: "true or false", needed: false },
@@ -1865,7 +1912,7 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: false },
       { name: "shot", is: "sh_…", needed: false },
       { name: "camera", is: "pl_…", needed: false },
-      { name: "view", is: "{ p, q, lens, sensor }", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
       { name: "point", is: "a list of 2, each a number", needed: true },
       { name: "aspect", is: "a number", needed: true },
       { name: "paths", is: "a list, each pl_…", needed: false },
@@ -1876,6 +1923,20 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778}",
+  },
+  {
+    name: "view.plan", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "평면도에 모두 담기", en: "A plan of everything" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "placements", is: "a list, each pl_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "q", is: "a list of 4, each a number", needed: false },
+      { name: "aspect", is: "a number", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"aspect\":1.7778}",
   },
   {
     name: "view.quality", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -1908,7 +1969,7 @@ export const TABLE = [
     name: "view.swap", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "바꿔 크게", en: "Swap the pictures" },
     args: [],
-    when: ["small"],
+    when: ["beside"],
     example: "{}",
   },
   {

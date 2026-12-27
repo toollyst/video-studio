@@ -588,7 +588,11 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         sensor_mm: [w, h],
         near,
         focus_m,
-    } = is.camera;
+        flat: None,
+    } = is.camera
+    else {
+        return Err("a camera of a scene that is flat".into());
+    };
     all("the place of the camera", &place.at)?;
     all("the turn of the camera", place.turn.0.as_flattened())?;
     all("the lens", &[focal, w, h, near])?;

@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use kino_frame::{
-    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing,
+    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing, WHITE,
 };
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract, unit};
@@ -12,10 +12,6 @@ use crate::marks::Marks;
 use crate::paints::{Now, Paints};
 use crate::pictures::{Pictures, TAKE_BYTES};
 use crate::{Meshes, WrongPaint};
-
-/// How bright white is: a camera set for a sunny day, exposure value 15 at ISO 100. The 1.2
-/// is the usual allowance for what a lens keeps for itself. The shader has the same number.
-const WHITE: f64 = 1.2 * 32768.0;
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 const BRIGHTEST: f64 = 1e18;
@@ -73,7 +69,7 @@ pub(crate) struct Ready {
     maps: Option<Arc<Maps>>,
     pub(crate) mesh: MeshKey,
     pub(crate) number: u32,
-    values: [[f32; 3]; 7],
+    pub(crate) values: [[f32; 3]; 7],
     surface: [f32; 16],
 }
 
@@ -103,7 +99,7 @@ impl ScenePass {
     fn with(gpu: &Gpu, paints: Paints, marks: Marks) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
-            size: size_of::<[[f32; 4]; 4]>() as u64,
+            size: size_of::<[[f32; 4]; 5]>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -211,7 +207,8 @@ impl ScenePass {
             }
         }
         drop(pass);
-        self.draw_marked(gpu, &mut work, size, &marked, meshes);
+        let part = self.marks.part(&ready, meshes, &moment.camera, size);
+        self.draw_marked(gpu, &mut work, size, (&marked, part), meshes);
         gpu.queue.submit([work.finish()]);
         skipped
     }
@@ -237,9 +234,11 @@ impl ScenePass {
     ) -> Vec<Ready> {
         let aspect = f64::from(size.width) / f64::from(size.height);
         let mut ready = Vec::new();
-        if let Some((lens, axes)) = lens(&moment.camera, aspect) {
-            let [toward_sun, sun, around] = lights(&moment.lights, &axes, skipped);
-            let input = [lens, toward_sun, sun, around].map(|[x, y, z]| [x, y, z, 0.0]);
+        if let Some((lens, deep, axes)) = lens(&moment.camera, aspect) {
+            let lit = lights(&moment.lights, &axes, skipped);
+            let [lens, toward_sun, sun, around] =
+                [lens, lit[0], lit[1], lit[2]].map(|[x, y, z]| [x, y, z, 0.0]);
+            let input = [lens, deep, toward_sun, sun, around];
             gpu.queue
                 .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
             for thing in moment.all() {
@@ -352,13 +351,22 @@ fn forget(texture: &mut Option<wgpu::Texture>) {
 
 type Axes = [[f64; 3]; 3];
 
-/// The lens as the shader wants it, and the camera's axes. `None` when it takes no picture.
-fn lens(camera: &Camera, aspect: f64) -> Option<([f32; 3], Axes)> {
+/// The lens as the shader wants it, how deep something is in a flat picture, and the camera's
+/// axes. `None` when it takes no picture.
+fn lens(camera: &Camera, aspect: f64) -> Option<([f32; 3], [f32; 4], Axes)> {
     let axes = camera.axes()?;
     let [sx, sy] = camera.scale(aspect);
     let lens = [sx, sy, camera.near].map(|x| x as f32);
     let fine = lens.iter().all(|x| x.is_normal() && *x > 0.0);
-    fine.then_some((lens, axes))
+    let Some(flat) = camera.flat else {
+        return fine.then_some((lens, [0.0; 4], axes));
+    };
+    let range = flat.first - flat.last;
+    let [x, y, z] = seen_from(&axes, flat.toward.map(|x| x / range));
+    let here = (dot(flat.toward, camera.place.at) - flat.last) / range;
+    let deep = [x, y, z, here as f32];
+    let fine = fine && deep.iter().all(|x| x.is_finite());
+    fine.then_some(([lens[0], lens[1], 0.0], deep, axes))
 }
 
 /// `v` as the camera sees it: how far to its right, up and back.

@@ -8,7 +8,7 @@ use kino_commands::{Args, Refusal};
 use kino_document::{
     EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
 };
-use kino_evaluate::{Kept, SceneMoment, above, camera_of, evaluate_entity};
+use kino_evaluate::{DOWN, Kept, SceneMoment, above, camera_of, evaluate_entity};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
@@ -22,7 +22,7 @@ enum What {
     /// The moment as it is filmed.
     #[default]
     Filmed,
-    /// The same scene from above.
+    /// The same scene as a plan: from above, and every kind of thing in one color.
     Above,
     /// This one alone.
     Entity(EntityId),
@@ -314,15 +314,18 @@ impl Views<OnScreen> {
 enum Shows {
     AsItIs,
     Through(Camera),
+    /// Everything in it is somewhere else on the card then, but not on the way there.
+    Plan(Box<Moment>),
     /// Something of its own.
     Alone(Box<SceneMoment>),
 }
 
-/// What a view shows, and why that is not what was wanted. `scene` is which one, and when, and
-/// `shot` the one that films it.
+/// What a view shows of `is`, and why that is not what was wanted. `scene` is which one, and when,
+/// and `shot` the one that films it.
 fn shows(
     kept: &mut Kept,
     project: &Project,
+    is: &SceneMoment,
     view: &View,
     aspect: f64,
     scene: Option<(SceneId, Time)>,
@@ -335,10 +338,13 @@ fn shows(
             say = alone.left_out.first().map(|(_, why)| why.clone());
             Shows::Alone(Box::new(alone))
         }
-        (What::Above, Some((scene, _))) => Shows::Through(above(kept, project, scene, aspect)),
         _ => Shows::AsItIs,
     };
     let from = match (&view.from, scene) {
+        (From::Usual, Some((scene, _))) if view.what == What::Above => {
+            let all = above(kept, project, scene, DOWN, aspect);
+            camera_of(&all).ok_or("it is too large".into())
+        }
         (From::Usual, _) => return (shows, say),
         (From::Camera(id), Some((scene, time))) => {
             let (kept, project) = kept.in_shot(project, shot);
@@ -353,7 +359,15 @@ fn shows(
             alone.moment.camera = camera;
             (Shows::Alone(alone), say)
         }
-        (Ok(camera), _) => (Shows::Through(camera), say),
+        (Ok(mut camera), _) => {
+            is.fit(&mut camera);
+            let is_plan = view.what == What::Above && scene.is_some();
+            let shows = match is_plan {
+                true => Shows::Plan(Box::new(is.plain(project, camera))),
+                false => Shows::Through(camera),
+            };
+            (shows, say)
+        }
     }
 }
 
@@ -461,24 +475,33 @@ impl Engine {
         self.still = None;
         self.views.evaluated += 1;
         let marked = self.marked(&all.numbers, scene, shot);
-        let at = &mut all.moment;
+        let is = &*all;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
-        let mut all: Vec<_> = self.drag.look(project, |project, _| {
+        let mut shown: Vec<_> = self.drag.look(project, |project, _| {
             let mut kept = self.kept.borrow_mut();
             let seen = views.all.iter().filter(|one| !one.view.hidden);
             let all = seen.map(|one| {
                 let [width, height] = one.on.size().map(f64::from);
-                shows(&mut kept, project, &one.view, width / height, scene, shot)
+                shows(
+                    &mut kept,
+                    project,
+                    is,
+                    &one.view,
+                    width / height,
+                    scene,
+                    shot,
+                )
             });
             all.collect()
         });
-        for (shows, _) in &mut all {
+        let at = &mut all.moment;
+        for (shows, _) in &mut shown {
             if let Shows::Alone(alone) = shows {
                 self.ready_too(alone, true);
                 alone.moment.finish = at.finish;
             }
         }
-        let (usual, mut all) = (at.camera, all.into_iter());
+        let (usual, mut all) = (at.camera, shown.into_iter());
         let pictures = &self.album.borrow().on_card;
         self.views.show(|One { on, say, .. }| {
             let (shows, why) = all.next().unwrap_or((Shows::AsItIs, None));
@@ -490,6 +513,7 @@ impl Engine {
                     at.camera = *camera;
                     (&*at, marked.clone())
                 }
+                Shows::Plan(plan) => (&**plan, marked.clone()),
                 Shows::Alone(alone) => (&alone.moment, Marked::default()),
             };
             on.draw(&self.gpu, moment, &self.meshes, pictures)

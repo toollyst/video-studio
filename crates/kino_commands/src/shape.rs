@@ -146,6 +146,11 @@ shaped! {
         lens: Shape::Number => maybe,
         /// In millimeters.
         sensor: PAIR => maybe,
+        /// So many meters from left to right, wherever something is, as in a plan. Without it
+        /// what is farther away is smaller.
+        across: Shape::Number => maybe,
+        /// What is higher than this is not seen in a plan.
+        cut: Shape::Number => maybe,
     ]);
     Speed = FRACTION;
     Hold = Shape::Group(group![

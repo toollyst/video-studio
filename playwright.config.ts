@@ -70,6 +70,7 @@ export default defineConfig({
         "parent",
         "paths",
         "picture",
+        "plan",
         "play",
         "problems",
         "projects",

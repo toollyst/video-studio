@@ -76,8 +76,18 @@ export type Command = Call<CommandName | HistoryName | DragName> & {
   seenShot?: string | undefined;
 };
 
-/** From where something is seen. `q` is turned as a camera is, `lens` and `sensor` in millimeters. */
-export type Eye = { p: Point; q: Turn; lens: number; sensor: [width: number, height: number] };
+/**
+ * From where something is seen. `q` is turned as a camera is, `lens` and `sensor` in millimeters.
+ * With `across` it is a plan: so many meters from left to right, and nothing higher than `cut`.
+ */
+export type Eye = {
+  p: Point;
+  q: Turn;
+  lens: number;
+  sensor: [width: number, height: number];
+  across?: number | null;
+  cut?: number;
+};
 
 /** What has a line around it, and the layer whose paths are seen with it, if somebody chose one. */
 export type Marked = { placements: string[]; layer?: string | undefined };

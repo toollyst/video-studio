@@ -29,7 +29,7 @@ export function floorIn({ p, q }: Eye): { place: Point; far: number } | undefine
 }
 
 /** Only what makes a view, and nothing that follows from it. */
-export const eyeOf = ({ p, q, lens, sensor }: Eye): Eye => ({ p, q, lens, sensor });
+export const eyeOf = ({ p, q, lens, sensor }: Eye) => ({ p, q, lens, sensor });
 
 /** From here on it goes around what is in the middle now. */
 export function around(eye: Eye): Around {

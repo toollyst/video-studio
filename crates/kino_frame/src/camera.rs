@@ -1,4 +1,4 @@
-use kino_math::{atan, cross, dot, subtract, unit};
+use kino_math::{add, atan, cross, dot, subtract, unit};
 
 use crate::Place;
 
@@ -19,6 +19,23 @@ pub struct Camera {
     pub near: f64,
     /// How many metres from its sensor all is sharp, when somebody said that.
     pub focus_m: Option<f64>,
+    /// What is farther away is not smaller then, as in a plan. The lens and `near` mean nothing.
+    pub flat: Option<Flat>,
+}
+
+/// A picture of which all rays go the same way. `place` is in the middle of it, and it does not
+/// matter how far away that is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flat {
+    /// So many metres are seen from left to right.
+    pub across: f64,
+    /// Only what lies between two planes is seen. Both of them face this way, with length 1, and
+    /// it is one toward which the picture looks, more or less.
+    pub toward: [f64; 3],
+    /// How far along that the plane is where all rays begin.
+    pub first: f64,
+    /// And the one where they end, which is less.
+    pub last: f64,
 }
 
 impl Default for Camera {
@@ -29,6 +46,7 @@ impl Default for Camera {
             sensor_mm: [36.0, 20.25],
             near: 0.1,
             focus_m: None,
+            flat: None,
         }
     }
 }
@@ -46,10 +64,14 @@ impl Camera {
         atan(part * self.sensor_mm[0] / self.focal_mm)
     }
 
-    /// What one metre, one metre ahead, takes up of half the picture: sideways and upwards.
+    /// What one metre, one metre ahead, takes up of half the picture: sideways and upwards. In a
+    /// flat one it is as much anywhere.
     #[must_use]
     pub fn scale(&self, aspect: f64) -> [f64; 2] {
-        let sideways = 2.0 * self.focal_mm / self.sensor_mm[0];
+        let sideways = match self.flat {
+            Some(flat) => 2.0 / flat.across,
+            None => 2.0 * self.focal_mm / self.sensor_mm[0],
+        };
         [sideways, sideways * aspect]
     }
 
@@ -78,7 +100,11 @@ impl Camera {
         let lens = [self.focal_mm, self.sensor_mm[0], self.near];
         let fine = lens.iter().all(|x| x.is_finite() && *x > 0.0)
             && self.sensor_mm[1].is_finite()
-            && self.place.at.iter().all(|x| x.is_finite());
+            && self.place.at.iter().all(|x| x.is_finite())
+            && self.flat.is_none_or(|flat| {
+                let Flat { first, last, .. } = flat;
+                flat.across.is_normal() && flat.across > 0.0 && first > last
+            });
         if !fine {
             return None;
         }
@@ -88,19 +114,47 @@ impl Camera {
         Some([right, cross(back, right), back])
     }
 
-    /// The direction in which a point of the picture lies, with length 1. `None` when the
-    /// camera cannot take a picture.
+    /// From where a point of the picture is seen, and the direction in which that lies, with
+    /// length 1. `None` when the camera cannot take a picture.
     #[must_use]
-    pub fn ray(&self, point: [f64; 2], aspect: f64) -> Option<[f64; 3]> {
+    pub fn ray(&self, point: [f64; 2], aspect: f64) -> Option<([f64; 3], [f64; 3])> {
         let [right, up, back] = self.axes()?;
         let [sx, sy] = self.scale(aspect);
         let (x, y) = ((2.0 * point[0] - 1.0) / sx, (1.0 - 2.0 * point[1]) / sy);
-        unit([0, 1, 2].map(|i| right[i] * x + up[i] * y - back[i]))
+        let beside = [0, 1, 2].map(|i| right[i] * x + up[i] * y);
+        let Some(flat) = self.flat else {
+            return Some((self.place.at, unit(subtract(beside, back))?));
+        };
+        let at = add(self.place.at, beside);
+        let far = (flat.first - dot(flat.toward, at)) / dot(flat.toward, back);
+        let from = add(at, back.map(|x| x * far));
+        from.iter()
+            .all(|x| x.is_finite())
+            .then(|| (from, back.map(|x| -x)))
+    }
+
+    /// How far along such a direction the first is that is seen.
+    #[must_use]
+    pub fn begins(&self, way: [f64; 3]) -> f64 {
+        match (self.flat, self.axes()) {
+            (None, Some([.., back])) => self.near / -dot(way, back),
+            _ => 0.0,
+        }
+    }
+
+    /// How far ahead of the camera something is. In a flat picture nothing is nearer than
+    /// anything else.
+    #[must_use]
+    pub fn ahead(&self, at: [f64; 3]) -> Option<f64> {
+        let [.., back] = self.axes()?;
+        let ahead = -dot(subtract(at, self.place.at), back);
+        Some(if self.flat.is_some() { 1.0 } else { ahead })
     }
 
     /// Its right, up and back, with lengths that already know the lens: the direction of a point
     /// (x, y) is right · (2x − 1) + up · (1 − 2y) − back. So nobody else has to know how a lens
-    /// works.
+    /// works. In a flat picture the direction is always −back, and the first two are how far it
+    /// is from the middle to the edges.
     #[must_use]
     pub fn sides(&self, aspect: f64) -> Option<[[f64; 3]; 3]> {
         let [right, up, back] = self.axes()?;
@@ -115,8 +169,11 @@ impl Camera {
         let [right, up, back] = self.axes()?;
         let [sx, sy] = self.scale(aspect);
         let way = subtract(at, self.place.at);
-        let ahead = -dot(way, back);
-        (ahead >= self.near).then(|| {
+        let ahead = match self.flat {
+            Some(_) => 1.0,
+            None => -dot(way, back),
+        };
+        (self.flat.is_some() || ahead >= self.near).then(|| {
             let (x, y) = (sx * dot(way, right) / ahead, sy * dot(way, up) / ahead);
             [(1.0 + x) / 2.0, (1.0 - y) / 2.0]
         })
@@ -178,12 +235,66 @@ mod tests {
         ] {
             assert_eq!(camera.axes(), None, "{camera:?}");
         }
+        let nothing = Flat {
+            across: 0.0,
+            toward: [0.0, 0.0, 1.0],
+            first: 1.0,
+            last: 0.0,
+        };
+        let flat = |flat| {
+            Camera {
+                flat: Some(flat),
+                ..good
+            }
+            .axes()
+        };
+        assert_eq!(flat(nothing), None);
+        assert_eq!(
+            flat(Flat {
+                across: 1.0,
+                last: 1.0,
+                ..nothing
+            }),
+            None
+        );
+        assert!(
+            flat(Flat {
+                across: 1.0,
+                ..nothing
+            })
+            .is_some()
+        );
         assert_eq!(good.point([0.0, 0.0, -0.09], 1.0), None);
         assert_eq!(good.point([0.0, 0.0, 5.0], 1.0), None);
     }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(1000))]
+
+        /// From one centimetre across to 100 kilometres, and from straight down to nearly level.
+        #[test]
+        fn a_point_of_a_plan_and_its_place_belong_together(
+            at in prop::array::uniform3(-1e4_f64..1e4),
+            (tilt, turn) in (0.0_f64..89.0, -180.0_f64..180.0),
+            zoom in -2.0_f64..5.0,
+            point in prop::array::uniform2(0.0_f64..1.0),
+            cut in 0.0_f64..30.0,
+        ) {
+            let about = |axis, angle: f64| Quat::about(axis, angle.to_radians()).unwrap();
+            let turn = about([0.0, 1.0, 0.0], turn) * about([1.0, 0.0, 0.0], tilt - 90.0);
+            let place = Place { at, turn: turn.to_mat3().unwrap() };
+            let across = kino_math::pow(10.0, zoom);
+            let [first, last] = [at[1] + cut, at[1] - 1.0];
+            let flat = Some(Flat { across, toward: [0.0, 1.0, 0.0], first, last });
+            let camera = Camera { place, flat, ..Camera::default() };
+            let (from, way) = camera.ray(point, 1.5).unwrap();
+            prop_assert!((from[1] - first).abs() < 1e-6);
+            // Where that meets the floor, however far away.
+            let floor = add(from, way.map(|x| x * (from[1] - at[1]) / -way[1]));
+            let back = camera.point(floor, 1.5).unwrap();
+            let off = [0, 1].map(|i| (back[i] - point[i]).abs() * 1000.0);
+            prop_assert!(off[0] < 0.5 && off[1] < 0.5, "{off:?}");
+        }
 
         #[test]
         fn a_point_and_its_direction_belong_together(
@@ -198,14 +309,14 @@ mod tests {
             let turn = Quat::about(axis, angle).and_then(Quat::to_mat3);
             prop_assume!(turn.is_some());
             let place = Place { at, turn: turn.unwrap() };
-            let camera = Camera { place, focal_mm, sensor_mm: [width, 20.0], near: 0.01, focus_m: None };
+            let camera = Camera { place, focal_mm, sensor_mm: [width, 20.0], near: 0.01, ..Camera::default() };
             for aspect in [16.0 / 9.0, 1.0] {
-                let way = camera.ray(point, aspect).unwrap().map(|x| x * far);
+                let way = camera.ray(point, aspect).unwrap().1.map(|x| x * far);
                 let back = camera.point(add(at, way), aspect).unwrap();
                 prop_assert!((back[0] - point[0]).abs() < 1e-6, "{back:?} {point:?}");
                 prop_assert!((back[1] - point[1]).abs() < 1e-6, "{back:?} {point:?}");
                 let ([right, up, behind], ray) =
-                    (camera.sides(aspect).unwrap(), camera.ray(point, aspect).unwrap());
+                    (camera.sides(aspect).unwrap(), camera.ray(point, aspect).unwrap().1);
                 let (x, y) = (2.0 * point[0] - 1.0, 1.0 - 2.0 * point[1]);
                 let same = unit([0, 1, 2].map(|i| right[i] * x + up[i] * y - behind[i])).unwrap();
                 prop_assert!(kino_math::length(subtract(same, ray)) < 1e-12);

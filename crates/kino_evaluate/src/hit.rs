@@ -50,7 +50,7 @@ fn with_thickness(turn: Mat3) -> Axes {
 }
 
 /// How far a thing reaches from its origin at the most, squared.
-fn reach(thing: &Thing, shape: &Shape) -> f64 {
+pub(crate) fn reach(thing: &Thing, shape: &Shape) -> f64 {
     let far = add(shape.size.map(|x| x / 2.0), shape.middle());
     let size: f64 = thing
         .place
@@ -373,7 +373,7 @@ impl<'a> Ground<'a> {
 }
 
 /// The box around a thing in the world.
-fn bounds_of(thing: &Thing, shape: Option<&Shape>) -> Bounds {
+pub(crate) fn bounds_of(thing: &Thing, shape: Option<&Shape>) -> Bounds {
     let turn = thing.place.turn.columns();
     let (size, middle) = shape.map_or_else(Default::default, |is| (is.size, is.middle()));
     let middle = add(thing.place.at, apply(&turn, middle));

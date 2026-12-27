@@ -9,7 +9,7 @@ use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
     FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
-    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG,
+    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, SIGHT,
     SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
@@ -240,6 +240,25 @@ define! {
         covered: Option<bool>,
         /// Whether what is pinned is in there. Without it it is.
         pinned: Option<bool>,
+    }
+
+    /// From where a plan shows all of a scene, or all of some things: from above, and nothing gets
+    /// smaller with the distance. It can be the `view` of `view.pick` and of the pictures.
+    Question "view.plan" -> Either(&[SIGHT, REFUSED]), See, Quick,
+        ["평면도에 모두 담기", "A plan of everything"],
+    PlanOf {
+        /// The scene.
+        scene: SceneId => ["\"sc_…\""],
+        /// These things as they are at `t`. Without them everything, at any time.
+        placements: Option<Vec<PlacementId>>,
+        /// The moment of the scene. Without it the first one.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// From where, turned as a camera is. Without it straight down.
+        q: Option<[f64; 4]>,
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.7778"],
     }
 
     /// The place on which something stands. `null` when it hangs in the air.
@@ -610,12 +629,51 @@ define! {
     }
 
     /// Shows in the big picture what the small one shows, and the other way round.
-    App "view.swap" -> NOTHING, See, Quick, ["바꿔 크게", "Swap the pictures"] when ["small"],
+    App "view.swap" -> NOTHING, See, Quick, ["바꿔 크게", "Swap the pictures"] when ["beside"],
     SwapPictures {}
 
     /// Folds the small picture away, or shows it again.
     App "view.hide" -> NOTHING, See, Quick, ["작은 그림 접기", "Show or hide the small picture"] when ["small"],
     HideSmall {}
+
+    /// Moves what the plan shows.
+    App "plan.pan" -> NOTHING, See, Quick, ["평면도 밀기", "Move the plan"] when ["plan"],
+    PanPlan {
+        /// So many meters to the right of what is in its middle now.
+        x: Option<f64> => ["2"],
+        /// So many meters farther up in it.
+        y: Option<f64>,
+    }
+
+    /// Shows more or less in the plan.
+    App "plan.zoom" -> NOTHING, See, Quick, ["평면도 넓이", "Zoom the plan"] when ["plan"],
+    ZoomPlan {
+        /// So many meters from left to right, from 0.01 to 100000.
+        across: f64 => ["20"],
+    }
+
+    /// Shows all of the scene in the plan, or all of what is chosen.
+    App "plan.fit" -> NOTHING, See, Quick, ["평면도에 담기", "Fit the plan"] when ["plan"],
+    FitPlan {
+        /// What has to be in it.
+        what: String where ["all", "chosen"],
+    }
+
+    /// Looks at the plan more from the side, or straight down again.
+    App "plan.turn" -> NOTHING, See, Quick, ["평면도 기울이기", "Tilt the plan"] when ["plan"],
+    TurnPlan {
+        /// So many degrees from straight down, up to 89. Without it from the side, or back.
+        tilt: Option<f64> => ["45"],
+        /// So many degrees around what is in the middle.
+        turn: Option<f64>,
+    }
+
+    /// Leaves out of the plan what is higher than this, like the roof of a house.
+    App "plan.cut" -> NOTHING, See, Quick, ["평면도에서 위를 자르기", "Cut off the plan"] when ["plan"],
+    CutPlan {
+        /// In meters. Without it everything is seen.
+        height: Option<f64> => ["2.5"],
+    }
 
     /// Chooses how many points the big picture is made of on this screen. Files stay as they are.
     App "view.quality" -> NOTHING, See, Quick, ["그림의 화질", "Choose the quality on screen"],
