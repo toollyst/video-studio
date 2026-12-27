@@ -1,5 +1,5 @@
 import { entered, useSame, useSteady } from "@kopfkino/ui";
-import { memo, use, useState } from "react";
+import { memo, type ReactNode, use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
 import { Do, DoingContext } from "../Do.tsx";
@@ -19,6 +19,10 @@ type Props = {
   chosen: string;
   /** Something is on its way into the scene already. */
   disabled: boolean;
+  /** Begins to carry one of them over the pictures. It is always the same function. */
+  carry: (id: string, from: PointerEvent) => void;
+  /** What there is to choose for all of them. */
+  children: ReactNode;
 };
 
 type Row = Pick<Outline["entities"][number], "id" | "name" | "category" | "kind"> & {
@@ -27,7 +31,7 @@ type Row = Pick<Outline["entities"][number], "id" | "name" | "category" | "kind"
   /** Above the first one of its category. */
   head: string | undefined;
 };
-type RowsProps = Pick<Props, "engine" | "chosen" | "disabled"> & {
+type RowsProps = Pick<Props, "engine" | "chosen" | "disabled" | "carry"> & {
   rows: Row[];
   remove: (id: string) => void;
 };
@@ -45,7 +49,7 @@ const Rows = memo(function Rows({ rows, chosen, ...more }: RowsProps) {
 
 type LineProps = Omit<RowsProps, "rows" | "chosen"> & { row: Row; isChosen: boolean };
 
-const Line = memo(function Line({ engine, row, isChosen, disabled, remove }: LineProps) {
+const Line = memo(function Line({ engine, row, isChosen, disabled, remove, carry }: LineProps) {
   const { id, name, shown, category, kind, head } = row;
   const [naming, setNaming] = useState(false);
   return (
@@ -59,6 +63,7 @@ const Line = memo(function Line({ engine, row, isChosen, disabled, remove }: Lin
           given={{ id }}
           aria-pressed={isChosen}
           onDoubleClick={() => setNaming(true)}
+          onPointerDown={({ button, nativeEvent }) => button === 0 && carry(id, nativeEvent)}
         >
           {kind === "shape" && <Look engine={engine} entity={id} />}
           {shown} ({category})
@@ -69,6 +74,9 @@ const Line = memo(function Line({ engine, row, isChosen, disabled, remove }: Lin
       </Do>
       {isChosen && (
         <>
+          <Do name="placement.hold" given={{ entity: id }}>
+            Take in hand
+          </Do>
           <Do name="entity.duplicate" given={{ entity: id }}>
             Duplicate
           </Do>
@@ -121,7 +129,7 @@ function Rename({ id, name, done }: { id: string; name: string; done: () => void
 const many = (n: number, one: string) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 
 /** Everything there is to put into scenes. */
-export function Library({ engine, outline, quiet, chosen, disabled }: Props) {
+export function Library({ engine, outline, quiet, chosen, disabled, carry, children }: Props) {
   const doing = use(DoingContext);
   const [asked, setAsked] = useState("");
   const { entity } = chosenIn(outline, chosen);
@@ -170,7 +178,8 @@ export function Library({ engine, outline, quiet, chosen, disabled }: Props) {
         </div>
       )}
       <h2>Entities</h2>
-      <Rows {...{ engine, rows, chosen, disabled, remove }} />
+      {children}
+      <Rows {...{ engine, rows, chosen, disabled, remove, carry }} />
       {entity && <Mesh engine={engine} entity={entity.id} />}
     </Panel>
   );

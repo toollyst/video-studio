@@ -898,6 +898,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       s: "How many times bigger it is. Below 0 is mirrored.",
     },
   },
+  "placement.hold": {
+    help: "Takes something from the library in hand. The next press on a picture puts it there.",
+    args: {
+      entity: "What to put there.",
+    },
+  },
   "placement.move": {
     help: "Moves something that stands in a scene. Its path comes along as a whole. When it goes along with something else, `p` is as seen from there.",
     args: {
@@ -939,6 +945,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placements: "What goes there, all in one scene.",
       t: "The moment of the scene at which it stands there. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.vary": {
+    help: "Chooses how different things are from each other that a hand puts into a scene.",
+    args: {
+      turn: "Up to so many degrees each is turned to either side, from 0 to 180.",
+      size: "Up to such a part of its size each is larger or smaller, from 0 to 0.9.",
     },
   },
   "plan.cut": {
@@ -1340,6 +1353,26 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       size: "How many points the picture has.",
       covered: "Whether what is all behind something else is in there too.",
       pinned: "Whether what is pinned is in there. Without it it is.",
+    },
+  },
+  "view.landing": {
+    help: "Where an entity comes to be when a hand lets go of it at a point of the picture. It stands on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is it stands at the height 0, and in the sky it is as far away as what is in the middle of the picture. `placement.drop` puts it there with this `p`, `q` and `s`.",
+    args: {
+      entity: "What the hand holds.",
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      point: "From (0, 0) at the top left to (1, 1).",
+      aspect: "The width of the picture divided by its height.",
+      air: "Whether it stays in the air, whatever there is.",
+      without: "What does not count, because it is in the hand already.",
+      turn: "Up to so many degrees it is turned to either side. Without it not at all.",
+      size: "Up to such a part of its size it is larger or smaller, below 1. Without it not at all.",
+      seed: "With the same number it is turned and sized in the same way.",
     },
   },
   "view.look": {

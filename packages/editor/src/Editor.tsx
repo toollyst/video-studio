@@ -57,6 +57,7 @@ import type { Within } from "./inside/Inside.tsx";
 import { Getting } from "./jobs/Getting.tsx";
 import { shortcut, takesText, UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
+import type { Carried, Vary } from "./move/carry.ts";
 import { together } from "./move/command.ts";
 import { pathInWorld, wayInside } from "./move/frame.ts";
 import {
@@ -292,6 +293,12 @@ export function Editor() {
   /** How often in a row the graphics card was gone, and since when it is there. */
   const card = useRef({ gone: 0, since: Number.POSITIVE_INFINITY });
   const held = useRef<Drag>(undefined);
+  /** Whether something of the library is carried over the pictures, and how to put it down. */
+  const [carrying, setCarrying] = useState(false);
+  const setDown = useRef<() => void>(undefined);
+  const [vary, setVary] = useState<Vary>({ turn: 0, size: 0 });
+  /** What is typed in one field right after the other one must not bring back what was there. */
+  const differs = (what: Partial<Vary>) => setVary((old) => ({ ...old, ...what }));
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
 
@@ -940,11 +947,32 @@ export function Editor() {
   }
 
   /** What plays stops at the moment in which a hand took something. */
-  function standStill({ moment }: Touched) {
-    if (!playing || !("T" in moment.when)) return;
-    go({ moment: moment.when.T });
+  function standStill({ when }: Moment) {
+    if (!playing || !("T" in when)) return;
+    go({ moment: when.T });
     stop();
   }
+
+  /** Carries something from the library, until the button that is down is let go of. */
+  const carry = useSteady((entity: string, from?: PointerEvent) => {
+    setDown.current?.();
+    if (!later) return;
+    setDown.current = later.carry(window, { ...hands, entity }, from);
+    if (!from) setCarrying(true);
+  });
+  const hands: Omit<Carried, "entity"> = {
+    engine: () => running.current,
+    scene: useSteady(() => inView),
+    moment: useSteady((isPlan) => moment(atOnce(), isPlan ? plan.eye : undefined)),
+    vary: useSteady(() => vary),
+    start: useSteady((now) => {
+      setCarrying(true);
+      standStill(now);
+      return startDrag("placement.drop", now.shot);
+    }),
+    put: useSteady((id) => choose(id)),
+    over: () => setCarrying(false),
+  };
 
   /** Begins to move what is chosen, when that is the first thing that was touched. */
   function grab(touched: Touched, { whole, alone }: Keys, turn: Turn): Moving | undefined {
@@ -956,7 +984,7 @@ export function Editor() {
       const { at } = held;
       const foot = touched.foot && ([at[0], touched.foot[1], at[2]] as const);
       const { drag } = pull(touched, at, foot && [...foot]);
-      standStill(touched);
+      standStill(touched.moment);
       const started = startDrag(name, touched.moment.shot, turn);
       const is = touched.where[touched.placements.findIndex(({ id }) => id === held.placement)];
       let last = false;
@@ -983,7 +1011,7 @@ export function Editor() {
       const nothing = async () => turn.done();
       return { says: "", to: () => {}, commit: nothing, cancel: nothing };
     }
-    standStill(touched);
+    standStill(touched.moment);
     const stands =
       "still" in look && look.still
         ? " · time stands still here, so it is one and the same moment"
@@ -1415,6 +1443,19 @@ export function Editor() {
       lookAround((from) => nearer(turned(from, x ?? 0, y ?? 0), by ?? 0)),
     "view.back": () =>
       isFree ? lookBack(free) : refused("badValue", "nobody looked around in this scene"),
+    "placement.hold": ({ entity }) =>
+      byId(outline?.entities ?? [], entity) ? carry(entity) : unknownId(entity),
+    "placement.vary": ({ turn, size }) => {
+      const now = { turn: turn ?? vary.turn, size: size ?? vary.size };
+      if (!(now.turn >= 0 && now.turn <= 180)) {
+        return refused("outOfRange", "it is turned by 0 to 180 degrees to either side");
+      }
+      if (!(now.size >= 0 && now.size <= 0.9)) {
+        return refused("outOfRange", "it is larger or smaller by 0 to 0.9 of its size");
+      }
+      if (typeof turn === "number") differs({ turn });
+      if (typeof size === "number") differs({ size });
+    },
     "view.small": ({ what }) => beside(() => setSmall(what))(),
     "view.swap": () =>
       hasTwo
@@ -1711,7 +1752,9 @@ export function Editor() {
     Marks: later?.Marks,
   };
   const library = outline && (
-    <Library engine={engine} outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />
+    <Library {...{ engine, outline, quiet, chosen, carry }} disabled={putting}>
+      {later && <later.Vary vary={vary} change={differs} read={readAmount} />}
+    </Library>
   );
   /** Stands where a panel comes. */
   const soon = coming !== "failed" && <p>Getting this part…</p>;
@@ -1890,6 +1933,7 @@ export function Editor() {
             {...{ quality, setQuality, engine, outline, seen, look }}
             show={chooseShow}
             free={isFree}
+            carrying={carrying}
             hit={below.hit}
           >
             <Picture id="main" what={big} quality={QUALITIES[quality]} {...shared} />

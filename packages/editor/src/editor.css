@@ -196,6 +196,10 @@ main [data-panel="all"] pre {
   overflow-wrap: anywhere;
 }
 
+/* Up and down a finger scrolls the list, and to the side it takes something out of it. */
+main [data-panel="library"] li [data-do="view.choose"] {
+  touch-action: pan-y;
+}
 main .look {
   display: inline-block;
   width: 40px;
