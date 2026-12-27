@@ -3,6 +3,8 @@ import { codecsFor, sizeFor, sizesFor } from "../src/bridge/codec.ts";
 import { type Film, type Mp4, PicturesWork, type Source, VideoWork } from "../src/bridge/export.ts";
 import { Jobs } from "../src/bridge/jobs.ts";
 import type { Job } from "../src/bridge/messages.ts";
+import type { Mixed } from "../src/bridge/pictures.ts";
+import { Mixing } from "../src/bridge/sounds.ts";
 import { keyFrames, type Rate, timestampOf } from "../src/bridge/time.ts";
 
 type Picture = { timestamp: number };
@@ -118,8 +120,11 @@ function row(
   ready = async () => true,
   opens: () => Promise<unknown> = async () => {},
   notShown: string[] = [],
+  mix?: () => Mixing,
 ) {
   const [drawn, pieces]: [number[], number[]] = [[], []];
+  /** What came into the file, one after the other: pictures, and pieces of what is heard. */
+  const stored: (number | string)[] = [];
   let told: Job[] = [];
   const made: string[] = [];
   const jobs = new Jobs({
@@ -142,8 +147,18 @@ function row(
     const source: Source = hold({ ready, draw, notShown: () => notShown });
     const mp4 = async (): Promise<Mp4> => {
       await opens();
+      let heard = 0;
       return hold({
-        piece: (n: number) => void pieces.push(n),
+        // Each piece is for five pictures.
+        needsSound: (n: number) => heard * 5 <= n,
+        sound: (packets: Uint8Array) => {
+          heard++;
+          stored.push(new TextDecoder().decode(packets));
+        },
+        piece: (n: number) => {
+          pieces.push(n);
+          stored.push(n);
+        },
         finish: () => [new Uint8Array(), new Uint8Array(), 12, 0.5] as ReturnType<Mp4["finish"]>,
       });
     };
@@ -151,7 +166,7 @@ function row(
     const film = { ...FILM, frames };
     jobs.add(about, (says) =>
       as === "video"
-        ? new VideoWork(film, source, says, mp4)
+        ? new VideoWork(film, source, says, mp4, mix)
         : new PicturesWork(film, source, says),
     );
   };
@@ -159,7 +174,7 @@ function row(
     await vi.waitFor(() => expect(told[0]?.state).toBe(state), 5000);
     return told[0];
   };
-  return { jobs, add, end, drawn, pieces, made, told: () => told };
+  return { jobs, add, end, drawn, pieces, stored, made, told: () => told };
 }
 const ALL = Array.from({ length: 12 }, (_, n) => n);
 
@@ -207,6 +222,64 @@ test("a film says which pictures are not in it", async () => {
       expect(await end("done")).toMatchObject({ made: made + says });
     }
   }
+});
+
+/** Mixes this many pieces, "a", "b" and so on, for whoever begins. */
+function mixes(count: number) {
+  const all = { open: 0, begun: 0 };
+  const mix = () => {
+    [all.open, all.begun] = [all.open + 1, all.begun + 1];
+    let left = count;
+    const ask = async (): Promise<Mixed> => {
+      const piece = new TextEncoder().encode("abcd"[count - left]) as Uint8Array<ArrayBuffer>;
+      left--;
+      return { piece, needed: [], left, said: left ? "" : "2 sounds" };
+    };
+    const reader = { ask, close: () => void all.open-- } as never;
+    return new Mixing({ list: new Uint8Array(), files: new Map() }, reader, true);
+  };
+  return { all, mix };
+}
+
+test("what is heard is in the file before the pictures that it is heard with", async () => {
+  Slow.takes = () => 0;
+  const { all, mix } = mixes(4);
+  const { add, end, stored } = row(undefined, 12, undefined, undefined, ["a.png: gone"], mix);
+  add("a");
+  const made = "12 frames, 0.500 s, H.264 and AAC, 2 sounds. Not shown: a.png: gone";
+  expect(await end("done")).toMatchObject({ made });
+  // What is left when the pictures are over comes behind them.
+  const [first, second, third] = [ALL.slice(0, 5), ALL.slice(5, 10), ALL.slice(10)];
+  const at = ["a", "b", "c"].map((piece) => stored.indexOf(piece));
+  expect(stored.filter((is) => typeof is === "string").join("")).toBe("abcd");
+  expect(stored.filter((is) => typeof is === "number")).toEqual(ALL);
+  for (const [piece, frames] of [first, second, third].entries())
+    for (const n of frames) expect(stored.indexOf(n)).toBeGreaterThan(at[piece] ?? 99);
+  expect([all, held.size]).toEqual([{ open: 0, begun: 1 }, 0]);
+});
+
+test("what is heard begins once more with the film, and nothing is left of it", async () => {
+  const { all, mix } = mixes(3);
+  const { jobs, add, end, stored } = row(undefined, 12, undefined, undefined, [], mix);
+  add("a");
+  await settle();
+  jobs.do({ name: "job.pause", args: { job: "a" } });
+  const encoder = Slow.all[1];
+  encoder?.close();
+  encoder?.error(Object.assign(new Error("taken"), { name: "QuotaExceededError" }));
+  await settle();
+  Slow.takes = () => 0;
+  stored.length = 0;
+  jobs.do({ name: "job.resume", args: { job: "a" } });
+  await end("done");
+  expect(stored.filter((is) => typeof is === "string").join("")).toBe("abc");
+  expect([all, held.size]).toEqual([{ open: 0, begun: 2 }, 0]);
+  Slow.takes = () => undefined;
+  add("b");
+  await vi.waitFor(() => expect(all.open).toBe(1));
+  jobs.do({ name: "job.cancel", args: { job: "b" } });
+  await settle();
+  expect([all.open, held.size]).toEqual([0, 0]);
 });
 
 test("no picture of a film is drawn before all surfaces are ready", async () => {

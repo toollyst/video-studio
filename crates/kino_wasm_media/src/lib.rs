@@ -3,7 +3,8 @@
 //! the bytes from one to the other. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, Track, look_again};
+use kino_engine::{FilmSound, SoundFile};
+use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Track, look_again};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::js_sys::{Array, Uint8Array};
 
@@ -30,9 +31,39 @@ pub fn sound_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
     Ok(Array::of2(&path.into(), &answer.into()))
 }
 
-/// All sounds of a film as one file, see `kino_engine::SoundFile`.
+/// All sounds of a film as one file, see `kino_engine::SoundFile`, or for a file with pictures.
 #[wasm_bindgen]
-pub struct Sounds(kino_engine::SoundFile);
+pub enum How {
+    /// A WAV file.
+    Alone,
+    /// Packets for a `Video`.
+    Packed,
+}
+
+/// See [`How`].
+#[wasm_bindgen]
+pub struct Sounds(Made);
+
+enum Made {
+    Alone(SoundFile),
+    Packed(FilmSound),
+}
+
+impl Sounds {
+    fn file(&self) -> &SoundFile {
+        match &self.0 {
+            Made::Alone(file) => file,
+            Made::Packed(sound) => &sound.file,
+        }
+    }
+
+    fn file_mut(&mut self) -> &mut SoundFile {
+        match &mut self.0 {
+            Made::Alone(file) => file,
+            Made::Packed(sound) => &mut sound.file,
+        }
+    }
+}
 
 #[wasm_bindgen]
 impl Sounds {
@@ -41,53 +72,74 @@ impl Sounds {
     /// # Errors
     /// When it is none.
     #[wasm_bindgen(constructor)]
-    pub fn new(list: &[u8]) -> Result<Sounds, JsError> {
-        let is = kino_engine::SoundFile::read(list);
+    pub fn new(list: &[u8], how: How) -> Result<Sounds, JsError> {
+        let is = SoundFile::read(list).and_then(|file| {
+            Some(match how {
+                How::Alone => Made::Alone(file),
+                How::Packed => Made::Packed(FilmSound::new(file)?),
+            })
+        });
         let none = || JsError::new("this is no list of sounds");
         Ok(Self(is.ok_or_else(none)?))
     }
 
-    /// What stands at the beginning of the file. It has to be asked for before any piece.
+    /// What stands at the beginning of the file. It has to be asked for before any piece. In
+    /// front of packets there is nothing.
     #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
     #[must_use]
     pub fn head(&self) -> Uint8Array {
-        Uint8Array::from(&self.0.head()[..])
+        let head = match &self.0 {
+            Made::Alone(file) => file.head(),
+            Made::Packed(_) => Vec::new(),
+        };
+        Uint8Array::from(&head[..])
     }
 
     /// How many pieces are left.
     #[must_use]
     pub fn pieces(&self) -> f64 {
-        self.0.pieces() as f64
+        self.file().pieces() as f64
     }
 
     /// The hashes of the files that have to be given before the next piece.
     pub fn needed(&mut self) -> Vec<String> {
-        self.0.needed()
+        self.file_mut().needed()
     }
 
     /// The file with this hash, or nothing when there is none.
     pub fn give(&mut self, hash: &str, bytes: Option<Vec<u8>>) {
-        self.0.give(hash, bytes);
+        self.file_mut().give(hash, bytes);
     }
 
-    /// The next piece of the file.
+    /// The next piece of the file, or its packets, each of them after how long it is.
     #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
     pub fn next(&mut self) -> Uint8Array {
         let mut to = Vec::new();
-        self.0.next(&mut to);
+        match &mut self.0 {
+            Made::Alone(file) => {
+                file.next(&mut to);
+            }
+            Made::Packed(sound) => {
+                for packet in sound.packets().unwrap_or_default() {
+                    to.extend((packet.len() as u16).to_le_bytes());
+                    to.extend(packet);
+                }
+            }
+        }
         Uint8Array::from(&to[..])
     }
 
     /// What is in the file, and what is not as it should be.
     #[must_use]
     pub fn said(&self) -> String {
-        let many = if self.0.sounds == 1 { "" } else { "s" };
-        let mut all = vec![format!("{} sound{many}", self.0.sounds)];
-        if self.0.loud > 0 {
-            let loud = self.0.loud;
+        let file = self.file();
+        let many = if file.sounds == 1 { "" } else { "s" };
+        let mut all = vec![format!("{} sound{many}", file.sounds)];
+        if file.loud > 0 {
+            let loud = file.loud;
             all.push(format!("{loud} samples are too loud and were cut off"));
         }
-        all.extend(self.0.remarks());
+        all.extend(file.remarks());
         all.join("; ")
     }
 }
@@ -147,7 +199,8 @@ pub struct Video {
 
 #[wasm_bindgen]
 impl Video {
-    /// The codec is `H.264`, `VP9` or `AV1`, and `level` only counts for VP9.
+    /// The codec is `H.264`, `VP9` or `AV1`, and `level` only counts for VP9. `sounds` is what
+    /// the engine said is heard, if anything is.
     ///
     /// # Errors
     /// When it is another one, or the film is too large.
@@ -159,6 +212,7 @@ impl Video {
         height: u32,
         rate: &[u32],
         frames: f64,
+        sounds: Option<Vec<u8>>,
     ) -> Result<Video, JsError> {
         let codec = match codec {
             "H.264" => Codec::H264,
@@ -175,6 +229,15 @@ impl Video {
             rate: (a, b),
             codec: codec.boxes(),
             color: Color::SRGB,
+            sound: sounds
+                .and_then(|list| FilmSound::new(SoundFile::read(&list)?))
+                .map(|sound| SoundTrack {
+                    rate: sound.rate(),
+                    channels: 2,
+                    packet: FilmSound::PACKET,
+                    samples: sound.samples,
+                    description: sound.description,
+                }),
         };
         let frames = frames as u64;
         let mut mp4 = Mp4Writer::new(Parts::default(), track, frames).map_err(failed)?;
@@ -186,6 +249,31 @@ impl Video {
             codec,
             description: Vec::new(),
         })
+    }
+
+    /// Whether more of its sound has to come before the picture that is made as this one.
+    #[wasm_bindgen(js_name = needsSound)]
+    #[must_use]
+    pub fn needs_sound(&self, number: f64) -> bool {
+        let mp4 = self.mp4.as_ref();
+        mp4.is_some_and(|mp4| mp4.needs_sound(number as u64))
+    }
+
+    /// The next packets of its sound, as `Sounds` gives them.
+    ///
+    /// # Errors
+    /// When there are too many.
+    pub fn sound(&mut self, packets: &[u8]) -> Result<(), JsError> {
+        let mut rest = packets;
+        let packets = std::iter::from_fn(|| {
+            let (size, after) = rest.split_first_chunk()?;
+            let (packet, after) = after.split_at_checked(u16::from_le_bytes(*size).into())?;
+            rest = after;
+            Some(packet.to_vec())
+        });
+        let packets: Vec<_> = packets.collect();
+        let mp4 = self.mp4.as_mut().ok_or_else(over)?;
+        mp4.sound(packets).map_err(failed)
     }
 
     /// The next piece, which is the picture `number`. The first one comes with the description

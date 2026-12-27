@@ -1,4 +1,4 @@
-use super::{Sample, Track};
+use super::{Sample, SoundTrack, Stored, Track};
 
 /// The version and the flags that some boxes begin with.
 const PLAIN: [u8; 4] = [0, 0, 0, 0];
@@ -26,68 +26,160 @@ pub fn ftyp(track: &Track) -> Result<Vec<u8>, String> {
     boxed(*b"ftyp", &inside)
 }
 
-/// Everything about a film but its pieces. `chunks` says where in the file each second begins.
-pub fn moov(
-    track: &Track,
-    samples: &[Sample],
-    chunks: &[u64],
-    description: &[u8],
-) -> Result<Vec<u8>, String> {
+/// Everything about a film but its pieces.
+pub fn moov(track: &Track, stored: &Stored, description: &[u8]) -> Result<Vec<u8>, String> {
     let (scale, step) = track.rate;
-    let length = samples.len() as u64 * u64::from(step);
-    let times = [&[0; 16][..], &scale.to_be_bytes(), &length.to_be_bytes()].concat();
-    let matrix = MATRIX.map(u32::to_be_bytes).concat();
+    let length = stored.pictures.len() as u64 * u64::from(step);
+    let times = times(scale, length);
+    let next = if track.sound.is_some() { 3_u32 } else { 2 };
     let mvhd = [
         &LONG[..],
         &times,
         // Speed 1, volume 1.
         &[0, 1, 0, 0, 1, 0],
         &[0; 10],
-        &matrix,
+        &MATRIX.map(u32::to_be_bytes).concat(),
         &[0; 24],
         // The number for the next track.
-        &2_u32.to_be_bytes(),
+        &next.to_be_bytes(),
     ];
     let size = [track.width, track.height].map(|side| (side << 16).to_be_bytes());
-    let tkhd = [
+    let pictures = [
+        tkhd(1, length, [0, 0], &size.concat())?,
+        mdia(
+            &times,
+            *b"vide",
+            &boxed(*b"vmhd", &[&[0, 0, 0, 1], &[0; 8]])?,
+            &stbl(track, stored, description)?,
+        )?,
+    ];
+    let mut inside = boxed(*b"mvhd", &mvhd)?;
+    inside.extend(boxed(*b"trak", &[&pictures.concat()])?);
+    if let Some(sound) = &track.sound {
+        inside.extend(trak_of_sound(sound, length, stored)?);
+    }
+    boxed(*b"moov", &[&inside])
+}
+
+/// When it was made and changed, which nobody says, then the steps in a second and how many.
+fn times(scale: u32, length: u64) -> Vec<u8> {
+    [&[0; 16][..], &scale.to_be_bytes(), &length.to_be_bytes()].concat()
+}
+
+/// `length` is that of the film. `size` is 0 for something that is only heard.
+fn tkhd(number: u32, length: u64, volume: [u8; 2], size: &[u8]) -> Result<Vec<u8>, String> {
+    let inside = [
         // It is on, and a part of the film.
         &[1, 0, 0, 3][..],
         &[0; 16],
-        &1_u32.to_be_bytes(),
+        &number.to_be_bytes(),
         &[0; 4],
         &length.to_be_bytes(),
-        &[0; 16],
-        &matrix,
-        &size.concat(),
+        &[0; 12],
+        &volume,
+        &[0; 2],
+        &MATRIX.map(u32::to_be_bytes).concat(),
+        size,
     ];
+    boxed(*b"tkhd", &inside)
+}
+
+fn mdia(times: &[u8], kind: [u8; 4], head: &[u8], stbl: &[u8]) -> Result<Vec<u8>, String> {
     // `und`: no language.
-    let mdhd = [&LONG[..], &times, &[0x55, 0xc4, 0, 0]];
-    let hdlr = [&PLAIN[..], &[0; 4], b"vide", &[0; 13]];
+    let mdhd = [&LONG[..], times, &[0x55, 0xc4, 0, 0]];
+    let hdlr = [&PLAIN[..], &[0; 4], &kind, &[0; 13]];
     // The pieces are in this very file.
     let url = boxed(*b"url ", &[&[0, 0, 0, 1]])?;
     let dref = boxed(*b"dref", &[&PLAIN, &1_u32.to_be_bytes(), &url])?;
-    let minf = [
-        boxed(*b"vmhd", &[&[0, 0, 0, 1], &[0; 8]])?,
-        boxed(*b"dinf", &[&dref])?,
-        stbl(track, samples, chunks, description)?,
-    ];
-    let mdia = [
+    let dinf = boxed(*b"dinf", &[&dref])?;
+    let inside = [
         boxed(*b"mdhd", &mdhd)?,
         boxed(*b"hdlr", &hdlr)?,
-        boxed(*b"minf", &[&minf.concat()])?,
+        boxed(*b"minf", &[head, &dinf, stbl])?,
     ];
-    let trak = [boxed(*b"tkhd", &tkhd)?, boxed(*b"mdia", &[&mdia.concat()])?];
-    let trak = boxed(*b"trak", &[&trak.concat()])?;
-    boxed(*b"moov", &[&boxed(*b"mvhd", &mvhd)?, &trak])
+    boxed(*b"mdia", &[&inside.concat()])
+}
+
+/// What is heard. `length` is that of the film, in its own steps.
+fn trak_of_sound(sound: &SoundTrack, length: u64, stored: &Stored) -> Result<Vec<u8>, String> {
+    let packets = stored.packets.len() as u32;
+    let skipped = i64::from(sound.packet);
+    // It begins behind the first packet, and ends with the film.
+    let cut = [
+        &LONG[..],
+        &1_u32.to_be_bytes(),
+        &length.to_be_bytes(),
+        &skipped.to_be_bytes(),
+        &[0, 1, 0, 0],
+    ];
+    let bits: u64 = stored.packets.iter().map(|size| u64::from(*size) * 8).sum();
+    let samples = sound.duration();
+    let bits = (bits * u64::from(sound.rate) / samples) as u32;
+    // The kind of the description, how long it is, and what is in it, four times.
+    let about = [&[5, 2][..], &sound.description].concat();
+    let about = [
+        // It is the sound of AAC, and nobody has to know how much of it has to wait.
+        &[4, 13 + about.len() as u8, 0x40, 0x15, 0, 0, 0][..],
+        &bits.to_be_bytes(),
+        &bits.to_be_bytes(),
+        &about,
+    ];
+    let about = [&about.concat()[..], &[6, 1, 2]].concat();
+    let esds = [&PLAIN[..], &[3, 3 + about.len() as u8, 0, 0, 0], &about];
+    let entry = [
+        &[0, 0, 0, 0, 0, 0, 0, 1][..],
+        &[0; 8],
+        &sound.channels.to_be_bytes(),
+        // 16 bits, as everybody writes.
+        &[0, 16, 0, 0, 0, 0],
+        &(sound.rate << 16).to_be_bytes(),
+        &boxed(*b"esds", &esds)?,
+    ];
+    let mut runs: Vec<[u32; 3]> = Vec::new();
+    for (n, (_, many)) in (1..).zip(&stored.sounds) {
+        if runs.last().is_none_or(|run| run[1] != *many) {
+            runs.push([n, *many, 1]);
+        }
+    }
+    let sizes: Vec<_> = stored.packets.iter().map(|s| s.to_be_bytes()).collect();
+    // The last one ends with the film.
+    let whole = packets.saturating_sub(1);
+    let rest = (samples - u64::from(whole) * u64::from(sound.packet)) as u32;
+    let each = (packets > 0).then(|| [be([whole, sound.packet]), be([1, rest])]);
+    let stbl = [
+        table(*b"stsd", PLAIN, [boxed(*b"mp4a", &entry)?])?,
+        table(*b"stts", PLAIN, each.into_iter().flatten())?,
+        table(*b"stsc", PLAIN, runs.into_iter().map(be))?,
+        boxed(
+            *b"stsz",
+            &[&[0; 8], &packets.to_be_bytes(), &sizes.concat()],
+        )?,
+        table(
+            *b"co64",
+            PLAIN,
+            stored.sounds.iter().map(|(at, _)| at.to_be_bytes()),
+        )?,
+        // Whoever begins in the middle has to read one packet more before that.
+        boxed(
+            *b"sgpd",
+            &[&LONG, b"roll", &be([2, 1]), &(-1_i16).to_be_bytes()],
+        )?,
+        boxed(*b"sbgp", &[&PLAIN, b"roll", &be([1, packets, 1])])?,
+    ];
+    let edts = boxed(*b"edts", &[&boxed(*b"elst", &cut)?])?;
+    let mdia = mdia(
+        &times(sound.rate, samples),
+        *b"soun",
+        &boxed(*b"smhd", &[&[0; 8]])?,
+        &boxed(*b"stbl", &[&stbl.concat()])?,
+    )?;
+    let head = tkhd(2, length, [1, 0], &[0; 8])?;
+    boxed(*b"trak", &[&head, &edts, &mdia])
 }
 
 /// How long each piece is seen, which of them are key frames, how large they are and where.
-fn stbl(
-    track: &Track,
-    samples: &[Sample],
-    chunks: &[u64],
-    description: &[u8],
-) -> Result<Vec<u8>, String> {
+fn stbl(track: &Track, stored: &Stored, description: &[u8]) -> Result<Vec<u8>, String> {
+    let (samples, chunks) = (&stored.pictures, &stored.seconds);
     let step = track.rate.1;
     let count = samples.len() as u32;
     let stts = (count > 0).then(|| be([count, step]));

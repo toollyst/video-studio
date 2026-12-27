@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 
-use kino_media::{Mp4Writer, Piece, read_mp4_head};
+use kino_media::{Mp4Writer, Piece, SoundTrack, look_again, read_mp4_head};
 
 use crate::{film, track};
 
@@ -135,6 +135,124 @@ fn it_has_as_many_pictures_as_were_said() {
             assert!(file[at as usize..][..size as usize] == piece(number, n as usize).data);
         }
     }
+}
+
+/// How large each packet of sound is here.
+fn packet(n: u64) -> Vec<u8> {
+    vec![0x80 | n as u8; 5 + n as usize % 7]
+}
+
+/// Films of many lengths with a sound that is as long, a little shorter or longer.
+#[test]
+fn what_is_heard_lies_in_front_of_the_pictures_of_its_second() {
+    for (frames, (scale, step), more) in [
+        (1, (24, 1), 0),
+        (24, (24, 1), 0),
+        (25, (24, 1), 1),
+        (240, (24, 1), -1),
+        (100, (30_000, 1001), 0),
+        (7, (1, 9), 0),
+        (500, (60, 1), 0),
+        (3, (24, 1), -1000),
+    ] {
+        let mut track = track([64, 64], (scale, step));
+        let samples = (frames * i64::from(step) * 48_000 / i64::from(scale) + more) as u64;
+        let sound = SoundTrack {
+            rate: 48_000,
+            channels: 2,
+            packet: 1024,
+            samples,
+            description: [0x11, 0x90],
+        };
+        track.sound = Some(sound);
+        let all = sound.packets();
+        assert_eq!(all, samples.div_ceil(1024) + 1);
+        let frames = frames as u64;
+        let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track, frames).unwrap();
+        let mut given = 0;
+        for n in 0..frames {
+            // It never needs more than what is heard until a second later.
+            while mp4.needs_sound(n) {
+                mp4.sound([packet(given)]).unwrap();
+                given += 1;
+            }
+            mp4.piece(&piece(n, 9)).unwrap();
+        }
+        while given < all {
+            mp4.sound([packet(given)]).unwrap();
+            given += 1;
+        }
+        assert!(!mp4.needs_sound(frames - 1));
+        assert!(mp4.sound([packet(0)]).is_err());
+
+        let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track, frames).unwrap();
+        mp4.sound((0..all).map(packet)).unwrap();
+        for n in 0..frames {
+            mp4.piece(&piece(n, 9)).unwrap();
+        }
+        let file = mp4.finish(&[7; 256]).unwrap().into_inner();
+        let head = look_again(Cursor::new(&file), &track, frames).unwrap();
+        let heard = head.sound.unwrap();
+        assert_eq!((heard.rate, heard.skipped), (48_000, 1024));
+        assert_eq!(heard.duration, samples + 1024);
+        assert_eq!(heard.length, frames * u64::from(step));
+        for (n, (at, size)) in (0..).zip(&heard.packets) {
+            assert!(file[*at as usize..][..*size as usize] == packet(n), "{n}");
+        }
+        let per = u64::from(scale.div_ceil(step));
+        for (n, (at, _)) in (0..).zip(&head.samples) {
+            // Until the end of this second all of it is there, and after it not much more.
+            let end = (n / per + 1) * per * u64::from(step) * 48_000 / u64::from(scale);
+            let before = heard
+                .packets
+                .iter()
+                .take_while(|(sound, _)| sound < at)
+                .count() as u64;
+            assert!(before * 1024 >= (end + 1024).min(samples), "{n}: {before}");
+            assert!((before - 1) * 1024 <= end + 1024, "{n}: {before}");
+        }
+        // The files of others and ours are the same thing for whoever looks for damages.
+        let end = 32 + inside(&file, "moov").unwrap().len();
+        let mut damaged = file.clone();
+        for at in (0..end).step_by(1 + end / 700) {
+            for wrong in [0, 1, 0x7f, 0xff] {
+                damaged[at] = wrong;
+                let _ = read_mp4_head(Cursor::new(&damaged));
+            }
+            damaged[at] = file[at];
+        }
+    }
+}
+
+#[test]
+fn a_film_does_not_end_without_its_sound() {
+    let mut track = track([64, 64], (24, 1));
+    track.sound = Some(SoundTrack {
+        rate: 48_000,
+        channels: 2,
+        packet: 1024,
+        samples: 4000,
+        description: [0x11, 0x90],
+    });
+    let new = || Mp4Writer::new(Cursor::new(Vec::new()), track, 2).unwrap();
+    assert!(new().piece(&piece(0, 1)).is_err());
+    let mut mp4 = new();
+    mp4.sound((0..4).map(packet)).unwrap();
+    assert!(mp4.piece(&piece(0, 1)).is_err());
+    let mut mp4 = new();
+    mp4.sound((0..5).map(packet)).unwrap();
+    mp4.piece(&piece(0, 1)).unwrap();
+    mp4.piece(&piece(1, 1)).unwrap();
+    let file = mp4.finish(&[1]).unwrap().into_inner();
+    let mut other = track;
+    other.sound = None;
+    assert!(look_again(Cursor::new(&file), &other, 2).is_err());
+    other.sound = track.sound.map(|sound| SoundTrack {
+        samples: 4001,
+        ..sound
+    });
+    assert!(look_again(Cursor::new(&file), &other, 2).is_err());
+    look_again(Cursor::new(&file), &track, 2).unwrap();
 }
 
 /// A file that forgets what is in large pieces and only knows how long it is.

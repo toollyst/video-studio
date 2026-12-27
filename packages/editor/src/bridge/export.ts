@@ -1,6 +1,7 @@
 import { bytesOf, COLORS, type Codec, codecsFor, type Trial, tryCodec } from "./codec.ts";
 import type { Says, Work } from "./jobs.ts";
 import type { FromPng, ToPng } from "./png.ts";
+import type { Mixing } from "./sounds.ts";
 import { keyFrames, type Rate, timestampOf } from "./time.ts";
 import { Zip } from "./zip.ts";
 
@@ -31,6 +32,9 @@ export type Source = {
 
 /** What is needed here of the `Video` that writes the file. */
 export type Mp4 = {
+  /** Whether more of the sound has to come before this picture. */
+  needsSound(n: number): boolean;
+  sound(packets: Uint8Array): void;
   piece(n: number, key: boolean, data: Uint8Array, about?: Uint8Array): Uint8Array | undefined;
   finish(): [
     head: Uint8Array<ArrayBuffer>,
@@ -114,6 +118,9 @@ export class VideoWork extends Frames implements Work {
   #codec: Codec | undefined;
   #encoder: VideoEncoder | undefined;
   #mp4: Mp4 | undefined;
+  /** Begins to mix what is heard, if anything is. */
+  #mix: (() => Mixing) | undefined;
+  #sound: Mixing | undefined;
   #keys: Set<number>;
   /** Which pictures are in the encoder, by their time. They may come out in another order. */
   #inside = new Map<number, number>();
@@ -126,9 +133,15 @@ export class VideoWork extends Frames implements Work {
   #wake = () => {};
   #rested = false;
 
-  constructor(film: Film, source: Source, says: Says, open: (codec: Codec) => Promise<Mp4>) {
+  constructor(
+    film: Film,
+    source: Source,
+    says: Says,
+    open: (codec: Codec) => Promise<Mp4>,
+    mix?: () => Mixing,
+  ) {
     super(film, source, says);
-    this.#open = open;
+    [this.#open, this.#mix] = [open, mix];
     this.#codecs = codecsFor(film.size, film.rate);
     this.#keys = keyFrames(film.frames, film.cuts, film.rate);
   }
@@ -140,7 +153,8 @@ export class VideoWork extends Frames implements Work {
     else if (this.#broken) await this.#again();
     else if (this.#silent >= PATIENCE.work) {
       throw new Error(`the encoder has not answered for ${PATIENCE.work} seconds`);
-    } else if (this.n === this.film.frames) {
+    } else if (this.#needsSound()) await this.#hearMore();
+    else if (this.n === this.film.frames) {
       if (await this.#finish(encoder)) return "done";
     } else if (encoder.encodeQueueSize > WAITING) await this.#sign();
     else if (!this.drawn) await this.draw();
@@ -161,7 +175,23 @@ export class VideoWork extends Frames implements Work {
     if (encoder && encoder.state !== "closed") encoder.close();
     this.#mp4?.free();
     this.#mp4 = undefined;
+    this.#sound?.close();
+    this.#sound = undefined;
     this.#parts = [];
+  }
+
+  /** Whether the file needs more to hear before the next picture, or before it ends. */
+  #needsSound(): boolean {
+    if (!this.#sound) return false;
+    if (this.n < this.film.frames) return this.#mp4?.needsSound(this.n) ?? false;
+    return this.#sound.last?.left !== 0;
+  }
+
+  async #hearMore(): Promise<void> {
+    const mp4 = this.#mp4;
+    const said = await this.#sound?.next();
+    if (said && !this.freed) mp4?.sound(said.piece);
+    this.#silent = 0;
   }
 
   /** Until somebody says something, but no longer than a second. */
@@ -220,6 +250,7 @@ export class VideoWork extends Frames implements Work {
     const mp4 = await Promise.race([opens, gone]);
     if (!mp4 || this.freed) return void opens.then((late) => late.free()).catch(() => {});
     this.#mp4 = mp4;
+    this.#sound = this.#mix?.();
     const encoder: VideoEncoder = new VideoEncoder({
       output: (chunk, about) => this.#hear(encoder, () => this.#take(chunk, about)),
       error: (error) =>
@@ -309,7 +340,8 @@ export class VideoWork extends Frames implements Work {
     }
     const [head, rest, count, seconds] = this.#mp4.finish();
     const file = new Blob([head, ...this.#parts, rest], { type: "video/mp4" });
-    this.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}`, file);
+    const heard = this.#sound?.last ? ` and AAC, ${this.#sound.last.said}` : "";
+    this.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}${heard}`, file);
     return true;
   }
 }

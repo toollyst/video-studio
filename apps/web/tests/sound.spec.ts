@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { canLook, listen, made, on, pictures } from "./film.ts";
 import { call, disk } from "./kept.ts";
 
 listen();
@@ -207,6 +207,55 @@ test("what is heard is in one file, and stays so with the project", async ({ pag
   expect(between(rest, 3, 4).every((byte) => byte === 0)).toBe(true);
   await page.getByRole("button", { name: "Jobs" }).click();
   await expect(page.locator("[data-job] output").first()).toContainText("is missing");
+});
+
+/** What another program hears in a file: both sides, one after the other. */
+function heard(file: string): Float32Array {
+  const args = ["-v", "error", "-i", file, "-vn", "-f", "f32le", "-"];
+  const all = execFileSync("ffmpeg", args, { maxBuffer: Number.POSITIVE_INFINITY });
+  return new Float32Array(all.buffer.slice(all.byteOffset, all.byteOffset + all.length));
+}
+
+test("a film with pictures has its sounds in it, at the same moment", async ({ page }, info) => {
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await add(page, "steps.wav", noise(0.5, 2, 44_100), 72);
+  await expect(blocks(page)).toHaveCount(2);
+  writeFileSync(info.outputPath("page.wav"), await make(page));
+  await page.locator('[data-do="export.open"]').click();
+  await page.locator('[data-do="export.size"]').selectOption("720");
+  await page.getByRole("button", { name: "Jobs" }).click();
+  await on(page).make.click();
+  const film = await made(info, "Two shots.mp4", "film.mp4");
+  const says = "96 frames, 4.000 s, H.264 and AAC, 2 sounds";
+  await expect(on(page).says).toHaveText(says);
+  test.skip(!canLook, "there is no ffmpeg");
+  const what = "stream=codec_name,sample_rate,channels,duration";
+  const args = ["-v", "error", "-select_streams", "a", "-show_entries", what, "-of", "json", film];
+  expect(JSON.parse(`${execFileSync("ffprobe", args)}`).streams).toEqual([
+    { codec_name: "aac", sample_rate: "48000", channels: 2, duration: "4.000000" },
+  ]);
+  expect(pictures(film)).toHaveLength(96);
+  const [is, was] = [heard(film), heard(info.outputPath("page.wav"))];
+  // How far off it is when it is taken to be so many samples late.
+  const wrong = (late: number) => {
+    let sum = 0;
+    for (let at = 4; at < was.length - 4; at++) {
+      sum += ((is[at + late * 2] ?? 0) - (was[at] ?? 0)) ** 2;
+    }
+    return sum;
+  };
+  const all = was.reduce((sum, x) => sum + x * x, 0);
+  expect(was.length).toBe(4 * 96_000);
+  expect(wrong(0)).toBeLessThan(all / 8);
+  for (const late of [-1, 1]) expect(wrong(late)).toBeGreaterThan(all / 2);
+
+  // Without its files the film is made all the same, and says what is not in it.
+  await field(page, "Effects: On").click();
+  await expect(page.locator("[data-sound][data-quiet]")).toHaveCount(2);
+  await on(page).make.click();
+  await made(info, "Two shots.mp4", "silent.mp4");
+  await expect(on(page).says).toHaveText("96 frames, 4.000 s, H.264");
 });
 
 test("a sound stays with its picture when its shot is cut and the beginning goes", async ({
