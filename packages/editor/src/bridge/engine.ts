@@ -60,10 +60,23 @@ export type PictureFile = {
   guessed: boolean;
 };
 
-/** Asks for the file of a picture. Gives nothing when nobody chose one. */
-export function choosePicture(): Promise<File | undefined> {
+/** What a sound is that was added, see `sound_file` in the engine. `length` is in flicks. */
+export type SoundFile = {
+  asset: string;
+  name: string;
+  length: number;
+  rate: number;
+  channels: number;
+  bits: number;
+  float: boolean;
+};
+
+const ACCEPT = { picture: ".png,.jpg,.jpeg,.webp", sound: ".wav,.wave" };
+
+/** Asks for the file of one of these. Gives nothing when nobody chose one. */
+export function chooseFile(of: keyof typeof ACCEPT): Promise<File | undefined> {
   const input = document.createElement("input");
-  Object.assign(input, { type: "file", accept: ".png,.jpg,.jpeg,.webp" });
+  Object.assign(input, { type: "file", accept: ACCEPT[of] });
   return new Promise((chosen) => {
     input.onchange = () => chosen(input.files?.[0]);
     input.oncancel = () => chosen(undefined);
@@ -310,12 +323,24 @@ export class Engine {
    * Keeps a picture with the project and says what it is: `picture_file` in the engine. Nothing
    * has it on it yet. Fails when it cannot be used.
    */
-  async addPicture(file: File): Promise<PictureFile | Refused> {
+  addPicture(file: File): Promise<PictureFile | Refused> {
+    return this.#bring(file, "picture");
+  }
+
+  /** The same for a sound: `sound_file` in the engine. Nobody hears it yet. */
+  addSound(file: File): Promise<SoundFile | Refused> {
+    return this.#bring(file, "sound");
+  }
+
+  async #bring<T extends { asset: string }>(
+    file: File,
+    of: "picture" | "sound",
+  ): Promise<T | Refused> {
     const reader = new Reader(this.parts.get());
     try {
-      const said = await reader.ask({ file, name: file.name });
+      const said = await reader.ask({ file, name: file.name, of });
       if (!("answer" in said)) throw new Error("it could not be read");
-      const is: PictureFile = JSON.parse(said.answer);
+      const is: T = JSON.parse(said.answer);
       const ask: Ask = { do: "keep", asset: is.asset, path: said.path, bytes: file };
       const refused = await this.#ask(ask);
       return refused ? JSON.parse(refused) : is;

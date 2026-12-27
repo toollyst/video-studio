@@ -79,6 +79,18 @@ fn a_part_of_a_film_sounds_like_all_of_it() {
         let (part, _) = make(&project, ends.map(Some));
         assert!(part == whole[from..to], "{ends:?}");
     }
+    // Somebody with another memory makes the same.
+    let [from, to] = [7, 31].map(|second| Some(Time::from_flicks(second * 705_600_000)));
+    let sound = SoundFile::new(&project, film, [from, to], RATE, Depth::TwentyFour).unwrap();
+    let list = sound.write();
+    let there = SoundFile::read(&list).unwrap();
+    assert_eq!((there.pieces(), there.head()), (3, sound.head()));
+    assert_eq!(there.files(), sound.files());
+    assert!(all_of(there, Some(&file)) == all_of(sound, Some(&file)));
+    for end in (0..list.len()).step_by(7) {
+        assert!(SoundFile::read(&list[..end]).is_none());
+    }
+
     // In which order the lines of a file stand does not matter.
     let mut files = project.to_files();
     let sounds = files

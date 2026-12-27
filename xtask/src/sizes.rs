@@ -25,7 +25,7 @@ const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1344;
+const FIRST_KB: usize = 1352;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -169,9 +169,11 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // in the air, and the hand that carries it there from the library, took 7: 5 of the engine and 2 of
 // the page.
 // The sounds of a film took 15 of the engine: seven commands for tracks and what is on them, where
-// each of them begins, and that those of a locked track stay as they are. What mixes them is not in
-// there yet, and belongs into a later part.
-const EVERYTHING_KB: usize = 1614;
+// each of them begins, and that those of a locked track stay as they are.
+// The room for sound took 38: 27 of what mixes them and reads WAV files, which is only fetched by who
+// listens, brings a sound in or makes a file, 7 of the engine, which tells what is heard when, and 4
+// of the page.
+const EVERYTHING_KB: usize = 1652;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

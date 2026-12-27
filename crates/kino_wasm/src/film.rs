@@ -1,14 +1,17 @@
 //! A film on its way into a file.
 
-use kino_engine::{FilmId, Picture};
+use kino_engine::{Depth, FilmId, Picture, sound_paths};
 use kino_media::Yuv;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
     future_to_promise,
-    js_sys::{Promise, Uint8Array},
+    js_sys::{Array, Promise, Uint8Array},
 };
 
 use crate::{Engine, wrong};
+
+/// So many samples there are in a second of a file.
+const RATE: u32 = 48_000;
 
 /// A film as it was at one moment, see `kino_engine::Export`.
 #[wasm_bindgen]
@@ -58,6 +61,31 @@ impl Engine {
         let id = FilmId::parse(film).ok_or_else(|| wrong(film))?;
         let export = self.engine.export(id);
         Ok(Export(export.map_err(|why| JsError::new(&why))?))
+    }
+
+    /// All that is heard in a film, for the `Sounds` of the other part, and where each of the
+    /// files can be: its hash, and then the paths. A sample has 16 `bits`, or 24.
+    ///
+    /// # Errors
+    /// When there is no such film, or nothing of it.
+    #[wasm_bindgen(js_name = soundList, unchecked_return_type = "[list: Uint8Array<ArrayBuffer>, files: string[][]]")]
+    pub fn sound_list(&self, film: &str, bits: u32) -> Result<Array, JsError> {
+        let id = FilmId::parse(film).ok_or_else(|| wrong(film))?;
+        let depth = match bits {
+            16 => Depth::Sixteen,
+            _ => Depth::TwentyFour,
+        };
+        let sound = self.engine.sound(id, RATE, depth);
+        let sound = sound.map_err(|why| JsError::new(&why))?;
+        let files = Array::new();
+        for hash in sound.files() {
+            let file = Array::of1(&JsValue::from_str(&hash));
+            for path in sound_paths(&hash) {
+                file.push(&path.into());
+            }
+            files.push(&file);
+        }
+        Ok(Array::of2(&Uint8Array::from(&sound.write()[..]), &files))
     }
 
     /// See `kino_engine::Engine::is_ready`.

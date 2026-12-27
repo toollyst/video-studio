@@ -455,6 +455,47 @@ fn a_path_that_goes_on_is_never_lower_than_its_points() {
     assert!(down > 20, "{down}");
 }
 
+/// What is added after an end, or before a beginning, and taken out again leaves nothing behind for
+/// what is added next.
+#[test]
+fn a_point_that_is_taken_out_does_not_count_any_more() {
+    let mut dice = Dice(25);
+    for round in 0..200 {
+        let mut roll = |far: f64| (part(&mut dice) - 0.5) * 2.0 * far;
+        let mut spot = || [0; 3].map(|_| roll(5.0));
+        let is_end = round % 2 == 0;
+        let mut points = [
+            point(0, spot(), Some(2 * SECOND)),
+            point(1, spot(), Some(3 * SECOND)),
+        ];
+        let end = &mut points[usize::from(is_end)];
+        end.shape = "free".into();
+        *(if is_end { &mut end.r#in } else { &mut end.out }) = Some(spot());
+        let then = if is_end { 5 * SECOND } else { 0 };
+        let (first, second) = (spot(), spot());
+        let add = |moving: &mut Moving, p: [f64; 3], n: u64| {
+            let id = PointId::new(n, [1; 10]);
+            moving.did(&format!(
+                r#"setPointAt "t":{then},"p":{p:?},"point":"{id}""#
+            ));
+            id
+        };
+        let mut ways = [true, false].map(|both| {
+            let mut moving = Moving::new();
+            moving.put(&points);
+            if both {
+                let id = add(&mut moving, first, 9);
+                moving.did(&format!(r#"deletePoints "points":["{id}"]"#));
+                assert_eq!(moving.points().len(), 2);
+            }
+            add(&mut moving, second, 10);
+            moving
+        });
+        let [one, other] = ways.each_mut().map(|moving| moving.points());
+        assert_eq!(one, other, "{round}");
+    }
+}
+
 #[test]
 fn what_cannot_be_says_why() {
     let (mut moving, mut points, _) = five();

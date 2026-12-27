@@ -70,6 +70,13 @@ test("everything that can be pressed or dragged has a name that the table knows"
         await page.getByRole("button", { name: "+ Make" }).click();
         await page.getByRole("button", { name: "Ball", exact: true }).click();
       }
+      if (chosen && room === "sound") {
+        await page.getByRole("button", { name: "+ Music" }).click();
+        const track = await page.locator("[data-track]").getAttribute("data-track");
+        await call(page, "audio.addClip", (example) => ({ ...example, track, at: 0 }));
+        await page.locator("[data-sound] button").click();
+        await expect(page.getByRole("button", { name: "Delete the sound" })).toBeVisible();
+      }
       await look();
     }
   }
@@ -151,7 +158,7 @@ test("anything can be done by its name", async ({ page }) => {
   expect(await call(page, "all.do")).toContain("without an end");
   expect(await call(page, "picture.save")).toBe("Not here yet");
   expect(await call(page, "room.enter", () => ({ room: "sound" }))).toBe("Done");
-  await expect(page.locator("[data-panel=empty]")).toBeVisible();
+  await expect(page.locator("[data-panel=sounds]")).toBeVisible();
 });
 
 test("only a film that is seen plays, and the page goes where it goes", async ({ page }) => {

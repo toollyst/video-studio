@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
-import { choosePicture, Engine, NoCard } from "./bridge/engine.ts";
+import { chooseFile, Engine, NoCard } from "./bridge/engine.ts";
 import { assetsOf, readFolder } from "./bridge/folder.ts";
 import { newId } from "./bridge/id.ts";
 import { JobList } from "./bridge/job-list.ts";
@@ -205,6 +205,8 @@ export function Editor() {
   const [wanted, setWanted] = useState<Chosen>();
   /** What is between two shots, when that is chosen and nothing else. */
   const [joint, setJoint] = useState<Joint>();
+  /** The sound of the film that is chosen when nothing else is. */
+  const [sound, setSound] = useState("");
   /** Whether a press on the strip cuts there. */
   const [tool, setTool] = useState(false);
   const [time, setTime] = useState(BEGINNING);
@@ -329,6 +331,7 @@ export function Editor() {
   if (outline && filmNow !== filmBefore) {
     setFilmBefore(filmNow);
     setJoint(undefined);
+    setSound("");
     if (elsewhere(group?.of)) setGroup(undefined);
   }
   // As long as there is nothing to see in the film it is a scene, and never another film.
@@ -1087,6 +1090,7 @@ export function Editor() {
       return ids.every((id) => all.includes(id)) ? others : [...others, ...ids];
     });
     setJoint(undefined);
+    setSound("");
     return undefined;
   }
 
@@ -1118,12 +1122,21 @@ export function Editor() {
       return all.includes(id) ? all.filter((one) => one !== id) : [...all, id];
     });
     setJoint(undefined);
+    setSound("");
   }, []);
   /** Chooses these and nothing else. All is about the first one. */
   const chooseAll = useCallback((ids: string[]) => {
     setAll(ids);
     setJoint(undefined);
+    setSound("");
   }, []);
+  const chooseSound = useCallback(
+    (id: string) => {
+      chooseAll([]);
+      setSound(id);
+    },
+    [chooseAll],
+  );
 
   /** Goes to the record in which something is wrong. */
   async function showProblem(at: number) {
@@ -1143,6 +1156,33 @@ export function Editor() {
 
   /** The frame somebody sees who does something right now. */
   const atOnce = () => (playing ? heard.current : n);
+
+  /** Lets somebody choose a sound, which begins at the frame somebody sees who does it. */
+  async function addSound({ track }: Args["sound.add"]) {
+    if (!engine || !settings) return;
+    const [film, fps] = [settings.id, settings.fps];
+    const at = seen.film ? atOnce() : nearestFrame(time.moment, fps);
+    const file = await chooseFile("sound");
+    if (!file) return refused("badValue", "no sound was chosen");
+    try {
+      const is = await engine.addSound(file);
+      if ("refused" in is) return is;
+      const { putSound } = panels.here ?? (await panels.get());
+      const [all, shots] = await Promise.all([
+        engine.ask("film.sounds", { film }),
+        engine.ask("film.frames", { film }),
+      ]);
+      if ("refused" in all) return all;
+      const id = newId("au");
+      const its = all.sounds.find((one) => one.sound === sound)?.track;
+      const more = { tracks: all.tracks, track: track ?? its };
+      const isShot = "frames" in shots && at < shots.frames;
+      const t = startOf(at, fps);
+      if (await run(putSound({ id, film, file: is, t, isShot, ...more }))) chooseSound(id);
+    } catch (error) {
+      return refused("badValue", error instanceof Error ? error.message : String(error));
+    }
+  }
 
   /** Cuts right before a frame. From there on the shot has this camera, when one is meant. */
   function cut(at: number, camera?: string, id = newId("sh")) {
@@ -1212,6 +1252,7 @@ export function Editor() {
     if (does === "shot.delete" && on) return act("motion.deletePoints");
     if (does === "plan.fit") return act(does, { what: "chosen" });
     if (does === "shot.delete" && joint) return act("shot.join");
+    if (does === "shot.delete" && sound) return act("audio.deleteClip", { clip: sound });
     if (!camera) return act(does);
     const shot = outline && film && shotAt(outline, film, atOnce());
     const wanted = outline && camerasIn(outline, shot?.scene)[camera - 1]?.id;
@@ -1388,7 +1429,7 @@ export function Editor() {
     "project.followOther": () => turning(store.followOther()),
     "project.download": download,
     "picture.add": async () => {
-      const file = await choosePicture();
+      const file = await chooseFile("picture");
       if (!file) return refused("badValue", "no picture was chosen");
       try {
         return await engine?.addPicture(file);
@@ -1398,7 +1439,11 @@ export function Editor() {
     },
     "engine.restart": restart,
     "room.enter": ({ room }) => setRoom(room),
+    "sound.add": addSound,
+    "sound.listen": () =>
+      typedFirst(() => settings && engine?.export({ film: settings.id, as: "listen" })),
     "view.choose": ({ id, more }) => {
+      if (id.startsWith("au_")) return chooseSound(id);
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
       if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
@@ -1525,6 +1570,7 @@ export function Editor() {
     "export.size": (args) => exporter.current?.["export.size"](args),
     "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
+    "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),
     "export.stop": (args) => exporter.current?.["export.stop"](args),
     "job.pause": (args) => running.current?.job("job.pause", args),
     "job.resume": (args) => running.current?.job("job.resume", args),
@@ -1601,6 +1647,13 @@ export function Editor() {
     get projects() {
       return store.projects.value;
     },
+    sound,
+    get sounds() {
+      // Nobody asks for them where they are not seen.
+      if (room !== "sound" || !settings) return undefined;
+      const said = engine?.watch("film.sounds", { film: settings.id }).value;
+      return said && "tracks" in said ? said : undefined;
+    },
     now: {
       "film.choose": filmNow,
       "view.scene": filmId ?? sceneId ?? "",
@@ -1636,7 +1689,7 @@ export function Editor() {
   /** Runs a command. What is new is chosen from then on, and what is gone no more. */
   async function command(name: Name, args: Given) {
     const done = await run({ name, args } as Command);
-    if (done && /^shot\.(delete|join)$/.test(name)) choose("");
+    if (done && /^(shot\.(delete|join)|audio\.delete.*)$/.test(name)) choose("");
     if (done && /^(entity\.create|shot\.duplicate)$/.test(name)) choose(String(args.id));
     if (done && name === "film.create") chooseFilm(String(args.id));
     return done;
@@ -1715,7 +1768,7 @@ export function Editor() {
   };
   const [left, right] = [
     has("library") || has("scene"),
-    has("values") || has("empty") || has("grade"),
+    has("values") || has("sounds") || has("grade"),
   ];
   const chooses = { chosen, choose };
   const entity = chosenIn(outline, chosen).entity?.id;
@@ -1756,6 +1809,7 @@ export function Editor() {
       {later && <later.Vary vary={vary} change={differs} read={readAmount} />}
     </Library>
   );
+  const whole = lengthOf(outline?.shots.filter(({ film }) => film === settings?.id) ?? []);
   /** Stands where a panel comes. */
   const soon = coming !== "failed" && <p>Getting this part…</p>;
   const timeline = outline && (
@@ -1785,7 +1839,7 @@ export function Editor() {
             {...chooses}
             joint={joint}
             chooseJoint={(joint) => {
-              setAll([]);
+              chooseAll([]);
               setJoint(joint);
             }}
             tool={tool}
@@ -1797,6 +1851,17 @@ export function Editor() {
         )
       }
     >
+      {settings && later && room === "sound" && (
+        <later.Lanes
+          engine={engine}
+          film={settings.id}
+          whole={whole}
+          chosen={sound}
+          choose={chooseSound}
+          run={run}
+          at={seen.film?.id === settings.id && whole ? startOf(n, settings.fps) / whole : undefined}
+        />
+      )}
       {settings && later ? (
         <later.FilmSettings
           film={settings}
@@ -1957,7 +2022,7 @@ export function Editor() {
               width: `max(320px, min(${sizes.right}px, 100% - ${left ? sizes.left : 0}px - 252px))`,
             }}
           >
-            {!later && !has("empty") && soon}
+            {!later && soon}
             {outline && has("values") && film && shot && later && (
               <later.CutTo outline={outline} shot={shot} />
             )}
@@ -1969,10 +2034,8 @@ export function Editor() {
             {outline && has("grade") && later && (
               <later.Grade film={settings} run={run} drag={startDrag} />
             )}
-            {has("empty") && (
-              <Panel is="empty" label="Empty">
-                Not here yet
-              </Panel>
+            {has("sounds") && later && (
+              <later.Sounds {...{ engine, run }} film={settings} chosen={sound} jobs={list} />
             )}
             {outline && has("values") && later && (
               <later.Values

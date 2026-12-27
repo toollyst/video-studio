@@ -210,6 +210,59 @@ main .look canvas {
   display: block;
   width: 100%;
 }
+main .lanes {
+  position: relative;
+}
+main .lanes > i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-left: 2px solid blue;
+  pointer-events: none;
+}
+main .lanes > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+main .lane {
+  position: relative;
+  contain: strict;
+  background: rgb(128 128 128 / 15%);
+}
+main .sound {
+  position: absolute;
+  height: 34px;
+}
+main .sound > button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 3px;
+  height: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  touch-action: none;
+}
+main .sound > i {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  max-width: 40%;
+  height: 100%;
+  cursor: ew-resize;
+  touch-action: none;
+}
+main .sound > i[data-end="start"] {
+  left: 0;
+}
+main .sound > i[data-end="end"] {
+  right: 0;
+}
+main .lanes [data-quiet] {
+  opacity: 0.5;
+}
 main .strip {
   position: relative;
   contain: layout paint;

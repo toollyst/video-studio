@@ -226,6 +226,15 @@ fn delete_points(work: &mut Work, args: DeletePoints) -> Done {
             .next();
         line.points[last].t = Some(passed).max(left.map(soon));
     }
+    // Nobody sees the handle that points away from an end. What was made for a point that is
+    // gone would count again for the next one that is added there.
+    let count = line.points.len();
+    if let Some(first) = first.filter(|first| *first > 0) {
+        line.points[first].r#in = None;
+    }
+    if let Some(last) = last.or(first).filter(|last| last + 1 < count) {
+        line.points[last].out = None;
+    }
     let mut index = 0..;
     line.points
         .retain(|_| index.next().is_none_or(|index| !gone.contains(&index)));

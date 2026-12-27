@@ -194,7 +194,10 @@ export type SmallPicture = {
 };
 
 /** A film, and what file to make of it: a video, or a zip with a PNG for every frame. */
-export type Export = { film: string; width: number; height: number; as: "video" | "pictures" };
+export type Seen = { film: string; width: number; height: number; as: "video" | "pictures" };
+/** Or all that is heard in it: a WAV file, or a smaller one to `listen` to on the page. */
+export type Sounded = { film: string; as: "sound" | "listen" };
+export type Export = Seen | Sounded;
 
 /** Something that takes long. The first one that does not rest is done first. */
 export type Job = {

@@ -575,6 +575,13 @@ export const TABLE = [
     example: "{\"short\":\"film\"}",
   },
   {
+    name: "export.sound", kind: "app", permission: "export", cost: "long", cancel: true,
+    title: { ko: "소리로 내보내기", en: "Export the sound" },
+    args: [],
+    when: ["engine", "film"],
+    example: "{}",
+  },
+  {
     name: "export.stop", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보내기 멈추기", en: "Stop the export" },
     args: [],
@@ -1867,6 +1874,22 @@ export const TABLE = [
     ],
     when: ["engine", "filmSeen"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000}",
+  },
+  {
+    name: "sound.add", kind: "app", permission: "person", cost: "long", cancel: false,
+    title: { ko: "소리 파일 넣기", en: "Add a sound file" },
+    args: [
+      { name: "track", is: "tr_…", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{}",
+  },
+  {
+    name: "sound.listen", kind: "app", permission: "see", cost: "long", cancel: false,
+    title: { ko: "소리 들어 보기", en: "Listen to the film" },
+    args: [],
+    when: ["engine", "film"],
+    example: "{}",
   },
   {
     name: "time.read", kind: "question", permission: "see", cost: "quick", cancel: false,

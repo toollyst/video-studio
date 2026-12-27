@@ -154,6 +154,7 @@ export type AppName =
   | "export.open"
   | "export.pictures"
   | "export.size"
+  | "export.sound"
   | "export.stop"
   | "export.video"
   | "film.choose"
@@ -195,6 +196,8 @@ export type AppName =
   | "project.openFolder"
   | "project.saved"
   | "room.enter"
+  | "sound.add"
+  | "sound.listen"
   | "view.back"
   | "view.camera"
   | "view.choose"
@@ -747,6 +750,8 @@ export type Args = {
     /** As big as the film, or how many points the shorter side has. */
     short: "film" | "720" | "1080";
   };
+  /** Begins to make a WAV file out of all sounds of the film, with 24 bits and 48000 samples in a second. */
+  "export.sound": Record<string, never>;
   /** Ends the first export in the row of jobs. Nothing is left of it. */
   "export.stop": Record<string, never>;
   /** Begins to make the film into a video. */
@@ -1721,6 +1726,13 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
+  /** Lets somebody choose a WAV file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
+  "sound.add": {
+    /** The track. Without it that of the chosen sound, or the first one, or a new one. */
+    track?: string | null | undefined;
+  };
+  /** Makes one file out of all sounds of the film to listen to here. It goes on beside the work, and what is changed after that is not in it. */
+  "sound.listen": Record<string, never>;
   /** Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way. */
   "time.read": {
     /** What was typed. */
@@ -1782,7 +1794,7 @@ export type Args = {
   };
   /** Chooses what the panels are about. */
   "view.choose": {
-    /** An entity, something in a scene or a shot. An empty text is nothing. */
+    /** An entity, something in a scene, a shot or a sound. An empty text is nothing. */
     id: string;
     /** Whether the others stay chosen. Then one that is chosen already is no more. */
     more?: boolean | null | undefined;
@@ -2069,6 +2081,7 @@ export type Answers = {
   "export.open": Record<string, never> | Refused;
   "export.pictures": Record<string, never> | Refused;
   "export.size": Record<string, never> | Refused;
+  "export.sound": Record<string, never> | Refused;
   "export.stop": Record<string, never> | Refused;
   "export.video": Record<string, never> | Refused;
   "film.choose": Record<string, never> | Refused;
@@ -2205,6 +2218,8 @@ export type Answers = {
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
   "shot.split": Done | Refused;
+  "sound.add": Record<string, never> | Refused;
+  "sound.listen": Record<string, never> | Refused;
   "time.read": TimeRead | Refused;
   "under": {
     at: Point | null;
@@ -2567,6 +2582,18 @@ export type FilmSounds = {
     end: number | null;
     /** Where in its file it begins. */
     from: number;
+    /** `null` when it goes on to the end of its file. */
+    len: number | null;
+    /** `shot` or `film`, or what it cannot go along with yet. */
+    to: string;
+    /** How long after the beginning of that. */
+    at: number;
+    /** In dB. `null` when it changes with time. */
+    gain: number | null;
+    fadeIn: number;
+    fadeOut: number;
+    /** `goOn` or `cut`. */
+    onShotEnd: string;
     heard: boolean;
     /** What is not as it should be, for people. */
     say: string[];
