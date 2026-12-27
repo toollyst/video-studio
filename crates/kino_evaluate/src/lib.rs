@@ -54,6 +54,7 @@ mod scene;
 mod shape;
 #[cfg(test)]
 mod shape_tests;
+mod sounds;
 mod stack;
 #[cfg(test)]
 mod stack_tests;
@@ -104,6 +105,7 @@ pub use scene::{
     shapes_in, whereabouts,
 };
 pub use shape::{Form, Shape};
+pub use sounds::{FilmSound, begins, heard_of, sample_at, sounds_of};
 pub use stack::{
     Angles, LayerNow, Now, adds, angle_hidden, is_alone, laid_at, layers_now, looks, order_of,
     place_for, tells, that_count, that_lean, value_for,

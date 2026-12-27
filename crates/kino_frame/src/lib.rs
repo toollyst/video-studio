@@ -13,12 +13,14 @@ mod camera;
 mod fingerprint;
 mod finish;
 mod picture;
+mod sound;
 mod surface;
 
 pub use camera::{Camera, Flat};
 pub use finish::{Finish, Transform};
 use kino_math::Mat3;
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
+pub use sound::{Heard, Joined, Sounding};
 pub use surface::{PaintKey, Surface};
 
 /// Everything there is to see at one moment, and from where. How it is split into what stands

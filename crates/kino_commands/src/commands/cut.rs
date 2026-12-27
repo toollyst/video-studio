@@ -135,6 +135,7 @@ fn join(work: &mut Work, Join { front, back }: Join) -> Done {
     }
     let map = one_map(&a, &b).map_err(|why| Refusal::new(Code::NotContinuous, why))?;
     let (skip, time) = map;
+    super::audio::join(work, film, front, back)?;
     let at = Place::Shot(film, front);
     if skip != a.skip {
         work.set(at, &[Step::Field("skip")], &skip)?;
@@ -229,7 +230,7 @@ fn seconds(flicks: u64) -> String {
     format!("{}.{:03} s", all / 1000, all % 1000)
 }
 
-fn add(a: Time, b: Time) -> Time {
+pub(super) fn add(a: Time, b: Time) -> Time {
     Time::from_flicks(a.flicks().saturating_add(b.flicks()))
 }
 

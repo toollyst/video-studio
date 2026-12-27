@@ -43,6 +43,9 @@ mod set;
 #[cfg(test)]
 mod shake_tests;
 #[cfg(test)]
+mod sound_tests;
+mod sounds;
+#[cfg(test)]
 mod time_tests;
 
 pub use answer::files_as_text;
@@ -51,6 +54,7 @@ pub use engine::{Engine, Small, export::Export};
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
+pub use kino_audio::{Depth, is_wav as is_sound};
 #[cfg(target_arch = "wasm32")]
 pub use kino_commands::COMPOSE;
 pub use kino_commands::{
@@ -77,3 +81,4 @@ pub use problems::check;
 pub use same_everywhere::same_everywhere;
 pub use sample::{sample, sample_meshes};
 pub use set::set_of;
+pub use sounds::{SoundFile, sound_file, sound_paths};

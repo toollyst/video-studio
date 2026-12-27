@@ -171,6 +171,34 @@ const follows = (page: Page) => {
   const ids = { take: `tk_${"0".repeat(26)}`, layer: `ly_${"0".repeat(26)}` };
   return call(page, "camera.follow", { placement: CAMERA, target: BOX, t: 0, ...ids });
 };
+const FILM = "fi_01kdvdna01e008000000000001";
+const TRACK = `tr_${"0".repeat(26)}`;
+const SOUND = `au_${"0".repeat(26)}`;
+/** Changes some of the arguments in the list of all commands, and does it. */
+const doesWith = (args: object) => async (page: Page) => {
+  const example = JSON.parse(await field(page, "Arguments").inputValue());
+  await field(page, "Arguments").fill(JSON.stringify({ ...example, ...args }));
+  await press(page, "Do");
+};
+/** What the finder cannot ask for it leaves to that list. */
+const inList = (args: object): [Way, object, Way] => [
+  "clip" in args ? aSound : aTrack,
+  args,
+  both((page) => isGone(page), doesWith(args)),
+];
+/** What `call` opened is closed again. */
+const closes = clicks('button[data-do="all.show"]');
+const addTrack = (page: Page) => {
+  const buses = { newBus: `bu_${"0".repeat(26)}`, newMaster: `bu_${"0".repeat(25)}1` };
+  const is = { id: TRACK, film: FILM, name: "Doors", bus: "effects", ...buses };
+  return call(page, "audio.addTrack", is);
+};
+const aTrack = both(addTrack, closes);
+const addSound = both(addTrack, (page) => {
+  const asset = "9f86d081".repeat(8);
+  return call(page, "audio.addClip", { id: SOUND, film: FILM, track: TRACK, asset, at: 0 });
+});
+const aSound = both(addSound, closes);
 const row = (page: Page, name: string) =>
   page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem").filter({ hasText: name });
 const drags = (page: Page) =>
@@ -293,6 +321,13 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "shot.cutTo": [at10, clicks("[aria-label='Cut to'] button >> nth=1"), ["2"]],
   "shot.setCamera": [at10, key("Alt+2"), ["2"]],
   "shot.join": [clicks("[data-joint]"), key("Delete")],
+  "audio.addTrack": [null, { name: "Doors", bus: "effects" }, ["Doors", "effects"]],
+  "audio.setTrack": inList({ track: TRACK, name: "Steps" }),
+  "audio.addClip": inList({ track: TRACK, name: "A step" }),
+  "audio.setClip": inList({ clip: SOUND, name: "A step" }),
+  "audio.trimClip": inList({ clip: SOUND, len: 705600000 }),
+  "audio.deleteClip": inList({ clip: SOUND }),
+  "audio.deleteTrack": inList({ track: TRACK }),
   "value.set": [null, {}, both((page) => isGone(page), presses("Do"))],
 };
 
@@ -323,9 +358,7 @@ test.describe(() => {
         if (typeof hand === "function") return hand(page);
         await page.locator('button[data-do="all.show"]').click();
         await field(page, "Command").selectOption(name);
-        const example = JSON.parse(await field(page, "Arguments").inputValue());
-        await field(page, "Arguments").fill(JSON.stringify({ ...example, ...hand }));
-        await press(page, "Do");
+        await doesWith(hand)(page);
       };
       const inFinder = async () => {
         const own = { "film.setFormat": "프레임률", "entity.create": "Make a box" }[name];

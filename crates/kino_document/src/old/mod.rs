@@ -4,6 +4,7 @@
 //! put right by the next one. So it knows nothing that may change: no record, no table and no
 //! constant, only `Json` and what is here. It never changes an `id`.
 
+mod audio_1;
 mod entity_1;
 mod entity_2;
 mod entity_3;
@@ -58,7 +59,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 34] = [
+const ALL: [Raise; 35] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -93,6 +94,7 @@ const ALL: [Raise; 34] = [
     placements_3::RAISE,
     placements_4::RAISE,
     shots_1::RAISE,
+    audio_1::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {

@@ -1,4 +1,5 @@
 use kino_assets::prepare;
+use kino_audio::{Depth, wav_head, write_samples};
 use kino_commands::{Wrong, run_file};
 use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
@@ -8,12 +9,14 @@ use kino_math::{
 };
 use kino_mesh::Model;
 
+use crate::sounds::SoundFile;
+
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
 /// project would look different on the two. `files` is a project to open and write again, and to
 /// look at through each of its cameras for 240 moments, as it is and with paths that climb.
-/// `commands` is a text that makes a new one, which is looked at in the same way, and `pictures`
-/// are made ready for every use.
+/// `commands` is a text that makes a new one, which is looked at in the same way and listened to,
+/// and `pictures` are made ready for every use.
 ///
 /// # Errors
 /// When `files` is not a project, or a command is refused.
@@ -55,7 +58,9 @@ pub fn same_everywhere(files: &Files, commands: &str, pictures: &Files) -> Resul
     sum.cameras(&climbs);
     let again = project.to_files();
     let made = run_file(&Files::new(), commands)?.files;
-    sum.cameras(&Project::open(&made)?.0);
+    let new = Project::open(&made)?.0;
+    sum.cameras(&new);
+    sum.sounds(&new);
     for (path, bytes) in again.into_iter().chain(made) {
         sum.add(path.as_bytes());
         sum.add(&bytes);
@@ -98,6 +103,36 @@ impl Sum {
     pub(crate) fn numbers(&mut self, all: impl IntoIterator<Item = f64>) {
         for x in all {
             self.add(&x.to_bits().to_le_bytes());
+        }
+    }
+
+    /// What is heard in its films. All of the sounds are the same file.
+    fn sounds(&mut self, project: &Project) {
+        let tone = |i| {
+            [
+                sin(f64::from(i) / 9.0),
+                sin(f64::from(i) * f64::from(i) / 1e6),
+            ]
+        };
+        let tone: Vec<_> = (0..72_000).flat_map(tone).map(|x| x as f32 / 2.0).collect();
+        for (film, depth) in project
+            .films
+            .keys()
+            .flat_map(|id| [(*id, Depth::Float), (*id, Depth::Sixteen)])
+        {
+            let mut file = wav_head(72_000, 48_000, depth);
+            write_samples(&tone, depth, &mut file);
+            let Ok(mut all) = SoundFile::new(project, film, [None; 2], 48_000, depth) else {
+                continue;
+            };
+            let mut bytes = all.head();
+            while all.left() > 0 {
+                for hash in all.needed() {
+                    all.give(&hash, Some(file.clone()));
+                }
+                all.next(&mut bytes);
+            }
+            self.add(&bytes);
         }
     }
 

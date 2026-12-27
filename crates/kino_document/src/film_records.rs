@@ -1,6 +1,6 @@
-//! What a film can say besides its row of shots: how one shot goes over into the next, what lies
-//! on top, how it sounds, and what people decided and wrote about it. All of it is only kept so
-//! far. The rules for names and ids are those of `scene_records`.
+//! What a film can say besides its row of shots: how it sounds, how one shot goes over into the
+//! next, what lies on top, and what people decided and wrote about it. Apart from the sounds all of
+//! it is only kept so far. The rules for names and ids are those of `scene_records`.
 
 use kino_math::Time;
 
@@ -69,8 +69,8 @@ record! {
     /// `dialogue`, `effects`, `ambience`, `music` or `master`. `gain` is in dB.
     Bus {
         id: BusId, kind: String = String::new(), name: String = String::new(),
-        to: Option<BusId> = None, gain: Value<f64> = Value::Fixed(0.0), channels: i64 = 2,
-        fx: Json = none(),
+        to: Option<BusId> = None, gain: Value<f64> = Value::Fixed(0.0),
+        channels: i64 = 2 => asleep, fx: Json = none() => asleep,
     }
     Track {
         id: TrackId, name: String = String::new(), bus: Option<BusId> = None, order: Order,
@@ -149,15 +149,19 @@ record! {
         note: String = String::new(),
     }
     /// `speech`, `voice`, `crowd`, `effect`, `foley`, `ambience` or `music`. What is `spoken` is
-    /// another one in each language. `gain` is in dB.
+    /// another one in each language. It begins `from` there in its file. `gain` is in dB, and
+    /// the moments of its keys are those of the file. When `onShotEnd` is `cut`, it ends together
+    /// with the shot that it is attached to.
     Sound {
-        id: SoundId, track: TrackId, asset: Option<String> = None, entity: Option<EntityId> = None,
-        kind: String = String::new(), spoken: bool = false, anchor: Anchor,
+        id: SoundId, track: TrackId, name: String = String::new(), asset: Option<String> = None,
+        entity: Option<EntityId> = None => asleep, kind: String = String::new(),
+        spoken: bool = false => asleep, anchor: Anchor,
         from: Time = Time::default(), len: Option<Time> = None,
         gain: Value<f64> = Value::Fixed(0.0), fade_in as "fadeIn": Time = Time::default(),
         fade_out as "fadeOut": Time = Time::default(),
-        on_shot_end as "onShotEnd": String = String::new(), line: Option<LineId> = None,
-        fx: Json = none(), sends: Json = none(),
+        on_shot_end as "onShotEnd": String = String::new(),
+        line: Option<LineId> = None => asleep, fx: Json = none() => asleep,
+        sends: Json = none() => asleep,
     }
     /// What somebody says. `hint` is for whoever speaks it.
     Line {

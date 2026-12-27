@@ -319,7 +319,7 @@ fn refused(one: Broken) -> Refusal {
         Rule::Numbers => Code::BadNumber,
         Rule::Sun => Code::NotTheSun,
         Rule::Shot => Code::BadShot,
-        Rule::LockedCut | Rule::LockedLayer => Code::Locked,
+        Rule::LockedCut | Rule::LockedLayer | Rule::LockedTrack => Code::Locked,
         Rule::NumbersOnce => Code::NumberTaken,
         Rule::Anchor => Code::AnchorCycle,
         Rule::Released => Code::Released,

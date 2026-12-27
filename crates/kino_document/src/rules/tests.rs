@@ -248,6 +248,11 @@ en_01kdvdna20e008000000000020 releases [{"number":1,"hash":"a"},{"number":0,"has
  | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.1.locked - | -
  | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.position.path.points.0.p [0,0,0] | -
  | pl_01kdvdna0ae00800000000000a/motion takes.0.name "Fast" | -
+ | au_00000000000000000000000002 gain 1 | V-17
+ | au_00000000000000000000000001 track "tr_00000000000000000000000001" | V-17
+ | fi_01kdvdna01e008000000000001 audio.tracks.0.locked - & au_00000000000000000000000002 gain 1 | V-17
+fi_01kdvdna01e008000000000001 audio.tracks.0.locked - | au_00000000000000000000000002 gain 1 | -
+ | au_00000000000000000000000001 gain 1 | -
 "#;
 
 #[test]

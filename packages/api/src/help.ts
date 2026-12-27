@@ -33,6 +33,82 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       film: "The film whose frames are counted in `12f`.",
     },
   },
+  "audio.addClip": {
+    help: "Lets a sound begin at a moment of the film, or so long after a shot begins. Then it goes along with that.",
+    args: {
+      id: "The new sound.",
+      film: "The film.",
+      track: "The track that it is on.",
+      asset: "The hash of its file.",
+      name: "What it is called.",
+      kind: "What kind of sound it is.",
+      shot: "The shot that it goes along with. Without one it stays where it is in the film.",
+      at: "The moment of the film, or how long after the first picture of the shot.",
+      from: "Where in the file it begins.",
+      len: "How long it is. Without this up to the end of the file.",
+      gain: "How much louder it is than in the file, in dB. -6 is about half.",
+    },
+  },
+  "audio.addTrack": {
+    help: "Adds a track for sounds under the others. The bus that it goes into is made when there is none yet, and so is the one into which all of them go.",
+    args: {
+      id: "The new track.",
+      film: "The film.",
+      name: "What it is called.",
+      bus: "Which sounds it is for. All of one kind can be made louder together.",
+      newBus: "The bus, if it has to be made.",
+      newMaster: "And the one of the whole film.",
+    },
+  },
+  "audio.deleteClip": {
+    help: "Takes a sound out of the film. Its file stays in the project.",
+    args: {
+      clip: "The sound.",
+    },
+  },
+  "audio.deleteTrack": {
+    help: "Deletes a track with all of its sounds.",
+    args: {
+      film: "The film.",
+      track: "The track.",
+    },
+  },
+  "audio.setClip": {
+    help: "Changes a sound. Only what is given changes.",
+    args: {
+      clip: "The sound.",
+      track: "The track that it is on from now on.",
+      name: "What it is called from now on.",
+      to: "What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard.",
+      at: "The moment of the film, or how long after the first picture of its shot.",
+      gain: "How much louder it is than in the file, in dB. -6 is about half.",
+      fadeIn: "How long it takes until all of it is there.",
+      fadeOut: "How long it takes to go away before its end.",
+      onShotEnd: "What happens at the end of the shot that it goes along with: it goes on, or it ends there too.",
+    },
+  },
+  "audio.setTrack": {
+    help: "Changes a track. Only what is given changes.",
+    args: {
+      film: "The film.",
+      track: "The track.",
+      name: "What it is called from now on.",
+      on: "Whether it is heard.",
+      solo: "Whether only this one is heard while somebody works, and others like it. A file always gets all of them.",
+      locked: "Whether its sounds stay as they are.",
+      bus: "Which sounds it is for.",
+      newBus: "The bus, if it has to be made.",
+      newMaster: "And the one of the whole film.",
+    },
+  },
+  "audio.trimClip": {
+    help: "Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is.",
+    args: {
+      clip: "The sound.",
+      start: "How much goes away at its beginning. Below 0 that comes back.",
+      len: "How long it is then.",
+    },
+  },
   "batch": {
     help: "Does several commands as one step. Each sees what those before it did, and when one of them cannot be done, none is.",
     args: {
@@ -388,6 +464,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       temperature: "In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is.",
       tint: "Above 0 more magenta, below 0 more green, from -150 to 150.",
       compress: "Whether colors that are too strong for the screen are pulled in.",
+    },
+  },
+  "film.sounds": {
+    help: "The tracks of a film, and when every sound on them begins and ends.",
+    args: {
+      film: "The film.",
     },
   },
   "find.open": {

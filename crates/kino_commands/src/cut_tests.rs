@@ -52,7 +52,7 @@ fn any_map(dice: &mut Dice, length: i64) -> Vec<Span> {
 }
 
 /// The film of the two shots with others in it, and this frame rate.
-fn any_film(dice: &mut Dice, like: &Project, rate: [u32; 2], shots: usize) -> World {
+pub fn any_film(dice: &mut Dice, like: &Project, rate: [u32; 2], shots: usize) -> World {
     let mut project = like.clone();
     let film = project.films.values_mut().next().unwrap();
     film.fps = rate;
@@ -80,13 +80,13 @@ fn any_film(dice: &mut Dice, like: &Project, rate: [u32; 2], shots: usize) -> Wo
     World { project, history }
 }
 
-fn split(world: &mut World, new: ShotId, t: i64) -> Result<Vec<Place>, Refusal> {
+pub fn split(world: &mut World, new: ShotId, t: i64) -> Result<Vec<Place>, Refusal> {
     let film = world.project.films.keys().next().unwrap();
     let args = format!(r#"{{"id":"{new}","film":"{film}","t":{t}}}"#);
     world.run("shot.split", &args)
 }
 
-fn join(world: &mut World, front: ShotId, back: ShotId) -> Result<Vec<Place>, Refusal> {
+pub fn join(world: &mut World, front: ShotId, back: ShotId) -> Result<Vec<Place>, Refusal> {
     let args = format!(r#"{{"front":"{front}","back":"{back}"}}"#);
     world.run("shot.join", &args)
 }

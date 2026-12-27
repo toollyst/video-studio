@@ -178,7 +178,8 @@ test("everything of a film can be found and written", async ({ page }) => {
     ["Lines on top", 4],
     ["Transitions", 2],
     ["Markers", 1],
-    ["Sound", 5],
+    // Not the sound that says nothing but what is heard.
+    ["Sound", 4],
   ] as const) {
     await fold(name).click();
     await expect(list(name).getByRole("listitem")).toHaveCount(count);

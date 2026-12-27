@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kino_assets::paths_of;
 use kino_document::{
-    Broken, Data, Field, Files, Hash, Held, Is, Json, Piece, Place, Project, Rule, Step, lines_of,
-    wrong_asset,
+    Broken, Data, Field, Files, Hash, Held, Is, Json, Piece, Place, Project, Row, RowId, Rule,
+    Step, lines_of, wrong_asset,
 };
 use kino_store::{Why, open_piece, sum};
 
 use crate::engine::pictures::on;
 use crate::outline::{object, text};
+use crate::sounds::sound_paths;
 
 /// Where everything stood that was broken when the project was opened.
 #[derive(Default)]
@@ -196,6 +197,35 @@ pub fn check(
         let fix = "put the file back, or take the picture out of the material";
         let is = Broken::new(Rule::There, Place::Project, Vec::new(), say, fix);
         broken.push(on.broken(is));
+    }
+    for (home, row) in project.rows.values() {
+        let Row::Sound(sound) = row else { continue };
+        let is_new = |asset: &&String| Hash::parse(asset).is_some() && !told.contains(*asset);
+        let Some(asset) = sound.asset.as_ref().filter(is_new) else {
+            continue;
+        };
+        if sound_paths(asset).iter().any(|path| there.contains(path)) {
+            continue;
+        }
+        told.insert(asset.clone());
+        let name = if sound.name.is_empty() {
+            "a sound"
+        } else {
+            &sound.name
+        };
+        let place = sound_paths(asset)[0].replace(".wav", ".*");
+        let say = format!("the file of \"{name}\" is not there: {place} is missing");
+        let (at, fix) = (
+            Place::Row(*home, RowId::Sound(sound.id)),
+            "put it back, or delete the sound",
+        );
+        broken.push(Broken::new(
+            Rule::There,
+            at,
+            vec![Step::Field("asset")],
+            say,
+            fix,
+        ));
     }
     let broken = broken.iter().zip(lines_of(&broken, files));
     all.extend(broken.map(|(is, line)| one(&is.at.file(), line, is.rule, &is.say, &is.fix)));

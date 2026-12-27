@@ -17,6 +17,7 @@ trial = ["kino_evaluate/trial"]
 
 [dependencies]
 kino_assets.workspace = true
+kino_audio.workspace = true
 kino_commands.workspace = true
 kino_document.workspace = true
 kino_evaluate.workspace = true

@@ -67,7 +67,7 @@ pub fn version_of(kind: &str) -> u32 {
         "motion" => 11,
         "placements" => 5,
         "entity" => 4,
-        "project" | "shots" => 2,
+        "project" | "shots" | "audio" => 2,
         _ => 1,
     }
 }
@@ -560,7 +560,11 @@ impl Project {
                                 let why = format!("should be an id that begins with \"{letters}\"");
                                 wrong(why).named("id")
                             })?;
+                            let noted = notes.len();
                             let row = id.read(json, notes)?;
+                            if matches!(&row, Row::Sound(is) if matches!(is.gain, Value::Keys(_))) {
+                                calculated(notes, noted, "gain");
+                            }
                             project.is_new(Place::Row(home, id))?;
                             project.rows.insert(id, (home, row));
                             Ok(())
