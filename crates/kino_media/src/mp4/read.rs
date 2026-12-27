@@ -102,7 +102,7 @@ pub fn look_again(
         );
         (is.rate, many, all)
     });
-    let to_hear = track.sound.map(|is| {
+    let to_hear = track.sound.as_ref().map(|is| {
         let each = u64::from(is.packet);
         let all = [is.duration(), each, frames * u64::from(step)];
         (is.rate, is.packets(), all)
@@ -121,8 +121,12 @@ pub fn look_again(
 
 fn head_in(moov: Bytes) -> Result<Mp4Head, String> {
     let mut head = pictures_in(moov.find(b"trak")?)?;
-    let mut traks = moov.all(b"trak").into_iter().skip(1);
-    head.sound = traks.next().map(sound_in).transpose()?;
+    let is_heard = |trak: &Bytes| {
+        let hdlr = trak.find(b"mdia").and_then(|mdia| mdia.find(b"hdlr"));
+        hdlr.is_ok_and(|hdlr| hdlr.0.get(8..12) == Some(b"soun"))
+    };
+    let mut traks = moov.all(b"trak").into_iter();
+    head.sound = traks.find(is_heard).map(sound_in).transpose()?;
     Ok(head)
 }
 

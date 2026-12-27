@@ -22,6 +22,7 @@ import type {
   Lost,
   News,
   Part,
+  PartOfFilm,
   Played,
   PlayState,
   ProjectFile,
@@ -595,26 +596,29 @@ const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue"
 /** Puts a film as it is now into the row. What is asked for after this changes nothing in it. */
 function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | undefined {
   if (!("width" in ask)) return addSounds(engine, ask);
-  const { id, title, film, width, height, as } = ask;
+  const { id, title, film, width, height, as, shots, from, to } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
     const what = as === "video" ? "a video" : "the pictures";
     const say = `${what} cannot be ${width} × ${height}: ${tooLarge(side)}`;
     return no(say, "take a smaller size");
   }
-  const kept = engine.export(film);
-  const { frames } = kept;
+  const kept = engine.export(film, shots, from, to);
+  const { frames, tape, title: called } = kept;
   const cannot = (refused: Refused) => {
     kept.free();
     return refused;
   };
   if (frames === 0) return cannot(no("the film has no frames", "make one of its shots longer"));
   if (as === "pictures" && frames > ZIP.files) {
-    const say = `a zip holds up to ${ZIP.files} pictures, and the film has ${frames}`;
+    const say = `a zip holds up to ${ZIP.files} pictures, and these are ${frames}`;
     return cannot(no(say, "make a video"));
   }
   const rate = [...kept.rate] as Rate;
-  const about: Film = { frames, rate, cuts: [...kept.cuts], size: [width, height] };
+  const about: Film = {
+    ...{ frames, rate, cuts: [...kept.cuts], parts: [...kept.parts] },
+    size: [width, height],
+  };
   const source: Source = {
     ready: async (n) => {
       await engine.settled();
@@ -630,19 +634,19 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   const add = (make: (says: Says) => Work) =>
     jobs.add({ id, kind: "export", title, total: frames }, make);
   if (as === "pictures") return void add((says) => new PicturesWork(about, source, says));
-  const all = soundsOf(engine, film, 24);
+  const all = soundsOf(engine, ask, 24);
   const sounds = all.files.size > 0 ? all : undefined;
   const open = async ({ name, level }: Codec) => {
     await initMedia({ module_or_path: await needMedia() });
-    return new Video(name, level, width, height, rate, frames, sounds?.list);
+    return new Video(name, level, width, height, rate, frames, sounds?.list, tape, called);
   };
   const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), true));
   add((says) => new VideoWork(about, source, says, open, mix));
 }
 
-/** What is heard in a film as it is now, and the files for that. */
-function soundsOf(engine: Engine, film: string, bits: number): SoundsOf {
-  const [list, paths] = engine.soundList(film, bits);
+/** What is heard in a film or a part of it as it is now, and the files for that. */
+function soundsOf(engine: Engine, { film, shots, from, to }: PartOfFilm, bits: number): SoundsOf {
+  const [list, paths] = engine.soundList(film, bits, shots, from, to);
   // Asked for at once, because another project can be open by the time they are needed.
   const find = async (all: string[]) => {
     for (const path of all) {
@@ -655,10 +659,10 @@ function soundsOf(engine: Engine, film: string, bits: number): SoundsOf {
 
 function addSounds(
   engine: Engine,
-  { id, title, film, as }: { id: string; title: string } & Sounded,
+  { id, title, as, ...part }: { id: string; title: string } & Sounded,
 ): Refused | undefined {
   // Every browser plays 16 bits, and not every one more.
-  const sounds = soundsOf(engine, film, as === "listen" ? 16 : 24);
+  const sounds = soundsOf(engine, part, as === "listen" ? 16 : 24);
   jobs.add({ id, kind: "export", title, total: 0 }, (says) => {
     return new SoundWork(sounds, says, () => new Reader(needMedia()));
   });

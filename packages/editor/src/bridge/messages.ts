@@ -194,9 +194,20 @@ export type SmallPicture = {
 };
 
 /** A film, and what file to make of it: a video, or a zip with a PNG for every frame. */
-export type Seen = { film: string; width: number; height: number; as: "video" | "pictures" };
+export type Seen = PartOfFilm & { width: number; height: number; as: "video" | "pictures" };
 /** Or all that is heard in it: a WAV file, or a smaller one to `listen` to on the page. */
-export type Sounded = { film: string; as: "sound" | "listen" };
+export type Sounded = PartOfFilm & { as: "sound" | "listen" };
+/**
+ * A film, or only these shots of it, and nothing before or after two moments. The frame that is
+ * seen at the last one is in it too. `called` is how the name of the file says that.
+ */
+export type PartOfFilm = {
+  film: string;
+  shots?: string[] | undefined;
+  from?: number | undefined;
+  to?: number | undefined;
+  called?: string | undefined;
+};
 export type Export = Seen | Sounded;
 
 /** Something that takes long. The first one that does not rest is done first. */

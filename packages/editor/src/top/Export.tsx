@@ -1,11 +1,15 @@
-import { type Ref, useEffect, useImperativeHandle, useReducer, useState } from "react";
+import { Choice as Which } from "@kopfkino/ui";
+import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import { askEncoder, type Choice, sizesFor, videoSizes } from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Seen as File, Lists } from "../bridge/messages.ts";
+import type { Args, Seen as File, Lists, PartOfFilm, Refused } from "../bridge/messages.ts";
+import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { layerNames, layersIn } from "../move/layer.ts";
+import { byId } from "../names.ts";
 import { useWatch, useWatchEach } from "../use.ts";
+import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
@@ -14,8 +18,22 @@ type Props = {
   ref: Ref<Exporter>;
   engine: Engine | undefined;
   film: Lists["films"][number] | undefined;
+  /** All shots there are, also of other films, and what is chosen, which can be anything. */
+  shots: Lists["shots"] | undefined;
+  chosen: string[];
+  /** How many frames the film has, and the one on screen if that is one of them. */
+  frames: number;
+  now: number | undefined;
+  read: ReadTime;
   disabled: boolean;
 };
+
+/** What of the film somebody wants. The moments stay when it is something else for a while. */
+type Part = { film?: string; what: string; from?: number; to?: number };
+/** What a command says about that. */
+type Asked = Pick<Args["export.sound"], "shots" | "from" | "to">;
+
+const ALL: Part = { what: "film" };
 
 type Short = Choice["short"];
 
@@ -34,8 +52,9 @@ function cannot(as: File["as"], all: Choice[], one: Choice) {
   return refused("badValue", `${what} cannot be ${points(one)}: ${one.why}`, instead);
 }
 
-/** Makes a file of the whole film. How far that is stands in the list of jobs. */
-export function Export({ ref, engine, film, disabled }: Props) {
+/** Makes a file of a film or a part of it. How far that is stands in the list of jobs. */
+export function Export(props: Props) {
+  const { ref, engine, film, chosen, frames, now, read, disabled } = props;
   const [open, setOpen] = useState(false);
   const alone = useAlone(open ? engine : undefined, film?.id);
   const [short, setShort] = useState(both("film"));
@@ -50,14 +69,63 @@ export function Export({ ref, engine, film, disabled }: Props) {
     if (open && film && side) askEncoder(film.size, film.fps, side).then(heard);
   }, [open, film, side]);
 
+  const [, draw] = useReducer((times: number) => times + 1, 0);
+  /** Whoever types a moment and presses at once gets what was typed. */
+  const latest = useRef(ALL);
+  const partNow = () => (latest.current.film === film?.id ? latest.current : ALL);
+  function setPart(to: Partial<Part>) {
+    latest.current = { ...partNow(), ...to, ...(film && { film: film.id }) };
+    draw();
+  }
+  const row = props.shots?.filter((shot) => shot.film === film?.id) ?? [];
+  const on = new Set(chosen);
+  const chosenShots = row.filter(({ id }) => on.has(id));
+  const last = Math.max(0, frames - 1);
+  const start = (n: number) => (film ? startOf(n, film.fps) : 0);
+  const name = (t: number) =>
+    film ? timecode(nearestFrame(t, film.fps), film.fps, film.startTimecode) : "";
+  const { what, from = 0, to = start(last) } = partNow();
+
+  /** What a command asks for, or without that what is chosen here. */
+  function partOf(asked: Asked): PartOfFilm | Refused {
+    if (disabled || !engine || !film) return refused("badValue", "there is no film to export yet");
+    const [all, now] = [{ film: film.id }, partNow()];
+    const given = (Object.entries(asked) as [string, unknown][]).filter(([, is]) => is != null);
+    if (given.length > 0) return named({ ...all, ...Object.fromEntries(given) });
+    if (now.what === "shots") {
+      const fix = "press one in the row of shots, and more of them with Ctrl";
+      if (chosenShots.length === 0) return refused("badValue", "no shot is chosen", fix);
+      return named({ ...all, shots: chosenShots.map(({ id }) => id) });
+    }
+    if (now.what !== "range") return all;
+    const { from = 0, to } = now;
+    if (to !== undefined && from > to) {
+      return refused("badValue", `${name(from)} comes after ${name(to)}`, "put the earlier first");
+    }
+    return named({ ...all, from, to });
+  }
+  /** So that the files of two parts are not called the same. */
+  function named(part: PartOfFilm): PartOfFilm {
+    const { shots = [], from, to } = part;
+    const [first] = shots;
+    const one = shots.length > 1 ? `${shots.length} shots` : byId(row, first)?.number;
+    const frame = (t: number) => (film ? nearestFrame(t, film.fps) : 0);
+    const ends = [from === undefined ? 0 : frame(from), to === undefined ? last : frame(to)];
+    const isPart = from !== undefined || to !== undefined;
+    const said = [one, isPart && `frames ${ends.join("-")}`].filter(Boolean);
+    return { ...part, called: said.join(" ") };
+  }
+
   const most = side ?? Number.POSITIVE_INFINITY;
   const video = film ? videoSizes(film.size, film.fps, most) : [];
   const pictures = film ? sizesFor(film.size, most) : [];
   // A card makes pictures that no encoder takes.
   const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
-  async function make(as: File["as"], asked?: Short | null) {
+  async function make(as: File["as"], { short: asked, ...some }: Args["export.video"]) {
     const none = refused("badValue", "there is no film to export yet");
+    const part = partOf(some);
+    if ("refused" in part) return part;
     if (disabled || !engine || !film) return none;
     const most = side ?? (await engine.ask("engine.card")).side;
     // The page can still be drawn as it was before the last command.
@@ -72,7 +140,7 @@ export function Export({ ref, engine, film, disabled }: Props) {
     if (!one) return none;
     if (one.why) return cannot(as, all, one);
     const [width, height] = one.size;
-    return engine.export({ film: film.id, width, height, as });
+    return engine.export({ ...part, width, height, as });
   }
   function choose(short: Short) {
     const [own] = pictures;
@@ -89,12 +157,14 @@ export function Export({ ref, engine, film, disabled }: Props) {
   const does: Exporter = {
     "export.open": () => setOpen(!open),
     "export.size": ({ short }) => choose(short),
-    "export.video": ({ short }) => make("video", short),
-    "export.pictures": ({ short }) => make("pictures", short),
-    "export.sound": () =>
-      disabled || !engine || !film
-        ? refused("badValue", "there is no film to export yet")
-        : engine.export({ film: film.id, as: "sound" }),
+    "export.part": ({ what, from, to }) =>
+      setPart({ what, ...(from != null && { from }), ...(to != null && { to }) }),
+    "export.video": (asked) => make("video", asked),
+    "export.pictures": (asked) => make("pictures", asked),
+    "export.sound": (asked) => {
+      const part = partOf(asked);
+      return "refused" in part ? part : engine?.export({ ...part, as: "sound" });
+    },
     "export.stop": stop,
   };
   useImperativeHandle(ref, () => does);
@@ -106,6 +176,50 @@ export function Export({ ref, engine, film, disabled }: Props) {
       </Do>
       {open && (
         <fieldset aria-label="Export">
+          <Which
+            label="What"
+            does="export.part"
+            value={what}
+            options={[
+              ["film", "All of the film"],
+              ["shots", "The chosen shots"],
+              ["range", "From … to …"],
+            ]}
+            choose={(what) => setPart({ what })}
+          />
+          {what === "shots" && <p>{chosenOnes(chosenShots.map(({ number }) => number))}</p>}
+          {what === "range" && film && (
+            <p>
+              {(["from", "to"] as const).map((end) => {
+                const t = end === "from" ? from : to;
+                return (
+                  <span key={`${film.id} ${end}`}>
+                    <TimeField
+                      label={end === "from" ? "From" : "to"}
+                      as="film"
+                      film={film.id}
+                      value={name(t)}
+                      now={t}
+                      does="export.part"
+                      read={read}
+                      enter={({ frame = 0 }) => {
+                        setPart({ [end]: start(Math.min(Math.max(frame, 0), last)) });
+                        return true;
+                      }}
+                    />{" "}
+                    <Do
+                      name="export.part"
+                      given={{ what, [end]: start(now ?? 0) }}
+                      off={now === undefined ? "the film is not on screen" : undefined}
+                      aria-label={end === "from" ? "Begin now" : "End now"}
+                    >
+                      Now
+                    </Do>{" "}
+                  </span>
+                );
+              })}
+            </p>
+          )}
           <Sizes
             label="Size"
             all={video}
@@ -131,6 +245,13 @@ export function Export({ ref, engine, film, disabled }: Props) {
       )}
     </span>
   );
+}
+
+/** Of many only the first ones. */
+function chosenOnes(numbers: string[]): string {
+  if (numbers.length === 0) return "None is chosen. Press one in the row of shots, more with Ctrl.";
+  const more = numbers.length > 5 ? ` and ${numbers.length - 5} more` : "";
+  return numbers.slice(0, 5).join(", ") + more;
 }
 
 /** The layers of what is in the film that are seen alone. That is only so while one works. */

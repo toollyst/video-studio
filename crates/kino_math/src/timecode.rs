@@ -192,6 +192,14 @@ impl Timecode {
         format!("{minus}{h:02}:{m:02}:{s:02}{last}{f:0width$}")
     }
 
+    /// For whoever writes it down as numbers: which frame since midnight the frame `frame` of the
+    /// film is, how many names a second has, and whether that is with drop frame.
+    #[must_use]
+    pub fn count(self, frame: i64) -> (i128, i128, bool) {
+        let at = i128::from(frame) + self.start;
+        (at, names_of(self.rate), self.drop)
+    }
+
     /// The same start at another rate, when it has no frame of that name: as far into its second.
     /// `None` when nothing has to change, or when it was wrong before.
     #[must_use]

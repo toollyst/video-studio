@@ -10,7 +10,7 @@ pub(crate) use write::DESCRIPTION;
 pub use write::Mp4Writer;
 
 /// What a film is like.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Track {
     /// How many points a picture has from left to right.
     pub width: u32,
@@ -25,6 +25,38 @@ pub struct Track {
     pub color: Color,
     /// What is heard with them, if anything is.
     pub sound: Option<SoundTrack>,
+    /// What they are called, if it says so.
+    pub tape: Option<Tape>,
+    /// What the film is called. That can be nothing.
+    pub title: String,
+}
+
+/// The timecode of a film, part after part.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tape {
+    /// How many names a second has.
+    pub names: u8,
+    /// Whether some of them are left out, so that they stay with the clock.
+    pub drop: bool,
+    /// How many pictures each part has, and which one since midnight its first one is.
+    pub parts: Vec<(u32, i32)>,
+}
+
+impl Tape {
+    /// From one list of numbers: how many names a second has, 1 with drop frame, and then the two
+    /// of every part.
+    #[must_use]
+    pub fn read(all: &[i32]) -> Option<Self> {
+        let ([names, drop], parts) = all.split_first_chunk()?;
+        let parts = parts.as_chunks().0.iter();
+        Some(Self {
+            names: u8::try_from(*names).ok()?,
+            drop: *drop == 1,
+            parts: parts
+                .map(|[frames, first]| (frames.unsigned_abs(), *first))
+                .collect(),
+        })
+    }
 }
 
 /// The sound of a film, as packets of AAC. The first of them is only there for the second one, so
@@ -89,6 +121,8 @@ struct Stored {
     packets: Vec<u32>,
     /// Where the sound for each second begins, and how many packets that is.
     sounds: Vec<(u64, u32)>,
+    /// Where the numbers of the timecode are.
+    tape: u64,
 }
 
 /// A piece in the file.

@@ -21,6 +21,8 @@ fn track([width, height]: [u32; 2], rate: (u32, u32)) -> Track {
         codec: Codec::Av1.boxes(),
         color: Color::SRGB,
         sound: None,
+        tape: None,
+        title: String::new(),
     }
 }
 

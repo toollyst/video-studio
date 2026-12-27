@@ -1572,6 +1572,7 @@ export function Editor() {
     "view.tool": () => setTool(!tool),
     "export.open": (args) => exporter.current?.["export.open"](args),
     "export.size": (args) => exporter.current?.["export.size"](args),
+    "export.part": (args) => exporter.current?.["export.part"](args),
     "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),
@@ -1774,7 +1775,6 @@ export function Editor() {
     has("library") || has("scene"),
     has("values") || has("sounds") || has("grade"),
   ];
-  const chooses = { chosen, choose };
   const entity = chosenIn(outline, chosen).entity?.id;
   const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
   /** What is beside what is filmed, unless that is the big one. */
@@ -1840,7 +1840,8 @@ export function Editor() {
             seen={seen}
             look={look}
             playing={playing}
-            {...chooses}
+            chosen={all}
+            choose={choose}
             joint={joint}
             chooseJoint={(joint) => {
               chooseAll([]);
@@ -1929,7 +1930,17 @@ export function Editor() {
         trouble={trouble?.refused ? undefined : trouble}
         end={
           later ? (
-            <later.Export ref={exporter} engine={engine} film={settings} disabled={!ready} />
+            <later.Export
+              ref={exporter}
+              engine={engine}
+              film={settings}
+              shots={outline?.shots}
+              chosen={all}
+              frames={counted?.frames ?? 0}
+              now={seen.film && seen.film.id === settings?.id ? seen.n : undefined}
+              read={read}
+              disabled={!ready}
+            />
           ) : (
             <Do name="export.open">Export</Do>
           )

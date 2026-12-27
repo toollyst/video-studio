@@ -5,11 +5,15 @@ import type { Mixing } from "./sounds.ts";
 import { keyFrames, type Rate, timestampOf } from "./time.ts";
 import { Zip } from "./zip.ts";
 
-/** A film that is made into a file. `cuts` are the first frames of its shots. */
+/**
+ * A film that is made into a file. `cuts` are the first frames of its shots, and `parts` says which
+ * frames of the whole film it has: where each part begins and what comes after its end.
+ */
 export type Film = {
   frames: number;
   rate: Rate;
   cuts: number[];
+  parts: number[];
   size: [width: number, height: number];
 };
 
@@ -346,6 +350,17 @@ export class VideoWork extends Frames implements Work {
   }
 }
 
+/** Which frame of the whole film the frame `n` of its file is. */
+export function numberIn(parts: number[], n: number): number {
+  let left = n;
+  for (let at = 0; at < parts.length; at += 2) {
+    const [first = 0, end = 0] = parts.slice(at, at + 2);
+    if (left < end - first) return first + left;
+    left -= end - first;
+  }
+  return n;
+}
+
 /** Another worker that makes one PNG at a time. */
 class PngMaker {
   #worker = new Worker(new URL("./png.ts", import.meta.url), { type: "module" });
@@ -386,7 +401,8 @@ export class PicturesWork extends Frames implements Work {
     }
     this.#png ??= new PngMaker();
     const { bytes, crc } = await this.#png.make(this.take(this.drawn), size);
-    this.#zip.add({ path: `film-${`${this.n}`.padStart(6, "0")}.png`, bytes }, crc);
+    const is = `${numberIn(this.film.parts, this.n)}`;
+    this.#zip.add({ path: `film-${is.padStart(6, "0")}.png`, bytes }, crc);
     this.next();
     return "more";
   }

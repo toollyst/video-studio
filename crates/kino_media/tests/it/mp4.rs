@@ -1,8 +1,10 @@
 use std::fs;
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
+use std::path::Path;
 
-use kino_media::{Mp4Writer, Piece, SoundTrack, look_again, read_mp4_head};
+use kino_media::{Mp4Writer, Piece, SoundTrack, Tape, look_again, read_mp4_head};
 
+use crate::ffmpeg::ask;
 use crate::{film, track};
 
 /// The name and the inside of every box, one after another.
@@ -90,7 +92,7 @@ fn piece(number: u64, bytes: usize) -> Piece {
 fn start(rate: (u32, u32), frames: u64) -> Result<Mp4Writer<Cursor<Vec<u8>>>, String> {
     let mut track = track([64, 64], rate);
     track.codec = [*b"avc1", *b"avcC"];
-    Mp4Writer::new(Cursor::new(Vec::new()), track, frames)
+    Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), frames)
 }
 
 #[test]
@@ -168,7 +170,7 @@ fn what_is_heard_lies_in_front_of_the_pictures_of_its_second() {
         let all = sound.packets();
         assert_eq!(all, samples.div_ceil(1024) + 1);
         let frames = frames as u64;
-        let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track, frames).unwrap();
+        let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), frames).unwrap();
         let mut given = 0;
         for n in 0..frames {
             // It never needs more than what is heard until a second later.
@@ -185,7 +187,7 @@ fn what_is_heard_lies_in_front_of_the_pictures_of_its_second() {
         assert!(!mp4.needs_sound(frames - 1));
         assert!(mp4.sound([packet(0)]).is_err());
 
-        let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track, frames).unwrap();
+        let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), frames).unwrap();
         mp4.sound((0..all).map(packet)).unwrap();
         for n in 0..frames {
             mp4.piece(&piece(n, 9)).unwrap();
@@ -224,6 +226,68 @@ fn what_is_heard_lies_in_front_of_the_pictures_of_its_second() {
     }
 }
 
+/// Others read the name of the first picture, and what the film is called. Those that can only be
+/// counted on a tape do not get lost with the sound.
+#[test]
+fn a_film_says_what_it_and_its_pictures_are_called() {
+    let hour = |names: i32| 3600 * names;
+    for (rate, names, drop, first, is) in [
+        ((24, 1), 24, false, hour(24), "01:00:00:00"),
+        ((24_000, 1001), 24, false, hour(24) + 36, "01:00:01:12"),
+        // An hour of 30 names in a second leaves 108 of them out.
+        ((30_000, 1001), 30, true, hour(30) - 108, "01:00:00;00"),
+        (
+            (60_000, 1001),
+            60,
+            true,
+            hour(60) * 10 - 2160 + 59,
+            "10:00:00;59",
+        ),
+        ((25, 1), 25, false, 0, "00:00:00:00"),
+    ] {
+        for is_heard in [false, true] {
+            let mut track = track([64, 64], rate);
+            // Nobody looks at these pictures or hears this sound.
+            track.codec = [*b"none"; 2];
+            track.title = "Zwei Häuser \u{1f3e0}".into();
+            track.tape = Tape::read(&[names, i32::from(drop), 3, first, 5, first + 1000]);
+            let sound = SoundTrack {
+                rate: 48_000,
+                channels: 2,
+                packet: 1024,
+                samples: 4000,
+                description: [0x11, 0x90],
+            };
+            track.sound = is_heard.then_some(sound);
+            let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), 8).unwrap();
+            let packets = if is_heard { sound.packets() } else { 0 };
+            mp4.sound((0..packets).map(packet)).unwrap();
+            for n in 0..8 {
+                mp4.piece(&piece(n, 9)).unwrap();
+            }
+            let file = mp4.finish(&[7; 256]).unwrap().into_inner();
+            let head = look_again(Cursor::new(&file), &track, 8).unwrap();
+            assert_eq!(head.sound.is_some(), is_heard);
+            let (at, _) = head.samples[0];
+            let at = head.sound.map_or(at, |sound| at.min(sound.packets[0].0));
+            let numbers = [first, first + 1000].map(i32::to_be_bytes);
+            assert!(file[..at as usize].ends_with(numbers.as_flattened()));
+            let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("named.mp4");
+            fs::write(&path, &file).unwrap();
+            let what = "-v fatal -show_entries stream_tags=timecode:format_tags=title -of csv=p=0";
+            let Some(said) = ask("ffprobe", &path, what) else {
+                return;
+            };
+            let said = String::from_utf8(said).unwrap();
+            assert!(
+                said.contains(is) && said.contains("Zwei Häuser \u{1f3e0}"),
+                "{said}"
+            );
+        }
+    }
+    assert!(Tape::read(&[]).is_none() && Tape::read(&[300, 0]).is_none());
+}
+
 #[test]
 fn a_film_does_not_end_without_its_sound() {
     let mut track = track([64, 64], (24, 1));
@@ -234,7 +298,7 @@ fn a_film_does_not_end_without_its_sound() {
         samples: 4000,
         description: [0x11, 0x90],
     });
-    let new = || Mp4Writer::new(Cursor::new(Vec::new()), track, 2).unwrap();
+    let new = || Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), 2).unwrap();
     assert!(new().piece(&piece(0, 1)).is_err());
     let mut mp4 = new();
     mp4.sound((0..4).map(packet)).unwrap();
@@ -244,7 +308,7 @@ fn a_film_does_not_end_without_its_sound() {
     mp4.piece(&piece(0, 1)).unwrap();
     mp4.piece(&piece(1, 1)).unwrap();
     let file = mp4.finish(&[1]).unwrap().into_inner();
-    let mut other = track;
+    let mut other = track.clone();
     other.sound = None;
     assert!(look_again(Cursor::new(&file), &other, 2).is_err());
     other.sound = track.sound.map(|sound| SoundTrack {

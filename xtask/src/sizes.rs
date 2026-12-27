@@ -25,7 +25,7 @@ const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1356;
+const FIRST_KB: usize = 1362;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -178,7 +178,10 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Films that have their sounds in them took 19 there, 14 of them for what makes AAC. Few browsers
 // have something that does, and this way it is the same sound everywhere.
 // That a sound goes along with the part of a cut shot in which it begins took 3.
-const EVERYTHING_KB: usize = 1733;
+// That a file can have only some shots or what is between two moments, and says what it and its
+// pictures are called, took 9: 5 of the engine, which others tell what they want of a film, 2 of what
+// writes MP4 files and 2 of the page.
+const EVERYTHING_KB: usize = 1743;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

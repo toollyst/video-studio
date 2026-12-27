@@ -1,6 +1,6 @@
 //! A film on its way into a file.
 
-use kino_engine::{Depth, FilmId, Picture, sound_paths};
+use kino_engine::{Depth, FilmId, Part, Picture, ShotId, Time, sound_paths};
 use kino_media::Yuv;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
@@ -19,11 +19,34 @@ pub struct Export(kino_engine::Export);
 
 #[wasm_bindgen]
 impl Export {
-    /// How many frames it has.
+    /// How many frames the file has.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn frames(&self) -> f64 {
-        self.0.frames.frames as f64
+        self.0.parts.frames() as f64
+    }
+
+    /// Which frames of the film they are: the first one of every part, and the one after its last.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn parts(&self) -> Vec<f64> {
+        let ends = self.0.parts.each().iter();
+        ends.flat_map(|part| [part.start as f64, part.end as f64])
+            .collect()
+    }
+
+    /// What the film is called.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.0.title().into()
+    }
+
+    /// See `kino_engine::tape_of`.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn tape(&self) -> Vec<i32> {
+        self.0.tape.clone()
     }
 
     /// `[24000, 1001]` is 24000 frames in 1001 seconds.
@@ -33,13 +56,12 @@ impl Export {
         self.0.rate.into()
     }
 
-    /// The first frame of every shot that has any.
+    /// The first frame of every shot and every part, in the file.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn cuts(&self) -> Vec<f64> {
-        let shots = self.0.frames.shots.iter();
-        let seen = shots.filter(|shot| shot.frames > 0);
-        seen.map(|shot| shot.first as f64).collect()
+        let all = self.0.parts.cuts(&self.0.frames).into_iter();
+        all.map(|frame| frame as f64).collect()
     }
 
     /// See `kino_engine::Export::not_shown`, each as one text.
@@ -51,31 +73,56 @@ impl Export {
     }
 }
 
+/// The shots by their ids, if not all of them are meant, and the first and the last moment.
+fn part(shots: Option<Vec<String>>, from: Option<f64>, to: Option<f64>) -> Result<Part, JsError> {
+    let id = |text: &String| ShotId::parse(text).ok_or_else(|| wrong(text));
+    let shots = shots.map(|shots| shots.iter().map(id).collect());
+    Ok(Part {
+        shots: shots.transpose()?,
+        ends: [from, to].map(|end| end.map(|end| Time::from_flicks(end as i64))),
+    })
+}
+
 #[wasm_bindgen]
 impl Engine {
-    /// See `kino_engine::Engine::export`.
+    /// See `kino_engine::Engine::export`: a film or these shots of it, and nothing before or
+    /// after these two moments.
     ///
     /// # Errors
-    /// When there is no such film.
-    pub fn export(&self, film: &str) -> Result<Export, JsError> {
+    /// When there is no such film or part of it.
+    pub fn export(
+        &self,
+        film: &str,
+        shots: Option<Vec<String>>,
+        from: Option<f64>,
+        to: Option<f64>,
+    ) -> Result<Export, JsError> {
         let id = FilmId::parse(film).ok_or_else(|| wrong(film))?;
-        let export = self.engine.export(id);
+        let export = self.engine.export(id, &part(shots, from, to)?);
         Ok(Export(export.map_err(|why| JsError::new(&why))?))
     }
 
-    /// All that is heard in a film, for the `Sounds` of the other part, and where each of the
+    /// All that is heard in a film or that part of it, for the `Sounds` of the other part, and where each of the
     /// files can be: its hash, and then the paths. A sample has 16 `bits`, or 24.
     ///
     /// # Errors
     /// When there is no such film, or nothing of it.
     #[wasm_bindgen(js_name = soundList, unchecked_return_type = "[list: Uint8Array<ArrayBuffer>, files: string[][]]")]
-    pub fn sound_list(&self, film: &str, bits: u32) -> Result<Array, JsError> {
+    pub fn sound_list(
+        &self,
+        film: &str,
+        bits: u32,
+        shots: Option<Vec<String>>,
+        from: Option<f64>,
+        to: Option<f64>,
+    ) -> Result<Array, JsError> {
         let id = FilmId::parse(film).ok_or_else(|| wrong(film))?;
         let depth = match bits {
             16 => Depth::Sixteen,
             _ => Depth::TwentyFour,
         };
-        let sound = self.engine.sound(id, RATE, depth);
+        let part = part(shots, from, to)?;
+        let sound = self.engine.sound(id, &part, RATE, depth);
         let sound = sound.map_err(|why| JsError::new(&why))?;
         let files = Array::new();
         for hash in sound.files() {

@@ -6,9 +6,10 @@ use std::path::Path;
 
 use kino_media::{Mp4Head, read_mp4_head, read_png};
 
-use crate::ffmpeg::pictures;
-use crate::fresh;
+use crate::ffmpeg::{ask, pictures};
 use crate::pictures::{SHOTS, answer, changed, has_card, kino, said, without_card};
+use crate::sound::with_sounds;
+use crate::{fresh, run};
 
 fn head(film: &Path) -> Mp4Head {
     read_mp4_head(File::open(film).unwrap()).unwrap()
@@ -78,6 +79,67 @@ fn a_part_of_a_film_begins_and_ends_where_it_was_told_to() {
     assert_eq!(part.len(), 20);
     let part: Vec<_> = part.iter().zip(50..).collect();
     look_alike(&folder, "1280x720", &part);
+}
+
+/// The first and the last of three shots: both have the pictures and the sound that they have in
+/// the whole film, and the film says what it is and what its first picture is called.
+#[test]
+fn some_shots_of_a_film_are_a_film() {
+    let folder = fresh("some-shots");
+    if !has_card(&folder) {
+        return;
+    }
+    with_sounds(&folder);
+    let film = "\"film\":\"fi_01kdvdna01e008000000000001\"";
+    let commands = format!(
+        "film.setFormat {{{film},\"startTimecode\":\"01:00:00:00\"}}
+shot.split {{{film},\"t\":{}}}",
+        36 * 29_400_000,
+    );
+    fs::write(folder.join("c.txt"), commands).unwrap();
+    assert_eq!(run(&folder.join("p"), &folder.join("c.txt")).0, 0);
+    let table = answer(&folder, "frames p");
+    let shot = |frame: usize| table.lines().nth(frame + 1)?.split('\t').nth(1);
+    let [first, last] = [0, 60].map(|frame| shot(frame).unwrap());
+    assert!(shot(35) == Some(first) && shot(36) != shot(35) && shot(59) != Some(last));
+
+    let words = format!("p --shots {last},{first}");
+    let size = "--size 320x180 -o a.mp4";
+    let said = answer(&folder, &format!("video {words} {size}"));
+    let line = "frames 0 to 35, 60 to 95 of 96, 3.000 s, 320x180, sounds: 2: a.mp4\n";
+    assert_eq!(said, line);
+    answer(&folder, &format!("sound {words} -o a.wav"));
+    answer(&folder, "sound p -o all.wav");
+    let [part, all] = ["a.wav", "all.wav"].map(|file| fs::read(folder.join(file)).unwrap());
+    let head = part.len() - 3 * 48_000 * 6;
+    let [end, from] = [36, 60].map(|frame| head + frame * 2000 * 6);
+    assert!(part[head..] == [&all[head..end], &all[from..]].concat());
+
+    let named = |file: &str, name: &str| {
+        let args = "-show_entries stream_tags=timecode:format_tags=title -of csv=p=0";
+        let is = ask("ffprobe", &folder.join(file), args)?;
+        let is = String::from_utf8(is).unwrap();
+        assert!(is.contains(name) && is.contains("Two shots"), "{is}");
+        Some(())
+    };
+    let Some(()) = named("a.mp4", "01:00:00:00") else {
+        return;
+    };
+    let pictures = pictures(&folder.join("a.mp4"), [320, 180]).unwrap();
+    assert_eq!(pictures.len(), 72);
+    let some: Vec<_> = [(0, 0), (35, 35), (36, 60), (71, 95)].into();
+    let some: Vec<_> = some.iter().map(|(n, is)| (&pictures[*n], *is)).collect();
+    look_alike(&folder.join("p"), "320x180", &some);
+
+    // The numbers of the pictures stay those of the film.
+    let words = format!("p --shots {last} --from 40 --to 61 --size 64x36");
+    let said = answer(&folder, &format!("pictures {words} -o all"));
+    assert_eq!(said, "drawn: 2, already there: 0\n");
+    for name in ["film-000060.png", "film-000061.png"] {
+        assert!(folder.join("all").join(name).exists());
+    }
+    answer(&folder, &format!("video {words} -o b.mp4"));
+    named("b.mp4", "01:00:02:12");
 }
 
 #[test]

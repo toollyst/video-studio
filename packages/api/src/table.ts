@@ -557,10 +557,24 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "export.part", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "내보낼 부분", en: "Choose what of the film to export" },
+    args: [
+      { name: "what", is: "\"film\" or \"shots\" or \"range\"", needed: true },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+    ],
+    when: ["film"],
+    example: "{\"what\":\"film\"}",
+  },
+  {
     name: "export.pictures", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "그림으로 내보내기", en: "Export the pictures" },
     args: [
       { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
+      { name: "shots", is: "a list, each sh_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "film"],
     example: "{}",
@@ -577,7 +591,11 @@ export const TABLE = [
   {
     name: "export.sound", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "소리로 내보내기", en: "Export the sound" },
-    args: [],
+    args: [
+      { name: "shots", is: "a list, each sh_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+    ],
     when: ["engine", "film"],
     example: "{}",
   },
@@ -593,6 +611,9 @@ export const TABLE = [
     title: { ko: "비디오로 내보내기", en: "Export a video" },
     args: [
       { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
+      { name: "shots", is: "a list, each sh_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "film"],
     example: "{}",

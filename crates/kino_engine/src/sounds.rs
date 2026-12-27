@@ -8,7 +8,7 @@ use kino_audio::{
 };
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
-use kino_evaluate::{heard_of, sample_at, sounds_of};
+use kino_evaluate::{Parts, heard_of, sounds_of};
 use kino_frame::{Heard, Joined, Sounding};
 use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_store::sum;
@@ -194,8 +194,8 @@ pub struct SoundFile {
     heard: Heard,
     /// The name of every sound, and what is wrong with it.
     names: Vec<(String, Vec<String>)>,
-    /// What is left of the film, in samples.
-    left: Range<i64>,
+    /// What is left of the film, in samples: the part that comes next is the first one.
+    left: Vec<Range<i64>>,
     depth: Depth,
     files: BTreeMap<String, Opened>,
     /// For every number of samples in a second that a file has and the film has not.
@@ -207,27 +207,32 @@ pub struct SoundFile {
 }
 
 impl SoundFile {
-    /// All of a film, or the part between two moments of it.
+    /// All of a film, or these parts of it one after another. Each begins and ends with its
+    /// pictures, however many there are.
     ///
     /// # Errors
     /// When there is no such film or part of it.
     pub fn new(
         project: &Project,
         film: FilmId,
-        [from, to]: [Option<Time>; 2],
+        parts: Option<&Parts>,
         rate: u32,
         depth: Depth,
     ) -> Result<Self, String> {
         let all = sounds_of(project, film, false)?;
         let mut heard = heard_of(project, film, rate, &all)?;
-        let sample = |time: Option<Time>| time.map(|time| sample_at(time, rate));
-        let from = sample(from).unwrap_or(0).max(0);
-        let to = sample(to).unwrap_or(heard.length).min(heard.length);
-        if from >= to {
-            return Err("there is nothing of the film between these two moments".into());
+        let mut left = match parts {
+            Some(parts) => parts.samples(rate),
+            None => std::iter::once(0..heard.length).collect(),
+        };
+        left.retain(|part| !part.is_empty());
+        if left.is_empty() {
+            return Err("the film is too short to be heard".into());
         }
         let is_near = |start: i64, len: Option<i64>| {
-            start < to && len.is_none_or(|len| from < start.saturating_add(len))
+            left.iter().any(|part| {
+                start < part.end && len.is_none_or(|len| part.start < start.saturating_add(len))
+            })
         };
         heard.sounds.retain(|one| is_near(one.start, one.len));
         let near = kino_math::set(heard.sounds.iter().map(|one| one.number));
@@ -245,7 +250,7 @@ impl SoundFile {
             sounds: heard.sounds.len(),
             names: names.collect(),
             heard,
-            left: from..to,
+            left,
             depth,
             files: BTreeMap::new(),
             rates: Vec::new(),
@@ -266,8 +271,11 @@ impl SoundFile {
     pub fn write(&self) -> Vec<u8> {
         let mut to = Out(Vec::new());
         let heard = &self.heard;
-        to.all([i64::from(heard.rate), heard.length]);
-        to.all([self.left.start, self.left.end, self.depth as i64]);
+        to.all([i64::from(heard.rate), heard.length, self.depth as i64]);
+        to.count(self.left.len());
+        for part in &self.left {
+            to.all([part.start, part.end]);
+        }
         to.count(heard.buses.len());
         for bus in &heard.buses {
             to.all([bus.to as i64, real(bus.gain)]);
@@ -299,8 +307,12 @@ impl SoundFile {
     #[must_use]
     pub fn read(bytes: &[u8]) -> Option<Self> {
         let from = &mut In(bytes);
-        let [rate, length] = from.all()?;
-        let [first, end, depth] = from.all()?;
+        let [rate, length, depth] = from.all()?;
+        let mut left = Vec::new();
+        for _ in 0..from.number()? {
+            let [first, end] = from.all()?;
+            left.push(first..end);
+        }
         let depths = [Depth::Sixteen, Depth::TwentyFour, Depth::Float];
         let mut heard = Heard {
             rate: u32::try_from(rate).ok()?,
@@ -347,7 +359,7 @@ impl SoundFile {
             sounds: heard.sounds.len(),
             names,
             heard,
-            left: first..end,
+            left,
             depth: depths.into_iter().find(|one| *one as i64 == depth)?,
             files: BTreeMap::new(),
             rates: Vec::new(),
@@ -358,14 +370,15 @@ impl SoundFile {
     /// How many samples are left.
     #[must_use]
     pub fn left(&self) -> i64 {
-        self.left.end - self.left.start
+        self.left.iter().map(|part| part.end - part.start).sum()
     }
 
     /// How many pieces that is.
     #[must_use]
     pub fn pieces(&self) -> i64 {
         let piece = PIECE * i64::from(self.heard.rate);
-        (self.left() + piece - 1) / piece
+        let pieces = |part: &Range<i64>| (part.end - part.start + piece - 1) / piece;
+        self.left.iter().map(pieces).sum()
     }
 
     /// What stands at the beginning of the file. It has to be asked for before any piece.
@@ -376,8 +389,11 @@ impl SoundFile {
     }
 
     fn piece(&self) -> Range<i64> {
-        let end = self.left.start + PIECE * i64::from(self.heard.rate);
-        self.left.start..end.min(self.left.end)
+        let Some(part) = self.left.first() else {
+            return 0..0;
+        };
+        let end = part.start + PIECE * i64::from(self.heard.rate);
+        part.start..end.min(part.end)
     }
 
     /// The hashes of the files without which the next piece cannot be made. Those that are not
@@ -439,7 +455,12 @@ impl SoundFile {
             Some((sound, &bytes[..], rate))
         };
         Mixer::new(&self.heard, piece.clone(), &find).mix(piece.start, &mut samples);
-        self.left.start = piece.end;
+        if let Some(part) = self.left.first_mut() {
+            part.start = piece.end;
+            if part.is_empty() {
+                self.left.remove(0);
+            }
+        }
         samples
     }
 

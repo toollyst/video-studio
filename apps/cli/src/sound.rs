@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::io::{BufWriter, Write};
 
-use kino_engine::{Depth, Folder, SoundFile, first_film, sound_paths};
+use kino_engine::{Depth, Folder, SoundFile, sound_paths};
 
 use crate::args::Args;
 use crate::new_file::NewFile;
@@ -11,8 +11,9 @@ use crate::picture::{Film, has_place, not_written};
 use crate::{Stop, print};
 
 pub fn sound(args: &[OsString]) -> Result<(), Stop> {
-    let args = Args::read(args, &["--from", "--to", "--rate", "--bits", "-o"], &[])?;
-    let range = args.range()?;
+    let with = ["--shots", "--from", "--to", "--rate", "--bits", "-o"];
+    let args = Args::read(args, &with, &[])?;
+    let ends = args.range()?;
     let why = "a film has 48000 samples in a second, or 96000";
     let rate = args.one_of("--rate", &[(48_000, 48_000), (96_000, 96_000)], why)?;
     let rate: u32 = rate.unwrap_or(48_000);
@@ -26,11 +27,9 @@ pub fn sound(args: &[OsString]) -> Result<(), Stop> {
     let to = args.file(".wav")?;
 
     let film = Film::open(&args.project)?;
-    let range = film.range(range)?;
+    let parts = film.parts(&args, ends)?;
     has_place(&to)?;
-    let id = first_film(&film.project).unwrap_or_default();
-    let times = [range.start, range.end].map(|frame| Some(film.frames.rate.start_of(frame)));
-    let sound = SoundFile::new(&film.project, id, times, rate, depth);
+    let sound = SoundFile::new(&film.project, film.id, Some(&parts), rate, depth);
     let mut sound = sound.map_err(|why| {
         let fix = "give other frames to --from and --to";
         Stop::wrong("this film cannot be heard", why, fix)

@@ -49,18 +49,25 @@ impl<W: Write + Seek> Mp4Writer<W> {
         }
         let room = u32::try_from(all);
         let room = u64::from(room.map_err(|_| "the film has too many pictures")?);
+        let tape = track.tape.iter().flat_map(|tape| &tape.parts);
+        let tape: Vec<u8> = tape.flat_map(|(_, first)| first.to_be_bytes()).collect();
         let filled = to.write_all(&head).and_then(|()| {
             io::copy(&mut io::repeat(0).take(room), &mut to)?;
-            to.write_all(&mdat(0))
+            to.write_all(&mdat(0))?;
+            to.write_all(&tape)
         });
         filled.map_err(|e| e.to_string())?;
+        let at = start + room + mdat(0).len() as u64;
         Ok(Self {
             to,
             track,
             frames,
             room: [start, start + room],
-            at: start + room + mdat(0).len() as u64,
-            stored: Stored::default(),
+            at: at + tape.len() as u64,
+            stored: Stored {
+                tape: at,
+                ..Stored::default()
+            },
             waiting: VecDeque::new(),
         })
     }

@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { codecsFor, sizeFor, sizesFor } from "../src/bridge/codec.ts";
-import { type Film, type Mp4, PicturesWork, type Source, VideoWork } from "../src/bridge/export.ts";
+import {
+  type Film,
+  type Mp4,
+  numberIn,
+  PicturesWork,
+  type Source,
+  VideoWork,
+} from "../src/bridge/export.ts";
 import { Jobs } from "../src/bridge/jobs.ts";
 import type { Job } from "../src/bridge/messages.ts";
 import type { Mixed } from "../src/bridge/pictures.ts";
@@ -110,8 +117,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const FILM: Film = { frames: 12, rate: [24, 1], cuts: [0], size: [64, 36] };
+const FILM: Film = { frames: 12, rate: [24, 1], cuts: [0], parts: [0, 12], size: [64, 36] };
 const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms));
+
+test("a picture is called after its frame in the whole film", () => {
+  const parts = [3, 5, 5, 5, 9, 12];
+  expect([0, 1, 2, 3, 4].map((n) => numberIn(parts, n))).toEqual([3, 4, 9, 10, 11]);
+});
 
 /** A row of jobs, and films to put into it. */
 function row(
