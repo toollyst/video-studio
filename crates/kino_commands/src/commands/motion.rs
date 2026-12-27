@@ -340,7 +340,7 @@ pub struct When {
     pub t: Time,
     same: [Time; 2],
     /// Where the shot on screen begins.
-    start: Time,
+    pub start: Time,
     /// The same moment without what lets it move only every so many frames.
     between: Time,
     /// Whether that time never goes on.
