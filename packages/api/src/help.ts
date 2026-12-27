@@ -1242,7 +1242,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       text: "What was typed.",
       as: "A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame.",
       film: "The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.",
-      now: "What it is now, from which `+` and `-` go on. Without it 0. How much later is not counted from there: `-12` is 12 frames earlier than without it.",
+      now: "What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now.",
     },
   },
   "under": {

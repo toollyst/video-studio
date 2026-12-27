@@ -196,9 +196,16 @@ fn a_moment_of_a_scene_is_exactly_what_was_typed() {
         ("-0.25s", -6 * frame),
         ("0.25s", 6 * frame),
         ("-12f+1f", -11 * frame),
+        ("+0.5s-1f", 11 * frame),
         ("-0.01s", -SECOND / 100),
     ] {
-        assert_eq!(is(hour, text, Sign::Its).0, t, "{text}");
+        let its = |now| is(hour, text, Sign::Its(Time::from_flicks(now))).0;
+        assert_eq!(its(0), t, "{text}");
+        // With a plus it is so much more, as everywhere else.
+        for now in [-SECOND, 30 * frame, 5] {
+            let from = if text.starts_with('+') { now } else { 0 };
+            assert_eq!(its(now), from + t, "{text} {now}");
+        }
     }
     // A length has the names of drop frame, too, and frames begin where the engine says.
     let drop = film("30000/1001", "01:00:00;00");

@@ -62,7 +62,7 @@ pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
                 _ => {
                     let names = names.from_zero();
                     let signs = match kind {
-                        "shift" => Sign::Its,
+                        "shift" => Sign::Its(now),
                         _ => Sign::From(now),
                     };
                     (names, names.read_exactly(&typed, signs))
