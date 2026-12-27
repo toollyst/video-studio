@@ -2,32 +2,36 @@ import { Choice, Texts } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
 import type { JobList } from "../bridge/job-list.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { useValue } from "../use.ts";
 import { Numbers } from "../values/Numbers.tsx";
 import { BUSES, nameOf, type Sound, type Track, useSounds } from "./Lanes.tsx";
+import { cutSilence } from "./put.ts";
 
 type Props = {
   engine: Engine | undefined;
   film: Outline["films"][number] | undefined;
   chosen: string;
+  /** How long nobody hears anything of the one that was added last, in flicks. */
+  added: { sound: string; silence: number } | undefined;
   jobs: JobList;
   run: (command: Command) => Promise<boolean>;
 };
 
 /** Brings sounds into the film, says everything about the chosen one, and lets all be heard. */
-export function Sounds({ engine, film, chosen, jobs, run }: Props) {
+export function Sounds({ engine, film, chosen, added, jobs, run }: Props) {
   return (
     <Panel is="sounds" label="Sounds">
-      <Do name="sound.add">Add a WAV file</Do>{" "}
+      <Do name="sound.add">Add a sound file</Do>{" "}
       {BUSES.map(([bus, name]) => (
         <Do key={bus} name="audio.addTrack" given={{ name, bus }}>
           + {name}
         </Do>
       ))}
       <Listen jobs={jobs} />
-      {film && <Chosen key={film.id} {...{ engine, run, chosen }} film={film.id} />}
+      {film && <Chosen key={film.id} {...{ engine, run, chosen, added }} film={film.id} />}
     </Panel>
   );
 }
@@ -56,12 +60,15 @@ function Listen({ jobs }: Pick<Props, "jobs">) {
   );
 }
 
-function Chosen({ engine, film, chosen, run }: Omit<Props, "film" | "jobs"> & { film: string }) {
+type ChosenProps = Omit<Props, "film" | "jobs"> & { film: string };
+
+function Chosen({ engine, film, chosen, added, run }: ChosenProps) {
   const all = useSounds(engine, film);
   const sound = all?.sounds.find(({ sound }) => sound === chosen);
   if (!all?.sounds.length) return null;
   if (!sound) return <p>Choose a sound to change it</p>;
-  return <One key={sound.sound} {...{ film, sound, run }} tracks={all.tracks} />;
+  const silence = added?.sound === chosen ? added.silence : 0;
+  return <One key={chosen} {...{ film, sound, silence, run }} tracks={all.tracks} />;
 }
 
 const ENDS: [id: string, name: string][] = [
@@ -69,9 +76,17 @@ const ENDS: [id: string, name: string][] = [
   ["cut", "it ends too"],
 ];
 
-type OneProps = Pick<Props, "run"> & { film: string; sound: Sound; tracks: Track[] };
+/** Shorter than this nobody notices, in flicks: a hundredth of a second. */
+const SHORT = 7_056_000;
 
-function One({ sound, tracks, run }: OneProps) {
+type OneProps = Pick<Props, "run"> & {
+  film: string;
+  sound: Sound;
+  tracks: Track[];
+  silence: number;
+};
+
+function One({ sound, tracks, silence, run }: OneProps) {
   const { sound: clip, at, from, len, to, gain } = sound;
   const set = (args: object) => run({ name: "audio.setClip", args: { clip, ...args } });
   const goes: [string, string][] = [
@@ -93,6 +108,14 @@ function One({ sound, tracks, run }: OneProps) {
       <legend>{nameOf(sound)}</legend>
       {sound.say.length > 0 && (
         <p role="alert">It is not heard as it should be: {sound.say.join(", ")}</p>
+      )}
+      {silence >= SHORT && from === 0 && (
+        <p>
+          Its first {Math.round(silence / (FLICKS_PER_SECOND / 1000))} ms are silent{" "}
+          <Do name="audio.trimClip" onClick={() => run(cutSilence(sound, silence))}>
+            Cut them off
+          </Do>
+        </p>
       )}
       <Texts
         labels={["Sound name"]}

@@ -1726,7 +1726,7 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Lets somebody choose a WAV file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
+  /** Lets somebody choose a WAV, FLAC or MP3 file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
   "sound.add": {
     /** The track. Without it that of the chosen sound, or the first one, or a new one. */
     track?: string | null | undefined;

@@ -60,18 +60,23 @@ export type PictureFile = {
   guessed: boolean;
 };
 
-/** What a sound is that was added, see `sound_file` in the engine. `length` is in flicks. */
+/**
+ * What a sound is that was added, see `sound_file` in the engine. `length` is in flicks, and so is
+ * `silence`: how long nobody hears anything at its beginning. `bits` is 0 when nobody knows that.
+ */
 export type SoundFile = {
   asset: string;
   name: string;
+  format: string;
   length: number;
+  silence: number;
   rate: number;
   channels: number;
   bits: number;
   float: boolean;
 };
 
-const ACCEPT = { picture: ".png,.jpg,.jpeg,.webp", sound: ".wav,.wave" };
+const ACCEPT = { picture: ".png,.jpg,.jpeg,.webp", sound: ".wav,.wave,.flac,.mp3" };
 
 /** Asks for the file of one of these. Gives nothing when nobody chose one. */
 export function chooseFile(of: keyof typeof ACCEPT): Promise<File | undefined> {

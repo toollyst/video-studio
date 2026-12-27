@@ -11,7 +11,7 @@ use kino_store::{Why, open_piece, sum};
 
 use crate::engine::pictures::on;
 use crate::outline::{object, text};
-use crate::sounds::sound_paths;
+use crate::sounds::{sound_paths, sound_place};
 
 /// Where everything stood that was broken when the project was opened.
 #[derive(Default)]
@@ -213,7 +213,7 @@ pub fn check(
         } else {
             &sound.name
         };
-        let place = sound_paths(asset)[0].replace(".wav", ".*");
+        let place = sound_place(asset);
         let say = format!("the file of \"{name}\" is not there: {place} is missing");
         let (at, fix) = (
             Place::Row(*home, RowId::Sound(sound.id)),

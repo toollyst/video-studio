@@ -2,6 +2,7 @@ use kino_frame::{Heard, Joined, Sounding};
 use proptest::prelude::*;
 
 use super::*;
+use crate::wav::Wav;
 
 const RATE: u32 = 48_000;
 
@@ -44,10 +45,10 @@ fn heard(length: i64, sounds: Vec<Sounding>) -> Heard {
 
 fn mixed(heard: &Heard, files: &[(&str, Vec<u8>)]) -> Vec<[f32; 2]> {
     let mut all = vec![[0.0; 2]; heard.length as usize];
-    let wavs: Vec<Wav> = files.iter().map(|(_, is)| Wav::of(is).unwrap()).collect();
+    let wavs: Vec<Sound> = files.iter().map(|(_, is)| Sound::of(is).unwrap()).collect();
     let find = |name: &str| {
         let at = files.iter().position(|(is, _)| *is == name)?;
-        Some((&wavs[at], &files[at].1[..]))
+        Some((&wavs[at], &files[at].1[..], None))
     };
     Mixer::new(heard, 0..heard.length, &find).mix(0, &mut all);
     all
@@ -278,10 +279,10 @@ proptest! {
             ("a", sine(440.0, 0.7, 4000, Depth::Sixteen)),
             ("b", sine(1234.0, 0.3, 3000, Depth::Float)),
         ];
-        let wavs = files.each_ref().map(|(_, is)| Wav::of(is).unwrap());
+        let wavs = files.each_ref().map(|(_, is)| Sound::of(is).unwrap());
         let find = |name: &str| {
             let at = files.iter().position(|(is, _)| *is == name)?;
-            Some((&wavs[at], &files[at].1[..]))
+            Some((&wavs[at], &files[at].1[..], None))
         };
         let mut list = heard(8000, sounds);
         list.buses[2] = Joined { to: 1, gain: 0.3 };

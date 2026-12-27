@@ -10,18 +10,20 @@ use std::ops::Range;
 use kino_frame::{Heard, Sounding};
 use kino_math::sin;
 
-use crate::wav::Wav;
+use crate::packets::{Reading, Sound};
+use crate::rate::Rate;
 
 /// So many moments are mixed at once.
 const BLOCK: usize = 480;
 
-/// A file, and what stands in front of its samples.
-pub type Opened<'a> = (&'a Wav, &'a [u8]);
+/// A file, what is in it, and how it gets as many samples in a second as the film has. A file that
+/// has them already does without that.
+pub type Opened<'a> = (&'a Sound, &'a [u8], Option<&'a Rate>);
 
 /// One of the sounds with its file.
 struct Voice<'a> {
     is: &'a Sounding,
-    file: Opened<'a>,
+    file: Reading<'a>,
     /// Where in the film it ends.
     end: i64,
     /// How much of each channel goes to the left and to the right.
@@ -39,8 +41,7 @@ pub struct Mixer<'a> {
 
 impl<'a> Mixer<'a> {
     /// For a `part` of the film: of all the sounds of a long one only a few are heard in it.
-    /// `find` gives the file with this hash. A sound without one is silent, and so is one that has
-    /// another number of samples in a second.
+    /// `find` gives the file with this hash. A sound without one is silent.
     pub fn new(
         heard: &'a Heard,
         part: Range<i64>,
@@ -51,16 +52,18 @@ impl<'a> Mixer<'a> {
             if part.end <= is.start || end <= part.start {
                 return None;
             }
-            let file = find(&is.file).filter(|(wav, _)| wav.rate == heard.rate)?;
+            let (sound, bytes, rate) = find(&is.file)?;
+            let has = rate.map_or(sound.rate, |rate| rate.to);
+            let file = (has == heard.rate).then(|| Reading::new(sound, bytes, rate))?;
             let len = is
                 .len
                 .unwrap_or(i64::MAX)
-                .min(file.0.frames.saturating_sub(is.from));
+                .min(file.frames().saturating_sub(is.from));
             Some(Voice {
                 is,
                 file,
                 end: is.start.saturating_add(len),
-                sides: file.0.sides(),
+                sides: sound.sides(),
             })
         });
         Self {
@@ -112,8 +115,9 @@ impl<'a> Mixer<'a> {
             file,
             end,
             sides,
-        } = &self.voices[voice];
-        let (from, to) = (first.max(is.start), (first + many as i64).min(*end));
+        } = &mut self.voices[voice];
+        let end = *end;
+        let (from, to) = (first.max(is.start), (first + many as i64).min(end));
         if from >= to {
             return;
         }
@@ -121,7 +125,7 @@ impl<'a> Mixer<'a> {
         let channels = sides.len();
         self.samples.resize(BLOCK * channels, 0.0);
         let samples = &mut self.samples[..many * channels];
-        file.0.read(file.1, is.from + (from - is.start), samples);
+        file.read(is.from + (from - is.start), samples);
         let [comes, goes] = is.fades;
         let is_same = from >= is.start.saturating_add(comes)
             && to <= end.saturating_sub(goes)

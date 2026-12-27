@@ -24,12 +24,14 @@ test("the browser engine calculates like every other", { timeout: 30_000 }, () =
   const text = (name: string) => read(`../../../tests/commands/${name}.txt`).toString();
   const made = ["two-shots", "keys", "rig", "follow", "axes", "sounds"];
   const commands = made.map(text).join("");
-  const pictures = new Files();
-  const small = "../../../tests/pictures/small/";
-  for (const name of readdirSync(new URL(small, import.meta.url))) {
-    pictures.add(name, read(small + name));
-  }
-  expect(sameEverywhere(files, commands, pictures)).toBe(expected);
+  const [pictures, sounds] = ["pictures/small", "sounds"].map((folder) => {
+    const [all, from] = [new Files(), `../../../tests/${folder}/`];
+    for (const name of readdirSync(new URL(from, import.meta.url)))
+      all.add(name, read(from + name));
+    return all;
+  });
+  if (!pictures || !sounds) throw new Error();
+  expect(sameEverywhere(files, commands, pictures, sounds)).toBe(expected);
 });
 
 test("the part that reads pictures makes the same of them as every other", () => {

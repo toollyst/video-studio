@@ -116,7 +116,7 @@ fn what_is_not_heard_is_said_beside_the_answer() {
     let (number, answer, beside) = said(&mut kino(&folder, "sound p -o a.wav"));
     assert_eq!((number, &answer[..10]), (0, "sounds: 1,"));
     assert!(
-        beside.lines().count() == 1 && beside.contains(".wav is missing"),
+        beside.lines().count() == 1 && beside.contains(".* is missing"),
         "{beside}"
     );
 

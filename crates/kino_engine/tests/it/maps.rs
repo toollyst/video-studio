@@ -15,7 +15,13 @@ use crate::pictures::{compare_filtered, different_points, engine};
 
 /// Every file here, by its name.
 pub fn small_pictures() -> Files {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/pictures/small");
+    all_in("pictures/small")
+}
+
+/// The files in this folder of `tests`.
+pub fn all_in(folder: &str) -> Files {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    let folder = tests.join(folder);
     let files = fs::read_dir(folder)
         .unwrap()
         .map(|file| file.unwrap().path());
