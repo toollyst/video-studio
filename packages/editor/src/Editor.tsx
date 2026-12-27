@@ -1681,10 +1681,12 @@ export function Editor() {
   /** What is beside what is filmed, unless that is the big one. */
   const other = hasPlan ? (inView ? "above" : undefined) : beyond;
   const [big, little] = swapped ? [other, "filmed" as const] : ["filmed" as const, other];
-  const picture = { engine, shape: settings?.size, refuse };
+  /** A picture is nothing that somebody did, so nobody misses it when the engine has stopped. */
+  const refuseToShow = (why: unknown) => running.current && refuse(why);
+  const picture = { engine, shape: settings?.size, refuse: refuseToShow };
   const shared: Shared = {
     engine,
-    refuse,
+    refuse: refuseToShow,
     turn,
     outline,
     look,

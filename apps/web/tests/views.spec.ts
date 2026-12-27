@@ -366,7 +366,7 @@ test("a second window shows the same, and nothing stops when it is closed", asyn
   const close = page.getByRole("button", { name: "Close the second window" });
   await expect(close).toHaveCount(0, { timeout: 1000 });
   const before = await views(page);
-  expect(before.views.map(({ id }) => id)).toEqual(["main"]);
+  expect(before.views.map(({ id }) => id)).toEqual(["main", "plan"]);
   await expect
     .poll(async () => (await views(page)).views[0]?.drawn)
     .toBeGreaterThan(before.views[0]?.drawn ?? 0);
@@ -414,7 +414,9 @@ test("the small picture shows something else, and changes places with the big on
   await what("filmed", "above");
   const size = (await main.getAttribute("data-size"))?.split("x").map(Number) ?? [];
   await expect.poll(() => stamp(small)).toBeGreaterThan(0);
-  // The small one lies over the big one, so a part of it is in the picture of that one too.
+  // The small one lies over the big one, so a part of it is in the picture of that one too, and
+  // so are its buttons, which come a little later.
+  await expect(page.locator('[data-panel=small] [data-do="plan.cut"]')).toBeVisible();
   const pictures = async () => [await shot(main), await shot(small)] as const;
   const [big, little] = await pictures();
   await press(page, "Swap");
