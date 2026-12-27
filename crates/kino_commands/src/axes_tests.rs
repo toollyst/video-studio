@@ -350,7 +350,7 @@ fn an_axis_without_keys_is_where_it_stands() {
     assert_eq!(count(&world), [0, 5, 0]);
     let args = there([1.5, 1.0, z], SECOND);
     world.run("motion.setPointAt", &args).unwrap();
-    assert_eq!(count(&world), [1, 5, 0]);
+    assert_eq!(count(&world), [3, 5, 0]);
     assert_eq!(at(&world, 1.0), [1.5, 1.0, z]);
 
     // Without its last key it stands where that had it.
@@ -359,10 +359,13 @@ fn an_axis_without_keys_is_where_it_stands() {
         let args = format!(r#"{{"of":"{id}","field":"place.y","t":{t}}}"#);
         world.run("motion.deleteKeys", &args).unwrap();
     }
-    assert_eq!(count(&world), [1, 0, 0]);
+    assert_eq!(count(&world), [3, 0, 0]);
     assert_eq!(at(&world, 1.0), [1.5, 0.5, z]);
-    let args = format!(r#"{{"of":"{id}","field":"place.x","t":{SECOND}}}"#);
-    world.run("motion.deleteKeys", &args).unwrap();
+    for t in [1, 3, 2] {
+        let t = t * SECOND / 2;
+        let args = format!(r#"{{"of":"{id}","field":"place.x","t":{t}}}"#);
+        world.run("motion.deleteKeys", &args).unwrap();
+    }
     assert!(layers(&world.project, id)[0].position.is_none());
     assert_eq!(at(&world, 1.0), [1.5, 0.5, z]);
 
@@ -435,4 +438,57 @@ fn what_is_seen_long_after_its_path_does_not_take_as_long() {
     points.last_mut().unwrap().t = Some(Time::from_flicks(far));
     let why = world.run("motion.toAxes", &args).unwrap_err();
     assert!(why.say.contains("too long"), "{why:?}");
+}
+
+/// Something that has keys for its height alone goes to a place from where it was, as it would on
+/// a path, and is back again when more is said of it later.
+#[test]
+fn an_axis_without_keys_stays_where_it_was_before() {
+    let key = |t: f64, v: f64| format!(r#"{{"t":{},"v":{v:?}}}"#, (t * SECOND as f64) as i64);
+    let hops = [key(1.0, 0.5), key(2.0, 3.0), key(3.0, 0.5)].join(",");
+    let hops = format!(r#""position":{{"axes":{{"y":{{"keys":[{hops}]}}}}}}"#);
+    for (to, moments) in [
+        // After all of them, between two, and before.
+        (4.0, vec![3.0, 4.0]),
+        (2.5, vec![2.0, 2.5, 3.0]),
+        (0.5, vec![0.0, 0.5, 1.0]),
+        // Where the scene begins there is nothing before.
+        (0.0, vec![0.0, 1.0]),
+        // A key is there already.
+        (2.0, vec![1.0, 2.0, 3.0]),
+    ] {
+        let (mut world, _, id) = world(these(&[&format!("{COVERS},{hops}")]), false, "");
+        let was = world.project.clone();
+        let t = (to * SECOND as f64) as i64;
+        let [x, y, z] = place(&was, id, t);
+        let args = format!(
+            r#"{{"placement":"{id}","t":{t},"p":[{},{y},{z}]}}"#,
+            x + 3.0
+        );
+        world.run("motion.setPointAt", &args).unwrap();
+        let axes = layers(&world.project, id)[0].going().unwrap().clone();
+        let seconds = axes
+            .x
+            .keys
+            .iter()
+            .map(|key| key.t.flicks() as f64 / SECOND as f64);
+        assert_eq!(seconds.collect::<Vec<_>>(), moments);
+        assert_eq!([axes.y.keys.len(), axes.z.keys.len()], [3, 0]);
+        let [from, until] = [moments[0], moments[moments.len() - 1]];
+        for n in 0..=60 {
+            let t = f64::from(n) / 10.0;
+            let at = |project| place(project, id, (t * SECOND as f64) as i64);
+            let (before, now) = (at(&was), at(&world.project));
+            assert_eq!(now[1..], before[1..]);
+            assert!(
+                now[0] >= x - 1e-9 && now[0] <= x + 3.0 + 1e-9,
+                "{t} {now:?}"
+            );
+            if (t <= from && from < to) || (t >= until && until > to) {
+                assert_eq!(now[0], x, "{t}, when it is there at {to}");
+            }
+        }
+        assert_eq!(place(&world.project, id, t), [x + 3.0, y, z]);
+        goes_back(&mut world, &was);
+    }
 }

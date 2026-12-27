@@ -403,7 +403,9 @@ fn no_path(work: &Work, row: &Row) -> Done {
 }
 
 /// Lets a layer that says where something is along each axis have it at `p` at this moment: the
-/// axes along which it is somewhere else get a key, or all that have some when it is there.
+/// axes along which it is somewhere else get a key, or all that have some when it is there. Along
+/// one that has none yet it stands where it is up to the last moment that something else is said
+/// of before, or since the shot on screen began, and is there again at the next one.
 pub fn here(
     work: &mut Work,
     id: PlacementId,
@@ -424,6 +426,11 @@ pub fn here(
     let was = places_at(axes, still, when.t, false);
     let differs = [0, 1, 2].map(|i| (p[i] - was[i]).abs() > 1e-6);
     let is_there = differs == [false; 3];
+    let others = axes.all().into_iter().flat_map(|axis| &axis.keys);
+    let mut others: Vec<Time> = others.map(|key| key.t).chain([when.start]).collect();
+    others.retain(|t| !when.is(*t));
+    let before = others.iter().filter(|t| **t < when.t).max().copied();
+    let after = others.iter().filter(|t| **t > when.t).min().copied();
     for (i, axis) in axes.all_mut().into_iter().enumerate() {
         let keys = &mut axis.keys;
         if !differs[i] && (!is_there || keys.is_empty()) {
@@ -436,15 +443,20 @@ pub fn here(
             continue;
         }
         when.placed()?;
-        let after = keys.iter().take_while(|key| key.t <= when.t).count();
-        let before = after.checked_sub(1).map(|at| keys[at].shape.clone());
-        let new = Key {
-            t: when.t,
-            v: p[i],
-            shape: before.filter(|is| is != "free").unwrap_or("auto".into()),
+        let key = |t, v, shape| Key {
+            t,
+            v,
+            shape,
             ..Key::default()
         };
-        keys.insert(after, new);
+        if keys.is_empty() {
+            let still = [before, after].into_iter().flatten();
+            keys.extend(still.map(|t| key(t, was[i], "auto".into())));
+        }
+        let next = keys.iter().take_while(|key| key.t <= when.t).count();
+        let shape = next.checked_sub(1).map(|at| keys[at].shape.clone());
+        let shape = shape.filter(|is| is != "free").unwrap_or("auto".into());
+        keys.insert(next, key(when.t, p[i], shape));
     }
     let path = [&spot.layer()[..], &[Step::Field("position")]].concat();
     work.set(at, &path, &position)?;
