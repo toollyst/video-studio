@@ -94,7 +94,7 @@ pub use legs::{Leg, Legs, Passed, legs_of};
 pub use order::{in_order, moved_with};
 pub use path::SAME;
 pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
-pub use plan::{DOWN, above, above_these};
+pub use plan::{DOWN, Marks, Named, Unseen, above, above_these, unseen};
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};
 pub use scene::{

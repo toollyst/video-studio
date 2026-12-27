@@ -2594,6 +2594,23 @@ export type Outline = {
   readOnly: string | null;
 };
 
+export type OverPlan = {
+  /** What has its name there, the most important first: the middle of it, and whether it needs a dot because hardly anything of it is seen. */
+  names: {
+    placement: string;
+    p: Point;
+    dot: boolean;
+  }[];
+  /** The cameras, and which ways the left and the right end of what they see are. */
+  cameras: {
+    placement: string;
+    p: Point;
+    ends: Point[];
+  }[];
+  /** In which direction the sun is. */
+  sun: Point | null;
+};
+
 export type Overlap = {
   /** The outermost axis first. */
   order: string;
@@ -3042,6 +3059,8 @@ export type Views = {
     drawn: number;
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;
+    /** What is written and drawn over it when it shows a plan. */
+    plan: OverPlan | null;
   }[];
   /** How many surfaces are drawn in a simple way because their shaders are not ready. The same picture is another one a little later. */
   waiting: number;

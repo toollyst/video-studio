@@ -103,7 +103,7 @@ const views = (stamp: number, ids: string[], gone: string[] = []): Views => ({
   evaluated: stamp,
   shapes: { count: 1, bytes: 9 },
   gone,
-  views: ids.map((id) => ({ id, size: [1, 1], stamp, drawn: 1, say: null })),
+  views: ids.map((id) => ({ id, size: [1, 1], stamp, drawn: 1, say: null, plan: null })),
   waiting: 0,
   wrong: [],
   pictures: 0,

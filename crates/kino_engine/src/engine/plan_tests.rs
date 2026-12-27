@@ -136,13 +136,9 @@ fn what_is_filmed_does_not_notice_the_plan() {
     assert!(plans.len() > 20, "{}", plans.len());
 }
 
-/// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_plan_of_ten`
-#[test]
-#[ignore = "measures time"]
-#[allow(clippy::disallowed_methods)]
-fn a_plan_of_ten_thousand_is_ready_quickly() {
-    let Some(mut engine) = engine() else { return };
-    let scene = open(&mut engine, &drop("box", [0.0, 1.0, 0.0], ""));
+/// Ten thousand boxes in a scene, anywhere up to a hundred metres away.
+fn crowd(engine: &mut Engine) -> SceneId {
+    let scene = open(engine, &drop("box", [0.0, 1.0, 0.0], ""));
     let one = engine.project.placements.values().next().unwrap().clone();
     let mut dice = Dice(5);
     let project = Arc::make_mut(&mut engine.project);
@@ -153,18 +149,128 @@ fn a_plan_of_ten_thousand_is_ready_quickly() {
         next.1.at.p = kino_document::Value::Fixed(p);
         project.placements.insert(next.1.id, next);
     }
+    scene
+}
+
+/// However much there is, there are not too many names, and never without what is chosen.
+#[test]
+fn the_most_important_names_are_in_a_plan() {
+    let Some(mut engine) = engine() else { return };
+    let scene = crowd(&mut engine);
     let is = engine.moment(scene, Through::Camera(None), Time::default());
-    let mut took = [0.0; 20];
-    for one in &mut took {
+    let mut dice = Dice(8);
+    for round in 0..60 {
+        let turned = [dice.roll(0.0, 89.0), dice.roll(-180.0, 180.0)];
+        let across = kino_math::pow(10.0, dice.roll(0.0, 3.0));
+        let cut = (round % 2 == 0).then(|| dice.roll(-50.0, 50.0));
+        let mut camera = camera_of(&read(&eye([0.0; 3], across, turned, cut))).unwrap();
+        is.fit(&mut camera);
+        // One whose middle is in the picture is chosen.
+        let edge = 0.01 + 2.0 / across;
+        let is_seen = |thing: &&kino_frame::Thing| {
+            let at = camera.point(thing.place.at, ASPECT).unwrap();
+            at.iter().all(|x| (edge..1.0 - edge).contains(x))
+                && cut.is_none_or(|cut| thing.place.at[1] < cut - 1.0)
+        };
+        let seen: Vec<_> = is
+            .moment
+            .all()
+            .filter(is_seen)
+            .map(|is| is.number)
+            .collect();
+        let chosen = seen.get(seen.len() / 2).map(|number| vec![*number]);
+        let chosen = chosen.unwrap_or_default();
+        let marks = is.marks(&engine.project, Vec::new(), &chosen, (&camera, ASPECT));
+        let first = marks.names.first().map(|is| is.placement);
+        if let [number] = chosen[..] {
+            assert_eq!(first, Some(is.numbers[number as usize]));
+        }
+        assert!(marks.names.len() <= 200 && marks.names.len() >= seen.len().min(9) / 3);
+        for one in &marks.names {
+            let at = camera.point(one.p, ASPECT).unwrap();
+            assert!(at.iter().all(|x| (0.0..1.0).contains(x)), "{at:?}");
+            assert!(cut.is_none_or(|cut| one.p[1] < cut + 2.0));
+            // From one corner to the other they are more than two metres and less than three.
+            if !(200.0..300.0).contains(&across) {
+                assert_eq!(one.dot, across > 250.0, "{across}");
+            }
+        }
+        // And as many cameras, of which nobody could tell one from the other.
+        let all = is.moment.all().map(|thing| kino_evaluate::Unseen {
+            placement: is.numbers[thing.number as usize],
+            p: thing.place.at,
+            camera: None,
+        });
+        let marks = is.marks(&engine.project, all.collect(), &[], (&camera, ASPECT));
+        assert!(marks.unseen.len() <= 200);
+        for one in &marks.unseen {
+            let is_named = marks.names.iter().any(|is| is.placement == one.placement);
+            assert!(is_named || marks.unseen.len() < 200);
+        }
+    }
+}
+
+/// A camera is nowhere in a picture, and in a plan a hand can take it all the same.
+#[test]
+fn a_camera_is_taken_in_a_plan() {
+    let Some(mut engine) = engine() else { return };
+    let files = run_file(&Files::new(), TWO_SHOTS).unwrap();
+    engine.open(&files.files).unwrap();
+    let scene = *engine.project.scenes.keys().next().unwrap();
+    let cameras: Vec<_> = {
+        let kept = &mut *engine.kept.borrow_mut();
+        let all = kino_evaluate::unseen(kept, &engine.project, (scene, Time::default()));
+        all.into_iter().filter(|is| is.camera.is_some()).collect()
+    };
+    assert_eq!(cameras.len(), 2);
+    for one in cameras {
+        for (turned, cut, is_there) in [
+            ([0.0; 2], None, true),
+            ([50.0, 30.0], Some(100.0), true),
+            ([0.0; 2], Some(one.p[1] - 0.1), false),
+        ] {
+            let [x, y, z] = one.p;
+            let view = eye([x + 1.0, y, z], 20.0, turned, cut);
+            let spot = camera_of(&read(&view)).unwrap().point(one.p, ASPECT);
+            let [x, y] = spot.unwrap();
+            // Next to the middle of its dot.
+            let first = hits(&mut engine, scene, &view, [x + 0.005, y]);
+            assert_eq!(first.first() == Some(&one.placement), is_there, "{first:?}");
+        }
+        // In what is filmed it is as it was.
+        let [x, y, z] = one.p;
+        let view = format!(r#"{{"p":[{x},{y},{}],"q":[0,0,0,1]}}"#, z + 2.0);
+        let all = hits(&mut engine, scene, &view, [0.5, 0.5]);
+        assert!(!all.contains(&one.placement));
+    }
+}
+
+/// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_plan_of_ten`
+#[test]
+#[ignore = "measures time"]
+#[allow(clippy::disallowed_methods)]
+fn a_plan_of_ten_thousand_is_ready_quickly() {
+    let Some(mut engine) = engine() else { return };
+    let scene = crowd(&mut engine);
+    let is = engine.moment(scene, Through::Camera(None), Time::default());
+    let mut took = [[0.0; 20]; 2];
+    for n in 0..20 {
         let begun = std::time::Instant::now();
         let kept = &mut *engine.kept.borrow_mut();
         let view = above(kept, &engine.project, scene, DOWN, 1.5);
         let mut camera = camera_of(&view).unwrap();
         is.fit(&mut camera);
         assert_eq!(is.plain(&engine.project, camera).all().count(), 10_000);
-        *one = begun.elapsed().as_secs_f64() * 1000.0;
+        took[0][n] = begun.elapsed().as_secs_f64() * 1000.0;
+        let begun = std::time::Instant::now();
+        let unseen = kino_evaluate::unseen(kept, &engine.project, (scene, Time::default()));
+        let marks = is.marks(&engine.project, unseen, &[], (&camera, 1.5));
+        assert_eq!(marks.names.len(), 200);
+        took[1][n] = begun.elapsed().as_secs_f64() * 1000.0;
     }
-    took.sort_by(f64::total_cmp);
-    println!("{:.1} ms, at the most {:.1} ms", took[10], took[19]);
-    assert!(took[10] < 5.0);
+    for (what, took) in ["the plan", "what is over it"].into_iter().zip(&mut took) {
+        took.sort_by(f64::total_cmp);
+        println!("{what}: {:.1} ms, at the most {:.1} ms", took[10], took[19]);
+    }
+    assert!(took[0][10] < 5.0 && took[1][10] < 3.0);
 }

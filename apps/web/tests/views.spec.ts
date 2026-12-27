@@ -62,9 +62,14 @@ async function compare(page: Page, first: Buffer, second: Buffer) {
   }, both);
 }
 
-/** Without the buttons that lie over it, which look different once they were pressed. */
+/**
+ * Without the buttons that lie over it, which look different once they were pressed, and without
+ * the names in a plan. The browser does not draw such letters and lines the same every time.
+ */
 const shot = (canvas: Locator) =>
-  canvas.screenshot({ style: "[data-panel=small] > * + * { visibility: hidden }" });
+  canvas.screenshot({
+    style: "[data-panel=small] > * + *, [data-marks] { visibility: hidden }",
+  });
 
 /** Waits until this shows the same picture, or until it is another one. */
 const shows = (page: Page, canvas: Locator, picture: Buffer, wanted = true) =>
@@ -418,7 +423,13 @@ test("the small picture shows something else, and changes places with the big on
   // so are its buttons, which come a little later.
   await expect(page.locator('[data-panel=small] [data-do="plan.cut"]')).toBeVisible();
   const pictures = async () => [await shot(main), await shot(small)] as const;
-  const [big, little] = await pictures();
+  let [big, little] = await pictures();
+  // The first picture of a plan is not the last one, because the engine says what is in it.
+  await expect(async () => {
+    const before = [big, little] as const;
+    [big, little] = await pictures();
+    expect(big.equals(before[0]) && little.equals(before[1])).toBe(true);
+  }).toPass();
   await press(page, "Swap");
   await what("above", "filmed");
   await shows(page, main, big, false);
