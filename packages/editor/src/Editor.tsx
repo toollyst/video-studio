@@ -1289,7 +1289,8 @@ export function Editor() {
     toFrame: goInFilm,
     toSeconds: (seconds: number) => go({ seconds }),
   };
-  const quiet = quietCamera(outline, inView)?.entity;
+  const silent = quietCamera(outline, inView);
+  const quiet = silent?.entity;
   const seeCamera = (camera: string) => {
     setFree(undefined);
     if (inView) enterScene(inView, camera);
@@ -1705,6 +1706,9 @@ export function Editor() {
     paths: seenPaths,
     points: seenOn?.points ?? [],
     open: bent,
+    filming: shot?.camera ?? cameraId,
+    quiet: silent?.id,
+    Marks: later?.Marks,
   };
   const library = outline && (
     <Library engine={engine} outline={outline} quiet={quiet} chosen={chosen} disabled={putting} />

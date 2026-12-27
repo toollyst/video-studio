@@ -10,7 +10,7 @@ use kino_document::{
 };
 use kino_evaluate::{
     DOWN, Form, Ground, Hit, Kept, PIECES, SceneMoment, Through, Trace, above, above_these,
-    camera_of, corner_of, side_of,
+    camera_of, corner_of, side_of, unseen,
 };
 use kino_frame::Thing;
 use kino_math::{Time, add, dot, length, on_curve, subtract, unit};
@@ -35,8 +35,18 @@ impl Which {
         view.map(Through::View).or(camera)
     }
 
-    /// What there is in it. It has no `scene` when the shot has none.
+    /// What there is in it. It has no `scene` when the shot has none. In a plan the cameras and
+    /// lights are points too.
     pub fn at(self, project: &Project, kept: &mut Kept) -> Result<Seen, Refusal> {
+        let mut seen = self.seen(project, kept)?;
+        if let (Some(scene), Some(_)) = (seen.scene, seen.at.moment.camera.flat) {
+            let (kept, project) = kept.in_shot(project, seen.shot);
+            seen.at.with_points(&unseen(kept, project, (scene, seen.t)));
+        }
+        Ok(seen)
+    }
+
+    fn seen(self, project: &Project, kept: &mut Kept) -> Result<Seen, Refusal> {
         let none = (None, None);
         if let ((Some(film), Some(n)), scene, None, None | Some(Through::View(_))) =
             (self.film, self.scene, self.shot, &self.through)
@@ -235,14 +245,13 @@ fn points_at(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<PointAt> {
     let mut all: Vec<PointAt> = Vec::new();
     for (id, overlay) in &is.overlays {
         let at = overlay.place.at;
-        let Some([x, y]) = camera.point(at, aspect) else {
+        let Some(seen) = camera.point(at, aspect) else {
             continue;
         };
-        let [x, y] = [(x - point[0]) * aspect, y - point[1]];
+        let [x, y] = [(seen[0] - point[0]) * aspect, seen[1] - point[1]];
         // In a flat picture it is seen from where all rays begin.
-        let from = camera
-            .ray([x, y], aspect)
-            .map_or(camera.place.at, |(from, _)| from);
+        let from = camera.ray(seen, aspect);
+        let from = from.map_or(camera.place.at, |(from, _)| from);
         let way = subtract(from, at);
         if let Some(normal) = unit(way).filter(|_| x * x + y * y <= POINT * POINT) {
             all.push((*id, at, normal, length(way)));

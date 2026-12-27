@@ -833,6 +833,16 @@ pub(crate) const VIEWS: Shape = named!["Views":
         drawn: Whole,
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),
+        /// What is written and drawn over it when it shows a plan.
+        plan: OrNull(&named!["OverPlan":
+            /// What has its name there, the most important first: the middle of it, and whether
+            /// it needs a dot because hardly anything of it is seen.
+            names: List(&Group(group![placement: Text, p: POINT, dot: Yes])),
+            /// The cameras, and which ways the left and the right end of what they see are.
+            cameras: List(&Group(group![placement: Text, p: POINT, ends: List(&POINT)])),
+            /// In which direction the sun is.
+            sun: OrNull(&POINT),
+        ]),
     ])),
     /// How many surfaces are drawn in a simple way because their shaders are not ready. The same
     /// picture is another one a little later.

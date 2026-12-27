@@ -8,6 +8,7 @@ listen();
 const SCENE = "sc_01kdvdna02e008000000000002";
 const BOX = "pl_01kdvdna0ae00800000000000a";
 const BALL = "pl_01kdvdna0be00800000000000b";
+const CAMERA = "pl_01kdvdna0ce00800000000000c";
 type Point = [number, number, number];
 type Spot = readonly [number, number];
 
@@ -186,6 +187,65 @@ test("a hand draws the plan, makes it wider, turns it and cuts it", async ({ pag
   // All of that is in no project, and in no other picture.
   await expect(history(page)).toHaveCount(steps);
   expect(await picture(page, big)).toBe(filmed);
+});
+
+test("a camera is moved in the plan, where all have their names", async ({ page }) => {
+  await open(page);
+  const over = page.locator("[data-panel=plan] [data-marks]");
+  await expect(over.locator("[data-sees]")).toHaveCount(2);
+  // Those that lie together make room, and the floor comes last.
+  await expect(over.getByText("Camera A")).toBeVisible();
+  await expect(over.getByText("Ball")).toBeVisible();
+  await expect(over.locator("[data-ruler]")).toHaveText("10 m");
+  const films = over.locator(`[data-sees="${CAMERA}"]`);
+  await expect(films).toHaveAttribute("fill", "#fa0");
+  await expect(over.locator("[data-sees]").and(page.locator('[fill="#fa0"]'))).toHaveCount(1);
+  const filmed = await picture(page, big);
+  const steps = await howMany(history(page));
+  const placed = async (): Promise<Point> =>
+    JSON.parse(await call(page, "where", { placement: CAMERA, t: 0 })).p;
+  const middle = async (): Promise<Spot> => {
+    const [dot, box] = [
+      await over.locator(`[data-dot-of="${CAMERA}"]`).boundingBox(),
+      await plan(page).boundingBox(),
+    ];
+    if (!dot || !box) throw new Error("the camera is not there");
+    const [x, y] = [dot.x + dot.width / 2, dot.y + dot.height / 2];
+    return [(x - box.x) / box.width, (y - box.y) / box.height];
+  };
+  const [all, before, at] = [await whole(page), await placed(), await middle()];
+  const said = spotOf(all, before);
+  for (const i of [0, 1] as const) expect(at[i]).toBeCloseTo(said[i], 3);
+
+  await on(page, at);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(chosen(page)).toHaveText([/^Camera A/]);
+  await expect(history(page)).toHaveCount(steps);
+  await page.waitForTimeout(450);
+  const width = await drag(page, at, [24, -16], "left");
+  await expect(history(page)).toHaveCount(steps + 1);
+  const [after, meters] = [await placed(), all.across / width];
+  for (const [i, way] of [24 * meters, 0, -16 * meters].entries()) {
+    expect(Math.abs((after[i] ?? 0) - (before[i] ?? 0) - way)).toBeLessThan(meters / 2);
+  }
+  // Its dot went along, and what it films is something else.
+  await expect.poll(async () => (await middle())[0] - at[0]).toBeCloseTo(24 / width, 2);
+  await expect(async () => expect(await picture(page, big)).not.toBe(filmed)).toPass();
+
+  // What is over the plan is over no other picture.
+  await expect(page.locator("[data-marks]")).toHaveCount(1);
+  await page.keyboard.press("v");
+  await expect(page.locator("[data-panel=view] [data-marks]")).toHaveCount(1);
+  await expect(page.locator("[data-marks]")).toHaveCount(1);
+  await expect(page.locator("[data-panel=view] [data-sees]")).toHaveCount(2);
+
+  // The next shot has another camera, also while it plays.
+  const orange = page.locator('[data-sees][fill="#fa0"]');
+  await expect(orange).toHaveAttribute("data-sees", CAMERA);
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(orange).not.toHaveAttribute("data-sees", CAMERA);
+  await expect(orange).toHaveCount(1);
 });
 
 test("the plan can be the big picture, in every room for itself", async ({ page }) => {

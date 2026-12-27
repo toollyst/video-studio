@@ -5,6 +5,7 @@ import type { Eye, Look, Name, Outline, Path, What } from "../bridge/messages.ts
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import type { Spot } from "../move/plane.ts";
 import { placementName } from "../names.ts";
+import type { Marks as MarksOf } from "../plan/Marks.tsx";
 import type { Planned } from "../plan/usePlan.ts";
 import { type Around, nearer, turned } from "./around.ts";
 import type { useBelow } from "./below.ts";
@@ -54,6 +55,12 @@ export type Shared = {
   paths: [placement: string, Path][];
   points: string[];
   open: string | undefined;
+  /** The camera of the shot. */
+  filming: string | undefined;
+  /** A camera that is not spoken of. */
+  quiet: string | undefined;
+  /** What says what is where in a plan. It comes later than the page. */
+  Marks: typeof MarksOf | undefined;
 };
 
 type Props = Shared & {
@@ -108,7 +115,7 @@ type Hand = {
 /** One picture of the moment that is on screen, and what a hand does there. */
 export function Picture(props: Props) {
   const { id, what, quality = 1, engine, refuse, outline, look, plan, lookAround, below } = props;
-  const { turn, touch, press, grab, placing, paths, points, open, all } = props;
+  const { turn, touch, press, grab, placing, paths, points, open, all, Marks } = props;
   const isPlan = what === "above";
   const does: Name = isPlan ? "plan.pan" : "view.look";
   const eye = isPlan ? plan.eye : undefined;
@@ -238,17 +245,18 @@ export function Picture(props: Props) {
   useEffect(() => () => letGo.current(), [turn, what]);
 
   const size = shapeOf(props.size);
+  // In a plan everything has its name already.
+  const nameOf = (id: string) => (outline && !isPlan ? placementName(outline, id) : "");
   const boxes = look.leftOut.flatMap(({ placement, box }) =>
-    box && outline ? [{ id: placement, name: placementName(outline, placement), p: box }] : [],
+    box && outline && !isPlan ? [{ id: placement, name: nameOf(placement), p: box }] : [],
   );
-  const marks = look.overlays.map((is) => ({
-    ...is,
-    name: outline ? placementName(outline, is.placement) : "",
-  }));
+  const { cut = Number.POSITIVE_INFINITY } = isPlan ? plan : {};
+  const marks = look.overlays.flatMap((is) =>
+    is.p[1] <= cut ? [{ ...is, name: nameOf(is.placement) }] : [],
+  );
   const ways = paths.map(([id, path]) => {
     const now = look.where[id];
-    const name = outline ? placementName(outline, id) : "";
-    return { id, name, path, now: now && "middle" in now ? now.middle : undefined };
+    return { id, name: nameOf(id), path, now: now && "middle" in now ? now.middle : undefined };
   });
   const lines = sight && (
     <Overlay
@@ -287,6 +295,13 @@ export function Picture(props: Props) {
       onWheel={wheel}
     >
       <Canvas {...{ id, engine, what, quality, refuse }} from={eye} shape={props.size}>
+        {isPlan && Marks && (
+          <Marks
+            {...{ id, engine, outline, plan, size, all }}
+            filming={props.filming}
+            quiet={props.quiet}
+          />
+        )}
         {lines}
       </Canvas>
     </div>
