@@ -73,6 +73,8 @@ const shot = (canvas: Locator) =>
 
 /** Waits until this shows the same picture, or until it is another one. */
 async function shows(page: Page, canvas: Locator, picture: Buffer, wanted = true) {
+  // What is below the mouse is said in the picture.
+  await page.mouse.move(1, 1);
   let now = picture;
   const same = async () => {
     now = await shot(canvas);
