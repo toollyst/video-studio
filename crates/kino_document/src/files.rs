@@ -67,7 +67,8 @@ pub fn version_of(kind: &str) -> u32 {
         "motion" => 11,
         "placements" => 5,
         "entity" => 4,
-        "project" | "shots" | "audio" => 2,
+        "audio" => 3,
+        "project" | "shots" => 2,
         _ => 1,
     }
 }

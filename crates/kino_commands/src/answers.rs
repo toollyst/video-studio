@@ -762,6 +762,9 @@ pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
         gain: OrNull(&Number),
         fadeIn: Whole,
         fadeOut: Whole,
+        /// How much of the first of them was over before it begins, and how much of the second
+        /// one comes after its end. A sound that was cut there has the rest.
+        faded: List(&Whole),
         /// `goOn` or `cut`.
         onShotEnd: Text,
         heard: Yes,

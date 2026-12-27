@@ -88,6 +88,8 @@ type OneProps = Pick<Props, "run"> & {
 
 function One({ sound, tracks, silence, run }: OneProps) {
   const { sound: clip, at, from, len, to, gain } = sound;
+  // It was cut there.
+  const [before = 0, after = 0] = sound.faded;
   const set = (args: object) => run({ name: "audio.setClip", args: { clip, ...args } });
   const goes: [string, string][] = [
     ["film", "the film"],
@@ -178,6 +180,8 @@ function One({ sound, tracks, silence, run }: OneProps) {
           args={([gain = 0]) => ({ clip, gain })}
         />{" "}
         {time("Fade in", "fadeIn")} {time("Fade out", "fadeOut")}
+        {before > 0 && " A part of the fade in is in the sound before."}
+        {after > 0 && " A part of the fade out is in the next sound."}
       </p>
       {to === "shot" && (
         <Choice

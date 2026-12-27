@@ -127,15 +127,20 @@ impl<'a> Mixer<'a> {
         let samples = &mut self.samples[..many * channels];
         file.read(is.from + (from - is.start), samples);
         let [comes, goes] = is.fades;
-        let is_same = from >= is.start.saturating_add(comes)
-            && to <= end.saturating_sub(goes)
+        // Where all of it would begin and end if nothing of it was cut off.
+        let whole = [
+            is.start.saturating_sub(is.faded[0]),
+            end.saturating_add(is.faded[1]),
+        ];
+        let is_same = from >= whole[0].saturating_add(comes)
+            && to <= whole[1].saturating_sub(goes)
             && is.gain.len() < 2;
         let part = |at: i64| {
             let part = |far: i64, whole: i64| match far < whole {
                 true => sin(far as f64 / whole as f64 * FRAC_PI_2) as f32,
                 false => 1.0,
             };
-            part(at - is.start, comes) * part(end - at, goes)
+            part(at - whole[0], comes) * part(whole[1] - at, goes)
         };
         let bus = is.bus.min(self.sums.len() - 1);
         let sum = &mut self.sums[bus][skip..skip + many];

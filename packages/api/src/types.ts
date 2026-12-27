@@ -2592,6 +2592,8 @@ export type FilmSounds = {
     gain: number | null;
     fadeIn: number;
     fadeOut: number;
+    /** How much of the first of them was over before it begins, and how much of the second one comes after its end. A sound that was cut there has the rest. */
+    faded: number[];
     /** `goOn` or `cut`. */
     onShotEnd: string;
     heard: boolean;
