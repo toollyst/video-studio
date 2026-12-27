@@ -186,7 +186,7 @@ pub(crate) const DIFFERS: Shape = named!["Differs":
 
 pub(crate) const PROBLEMS: Shape = named!["Problems":
     problems: List(&Group(group![
-        /// `V-01` to `V-16`, or `read` for what cannot be read.
+        /// `V-01` to `V-17`, or `read` for what cannot be read.
         rule: Text,
         /// The id of the record, that with `/motion`, or `project`. `null` when it cannot be read.
         of: OrNull(&Text),
@@ -722,6 +722,39 @@ pub(crate) const FILM_FRAMES: Shape = named!["FilmFrames":
         first: Whole,
         /// One that is too short has 0.
         frames: Whole,
+    ])),
+];
+
+pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
+    /// From the uppermost to the lowest.
+    tracks: List(&Group(group![
+        track: Text,
+        name: Text,
+        /// `dialogue`, `effects`, `ambience` or `music`.
+        bus: OrNull(&Text),
+        on: Yes,
+        solo: Yes,
+        locked: Yes,
+        /// Not when it is off, or when somebody listens to others alone.
+        heard: Yes,
+    ])),
+    sounds: List(&Group(group![
+        sound: Text,
+        track: Text,
+        name: Text,
+        kind: Text,
+        asset: OrNull(&Text),
+        /// The one that it goes along with. Without one it stays where it is in the film.
+        shot: OrNull(&Text),
+        /// The moment of the film. `null` when nobody can say it yet.
+        start: OrNull(&Whole),
+        /// `null` when that is where its file ends.
+        end: OrNull(&Whole),
+        /// Where in its file it begins.
+        from: Whole,
+        heard: Yes,
+        /// What is not as it should be, for people.
+        say: List(&Text),
     ])),
 ];
 

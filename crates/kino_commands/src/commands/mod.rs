@@ -1,6 +1,7 @@
 //! Every command there is. One more is described in one of these files, right above the function
 //! that does it. Only a new file needs a line here.
 
+mod audio;
 mod batch;
 mod camera;
 mod clock;
@@ -47,7 +48,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent ground motion facing turning keys layer merge rig follow clock pace points whole shot cut data batch value
+    film project entity camera scene set placement parent ground motion facing turning keys layer merge rig follow clock pace points whole shot cut audio data batch value
 }
 
 const _: () = all_different(ABOUT);

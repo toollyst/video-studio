@@ -117,6 +117,7 @@ fn every_answer_looks_as_described() {
         let (first, (film, shot)) = engine.project.shots.iter().next().unwrap();
         let half = format!("sh_{:026}", 100 + round);
         let camera = shot.camera.unwrap();
+        let held = engine.project.entities.keys().next().unwrap();
         let key = format!(r#""of":"{placement}","field":"at.s","t":0"#);
         let of = format!(r#""placement":"{camera}""#);
         let new = format!(r#"{of},"take":"tk_{0:026}","layer":"ly_{0:026}""#, 200);
@@ -155,6 +156,13 @@ fn every_answer_looks_as_described() {
                 ),
             ),
             ("amount.read", r#"{"text":"3.2+50cm","as":"length"}"#),
+            // By chance the scene, the moment and from where it is seen hardly ever go together.
+            (
+                "view.landing",
+                &format!(
+                    r#"{{"entity":"{held}","film":"{film}","n":0,"point":[0.5,0.5],"aspect":1.8}}"#
+                ),
+            ),
             // By chance two shots hardly ever belong together.
             (
                 "shot.split",

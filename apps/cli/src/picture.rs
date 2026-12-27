@@ -166,9 +166,9 @@ fn no_place(folder: &Path, why: &str) -> Stop {
 
 /// The film that is on screen: the first one of a project.
 pub struct Film {
-    folder: PathBuf,
+    pub folder: PathBuf,
     files: Files,
-    project: Project,
+    pub project: Project,
     pub size: [u32; 2],
     /// Frames in seconds: `[24000, 1001]`.
     pub rate: [u32; 2],

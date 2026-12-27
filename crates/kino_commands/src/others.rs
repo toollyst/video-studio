@@ -8,9 +8,9 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
-    FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING,
-    OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG,
-    SIGHT, SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
+    NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
+    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -313,6 +313,14 @@ define! {
     Question "film.frames" -> Either(&[FILM_FRAMES, REFUSED]), See, Quick,
         ["영화의 프레임", "The frames of a film"],
     FramesOf {
+        /// The film.
+        film: FilmId,
+    }
+
+    /// The tracks of a film, and when every sound on them begins and ends.
+    Question "film.sounds" -> Either(&[FILM_SOUNDS, REFUSED]), See, Quick,
+        ["영화의 소리", "The sounds of a film"],
+    SoundsOf {
         /// The film.
         film: FilmId,
     }

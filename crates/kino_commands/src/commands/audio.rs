@@ -1,0 +1,438 @@
+//! Tracks, and the sounds on them. A sound is a part of a file that never changes itself.
+
+use kino_document::{
+    Anchor, Bus, BusId, Change, Field, FilmId, Home, Json, Map, Place, Row, RowId, ShotId, Sound,
+    SoundId, Step, Track, TrackId, Value,
+};
+use kino_evaluate::{FilmFrames, begins};
+use kino_math::Time;
+
+use crate::about::define;
+use crate::commands::cut::add;
+use crate::envelope::Refusal;
+use crate::names::Called;
+use crate::work::{Done, Work, at_the_end, there};
+
+define! {
+    /// Adds a track for sounds under the others. The bus that it goes into is made when there is
+    /// none yet, and so is the one into which all of them go.
+    Command "audio.addTrack" => add_track, Edit, Quick,
+        ["소리 줄 더하기", "Add a track for sounds"],
+    AddTrack {
+        /// The new track.
+        id: TrackId = new,
+        /// The film.
+        film: FilmId,
+        /// What it is called.
+        name: Called,
+        /// Which sounds it is for. All of one kind can be made louder together.
+        bus: String where ["dialogue", "effects", "ambience", "music"],
+        /// The bus, if it has to be made.
+        new_bus as "newBus": BusId = new,
+        /// And the one of the whole film.
+        new_master as "newMaster": BusId = new,
+    }
+
+    /// Changes a track. Only what is given changes.
+    Command "audio.setTrack" => set_track, Edit, Quick, ["소리 줄 바꾸기", "Change a track"],
+    SetTrack {
+        /// The film.
+        film: FilmId,
+        /// The track.
+        track: TrackId,
+        /// What it is called from now on.
+        name: Option<Called>,
+        /// Whether it is heard.
+        on: Option<bool>,
+        /// Whether only this one is heard while somebody works, and others like it. A file always
+        /// gets all of them.
+        solo: Option<bool>,
+        /// Whether its sounds stay as they are.
+        locked: Option<bool>,
+        /// Which sounds it is for.
+        bus: Option<String> where ["dialogue", "effects", "ambience", "music"],
+        /// The bus, if it has to be made.
+        new_bus as "newBus": BusId = new,
+        /// And the one of the whole film.
+        new_master as "newMaster": BusId = new,
+    }
+
+    /// Lets a sound begin at a moment of the film, or so long after a shot begins. Then it goes
+    /// along with that.
+    Command "audio.addClip" => add_clip, Edit, Quick, ["소리 넣기", "Add a sound"],
+    AddClip {
+        /// The new sound.
+        id: SoundId = new,
+        /// The film.
+        film: FilmId,
+        /// The track that it is on.
+        track: TrackId,
+        /// The hash of its file.
+        asset: String =>
+            ["\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\""],
+        /// What it is called.
+        name: Option<Called>,
+        /// What kind of sound it is.
+        kind: Option<String> where
+            ["speech", "voice", "crowd", "effect", "foley", "ambience", "music"],
+        /// The shot that it goes along with. Without one it stays where it is in the film.
+        shot: Option<ShotId>,
+        /// The moment of the film, or how long after the first picture of the shot.
+        at: Time,
+        /// Where in the file it begins.
+        from: Option<Time>,
+        /// How long it is. Without this up to the end of the file.
+        len: Option<Time>,
+        /// How much louder it is than in the file, in dB. -6 is about half.
+        gain: Option<f64> => ["-6"],
+    }
+
+    /// Changes a sound. Only what is given changes.
+    Command "audio.setClip" => set_clip, Edit, Quick, ["소리 바꾸기", "Change a sound"],
+    SetClip {
+        /// The sound.
+        clip: SoundId,
+        /// The track that it is on from now on.
+        track: Option<TrackId>,
+        /// What it is called from now on.
+        name: Option<Called>,
+        /// What it goes along with from now on: the shot that is seen when it begins, or only
+        /// the film. That alone changes nothing that is heard.
+        to: Option<String> where ["shot", "film"],
+        /// The moment of the film, or how long after the first picture of its shot.
+        at: Option<Time>,
+        /// How much louder it is than in the file, in dB. -6 is about half.
+        gain: Option<f64> => ["-6"],
+        /// How long it takes until all of it is there.
+        fade_in as "fadeIn": Option<Time>,
+        /// How long it takes to go away before its end.
+        fade_out as "fadeOut": Option<Time>,
+        /// What happens at the end of the shot that it goes along with: it goes on, or it ends
+        /// there too.
+        on_shot_end as "onShotEnd": Option<String> where ["goOn", "cut"],
+    }
+
+    /// Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is.
+    Command "audio.trimClip" => trim_clip, Edit, Quick,
+        ["소리의 앞뒤 다듬기", "Trim a sound"],
+    TrimClip {
+        /// The sound.
+        clip: SoundId,
+        /// How much goes away at its beginning. Below 0 that comes back.
+        start: Option<Time>,
+        /// How long it is then.
+        len: Option<Time>,
+    }
+
+    /// Takes a sound out of the film. Its file stays in the project.
+    Command "audio.deleteClip" => delete_clip, Delete, Quick, ["소리 지우기", "Delete a sound"],
+    DeleteClip {
+        /// The sound.
+        clip: SoundId,
+    }
+
+    /// Deletes a track with all of its sounds.
+    Command "audio.deleteTrack" => delete_track, Delete, Quick,
+        ["소리 줄 지우기", "Delete a track"],
+    DeleteTrack {
+        /// The film.
+        film: FilmId,
+        /// The track.
+        track: TrackId,
+    }
+}
+
+const AUDIO: Step = Step::Field("audio");
+const TRACKS: Step = Step::Field("tracks");
+const NO_TIME: Time = Time::from_flicks(0);
+
+/// How far the moment `a` is after `b`.
+fn apart(a: Time, b: Time) -> Time {
+    Time::from_flicks(a.flicks().saturating_sub(b.flicks()))
+}
+
+/// Puts something at the end of a list of the film, which has so many already.
+fn push(work: &mut Work, film: FilmId, list: &'static str, index: usize, is: Json) -> Done {
+    work.change(Change::Insert {
+        at: Place::Film(film),
+        path: vec![AUDIO, Step::Field(list)],
+        index,
+        is,
+    })
+}
+
+/// The bus of the film for this kind of sounds. When there is none it is made, and the one of the
+/// whole film before it.
+fn bus_for(work: &mut Work, film: FilmId, kind: &str, new: [BusId; 2]) -> Done<BusId> {
+    if !["dialogue", "effects", "ambience", "music"].contains(&kind) {
+        let why = format!("there is no bus for \"{kind}\"");
+        return Err(Refusal::bad(why).fix("they are dialogue, effects, ambience and music"));
+    }
+    let mut to = None;
+    for (kind, id) in ["master", kind].into_iter().zip([new[1], new[0]]) {
+        let buses = &work.film(film)?.audio.buses;
+        let there = buses.iter().find(|bus| bus.kind == kind).map(|bus| bus.id);
+        if there.is_none() {
+            let (index, kind) = (buses.len(), kind.to_string());
+            let bus = Bus {
+                id,
+                kind,
+                to,
+                ..Bus::default()
+            };
+            push(work, film, "buses", index, bus.write())?;
+        }
+        to = there.or(Some(id));
+    }
+    Ok(to.unwrap_or_default())
+}
+
+/// Where a track is in the list of its film.
+fn place(work: &Work, film: FilmId, id: TrackId) -> Done<usize> {
+    let tracks = &work.film(film)?.audio.tracks;
+    there(tracks.iter().position(|track| track.id == id), "track", id)
+}
+
+fn add_track(work: &mut Work, args: AddTrack) -> Done {
+    let (id, film) = (args.id, args.film);
+    if place(work, film, id).is_ok() {
+        return Err(Refusal::bad(format!("track {id} is already there")));
+    }
+    let bus = bus_for(work, film, &args.bus, [args.new_bus, args.new_master])?;
+    let tracks = &work.film(film)?.audio.tracks;
+    let track = Track {
+        id,
+        name: args.name.0,
+        bus: Some(bus),
+        order: at_the_end(tracks.iter().map(|track| &track.order))?,
+        ..Track::default()
+    };
+    push(work, film, "tracks", tracks.len(), track.write())
+}
+
+/// What a field is from now on, if anybody said so.
+type Given<'a> = (&'static str, Option<&'a dyn Field>);
+
+/// Writes what is given into these fields, which all stand in the same place.
+fn set_given(work: &mut Work, at: Place, inside: &[Step], all: &[Given]) -> Done {
+    for (name, is) in all {
+        if let Some(is) = is {
+            let mut path = inside.to_vec();
+            path.push(Step::Field(name));
+            work.set(at, &path, *is)?;
+        }
+    }
+    Ok(())
+}
+
+fn set_track(work: &mut Work, args: SetTrack) -> Done {
+    let film = args.film;
+    let track = Step::At(place(work, film, args.track)?);
+    let bus = args.bus.map(|kind| {
+        let new = [args.new_bus, args.new_master];
+        bus_for(work, film, &kind, new)
+    });
+    let (name, bus) = (args.name.map(|name| name.0), bus.transpose()?);
+    let all: [Given; 5] = [
+        ("name", name.as_ref().map(|is| is as _)),
+        ("on", args.on.as_ref().map(|is| is as _)),
+        ("solo", args.solo.as_ref().map(|is| is as _)),
+        ("locked", args.locked.as_ref().map(|is| is as _)),
+        ("bus", bus.as_ref().map(|is| is as _)),
+    ];
+    set_given(work, Place::Film(film), &[AUDIO, TRACKS, track], &all)
+}
+
+fn delete_track(work: &mut Work, DeleteTrack { film, track }: DeleteTrack) -> Done {
+    let index = place(work, film, track)?;
+    let rows = work.project.rows.iter().filter_map(|(id, (home, row))| {
+        let is_on = matches!(row, Row::Sound(sound) if sound.track == track);
+        (is_on && *home == Home::Film(film)).then_some(Place::Row(*home, *id))
+    });
+    for at in rows.collect::<Vec<_>>() {
+        work.delete(at)?;
+    }
+    work.change(Change::Remove {
+        at: Place::Film(film),
+        path: vec![AUDIO, TRACKS],
+        index,
+    })
+}
+
+/// A sound, and where it is written.
+fn sound(work: &Work, id: SoundId) -> Done<(FilmId, Place, Sound)> {
+    let found = match work.project.rows.get(&RowId::Sound(id)) {
+        Some((Home::Film(film), Row::Sound(sound))) => {
+            let at = Place::Row(Home::Film(*film), RowId::Sound(id));
+            Some((*film, at, (**sound).clone()))
+        }
+        _ => None,
+    };
+    there(found, "sound", id)
+}
+
+/// Without any length there would be nothing to hear and nothing to take hold of, so at least a
+/// millisecond is left.
+fn long(len: Time) -> Time {
+    len.max(Time::from_flicks(705_600))
+}
+
+fn add_clip(work: &mut Work, args: AddClip) -> Done {
+    let film = args.film;
+    place(work, film, args.track)?;
+    if !Map::is_asset(&args.asset) {
+        let why = "\"asset\" should be the SHA-256 of a file, 64 digits from 0 to f";
+        return Err(Refusal::bad(why).fix("sound.add answers with it"));
+    }
+    let of = args.shot.map(|shot| {
+        let (stands_in, _) = work.shot(shot)?;
+        let other = || Refusal::bad(format!("shot {shot} is in another film"));
+        (*stands_in == film)
+            .then_some(shot.to_string())
+            .ok_or_else(other)
+    });
+    let of = of.transpose()?;
+    let sound = Sound {
+        id: args.id,
+        track: args.track,
+        name: args.name.map(|name| name.0).unwrap_or_default(),
+        asset: Some(args.asset),
+        kind: args.kind.unwrap_or_default(),
+        anchor: Anchor {
+            to: if of.is_some() { "shot" } else { "film" }.into(),
+            of,
+            offset: args.at,
+            ..Anchor::default()
+        },
+        from: args.from.unwrap_or_default(),
+        len: args.len.map(long),
+        gain: Value::Fixed(args.gain.unwrap_or_default()),
+        ..Sound::default()
+    };
+    let at = Place::Row(Home::Film(film), RowId::Sound(args.id));
+    work.create(at, &sound)
+}
+
+fn set_clip(work: &mut Work, args: SetClip) -> Done {
+    let (film, at, is) = sound(work, args.clip)?;
+    if let Some(track) = args.track {
+        place(work, film, track)?;
+        work.set(at, &[Step::Field("track")], &track)?;
+    }
+    if let Some(to) = args.to {
+        let begins = begins(work.project, film, &is).map_err(Refusal::bad)?;
+        let anchor = match to.as_str() {
+            "shot" => on_shot(work, film, begins)?,
+            "film" => Anchor {
+                to,
+                offset: begins,
+                ..Anchor::default()
+            },
+            _ => {
+                let why = format!("a sound cannot go along with \"{to}\"");
+                return Err(Refusal::bad(why).fix("it can be shot or film"));
+            }
+        };
+        work.set(at, &[Step::Field("anchor")], &anchor)?;
+    }
+    if let Some(offset) = args.at {
+        let path = [Step::Field("anchor"), Step::Field("offset")];
+        work.set(at, &path, &offset)?;
+    }
+    let (name, gain) = (args.name.map(|name| name.0), args.gain.map(Value::Fixed));
+    let [comes, goes] = [args.fade_in, args.fade_out].map(|len| Some(len?.max(NO_TIME)));
+    let end = args.on_shot_end;
+    if let Some(end) = end
+        .as_ref()
+        .filter(|end| !["goOn", "cut"].contains(&end.as_str()))
+    {
+        let why = format!("\"{end}\" is nothing that can happen at the end of a shot");
+        return Err(Refusal::bad(why).fix("it can be goOn or cut"));
+    }
+    let all: [Given; 5] = [
+        ("name", name.as_ref().map(|is| is as _)),
+        ("gain", gain.as_ref().map(|is| is as _)),
+        ("fadeIn", comes.as_ref().map(|is| is as _)),
+        ("fadeOut", goes.as_ref().map(|is| is as _)),
+        ("onShotEnd", end.as_ref().map(|is| is as _)),
+    ];
+    set_given(work, at, &[], &all)
+}
+
+/// Attached to the shot that is seen at this moment of the film.
+fn on_shot(work: &Work, film: FilmId, t: Time) -> Done<Anchor> {
+    let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
+    let shot = frames.at(frames.rate.frame_at(t)).map(|(shot, _)| shot);
+    let none = || {
+        let why = Refusal::bad("no shot is seen when the sound begins");
+        why.fix("let it begin elsewhere first, by \"at\"")
+    };
+    let shot = shot.ok_or_else(none)?;
+    Ok(Anchor {
+        to: "shot".into(),
+        of: Some(shot.shot.to_string()),
+        offset: apart(t, frames.rate.start_of(shot.first)),
+        ..Anchor::default()
+    })
+}
+
+/// Two shots become one. What goes along with the second one has to go along with the first one
+/// then, and is heard when it was.
+pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -> Done {
+    let back = back.to_string();
+    let rows = work
+        .project
+        .rows
+        .iter()
+        .filter_map(|(id, (home, row))| match row {
+            Row::Sound(sound) if sound.anchor.of.as_ref() == Some(&back) => {
+                Some((Place::Row(*home, *id), sound))
+            }
+            _ => None,
+        });
+    let rows: Vec<_> = rows.collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
+    let first = frames.shots.iter().find(|shot| shot.shot == front);
+    let first = first.map_or(NO_TIME, |shot| frames.rate.start_of(shot.first));
+    let moved = rows.into_iter().filter_map(|(at, sound)| {
+        let begins = begins(work.project, film, sound).ok()?;
+        let anchor = Anchor {
+            to: "shot".into(),
+            of: Some(front.to_string()),
+            offset: apart(begins, first),
+            ..Anchor::default()
+        };
+        Some((at, anchor))
+    });
+    for (at, anchor) in moved.collect::<Vec<_>>() {
+        work.set(at, &[Step::Field("anchor")], &anchor)?;
+    }
+    Ok(())
+}
+
+fn trim_clip(work: &mut Work, TrimClip { clip, start, len }: TrimClip) -> Done {
+    let (_, at, is) = sound(work, clip)?;
+    let mut left = is.len;
+    if let Some(start) = start {
+        // There is nothing before the file, and it does not begin after its end.
+        let most = is.len.map(|len| apart(len, long(NO_TIME)));
+        let start = start.min(most.unwrap_or(start));
+        let start = start.max(apart(NO_TIME, is.from));
+        let path = [Step::Field("anchor"), Step::Field("offset")];
+        work.set(at, &path, &add(is.anchor.offset, start))?;
+        work.set(at, &[Step::Field("from")], &add(is.from, start))?;
+        left = left.map(|len| apart(len, start));
+    }
+    match len.or(left) {
+        Some(len) if Some(len) != is.len => work.set(at, &[Step::Field("len")], &long(len)),
+        _ => Ok(()),
+    }
+}
+
+fn delete_clip(work: &mut Work, DeleteClip { clip }: DeleteClip) -> Done {
+    let (_, at, _) = sound(work, clip)?;
+    work.delete(at)
+}

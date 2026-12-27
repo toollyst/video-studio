@@ -9,6 +9,7 @@ use crate::files::Project;
 use crate::json::{Is, Json, Problem};
 use crate::keyable::counts;
 use crate::records::Entity;
+use crate::scene_records::RowId;
 
 /// One field of a group or one entry of a list.
 #[derive(Clone, Debug, PartialEq)]
@@ -261,10 +262,11 @@ pub fn idle(of: &mut dyn Field) -> Vec<(String, Json)> {
 impl Place {
     /// Whether nothing happens because of anything in it yet.
     fn sleeps(&self) -> bool {
-        matches!(
-            self,
-            Self::Row(..) | Self::Code(..) | Self::Within(..) | Self::WithinMotion(..)
-        )
+        match self {
+            Self::Row(_, id) => !matches!(id, RowId::Sound(_)),
+            Self::Code(..) | Self::Within(..) | Self::WithinMotion(..) => true,
+            _ => false,
+        }
     }
 }
 

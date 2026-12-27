@@ -6,6 +6,7 @@
 mod ffmpeg;
 mod mesh;
 mod pictures;
+mod sound;
 mod video;
 
 use std::collections::BTreeMap;

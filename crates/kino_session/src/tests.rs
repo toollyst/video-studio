@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_commands::{About, Code, Envelope, History, Kind, Refusal, Shape, about, names, run_file};
-use kino_document::{Files, Place, Project};
+use kino_document::{Files, Place, Project, RowId};
 
 use crate::Drag;
 
@@ -79,13 +79,20 @@ fn everything_can_be_taken_back_and_done_again() {
             continue;
         }
         let mut motions = world.project.motions.values();
-        if name == "layer.mergeDown" && motions.all(|is| is.layers().len() < 2) {
+        let mut rows = world.project.rows.keys();
+        let first: &[&str] = match name {
             // There are hardly ever two on each other.
-            let add = all.iter().find(|one| one.name == "layer.add").unwrap();
-            for _ in 0..2 {
-                let more = some_args(add, &world.project, &mut dice, 0);
-                _ = more.map(|more| world.run(add.name, &more));
+            "layer.mergeDown" if motions.all(|is| is.layers().len() < 2) => &["layer.add"; 2],
+            // Nor is there any sound.
+            _ if name.ends_with("Clip") && rows.all(|id| !matches!(id, RowId::Sound(_))) => {
+                &["audio.addTrack", "audio.addClip", "audio.addClip"]
             }
+            _ => &[],
+        };
+        for first in first {
+            let add = all.iter().find(|one| one.name == *first).unwrap();
+            let more = some_args(add, &world.project, &mut dice, 0);
+            _ = more.map(|more| world.run(add.name, &more));
         }
         let Some(args) = some_args(of, &world.project, &mut dice, 0) else {
             // It needs something that was deleted.

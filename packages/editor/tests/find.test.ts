@@ -33,7 +33,8 @@ test("the words of other programs lead to ours", () => {
     "entity.create": "object 오브젝트 actor",
     "placement.drop": "instance 인스턴스",
     "shot.split": "razor blade 레이저",
-    "shot.add": "clip 클립",
+    "shot.add": "클립",
+    "audio.addClip": "clip",
     "film.create": "sequence 시퀀스 composition",
     "film.setFormat": "fps resolution 해상도",
     "export.video": "render 렌더",
@@ -96,8 +97,8 @@ test("the best comes first, then what can be done, what was done last, and what 
   expect(order("make", ["film.create"])[0]).toBe("film.create");
   // It is the shortest of all that fit equally well, but it cannot be done.
   expect(order("picture").at(-1)).toBe("picture.save");
-  // The first in the table is another one, but "Change the sky" is the shortest.
-  expect(order("change")[0]).toBe("scene.setSky");
+  // The first in the table is another one, but "Delete data" is the shortest.
+  expect(order("delete")[0]).toBe("data.delete");
   // With its whole name even what cannot be done is the first, together with why.
   const [one] = find(ROWS, "Save the picture", facts, []);
   expect(one).toMatchObject({ row: { id: "picture.save" }, no: "Not here yet" });

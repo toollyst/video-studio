@@ -216,7 +216,7 @@ record! {
         based_on as "basedOn": Option<BasedOn> = None => asleep,
         lock: Option<Lock> = None => asleep, grades: Vec<GradeStep> = vec![] => asleep,
         sections: Vec<Section> = vec![] => asleep, layers: Vec<LayerRow> = vec![] => asleep,
-        audio: Audio = Audio::default() => asleep,
+        audio: Audio = Audio::default(),
     }
     /// How light becomes colors: one of [`Output::KNOWN`]. A formula that changes gets a new
     /// version, so that a film looks the same forever.
