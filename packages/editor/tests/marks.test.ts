@@ -52,6 +52,8 @@ test("a length is said without a point", () => {
 
 test("no name lies over another one, and the first ones are always there", () => {
   const wide = (name: string) => name.length * 6;
+  // To ask for each of these millions would take longer than all the rest.
+  let [outside, over] = [0, 0];
   for (let round = 0; round < 200; round += 1) {
     const size: Size = [between(200, 1600), between(120, 900)];
     const names = Array.from({ length: 200 }, (_, i): Name => {
@@ -65,10 +67,11 @@ test("no name lies over another one, and the first ones are always there", () =>
     expect(labels.length).toBeGreaterThan(5);
     const boxes = labels.map(({ name, x, y }) => [x, y - 7, x + wide(name), y + 7] as const);
     for (const [i, [a, b, c, d]] of boxes.entries()) {
-      expect(a >= 0 && b >= 0 && c <= size[0] && d <= size[1]).toBe(true);
+      if (!(a >= 0 && b >= 0 && c <= size[0] && d <= size[1])) outside += 1;
       for (const [e, f, g, h] of boxes.slice(0, i)) {
-        expect(c <= e || g <= a || d <= f || h <= b).toBe(true);
+        if (!(c <= e || g <= a || d <= f || h <= b)) over += 1;
       }
     }
   }
+  expect([outside, over]).toEqual([0, 0]);
 });

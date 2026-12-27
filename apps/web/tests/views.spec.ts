@@ -423,7 +423,13 @@ test("the small picture shows something else, and changes places with the big on
   // so are its buttons, which come a little later.
   await expect(page.locator('[data-panel=small] [data-do="plan.cut"]')).toBeVisible();
   const pictures = async () => [await shot(main), await shot(small)] as const;
-  const [big, little] = await pictures();
+  let [big, little] = await pictures();
+  // The first picture of a plan is not the last one, because the engine says what is in it.
+  await expect(async () => {
+    const before = [big, little] as const;
+    [big, little] = await pictures();
+    expect(big.equals(before[0]) && little.equals(before[1])).toBe(true);
+  }).toPass();
   await press(page, "Swap");
   await what("above", "filmed");
   await shows(page, main, big, false);
