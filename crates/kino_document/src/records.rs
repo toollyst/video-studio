@@ -81,10 +81,12 @@ record! {
     PointBody { form: String = "cross".into(), color: Option<Json> = None, }
     /// In millimeters.
     CameraBody { sensor: [f64; 2] = [36.0, 20.25], lens: Value<f64> = Value::Fixed(35.0), }
-    /// From where something is seen. A camera without a name, and no part of any file.
+    /// From where something is seen. A camera without a name, and no part of any file. With
+    /// `across` nothing gets smaller with the distance: it sees so many metres from left to right
+    /// around `p`, and nothing that is higher than `cut`.
     View {
         p: [f64; 3], q: [f64; 4] = [0.0, 0.0, 0.0, 1.0], lens: f64 = 35.0,
-        sensor: [f64; 2] = [36.0, 20.25],
+        sensor: [f64; 2] = [36.0, 20.25], across: Option<f64> = None, cut: Option<f64> = None,
     }
     /// In lux. It shines along its own -z, the way a camera looks.
     SunBody { power: Value<f64> = Value::Fixed(100_000.0), }

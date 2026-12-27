@@ -220,7 +220,7 @@ fn a_point_on_screen_and_its_direction_belong_together_while_the_camera_moves() 
             .camera;
         for point in 0..25 {
             let point = [point % 5, point / 5].map(|x| f64::from(x) / 4.0);
-            let way = camera.ray(point, 16.0 / 9.0).unwrap().map(|x| x * 10.0);
+            let way = camera.ray(point, 16.0 / 9.0).unwrap().1.map(|x| x * 10.0);
             let back = camera.point(add(camera.place.at, way), 16.0 / 9.0).unwrap();
             assert!((0..2).all(|i| (back[i] - point[i]).abs() < 1e-9));
         }
@@ -342,7 +342,7 @@ fn the_front_and_the_top_of_a_camera_come_along() {
     world.moves(CAMERA, &points, Some(Along::default()));
     let moment = world.at(Some(CAMERA), at(2.0)).moment;
     let way = unit([5.0, 1.0, 2.0]).unwrap();
-    let ahead = moment.camera.ray([0.5, 0.5], 1.0).unwrap();
+    let (_, ahead) = moment.camera.ray([0.5, 0.5], 1.0).unwrap();
     assert!(length(subtract(ahead, way)) < 1e-6);
     let [right, up, _] = moment.camera.axes().unwrap();
     assert!(right[1].abs() < 1e-6 && up[1] > 0.9);

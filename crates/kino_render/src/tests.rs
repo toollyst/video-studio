@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::task::{Context, Poll, Wake, Waker};
 
 use kino_frame::{
-    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, PictureKind, PictureShape,
-    Place, Repeat, Slot, Surface, Take, Thing,
+    Behind, Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, PictureKind,
+    PictureShape, Place, Repeat, Slot, Surface, Take, Thing,
 };
 use kino_gpu::{Gpu, Picture, wgpu};
 use kino_math::Mat3;
@@ -621,10 +621,17 @@ fn lines_are_looked_for_where_they_can_be() {
     };
     let same = scene.put(1, "Same", &format!("{OPEN}{CLOSE}"));
     let mut most = 0;
-    for turn in 0..40 {
+    let flat = Flat {
+        across: 3.0,
+        toward: [0.0, 0.0, 1.0],
+        first: 5.0,
+        last: -20.0,
+    };
+    for turn in 0..80 {
         let at = f64::from(turn);
         let [sin, cos] = [kino_math::sin(at), kino_math::cos(at)].map(|x| x as f32);
         let mut moment = boxes();
+        moment.camera.flat = (turn % 2 == 1).then_some(flat);
         // Anywhere: beside the picture, at its edges, around the camera and behind it.
         moment.things[1].place = Place {
             at: [2.5 * f64::from(sin), 2.0 * f64::from(cos), -3.5 + at % 5.0],

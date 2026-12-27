@@ -3,11 +3,11 @@ use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
 use kino_document::{
-    EntityId, Files, FilmId, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId,
+    EntityId, Files, FilmId, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId, View,
 };
 use kino_evaluate::{
-    FilmFrames, FilmMoment, Kept, SceneMoment, Through, chosen_finish, evaluate_entity, scene_of,
-    shapes_in,
+    DOWN, FilmFrames, FilmMoment, Kept, SceneMoment, Through, above, chosen_finish,
+    evaluate_entity, scene_of, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
 use kino_frame::{Behind, MeshKey, Moment};
@@ -35,6 +35,8 @@ pub mod export;
 #[cfg(test)]
 mod keys_tests;
 pub(crate) mod pictures;
+#[cfg(test)]
+mod plan_tests;
 pub mod play;
 pub mod views;
 
@@ -500,6 +502,42 @@ impl Engine {
                 Some(is)
             });
         self.picture_of_moment(is, width, height)
+    }
+
+    /// The scene of that frame as a plan: all of it from above, or from `view`. Every kind of
+    /// thing has one color then.
+    pub fn plan_of_film(
+        &mut self,
+        frames: &FilmFrames,
+        n: i64,
+        view: Option<View>,
+        (width, height): (u32, u32),
+    ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
+        let project = &self.project;
+        let is = self
+            .kept
+            .borrow_mut()
+            .evaluate_film(project, frames, n, 0.0);
+        let coming = is.map(|mut is| {
+            self.ready(&mut is.at, is.scene.is_some());
+            let mut moment = is.at.moment.clone();
+            if let Some(scene) = is.scene {
+                let kept = &mut *self.kept.borrow_mut();
+                let (kept, project) = kept.in_shot(&self.project, Some(is.shot));
+                let aspect = f64::from(width) / f64::from(height);
+                let view = view.unwrap_or_else(|| above(kept, project, scene, DOWN, aspect));
+                if is.at.see_from(view) {
+                    moment = is.at.plain(project, is.at.moment.camera);
+                }
+            }
+            (self.picture_of(&moment, width, height), is)
+        });
+        async move {
+            let Some((coming, is)) = coming else {
+                return Ok(None);
+            };
+            Ok(Some((coming.await?.0, is)))
+        }
     }
 
     fn picture_of_moment(

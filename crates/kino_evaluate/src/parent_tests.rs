@@ -12,7 +12,7 @@ use kino_math::{Time, length, subtract};
 use crate::facing::Axes;
 use crate::order::{STEPS, Step};
 use crate::tests::{BALL, BOX, CAMERA, Dice, World, at};
-use crate::{Kept, above, evaluate_scene, whereabouts};
+use crate::{DOWN, Kept, above, evaluate_scene, whereabouts};
 
 const TURNED: Turn = Turn::Quat([0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2]);
 
@@ -134,11 +134,8 @@ fn ten_thousand_in_each_other_need_no_room() {
         assert_eq!(all.moment.still.len(), 10_000);
         // The camera that sees all of it from above goes through it once, and not once for each.
         let mut kept = Kept::default();
-        let camera = above(&mut kept, &project, scene, 1.0);
-        assert_eq!(
-            (camera.place.at, kept.stood),
-            ([0.0, 5_055.555_555_555_556, 0.0], 20_000)
-        );
+        let camera = above(&mut kept, &project, scene, DOWN, 1.0);
+        assert_eq!((camera.p, kept.stood), ([0.0, 2500.25, 0.0], 20_000));
         project.check();
         assert!(project.broken().iter().all(|one| one.rule != Rule::Cycle));
         // What is wrong with the first one is said once.

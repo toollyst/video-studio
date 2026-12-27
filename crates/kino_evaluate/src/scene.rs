@@ -8,7 +8,7 @@ use kino_document::{
     Body, Entity, Field, Material, Names, PlacementId, Project, SceneId, Value, View,
 };
 use kino_frame::{
-    Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
+    Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
 };
 use kino_math::{Quat, Time, subtract};
 
@@ -453,14 +453,9 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         all.left_out
             .push((id, "it is not a camera in this scene".into()));
     }
-    if let Some(view) = view {
-        match camera_of(&view) {
-            Some(camera) => (all.moment.camera, all.camera) = (camera, Some(view)),
-            None => {
-                let why = "this view has no direction, or no lens";
-                all.left_out.push((PlacementId::default(), why.into()));
-            }
-        }
+    if view.is_some_and(|view| !all.see_from(view)) {
+        let why = "this view has no direction, or no lens";
+        all.left_out.push((PlacementId::default(), why.into()));
     }
     all.leave_out_what_is_far(stills.far);
     all
@@ -521,19 +516,31 @@ pub fn camera_at(
     Kept::default().camera_at(project, scene, id, time)
 }
 
-/// The camera that sees what this view does. `None` when it has no direction or no lens.
+/// The camera that sees what this view does. `None` when it has no direction or no lens. A flat
+/// one still has to be told what there is, see [`SceneMoment::fit`].
 #[must_use]
 pub fn camera_of(view: &View) -> Option<Camera> {
     let place = Place {
         at: view.p,
         turn: Quat(view.q).to_mat3()?,
     };
-    let camera = Camera {
+    let mut camera = Camera {
         place,
         focal_mm: view.lens,
         sensor_mm: view.sensor,
         ..Camera::default()
     };
+    let [.., back] = camera.axes()?;
+    camera.flat = view.across.map(|across| {
+        // Seen from above it is cut at a height, also when it is seen from the side a bit.
+        let is_above = back[1] > 0.01;
+        Flat {
+            across,
+            toward: if is_above { [0.0, 1.0, 0.0] } else { back },
+            first: view.cut.filter(|_| is_above).unwrap_or(1e8),
+            last: -1e8,
+        }
+    });
     camera.axes().map(|_| camera)
 }
 

@@ -292,7 +292,7 @@ fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
         }
         let (x, y) = (dice.below(960) as u32, dice.below(540) as u32);
         let middle = [(f64::from(x) + 0.5) / 960.0, (f64::from(y) + 0.5) / 540.0];
-        let ray = moment.camera.ray(middle, WIDE).unwrap();
+        let (_, ray) = moment.camera.ray(middle, WIDE).unwrap();
         // Where the ray meets the ball, in the space in which it is round.
         let shrink = |v: [f64; 3]| [v[0] / size[0], v[1] / size[1], v[2] / size[2]];
         let (from, way) = (shrink(subtract([0.0; 3], at)), shrink(ray));
