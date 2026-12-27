@@ -290,8 +290,8 @@ define! {
         kind as "as": String where ["film", "start", "scene", "length", "shift"],
         /// The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.
         film: Option<FilmId>,
-        /// What it is now, from which `+` and `-` go on. Without it 0. How much later is not
-        /// counted from there: `-12` is 12 frames earlier than without it.
+        /// What it is now, from which `+` and `-` go on. Without it 0. Only for how much later,
+        /// `-12` is 12 frames below 0, and not less than now.
         now: Option<Time>,
     }
 
