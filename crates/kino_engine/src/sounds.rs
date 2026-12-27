@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use kino_audio::{Depth, Format, Mixer, Rate, Sound, wav_head, write_samples};
+use kino_audio::{
+    AacWriter, Depth, Format, Mixer, PACKET, Rate, Sound, aac_description, wav_head, write_samples,
+};
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
 use kino_evaluate::{heard_of, sample_at, sounds_of};
@@ -414,9 +416,16 @@ impl SoundFile {
 
     /// Adds the next piece to `to`. `false` when there is none any more.
     pub fn next(&mut self, to: &mut Vec<u8>) -> bool {
+        let samples = self.samples();
+        self.loud += write_samples(samples.as_flattened(), self.depth, to);
+        !samples.is_empty()
+    }
+
+    /// The samples of the next piece.
+    fn samples(&mut self) -> Vec<[f32; 2]> {
         let piece = self.piece();
         if piece.is_empty() {
-            return false;
+            return Vec::new();
         }
         let mut samples = vec![[0.0; 2]; (piece.end - piece.start) as usize];
         let find = |hash: &str| {
@@ -425,14 +434,68 @@ impl SoundFile {
             Some((sound, &bytes[..], rate))
         };
         Mixer::new(&self.heard, piece.clone(), &find).mix(piece.start, &mut samples);
-        self.loud += write_samples(samples.as_flattened(), self.depth, to);
         self.left.start = piece.end;
-        true
+        samples
     }
 
     /// Every sound that is not as it should be, and why.
     pub fn remarks(&self) -> impl Iterator<Item = String> {
         let wrong = self.names.iter().filter(|(_, say)| !say.is_empty());
         wrong.map(|(name, say)| format!("the sound {name}: {}", say.join(", ")))
+    }
+}
+
+/// The same sounds for a film with pictures: packets of AAC, which every player knows. Each is
+/// [`PACKET`](Self::PACKET) moments long, and the first one is only there for the second.
+pub struct FilmSound {
+    /// What is mixed. It says which files it needs for the next piece, and gets them.
+    pub file: SoundFile,
+    to: Option<AacWriter>,
+    /// How many moments are heard.
+    pub samples: u64,
+    /// What a player has to know before the first one.
+    pub description: [u8; 2],
+}
+
+impl FilmSound {
+    /// So many moments are in a packet.
+    pub const PACKET: u32 = PACKET as u32;
+
+    /// `None` when AAC does not know so many samples in a second.
+    #[must_use]
+    pub fn new(file: SoundFile) -> Option<Self> {
+        let rate = file.heard.rate;
+        Some(Self {
+            to: Some(AacWriter::new(rate)?),
+            samples: file.left().unsigned_abs(),
+            description: aac_description(rate)?,
+            file,
+        })
+    }
+
+    /// How many samples are in a second.
+    #[must_use]
+    pub fn rate(&self) -> u32 {
+        self.file.heard.rate
+    }
+
+    /// The packets of the next piece. `None` when there is none any more.
+    pub fn packets(&mut self) -> Option<Vec<Vec<u8>>> {
+        let to = self.to.as_mut()?;
+        let mut samples = self.file.samples();
+        // Whoever plays it cuts off what is too loud. Then it is better to know.
+        for x in samples.as_flattened_mut() {
+            if x.abs() > 1.0 {
+                *x = x.clamp(-1.0, 1.0);
+                self.file.loud += 1;
+            }
+        }
+        let mut packets = to.add(&samples);
+        if self.file.left() == 0
+            && let Some(to) = self.to.take()
+        {
+            packets.extend(to.finish());
+        }
+        Some(packets)
     }
 }

@@ -105,6 +105,7 @@ mod tests {
             rate: (24, 1),
             codec: Codec::H264.boxes(),
             color: Color::SRGB,
+            sound: None,
         };
         let mut whole = Mp4Writer::new(Cursor::new(Vec::new()), track, 200).unwrap();
         let mut parts = Mp4Writer::new(Parts::default(), track, 200).unwrap();

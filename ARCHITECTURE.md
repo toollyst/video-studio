@@ -13,7 +13,7 @@ crates/kino_wasm_media  what a page only fetches when it reads a picture or a so
 apps/cli            the program `kino`: the engine without a window
 crates/kino_media   pictures and films as files. `kino` also encodes with it, a browser does that itself
 crates/kino_assets  files that somebody brought along, made ready for the graphics card
-crates/kino_audio   sounds as files (WAV, FLAC, MP3, M4A, OGG), and all that is heard at a moment added together
+crates/kino_audio   sounds as files (WAV, FLAC, MP3, M4A, OGG), all that is heard at a moment added together, and AAC for films
 crates/kino_engine  the engine: where the two halves meet
   ├─ knows projects                 ├─ draws
   │  crates/kino_document           │  crates/kino_render
@@ -156,7 +156,7 @@ Time is counted in flicks, whole numbers of 1/705,600,000 of a second. Every com
 | The engine as a whole, with pictures | `crates/kino_engine/tests/it` |
 | The program `kino` | `apps/cli/tests/it` |
 | Films, and whether `ffmpeg` agrees (skipped without it) | `crates/kino_media/tests/it`, `apps/web/tests/export.spec.ts` |
-| Sounds, and whether `ffmpeg` agrees | `crates/kino_audio/src/tests.rs`, `apps/cli/tests/it/sound.rs` |
+| Sounds, and whether `ffmpeg` agrees | `crates/kino_audio/src/tests.rs`, `apps/cli/tests/it/sound.rs`, and what is written as AAC in `crates/kino_audio/src/aac_write_tests.rs` |
 | The bridge, and the browser build of the engine | `packages/editor/tests` |
 | The page in a real browser | `apps/web/tests` |
 

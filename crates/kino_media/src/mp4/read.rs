@@ -21,6 +21,23 @@ pub struct Mp4Head {
     pub color: Option<Color>,
     /// Where each piece is in the file and how large it is.
     pub samples: Vec<(u64, u32)>,
+    /// What is heard with it, if anything is.
+    pub sound: Option<Mp4Sound>,
+}
+
+/// What the head of a film says about its sound.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mp4Sound {
+    /// How many samples a second has.
+    pub rate: u32,
+    /// How many samples there are in all packets.
+    pub duration: u64,
+    /// How many of them are left out at the beginning.
+    pub skipped: u64,
+    /// How long it is heard, in the steps of the film.
+    pub length: u64,
+    /// Where each packet is in the file and how large it is.
+    pub packets: Vec<(u64, u32)>,
 }
 
 /// Reads the head of a film as [`super::Mp4Writer`] writes it, and leaves the pictures alone.
@@ -70,29 +87,77 @@ pub fn look_again(
     let length = film.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
     let head = read_mp4_head(film)?;
     let (scale, step) = track.rate;
-    let end = head.samples.last();
-    let end = end.map_or(length, |(at, size)| at + u64::from(*size));
+    let sounds = head.sound.iter().flat_map(|sound| sound.packets.last());
+    let ends = head.samples.last().into_iter().chain(sounds);
+    let end = ends.map(|(at, size)| at + u64::from(*size));
+    let end = end.max().unwrap_or(length);
     let is = [head.frames, head.duration, head.timescale.into(), end];
     let expected = [frames, frames * u64::from(step), scale.into(), length];
     let is = (is, [head.width, head.height], head.color);
     let expected = (expected, [track.width, track.height], Some(track.color));
-    if is == expected {
+    let heard = head.sound.as_ref().map(|is| {
+        let (many, all) = (
+            is.packets.len() as u64,
+            [is.duration, is.skipped, is.length],
+        );
+        (is.rate, many, all)
+    });
+    let to_hear = track.sound.map(|is| {
+        let each = u64::from(is.packet);
+        let all = [is.duration(), each, frames * u64::from(step)];
+        (is.rate, is.packets(), all)
+    });
+    if is == expected && heard == to_hear {
         return Ok(head);
+    }
+    if is == expected {
+        return Err(format!(
+            "samples in a second, packets, samples in them, before it and steps of its sound: it says {heard:?} instead of {to_hear:?}"
+        ));
     }
     let what = "how many pictures, steps, steps in a second and bytes, which size and colours";
     Err(format!("{what}: it says {is:?} instead of {expected:?}"))
 }
 
 fn head_in(moov: Bytes) -> Result<Mp4Head, String> {
-    let mdia = moov.find(b"trak")?.find(b"mdia")?;
-    let stbl = mdia.find(b"minf")?.find(b"stbl")?;
+    let mut head = pictures_in(moov.find(b"trak")?)?;
+    let mut traks = moov.all(b"trak").into_iter().skip(1);
+    head.sound = traks.next().map(sound_in).transpose()?;
+    Ok(head)
+}
 
-    let mut mdhd = mdia.find(b"mdhd")?;
+/// Everything that one of several things in a film says about its pieces.
+fn stbl_in(trak: Bytes) -> Result<Bytes, String> {
+    trak.find(b"mdia")?.find(b"minf")?.find(b"stbl")
+}
+
+/// How many steps are in a second, and how many there are.
+fn times_in(trak: Bytes) -> Result<(u32, u64), String> {
+    let mut mdhd = trak.find(b"mdia")?.find(b"mdhd")?;
     if mdhd.u32()? != 0x0100_0000 {
         return Err("its times are not in 64 bits".into());
     }
     mdhd.take(16)?;
-    let (timescale, duration) = (mdhd.u32()?, mdhd.u64()?);
+    Ok((mdhd.u32()?, mdhd.u64()?))
+}
+
+fn sound_in(trak: Bytes) -> Result<Mp4Sound, String> {
+    let (rate, duration) = times_in(trak)?;
+    let mut elst = trak.find(b"edts")?.find(b"elst")?;
+    elst.take(8)?;
+    let (length, skipped) = (elst.u64()?, elst.u64()?);
+    Ok(Mp4Sound {
+        rate,
+        duration,
+        skipped,
+        length,
+        packets: places_in(stbl_in(trak)?)?,
+    })
+}
+
+fn pictures_in(trak: Bytes) -> Result<Mp4Head, String> {
+    let stbl = stbl_in(trak)?;
+    let (timescale, duration) = times_in(trak)?;
 
     let mut entry = stbl.find(b"stsd")?;
     entry.take(8 + 8 + 24)?;
@@ -112,19 +177,36 @@ fn head_in(moov: Bytes) -> Result<Mp4Head, String> {
         None => None,
     };
 
-    let number = |row: &[u8]| Bytes(row).u32();
+    let samples = places_in(stbl)?;
+    let keys = stbl.find(b"stss")?.rows(4)?;
+    let keys = keys.map(|row| Bytes(row).u32());
+    Ok(Mp4Head {
+        width,
+        height,
+        timescale,
+        duration,
+        frames: samples.len() as u64,
+        keys: keys.collect::<Result<_, _>>()?,
+        color,
+        samples,
+        sound: None,
+    })
+}
+
+/// Where all pieces are, and how large they are.
+fn places_in(stbl: Bytes) -> Result<Vec<(u64, u32)>, String> {
     let mut stsz = stbl.find(b"stsz")?;
     stsz.take(4)?;
-    let sizes: Vec<_> = stsz.rows(4)?.map(number).collect::<Result<_, _>>()?;
-    let mut frames = 0;
+    let sizes = stsz.rows(4)?.map(|row| Bytes(row).u32());
+    let sizes: Vec<_> = sizes.collect::<Result<_, _>>()?;
+    let mut count = 0;
     for mut row in stbl.find(b"stts")?.rows(8)?.map(Bytes) {
-        frames += u64::from(row.u32()?);
+        count += u64::from(row.u32()?);
     }
-    if frames != sizes.len() as u64 {
+    if count != sizes.len() as u64 {
         let sizes = sizes.len();
-        return Err(format!("{frames} pictures are seen, but {sizes} are there"));
+        return Err(format!("{count} pieces have a time, but {sizes} are there"));
     }
-    let keys = stbl.find(b"stss")?.rows(4)?.map(number);
 
     // The pieces lie one after another in chunks. A row says from which chunk on there are how
     // many in each.
@@ -145,22 +227,13 @@ fn head_in(moov: Bytes) -> Result<Mp4Head, String> {
         for size in left.by_ref().take(per as usize) {
             samples.push((at, *size));
             let next = at.checked_add(u64::from(*size));
-            at = next.ok_or("a picture is where no file reaches")?;
+            at = next.ok_or("a piece is where no file reaches")?;
         }
     }
     if samples.len() != sizes.len() {
-        return Err("it does not say where every picture is".into());
+        return Err("it does not say where every piece is".into());
     }
-    Ok(Mp4Head {
-        width,
-        height,
-        timescale,
-        duration,
-        frames,
-        keys: keys.collect::<Result<_, _>>()?,
-        color,
-        samples,
-    })
+    Ok(samples)
 }
 
 /// Bytes that are read from the front.
@@ -186,6 +259,20 @@ impl<'a> Bytes<'a> {
     }
     fn u64(&mut self) -> Result<u64, String> {
         self.array().map(u64::from_be_bytes)
+    }
+
+    /// What is in all boxes with this name, as far as they are whole.
+    fn all(mut self, name: &[u8; 4]) -> Vec<Self> {
+        let mut all = Vec::new();
+        while let (Ok(length), Ok(is)) = (self.u32(), self.take(4)) {
+            let Ok(inside) = self.take((length as usize).saturating_sub(8)) else {
+                break;
+            };
+            if is == name {
+                all.push(Self(inside));
+            }
+        }
+        all
     }
 
     /// What is in the first box with this name.

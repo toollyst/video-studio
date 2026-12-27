@@ -43,11 +43,7 @@ pub fn sound(args: &[OsString]) -> Result<(), Stop> {
     let mut file = BufWriter::new(file);
     let mut bytes = sound.head();
     loop {
-        for hash in sound.needed() {
-            let mut paths = sound_paths(&hash).into_iter();
-            let found = paths.find_map(|path| folder.asset(&path).transpose());
-            sound.give(&hash, found.transpose().map_err(Stop::Unable)?);
-        }
+        give_files(&mut sound, &folder)?;
         let more = sound.next(&mut bytes);
         file.write_all(&bytes)
             .map_err(|e| not_written(e.to_string()))?;
@@ -59,17 +55,32 @@ pub fn sound(args: &[OsString]) -> Result<(), Stop> {
     let file = file.into_inner().map_err(|e| not_written(e.to_string()))?;
     new.commit(file).map_err(not_written)?;
 
+    say_what_is_wrong(&sound, ", or give --bits 32");
+    let seconds = samples as f64 / f64::from(rate);
+    let (sounds, to) = (sound.sounds, to.display());
+    let said = format!("sounds: {sounds}, {seconds:.3} s, {rate} samples in a second: {to}\n");
+    print(&said, "the answer")
+}
+
+/// Gives the next piece of the sounds the files that it needs.
+pub fn give_files(sound: &mut SoundFile, folder: &Folder) -> Result<(), Stop> {
+    for hash in sound.needed() {
+        let mut paths = sound_paths(&hash).into_iter();
+        let found = paths.find_map(|path| folder.asset(&path).transpose());
+        sound.give(&hash, found.transpose().map_err(Stop::Unable)?);
+    }
+    Ok(())
+}
+
+/// Says what is not heard as it should be, and what somebody can do.
+pub fn say_what_is_wrong(sound: &SoundFile, or: &str) {
     for remark in sound.remarks() {
         eprintln!("{remark}");
     }
     if sound.loud > 0 {
         let many = sound.loud;
         eprintln!(
-            "{many} samples are too loud for the file and were cut off: make some sounds quieter, or give --bits 32"
+            "{many} samples are too loud for the file and were cut off: make some sounds quieter{or}"
         );
     }
-    let seconds = samples as f64 / f64::from(rate);
-    let (sounds, to) = (sound.sounds, to.display());
-    let said = format!("sounds: {sounds}, {seconds:.3} s, {rate} samples in a second: {to}\n");
-    print(&said, "the answer")
 }

@@ -4,6 +4,9 @@
 //! numbers, to the last bit and on every system.
 
 mod aac;
+mod aac_write;
+#[cfg(test)]
+mod aac_write_tests;
 mod bits;
 mod codes;
 mod flac;
@@ -24,6 +27,7 @@ mod vorbis;
 mod wav;
 mod waves;
 
+pub use aac_write::{AacWriter, PACKET, aac_description};
 pub use mix::{Mixer, Opened};
 pub use packets::{Format, Reading, Sound, is_sound};
 pub use rate::Rate;

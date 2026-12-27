@@ -5,7 +5,7 @@ mod boxes;
 mod read;
 mod write;
 
-pub use read::{Mp4Head, look_again, read_mp4_head};
+pub use read::{Mp4Head, Mp4Sound, look_again, read_mp4_head};
 pub(crate) use write::DESCRIPTION;
 pub use write::Mp4Writer;
 
@@ -23,6 +23,37 @@ pub struct Track {
     pub codec: [[u8; 4]; 2],
     /// What the numbers in the pictures mean.
     pub color: Color,
+    /// What is heard with them, if anything is.
+    pub sound: Option<SoundTrack>,
+}
+
+/// The sound of a film, as packets of AAC. The first of them is only there for the second one, so
+/// a player leaves out as many samples as it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SoundTrack {
+    /// How many samples a second has.
+    pub rate: u32,
+    /// How many of them there are for one moment.
+    pub channels: u16,
+    /// How many moments are in a packet.
+    pub packet: u32,
+    /// How many moments are heard.
+    pub samples: u64,
+    /// What a player has to know before the first packet.
+    pub description: [u8; 2],
+}
+
+impl SoundTrack {
+    /// How many packets there are.
+    #[must_use]
+    pub fn packets(&self) -> u64 {
+        self.samples.div_ceil(self.packet.into()) + 1
+    }
+
+    /// How many moments they are for: the first one, and all that is heard.
+    fn duration(&self) -> u64 {
+        u64::from(self.packet) + self.samples
+    }
 }
 
 /// What the numbers in the pictures mean, in the numbers of ITU-T H.273.
@@ -46,6 +77,18 @@ impl Color {
         matrix: 1,
         full_range: false,
     };
+}
+
+/// What was stored so far.
+#[derive(Default)]
+struct Stored {
+    pictures: Vec<Sample>,
+    /// Where each second of pictures begins.
+    seconds: Vec<u64>,
+    /// How large each packet of sound is.
+    packets: Vec<u32>,
+    /// Where the sound for each second begins, and how many packets that is.
+    sounds: Vec<(u64, u32)>,
 }
 
 /// A piece in the file.

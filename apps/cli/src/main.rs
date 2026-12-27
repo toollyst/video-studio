@@ -83,7 +83,8 @@ kino <command>
 
   video <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
         [--progress] -o <file.mp4>
-        the film, or these frames and all in between, as one MP4 with AV1 in it, without sound.
+        the film, or these frames and all in between, as one MP4 with AV1 in it, and AAC when
+        something is heard.
 
         --progress says after every frame how many are done and how long the rest takes.
         It goes to where the errors go, so the answer stays the same.

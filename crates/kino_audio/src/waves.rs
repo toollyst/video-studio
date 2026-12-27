@@ -110,6 +110,29 @@ impl Waves {
         rest.is_round = is_round;
         sound
     }
+
+    /// The other way: the spectrum of twice as many samples. These windows rise like a sine.
+    pub fn spectrum(&self, windows: Windows, sound: &[f64]) -> Vec<f64> {
+        let mut spectrum = vec![0.0; EACH];
+        let [long, short] = [&self.long, &self.short].map(|size| &size.rising[0][..]);
+        if windows == Windows::Eight {
+            for (i, to) in spectrum.as_chunks_mut::<SHORT>().0.iter_mut().enumerate() {
+                let mut one = sound[FLAT + i * SHORT..][..2 * SHORT].to_vec();
+                window(&mut one, short, short);
+                self.short.turn.forth(&one, to);
+            }
+            return spectrum;
+        }
+        let mut both = sound.to_vec();
+        let [rising, falling] = match windows {
+            Windows::Start => [long, short],
+            Windows::Stop => [short, long],
+            _ => [long, long],
+        };
+        window(&mut both, rising, falling);
+        self.long.turn.forth(&both, &mut spectrum);
+        spectrum
+    }
 }
 
 /// Lets samples rise in the middle of their first half and fall in that of the second one.
@@ -196,6 +219,27 @@ impl Turn {
             to[half + 2 * k + 1] = -all[quarter - 1 - k][1];
             to[half + few + 2 * k] = -all[k][1];
             to[half + few + 2 * k + 1] = all[last - k][0];
+        }
+    }
+
+    /// The other way: how much of each cosine is in these samples, twice.
+    fn forth(&self, both: &[f64], spectrum: &mut [f64]) {
+        let half = spectrum.len();
+        let (quarter, last) = (half / 2, half * 3 / 2);
+        // Four parts of the samples are folded onto two, and these are turned as they always are.
+        let folded: Vec<f64> = (0..half)
+            .map(|i| match i.checked_sub(quarter) {
+                Some(more) => both[more] - both[last - 1 - i],
+                None => -both[last - 1 - i] - both[last + i],
+            })
+            .collect();
+        let mut to = vec![0.0; 2 * half];
+        self.back(&folded, &mut to, 2.0);
+        for (i, x) in spectrum.iter_mut().enumerate() {
+            *x = match i.checked_sub(quarter) {
+                Some(more) => to[more],
+                None => -to[last - 1 - i],
+            };
         }
     }
 

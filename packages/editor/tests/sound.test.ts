@@ -109,7 +109,7 @@ test("the sounds of a film come in pieces, and get the files that they need", as
     ["9f", door],
     ["aa", undefined],
   ];
-  expect(asked).toEqual([{ list }, { give: [] }, { give }, none]);
+  expect(asked).toEqual([{ list, packed: false }, { give: [] }, { give }, none]);
   expect(told).toEqual([
     [0, 3],
     [1, 3],

@@ -13,7 +13,7 @@ use crate::codes::{LOUDER, RATES, SHAPED, SPECTRUM, long_bands, short_bands};
 use crate::waves::{EACH, Rest, SHORT, Waves, Windows};
 
 /// The kinds of bands that have no numbers of their own.
-const SILENT: u8 = 0;
+pub const SILENT: u8 = 0;
 const NOISE: u8 = 13;
 /// These sound like the left channel, the first one with everything the other way round.
 const AGAINST: u8 = 14;
@@ -67,15 +67,15 @@ pub struct Aac {
 
 /// The windows of a channel in one packet, and their bands.
 #[derive(Clone)]
-struct Info {
-    windows: Windows,
-    is_round: bool,
+pub struct Info {
+    pub windows: Windows,
+    pub is_round: bool,
     /// How many bands are there.
-    many: usize,
+    pub many: usize,
     /// Where they begin in each window.
-    bands: &'static [u16],
+    pub bands: &'static [u16],
     /// The first window of those that have the same bands, and the one after the last one.
-    groups: Vec<Range<usize>>,
+    pub groups: Vec<Range<usize>>,
 }
 
 /// One channel in one packet.
@@ -383,7 +383,11 @@ impl Aac {
 
 impl Info {
     /// Where the numbers of a band are in each of these windows.
-    fn places(&self, windows: &Range<usize>, band: usize) -> impl Iterator<Item = Range<usize>> {
+    pub fn places(
+        &self,
+        windows: &Range<usize>,
+        band: usize,
+    ) -> impl Iterator<Item = Range<usize>> + use<> {
         let [from, to] = [band, band + 1].map(|band| usize::from(self.bands[band]));
         windows
             .clone()
