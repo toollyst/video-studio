@@ -70,10 +70,13 @@ export type CommandName =
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
+  | "placement.pin"
+  | "placement.pinOthers"
   | "placement.rotate"
   | "placement.scale"
   | "placement.setParent"
   | "placement.toGround"
+  | "placement.unpin"
   | "project.rename"
   | "project.setCalc"
   | "project.setShotNumbers"
@@ -1506,6 +1509,16 @@ export type Args = {
     /** Where it goes, in meters. */
     p: [number, number, number];
   };
+  /** Pins these: from then on nobody can move, change or take them out by accident, and a press goes through them to what is behind. How they move stays too, and is still seen. What goes along with something else goes on doing that. They can still be called something else, and what they are made of can change. */
+  "placement.pin": {
+    /** What stays as it is. */
+    placements: string[];
+  };
+  /** Pins everything else in a scene, but no cameras, lights and sounds. */
+  "placement.pinOthers": {
+    /** What stays free, all in one scene. How it is until now does not change. */
+    keep: string[];
+  };
   /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is. */
   "placement.rotate": {
     /** What is turned. */
@@ -1549,6 +1562,11 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+  };
+  /** Lets these go again. They are as they were when they were pinned. */
+  "placement.unpin": {
+    /** What can be changed again. */
+    placements: string[];
   };
   /** Chooses how different things are from each other that a hand puts into a scene. */
   "placement.vary": {
@@ -2327,10 +2345,13 @@ export type Answers = {
   "placement.drop": Done | Refused;
   "placement.hold": Record<string, never> | Refused;
   "placement.move": Done | Refused;
+  "placement.pin": Done | Refused;
+  "placement.pinOthers": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
   "placement.setParent": Done | Refused;
   "placement.toGround": Done | Refused;
+  "placement.unpin": Done | Refused;
   "placement.vary": Record<string, never> | Refused;
   "plan.cut": Record<string, never> | Refused;
   "plan.fit": Record<string, never> | Refused;
@@ -3220,6 +3241,8 @@ export type Refused = {
     say: string;
     /** What to do instead. */
     fix?: string;
+    /** What is pinned and in the way. */
+    at?: string;
   };
 };
 

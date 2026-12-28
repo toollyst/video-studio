@@ -194,6 +194,7 @@ pub fn refused(refusal: Refusal) -> Json {
         ("say".into(), text(refusal.say)),
     ];
     why.extend(refusal.fix.map(|fix| ("fix".into(), text(fix))));
+    why.extend(refusal.at.map(|at| ("at".into(), text(at))));
     object([("refused", Is::Object(why).into())])
 }
 

@@ -266,6 +266,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.setParent": [box, (page) => row(page, "Box").dragTo(row(page, "Ball")), ["Ball"]],
   "placement.toGround": [both(box, types("y", "3")), presses("To the ground")],
   "placement.delete": [box, {}],
+  "placement.pin": [box, presses("Pin this")],
+  "placement.unpin": [both(both(box, presses("Pin this")), box), presses("Pinned: let go")],
+  "placement.pinOthers": [box, presses("Pin all others")],
   "motion.clear": [box, { keep: undefined, t: undefined, p: undefined }],
   "motion.paste": [
     both(box, presses("Copy motion")),

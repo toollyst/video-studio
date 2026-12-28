@@ -127,9 +127,12 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | motion.stretch | V-04 looks at the moments, and so does the command itself
 - | placement.delete | it only takes a record away
 - | placement.drop | V-06 looks at "q" and "s"
+- | placement.pin | it only says yes or no
+- | placement.pinOthers | it only says yes or no
 - | placement.scale | V-06 looks at "s"
 - | placement.setParent | what comes out goes through the same limits as a path that is carried
 - | placement.toGround | where it goes is a surface that is there, and it goes like placement.move
+- | placement.unpin | it only says yes or no
 - | project.rename | a name can be anything
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles

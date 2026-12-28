@@ -307,6 +307,8 @@ export function Editor() {
   /** The way that is being drawn, and what does that. */
   const [drawing, setDrawing] = useState<Drawn>();
   const drawer = useRef<Drawer>(undefined);
+  /** What was pinned at once, and all but what. */
+  const [setOf, setSetOf] = useState<{ free: string; ids: string[] }>();
   /** When everything is done that hands did, and nobody draws any more. */
   const idle = useSteady((): Promise<void> => {
     const drawn = drawer.current?.finish();
@@ -565,7 +567,7 @@ export function Editor() {
     return () => document.removeEventListener("visibilitychange", play);
   }, [begins, ready, engine, filmId, rate, waiting, playing]);
 
-  const refuse = useCallback((error: unknown, refused = false, fix?: string) => {
+  const refuse = useCallback((error: unknown, refused = false, fix?: string, at?: string) => {
     // When the engine stopped, the page says so already.
     if (!running.current) {
       dropped.current = true;
@@ -574,7 +576,7 @@ export function Editor() {
     const why = error instanceof Error ? error.message : String(error);
     // The line with "Try again" says this one, whatever needed the part.
     if (why.startsWith(UNFETCHED) || why.startsWith(NO_PANELS)) return;
-    setTrouble({ why, restart: false, refused, fix });
+    setTrouble({ why, restart: false, refused, fix, at });
   }, []);
 
   /** What was typed for something, or nothing. Then the page says why. */
@@ -811,8 +813,8 @@ export function Editor() {
         const said = await running.current?.run(inTurn ? command : atThisMoment(command));
         if (!said) return said;
         if ("refused" in said) {
-          const { say, fix } = said.refused;
-          refuse(say, true, fix);
+          const { say, fix, at } = said.refused;
+          refuse(say, true, fix, at);
           return said;
         }
         // These only follow a refusal, or a key or a hand that has nothing to do with one.
@@ -1001,6 +1003,20 @@ export function Editor() {
     put: useSteady((id) => choose(id)),
     over: () => setCarrying(false),
   };
+
+  /** Pins all but what is chosen. Once more lets go of those that this has pinned. */
+  async function pinOthers({ keep }: { keep?: string[] }) {
+    const free = keep ?? picked.map(({ id }) => id);
+    if (setOf && setOf.free === String(free) && stillSet.length > 0) {
+      setSetOf(undefined);
+      return command("placement.unpin", { placements: stillSet });
+    }
+    const said = await tell({ name: "placement.pinOthers", args: { keep: free } });
+    if (!said || "refused" in said) return false;
+    const ids = said.changed.flatMap(({ list, id }) => (list === "placements" ? [id] : []));
+    if (ids.length === 0) return refused("badValue", "all others are pinned already");
+    setSetOf({ free: String(free), ids });
+  }
 
   /** Lets somebody press where what is chosen goes, or that is over. */
   function drawPath() {
@@ -1400,6 +1416,11 @@ export function Editor() {
   const every = placementsOf(outline, all);
   /** What a hand on the picture moves: a path in another scene has nothing to do with this one. */
   const picked = every.filter(({ scene }) => scene === inView);
+  /** Those that are still pinned of the ones that were pinned at once, around what is chosen now. */
+  const isSet = setOf?.free === String(picked.map(({ id }) => id));
+  const stillSet = (isSet ? (setOf?.ids ?? []) : []).filter(
+    (id) => outline && byId(outline.placements, id)?.pinned,
+  );
   const isOther = drawing !== undefined && picked[0]?.id !== drawing.placement;
   useEffect(() => {
     // Somebody chose something else, or went elsewhere.
@@ -1778,6 +1799,19 @@ export function Editor() {
     "history.undoThis": undoThis,
     "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
+    "placement.pin": async ({ placements = every.map(({ id }) => id) }) => {
+      const done = await command("placement.pin", { placements });
+      // Nothing can be done with it any more, so the hand is free for something else.
+      const goes = (id: string) => placementsOf(outline, [id]).some((one) => is.has(one.id));
+      const is = new Set(placements);
+      if (done) chooseAll(all.filter((id) => !goes(id)));
+      return done;
+    },
+    "placement.unpin": ({ placements }) => {
+      const pinned = every.flatMap(({ id, pinned }) => (pinned ? [id] : []));
+      return command("placement.unpin", { placements: placements ?? pinned });
+    },
+    "placement.pinOthers": pinOthers,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
     "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
       command("placement.toGround", { placements, ...more }),
@@ -2191,6 +2225,14 @@ export function Editor() {
                 </Do>{" "}
                 <Do name="motion.drawPath" aria-pressed={drawing !== undefined}>
                   Go there
+                </Do>{" "}
+                {every.some(({ pinned }) => pinned) ? (
+                  <Do name="placement.unpin">Pinned: let go</Do>
+                ) : (
+                  <Do name="placement.pin">Pin this</Do>
+                )}{" "}
+                <Do name="placement.pinOthers" aria-pressed={stillSet.length > 0}>
+                  Pin all others
                 </Do>
                 {drawing && <later.Places count={drawing.count} path={paths[drawing.placement]} />}
                 {group && (
@@ -2233,6 +2275,11 @@ export function Editor() {
       {trouble?.refused && (
         <p role="alert" key={trouble.why}>
           {trouble.why}{" "}
+          {trouble.at && (
+            <Do name="placement.unpin" given={{ placements: [trouble.at] }}>
+              Let go
+            </Do>
+          )}
           {trouble.fix && (
             <details>
               <summary data-do="view.hide">How to fix</summary>

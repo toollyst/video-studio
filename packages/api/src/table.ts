@@ -1472,6 +1472,24 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"p\":[1,1,1]}",
   },
   {
+    name: "placement.pin", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "고정하기", en: "Pin" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "placement.pinOthers", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "나머지를 세트로", en: "Pin all others" },
+    args: [
+      { name: "keep", is: "a list, each pl_…", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"keep\":[\"pl_…\"]}",
+  },
+  {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
     args: [
@@ -1517,6 +1535,15 @@ export const TABLE = [
       { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "placement", "here"],
+    example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "placement.unpin", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "고정 풀기", en: "Let go" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+    ],
+    when: ["engine", "placement"],
     example: "{\"placements\":[\"pl_…\"]}",
   },
   {

@@ -27,6 +27,8 @@ test("a key means the same on every keyboard", () => {
     ["Shift+KeyP P", "Linux", "motion.setPointAt"],
     ["KeyP p", "Linux", "motion.drawPath"],
     ["Ctrl+KeyP p", "Linux", undefined],
+    ["KeyG g", "Linux", "placement.pin"],
+    ["Shift+KeyG G", "Linux", "placement.pinOthers"],
     ["Digit2 é", "Win32", "shot.cutTo2"],
     ["Alt+Digit9 9", "Linux", "shot.setCamera9"],
     ["Alt+Digit1 ¡", "MacIntel", "shot.setCamera1"],
