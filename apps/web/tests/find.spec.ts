@@ -94,8 +94,12 @@ const twoLayers = async (page: Page) => {
 async function asked(page: Page): Promise<string[]> {
   const all = await page.evaluate(() =>
     (window as unknown as { asked: string[] }).asked.splice(0).map((one) => {
-      const { by, when, ...rest } = JSON.parse(one);
-      return JSON.stringify(rest);
+      const { by, when, args = {}, ...rest } = JSON.parse(one);
+      // In which order somebody says them makes no difference.
+      const sorted = Object.keys(args)
+        .sort()
+        .map((name) => [name, args[name]]);
+      return JSON.stringify({ ...rest, args: Object.fromEntries(sorted) });
     }),
   );
   // New ids are chance. The ones of the project stay, or a wrong one would look like the right one.
@@ -151,6 +155,7 @@ const goesOn = async (page: Page) => {
   await page.keyboard.press("Enter");
 };
 const box = presses("Box (prop)");
+const ball = (page: Page) => row(page, "Ball").click();
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
@@ -266,6 +271,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],
   "placement.rotate": [box, types("turn y", "30"), ["0 30 0"]],
   "placement.scale": [box, types("size", "2"), ["2"]],
+  "placement.turnBy": [ball, { by: 30, axis: "y", around: undefined, t: undefined }, ["30", "y"]],
+  "placement.growBy": [ball, { by: 2, t: undefined }, ["2"]],
   "placement.setLabel": [
     both(box, (page) => row(page, "Box").dblclick()),
     types("Its name in this scene", "Red"),
@@ -431,7 +438,7 @@ test("everything that can be done is found, and what cannot be done says why", a
   const placed = "Choose something in a scene first";
   const reasons = Object.entries({
     "entity.rename entity.setBody entity.setMaterial": "Choose a thing first",
-    "placement.delete placement.move placement.rotate placement.scale": placed,
+    "placement.delete placement.move placement.rotate placement.scale placement.turnBy": placed,
     "motion.clear motion.setPointAt motion.setPointName placement.toGround": placed,
     "shot.delete shot.duplicate shot.rename shot.reorder": "Choose a shot first",
     "shot.setEnabled shot.setNote shot.setNumber": "Choose a shot first",
@@ -439,7 +446,7 @@ test("everything that can be done is found, and what cannot be done says why", a
     "history.undoThis": "Choose something first",
     "view.back": "Nobody looked around",
   }).flatMap(([names, why]) => names.split(" ").map((name) => [name, why] as const));
-  expect(reasons).toHaveLength(21);
+  expect(reasons).toHaveLength(22);
   await asked(page);
   for (const [name, why] of reasons) {
     await input(page).fill(TABLE.find((one) => one.name === name)?.title.en ?? "");
