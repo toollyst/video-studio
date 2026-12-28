@@ -100,6 +100,16 @@ impl History {
         project: &mut Project,
         envelope: Envelope,
     ) -> Result<Vec<Place>, Refusal> {
+        let by = envelope.by.clone();
+        let done = self.done_by(project, envelope);
+        done.map_err(|refusal| refusal.told(&by))
+    }
+
+    fn done_by(
+        &mut self,
+        project: &mut Project,
+        envelope: Envelope,
+    ) -> Result<Vec<Place>, Refusal> {
         (self.logged, self.left, self.baked) = (None, Vec::new(), Vec::new());
         sees(project, &envelope)?;
         let to = match envelope.name.as_str() {
@@ -140,7 +150,7 @@ impl History {
         let done = commands::run(&mut work, &envelope.name, envelope.args.clone());
         if let Err(refusal) = done.and_then(|()| work.check()) {
             work.take_back();
-            return Err(refusal);
+            return Err(refusal.told(&envelope.by));
         }
         let touched = work.touched();
         let seen = look(work.project, &touched);

@@ -1,6 +1,6 @@
 {
   "keyframe 키프레임": ["motion.setPointAt", "motion.setPointName"],
-  "pen spline 펜 스플라인": ["motion.drawPath"],
+  "spline waypoint 스플라인": ["motion.drawPath"],
   "viewport 뷰포트": ["view.quality", "engine.views"],
   "object 오브젝트 actor": ["entity.create"],
   "instance 인스턴스": ["placement.drop"],
@@ -24,6 +24,8 @@
   "scale": ["placement.scale"],
   "snap floor drop 스냅 착지": ["placement.toGround"],
   "parent 부모 link constrain": ["placement.setParent"],
+  "lock 잠금 잠그기 freeze": ["placement.pin", "placement.pinOthers"],
+  "unlock 잠금풀기": ["placement.unpin"],
   "skybox": ["scene.setSky"],
   "playhead": ["play.seek"],
   "orbit": ["view.look"],

@@ -72,6 +72,7 @@ export default defineConfig({
         "parts",
         "parent",
         "paths",
+        "pin",
         "picture",
         "plan",
         "play",

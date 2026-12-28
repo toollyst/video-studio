@@ -163,7 +163,13 @@ fn whatever_is_done_nothing_is_broken() {
                             Place::Placement(scene, id) => Place::Motion(scene, id),
                             _ => at,
                         };
-                        let mut now = world.project.record(&at).expect(&text);
+                        let Some(mut now) = world.project.record(&at) else {
+                            // It went away with what it was.
+                            let of = is.0.get("entity").and_then(|is| is.is.text());
+                            let of = of.and_then(kino_document::EntityId::parse).unwrap();
+                            assert!(!world.project.entities.contains_key(&of), "{text}");
+                            continue;
+                        };
                         if let Is::Object(fields) = &mut now.is {
                             fields.retain(|(name, _)| name != "pinned" && name != "label");
                         }

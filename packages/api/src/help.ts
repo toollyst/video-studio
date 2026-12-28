@@ -1066,6 +1066,18 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       p: "Where it goes, in meters.",
     },
   },
+  "placement.pin": {
+    help: "Pins these: from then on nobody can move, change or take them out by accident, and a press goes through them to what is behind. How they move stays too, and is still seen. What goes along with something else goes on doing that. They can still be called something else, and what they are made of can change.",
+    args: {
+      placements: "What stays as it is.",
+    },
+  },
+  "placement.pinOthers": {
+    help: "Pins everything else in a scene, but no cameras, lights and sounds.",
+    args: {
+      keep: "What stays free, all in one scene. How it is until now does not change.",
+    },
+  },
   "placement.rotate": {
     help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is.",
     args: {
@@ -1100,6 +1112,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placements: "What goes there, all in one scene.",
       t: "The moment of the scene at which it stands there. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.unpin": {
+    help: "Lets these go again. They are as they were when they were pinned.",
+    args: {
+      placements: "What can be changed again.",
     },
   },
   "placement.vary": {

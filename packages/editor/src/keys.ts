@@ -11,6 +11,8 @@ export const KEYS = {
   "motion.deletePoints": "Delete",
   "motion.drawPath": "P",
   "motion.setPointAt": "Shift+P",
+  "placement.pin": "G",
+  "placement.pinOthers": "Shift+G",
   "placement.toGround": "D",
   "plan.fit": "F",
   "play.toggle": "Space",
@@ -73,6 +75,10 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   }
   if (is("d") && alone) return { does: "placement.toGround" };
   if (is("f") && alone) return { does: "plan.fit" };
+  if (is("g") && alone) return { does: "placement.pin" };
+  if (is("g") && shiftKey && !(ctrlKey || metaKey || altKey)) {
+    return { does: "placement.pinOthers" };
+  }
   if (is("v") && alone) return { does: "view.swap" };
   if (is("p") && alone) return { does: "motion.drawPath" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };

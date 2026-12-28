@@ -18,6 +18,8 @@ export type Trouble = {
   /** A command was refused. That is said at the bottom of the page. */
   refused?: boolean;
   fix?: string | undefined;
+  /** What is pinned and in the way. */
+  at?: string | undefined;
 };
 
 type Props = {

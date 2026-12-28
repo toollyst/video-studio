@@ -326,7 +326,12 @@ fn refused(one: Broken) -> Refusal {
         Rule::Slots => Code::WrongSlot,
         Rule::Range => Code::OutOfRange,
     };
-    Refusal::new(code, one.say).fix(one.fix)
+    let at = match one.at {
+        Place::Placement(_, id) | Place::Within(_, id) if code == Code::Pinned => Some(id),
+        _ => None,
+    };
+    let refusal = Refusal::new(code, one.say).fix(one.fix);
+    Refusal { at, ..refusal }
 }
 
 pub fn there<T>(found: Option<T>, what: &str, id: impl Display) -> Done<T> {
