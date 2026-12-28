@@ -196,6 +196,11 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const usual = meant(here).entity?.category;
     return [pick("category", "Category", categories(usual), usual)];
   },
+  "entity.setCruise": (here) => {
+    const usual = Number(((meant(here).entity?.speed ?? 1) * 3.6).toFixed(1));
+    const as = (kmh: number) => kmh / 3.6;
+    return [{ arg: "speed", label: "How fast it goes, in km/h", type: "number", usual, as }];
+  },
   "entity.setBody": (here) => {
     const { entity } = meant(here);
     const [row] = measuresOf(entity) ?? [];

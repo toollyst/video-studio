@@ -9,6 +9,7 @@ export const KEYS = {
   "history.redo": "Ctrl+Shift+Z",
   "history.undoThis": "Ctrl+Alt+Z",
   "motion.deletePoints": "Delete",
+  "motion.drawPath": "P",
   "motion.setPointAt": "Shift+P",
   "placement.toGround": "D",
   "plan.fit": "F",
@@ -73,6 +74,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (is("d") && alone) return { does: "placement.toGround" };
   if (is("f") && alone) return { does: "plan.fit" };
   if (is("v") && alone) return { does: "view.swap" };
+  if (is("p") && alone) return { does: "motion.drawPath" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };
   return alone && (key === "Delete" || key === "Backspace") ? { does: "shot.delete" } : undefined;
 }

@@ -28,6 +28,7 @@ import type {
   PlayState,
   Recount,
   Refused,
+  Sight,
   Used,
   What,
 } from "./bridge/messages.ts";
@@ -59,6 +60,7 @@ import { shortcut, takesText, UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import type { Carried, Vary } from "./move/carry.ts";
 import { together } from "./move/command.ts";
+import type { Drawer, Drawn } from "./move/draw.ts";
 import { pathInWorld, wayInside } from "./move/frame.ts";
 import {
   hold,
@@ -302,6 +304,15 @@ export function Editor() {
   /** Whether something of the library is carried over the pictures, and how to put it down. */
   const [carrying, setCarrying] = useState(false);
   const setDown = useRef<() => void>(undefined);
+  /** The way that is being drawn, and what does that. */
+  const [drawing, setDrawing] = useState<Drawn>();
+  const drawer = useRef<Drawer>(undefined);
+  /** When everything is done that hands did, and nobody draws any more. */
+  const idle = useSteady((): Promise<void> => {
+    const drawn = drawer.current?.finish();
+    // What a hand does from now on is not waited for.
+    return drawn ? drawn.then(() => turns.current) : turns.current;
+  });
   const [vary, setVary] = useState<Vary>({ turn: 0, size: 0 });
   /** What is typed in one field right after the other one must not bring back what was there. */
   const differs = (what: Partial<Vary>) => setVary((old) => ({ ...old, ...what }));
@@ -366,6 +377,8 @@ export function Editor() {
       gone = true;
       running.current = undefined;
       held.current = undefined;
+      drawer.current = undefined;
+      setDrawing(undefined);
       setPlaying(false);
       setBegins(false);
       const reopens = isCard || (broke && performance.now() - again.current > SOON);
@@ -794,7 +807,7 @@ export function Editor() {
     async (command: Command, inTurn = false): Promise<Done | Refused | undefined> => {
       try {
         // What was typed or done by hand comes before what is pressed right after it.
-        if (!inTurn && !command.name.startsWith("drag.")) await turns.current;
+        if (!inTurn && !command.name.startsWith("drag.")) await idle();
         const said = await running.current?.run(inTurn ? command : atThisMoment(command));
         if (!said) return said;
         if ("refused" in said) {
@@ -817,7 +830,7 @@ export function Editor() {
         refuse(error);
       }
     },
-    [refuse, atThisMoment],
+    [refuse, atThisMoment, idle],
   );
   /** Says whether it was done. */
   const run = useCallback(
@@ -890,6 +903,8 @@ export function Editor() {
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
+    // Whoever does something else has drawn enough.
+    drawer.current?.finish();
     const before = turns.current;
     const { promise, resolve } = Promise.withResolvers<void>();
     turns.current = before.then(() => promise);
@@ -987,6 +1002,46 @@ export function Editor() {
     over: () => setCarrying(false),
   };
 
+  /** Lets somebody press where what is chosen goes, or that is over. */
+  function drawPath() {
+    if (drawer.current) return drawer.current.finish();
+    const [now, one] = [moment(atOnce()), picked[0]];
+    if (!later || !now || !one) return;
+    standStill(now);
+    const grows = other === "above" && !swapped;
+    if (grows) setSwaps({ ...swaps, [room]: true });
+    drawer.current = later.draw(window, {
+      placement: one.id,
+      now,
+      into: layerId ? { into: layerId } : {},
+      engine: () => running.current,
+      moment: (isPlan) => seenIn.current(isPlan).now,
+      sight: (isPlan) => seenIn.current(isPlan).sight,
+      start: () => {
+        const it = drawer.current;
+        drawer.current = undefined;
+        const started = startDrag("motion.drawPath", now.shot);
+        // It has its own keys.
+        held.current = undefined;
+        drawer.current = it;
+        return started;
+      },
+      shows: (is) => {
+        setDrawing(is);
+        if (is) return;
+        drawer.current = undefined;
+        if (grows) setSwaps((all) => ({ ...all, [room]: false }));
+      },
+      refuse,
+    });
+  }
+  /** What is on screen now, also for what began when it was something else. */
+  const seenIn = useRef((_isPlan: boolean): { now?: Moment; sight?: Sight } => ({}));
+  seenIn.current = (isPlan) => {
+    const now = moment(atOnce(), isPlan ? plan.eye : undefined);
+    const sight = isPlan ? plan.sight : look.camera;
+    return { ...(now && { now }), ...(sight && { sight }) };
+  };
   /** Begins to move what is chosen, when that is the first thing that was touched. */
   function grab(touched: Touched, { whole, alone }: Keys, turn: Turn): Moving | undefined {
     const held = heldOf(touched);
@@ -1301,7 +1356,13 @@ export function Editor() {
     const is = store.saving.value?.state;
     const saves = is === "saving" || is === "failed";
     const gone = is === "none";
-    if (saves || isTyping() || (gone && engine?.history.value.undo)) event.preventDefault();
+    // What is made for somebody, or brought in, is nowhere else yet. The rest comes by itself.
+    const makes = list.value.some(
+      ({ kind, state }) =>
+        (kind === "export" || kind === "import") && state !== "done" && state !== "failed",
+    );
+    const loses = saves || makes || isTyping() || (gone && engine?.history.value.undo);
+    if (loses) event.preventDefault();
   });
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => leave(event);
@@ -1339,6 +1400,11 @@ export function Editor() {
   const every = placementsOf(outline, all);
   /** What a hand on the picture moves: a path in another scene has nothing to do with this one. */
   const picked = every.filter(({ scene }) => scene === inView);
+  const isOther = drawing !== undefined && picked[0]?.id !== drawing.placement;
+  useEffect(() => {
+    // Somebody chose something else, or went elsewhere.
+    if (isOther) drawer.current?.finish();
+  }, [isOther]);
   const seenPaths = picked.flatMap(({ id, moves }): [string, Path][] => {
     const path = moves && paths[id];
     const is = look.where[id];
@@ -1408,7 +1474,7 @@ export function Editor() {
   const typedFirst = async (does: () => unknown) => {
     if (isTyping()) {
       // A number is read before it is sent.
-      await turns.current;
+      await idle();
       await running.current?.ask("engine.card");
     }
     return does();
@@ -1552,6 +1618,15 @@ export function Editor() {
       }));
     },
     "view.paths": ({ all }) => setAllPaths((is) => all ?? !is),
+    "path.to": ({ point, nth, higher, aside }) => {
+      const [width, height] = shapeOf(settings?.size);
+      const at = { spot: point, aspect: width / height, isPlan: false };
+      const how = { nth: nth ?? 0, higher: higher ?? 0, aside: aside ?? 0 };
+      return drawer.current?.to(at, how);
+    },
+    "path.back": () => drawer.current?.back(),
+    "path.finish": () => drawer.current?.finish(),
+    "path.cancel": () => drawer.current?.cancel(),
     "window.second": ({ shows }) => showSecond(shows),
     "layout.resize": ({ edge, size }) => {
       const now = within({ ...sizes, [edge]: size });
@@ -1639,6 +1714,7 @@ export function Editor() {
     plan: planScene !== undefined,
     folder: picker() !== undefined,
     dragging,
+    drawing: drawing !== undefined,
     list: listed,
     later: false,
   };
@@ -1700,6 +1776,7 @@ export function Editor() {
   const own: { [N in Name]?: (args: Args[N]) => unknown } = {
     "camera.createFromView": placeCamera,
     "history.undoThis": undoThis,
+    "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
     "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
@@ -1733,6 +1810,8 @@ export function Editor() {
    * Returns why nothing was done, when that is clear at once.
    */
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
+    // As long as a way is drawn, this takes back its last place.
+    if (name === "history.undo" && drawer.current) return void drawer.current.back();
     const no = why(name, facts.value, given);
     // What is on its way can be taken back too, and only the engine knows about that.
     if (no && !/^history\.(un|re)do$/.test(name)) return refused("badValue", no);
@@ -2043,6 +2122,7 @@ export function Editor() {
             show={chooseShow}
             free={isFree}
             carrying={carrying}
+            drawing={drawing && later && <later.Drawing beside={drawing.beside} />}
             hit={below.hit}
           >
             <Picture id="main" what={big} quality={QUALITIES[quality]} {...shared} />
@@ -2108,7 +2188,11 @@ export function Editor() {
                 <Undo />{" "}
                 <Do name="motion.setPointAt" aria-pressed={here !== undefined}>
                   Be here at {says}
+                </Do>{" "}
+                <Do name="motion.drawPath" aria-pressed={drawing !== undefined}>
+                  Go there
                 </Do>
+                {drawing && <later.Places count={drawing.count} path={paths[drawing.placement]} />}
                 {group && (
                   <later.AllFields
                     key={JSON.stringify(group)}
@@ -2164,7 +2248,7 @@ export function Editor() {
           setOpen={setListed}
           engine={engine}
           tell={tell}
-          settled={() => turns.current}
+          settled={idle}
           app={app}
           here={{
             en: chosenIn(outline, chosen).entity?.id,

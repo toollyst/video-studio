@@ -37,6 +37,8 @@ mod keys_tests;
 #[cfg(test)]
 mod landing_tests;
 mod onion;
+#[cfg(test)]
+mod step_tests;
 pub use onion::Onion;
 mod paths;
 pub(crate) mod pictures;

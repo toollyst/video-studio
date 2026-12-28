@@ -379,6 +379,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       category: "What it counts as from now on.",
     },
   },
+  "entity.setCruise": {
+    help: "Says how fast an entity usually goes. Ways that are drawn with `motion.drawPath` from now on take as long as that says, and those that are there stay as they are.",
+    args: {
+      entity: "The entity.",
+      speed: "In meters per second, more than 0. Without it as fast as its category: 1.4 for people, 13.9 for vehicles, and 1 for all others.",
+    },
+  },
   "entity.setMaterial": {
     help: "Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1.",
     args: {
@@ -717,6 +724,17 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
+  "motion.drawPath": {
+    help: "Lets something go to these places, one after another, as fast as it usually goes. It begins at this moment from where it stands. What has a path already goes on from the end of that, and nothing before changes. It comes to each place just when a frame begins.",
+    args: {
+      placement: "What goes there.",
+      points: "The places, each as seen from what it goes along with, which mostly is the world.",
+      t: "The moment of the scene. One that has a path leaves the end of it then, or when it gets there if that is later. Without this it does at once.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      seed: "What all new ids come from.",
+    },
+  },
   "motion.evenSpeed": {
     help: "Makes something equally fast on its whole path. It begins, ends and stays when it did.",
     args: {
@@ -986,6 +1004,27 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "part.fetch": {
     help: "Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more.",
     args: {},
+  },
+  "path.back": {
+    help: "Takes the last place of the way that is being drawn back. When there is none it is over.",
+    args: {},
+  },
+  "path.cancel": {
+    help: "Gives up the way that is being drawn, as if nothing had been.",
+    args: {},
+  },
+  "path.finish": {
+    help: "Ends the way that is being drawn. It is one step.",
+    args: {},
+  },
+  "path.to": {
+    help: "Lets the way that is being drawn go on to a point of the picture.",
+    args: {
+      point: "The point of what is filmed, from (0, 0) at the top left to (1, 1).",
+      nth: "Which of the surfaces there, one behind the other, the first being 0.",
+      higher: "So many meters higher than that.",
+      aside: "So many meters to the right the middle of the way there is bent, below 0 to the left.",
+    },
   },
   "picture.add": {
     help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",
@@ -1569,6 +1608,23 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Chooses what the small picture beside the big one shows.",
     args: {
       what: "The scene from above, or what is chosen, alone.",
+    },
+  },
+  "view.step": {
+    help: "Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before.",
+    args: {
+      placement: "What goes there.",
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      point: "From (0, 0) at the top left to (1, 1).",
+      aspect: "The width of the picture divided by its height.",
+      nth: "Which of the surfaces there, one behind the other, the first being 0. After the last one comes the first again.",
+      from: "From where it goes there, as `p` has it in the answer to this. Without it from where it is.",
     },
   },
   "view.swap": {

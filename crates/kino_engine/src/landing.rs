@@ -3,9 +3,10 @@
 use std::cell::RefCell;
 
 use kino_commands::Refusal;
-use kino_commands::others::LandingOf;
+use kino_commands::others::{LandingOf, StepOf};
 use kino_document::{Field, Json, Project};
-use kino_evaluate::{Kept, LetGo};
+use kino_evaluate::{Kept, LetGo, StepTo, apply, undone};
+use kino_math::{FLICKS_PER_SECOND, Time, length, subtract};
 
 use crate::ask::there;
 use crate::outline::{object, or_nothing, text};
@@ -57,5 +58,61 @@ pub fn answer_landing(
         ("s", [to.s; 3].write()),
         ("on", or_nothing(to.on)),
         ("side", text(to.side)),
+    ]))
+}
+
+/// The answer to `view.step`.
+pub fn answer_step(project: &Project, kept: &RefCell<Kept>, args: StepOf) -> Result<Json, Refusal> {
+    let kept = &mut *kept.borrow_mut();
+    let id = args.placement;
+    if args.aspect <= 0.0 {
+        return Err(Refusal::bad("\"aspect\" is not more than 0"));
+    }
+    there(project, id)?;
+    args.camera.map_or(Ok(()), |id| there(project, id))?;
+    let which = Which {
+        film: (args.film, args.n),
+        scene: (args.scene, args.t),
+        shot: args.shot,
+        through: Which::through(args.camera, args.view),
+    };
+    let seen = which.at(project, kept)?;
+    let (scene, entity) = (project.placements[&id].0, project.placements[&id].1.entity);
+    if seen.scene != Some(scene) {
+        return Err(Refusal::bad(format!("{id} is not in this scene")));
+    }
+    let (kept, project) = kept.in_shot(project, seen.shot);
+    let within = kept
+        .whereabouts(project, id, seen.t)
+        .map_err(Refusal::bad)?
+        .within;
+    let how = StepTo {
+        point: args.point,
+        aspect: args.aspect,
+        nth: usize::try_from(args.nth.unwrap_or_default()).unwrap_or_default(),
+        from: args.from.map(|p| within.map_or(p, |frame| frame.place(p))),
+    };
+    let to = kept.step(project, (scene, seen.t, &seen.at), id, &how);
+    let to = to.map_err(Refusal::bad)?;
+    let p = match within.map(|frame| (frame.p, undone(&frame.axes()))) {
+        Some((_, None)) => {
+            let why = "what it goes along with has no size then";
+            return Err(Refusal::bad(why));
+        }
+        Some((at, Some(back))) => apply(&back, subtract(to.p, at)),
+        None => to.p,
+    };
+    let meters = length(subtract(to.p, to.from));
+    let speed = project
+        .entities
+        .get(&entity)
+        .map_or(1.0, |entity| entity.speed());
+    let time = Time::from_flicks((meters / speed * FLICKS_PER_SECOND as f64) as i64);
+    Ok(object([
+        ("p", p.write()),
+        ("at", to.p.write()),
+        ("on", or_nothing(to.on)),
+        ("meters", meters.write()),
+        ("time", time.write()),
     ]))
 }

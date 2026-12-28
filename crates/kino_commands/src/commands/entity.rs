@@ -70,6 +70,18 @@ define! {
         ],
     }
 
+    /// Says how fast an entity usually goes. Ways that are drawn with `motion.drawPath` from now on
+    /// take as long as that says, and those that are there stay as they are.
+    Command "entity.setCruise" => set_cruise, Edit, Quick,
+        ["보통 빠르기", "Say how fast it usually goes"],
+    SetCruise {
+        /// The entity.
+        entity: EntityId,
+        /// In meters per second, more than 0. Without it as fast as its category: 1.4 for people,
+        /// 13.9 for vehicles, and 1 for all others.
+        speed: Option<f64> => ["1.4", "13.9"],
+    }
+
     /// Makes another entity that is the same, right after it in the library. From then on
     /// neither changes with the other one. It stands nowhere yet.
     Command "entity.duplicate" => duplicate, Edit, Quick,
@@ -267,6 +279,16 @@ fn set_category(work: &mut Work, args: SetCategory) -> Done {
     let category = counted(args.category)?;
     let at = Place::Entity(args.entity);
     work.set(at, &[Step::Field("category")], &category)
+}
+
+fn set_cruise(work: &mut Work, args: SetCruise) -> Done {
+    work.entity(args.entity)?;
+    if args.speed.is_some_and(|is| !(is > 0.0 && is.is_finite())) {
+        let why = Refusal::bad("\"speed\" is more than 0");
+        return Err(why.fix("leave it out for the usual one of its category"));
+    }
+    let at = Place::Entity(args.entity);
+    work.set(at, &[Step::Field("cruise")], &args.speed)
 }
 
 fn duplicate(work: &mut Work, args: Duplicate) -> Done {

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kino_document::{
     Along, Axes, Change, Field, FilmId, Layer, LayerId, Motion, Pace, Path, Place, PlacementId,
-    Point, PointId, SceneId, Shot, Step, Take, TakeId, TurnAxes, range,
+    Point, PointId, SceneId, SeedId, Shot, Step, Take, TakeId, TurnAxes, range,
 };
 use kino_evaluate::{
     Elsewhere, FilmFrames, Kept, Now, Rests, SAME, axes_elsewhere, corner_of, curves_of,
@@ -374,6 +374,12 @@ impl When {
         }
     }
 
+    /// A moment of its own time, and when that is in the scene, if ever.
+    pub fn at(scene: Option<Time>, own: Time) -> Self {
+        let is = Self::brief(own);
+        Self { scene, ..is }
+    }
+
     /// This moment, and what is less than two points have to be apart from it.
     fn brief(t: Time) -> Self {
         Self {
@@ -533,7 +539,7 @@ pub fn no_use(what: &str) -> Refusal {
 }
 
 /// What the layer has to say so that something is seen at `p`, also a camera on an arm.
-fn says(
+pub fn says(
     work: &Work,
     id: PlacementId,
     layer: Option<&Layer>,
@@ -559,7 +565,7 @@ fn under(work: &Work, id: PlacementId, t: Time, p: [f64; 3], moves: bool) -> Don
 
 /// A point has a time already, and is moved, or it is a new one. Whatever stood still when the
 /// shot on screen began still stands there then, so that no shot before it looks different.
-fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
+pub fn set_point_at(work: &mut Work, args: SetPointAt) -> Done {
     let id = args.placement;
     let mut ask = Ask {
         scene: work.placement(id)?.0,
@@ -704,6 +710,35 @@ fn set_point_name(work: &mut Work, args: SetPointName) -> Done {
         (!name.0.is_empty()).then(|| name.0.write()),
     );
     work.change(Change::Set { at, path, to })
+}
+
+/// Makes a path that begins at `now` where it stands then and comes to `p` a moment later.
+pub fn begin_at(
+    work: &mut Work,
+    (scene, id): (SceneId, PlacementId),
+    spot: Option<Spot>,
+    (now, p): (&When, [f64; 3]),
+    seed: SeedId,
+) -> Done {
+    let motion = work.project.motions.get(&(scene, id));
+    let layer = motion.zip(spot).and_then(|(motion, spot)| spot.is(motion));
+    let back = work.placement(id)?.1.clock.runs_back();
+    let later = if back { -2 } else { 2 } * (BRIEF + 1);
+    let when = When {
+        start: now.t,
+        ..When::brief(Time::from_flicks(now.t.flicks().saturating_add(later)))
+    };
+    let ask = Ask {
+        scene,
+        id,
+        p: says(work, id, layer, now.now(), p)?,
+        when,
+        take: TakeId::parse(&seed.nth(0, "tk")),
+        layer: LayerId::parse(&seed.nth(1, "ly")),
+        point: PointId::parse(&seed.nth(2, "pt")),
+        first: PointId::parse(&seed.nth(3, "pt")),
+    };
+    begin(work, &ask, spot, New::of(motion))
 }
 
 /// Makes a path of two points, because one alone does not move anything: where it was when

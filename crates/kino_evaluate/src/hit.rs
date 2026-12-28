@@ -187,6 +187,8 @@ pub struct Foot {
     pub middle: f64,
     /// And how high its uppermost point is.
     pub top: f64,
+    /// How far all of it reaches along x and z to either side, on average.
+    pub half: [f64; 2],
 }
 
 impl Foot {
@@ -197,6 +199,7 @@ impl Foot {
             at,
             middle: 0.0,
             top: 0.0,
+            half: [0.0; 2],
         }
     }
 }
@@ -291,6 +294,7 @@ impl<'a> Ground<'a> {
                 at: [middle(0), least[1], middle(2)],
                 middle: top / 2.0,
                 top,
+                half: [0, 2].map(|i| (most[i] - least[i]) / 2.0),
             });
         }
         let tree = (feet.len() > 8).then(|| {

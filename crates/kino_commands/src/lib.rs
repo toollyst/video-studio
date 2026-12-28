@@ -17,6 +17,8 @@ mod cut_tests;
 #[cfg(test)]
 mod data_tests;
 #[cfg(test)]
+mod draw_tests;
+#[cfg(test)]
 mod early_tests;
 mod envelope;
 #[cfg(test)]
