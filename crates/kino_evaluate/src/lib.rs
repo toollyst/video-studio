@@ -122,7 +122,7 @@ pub use stack::{
 pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use step::{Step, StepTo};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
-pub use time_map::{scene_time, spans, speed};
+pub use time_map::{scene_time, spans, speed, speed_of};
 pub use trace::Trace;
 pub use trail::{Frames, Trail, Trails};
 pub use way::{

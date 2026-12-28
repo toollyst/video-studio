@@ -95,7 +95,15 @@ function newProject(sky: "day" | "color"): Outline {
     return { id: PLACED[id] ?? `pl_${id}`, order: id, entity: id, ...at };
   };
   const words = { name: "", note: "", off: false };
-  const shot = { order: "a0", number: "1", kind: "live", scene: SCENE, length: 1, ...words };
+  const shot = {
+    order: "a0",
+    number: "1",
+    kind: "live",
+    scene: SCENE,
+    length: 1,
+    rate: [1, 1] as [number, number],
+    ...words,
+  };
   return {
     name: "",
     shotNumbers: "tens",

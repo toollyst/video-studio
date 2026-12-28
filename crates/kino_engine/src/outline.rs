@@ -6,7 +6,9 @@ use kino_document::{
     Sky, Value, kind_at, version_of,
 };
 
-use kino_evaluate::{angles_of, finish_of, goes_somewhere, only_follows, rig_shown, written};
+use kino_evaluate::{
+    angles_of, finish_of, goes_somewhere, only_follows, rig_shown, speed_of, written,
+};
 
 use crate::problems::count;
 
@@ -25,7 +27,7 @@ use crate::problems::count;
 ///            "grade":{"bright":0, "contrast":1, "temperature":6500, "tint":0,
 ///                     "compress":false}}],
 ///  "shots":[{"id":"", "order":"", "film":"", "number":"", "kind":"", "scene":"", "camera":"",
-///            "length":0, "name":"", "note":"", "off":false}],
+///            "length":0, "rate":[1,1], "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
 ///                 "q":[0,0,0,1], "turn":{"e":[0,0,0],"order":"YXZ"}, "turns":false, "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
 ///                 "pinned":false, "shown":true}],
@@ -255,6 +257,7 @@ fn shot(id: ShotId, film: FilmId, shot: &Shot) -> Json {
         ("scene", or_nothing(shot.scene)),
         ("camera", or_nothing(shot.camera)),
         ("length", number(shot.length.flicks())),
+        ("rate", speed_of(shot).write()),
         ("name", text(&shot.name)),
         ("note", text(&shot.note)),
         ("off", Is::Bool(shot.off).into()),

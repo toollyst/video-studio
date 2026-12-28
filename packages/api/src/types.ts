@@ -94,6 +94,7 @@ export type CommandName =
   | "scene.setNumber"
   | "scene.setSky"
   | "shot.add"
+  | "shot.again"
   | "shot.cutTo"
   | "shot.delete"
   | "shot.duplicate"
@@ -105,6 +106,7 @@ export type CommandName =
   | "shot.setEnabled"
   | "shot.setNote"
   | "shot.setNumber"
+  | "shot.setTimeMap"
   | "shot.split"
   | "shot.trim"
   | "value.set";
@@ -1980,6 +1982,15 @@ export type Args = {
     /** The shot before it. `null` is the beginning of the film. */
     after?: string | null | undefined;
   };
+  /** Shows what a shot shows once more, right after it, with another camera. */
+  "shot.again": {
+    /** The new shot. */
+    id: string;
+    /** The one that is there already. */
+    shot: string;
+    /** The camera of its scene that the new one is taken with. */
+    camera: string;
+  };
   /** Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot. */
   "shot.cutTo": {
     /** The new shot, which has the rest. */
@@ -2019,11 +2030,13 @@ export type Args = {
     /** What it is called from now on. */
     name: string;
   };
-  /** Puts a shot at another place of its film. */
+  /** Puts a shot at another place of its film, or several. */
   "shot.reorder": {
     /** The shot. */
     shot: string;
-    /** The shot before it. `null` is the beginning of the film. */
+    /** Others that go along. All of them stand in the same order then as now. */
+    with?: string[] | null | undefined;
+    /** The shot before them. `null` is the beginning of the film. */
     after: string | null;
   };
   /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. */
@@ -2073,6 +2086,15 @@ export type Args = {
     shot: string;
     /** One line, which no other shot of the film has or had. */
     number: string;
+  };
+  /** Lets all of the scene in a shot run at one speed. What goes along with the shot is heard at the same picture as before. */
+  "shot.setTimeMap": {
+    /** The shot. */
+    shot: string;
+    /** How fast, as a fraction: [3,10] is 30 %. 0 stands still at its first picture, and below 0 it runs back, from its last picture to its first. */
+    rate: [number, number];
+    /** What stays: `action` is all that happens in it, and then it lasts longer or shorter, in whole frames. `length` is how long it is. Without it `action`. */
+    keep?: "action" | "length" | null | undefined;
   };
   /** Cuts a shot in two, right before the frame that is on screen at this moment. */
   "shot.split": {
@@ -2735,6 +2757,7 @@ export type Answers = {
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
   "shot.add": Done | Refused;
+  "shot.again": Done | Refused;
   "shot.cutTo": Done | Refused;
   "shot.delete": Done | Refused;
   "shot.duplicate": Done | Refused;
@@ -2753,6 +2776,7 @@ export type Answers = {
   "shot.setEnabled": Done | Refused;
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
+  "shot.setTimeMap": Done | Refused;
   "shot.split": Done | Refused;
   "shot.trim": Done | Refused;
   "sound.add": Record<string, never> | Refused;
@@ -3696,6 +3720,8 @@ export type ShotRow = {
   camera: string | null;
   /** In flicks. */
   length: number;
+  /** How fast its scene runs, or `null` when that changes. */
+  rate: [number, number] | null;
   name: string;
   note: string;
   /** Whether it is left out of the film. It keeps its place. */

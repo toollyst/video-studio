@@ -4,7 +4,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Command, Name, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
-import { Numbers, short, useLength, useTimeText } from "./Numbers.tsx";
+import { fraction, Numbers, short, useLength, useTimeText } from "./Numbers.tsx";
 import { type Now, useEnds } from "./OverTime.tsx";
 
 /** How time goes for one thing alone, and which moment of its own it is at `t`. */
@@ -25,14 +25,6 @@ const EVERY: [string, string][] = [
   ["3", "3 frames"],
   ["4", "4 frames"],
 ];
-
-/** `0.5` is `[1, 2]`. */
-function fraction(speed: number) {
-  const [of, all] = [Math.round(speed * 10_000), 10_000];
-  const most = (a: number, b: number): number => (b ? most(b, a % b) : a);
-  const by = Math.abs(most(all, of)) || 1;
-  return [of / by, all / by];
-}
 
 type Props = {
   engine: Engine | undefined;

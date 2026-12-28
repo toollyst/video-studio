@@ -15,6 +15,14 @@ const KMH = 3.6;
 /** With so many places behind the point at most, and never -0. */
 export const short = (x: number, places = 3) => String(Number(x.toFixed(places)) + 0);
 
+/** `0.5` is `[1, 2]`. */
+export function fraction(speed: number): [number, number] {
+  const [of, all] = [Math.round(speed * 10_000), 10_000];
+  const most = (a: number, b: number): number => (b ? most(b, a % b) : a);
+  const by = Math.abs(most(all, of)) || 1;
+  return [of / by, all / by];
+}
+
 /** How each is shown, and how much of it one pixel is. All are in the units of the commands. */
 export const KINDS: Record<As, Kind> = {
   length: { unit: "m", step: 0.01, show: String },

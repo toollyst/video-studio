@@ -53,7 +53,7 @@ define! {
     }
 }
 
-fn rate_of(work: &Work, film: FilmId) -> Done<FrameRate> {
+pub(super) fn rate_of(work: &Work, film: FilmId) -> Done<FrameRate> {
     let [frames, seconds] = work.film(film)?.fps;
     FrameRate::new(frames, seconds)
         .ok_or_else(|| Refusal::bad("a film cannot have 0 frames per second"))

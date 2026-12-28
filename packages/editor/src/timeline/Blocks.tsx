@@ -160,7 +160,9 @@ export const Blocks = memo(function Blocks(props: Props) {
     end("commit");
     if (!shot || !moved.current || edge) return;
     const [is, at] = [on.findIndex((one) => one.shot.id === shot), place(clientX)];
-    if (at !== is && at !== is + 1) reorder(shot, on[at - 1]?.shot.id ?? null);
+    // With several that go together, the engine knows whether anything changes.
+    const several = isOn.has(shot) && isOn.size > 1;
+    if (several || (at !== is && at !== is + 1)) reorder(shot, on[at - 1]?.shot.id ?? null);
   });
   const click = useSteady((id: string, event: MouseEvent) => {
     const { left, width } = bar.current?.getBoundingClientRect() ?? { left: 0, width: 0 };

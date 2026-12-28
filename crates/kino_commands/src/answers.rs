@@ -342,6 +342,8 @@ const SHOT: Shape = named!["ShotRow":
     camera: OrNull(&Text),
     /// In flicks.
     length: Whole,
+    /// How fast its scene runs, or `null` when that changes.
+    rate: OrNull(&PAIR),
     name: Text,
     note: Text,
     /// Whether it is left out of the film. It keeps its place.

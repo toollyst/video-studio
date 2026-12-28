@@ -61,7 +61,10 @@ export function Strip(props: StripProps) {
     if (n > 0 && n < nearestFrame(whole, film.fps)) props.cut(n);
   });
   const reorder = useSteady((shot: string, after: string | null) => {
-    run({ name: "shot.reorder", args: { shot, after } });
+    const others = row.filter(({ id }) => id !== shot && chosen.includes(id));
+    const with_ = chosen.includes(shot) ? others.map(({ id }) => id) : [];
+    const args = { shot, ...(with_.length > 0 && { with: with_ }), after };
+    run({ name: "shot.reorder", args });
   });
   const drag = use(CellsContext)?.drag;
   const trim = useSteady((edge: Edge) => {

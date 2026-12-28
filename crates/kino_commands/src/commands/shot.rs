@@ -52,12 +52,14 @@ define! {
         after: Option<OrNull<ShotId>>,
     }
 
-    /// Puts a shot at another place of its film.
+    /// Puts a shot at another place of its film, or several.
     Command "shot.reorder" => reorder, Edit, Quick, ["샷 순서 바꾸기", "Move a shot in the film"],
     Reorder {
         /// The shot.
         shot: ShotId,
-        /// The shot before it. `null` is the beginning of the film.
+        /// Others that go along. All of them stand in the same order then as now.
+        with: Option<Vec<ShotId>>,
+        /// The shot before them. `null` is the beginning of the film.
         after: OrNull<ShotId>,
     }
 
@@ -274,7 +276,7 @@ pub(super) fn copy_of(shot: &Shot, new: ShotId) -> Done<Shot> {
     Ok(json.to()?)
 }
 
-fn duplicate(work: &mut Work, args: Duplicate) -> Done {
+pub(super) fn duplicate(work: &mut Work, args: Duplicate) -> Done {
     let Duplicate {
         id,
         shot: from,
@@ -298,17 +300,58 @@ fn duplicate(work: &mut Work, args: Duplicate) -> Done {
 }
 
 fn reorder(work: &mut Work, args: Reorder) -> Done {
-    let (id, after) = (args.shot, args.after.0);
-    let film = work.shot(id)?.0;
-    let mut row = row(work, film);
-    let is = row.iter().position(|(_, one)| *one == id).unwrap_or(0);
-    let before = is.checked_sub(1).map(|at| row[at].1);
-    if after == Some(id) || after == before {
+    let film = work.shot(args.shot)?.0;
+    let mut go = kino_math::set(args.with.into_iter().flatten());
+    go.insert(args.shot);
+    for id in &go {
+        if work.shot(*id)?.0 != film {
+            return Err(Refusal::bad("the shots are in different films"));
+        }
+    }
+    let now = row(work, film);
+    let (goes, stay): (Row, Row) = now.iter().cloned().partition(|(_, id)| go.contains(id));
+    // Behind one that goes itself is behind the one before that stays.
+    let mut after = args.after.0;
+    if let Some(at) = now.iter().position(|(_, id)| Some(*id) == after) {
+        let before = now[..=at].iter().rfind(|(_, id)| !go.contains(id));
+        after = before.map(|(_, id)| *id);
+    }
+    let at = stay.iter().position(|(_, id)| Some(*id) == after);
+    let at = at.map_or(0, |at| at + 1);
+    let ids = |row: &[(Order, ShotId)]| row.iter().map(|(_, id)| *id).collect::<Vec<_>>();
+    let known = after.is_none() || at > 0;
+    if known && ids(&now) == [ids(&stay[..at]), ids(&goes), ids(&stay[at..])].concat() {
         return Ok(());
     }
-    row.remove(is);
-    let (_, order) = place(work, film, &row, Some(after))?;
-    work.set(Place::Shot(film, id), &[Step::Field("order")], &order)
+    place(work, film, &stay, Some(after))?;
+    // That can have moved some of the others on, so that there is room.
+    let order = |id: &ShotId| work.project.shots[id].1.order.clone();
+    let before = at.checked_sub(1).map(|at| order(&stay[at].1));
+    let next = stay.get(at).map(|(_, id)| order(id));
+    spread(
+        &ids(&goes),
+        before.as_ref(),
+        next.as_ref(),
+        &mut |id, to| work.set(Place::Shot(film, id), &[Step::Field("order")], to),
+    )
+}
+
+/// Orders for all of these between two others. The one in the middle comes first, so that they
+/// stay short however many there are.
+fn spread(
+    all: &[ShotId],
+    before: Option<&Order>,
+    next: Option<&Order>,
+    set: &mut impl FnMut(ShotId, &Order) -> Done,
+) -> Done {
+    let half = all.len() / 2;
+    let Some(id) = all.get(half) else {
+        return Ok(());
+    };
+    let order = between(before, next)?;
+    set(*id, &order)?;
+    spread(&all[..half], before, Some(&order), set)?;
+    spread(&all[half + 1..], Some(&order), next, set)
 }
 
 fn delete(work: &mut Work, Remove { shot: id }: Remove) -> Done {
