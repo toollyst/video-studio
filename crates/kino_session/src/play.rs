@@ -9,18 +9,34 @@ pub struct Play {
     frame: i64,
     missed: i64,
     going: Option<Going>,
+    range: Option<(FilmId, Range)>,
+    again: bool,
+}
+
+/// The part of a film that somebody goes through again and again. An end that is `None` is that
+/// of the film. The frame that is seen at the moment `to` is in it too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Range {
+    /// The first moment.
+    pub from: Option<Time>,
+    /// The last one.
+    pub to: Option<Time>,
 }
 
 #[derive(Debug)]
 struct Going {
     rate: FrameRate,
+    /// How many frames of the film go by in the time of one. Below zero it goes back.
+    speed: f64,
     /// When it began, and with which frame. `None` until the clock is seen for the first time,
     /// so that whatever passes before that is not missed.
     since: Option<(Time, i64)>,
-    /// The frame that was shown last.
+    /// How many frames after that one was shown last.
     shown: Option<i64>,
     /// How much earlier than its time the next frame may come, in hundredths of a frame.
     early: i64,
+    /// The first and the last frame of what comes again and again.
+    again: Option<(i64, i64)>,
 }
 
 /// A frame may come up to half of one early.
@@ -30,13 +46,37 @@ const EARLY: std::ops::RangeInclusive<i64> = 10..=50;
 const CLOSE: i64 = 8;
 
 impl Going {
-    fn new(rate: FrameRate) -> Self {
+    fn new(rate: FrameRate, speed: f64) -> Self {
         Self {
             rate,
+            speed,
             since: None,
             shown: None,
             early: 38,
+            again: None,
         }
+    }
+
+    /// The frame that comes `steps` after `from` in a film that ends with `last`.
+    fn frame(&self, from: i64, steps: i64, last: i64) -> i64 {
+        let back = self.speed < 0.0;
+        // From behind it is the same film the other way around.
+        let around = |frame: i64| if back { last - frame } else { frame };
+        let is = around(from).saturating_add(steps);
+        let Some((first, end)) = self.again else {
+            return around(is.clamp(0, last));
+        };
+        let (first, end) = (
+            around(first).min(around(end)),
+            around(first).max(around(end)),
+        );
+        // Whoever begins behind it comes to the end of the film first.
+        let until = if around(from) > end { last } else { end };
+        around(if is <= until {
+            is
+        } else {
+            first + (is - until - 1) % (end - first + 1)
+        })
     }
 
     /// Moves away from where the screen changes just when a frame does. `into` is how far into a
@@ -62,27 +102,75 @@ impl Play {
     /// Plays the film from where it is, or stops there. At its end, and in another film than
     /// the one before, it begins with the first frame.
     pub fn toggle(&mut self, film: FilmId, rate: FrameRate, frames: i64) {
-        let same = self.film == Some(film);
-        if same && self.playing() {
+        if self.film == Some(film) && self.playing() {
             return self.stop();
         }
-        if !same || self.frame >= frames - 1 {
+        self.shuttle(film, rate, frames, 1.0);
+    }
+
+    /// Plays the film from where it is so many times as fast, or backwards when that is below
+    /// zero. It must not be zero.
+    pub fn shuttle(&mut self, film: FilmId, rate: FrameRate, frames: i64, speed: f64) {
+        let same = self.film == Some(film);
+        if !same || (speed > 0.0 && self.frame >= frames - 1 && !self.playing()) {
             self.frame = 0;
         }
+        if !same || !self.playing() {
+            self.missed = 0;
+        }
         self.film = Some(film);
-        self.missed = 0;
-        self.going = Some(Going::new(rate));
+        self.going = Some(Going::new(rate, speed));
+    }
+
+    /// Chooses a part of a film. As long as `set_again` is on, only that comes again and again.
+    pub fn set_range(&mut self, film: FilmId, range: Range) {
+        self.range = Some((film, range));
+    }
+
+    /// Whether it begins again at its end.
+    pub fn set_again(&mut self, on: bool) {
+        self.again = on;
+    }
+
+    /// The part of this film that was chosen.
+    #[must_use]
+    pub fn range(&self, film: Option<FilmId>) -> Range {
+        let its = self.range.filter(|(of, _)| Some(*of) == film);
+        its.map(|(_, range)| range).unwrap_or_default()
+    }
+
+    /// Whether it begins again at its end.
+    #[must_use]
+    pub fn again(&self) -> bool {
+        self.again
+    }
+
+    /// How many times as fast it plays, below zero backwards, and zero when it does not.
+    #[must_use]
+    pub fn speed(&self) -> f64 {
+        self.going.as_ref().map_or(0.0, |going| going.speed)
+    }
+
+    /// The first and the last frame of what comes again and again.
+    fn repeats(&self, rate: FrameRate, last: i64) -> Option<(i64, i64)> {
+        let Range { from, to } = self.range(self.film);
+        let at = |t: Option<Time>, or| t.map_or(or, |t| rate.frame_at(t).clamp(0, last));
+        let (first, end) = (at(from, 0), at(to, last));
+        self.again.then_some((first.min(end), end))
     }
 
     /// Goes to a frame the film has, and plays on from there when it plays. Another film than
     /// the one before does not play.
     pub fn seek(&mut self, film: FilmId, frame: i64) {
         if self.film != Some(film) {
-            *self = Self::default();
+            (self.missed, self.going) = (0, None);
         }
         self.film = Some(film);
         self.frame = frame;
-        self.going = self.going.take().map(|going| Going::new(going.rate));
+        self.going = self
+            .going
+            .take()
+            .map(|going| Going::new(going.rate, going.speed));
     }
 
     /// Stops where it is.
@@ -96,38 +184,67 @@ impl Play {
     /// The time of the film is always the real one: when there was no time to show a frame, it
     /// is left out and counted as missed.
     pub fn tick(&mut self, rate: FrameRate, frames: i64, now: Time) -> Option<Tick> {
+        let last = frames - 1;
+        let again = self.repeats(rate, last);
         let going = self.going.as_mut()?;
         if going.rate != rate {
             // The same moment of the film has another number now.
             self.frame = rate.nearest_frame(going.rate.start_of(self.frame));
-            *going = Going::new(rate);
+            *going = Going::new(rate, going.speed);
         }
+        let (speed, one) = (going.speed.abs(), rate.start_of(1).flicks());
+        let start = |steps| rate.start_of(steps).flicks();
         let (since, from) = *going.since.get_or_insert((now, self.frame));
-        let start = |frame| rate.start_of(frame).flicks();
         let passed = now.flicks().saturating_sub(since.flicks()).max(0);
-        let time = start(from).saturating_add(passed);
-        let (last, shown) = (frames - 1, going.shown);
-        let ends = time >= start(frames);
-        let frame = match shown {
-            _ if ends => last,
-            None => from.min(last),
+        let mut passed = if speed == 1.0 {
+            passed
+        } else {
+            (passed as f64 * speed) as i64
+        };
+        let mut from = from.min(last);
+        if again != going.again || (again.is_some() && self.frame > last) {
+            // It goes on from the frame that is there, and that began when it did.
+            if let Some(shown) = going.shown {
+                let begun = start(shown);
+                let before = Time::from_flicks((begun as f64 / speed) as i64);
+                passed = (passed - begun).max(0);
+                from = self.frame.min(last);
+                let since = since.flicks().saturating_add(before.flicks());
+                going.since = Some((Time::from_flicks(since), from));
+                going.shown = (from == self.frame).then_some(0);
+            }
+            going.again = again;
+        }
+        let shown = going.shown;
+        // How many steps there are to the end.
+        let left = if going.speed < 0.0 { from } else { last - from };
+        let ends = again.is_none() && passed >= start(left + 1);
+        let steps = match shown {
+            _ if ends => left,
+            None => 0,
             Some(shown) => {
                 // A screen and a film never count alike. So the next frame may come a little
                 // early, and only when it is later than a whole one is it left out.
-                let one = start(from + 1) - start(from);
                 let at = |time| rate.frame_at(Time::from_flicks(time));
-                let early = time.saturating_add(one * going.early / 100);
-                let (due, soon) = (at(time), at(early));
+                let early = passed.saturating_add(one * going.early / 100);
+                let (due, soon) = (at(passed), at(early));
                 going.lean((early - start(soon)) * 100 / one);
-                soon.min(due.max(shown + 1)).max(shown).min(last)
+                let steps = soon.min(due.max(shown + 1)).max(shown);
+                if again.is_some() {
+                    steps
+                } else {
+                    steps.min(left)
+                }
             }
         };
-        let show = (shown != Some(frame)).then_some(frame);
-        if let Some(frame) = show {
-            let left_out = shown.map_or(0, |shown| frame - shown - 1);
-            self.missed += left_out.max(0);
+        let frame = going.frame(from, steps, last);
+        let show = (shown.is_none() || frame != self.frame).then_some(frame);
+        if shown != Some(steps) {
+            // No screen shows them all when it goes faster than the film.
+            let left_out = shown.map_or(0, |shown| steps - shown - 1);
+            self.missed += if speed > 1.0 { 0 } else { left_out.max(0) };
             self.frame = frame;
-            going.shown = show;
+            going.shown = Some(steps);
         }
         if ends {
             self.stop();

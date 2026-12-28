@@ -3,10 +3,10 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
-    Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
-    PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, TurningOf, Under,
-    WhereIs, WordsMissing,
+    AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesAt,
+    FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf,
+    OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, TurningOf,
+    Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -225,6 +225,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(object([("at", at.write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
+        "film.framesAt" => film::answer_frames_at(project, &FramesAt::read(args)?),
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
@@ -309,7 +310,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.sounds, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.framesAt, film.sounds, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

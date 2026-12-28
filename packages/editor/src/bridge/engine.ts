@@ -100,6 +100,8 @@ const sized = (size: Size): ViewChange =>
 /** There is no graphics card, or the browser does not give one now. */
 export class NoCard extends Error {}
 
+type PlayName = "play.stop" | "play.shuttle" | "play.setRange" | "play.loop";
+
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
   onmessage: ((event: MessageEvent<Answer | Lost | Played | News>) => void) | null;
@@ -450,14 +452,15 @@ export class Engine {
   /** Plays a film, goes to a moment of it, in flicks, or stops it. Nothing in it changes. */
   async play(name: "play.toggle", args: { film: string }): Promise<PlayState | Refused>;
   async play(name: "play.seek", args: { film: string; t: number }): Promise<PlayState | Refused>;
-  async play(name: "play.stop"): Promise<PlayState | Refused>;
+  async play(name: PlayName, args?: object): Promise<PlayState | Refused>;
   async play(name: string, args?: object): Promise<PlayState | Refused> {
     const command = JSON.stringify({ name, args });
     // Now, because browsers only allow it to whoever just pressed something.
-    if (name === "play.toggle") this.device.begin();
+    const begins = name === "play.toggle" || name === "play.shuttle";
+    if (begins) this.device.begin();
     const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
     if ("at" in said) this.#played(said);
-    else if (name === "play.toggle") this.device.stop();
+    else if (begins) this.device.stop();
     return said;
   }
 
