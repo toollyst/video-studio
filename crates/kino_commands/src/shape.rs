@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use kino_document::{Field, Hold, Id, Json, Pace, Piece, Speed, Stepped, Swap, View};
+use kino_document::{Field, GoTo, Hold, Id, Json, Pace, Piece, Speed, Stepped, Swap, View};
 use kino_math::Time;
 
 use crate::args::{Args, missing};
@@ -153,6 +153,12 @@ shaped! {
         cut: Shape::Number => maybe,
     ]);
     Speed = FRACTION;
+    GoTo = Shape::Group(group![
+        /// Where that is, in meters.
+        p: POINT,
+        /// How far the middle of the way there is beside the straight one, in meters.
+        bend: POINT => maybe,
+    ]);
     Hold = Shape::Group(group![
         /// Where in its own time.
         at: Shape::Time,

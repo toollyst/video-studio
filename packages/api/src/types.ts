@@ -27,6 +27,7 @@ export type CommandName =
   | "entity.resetMaterial"
   | "entity.setBody"
   | "entity.setCategory"
+  | "entity.setCruise"
   | "entity.setMaterial"
   | "entity.setSourceInfo"
   | "film.create"
@@ -43,6 +44,7 @@ export type CommandName =
   | "motion.clearPointTime"
   | "motion.deleteKeys"
   | "motion.deletePoints"
+  | "motion.drawPath"
   | "motion.evenSpeed"
   | "motion.insertPoint"
   | "motion.mirror"
@@ -141,6 +143,7 @@ export type QuestionName =
   | "view.landing"
   | "view.pick"
   | "view.plan"
+  | "view.step"
   | "where"
   | "words.missing";
 
@@ -171,6 +174,10 @@ export type AppName =
   | "jobs.show"
   | "layout.resize"
   | "part.fetch"
+  | "path.back"
+  | "path.cancel"
+  | "path.finish"
+  | "path.to"
   | "picture.add"
   | "picture.save"
   | "placement.hold"
@@ -716,6 +723,13 @@ export type Args = {
     /** What it counts as from now on. */
     category: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point";
   };
+  /** Says how fast an entity usually goes. Ways that are drawn with `motion.drawPath` from now on take as long as that says, and those that are there stay as they are. */
+  "entity.setCruise": {
+    /** The entity. */
+    entity: string;
+    /** In meters per second, more than 0. Without it as fast as its category: 1.4 for people, 13.9 for vehicles, and 1 for all others. */
+    speed?: number | null | undefined;
+  };
   /** Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1. */
   "entity.setMaterial": {
     /** The entity. */
@@ -1084,6 +1098,26 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
+  /** Lets something go to these places, one after another, as fast as it usually goes. It begins at this moment from where it stands. What has a path already goes on from the end of that, and nothing before changes. It comes to each place just when a frame begins. */
+  "motion.drawPath": {
+    /** What goes there. */
+    placement: string;
+    /** The places, each as seen from what it goes along with, which mostly is the world. */
+    points: {
+      /** Where that is, in meters. */
+      p: [number, number, number];
+      /** How far the middle of the way there is beside the straight one, in meters. */
+      bend?: [number, number, number] | undefined;
+    }[];
+    /** The moment of the scene. One that has a path leaves the end of it then, or when it gets there if that is later. Without this it does at once. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** What all new ids come from. */
+    seed: string;
+  };
   /** Makes something equally fast on its whole path. It begins, ends and stays when it did. */
   "motion.evenSpeed": {
     /** What moves along the path. */
@@ -1415,6 +1449,23 @@ export type Args = {
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
+  /** Takes the last place of the way that is being drawn back. When there is none it is over. */
+  "path.back": Record<string, never>;
+  /** Gives up the way that is being drawn, as if nothing had been. */
+  "path.cancel": Record<string, never>;
+  /** Ends the way that is being drawn. It is one step. */
+  "path.finish": Record<string, never>;
+  /** Lets the way that is being drawn go on to a point of the picture. */
+  "path.to": {
+    /** The point of what is filmed, from (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** Which of the surfaces there, one behind the other, the first being 0. */
+    nth?: number | null | undefined;
+    /** So many meters higher than that. */
+    higher?: number | null | undefined;
+    /** So many meters to the right the middle of the way there is bent, below 0 to the left. */
+    aside?: number | null | undefined;
+  };
   /** Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says. */
   "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
@@ -2054,6 +2105,46 @@ export type Args = {
     /** The scene from above, or what is chosen, alone. */
     what: "above" | "chosen";
   };
+  /** Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before. */
+  "view.step": {
+    /** What goes there. */
+    placement: string;
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
+    /** From (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+    /** Which of the surfaces there, one behind the other, the first being 0. After the last one comes the first again. */
+    nth?: number | null | undefined;
+    /** From where it goes there, as `p` has it in the answer to this. Without it from where it is. */
+    from?: [number, number, number] | null | undefined;
+  };
   /** Shows in the big picture what the small one shows, and the other way round. */
   "view.swap": Record<string, never>;
   /** Goes to a moment of the scene. */
@@ -2139,6 +2230,7 @@ export type Answers = {
   "entity.resetMaterial": Done | Refused;
   "entity.setBody": Done | Refused;
   "entity.setCategory": Done | Refused;
+  "entity.setCruise": Done | Refused;
   "entity.setMaterial": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
   "export.how": Record<string, never> | Refused;
@@ -2192,6 +2284,7 @@ export type Answers = {
   "motion.clearPointTime": Done | Refused;
   "motion.deleteKeys": Done | Refused;
   "motion.deletePoints": Done | Refused;
+  "motion.drawPath": Done | Refused;
   "motion.evenSpeed": Done | Refused;
   "motion.facing": Facing | Refused;
   "motion.follow": Follow | Refused;
@@ -2224,6 +2317,10 @@ export type Answers = {
   "motion.toPath": Done | Refused;
   "motion.tryAs": Baked | Refused;
   "part.fetch": Record<string, never> | Refused;
+  "path.back": Record<string, never> | Refused;
+  "path.cancel": Record<string, never> | Refused;
+  "path.finish": Record<string, never> | Refused;
+  "path.to": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
@@ -2312,6 +2409,7 @@ export type Answers = {
   "view.scene": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
+  "view.step": StepAnswer | Refused;
   "view.swap": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;
   "view.tool": Record<string, never> | Refused;
@@ -2523,6 +2621,10 @@ export type EntityRow = {
   name: string;
   kind: string;
   category: string;
+  /** How many meters it usually goes in a second. `null` when nobody said so, and then it is as fast as its category. */
+  cruise: number | null;
+  /** The same, whoever says it. */
+  speed: number;
   /** `null` when only a newer version knows it. */
   body: Body | null;
   /** `null` when nobody gave it one. */
@@ -3229,6 +3331,19 @@ export type Sleeping = {
     /** The film that it is in. */
     film: string | null;
   }[];
+};
+
+export type StepAnswer = {
+  /** As seen from what it goes along with. `motion.drawPath` goes there with this. */
+  p: Point;
+  /** The same in the world. */
+  at: Point;
+  /** What it stands on. */
+  on: string | null;
+  /** How far that is from where it comes from, straight. */
+  meters: number;
+  /** How long it takes when it goes as fast as it usually does. */
+  time: number;
 };
 
 export type Stepped = {

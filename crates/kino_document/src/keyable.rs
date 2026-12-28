@@ -54,7 +54,10 @@ pub const NOT_KEYED: [(&str, &str); 9] = [
     ("pinned", "it is nothing that a picture shows"),
     ("forward", "it says which side of the entity is its front"),
     ("pivot", "it says around what the entity turns"),
-    ("cruise", "nothing uses it yet"),
+    (
+        "cruise",
+        "it only says how fast a new way is, and its points say how fast it goes",
+    ),
     (
         "scale",
         "it says in which unit the entity was made, and at.s is how large it is",

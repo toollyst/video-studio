@@ -60,6 +60,7 @@ mod stack;
 #[cfg(test)]
 mod stack_tests;
 mod stand;
+mod step;
 mod still;
 #[cfg(test)]
 mod still_tests;
@@ -114,6 +115,7 @@ pub use stack::{
     place_for, tells, that_count, that_lean, value_for,
 };
 pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
+pub use step::{Step, StepTo};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use trace::Trace;

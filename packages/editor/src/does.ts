@@ -14,6 +14,7 @@ export type Given = Record<string, unknown>;
 export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "camera.createFromView": [],
   "history.undoThis": [],
+  "motion.drawPath": [],
   "motion.evenSpeed": [],
   "motion.setPointAt": [],
   "placement.drop": ["entity"],
@@ -58,6 +59,7 @@ export const WHY: Record<When, string> = {
   exporting: "Nothing is being exported",
   job: "There is no job in the list",
   dragging: "Only while something is dragged",
+  drawing: "Nobody draws a way now",
   list: "The list of all commands is closed",
   later: "Not here yet",
 };

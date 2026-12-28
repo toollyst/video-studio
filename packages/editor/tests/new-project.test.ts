@@ -63,7 +63,17 @@ const PLACED: Record<string, string> = {
 
 function newProject(sky: "day" | "color"): Outline {
   const entity = (id: string, kind: string, category = kind) => {
-    return { id, order: id, name: id, kind, category, body: null, color: null };
+    return {
+      id,
+      order: id,
+      name: id,
+      kind,
+      category,
+      body: null,
+      cruise: null,
+      speed: 1,
+      color: null,
+    };
   };
   const placed = (id: string) => {
     const at = {

@@ -524,6 +524,16 @@ export const TABLE = [
     example: "{\"entity\":\"en_…\",\"category\":\"person\"}",
   },
   {
+    name: "entity.setCruise", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "보통 빠르기", en: "Say how fast it usually goes" },
+    args: [
+      { name: "entity", is: "en_…", needed: true },
+      { name: "speed", is: "a number", needed: false },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\",\"speed\":1.4}",
+  },
+  {
     name: "entity.setMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "재질 바꾸기", en: "Change the material of an entity" },
     args: [
@@ -997,6 +1007,20 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"points\":[\"pt_…\"]}",
   },
   {
+    name: "motion.drawPath", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "여기로 가기", en: "Go there" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "points", is: "a list, each { p, bend }", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"placement\":\"pl_…\",\"points\":[{\"p\":[2,0.5,0]},{\"p\":[2,0.5,4],\"bend\":[1,0,0]}],\"t\":0,\"seed\":\"sd_…\"}",
+  },
+  {
     name: "motion.evenSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "고른 빠르기", en: "Make it equally fast everywhere" },
     args: [
@@ -1355,6 +1379,39 @@ export const TABLE = [
     args: [],
     when: [],
     example: "{}",
+  },
+  {
+    name: "path.back", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "마지막 자리 빼기", en: "Take the last place back" },
+    args: [],
+    when: ["drawing"],
+    example: "{}",
+  },
+  {
+    name: "path.cancel", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "그리기 그만두기", en: "Give up the way" },
+    args: [],
+    when: ["drawing"],
+    example: "{}",
+  },
+  {
+    name: "path.finish", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "그리기 끝내기", en: "Finish the way" },
+    args: [],
+    when: ["drawing"],
+    example: "{}",
+  },
+  {
+    name: "path.to", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "다음 자리로", en: "Go on to a point" },
+    args: [
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "nth", is: "a whole number", needed: false },
+      { name: "higher", is: "a number", needed: false },
+      { name: "aside", is: "a number", needed: false },
+    ],
+    when: ["drawing"],
+    example: "{\"point\":[0.5,0.5],\"nth\":1,\"higher\":2,\"aside\":1}",
   },
   {
     name: "picture.add", kind: "app", permission: "person", cost: "long", cancel: false,
@@ -2191,6 +2248,26 @@ export const TABLE = [
     ],
     when: ["small"],
     example: "{\"what\":\"above\"}",
+  },
+  {
+    name: "view.step", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "갈 자리", en: "Where something would go" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "aspect", is: "a number", needed: true },
+      { name: "nth", is: "a whole number", needed: false },
+      { name: "from", is: "a list of 3, each a number", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778,\"nth\":1}",
   },
   {
     name: "view.swap", kind: "app", permission: "see", cost: "quick", cancel: false,

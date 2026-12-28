@@ -31,7 +31,7 @@ type At = { spot: Spot; aspect: number; isPlan: boolean };
 const PRESS = 4;
 
 /** Which picture is there, whatever lies over it, and which point of that. */
-function pictureAt(page: Document, x: number, y: number): At | undefined {
+export function pictureAt(page: Document, x: number, y: number): At | undefined {
   const canvas = page.elementFromPoint(x, y)?.closest(".canvas")?.querySelector("canvas");
   const what = canvas?.dataset.what;
   if (!canvas || (what !== "filmed" && what !== "above")) return undefined;
