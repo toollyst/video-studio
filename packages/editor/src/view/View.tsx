@@ -15,6 +15,8 @@ export type Quality = Args["view.quality"]["quality"];
 type Props = {
   /** The picture itself. */
   children: ReactNode;
+  /** What says what it shows. */
+  seeing: ReactNode;
   quality: Quality;
   setQuality: (quality: Quality) => void;
   engine: Engine | undefined;
@@ -51,6 +53,7 @@ export function View(props: Props) {
   const { film, films, scene, cameras, camera } = seen;
   return (
     <Panel is="view" label="Picture">
+      {props.seeing}
       {children}
       <footer>
         <Choice

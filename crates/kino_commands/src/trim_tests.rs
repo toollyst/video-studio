@@ -287,6 +287,88 @@ fn the_last_shot_gets_longer_until_somebody_ends_it() {
     assert!(ends(&world, back) < before + 1 && !auto(&world));
 }
 
+/// Only the shot that was the last one goes on by itself, or what it was cut into. One that comes
+/// last because others went away, or that is put there, ends where somebody let it end.
+#[test]
+fn a_shot_that_comes_last_ends_where_it_did() {
+    let mut start = World::new();
+    let id = film(&start.project);
+    let [front, back] = two(&start);
+    let args = format!(r#"{{"film":"{id}","on":true}}"#);
+    trim(&mut start, front, "end", -3 * FRAME);
+    start.run("film.setLastShotAuto", &args).unwrap();
+    let start = start.project;
+    let new = "sh_01kdvdna0fe00800000000000z";
+    let run = |name: &str, args: String| {
+        let mut world = World {
+            project: start.clone(),
+            history: Default::default(),
+        };
+        world.run(name, &args).unwrap();
+        // Whatever comes then does not make it longer either.
+        let args = format!(r#"{{"shot":"{front}","name":"A"}}"#);
+        world.run("shot.rename", &args).unwrap();
+        world
+    };
+    let last = |world: &World| row(&world.project, id).last().unwrap().0;
+    let is = |world: &World| world.project.films[&id].last_shot_auto;
+    let long = start.shots[&front].1.length;
+    for (name, args) in [
+        ("shot.delete", format!(r#"{{"shot":"{back}"}}"#)),
+        (
+            "shot.setEnabled",
+            format!(r#"{{"shot":"{back}","enabled":false}}"#),
+        ),
+        (
+            "shot.reorder",
+            format!(r#"{{"shot":"{front}","after":"{back}"}}"#),
+        ),
+        (
+            "shot.duplicate",
+            format!(r#"{{"id":"{new}","shot":"{front}","after":"{back}"}}"#),
+        ),
+    ] {
+        let mut world = run(name, args);
+        for at in world.project.shots.keys().filter(|at| **at != back) {
+            assert_eq!(shot(&world, *at).length, long, "{name}");
+        }
+        assert!(!is(&world), "{name}");
+        world.run("history.undo", "{}").unwrap();
+        world.run("history.undo", "{}").unwrap();
+        assert!(world.project.to_files() == start.to_files(), "{name}");
+    }
+
+    // These go on where the last one did.
+    let (frames, scene) = (
+        FilmFrames::of(&start, id).unwrap(),
+        start.shots[&back].1.scene,
+    );
+    let at = frames.rate.start_of(frames.frames - 5).flicks();
+    let scene = scene.unwrap();
+    for (name, args) in [
+        (
+            "shot.split",
+            format!(r#"{{"id":"{new}","film":"{id}","t":{at}}}"#),
+        ),
+        (
+            "shot.duplicate",
+            format!(r#"{{"id":"{new}","shot":"{back}"}}"#),
+        ),
+        (
+            "shot.add",
+            format!(r#"{{"id":"{new}","film":"{id}","scene":"{scene}","length":{SECOND}}}"#),
+        ),
+    ] {
+        let world = run(name, args);
+        assert!(is(&world), "{name}");
+        let is = shot(&world, last(&world));
+        assert_eq!(is.id.to_string(), new, "{name}");
+        let whole = &start.shots[&back].1;
+        let ends = |shot: &Shot| scene_time(shot, shot.length).flicks();
+        assert!((ends(is) - ends(whole)).abs() < FRAME, "{name}");
+    }
+}
+
 /// What never comes to that moment is left alone, and one whose length somebody typed too.
 #[test]
 fn no_shot_gets_longer_in_vain() {

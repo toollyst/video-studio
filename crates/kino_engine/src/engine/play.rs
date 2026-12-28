@@ -64,7 +64,7 @@ impl Engine {
     fn stands(&mut self) -> bool {
         let still = self.still.take().filter(|_| self.play.begins());
         still.zip(self.play.film()).is_some_and(|(still, film)| {
-            let is = self.film_moment(film, self.play.frame());
+            let is = self.film_moment(film, self.play.frame(), None);
             is.is_some_and(|is| is.at.moment == still)
         })
     }
@@ -87,7 +87,9 @@ impl Engine {
             return Some(Played(None));
         };
         let tick = self.play.tick(frames.rate, frames.frames, now)?;
-        Some(Played(tick.show.and_then(|n| self.film_moment(film, n))))
+        Some(Played(
+            tick.show.and_then(|n| self.film_moment(film, n, None)),
+        ))
     }
 }
 

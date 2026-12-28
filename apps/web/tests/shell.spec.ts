@@ -249,7 +249,7 @@ test("a film that is higher than wide is shown that way", async ({ page }, info)
   await open(page, high);
   await expect(async () => {
     const is = await picture(page);
-    expect(is.down).toBeGreaterThan(300);
+    expect(is.down).toBeGreaterThan(260);
     expect(Math.abs(is.across - (is.down * 1080) / 1920)).toBeLessThanOrEqual(1);
     expect(Math.abs(is.down - is.height)).toBeLessThanOrEqual(1);
   }).toPass({ timeout: 10_000 });

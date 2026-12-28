@@ -68,9 +68,19 @@ export function inEachOther(all: Placement[]): [placement: Placement, depth: num
   return rows;
 }
 
-/** What to call the next one of a kind: the first free number, counted from 1. */
+/**
+ * What to call the next one of a kind: the first free number, counted from 1. Cameras are called
+ * as on a set: A, B, C … Z, AA, AB …
+ */
 export function nextName(kind: string, names: string[]): string {
   const taken = new Set(names);
+  if (kind === "Camera") {
+    const letters = (n: number): string =>
+      (n < 26 ? "" : letters(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
+    let at = 0;
+    while (taken.has(`Camera ${letters(at)}`)) at++;
+    return `Camera ${letters(at)}`;
+  }
   let number = 1;
   while (taken.has(`${kind} ${number}`)) number++;
   return `${kind} ${number}`;

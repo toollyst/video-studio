@@ -138,7 +138,9 @@ fn add(work: &mut Work, args: Add) -> Done {
         }],
         ..Shot::default()
     };
-    work.create(Place::Shot(film, id), &shot)
+    work.create(Place::Shot(film, id), &shot)?;
+    work.fresh.push(id);
+    Ok(())
 }
 
 fn set_camera(work: &mut Work, SetCamera { shot: id, camera }: SetCamera) -> Done {

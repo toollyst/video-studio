@@ -147,7 +147,12 @@ export type Look = {
 };
 
 /** What to look at: frame `n` of a film, and where these placements are then. */
-export type FilmView = { film: string; n: number } & Marked;
+export type FilmView = {
+  film: string;
+  n: number;
+  /** Another camera of the scene, which it is seen by instead of the one of the shot. */
+  camera?: string | undefined;
+} & Marked;
 
 /**
  * The frame is picture `k` of `shot`, at the moment `t` of its scene. `scene` is `null` when
@@ -198,8 +203,12 @@ export type Picture = { views?: ({ id: string } & ViewChange)[] } & (
   | { do: "showSample"; flicks: number }
 );
 
-/** What a small picture is of: the middle frame of a shot, or an entity alone. */
-export type SmallOf = { shot: string } | { entity: string };
+/**
+ * What a small picture is of: the middle frame of a shot, an entity alone, or what a camera sees
+ * at a moment of its scene, in a shot or without any.
+ */
+export type SmallOf =
+  { shot: string } | { entity: string } | { camera: string; t: number; shot?: string | undefined };
 
 /** A small picture, with four bytes a point. As long as `print` is the same, so is the picture. */
 export type SmallPicture = {
