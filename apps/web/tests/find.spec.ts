@@ -371,6 +371,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "shot.setCamera": [at10, key("Alt+2"), ["2"]],
   "shot.join": [clicks("[data-joint]"), key("Delete")],
   "shot.trim": [shot, types("How long", "3s"), ["end", "0.5s"]],
+  "shot.setTimeMap": [shot, types("Speed of the shot", "50"), ["50"]],
+  "shot.again": [shot, picks("Once more with", "pl_01kdvdna0de00800000000000d"), ["2"]],
   "shot.roll": [
     clicks("[data-joint]"),
     {

@@ -1503,6 +1503,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       after: "The shot before it. `null` is the beginning of the film.",
     },
   },
+  "shot.again": {
+    help: "Shows what a shot shows once more, right after it, with another camera.",
+    args: {
+      id: "The new shot.",
+      shot: "The one that is there already.",
+      camera: "The camera of its scene that the new one is taken with.",
+    },
+  },
   "shot.cutTo": {
     help: "Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot.",
     args: {
@@ -1541,10 +1549,11 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "shot.reorder": {
-    help: "Puts a shot at another place of its film.",
+    help: "Puts a shot at another place of its film, or several.",
     args: {
       shot: "The shot.",
-      after: "The shot before it. `null` is the beginning of the film.",
+      with: "Others that go along. All of them stand in the same order then as now.",
+      after: "The shot before them. `null` is the beginning of the film.",
     },
   },
   "shot.roll": {
@@ -1590,6 +1599,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       shot: "The shot.",
       number: "One line, which no other shot of the film has or had.",
+    },
+  },
+  "shot.setTimeMap": {
+    help: "Lets all of the scene in a shot run at one speed. What goes along with the shot is heard at the same picture as before.",
+    args: {
+      shot: "The shot.",
+      rate: "How fast, as a fraction: [3,10] is 30 %. 0 stands still at its first picture, and below 0 it runs back, from its last picture to its first.",
+      keep: "What stays: `action` is all that happens in it, and then it lasts longer or shorter, in whole frames. `length` is how long it is. Without it `action`.",
     },
   },
   "shot.split": {

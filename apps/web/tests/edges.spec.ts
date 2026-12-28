@@ -88,6 +88,46 @@ test("the cut between two shots is moved, and one that begins too early waits", 
   await page.screenshot({ path: info.outputPath("waits.png") });
 });
 
+test("a shot is slowed down, turned around and seen again, and several go at once", async ({
+  page,
+}, info) => {
+  await open(page);
+  await blocks(page).first().click();
+  const speed = page.getByLabel("Speed of the shot", { exact: true });
+  await expect(speed).toHaveValue("100");
+  await speed.fill("30");
+  await page.keyboard.press("Enter");
+  await expect(blocks(page).first()).toContainText("8.333 s · 200 f");
+  await speed.fill("-100");
+  await page.keyboard.press("Enter");
+  await expect(blocks(page).first()).toContainText("2.5 s · 60 f");
+  await page.getByRole("combobox", { name: "and keep" }).selectOption("length");
+  await speed.fill("50");
+  await page.keyboard.press("Enter");
+  await expect(speed).toHaveValue("50");
+  await expect(blocks(page).first()).toContainText("2.5 s · 60 f");
+  const again = page.getByRole("combobox", { name: "Once more with" });
+  await again.selectOption({ label: "2 Camera B" });
+  await expect(blocks(page)).toHaveCount(3);
+  await expect(blocks(page).nth(1)).toContainText("001-0015");
+  await expect(blocks(page).nth(1)).toContainText("Camera B");
+  await expect(blocks(page).nth(1)).toContainText("1.25 s again");
+  await page.screenshot({ path: info.outputPath("again.png") });
+
+  await blocks(page)
+    .nth(2)
+    .click({ modifiers: ["Control"] });
+  await expect(blocks(page).and(page.locator("[aria-pressed=true]"))).toHaveCount(2);
+  const begin = await howMany(history(page));
+  await blocks(page)
+    .nth(2)
+    .dragTo(blocks(page).nth(1), { targetPosition: { x: 20, y: 70 } });
+  await expect(blocks(page).nth(1)).toContainText("001-0020");
+  await expect(blocks(page).first()).toContainText("001-0010");
+  await expect(blocks(page).nth(2)).toContainText("001-0015");
+  await expect(history(page)).toHaveCount(begin + 1);
+});
+
 test("how long a shot is can be typed, and the last one gets longer by itself", async ({
   page,
 }, info) => {

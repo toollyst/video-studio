@@ -2101,6 +2101,17 @@ export const TABLE = [
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"scene\":\"sc_…\",\"length\":705600000}",
   },
   {
+    name: "shot.again", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "다른 카메라로 한 번 더", en: "Show it again with another camera" },
+    args: [
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "camera", is: "pl_…", needed: true },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"id\":\"sh_…\",\"shot\":\"sh_…\",\"camera\":\"pl_…\"}",
+  },
+  {
     name: "shot.cutTo", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다른 카메라로 자르기", en: "Cut to another camera" },
     args: [
@@ -2157,6 +2168,7 @@ export const TABLE = [
     title: { ko: "샷 순서 바꾸기", en: "Move a shot in the film" },
     args: [
       { name: "shot", is: "sh_…", needed: true },
+      { name: "with", is: "a list, each sh_…", needed: false },
       { name: "after", is: "sh_… or null", needed: true },
     ],
     when: ["engine", "shot"],
@@ -2224,6 +2236,17 @@ export const TABLE = [
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"number\":\"A\"}",
+  },
+  {
+    name: "shot.setTimeMap", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "샷의 빠르기", en: "Change the speed of a shot" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "rate", is: "a list of 2, each a whole number", needed: true },
+      { name: "keep", is: "\"action\" or \"length\"", needed: false },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"rate\":[3,10]}",
   },
   {
     name: "shot.split", kind: "command", permission: "edit", cost: "quick", cancel: false,
