@@ -6,6 +6,7 @@ mod audio;
 mod batch;
 mod camera;
 mod clock;
+mod copy;
 mod cut;
 mod data;
 mod draw;
@@ -17,6 +18,7 @@ pub mod follow;
 mod ground;
 mod keys;
 mod layer;
+mod line_up;
 pub(crate) mod merge;
 mod motion;
 mod pace;
@@ -52,7 +54,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent ground pin arrange motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut audio data batch value
+    film project entity camera scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut audio data batch value
 }
 
 const _: () = all_different(ABOUT);

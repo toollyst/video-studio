@@ -156,6 +156,10 @@ const goesOn = async (page: Page) => {
 };
 const box = presses("Box (prop)");
 const ball = (page: Page) => row(page, "Ball").click();
+const and = (name: string) => (page: Page) =>
+  row(page, name).click({ modifiers: ["ControlOrMeta"] });
+const two = both(ball, and("Box"));
+const three = both(two, and("Floor"));
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
@@ -271,6 +275,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],
   "placement.rotate": [box, types("turn y", "30"), ["0 30 0"]],
   "placement.scale": [box, types("size", "2"), ["2"]],
+  "placement.duplicate": [ball, presses("Duplicate here")],
+  "placement.align": [two, presses("Middle y"), ["y", "middle"]],
+  "placement.distribute": [three, clicks("[data-do='placement.distribute']", "gaps x"), ["x"]],
   "placement.turnBy": [ball, { by: 30, axis: "y", around: undefined, t: undefined }, ["30", "y"]],
   "placement.growBy": [ball, { by: 2, t: undefined }, ["2"]],
   "placement.setLabel": [
@@ -439,6 +446,7 @@ test("everything that can be done is found, and what cannot be done says why", a
   const reasons = Object.entries({
     "entity.rename entity.setBody entity.setMaterial": "Choose a thing first",
     "placement.delete placement.move placement.rotate placement.scale placement.turnBy": placed,
+    "placement.duplicate": placed,
     "motion.clear motion.setPointAt motion.setPointName placement.toGround": placed,
     "shot.delete shot.duplicate shot.rename shot.reorder": "Choose a shot first",
     "shot.setEnabled shot.setNote shot.setNumber": "Choose a shot first",
@@ -446,7 +454,7 @@ test("everything that can be done is found, and what cannot be done says why", a
     "history.undoThis": "Choose something first",
     "view.back": "Nobody looked around",
   }).flatMap(([names, why]) => names.split(" ").map((name) => [name, why] as const));
-  expect(reasons).toHaveLength(22);
+  expect(reasons).toHaveLength(23);
   await asked(page);
   for (const [name, why] of reasons) {
     await input(page).fill(TABLE.find((one) => one.name === name)?.title.en ?? "");
