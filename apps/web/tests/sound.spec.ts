@@ -275,6 +275,40 @@ test("a film with pictures has its sounds in it, at the same moment", async ({ p
   await expect(on(page).says).toHaveText("96 frames, 4.000 s, H.264");
 });
 
+test("nothing is lost in a FLAC file, alone or with the pictures", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await add(page, "steps.wav", noise(0.5, 2, 44_100), 30);
+  await expect(blocks(page)).toHaveCount(2);
+  await page.locator('[data-do="export.open"]').click();
+  await call(page, "export.part", { what: "range", from: 20 * 29_400_000, to: 43 * 29_400_000 });
+  const name = "Two shots frames 20-43";
+  const files = [];
+  for (const [button, end] of [
+    ["Make a WAV file", "wav"],
+    ["Make a FLAC file", "flac"],
+  ] as const) {
+    const file = made(info, `${name}.${end}`, `film.${end}`);
+    await page.locator(".export").getByRole("button", { name: button }).click();
+    files.push(await file);
+  }
+  await page.getByRole("combobox", { name: "Its sound", exact: true }).selectOption("FLAC");
+  await page.getByRole("button", { name: "Jobs" }).click();
+  const mp4 = made(info, `${name}.mp4`, "film.mp4");
+  await on(page).make.click();
+  files.push(await mp4);
+  await expect(on(page).says).toHaveText("24 frames, 1.000 s, H.264 and FLAC, 2 sounds");
+  test.skip(!canLook, "there is no ffmpeg");
+  const all = files.map((file) => {
+    const args = ["-v", "error", "-xerror", "-i", file, "-vn", "-f", "s24le", "-"];
+    return execFileSync("ffmpeg", args, { maxBuffer: Number.POSITIVE_INFINITY });
+  });
+  expect(all.map((one) => one.length)).toEqual([288_000, 288_000, 288_000]);
+  expect(all[1]?.equals(all[0] as Buffer)).toBe(true);
+  expect(all[2]?.equals(all[0] as Buffer)).toBe(true);
+});
+
 test("a video is as large as was asked, and has the codec that was chosen", async ({
   page,
 }, info) => {

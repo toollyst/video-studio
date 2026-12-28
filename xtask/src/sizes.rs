@@ -182,7 +182,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // pictures are called, took 9: 5 of the engine, which others tell what they want of a film, 2 of what
 // writes MP4 files and 2 of the page.
 // That a video can be smaller or larger and have the codec that was chosen took 1.
-const EVERYTHING_KB: usize = 1744;
+// What makes FLAC took 9 there: the sounds of a film without any loss.
+const EVERYTHING_KB: usize = 1753;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

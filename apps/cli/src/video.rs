@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::BufWriter;
 
-use kino_engine::{Depth, FilmSound, Folder, Parts, Quality, SoundFile, tape_of};
+use kino_engine::{Depth, FilmSound, Folder, Packing, Parts, Quality, SoundFile, tape_of};
 use kino_media::{
     Av1, Codec, Color, Encoder, Mp4Writer, Piece, SoundTrack, Source, Tape, Track, look_again,
 };
@@ -16,7 +16,15 @@ use crate::sound::{give_files, say_what_is_wrong};
 use crate::{Stop, film_is_wrong, print};
 
 pub fn video(args: &[OsString]) -> Result<(), Stop> {
-    let with = ["--shots", "--from", "--to", "--size", "--quality", "-o"];
+    let with = [
+        "--shots",
+        "--from",
+        "--to",
+        "--size",
+        "--quality",
+        "--sound",
+        "-o",
+    ];
     let args = Args::read(args, &with, &["--progress"])?;
     let ends = args.range()?;
     let size = args.size("--size")?;
@@ -26,6 +34,14 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     let why = "a film becomes small to send it, large to go on working with it, or normal";
     let quality = args.word("--quality", Quality::named, why, "small")?;
     let quality = quality.unwrap_or_default();
+    let why = "the sound is aac, which every program knows, or flac, of which nothing is lost";
+    let packing = |name: &str| match name {
+        "aac" => Some(Packing::Aac(quality)),
+        "flac" => Some(Packing::Flac),
+        _ => None,
+    };
+    let packing = args.word("--sound", packing, why, "flac")?;
+    let packing = packing.unwrap_or(Packing::Aac(quality));
     let to = args.file(".mp4")?;
 
     let film = Film::open(&args.project)?;
@@ -42,7 +58,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     }
     has_place(&to)?;
 
-    let mut sound = sound_of(&film, &parts, quality)?;
+    let mut sound = sound_of(&film, &parts, packing)?;
     let [width, height] = size;
     let track = Track {
         width,
@@ -53,9 +69,11 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         sound: sound.as_ref().map(|sound| SoundTrack {
             rate: sound.rate(),
             channels: 2,
-            packet: FilmSound::PACKET,
+            packet: sound.packet,
+            before: sound.before,
             samples: sound.samples,
-            description: sound.description,
+            is_flac: sound.is_flac,
+            description: sound.description.clone(),
         }),
         tape: Tape::read(&tape_of(&film.project, film.id, &parts)),
         title: film.project.settings.name.clone(),
@@ -146,7 +164,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
 }
 
 /// What is heard in these frames, or `None` when nothing is.
-fn sound_of(film: &Film, parts: &Parts, quality: Quality) -> Result<Option<FilmSound>, Stop> {
+fn sound_of(film: &Film, parts: &Parts, packing: Packing) -> Result<Option<FilmSound>, Stop> {
     if parts.frames() == 0 {
         return Ok(None);
     }
@@ -165,7 +183,7 @@ fn sound_of(film: &Film, parts: &Parts, quality: Quality) -> Result<Option<FilmS
         say_what_is_wrong(&sound, "");
         return Ok(None);
     }
-    Ok(FilmSound::new(sound, quality))
+    Ok(FilmSound::new(sound, packing))
 }
 
 /// What is wrong with a size, why, and what to do.

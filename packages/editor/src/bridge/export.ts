@@ -118,6 +118,7 @@ export class VideoWork extends Frames implements Work {
   /** Those that are not tried yet, the first one as it is tried, and those that said nothing. */
   #codecs: Codec[];
   #all: Codec[];
+  #heard: string;
   #trial: Trial | undefined;
   #dumb: string[] = [];
   #codec: Codec | undefined;
@@ -149,6 +150,7 @@ export class VideoWork extends Frames implements Work {
     super(film, source, says);
     [this.#open, this.#mix] = [open, mix];
     this.#all = codecsFor(film.size, film.rate, how);
+    this.#heard = how.sound ?? "AAC";
     this.#codecs = [...this.#all];
     this.#keys = keyFrames(film.frames, film.cuts, film.rate);
   }
@@ -347,7 +349,7 @@ export class VideoWork extends Frames implements Work {
     }
     const [head, rest, count, seconds] = this.#mp4.finish();
     const file = new Blob([head, ...this.#parts, rest], { type: "video/mp4" });
-    const heard = this.#sound?.last ? ` and AAC, ${this.#sound.last.said}` : "";
+    const heard = this.#sound?.last ? ` and ${this.#heard}, ${this.#sound.last.said}` : "";
     this.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}${heard}`, file);
     return true;
   }

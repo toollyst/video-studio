@@ -103,8 +103,8 @@ pub fn look_again(
         (is.rate, many, all)
     });
     let to_hear = track.sound.as_ref().map(|is| {
-        let each = u64::from(is.packet);
-        let all = [is.duration(), each, frames * u64::from(step)];
+        let before = u64::from(is.before);
+        let all = [is.duration(), before, frames * u64::from(step)];
         (is.rate, is.packets(), all)
     });
     if is == expected && heard == to_hear {

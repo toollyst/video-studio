@@ -637,11 +637,13 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   if (as === "pictures") return void add((says) => new PicturesWork(about, source, says));
   const all = soundsOf(engine, ask, 24);
   const sounds = all.files.size > 0 ? all : undefined;
+  const into = how.sound === "FLAC" ? "flac" : how.quality;
   const open = async ({ name, level }: Codec) => {
     await initMedia({ module_or_path: await needMedia() });
-    return new Video(name, level, width, height, rate, frames, sounds?.list, tape, called);
+    const list = sounds?.list;
+    return new Video(name, level, width, height, rate, frames, list, into, tape, called);
   };
-  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), how.quality));
+  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), into));
   add((says) => new VideoWork(about, source, says, how, open, mix));
 }
 
@@ -665,7 +667,8 @@ function addSounds(
   // Every browser plays 16 bits, and not every one more.
   const sounds = soundsOf(engine, part, as === "listen" ? 16 : 24);
   jobs.add({ id, kind: "export", title, total: 0 }, (says) => {
-    return new SoundWork(sounds, says, () => new Reader(needMedia()));
+    const into = as === "flac" ? ".flac" : ".wav";
+    return new SoundWork(sounds, says, into, () => new Reader(needMedia()));
   });
   return undefined;
 }

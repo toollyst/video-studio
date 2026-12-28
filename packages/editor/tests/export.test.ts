@@ -263,7 +263,7 @@ function mixes(count: number) {
       return { piece, needed: [], left, said: left ? "" : "2 sounds" };
     };
     const reader = { ask, close: () => void all.open-- } as never;
-    return new Mixing({ list: new Uint8Array(), files: new Map() }, reader);
+    return new Mixing({ list: new Uint8Array(), files: new Map() }, reader, "normal");
   };
   return { all, mix };
 }

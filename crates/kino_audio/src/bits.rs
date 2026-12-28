@@ -113,3 +113,29 @@ impl<'a> Bits<'a> {
         self.at - (self.count / 8) as usize
     }
 }
+
+/// Puts bits together, the highest one of each byte first.
+#[derive(Default)]
+pub struct ToBits {
+    pub bytes: Vec<u8>,
+    held: u64,
+    count: u32,
+}
+
+impl ToBits {
+    /// Adds up to 32 bits.
+    pub fn put(&mut self, is: u32, bits: u32) {
+        self.held = self.held << bits | u64::from(is);
+        self.count += bits;
+        while self.count >= 8 {
+            self.count -= 8;
+            self.bytes.push((self.held >> self.count) as u8);
+        }
+    }
+
+    /// The last byte ends with zeros.
+    pub fn finish(mut self) -> Vec<u8> {
+        self.put(0, (8 - self.count % 8) % 8);
+        self.bytes
+    }
+}

@@ -202,8 +202,8 @@ export type Seen = PartOfFilm & {
   /** Without it a video is normal, and has the first codec that works. */
   how?: How;
 };
-/** Or all that is heard in it: a WAV file, or a smaller one to `listen` to on the page. */
-export type Sounded = PartOfFilm & { as: "sound" | "listen" };
+/** Or all that is heard in it: a WAV or FLAC file, or a smaller WAV to `listen` to on the page. */
+export type Sounded = PartOfFilm & { as: "sound" | "flac" | "listen" };
 /**
  * A film, or only these shots of it, and nothing before or after two moments. The frame that is
  * seen at the last one is in it too. `called` is how the name of the file says that.

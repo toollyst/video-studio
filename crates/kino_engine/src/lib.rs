@@ -84,4 +84,4 @@ pub use problems::check;
 pub use same_everywhere::same_everywhere;
 pub use sample::{sample, sample_meshes};
 pub use set::set_of;
-pub use sounds::{FilmSound, SoundFile, sound_file, sound_paths};
+pub use sounds::{FilmSound, Packing, SoundFile, sound_file, sound_paths};

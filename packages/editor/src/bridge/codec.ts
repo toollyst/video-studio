@@ -6,8 +6,10 @@ export type Quality = "small" | "normal" | "large";
 export const NAMES = ["H.264", "VP9", "AV1"] as const;
 /** One of them, or the first one that a browser has. */
 export type Wanted = (typeof NAMES)[number] | "any";
+/** What the sound of a video is. Nothing of it is lost with the second one. */
+export type Heard = "AAC" | "FLAC";
 /** What somebody wants a video to be. */
-export type How = { quality: Quality; codec: Wanted };
+export type How = { quality: Quality; codec: Wanted; sound?: Heard };
 
 /** How many bits each point of a picture gets. */
 const BITS: Record<Quality, number> = { small: 0.07, normal: 0.2, large: 0.5 };

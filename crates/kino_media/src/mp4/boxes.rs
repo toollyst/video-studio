@@ -161,8 +161,8 @@ fn mdia(times: &[u8], kind: [u8; 4], head: &[u8], stbl: &[u8]) -> Result<Vec<u8>
 /// What is heard. `length` is that of the film, in its own steps.
 fn trak_of_sound(sound: &SoundTrack, length: u64, stored: &Stored) -> Result<Vec<u8>, String> {
     let packets = stored.packets.len() as u32;
-    let skipped = i64::from(sound.packet);
-    // It begins behind the first packet, and ends with the film.
+    let skipped = i64::from(sound.before);
+    // It begins behind what is only there for the rest, and ends with the film.
     let cut = [
         &LONG[..],
         &1_u32.to_be_bytes(),
@@ -173,26 +173,11 @@ fn trak_of_sound(sound: &SoundTrack, length: u64, stored: &Stored) -> Result<Vec
     let bits: u64 = stored.packets.iter().map(|size| u64::from(*size) * 8).sum();
     let samples = sound.duration();
     let bits = (bits * u64::from(sound.rate) / samples) as u32;
-    // The kind of the description, how long it is, and what is in it, four times.
-    let about = [&[5, 2][..], &sound.description].concat();
-    let about = [
-        // It is the sound of AAC, and nobody has to know how much of it has to wait.
-        &[4, 13 + about.len() as u8, 0x40, 0x15, 0, 0, 0][..],
-        &bits.to_be_bytes(),
-        &bits.to_be_bytes(),
-        &about,
-    ];
-    let about = [&about.concat()[..], &[6, 1, 2]].concat();
-    let esds = [&PLAIN[..], &[3, 3 + about.len() as u8, 0, 0, 0], &about];
-    let entry = [
-        &[0, 0, 0, 0, 0, 0, 0, 1][..],
-        &[0; 8],
-        &sound.channels.to_be_bytes(),
-        // 16 bits, as everybody writes.
-        &[0, 16, 0, 0, 0, 0],
-        &(sound.rate << 16).to_be_bytes(),
-        &boxed(*b"esds", &esds)?,
-    ];
+    let entry = if sound.is_flac {
+        flac_entry(sound)?
+    } else {
+        aac_entry(sound, bits)?
+    };
     let mut runs: Vec<[u32; 3]> = Vec::new();
     for (n, (_, many)) in (1..).zip(&stored.sounds) {
         if runs.last().is_none_or(|run| run[1] != *many) {
@@ -205,7 +190,7 @@ fn trak_of_sound(sound: &SoundTrack, length: u64, stored: &Stored) -> Result<Vec
     let rest = (samples - u64::from(whole) * u64::from(sound.packet)) as u32;
     let each = (packets > 0).then(|| [be([whole, sound.packet]), be([1, rest])]);
     let stbl = [
-        table(*b"stsd", PLAIN, [boxed(*b"mp4a", &entry)?])?,
+        table(*b"stsd", PLAIN, [entry])?,
         table(*b"stts", PLAIN, each.into_iter().flatten())?,
         table(*b"stsc", PLAIN, runs.into_iter().map(be))?,
         boxed(
@@ -217,22 +202,70 @@ fn trak_of_sound(sound: &SoundTrack, length: u64, stored: &Stored) -> Result<Vec
             PLAIN,
             stored.sounds.iter().map(|(at, _)| at.to_be_bytes()),
         )?,
-        // Whoever begins in the middle has to read one packet more before that.
-        boxed(
-            *b"sgpd",
-            &[&LONG, b"roll", &be([2, 1]), &(-1_i16).to_be_bytes()],
-        )?,
-        boxed(*b"sbgp", &[&PLAIN, b"roll", &be([1, packets, 1])])?,
     ];
+    let mut stbl = stbl.concat();
+    if sound.before > 0 {
+        // Whoever begins in the middle has to read one packet more before that.
+        let one = be([2, 1]);
+        let back = [&LONG, b"roll", &one[..], &(-1_i16).to_be_bytes()];
+        stbl.extend(boxed(*b"sgpd", &back)?);
+        let all = [&PLAIN, b"roll", &be([1, packets, 1])[..]];
+        stbl.extend(boxed(*b"sbgp", &all)?);
+    }
     let edts = boxed(*b"edts", &[&boxed(*b"elst", &cut)?])?;
     let mdia = mdia(
         &times(sound.rate, samples),
         *b"soun",
         &boxed(*b"smhd", &[&[0; 8]])?,
-        &boxed(*b"stbl", &[&stbl.concat()])?,
+        &boxed(*b"stbl", &[&stbl])?,
     )?;
     let head = tkhd(2, length, [1, 0], &[0; 8])?;
     boxed(*b"trak", &[&head, &edts, &mdia])
+}
+
+fn aac_entry(sound: &SoundTrack, bits: u32) -> Result<Vec<u8>, String> {
+    // The kind of the description, how long it is, and what is in it, four times.
+    let about = [&[5, 2][..], &sound.description].concat();
+    let about = [
+        // It is the sound of AAC, and nobody has to know how much of it has to wait.
+        &[4, 13 + about.len() as u8, 0x40, 0x15, 0, 0, 0][..],
+        &bits.to_be_bytes(),
+        &bits.to_be_bytes(),
+        &about,
+    ];
+    let about = [&about.concat()[..], &[6, 1, 2]].concat();
+    let esds = [&PLAIN[..], &[3, 3 + about.len() as u8, 0, 0, 0], &about];
+    // 16 bits, as everybody writes.
+    sound_entry(*b"mp4a", sound, 16, &boxed(*b"esds", &esds)?)
+}
+
+/// As Xiph says it: <https://github.com/xiph/flac/blob/master/doc/isoflac.txt>.
+fn flac_entry(sound: &SoundTrack) -> Result<Vec<u8>, String> {
+    let info = &sound.description;
+    // How many bits a sample has stands in there, less one.
+    let bits = info.get(12..14).ok_or("nothing says what the FLAC is")?;
+    let bits = (u16::from_be_bytes([bits[0], bits[1]]) >> 4 & 31) + 1;
+    let head = [0x80, 0, 0, info.len() as u8];
+    let inside = boxed(*b"dfLa", &[&PLAIN, &head, info])?;
+    sound_entry(*b"fLaC", sound, bits, &inside)
+}
+
+fn sound_entry(
+    name: [u8; 4],
+    sound: &SoundTrack,
+    bits: u16,
+    inside: &[u8],
+) -> Result<Vec<u8>, String> {
+    let entry = [
+        &[0, 0, 0, 0, 0, 0, 0, 1][..],
+        &[0; 8],
+        &sound.channels.to_be_bytes(),
+        &bits.to_be_bytes(),
+        &[0; 4],
+        &(sound.rate << 16).to_be_bytes(),
+        inside,
+    ];
+    boxed(name, &entry)
 }
 
 /// How long each piece is seen, which of them are key frames, how large they are and where.

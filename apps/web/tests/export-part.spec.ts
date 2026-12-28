@@ -62,7 +62,7 @@ test("some shots, or what is between two moments, become a file", async ({ page 
   await expect(to).toHaveValue("00:00:00:09");
 
   const wav = made(info, "Two shots frames 6-9.wav", "film.wav");
-  await page.locator('.export [data-do="export.sound"]').click();
+  await page.locator('.export [data-do="export.sound"]').first().click();
   expect(statSync(await wav).size).toBe(104 + 4 * 2000 * 6);
   const mp4 = made(info, "Two shots frames 6-9.mp4", "film.mp4");
   await on(page).make.click();

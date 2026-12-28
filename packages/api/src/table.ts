@@ -555,6 +555,7 @@ export const TABLE = [
     args: [
       { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
       { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
+      { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
     ],
     when: [],
     example: "{}",
@@ -602,6 +603,7 @@ export const TABLE = [
     name: "export.sound", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "소리로 내보내기", en: "Export the sound" },
     args: [
+      { name: "as", is: "\"wav\" or \"flac\"", needed: false },
       { name: "shots", is: "a list, each sh_…", needed: false },
       { name: "from", is: "a time in flicks", needed: false },
       { name: "to", is: "a time in flicks", needed: false },
@@ -623,6 +625,7 @@ export const TABLE = [
       { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
       { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
       { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
+      { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
       { name: "shots", is: "a list, each sh_…", needed: false },
       { name: "from", is: "a time in flicks", needed: false },
       { name: "to", is: "a time in flicks", needed: false },

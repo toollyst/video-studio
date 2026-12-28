@@ -8,8 +8,9 @@ let sounds: Sounds | undefined;
 const bytesOf = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
 
 function mixed(sounds: Sounds, piece: Uint8Array<ArrayBuffer>): Mixed {
-  const left = sounds.pieces();
-  return { piece, needed: sounds.needed(), left, said: left > 0 ? "" : sounds.said() };
+  const all = { piece, needed: sounds.needed(), left: sounds.pieces() };
+  if (all.left > 0) return { ...all, said: "" };
+  return { ...all, said: sounds.said(), head: sounds.head() };
 }
 
 async function answer(ask: ToReader): Promise<ReaderSays> {
@@ -25,8 +26,8 @@ async function answer(ask: ToReader): Promise<ReaderSays> {
   }
   await init({ module_or_path: ask.part });
   if ("list" in ask) {
-    sounds = new Sounds(ask.list, ask.quality);
-    return mixed(sounds, sounds.head());
+    sounds = new Sounds(ask.list, ask.into);
+    return mixed(sounds, new Uint8Array());
   }
   const bytes = await bytesOf(ask.file);
   if ("name" in ask) {

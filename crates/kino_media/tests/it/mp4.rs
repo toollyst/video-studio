@@ -163,11 +163,13 @@ fn what_is_heard_lies_in_front_of_the_pictures_of_its_second() {
             rate: 48_000,
             channels: 2,
             packet: 1024,
+            before: 1024,
             samples,
-            description: [0x11, 0x90],
+            is_flac: false,
+            description: vec![0x11, 0x90],
         };
-        track.sound = Some(sound);
         let all = sound.packets();
+        track.sound = Some(sound);
         assert_eq!(all, samples.div_ceil(1024) + 1);
         let frames = frames as u64;
         let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), frames).unwrap();
@@ -255,12 +257,14 @@ fn a_film_says_what_it_and_its_pictures_are_called() {
                 rate: 48_000,
                 channels: 2,
                 packet: 1024,
+                before: 1024,
                 samples: 4000,
-                description: [0x11, 0x90],
+                is_flac: false,
+                description: vec![0x11, 0x90],
             };
             track.sound = is_heard.then_some(sound);
             let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), 8).unwrap();
-            let packets = if is_heard { sound.packets() } else { 0 };
+            let packets = track.sound.as_ref().map_or(0, SoundTrack::packets);
             mp4.sound((0..packets).map(packet)).unwrap();
             for n in 0..8 {
                 mp4.piece(&piece(n, 9)).unwrap();
@@ -295,8 +299,10 @@ fn a_film_does_not_end_without_its_sound() {
         rate: 48_000,
         channels: 2,
         packet: 1024,
+        before: 1024,
         samples: 4000,
-        description: [0x11, 0x90],
+        is_flac: false,
+        description: vec![0x11, 0x90],
     });
     let new = || Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), 2).unwrap();
     assert!(new().piece(&piece(0, 1)).is_err());
@@ -311,7 +317,7 @@ fn a_film_does_not_end_without_its_sound() {
     let mut other = track.clone();
     other.sound = None;
     assert!(look_again(Cursor::new(&file), &other, 2).is_err());
-    other.sound = track.sound.map(|sound| SoundTrack {
+    other.sound = track.sound.clone().map(|sound| SoundTrack {
         samples: 4001,
         ..sound
     });
