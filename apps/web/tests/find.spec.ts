@@ -204,6 +204,13 @@ const inList = (args: object): [Way, object, Way] => [
 ];
 /** What `call` opened is closed again. */
 const closes = clicks('button[data-do="all.show"]');
+/** Two shots are taken with one camera, and the first of them is chosen. */
+const shared = async (page: Page) => {
+  const again = { id: `sh_${"0".repeat(26)}`, shot: "sh_01kdvdna0pe00800000000000p" };
+  await call(page, "shot.again", { ...again, camera: CAMERA });
+  await closes(page);
+  await shot(page);
+};
 const addTrack = (page: Page) => {
   const buses = { newBus: `bu_${"0".repeat(26)}`, newMaster: `bu_${"0".repeat(25)}1` };
   const is = { id: TRACK, film: FILM, name: "Doors", bus: "effects", ...buses };
@@ -259,6 +266,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "entity.resetMaterial": [both(box, types("Roughness", "0.9")), presses("Reset")],
   "entity.setSourceInfo": [box, types("Made by", "A"), ["by", "A"]],
   "camera.createFromView": [clicks("[data-room=shoot]"), presses("Place a camera here")],
+  "camera.forkForShot": [shared, presses("A camera of its own")],
   "camera.setRig": [aCamera, (page) => field(page, "Arm: On").click(), ["arm", "No"]],
   "camera.addSpan": [
     aCamera,

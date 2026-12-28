@@ -80,6 +80,7 @@ export default defineConfig({
         "shuttle",
         "edges",
         "rows",
+        "which",
         "picture",
         "plan",
         "play",

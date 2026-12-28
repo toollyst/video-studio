@@ -472,12 +472,14 @@ pub(super) fn born_again(
     ids
 }
 
-/// Puts the new ids where the old ones are, also in what this version does not know.
-pub(super) fn put_ids(json: &mut Json, ids: &BTreeMap<String, String>) {
+/// Puts the new ids where the old ones are, also in what this version does not know, and in what
+/// says more behind one, as `pl_…/motion` does.
+pub(crate) fn put_ids(json: &mut Json, ids: &BTreeMap<String, String>) {
     match &mut json.is {
         Is::Text(text) => {
-            if let Some(new) = ids.get(text) {
-                text.clone_from(new);
+            let of = text.find('/').unwrap_or(text.len());
+            if let Some(new) = ids.get(&text[..of]) {
+                text.replace_range(..of, new);
             }
         }
         Is::List(all) => all.iter_mut().for_each(|one| put_ids(one, ids)),

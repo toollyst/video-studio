@@ -213,6 +213,15 @@ export const TABLE = [
     example: "{\"id\":\"pl_…\",\"newEntity\":\"en_…\",\"scene\":\"sc_…\",\"name\":\"A\",\"view\":{\"p\":[1,1,1]}}",
   },
   {
+    name: "camera.decide", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "어느 샷이 바뀌나", en: "Say which shots change with their camera" },
+    args: [
+      { name: "shots", is: "\"thisShot\" or \"all\" or \"none\"", needed: true },
+    ],
+    when: ["asked"],
+    example: "{\"shots\":\"thisShot\"}",
+  },
+  {
     name: "camera.deleteSpan", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "카메라 층의 구간 지우기", en: "Take a part under a camera away" },
     args: [
@@ -261,6 +270,16 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"distance\":6,\"offset\":[0,1.5,0],\"soft\":1,\"limit\":0.3,\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
+  },
+  {
+    name: "camera.forkForShot", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "이 샷만의 카메라로", en: "Give this shot a camera of its own" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"seed\":\"sd_…\"}",
   },
   {
     name: "camera.setRig", kind: "command", permission: "edit", cost: "quick", cancel: false,

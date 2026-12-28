@@ -31,8 +31,11 @@ pub struct Work<'a> {
     back: Vec<Change>,
     /// The same work once more, from the first change to the last.
     forth: Vec<Change>,
-    /// The records it changed, each as it was before.
+    /// The records it changed, each as it was before: of what moves something and of entities
+    /// only what the rules look at.
     changed: Vec<Was>,
+    /// All of those that say what a camera does, when somebody wants to know.
+    pub cameras: Option<Vec<Was>>,
     /// Those of them in which only values of parts are different.
     in_parts: BTreeSet<Place>,
     /// What was broken before.
@@ -64,6 +67,7 @@ impl<'a> Work<'a> {
             back,
             forth,
             changed,
+            cameras: None,
             in_parts: BTreeSet::new(),
             broken,
             left: Vec::new(),
@@ -99,13 +103,27 @@ impl<'a> Work<'a> {
         }
     }
 
-    pub fn take_back(self) {
-        for change in self.back.into_iter().rev() {
+    pub fn take_back(mut self) {
+        self.begin_again();
+    }
+
+    /// Leaves the project as it was before all of this work.
+    pub fn begin_again(&mut self) {
+        for change in std::mem::take(&mut self.back).into_iter().rev() {
             // What was there a moment ago always fits.
             let fits = self.project.apply(change);
             debug_assert!(fits.is_ok(), "{fits:?}");
         }
-        self.project.set_broken(self.broken);
+        self.project.set_broken(self.broken.clone());
+        (self.forth, self.changed) = (Vec::new(), Vec::new());
+        (self.in_parts, self.left) = (BTreeSet::new(), Vec::new());
+        self.cameras.iter_mut().for_each(Vec::clear);
+        self.baked.clear();
+    }
+
+    /// The records that are different now, each as it was before.
+    pub fn before(&self) -> &[Was] {
+        &self.changed
     }
 
     /// Looks at everything that the work can have broken. What was broken before does not
@@ -199,6 +217,11 @@ impl<'a> Work<'a> {
         let at = change.at();
         let is_first = self.changed.iter().all(|(is, _)| *is != at);
         let before = is_first.then(|| self.project.was(&at));
+        if let Some(cameras) = self.cameras.as_mut().filter(|_| is_first)
+            && of_a_camera(self.project, at)
+        {
+            cameras.push((at, self.project.record(&at)));
+        }
         let (back, differs) = self.project.change(&change)?;
         if differs {
             if !change.is_in_a_part() {
@@ -322,6 +345,19 @@ fn new_number<'a>(
     };
     now.iter()
         .find(|one| !numbers(one).all(&mut is_old) && !had(one))
+}
+
+/// Whether this says where a camera is, how it moves or what it sees.
+fn of_a_camera(project: &Project, at: Place) -> bool {
+    let entity = match at {
+        Place::Entity(id) => Some(id),
+        Place::Placement(_, id) | Place::Motion(_, id) => {
+            project.placements.get(&id).map(|(_, one)| one.entity)
+        }
+        _ => None,
+    };
+    let entity = entity.and_then(|id| project.entities.get(&id));
+    entity.is_some_and(|entity| entity.kind == "camera")
 }
 
 fn refused(one: Broken) -> Refusal {

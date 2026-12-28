@@ -149,6 +149,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       view: "From where one looks.",
     },
   },
+  "camera.decide": {
+    help: "Says which shots change, when something is about a camera that several are taken with.",
+    args: {
+      shots: "Only the one on screen, which gets a camera of its own for it, or all of them. For all it counts until another shot is on screen. `none` leaves it as it is.",
+    },
+  },
   "camera.deleteSpan": {
     help: "Takes a part of a level under a camera away.",
     args: {
@@ -188,6 +194,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "The layer that says so. Without it the uppermost that was made by hand.",
       take: "Needed when nothing moves it yet.",
       layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
+  "camera.forkForShot": {
+    help: "Gives a shot a camera of its own, which is where the old one is and moves as it does. The other shots keep the old one, and so does what goes along with it. Nothing happens when no other shot is taken with it.",
+    args: {
+      shot: "The shot.",
+      seed: "All ids of what is new come from this.",
     },
   },
   "camera.setRig": {

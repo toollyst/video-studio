@@ -107,6 +107,7 @@ import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { saveAs } from "./save-as.ts";
 import { Scene } from "./scene/Scene.tsx";
 import type { SetFile } from "./scene/SetPicker.tsx";
+import type { Waits } from "./scene/WhichShots.tsx";
 import { type Show, seen as see } from "./seen.ts";
 import { remember, remembered, within } from "./sizes.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
@@ -296,6 +297,12 @@ export function Editor() {
   const [state, setState] = useState<"starting" | "ready" | "failed" | "reopening">("starting");
   const [turn, setTurn] = useState(0);
   const [trouble, setTrouble] = useState<Trouble>();
+  /** What waits until somebody says which shots change with their camera. */
+  const [waits, setWaits] = useState<Waits>();
+  /** The cameras that change for all of their shots, until another one is on screen. */
+  const forAll = useRef<string[]>([]);
+  /** The command that a hand is about, as it would be when the hand lets go. */
+  const inHand = useRef<Command>(undefined);
   const [sizes, setSizes] = useState(remembered);
   const [jobs, setJobs] = useState(false);
   /** Whether the projects of this browser are shown. */
@@ -513,6 +520,13 @@ export function Editor() {
   const head = useEffectEvent(() => ({ n, t: rate ? startOf(n, rate) : 0 }));
   const isFree = free !== undefined && free.scene === sceneId;
   const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
+  // Whoever goes to another shot is asked again there.
+  const place = `${shot?.id} ${sceneId}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another one is on screen
+  useEffect(() => {
+    forAll.current = [];
+    setWaits(undefined);
+  }, [place]);
   const listedOnly = useMemo(() => {
     if (!onlyInShot || !shot) return undefined;
     const seen = found?.shot === shot.id ? found.seen : NONE_SEEN;
@@ -871,6 +885,21 @@ export function Editor() {
     return { ...its, args: { ...its.args, ...now.when }, seenShot: now.shot } as Command;
   });
 
+  /** The shot on screen goes along with what is about a camera that shots are taken with. */
+  const withShot = useSteady((command: Command): Command => {
+    const { name, args, seenShot } = command;
+    if (seenShot || !args || /^(history|drag)\./.test(name)) return command;
+    const newest = running.current?.watch("project.outline").value;
+    const shot = moment(atOnce())?.shot;
+    if (!newest?.shots.some(({ id }) => id === shot)) return command;
+    const says = JSON.stringify(args);
+    const isAbout = ({ camera }: Outline["shots"][number]) => {
+      const entity = camera && newest.placements.find(({ id }) => id === camera)?.entity;
+      return camera && entity && (says.includes(camera) || says.includes(entity));
+    };
+    return newest.shots.some(isAbout) ? { ...command, seenShot: shot } : command;
+  });
+
   /** What the last command changed that made something once more. */
   const changed = useRef<Done["changed"]>([]);
   /** Everything that changes the project goes through here. */
@@ -879,17 +908,34 @@ export function Editor() {
       try {
         // What was typed or done by hand comes before what is pressed right after it.
         if (!inTurn && !command.name.startsWith("drag.")) await idle();
-        const said = await running.current?.run(inTurn ? command : atThisMoment(command));
+        const sent = withShot(inTurn ? command : atThisMoment(command));
+        if (sent.name === "drag.begin") {
+          inHand.current = { name: sent.args.name, seenShot: sent.seenShot } as Command;
+        } else if (sent.name === "drag.update" && inHand.current) {
+          inHand.current = { ...inHand.current, args: sent.args.args } as Command;
+        }
+        const said = await running.current?.run(sent);
         if (!said) return said;
         if ("refused" in said) {
-          const { say, fix, at } = said.refused;
+          const { say, fix, at, shared } = said.refused;
+          const whole = sent.name === "drag.commit" ? inHand.current : sent;
+          if (shared && whole) {
+            const isSaid = shared.cameras.every((id) => forAll.current.includes(id));
+            if (isSaid) return tell({ ...whole, scope: "all" }, true);
+            setTrouble(undefined);
+            setWaits({ ...shared, command: whole });
+            return said;
+          }
           refuse(say, true, fix, at);
           return said;
         }
         // These only follow a refusal, or a key or a hand that has nothing to do with one.
         const { name } = command;
         const isNothing = name === "drag.commit" && !said.changed.length;
-        if (name !== "drag.cancel" && !isNothing) setTrouble(undefined);
+        if (name !== "drag.cancel" && !isNothing) {
+          setTrouble(undefined);
+          setWaits(undefined);
+        }
         if (command.name.startsWith("drag.")) setDragging(!/commit|cancel/.test(command.name));
         setRecount(said.frames);
         setLess(said.less);
@@ -903,7 +949,7 @@ export function Editor() {
         refuse(error);
       }
     },
-    [refuse, atThisMoment, idle],
+    [refuse, atThisMoment, withShot, idle],
   );
   /** Says whether it was done. */
   const run = useCallback(
@@ -913,6 +959,25 @@ export function Editor() {
     },
     [tell],
   );
+
+  /** Does what waited, for the shot on screen or for all that are taken with the same camera. */
+  async function decide({ shots }: Args["camera.decide"]) {
+    if (!waits) return;
+    const { command, cameras } = waits;
+    setWaits(undefined);
+    if (shots === "none") return;
+    if (shots === "all") forAll.current = [...forAll.current, ...cameras];
+    await idle();
+    const isOne = shots === "thisShot";
+    const its = { scope: shots, ...(isOne && { seed: newId("sd") }) } as const;
+    const old = cameras.map((id) => byId(outline?.placements ?? [], id)?.entity);
+    if (!(await run({ ...command, ...its }, true)) || !isOne) return;
+    // The new one is the one that somebody has in hand.
+    const { shots: all = [] } = running.current?.watch("project.outline").value ?? {};
+    const own = byId(all, command.seenShot)?.camera;
+    const isOld = (id: string) => cameras.includes(id) || old.includes(id);
+    setAll((all) => all.map((id) => (own && isOld(id) ? own : id)));
+  }
 
   /** A project without any scene gets its first one together with what is put into it. */
   function intoScene(name: string, scene: string, commands: Call[]): Command {
@@ -1006,7 +1071,7 @@ export function Editor() {
       if (command.name !== "drag.update") return run(command);
       return run({ ...command, args: { args: into(name, command.args.args as object, layer) } });
     };
-    const { update, commit, cancel } = drag(inTurn, name, seenShot);
+    const { update, commit, cancel } = drag(inTurn, name, seenShot ?? moment(atOnce())?.shot);
     const end = (how: () => Promise<void>) => () => {
       if (held.current === started) held.current = undefined;
       return how().finally(done);
@@ -1902,6 +1967,7 @@ export function Editor() {
       if (id && !there) return unknownId(id);
       chooseShow({ show: id, camera: "" });
     },
+    "camera.decide": decide,
     "film.choose": ({ id }) => (filmAt(id) < 0 ? unknownId(id) : chooseFilm(id)),
     "view.camera": ({ id }) => {
       if (id && !(outline && camerasIn(outline, inView).some((one) => one.id === id))) {
@@ -2105,6 +2171,7 @@ export function Editor() {
     folder: picker() !== undefined,
     dragging,
     drawing: drawing !== undefined,
+    asked: waits !== undefined,
     list: listed,
     later: false,
   };
@@ -2717,6 +2784,7 @@ export function Editor() {
           {finding?.page === second.window.document && finder}
         </SecondWindow>
       )}
+      {waits && later && outline && <later.WhichShots {...{ outline, numberOf }} {...waits} />}
       {trouble?.refused && (
         <p role="alert" key={trouble.why}>
           {trouble.why}{" "}

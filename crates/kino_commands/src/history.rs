@@ -7,6 +7,7 @@ use crate::args::Args;
 use crate::commands;
 use crate::envelope::{Code, Envelope, Refusal};
 use crate::others::GoTo;
+use crate::shared::run_asked;
 use crate::work::{Left, Work, Worked};
 
 /// So many steps always stay, however big they are.
@@ -128,7 +129,7 @@ impl History {
             _ => {
                 let entry = Entry::of(&envelope);
                 let mut work = Work::new(project, envelope.seen_shot);
-                let done = commands::run(&mut work, &envelope.name, envelope.args);
+                let done = run_asked(&mut work, &envelope);
                 let done = done.and_then(|()| commands::last_shots(&mut work));
                 return Ok(self.push(entry, work.end(done)?));
             }
@@ -137,7 +138,8 @@ impl History {
     }
 
     /// Lets `look` see the project as it would be after a command, and which records the
-    /// command changes. Afterwards the project is as it was.
+    /// command changes. Afterwards the project is as it was, so nobody is asked about a camera
+    /// that several shots are taken with.
     ///
     /// # Errors
     /// When the command cannot be done. Those that begin with `history.` never can here.

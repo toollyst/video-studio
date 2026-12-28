@@ -10,6 +10,9 @@
 //! What begins with `$` is the id of what an earlier line made (`$$` stands for one `$`). Ids of
 //! new records may be left out. They come from the seed and from how many there were before, so
 //! the same text always makes the same project.
+//!
+//! After a line `scope all`, a camera also changes when several shots are taken with it.
+//! `camera.forkForShot` gives one of them a camera of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -17,7 +20,7 @@ use std::fmt;
 use kino_document::{EntityId, Files, Is, Json, Project, Remark};
 
 use crate::commands::find;
-use crate::envelope::{Envelope, Refusal};
+use crate::envelope::{Envelope, Refusal, Scope};
 use crate::history::History;
 use crate::work::Done;
 
@@ -129,6 +132,8 @@ struct Script {
     /// What the lines before have made.
     names: BTreeMap<String, String>,
     commands: usize,
+    /// Whether somebody said that all shots change with their camera.
+    all: bool,
 }
 
 impl Script {
@@ -150,6 +155,7 @@ impl Script {
             taken,
             names: BTreeMap::new(),
             commands: 0,
+            all: false,
         }
     }
 
@@ -165,6 +171,10 @@ impl Script {
         };
         if let (None, Some(seed)) = (label, command.strip_prefix("seed ")) {
             return self.seed(seed.trim());
+        }
+        if (label, command, args) == (None, "scope all", "") {
+            self.all = true;
+            return Ok(());
         }
         if command.is_empty() || command.contains(|c: char| c.is_whitespace() || c == '"') {
             let why = "this is not a command";
@@ -185,6 +195,8 @@ impl Script {
             base: None,
             group: None,
             seen_shot: None,
+            scope: self.all.then_some(Scope::All),
+            seed: None,
             when: None,
         };
         history.run(project, envelope)?;

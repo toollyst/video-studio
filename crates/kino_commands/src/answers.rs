@@ -22,7 +22,7 @@ pub(crate) const REFUSED: Shape = named!["Refused":
         code: Word(&[
             "unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours", "cycle", "pinned",
             "timeOrder", "noFirstTime", "badNumber", "notTheSun", "badShot", "locked", "numberTaken",
-            "anchorCycle", "released", "wrongSlot", "readOnly",
+            "anchorCycle", "released", "wrongSlot", "readOnly", "sharedCamera",
         ]),
         /// For people.
         say: Text,
@@ -30,6 +30,14 @@ pub(crate) const REFUSED: Shape = named!["Refused":
         fix: Text => maybe,
         /// What is pinned and in the way.
         at: Text => maybe,
+        /// Which shots would change together with the one on screen.
+        shared: Group(group![
+            /// The cameras that all of them are taken with.
+            cameras: List(&Text),
+            shots: List(&Text),
+            /// Whether the shot on screen can have a camera of its own.
+            own: Yes,
+        ]) => maybe,
     ]),
 ];
 
