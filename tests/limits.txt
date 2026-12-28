@@ -86,6 +86,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | batch | what is in it is looked at like everything else
 - | camera.addSpan | as for camera.setRig
 - | camera.deleteSpan | it only takes a part away
+- | camera.forkForShot | the new one is what the old one is
 - | camera.setRig | V-04 looks at the moments, and an arm can have any length
 - | camera.setShake | as for camera.setRig
 - | data.delete | it only takes a record away

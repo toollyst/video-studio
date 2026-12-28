@@ -28,6 +28,7 @@ export { History } from "./scene/History.tsx";
 export { InShot } from "./scene/InShot.tsx";
 export { Problems } from "./scene/Problems.tsx";
 export { putIn, SetPicker } from "./scene/SetPicker.tsx";
+export { WhichShots } from "./scene/WhichShots.tsx";
 export { Lanes } from "./sound/Lanes.tsx";
 export { putSound } from "./sound/put.ts";
 export { Sounds } from "./sound/Sounds.tsx";

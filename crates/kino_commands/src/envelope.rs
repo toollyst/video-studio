@@ -1,6 +1,7 @@
-use kino_document::{Field, Is, Json, PlacementId, Problem, ShotId};
+use kino_document::{Field, Is, Json, PlacementId, Problem, SeedId, ShotId};
 
 use crate::args::Args;
+use crate::shared::Shared;
 
 /// A command on its way: what to do, and who asks for it.
 ///
@@ -23,8 +24,37 @@ pub struct Envelope {
     pub group: Option<String>,
     /// The shot that was on screen.
     pub seen_shot: Option<ShotId>,
+    /// How far it goes when it changes a camera that several shots are taken with. Without it, that
+    /// is refused.
+    pub scope: Option<Scope>,
+    /// All ids of a camera for this shot alone come from this.
+    pub seed: Option<SeedId>,
     /// Milliseconds since 1970. Only the caller has a clock.
     pub when: Option<i64>,
+}
+
+/// Which shots change with their camera.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// Only the one on screen, which gets a camera of its own for it.
+    ThisShot,
+    /// All that are taken with it.
+    All,
+}
+
+impl Scope {
+    const NAMES: [(Self, &str); 2] = [(Self::ThisShot, "thisShot"), (Self::All, "all")];
+
+    fn read(name: &str) -> Result<Self, Refusal> {
+        let is = Self::NAMES.into_iter().find(|(_, is)| *is == name);
+        let why = "\"scope\" is thisShot or all";
+        is.map(|(scope, _)| scope).ok_or_else(|| Refusal::bad(why))
+    }
+
+    fn name(self) -> String {
+        let is = Self::NAMES.into_iter().find(|(is, _)| *is == self);
+        is.map_or_else(String::new, |(_, name)| name.into())
+    }
 }
 
 impl Envelope {
@@ -51,6 +81,11 @@ impl Envelope {
             base: all.maybe("base")?,
             group: all.maybe("group")?,
             seen_shot: all.maybe("seenShot")?,
+            scope: all
+                .maybe::<String>("scope")?
+                .map(|name| Scope::read(&name))
+                .transpose()?,
+            seed: all.maybe("seed")?,
             when: all.maybe("when")?,
         };
         all.end()?;
@@ -76,10 +111,13 @@ impl Envelope {
             ("args".into(), self.args.clone()),
             ("by".into(), self.by.write()),
         ];
-        let others: [(&str, &dyn Field); 4] = [
+        let scope = self.scope.map(Scope::name);
+        let others: [(&str, &dyn Field); 6] = [
             ("base", &self.base),
             ("group", &self.group),
             ("seenShot", &self.seen_shot),
+            ("scope", &scope),
+            ("seed", &self.seed),
             ("when", &self.when),
         ];
         let others = others.map(|(name, field)| (name.into(), field.write()));
@@ -106,6 +144,8 @@ pub struct Refusal {
     pub fix: Option<String>,
     /// What stands in the way, when that is something that is pinned.
     pub at: Option<PlacementId>,
+    /// Which shots would change with the one on screen.
+    pub shared: Option<Box<Shared>>,
 }
 
 /// The kinds of refusal.
@@ -150,6 +190,8 @@ pub enum Code {
     Released,
     /// The edits of an entity would not stand in the order in which they are made.
     WrongSlot,
+    /// Other shots are taken with the same camera, and nobody said whether they change too.
+    SharedCamera,
 }
 
 impl Code {
@@ -176,14 +218,20 @@ impl Code {
             Self::AnchorCycle => "anchorCycle",
             Self::Released => "released",
             Self::WrongSlot => "wrongSlot",
+            Self::SharedCamera => "sharedCamera",
         }
     }
 }
 
 impl Refusal {
     pub(crate) fn new(code: Code, say: impl Into<String>) -> Self {
-        let (say, fix, at) = (say.into(), None, None);
-        Self { code, say, fix, at }
+        Self {
+            code,
+            say: say.into(),
+            fix: None,
+            at: None,
+            shared: None,
+        }
     }
 
     /// What to do about it, for whoever wanted it. A person can let go what is pinned. Anybody else

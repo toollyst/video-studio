@@ -76,6 +76,9 @@ mod set_tests;
 mod shape;
 #[cfg(test)]
 mod shape_tests;
+mod shared;
+#[cfg(test)]
+mod shared_tests;
 #[cfg(test)]
 mod shot_tests;
 #[cfg(test)]
@@ -105,11 +108,12 @@ pub use commands::set::{Set, calc_differs, set_of};
 pub use commands::spin::turning;
 pub use commands::turning::{order_named, too_far};
 pub use commands::{about, names};
-pub use envelope::{Code, Envelope, Refusal};
+pub use envelope::{Code, Envelope, Refusal, Scope};
 pub use history::{Entry, History, Logged, Turned, newer};
 #[cfg(target_arch = "wasm32")]
 pub use names::COMPOSE;
 pub use new_project::new_project;
 pub use script::{Ran, Wrong, run_file, run_text};
 pub use shape::{Part, Shape};
+pub use shared::Shared;
 pub use work::{Left, tidy};

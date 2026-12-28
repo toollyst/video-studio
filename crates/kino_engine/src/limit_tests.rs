@@ -106,7 +106,7 @@ fn what_nothing_can_be_is_said_with_its_line_and_can_be_corrected() {
         let was = was.map_or(String::new(), |was| format!(r#","to":{}"#, line(&was)));
         let way = line(args.get("path").unwrap());
         let command = format!(
-            r#"{{"name":"value.set","by":"pe_me","args":{{"of":"{of}","path":{way}{was}}}}}"#
+            r#"{{"name":"value.set","by":"pe_me","scope":"all","args":{{"of":"{of}","path":{way}{was}}}}}"#
         );
         let (mut history, mut drag) = Default::default();
         let answer = answer(&mut project, &mut history, &mut drag, &command);

@@ -27,6 +27,7 @@ export function ShotValues({ outline, shot, run }: Props) {
   const cells = use(CellsContext);
   const [keep, setKeep] = useState("action");
   const cameras = numbered(outline, camerasIn(outline, shot.scene));
+  const isShared = row.some(({ id, camera }) => camera && camera === shot.camera && id !== shot.id);
   const trim = (by: number) => run({ name: "shot.trim", args: { ...is, edge: "end", by } });
   const note = useTyped(shot.note, (note) => run({ name: "shot.setNote", args: { ...is, note } }));
   return (
@@ -106,6 +107,11 @@ export function ShotValues({ outline, shot, run }: Props) {
             if (camera) run({ name: "shot.again", args: { id: newId("sh"), ...is, camera } });
           }}
         />
+      )}{" "}
+      {isShared && (
+        <Do name="camera.forkForShot" given={is}>
+          A camera of its own
+        </Do>
       )}{" "}
       <Do name="shot.delete" given={is}>
         Take out
