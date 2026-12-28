@@ -1614,6 +1614,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The scene or the film. An empty text is the film that is chosen.",
     },
   },
+  "view.setArrows": {
+    help: "Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves it exactly so with them. Without them there is only the arrow for its height.",
+    args: {
+      on: "Without it the other way round.",
+    },
+  },
   "view.setOnion": {
     help: "Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there.",
     args: {
@@ -1622,10 +1628,38 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       every: "How many frames from one to the next, from 1 to 240. At first 6.",
     },
   },
+  "view.setSnap": {
+    help: "What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off.",
+    args: {
+      on: "Without it the other way round, or on when something else is said.",
+      grid: "So many meters are a step, up to 100, or 0 for no steps. At first 0.",
+      things: "Sides and middles go to those of others. At first they do.",
+      onto: "It goes onto what is under the hand, when it is only one. At first it does not.",
+    },
+  },
   "view.small": {
     help: "Chooses what the small picture beside the big one shows.",
     args: {
       what: "The scene from above, or what is chosen, alone.",
+    },
+  },
+  "view.snap": {
+    help: "Where something comes to be that is moved near to others: where a side or the middle of it is nearly where one of something else is, it is exactly there. In a direction in which it meets nothing it can go in steps.",
+    args: {
+      placements: "What is moved together. Without any it is only a point.",
+      to: "Where the first of them would be in the world.",
+      near: "It meets what is at most so many meters away.",
+      grid: "So many meters are one step, counted from the middle of the world.",
+      things: "Whether it meets others. Without it only the steps count.",
+      along: "It only goes along this.",
+      flat: "Or it stays as far along this as it is.",
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
     },
   },
   "view.step": {

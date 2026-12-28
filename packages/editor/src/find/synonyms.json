@@ -1,6 +1,8 @@
 {
   "keyframe 키프레임": ["motion.setPointAt", "motion.setPointName"],
   "spline waypoint 스플라인": ["motion.drawPath"],
+  "gizmo 기즈모 손잡이": ["view.setArrows"],
+  "magnet grid align 자석 격자 정렬": ["view.setSnap"],
   "viewport 뷰포트": ["view.quality", "engine.views"],
   "object 오브젝트 actor": ["entity.create"],
   "instance 인스턴스": ["placement.drop"],

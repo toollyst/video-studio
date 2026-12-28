@@ -21,6 +21,7 @@ export const KEYS = {
   "shot.join": "Delete",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "view.setSnap": "N",
   "view.swap": "V",
   "view.tool": "B",
 } as const satisfies Partial<Record<Name, string>>;
@@ -79,6 +80,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (is("g") && shiftKey && !(ctrlKey || metaKey || altKey)) {
     return { does: "placement.pinOthers" };
   }
+  if (is("n") && alone) return { does: "view.setSnap" };
   if (is("v") && alone) return { does: "view.swap" };
   if (is("p") && alone) return { does: "motion.drawPath" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };

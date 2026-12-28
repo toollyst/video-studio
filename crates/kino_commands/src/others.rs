@@ -12,7 +12,8 @@ use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
     FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
-    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, STEP, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, UNDER, VIEWS,
+    WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -334,6 +335,42 @@ define! {
         /// From where it goes there, as `p` has it in the answer to this. Without it from where it
         /// is.
         from: Option<[f64; 3]>,
+    }
+
+    /// Where something comes to be that is moved near to others: where a side or the middle of it
+    /// is nearly where one of something else is, it is exactly there. In a direction in which it
+    /// meets nothing it can go in steps.
+    Question "view.snap" -> Either(&[SNAP, REFUSED]), See, Quick,
+        ["붙는 자리", "Where something snaps to"],
+    SnapOf {
+        /// What is moved together. Without any it is only a point.
+        placements: Vec<PlacementId>,
+        /// Where the first of them would be in the world.
+        to: [f64; 3],
+        /// It meets what is at most so many meters away.
+        near: f64 => ["0.1"],
+        /// So many meters are one step, counted from the middle of the world.
+        grid: Option<f64> => ["0.5"],
+        /// Whether it meets others. Without it only the steps count.
+        things: Option<bool>,
+        /// It only goes along this.
+        along: Option<[f64; 3]> => ["[0,1,0]"],
+        /// Or it stays as far along this as it is.
+        flat: Option<[f64; 3]> => ["[0,1,0]"],
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
     }
 
     /// The place on which something stands. `null` when it hangs in the air.
@@ -841,6 +878,29 @@ define! {
         count: Option<i64> => ["3"],
         /// How many frames from one to the next, from 1 to 240. At first 6.
         every: Option<i64> => ["6"],
+    }
+
+    /// Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves
+    /// it exactly so with them. Without them there is only the arrow for its height.
+    App "view.setArrows" -> NOTHING, See, Quick, ["정밀하게 옮기기", "Show the arrows that move exactly"],
+    SetArrows {
+        /// Without it the other way round.
+        on: Option<bool>,
+    }
+
+    /// What a hand moves goes to something exact that is near. Ctrl turns that round as long as it
+    /// is down. Everything that is not said stays as it was, and with nothing at all it is turned
+    /// on or off.
+    App "view.setSnap" -> NOTHING, See, Quick, ["붙기", "Snap to something exact"],
+    SetSnap {
+        /// Without it the other way round, or on when something else is said.
+        on: Option<bool>,
+        /// So many meters are a step, up to 100, or 0 for no steps. At first 0.
+        grid: Option<f64> => ["0.5"],
+        /// Sides and middles go to those of others. At first they do.
+        things: Option<bool>,
+        /// It goes onto what is under the hand, when it is only one. At first it does not.
+        onto: Option<bool>,
     }
 
     /// Opens a second window that shows one of these, or closes it.

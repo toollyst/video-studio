@@ -152,6 +152,7 @@ test("what goes along with something that is dragged too goes only as far as the
   const there = (within: Frame | null) => ({
     p: [1, 2, 3] as Point,
     middle: [1, 2, 3] as Point,
+    top: 2,
     facing: [0, 0, 1] as Point,
     speed: 0,
     in: within,
@@ -201,6 +202,7 @@ test("what has no path never gets one by being dragged", () => {
     const where = all.map(({ p }) => ({
       p,
       middle: p,
+      top: p[1],
       facing: [0, 0, 1] as Point,
       speed: 0,
       in: null,
@@ -231,7 +233,7 @@ test("what cannot go with the others stays, and says why", () => {
     { id: "pl_3", p: [0, 0, 0] as Point, moves: true },
   ];
   const p: Point = [1, 2, 3];
-  const there = { p, middle: p, facing: [0, 0, 1] as Point, speed: 0, in: null };
+  const there = { p, middle: p, top: p[1], facing: [0, 0, 1] as Point, speed: 0, in: null };
   const refused: Refused = { refused: { code: "badValue", say } };
   const where = [there, refused, there];
   const { goes, stays } = going(all, where, { t: 7 }, "drag", alone);
@@ -261,6 +263,7 @@ test("what goes along with something turned, stretched and leaning goes where th
     const where = all.map(() => ({
       p,
       middle: p,
+      top: p[1],
       facing: [0, 0, 1] as Point,
       speed: 0,
       in: within,
@@ -279,7 +282,7 @@ test("what goes along with something turned, stretched and leaning goes where th
   ];
   const flat = { p: [0, 0, 0] as Point, axes };
   const p: Point = [1, 0, 2];
-  const one = { p, middle: p, facing: [0, 0, 1] as Point, speed: 0, in: flat };
+  const one = { p, middle: p, top: p[1], facing: [0, 0, 1] as Point, speed: 0, in: flat };
   const { goes, stays } = going(
     [{ id: "pl_1", p: [1, 2, 2], moves: false }],
     [one],
