@@ -9,6 +9,7 @@ import type { Chosen } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { Arrange } from "./Arrange.tsx";
 import { BodyOf } from "./BodyOf.tsx";
 import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
@@ -53,6 +54,8 @@ type ValuesProps = Does & {
   left: Left[] | undefined;
   /** The moment that is on screen. */
   now: Moment;
+  /** How many things in the scene on screen are chosen. */
+  many: number;
   children: ReactNode;
 };
 
@@ -171,6 +174,7 @@ export function Values(props: ValuesProps) {
           {placement && (
             <div key={placement.id} data-placement={placement.id}>
               <Stands placement={placement} outline={outline} />
+              {now.scene === placement.scene && <Arrange count={props.many} />}
               <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, entity, placement, layer, now, rows, run }} />
               {now.scene === placement.scene && (

@@ -224,6 +224,11 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const usual = s?.every((x) => x === s[0]) ? s[0] : undefined;
     return [{ arg: "s", label: "How many times as big", type: "number", usual, as }];
   },
+  "placement.align": () => [
+    pick("axis", "Along", words(["x", "y", "z"]), "y"),
+    pick("to", "What is in one line then", words(["start", "middle", "end"]), "middle"),
+  ],
+  "placement.distribute": () => [pick("axis", "Along", words(["x", "y", "z"]), "x")],
   "placement.turnBy": () => [
     { arg: "by", label: "By how many degrees", type: "number", usual: 90 },
     pick("axis", "Around", words(["x", "y", "z"]), "y"),
