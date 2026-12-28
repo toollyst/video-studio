@@ -179,3 +179,89 @@ test.describe("with a hand on what the engine says", () => {
     await expect(missed).toHaveText("Missed frames 12");
   });
 });
+
+/** A sound device that counts, says that it does, or is not there, as `window.sound` wants it. */
+const makeDevice = () => {
+  let [counted, since] = [0, performance.now()];
+  const count = () => {
+    const now = performance.now();
+    if (Object.assign(window).sound === "counts") counted += (now - since) / 1000;
+    since = now;
+    return counted;
+  };
+  const node = { connect: (to: object) => to, start: () => {} };
+  Object.assign(window, {
+    sound: "counts",
+    ConstantSourceNode: function Silence() {
+      return node;
+    },
+    GainNode: function Off() {
+      return node;
+    },
+    AudioContext: class {
+      state = "suspended";
+      baseLatency = 0;
+      get currentTime() {
+        return count();
+      }
+      constructor() {
+        if (Object.assign(window).sound === "none") throw new Error("there is none");
+        Object.assign(window, { context: this });
+      }
+      getOutputTimestamp = () => ({ contextTime: count(), performanceTime: performance.now() });
+      resume = async () => {
+        this.state = "running";
+      };
+      suspend = async () => {
+        this.state = "suspended";
+      };
+      close = async () => {};
+    },
+  });
+};
+
+test("the sound device counts the time, and without one the film plays all the same", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const { button, frame } = on(page);
+  const silent = page.locator("[data-silent]");
+  const set = (sound: string) => page.evaluate((sound) => Object.assign(window, { sound }), sound);
+  const state = () => page.evaluate(() => Object.assign(window).context?.state);
+  const open = async () => {
+    await page.reload();
+    await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+    await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+    await expect(button).toHaveText("Play");
+  };
+  await page.addInitScript(makeDevice);
+  await open();
+  expect(await state()).toBeUndefined();
+  await button.click();
+  await expect.poll(state).toBe("running");
+  await expect.poll(() => frameOf(page), { intervals: [50] }).toBeGreaterThan(20);
+  await expect(silent).toHaveCount(0);
+
+  // It says that it runs, but nothing is heard any more. The film does not wait for it for long.
+  await set("stands");
+  await expect(silent).toHaveText("Plays without a sound device");
+  await expect(button).toHaveText("Play");
+  await expect(frame).toHaveValue("95");
+  await expect(silent).toHaveCount(0);
+  await expect.poll(state).toBe("suspended");
+
+  // There is one again.
+  await set("counts");
+  await button.click();
+  await expect.poll(() => frameOf(page), { intervals: [50] }).toBeGreaterThan(20);
+  await expect(silent).toHaveCount(0);
+  await button.click();
+  await expect.poll(state).toBe("suspended");
+
+  await page.addInitScript(() => Object.assign(window, { sound: "none" }));
+  await open();
+  await button.click();
+  await expect(silent).toHaveCount(1);
+  await expect(button).toHaveText("Play");
+  await expect(frame).toHaveValue("95");
+});

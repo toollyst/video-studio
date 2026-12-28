@@ -317,6 +317,8 @@ export function Editor() {
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
   const [engine, setEngine] = useState<Engine>();
+  /** Whether a sound device counts the time of a film that plays. */
+  const counts = useValue(engine?.device.counts);
   /** The engine that runs now. A stopped one is still shown, but has nothing to say any more. */
   const running = useRef<Engine>(undefined);
   const [store] = useState(() => new Store());
@@ -2225,6 +2227,7 @@ export function Editor() {
       read={read}
       playing={playing}
       missed={missed}
+      silent={playing && counts === false}
       disabled={!ready}
       strip={
         settings && (

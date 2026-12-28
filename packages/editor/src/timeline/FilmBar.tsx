@@ -17,6 +17,8 @@ type FilmBarProps = {
   playing: boolean;
   /** How many frames there was no time for. */
   missed: number;
+  /** Whether it plays without a sound device. */
+  silent: boolean;
   disabled: boolean;
   /** What belongs right below the slider and is as wide. */
   children: ReactNode;
@@ -65,6 +67,7 @@ export function FilmBar(props: FilmBarProps) {
         }}
       />
       {missed > 0 && <span data-missed>Missed frames {missed}</span>}
+      {props.silent && <span data-silent>Plays without a sound device</span>}
       <input
         type="range"
         aria-label="Time"

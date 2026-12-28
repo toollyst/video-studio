@@ -312,3 +312,57 @@ fn a_film_that_is_changed_plays_on() {
     let nothing = r#"{"film":null,"at":0,"playing":false,"missed":0}"#;
     assert_eq!(state(&mut engine), nothing);
 }
+
+/// Somebody works on it all the time, and the sound device counts a little faster and trembles.
+#[test]
+fn a_film_goes_on_while_it_is_worked_on() {
+    let Some(mut engine) = engine() else { return };
+    // A minute.
+    for n in 0..5 {
+        let shot = format!(
+            r#"{{"id":"sh_0000000000000000000000000{n}","film":"{FILM}","scene":"{SCENE}","camera":"{CAMERA}","length":7056000000}}"#
+        );
+        run(&mut engine, "shot.add", &shot);
+    }
+    play(&mut engine, "play.toggle", "");
+    let mut below = {
+        let mut dice = 9_u64;
+        move |end: i64| {
+            let next = dice.wrapping_mul(6_364_136_223_846_793_005);
+            dice = next.wrapping_add(1);
+            (dice >> 33) as i64 % end
+        }
+    };
+    let millionths = |all: i64| Time::from_flicks(all * FLICKS_PER_SECOND / 1_000_000);
+    let (mut done, mut z) = (0, -4.0);
+    for n in 0..=3601 {
+        let now = n * 1_000_000 / 60;
+        if n % 6 == 0 {
+            let device = now + now / 2000 + below(16_001) - 8000;
+            engine.heard(Some(millionths(device)), millionths(now));
+        }
+        let before = engine.play.frame();
+        let time = engine.clock.at(millionths(now));
+        if let Some(Played(Some(moment))) = engine.next_moment(time, 0) {
+            // What was done is in the very next picture.
+            let ball = moment.at.moment.all().nth(2).unwrap().place.at;
+            assert!((ball[2] - z).abs() < 1e-9, "{n}: {} {z}", ball[2]);
+        }
+        let at = engine.play.frame();
+        assert!((0..=1).contains(&(at - before)), "{n}: {before} {at}");
+        // There are 1440 frames, and it stands on the last one.
+        let heard = ((now + now / 2000) as f64 * 24.0 / 1e6).min(1440.0);
+        assert!(
+            (-1.5..=0.5).contains(&(at as f64 - heard)),
+            "{n}: {at} {heard}"
+        );
+        if n % 18 == 7 {
+            z = below(1000) as f64 / 100.0;
+            let there = format!(r#"{{"placement":"{BALL}","p":[5,1,{z}]}}"#);
+            run(&mut engine, "placement.move", &there);
+            done += 1;
+        }
+    }
+    assert_eq!(done, 200);
+    assert_eq!(engine.play.missed(), 0);
+}

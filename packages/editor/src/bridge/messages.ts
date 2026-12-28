@@ -302,6 +302,11 @@ export type Ask =
 
 /** Said to an engine when nobody saves any more. It is no ask and gets no answer. */
 export type Alone = { do: "alone" };
+/**
+ * And this: what a sound device counts, in seconds, and when that is heard, in milliseconds since
+ * 1970. `null` when none does. That is the clock of a film that plays.
+ */
+export type Heard = { do: "heard"; device: number | null; at: number };
 /** The same for the part that reads pictures and writes videos: here it is, or why it is not. */
 export type Part = { do: "part"; module?: WebAssembly.Module; why?: string };
 

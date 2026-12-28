@@ -1,3 +1,4 @@
+import { Device } from "./device.ts";
 import { EMPTY } from "./empty.ts";
 import { newId } from "./id.ts";
 import { type JobArgs, JobList, type JobName } from "./job-list.ts";
@@ -150,6 +151,8 @@ export class Engine {
   /** What is only fetched when it is needed. It outlives the engine too. */
   readonly parts: Parts;
   #leaveParts: () => void;
+  /** The sound device by which a film plays. */
+  readonly device = new Device((heard) => this.#line.postMessage(heard));
   #small = new SmallPictures((all) => this.#ask({ do: "wantSmall", all }));
 
   constructor(line: Line, store?: Store, jobs = new JobList(), parts = new Parts()) {
@@ -438,6 +441,8 @@ export class Engine {
   }
 
   #played(now: PlayState & Partial<Played>): void {
+    if (now.playing) this.device.begin();
+    else this.device.stop();
     if (now.views) this.#shown(now.views);
     this.onplay(now);
   }
@@ -448,8 +453,11 @@ export class Engine {
   async play(name: "play.stop"): Promise<PlayState | Refused>;
   async play(name: string, args?: object): Promise<PlayState | Refused> {
     const command = JSON.stringify({ name, args });
+    // Now, because browsers only allow it to whoever just pressed something.
+    if (name === "play.toggle") this.device.begin();
     const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
     if ("at" in said) this.#played(said);
+    else if (name === "play.toggle") this.device.stop();
     return said;
   }
 
@@ -648,6 +656,7 @@ export class Engine {
 
   #fail(why: string): void {
     this.#gone ||= why;
+    this.device.close();
     this.#leaveParts();
     const next = this.#next;
     this.#next = undefined;

@@ -173,6 +173,8 @@ test("a value changes one thing", async ({ page }) => {
   await make(page, "Box");
   await put(page, "Box 1");
   await expect(field(page, "x")).toHaveValue("0");
+  // What was just done can be listed a little later.
+  await expect(history(page)).toHaveCount(3);
   let picture = await shot(page);
   for (const [name, text] of [
     ["turn y", "30"],
