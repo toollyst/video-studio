@@ -2257,6 +2257,15 @@ export const TABLE = [
     example: "{\"id\":\"A\"}",
   },
   {
+    name: "view.setArrows", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "정밀하게 옮기기", en: "Show the arrows that move exactly" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{}",
+  },
+  {
     name: "view.setOnion", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "잔상 보기", en: "Show the frames before and after" },
     args: [
@@ -2268,6 +2277,18 @@ export const TABLE = [
     example: "{\"count\":3,\"every\":6}",
   },
   {
+    name: "view.setSnap", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "붙기", en: "Snap to something exact" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "grid", is: "a number", needed: false },
+      { name: "things", is: "true or false", needed: false },
+      { name: "onto", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{\"grid\":0.5}",
+  },
+  {
     name: "view.small", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작은 그림 고르기", en: "Choose the small picture" },
     args: [
@@ -2275,6 +2296,28 @@ export const TABLE = [
     ],
     when: ["small"],
     example: "{\"what\":\"above\"}",
+  },
+  {
+    name: "view.snap", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "붙는 자리", en: "Where something snaps to" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "to", is: "a list of 3, each a number", needed: true },
+      { name: "near", is: "a number", needed: true },
+      { name: "grid", is: "a number", needed: false },
+      { name: "things", is: "true or false", needed: false },
+      { name: "along", is: "a list of 3, each a number", needed: false },
+      { name: "flat", is: "a list of 3, each a number", needed: false },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"placements\":[\"pl_…\"],\"to\":[1,1,1],\"near\":0.1,\"grid\":0.5,\"along\":[0,1,0],\"flat\":[0,1,0],\"film\":\"fi_…\",\"n\":0}",
   },
   {
     name: "view.step", kind: "question", permission: "see", cost: "quick", cancel: false,

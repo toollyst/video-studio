@@ -7,8 +7,11 @@ type Says = () => object | undefined | Promise<object | undefined>;
 export type Drag = {
   /** All arguments of the command as they are now, or what says them once it has begun. */
   update: (args: object | Says) => void;
-  /** Runs the command with the last arguments, as one step. Both are over when that is done. */
-  commit: () => Promise<void>;
+  /**
+   * Runs the command with the last arguments, as one step. Both are over when that is done. When
+   * `counts` says that nothing came of it, it is as if nothing had been.
+   */
+  commit: (counts?: () => boolean) => Promise<void>;
   /** As if nothing had been. */
   cancel: () => Promise<void>;
 };
@@ -45,8 +48,9 @@ export function drag(
         return args && run({ name: "drag.update", args: { args } });
       });
     },
-    commit: () =>
+    commit: (counts) =>
       end(async () => {
+        if (counts && !counts()) return run({ name: "drag.cancel" });
         // After a commit that was refused, this brings back what was there before.
         if (!(await run({ name: "drag.commit" }))) await run({ name: "drag.cancel" });
       }),

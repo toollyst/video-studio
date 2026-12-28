@@ -989,6 +989,12 @@ impl<'a> Standing<'a> {
             What::Shape(shape, ..) => add(place.at, apply(&axes, shape.middle())),
             _ => p,
         };
+        let high = match &what {
+            What::Shape(shape, ..) => (axes.iter().zip(shape.size))
+                .map(|(axis, size)| (axis[1] * size).abs() / 2.0)
+                .sum(),
+            _ => 0.0,
+        };
         let numbers = p.iter().chain(&place.at).chain(&facing).chain([&speed]);
         let sizes = place.turn.0.as_flattened();
         if !(numbers.into_iter().all(|x| x.is_finite()) && sizes.iter().all(|x| x.is_finite())) {
@@ -1006,6 +1012,7 @@ impl<'a> Standing<'a> {
             whereabouts: Whereabouts {
                 p,
                 middle,
+                top: middle[1] + high,
                 facing,
                 speed,
                 within,

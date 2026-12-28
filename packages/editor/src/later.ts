@@ -19,6 +19,7 @@ export { Vary } from "./library/Vary.tsx";
 export { carry } from "./move/carry.ts";
 export { Drawing, Places } from "./move/Drawing.tsx";
 export { draw } from "./move/draw.ts";
+export { snapped } from "./move/snap.ts";
 export { Marks } from "./plan/Marks.tsx";
 export { Plan, Tools } from "./plan/Plan.tsx";
 export { History } from "./scene/History.tsx";

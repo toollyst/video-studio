@@ -384,6 +384,8 @@ pub(crate) const WHERE: Shape = named!["Where":
     p: POINT,
     /// Where the middle of what is seen of it is. That is also `p` when nothing is seen of it.
     middle: POINT,
+    /// How high that reaches.
+    top: Number,
     /// A direction of length 1.
     facing: POINT,
     /// In meters per second.
@@ -723,6 +725,21 @@ pub(crate) const STEP: Shape = named!["StepAnswer":
     meters: Number,
     /// How long it takes when it goes as fast as it usually does.
     time: Shape::Time,
+];
+
+pub(crate) const SNAP: Shape = named!["SnapAnswer":
+    /// Where the first of them is then, in the world.
+    p: POINT,
+    /// What it met, at most once in every direction.
+    met: List(&Group(group![
+        placement: Text,
+        /// Whether the middles of both met there, and not two of their sides.
+        middle: Yes,
+        /// A line along which both are as far, from the middle of the other one to the middle of
+        /// this.
+        from: POINT,
+        to: POINT,
+    ])),
 ];
 
 pub(crate) const IN_BOX: Shape = Group(group![placements: List(&Text)]);
