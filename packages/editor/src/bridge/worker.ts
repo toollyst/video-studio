@@ -399,7 +399,8 @@ function goOn(engine: Engine, { film, at }: PlayState): void {
       return;
     }
   }
-  tell({ film, at, playing: false, missed: 0, look: null });
+  const { from, to, again }: PlayState = JSON.parse(engine.ask('{"name":"play.state"}'));
+  tell({ film, at, playing: false, missed: 0, rate: 0, from, to, again, look: null });
 }
 
 /**
@@ -573,7 +574,7 @@ function playOn(now: number): void {
       readPictures(engine);
     }
   } catch (error) {
-    const said = { ...playing, playing: false };
+    const said = { ...playing, playing: false, rate: 0 };
     plays(said);
     const why = whatOf(error);
     self.postMessage(isBroken(error) ? { broken: why } : { ...said, look: null, why });

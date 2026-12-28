@@ -62,8 +62,13 @@ fn state(engine: &mut Engine) -> String {
 }
 
 fn is(at: i64, playing: bool, missed: i64) -> String {
-    format!(r#"{{"film":"{FILM}","at":{at},"playing":{playing},"missed":{missed}}}"#)
+    let rate = i32::from(playing);
+    let begin = format!(r#"{{"film":"{FILM}","at":{at},"playing":{playing},"missed":{missed}"#);
+    format!(r#"{begin},"rate":{rate},{WHOLE}}}"#)
 }
+
+/// All of the film, and once.
+const WHOLE: &str = r#""from":null,"to":null,"again":false"#;
 
 #[test]
 fn a_film_that_plays_shows_the_same_as_each_frame_alone() {
@@ -134,7 +139,7 @@ fn a_card_that_cannot_keep_up_gets_no_more_to_do() {
 #[test]
 fn what_is_done_and_what_is_said_are_the_same() {
     let Some(mut engine) = engine() else { return };
-    let nothing = r#"{"film":null,"at":0,"playing":false,"missed":0}"#;
+    let nothing = format!(r#"{{"film":null,"at":0,"playing":false,"missed":0,"rate":0,{WHOLE}}}"#);
     assert_eq!(state(&mut engine), nothing);
     assert_eq!(engine.play(r#"{"name":"play.stop"}"#).trim_end(), nothing);
     assert_eq!(engine.play_on(thousandths(0)), None);
@@ -309,7 +314,7 @@ fn a_film_that_is_changed_plays_on() {
     // Another project begins at its beginning, and nothing plays.
     play(&mut engine, "play.toggle", "");
     engine.open(&ten_seconds()).unwrap();
-    let nothing = r#"{"film":null,"at":0,"playing":false,"missed":0}"#;
+    let nothing = format!(r#"{{"film":null,"at":0,"playing":false,"missed":0,"rate":0,{WHOLE}}}"#);
     assert_eq!(state(&mut engine), nothing);
 }
 
@@ -365,4 +370,79 @@ fn a_film_goes_on_while_it_is_worked_on() {
     }
     assert_eq!(done, 200);
     assert_eq!(engine.play.missed(), 0);
+}
+
+#[test]
+fn a_film_that_goes_back_or_begins_again_shows_the_same_frames() {
+    let Some(mut engine) = engine() else { return };
+    let text = |moment: &FilmMoment| format!("{:?}", moment.at.moment);
+    let mut shows = |head: i64, commands: &[(&str, &str)], long: i64| {
+        let t = format!(r#","t":{}"#, head * FLICKS_PER_SECOND / 24);
+        play(&mut engine, "play.seek", &t);
+        for (name, rest) in commands {
+            play(&mut engine, name, rest);
+        }
+        let mut shown = Vec::new();
+        for n in 0..=long * 60 {
+            let now = Time::from_flicks(n * FLICKS_PER_SECOND / 60);
+            if let Some(Played(Some(moment))) = engine.next_moment(now, 0) {
+                shown.push((engine.play.frame(), text(&moment)));
+            }
+        }
+        (shown, state(&mut engine))
+    };
+    let (on, _) = shows(0, &[("play.toggle", "")], 11);
+    assert_eq!(on.len(), 240);
+    let (mut back, is_there) = shows(239, &[("play.shuttle", r#","rate":-1"#)], 11);
+    back.reverse();
+    assert!(back == on);
+    assert_eq!(is_there, is(0, false, 0));
+
+    // Ten frames again and again, over the cut between the two shots.
+    let frame = FLICKS_PER_SECOND / 24;
+    let (from, to) = (115 * frame, 124 * frame);
+    let range = format!(r#","from":{from},"to":{to}"#);
+    let part = [("play.setRange", range.as_str()), ("play.toggle", "")];
+    let looped = engine.play(r#"{"name":"play.loop","args":{"on":true}}"#);
+    assert!(looped.contains(r#""again":true"#), "{looped}");
+    let mut other = Vec::new();
+    let t = format!(r#","t":{from}"#);
+    play(&mut engine, "play.seek", &t);
+    for (name, rest) in part {
+        play(&mut engine, name, rest);
+    }
+    for n in 0..=240 {
+        let now = Time::from_flicks(n * FLICKS_PER_SECOND / 60);
+        if let Some(Played(Some(moment))) = engine.next_moment(now, 0) {
+            other.push((engine.play.frame(), text(&moment)));
+        }
+    }
+    assert!((95..=98).contains(&other.len()), "{}", other.len());
+    for (n, one) in other.iter().enumerate() {
+        assert!(*one == on[115 + n % 10], "{n}");
+    }
+    let said = state(&mut engine);
+    let end = format!(r#""missed":0,"rate":1,"from":{from},"to":{to},"again":true}}"#);
+    assert!(said.ends_with(&end), "{said}");
+
+    // Without `on` it is the other way, and without its ends the part is the whole film.
+    let said = engine.play(r#"{"name":"play.loop","args":{}}"#);
+    assert!(said.contains(r#""again":false"#), "{said}");
+    let said = play(&mut engine, "play.setRange", "");
+    assert!(said.contains(r#""from":null,"to":null"#), "{said}");
+    for (name, rest, why) in [
+        (
+            "play.shuttle",
+            r#","rate":0"#,
+            "is 0, which is not from 0.1 to 32",
+        ),
+        ("play.shuttle", r#","rate":-33"#, "is -33, which"),
+        ("play.setRange", r#","from":2,"to":1"#, "later than"),
+    ] {
+        let said = play(&mut engine, name, rest);
+        assert!(
+            said.starts_with(r#"{"refused""#) && said.contains(why),
+            "{said}"
+        );
+    }
 }
