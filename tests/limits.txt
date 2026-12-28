@@ -125,8 +125,11 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | motion.toAxes | it writes only what is seen already, and refuses what cannot be written
 - | motion.toPath | it writes only what is seen already, and refuses what cannot be written
 - | motion.stretch | V-04 looks at the moments, and so does the command itself
+- | placement.align | it goes like placement.move
 - | placement.delete | it only takes a record away
+- | placement.distribute | it goes like placement.move
 - | placement.drop | V-06 looks at "q" and "s"
+- | placement.duplicate | it says itself how often, and a path is carried with the same limits as with placement.move
 - | placement.pin | it only says yes or no
 - | placement.pinOthers | it only says yes or no
 - | placement.reorder | only its place in the list is written
@@ -166,6 +169,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/motion.rs | 2 | how fast it goes along a path in something much smaller, and a place among the layers
 @ commands/pace.rs | 3 | moments of all points of a path
 @ commands/parent.rs | 2 | what it goes along with has no size in some direction, also for a place in it
+@ commands/copy.rs | 1 | how often
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
 @ commands/rig.rs | 4 | numbers without an end, a hand that stands still, and moments of a part
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames

@@ -13,7 +13,7 @@ use crate::{Code, run_file};
 
 const SECOND: i64 = FLICKS_PER_SECOND;
 
-fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
+pub fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
     from + (to - from) * dice.below(1 << 30) as f64 / f64::from(1 << 30)
 }
 
@@ -33,14 +33,14 @@ ramp = entity.create {"name":"Ramp","kind":"shape","body":{"shape":"ramp","param
 camera = entity.create {"name":"Camera","kind":"camera"}
 "#;
 
-struct Stage {
-    world: World,
-    scene: SceneId,
+pub struct Stage {
+    pub world: World,
+    pub scene: SceneId,
     count: usize,
 }
 
 impl Stage {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let ran = run_file(&Files::new(), SHAPES).unwrap_or_else(|why| panic!("{why:?}"));
         let world = world(&ran.files);
         let scene = *world.project.scenes.keys().next().unwrap();
@@ -51,13 +51,13 @@ impl Stage {
         }
     }
 
-    fn go(&mut self, name: &str, args: &str) {
+    pub fn go(&mut self, name: &str, args: &str) {
         let done = self.world.run(name, args);
         done.unwrap_or_else(|why| panic!("{name} {args}: {why:?}"));
     }
 
     /// Puts one of these there. `more` is how it is turned and how large it is.
-    fn put(&mut self, name: &str, p: [f64; 3], more: &str) -> PlacementId {
+    pub fn put(&mut self, name: &str, p: [f64; 3], more: &str) -> PlacementId {
         let mut entities = self.world.project.entities.values();
         let entity = entities.find(|one| one.name == name).unwrap().id;
         self.count += 1;
@@ -67,13 +67,13 @@ impl Stage {
         PlacementId::parse(&id).unwrap()
     }
 
-    fn attach(&mut self, one: PlacementId, to: PlacementId) {
+    pub fn attach(&mut self, one: PlacementId, to: PlacementId) {
         let args = format!(r#"{{"placement":"{one}","parent":"{to}"}}"#);
         self.go("placement.setParent", &args);
     }
 
     /// It is there at this second.
-    fn point(&mut self, dice: &mut Dice, one: PlacementId, second: i64, p: [f64; 3]) {
+    pub fn point(&mut self, dice: &mut Dice, one: PlacementId, second: i64, p: [f64; 3]) {
         let [take, layer, point, start] = ["tk", "ly", "pt", "pt"].map(|kind| dice.id(kind));
         let ids = format!(r#""take":{take},"layer":{layer},"point":{point},"start":{start}"#);
         let t = second * SECOND;

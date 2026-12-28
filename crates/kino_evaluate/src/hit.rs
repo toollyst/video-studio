@@ -204,6 +204,104 @@ impl Foot {
     }
 }
 
+/// The least and the most along x, y and z.
+type Box3 = [[f64; 3]; 2];
+const NOWHERE: Box3 = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+/// Those of some things that go along with none of the others.
+type Feet = Vec<(PlacementId, Option<Foot>)>;
+
+fn reaches(is: &mut Box3, p: [f64; 3]) {
+    for i in 0..3 {
+        is[0][i] = is[0][i].min(p[i]);
+        is[1][i] = is[1][i].max(p[i]);
+    }
+}
+
+/// Those of `these` that go along with none of the others, then all that is a part of them, with
+/// the number of which one, and all else that is seen.
+fn sorted_out<'a>(
+    project: &Project,
+    scene: SceneId,
+    is: &'a SceneMoment,
+    these: &[PlacementId],
+) -> (Feet, Vec<(usize, &'a Thing)>, Vec<&'a Thing>) {
+    // Each comes after what it goes along with.
+    let mut with: Vec<Option<usize>> = vec![None; is.numbers.len()];
+    let mut feet: Feet = Vec::new();
+    let number = |id| is.numbers.binary_search(&id).ok();
+    let mut these = these.to_vec();
+    kino_math::sort_by(&mut these, Ord::cmp);
+    for id in in_order(project, scene) {
+        let (Some(at), Some((_, one))) = (number(id), project.placements.get(&id)) else {
+            continue;
+        };
+        let parent = one
+            .parent
+            .as_ref()
+            .and_then(|parent| number(parent.placement));
+        with[at] = parent.and_then(|parent| with[parent]);
+        if with[at].is_none() && these.binary_search(&id).is_ok() {
+            with[at] = Some(feet.len());
+            feet.push((id, None));
+        }
+    }
+    let (mut its, mut things) = (Vec::new(), Vec::new());
+    // What nobody sees counts only when there is nothing else.
+    let mut is_seen = vec![false; feet.len()];
+    for thing in is.moment.all() {
+        match with[thing.number as usize] {
+            Some(foot) => {
+                is_seen[foot] |= thing.seen;
+                its.push((foot, thing));
+            }
+            None if thing.seen => things.push(thing),
+            None => {}
+        }
+    }
+    its.retain(|(foot, thing)| thing.seen || !is_seen[*foot]);
+    (feet, its, things)
+}
+
+/// All the points of these in the world.
+fn points(
+    kept: &mut Kept,
+    is: &SceneMoment,
+    its: &[(usize, &Thing)],
+    each: &mut dyn FnMut(usize, [f64; 3]),
+) {
+    for (foot, thing) in its {
+        let Some(shape) = is.shape(thing.mesh) else {
+            continue;
+        };
+        let solid = kept.solid(thing.mesh, shape);
+        let turn = thing.place.turn.columns();
+        for point in solid.points() {
+            each(
+                *foot,
+                add(thing.place.at, apply(&turn, point.map(f64::from))),
+            );
+        }
+    }
+}
+
+/// The boxes around those of `these` that go along with none of the others, each with all that
+/// goes along with it: the least and the most along the axes of the world. What has no shape has
+/// none.
+pub fn boxes(
+    kept: &mut Kept,
+    project: &Project,
+    (scene, is): (SceneId, &SceneMoment),
+    these: &[PlacementId],
+) -> Vec<(PlacementId, Option<[[f64; 3]; 2]>)> {
+    let (feet, its, _) = sorted_out(project, scene, is, these);
+    let mut around = vec![NOWHERE; feet.len()];
+    points(kept, is, &its, &mut |foot, p| reaches(&mut around[foot], p));
+    let around = around
+        .into_iter()
+        .map(|is| is[0][0].is_finite().then_some(is));
+    feet.into_iter().map(|(id, _)| id).zip(around).collect()
+}
+
 /// All that something can stand on that is seen at a moment.
 pub struct Ground<'a> {
     kept: &'a mut Kept,
@@ -222,69 +320,18 @@ impl<'a> Ground<'a> {
         (scene, is): (SceneId, &'a SceneMoment),
         these: &[PlacementId],
     ) -> (Self, Vec<(PlacementId, Option<Foot>)>) {
-        // Each comes after what it goes along with.
-        let mut with: Vec<Option<usize>> = vec![None; is.numbers.len()];
-        let mut feet = Vec::new();
-        let number = |id| is.numbers.binary_search(&id).ok();
-        let mut these = these.to_vec();
-        kino_math::sort_by(&mut these, Ord::cmp);
-        for id in in_order(project, scene) {
-            let (Some(at), Some((_, one))) = (number(id), project.placements.get(&id)) else {
-                continue;
-            };
-            let parent = one
-                .parent
-                .as_ref()
-                .and_then(|parent| number(parent.placement));
-            with[at] = parent.and_then(|parent| with[parent]);
-            if with[at].is_none() && these.binary_search(&id).is_ok() {
-                with[at] = Some(feet.len());
-                feet.push((id, None));
-            }
-        }
-        let (mut its, mut things) = (Vec::new(), Vec::new());
-        // What nobody sees counts only when there is nothing else.
-        let mut is_seen = vec![false; feet.len()];
-        for thing in is.moment.all() {
-            match with[thing.number as usize] {
-                Some(foot) => {
-                    is_seen[foot] |= thing.seen;
-                    its.push((foot, thing));
-                }
-                None if thing.seen => things.push(thing),
-                None => {}
-            }
-        }
-        its.retain(|(foot, thing)| thing.seen || !is_seen[*foot]);
+        let (mut feet, its, things) = sorted_out(project, scene, is, these);
         // First how far each reaches, and then where the lowest of it is.
-        let none = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-        let (mut around, mut lowest) = (vec![none; feet.len()], vec![none; feet.len()]);
-        for is_last in [false, true] {
-            for (foot, thing) in &its {
-                let Some(shape) = is.shape(thing.mesh) else {
-                    continue;
-                };
-                let solid = kept.solid(thing.mesh, shape);
-                let turn = thing.place.turn.columns();
-                let [least, most] = around[*foot];
-                let wide = (0..3).map(|i| most[i] - least[i]).fold(0.0, f64::max);
-                let still_lowest = least[1] + wide * 1e-5;
-                let bounds = match is_last {
-                    true => &mut lowest[*foot],
-                    false => &mut around[*foot],
-                };
-                for point in solid.points() {
-                    let p = add(thing.place.at, apply(&turn, point.map(f64::from)));
-                    if is_last && p[1] > still_lowest {
-                        continue;
-                    }
-                    for i in 0..3 {
-                        bounds[0][i] = bounds[0][i].min(p[i]);
-                        bounds[1][i] = bounds[1][i].max(p[i]);
-                    }
-                }
+        let mut around = vec![NOWHERE; feet.len()];
+        points(kept, is, &its, &mut |foot, p| reaches(&mut around[foot], p));
+        let mut lowest = vec![NOWHERE; feet.len()];
+        points(kept, is, &its, &mut |foot, p| {
+            let [least, most] = around[foot];
+            let wide = (0..3).map(|i| most[i] - least[i]).fold(0.0, f64::max);
+            if p[1] <= least[1] + wide * 1e-5 {
+                reaches(&mut lowest[foot], p);
             }
-        }
+        });
         for ((_, foot), ([least, most], [from, to])) in
             feet.iter_mut().zip(around.iter().zip(&lowest))
         {

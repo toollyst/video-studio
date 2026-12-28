@@ -11,6 +11,7 @@ export const KEYS = {
   "motion.deletePoints": "Delete",
   "motion.drawPath": "P",
   "motion.setPointAt": "Shift+P",
+  "placement.duplicate": "Ctrl+D",
   "placement.pin": "G",
   "placement.pinOthers": "Shift+G",
   "placement.toGround": "D",
@@ -59,6 +60,8 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     return { does: shiftKey ? "history.redo" : "history.undo" };
   }
   if (is("k") && command && !altKey && !shiftKey) return { does: "find.open" };
+  // It means nothing in a field, where somebody may just have typed a number.
+  if (is("d") && command && !altKey && !shiftKey) return { does: "placement.duplicate" };
   if (key === "F1" && alone) return { does: "help.show" };
   if (takesText(event.target)) return;
   if (code === "Space") return alone ? { does: "play.toggle" } : undefined;
