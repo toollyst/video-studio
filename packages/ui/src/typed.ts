@@ -28,7 +28,14 @@ export type Typed = {
   field: Typing;
   /** `alone` is whether Alt was held with Enter. */
   send: (text: string, alone: boolean) => Promise<boolean>;
+  /** It was sent and done, and only stays until what is there is asked for again. */
+  done?: boolean;
 };
+/** By then the answer is there, or what was typed is only another way to write what is there. */
+const ANSWERED = 1000;
+
+/** Whether the new value is seen, maybe written in another way. */
+const isThere = ({ text, over }: Typed, is: string) => is === text || !over.includes(is);
 
 /**
  * What is typed in a field until it is sent, to what it was typed for. That happens once: with
@@ -45,27 +52,46 @@ export function useTyped(
   const [typed, setTyped] = useState<Typed>();
   /** The same, as long as it is not sent. React does not tell a field that goes away of its end. */
   const held = useRef<Typed>(undefined);
-  /** What is on its way. */
+  /** What is on its way, and until it is seen here also what was done. */
   const going = useRef<string>(undefined);
+  /** What was done, and is not seen here yet. */
+  const done = useRef<Typed>(undefined);
+  const newest = useRef(is);
   const now = typed?.over.includes(is) ? typed : undefined;
+  /** What is typed counts no longer, unless somebody typed something else by now. */
+  const drop = useCallback((mine: Typed) => {
+    if (going.current === mine.text) going.current = undefined;
+    if (done.current === mine) done.current = undefined;
+    setTyped((typed) => (typed === mine ? undefined : typed));
+  }, []);
   useLayoutEffect(() => {
+    newest.current = is;
+    if (done.current && isThere(done.current, is)) drop(done.current);
     const mine = held.current;
     if (!mine || mine.over.includes(is)) return;
     // What is taken beside it can change this one as well, and a hand is still typing here.
     held.current = beside?.current ? { ...mine, over: [going.current, is] } : undefined;
     setTyped(held.current);
-  }, [is, beside]);
+  }, [is, beside, drop]);
   const go = useCallback(
     async (alone = false) => {
       const mine = held.current;
       held.current = undefined;
       if (!mine || mine.text === (mine.over[0] ?? mine.over[1])) return;
-      going.current = mine.text;
-      const done = await mine.send(mine.text, alone);
-      going.current = undefined;
-      if (done || !keeps) setTyped((typed) => (typed === mine ? undefined : typed));
+      const { text } = mine;
+      going.current = text;
+      done.current = undefined;
+      const isDone = await mine.send(text, alone);
+      if (!isDone) going.current = undefined;
+      if (!isDone && keeps) return;
+      if (!isDone || isThere(mine, newest.current)) return drop(mine);
+      // Nobody sees the old one again before the new one is there.
+      const waits = { ...mine, done: true };
+      done.current = waits;
+      setTyped((typed) => (typed === mine ? waits : typed));
+      setTimeout(() => done.current === waits && drop(waits), ANSWERED);
     },
-    [keeps],
+    [keeps, drop],
   );
   useEffect(() => () => void go(), [go]);
   useEffect(() => {
@@ -86,7 +112,7 @@ export function useTyped(
   };
   return {
     value: now?.text ?? is,
-    "data-unsent": (now && now.text !== is) || undefined,
+    "data-unsent": (now && !now.done && now.text !== is) || undefined,
     onChange: ({ target }: ChangeEvent<Typing>) =>
       hold({ text: target.value, over: [going.current, is], field: target, send }),
     onKeyDown: ({ nativeEvent, currentTarget }: KeyboardEvent) => {
