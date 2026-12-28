@@ -6,11 +6,12 @@ use std::sync::Arc;
 use kino_commands::Refusal;
 use kino_commands::others::InBox;
 use kino_document::{Field, LayerId, PlacementId, Project, SceneId, ShotId};
-use kino_evaluate::{Through, first_film, scene_time};
+use kino_evaluate::{Through, scene_time};
 use kino_gpu::GpuError;
-use kino_math::{FrameRate, Time};
+use kino_math::Time;
 use kino_render::Marked;
 
+use super::onion::rate;
 use super::paths::Paths;
 use super::{Drawn, Engine, fitting};
 use crate::answer::{line, refused};
@@ -85,9 +86,7 @@ impl Engine {
             let chosen = ways.map(|trace| trace.line.clone()).collect();
             let shot = shot.and_then(|id| Some(&project.shots.get(&id)?.1));
             let seen = shot.map(|shot| [Time::default(), shot.length].map(|t| scene_time(shot, t)));
-            let film = film.and_then(|film| project.films.get(&film));
-            let film = film.or_else(|| project.films.get(&first_film(project)?));
-            let rate = film.and_then(|film| FrameRate::new(film.fps[0], film.fps[1]));
+            let rate = rate(project, film);
             let (kept, project) = kept.in_shot(project, shot.map(|shot| shot.id));
             let trails = rate.map(|rate| {
                 let zero = seen.map_or(Time::default(), |[from, _]| from);
@@ -123,6 +122,7 @@ impl Engine {
         let marked = Marked {
             numbers,
             strokes: paths.over(&all.moment.camera, [width, height], self.all_paths),
+            ghosts: self.ghosts(&all, (scene, time), None),
         };
         self.picture_with(&all.moment, marked, width, height)
     }

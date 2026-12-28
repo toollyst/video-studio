@@ -137,10 +137,10 @@ test("the points of a path are taken in the plan too", async ({ page }) => {
   }
 });
 
-/** How many points there have the color of the lines that show where things go. */
-async function blue(page: Page, of = plan): Promise<number> {
+/** How many points there have the color of lines that show where things go, or of what is after. */
+async function blue(page: Page, of = plan, after = false): Promise<number> {
   const file = (await of(page).screenshot()).toString("base64");
-  return page.evaluate(async (file) => {
+  const look = async ([file, after]: [string, boolean]) => {
     const bytes = Uint8Array.from(atob(file), (letter) => letter.charCodeAt(0));
     const picture = await createImageBitmap(new Blob([bytes]));
     const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
@@ -148,9 +148,10 @@ async function blue(page: Page, of = plan): Promise<number> {
     const { data = [] } = pen?.getImageData(0, 0, picture.width, picture.height) ?? {};
     let count = 0;
     for (let i = 0; i < data.length; i += 4)
-      if ((data[i + 2] ?? 0) - (data[i] ?? 0) > 90) count += 1;
+      if ((data[i + (after ? 1 : 2)] ?? 0) - (data[i] ?? 0) > (after ? 45 : 90)) count += 1;
     return count;
-  }, file);
+  };
+  return page.evaluate(look, [file, after] as [string, boolean]);
 }
 
 test("where everything goes is seen in the plan, and over what is filmed for who wants it", async ({
@@ -186,6 +187,31 @@ test("where everything goes is seen in the plan, and over what is filmed for who
   const points = page.locator("[data-panel=plan] [data-point] text");
   await expect(points.first()).toHaveText(/0\.00 s · 0\.70 m high$/);
   await expect(page.locator("[data-panel=view] [data-point] text").first()).toHaveText("");
+});
+
+test("what moves is seen some frames before and after", async ({ page }) => {
+  await open(page);
+  // What comes after has this color in both pictures, and nothing else has.
+  const after = (of = plan) => blue(page, of, true);
+  const [none, filmed] = [await after(), await after(big)];
+  const [was, steps] = [await picture(page, big), await howMany(history(page))];
+  await page.getByRole("button", { name: "Before and after" }).click();
+  await expect.poll(() => after()).toBeGreaterThan(none + 60);
+  const three = await after();
+  await page.getByLabel("Times").fill("8");
+  await expect.poll(() => after()).toBeGreaterThan(three + 60);
+  await page.getByLabel("Every so many frames").fill("10");
+  await expect.poll(() => after(big)).not.toBe(filmed);
+  // The ball stands, so of it there is nothing.
+  await rows(page).filter({ hasText: "Ball" }).click();
+  await expect.poll(() => after()).toBeLessThan(none + 20);
+  await rows(page)
+    .filter({ hasText: "Ball" })
+    .click({ modifiers: ["Control"] });
+  await page.getByRole("button", { name: "Before and after" }).click();
+  await expect.poll(() => after(big)).toBe(filmed);
+  expect(await picture(page, big)).toBe(was);
+  await expect(history(page)).toHaveCount(steps);
 });
 
 test("a hand draws the plan, makes it wider, turns it and cuts it", async ({ page }) => {

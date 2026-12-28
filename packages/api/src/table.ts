@@ -2173,6 +2173,17 @@ export const TABLE = [
     example: "{\"id\":\"A\"}",
   },
   {
+    name: "view.setOnion", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "잔상 보기", en: "Show the frames before and after" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "count", is: "a whole number", needed: false },
+      { name: "every", is: "a whole number", needed: false },
+    ],
+    when: [],
+    example: "{\"count\":3,\"every\":6}",
+  },
+  {
     name: "view.small", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작은 그림 고르기", en: "Choose the small picture" },
     args: [

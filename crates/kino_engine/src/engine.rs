@@ -36,6 +36,8 @@ pub mod export;
 mod keys_tests;
 #[cfg(test)]
 mod landing_tests;
+mod onion;
+pub use onion::Onion;
 mod paths;
 pub(crate) mod pictures;
 #[cfg(test)]
@@ -83,6 +85,8 @@ pub struct Engine {
     marks: (Vec<PlacementId>, Option<LayerId>),
     /// Whether the ways of everything else are seen too, and not only in a plan.
     all_paths: bool,
+    /// What is seen of the moments before and after.
+    onion: Option<Onion>,
 }
 
 /// All that is done to get from a moment to a picture.
@@ -179,6 +183,7 @@ impl Engine {
             away: None,
             marks: Default::default(),
             all_paths: false,
+            onion: None,
         })
     }
 

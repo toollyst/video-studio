@@ -514,6 +514,8 @@ impl Engine {
         let any_plan = self.views.all.iter().any(is_seen);
         let (numbers, paths) = self.marked(&all.numbers, scene, shot, self.all_paths || any_plan);
         self.views.looking = paths.trails.waiting > 0;
+        let ghosts = scene.map(|scene| self.ghosts(all, scene, shot));
+        let ghosts = ghosts.unwrap_or_default();
         let is = &*all;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
         let mut shown: Vec<_> = self.drag.look(project, |project, _| {
@@ -564,6 +566,7 @@ impl Engine {
             let marked = Marked {
                 numbers: numbers.clone(),
                 strokes: paths.over(&moment.camera, one.on.size(), all),
+                ghosts: ghosts.clone(),
             };
             (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)
         });

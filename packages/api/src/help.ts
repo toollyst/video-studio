@@ -1557,6 +1557,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The scene or the film. An empty text is the film that is chosen.",
     },
   },
+  "view.setOnion": {
+    help: "Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there.",
+    args: {
+      on: "Without it the other way round, or on when one of the numbers is given.",
+      count: "How many before and as many after, from 1 to 10. At first 3.",
+      every: "How many frames from one to the next, from 1 to 240. At first 6.",
+    },
+  },
   "view.small": {
     help: "Chooses what the small picture beside the big one shows.",
     args: {

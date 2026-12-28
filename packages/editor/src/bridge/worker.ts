@@ -20,6 +20,7 @@ import type {
   LastOne,
   Look,
   Lost,
+  Marked,
   News,
   Part,
   PartOfFilm,
@@ -515,20 +516,25 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
   return { outline: JSON.parse(engine.ask(OUTLINE)), why, browser, fresh };
 }
 
+function mark(engine: Engine, { placements, layer, paths = false, onion }: Marked) {
+  const { count = 0, every = 0 } = onion ?? {};
+  engine.mark(placements.join(" "), layer, paths, count, every);
+}
+
 /** The picture and the numbers of the same moment. */
 function look(engine: Engine, view: SceneView): string {
-  const { scene, film, camera, eye, flicks, placements, layer, paths = false } = view;
+  const { scene, film, camera, eye, flicks, placements } = view;
   const from = eye && JSON.stringify(eye);
   engine.chooseFilm(film);
-  engine.mark(placements.join(" "), layer, paths);
+  mark(engine, view);
   const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
 
 function lookFilm(engine: Engine, view: FilmView, resized: boolean): string {
-  const { film, n, placements, layer, paths = false } = view;
+  const { film, n, placements } = view;
   near = placements;
-  engine.mark(placements.join(" "), layer, paths);
+  mark(engine, view);
   const plays = playing?.playing && playing.film === film;
   // The first picture comes by itself, and would only come later after another one of the same.
   if (plays && begins && !resized) return "null";
