@@ -33,6 +33,12 @@ impl Engine {
         line(&done.unwrap_or_else(refused))
     }
 
+    /// What a sound device counts at `now`, or `None` when none counts. As long as one does, a
+    /// film that plays stays with what is heard, however that and the computer count apart.
+    pub fn heard(&mut self, device: Option<Time>, now: Time) {
+        self.clock.heard(device, now);
+    }
+
     /// Shows the frame of the film that plays at `now`, by any clock that only goes forward.
     /// Asked for every picture of the screen, the film goes as fast as it should, and frames
     /// that there is no time for are left out. Gives nothing as long as the picture stays, and
@@ -44,7 +50,8 @@ impl Engine {
         // All views leave out the same frames, or they would show different moments.
         let stands = self.stands();
         let unfinished = if stands { 0 } else { self.unfinished() };
-        let Played(mut is) = self.next_moment(now, unfinished)?;
+        let time = self.clock.at(now);
+        let Played(mut is) = self.next_moment(time, unfinished)?;
         if !stands {
             self.show_film_moment(is.as_mut());
         }

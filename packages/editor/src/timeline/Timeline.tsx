@@ -28,6 +28,7 @@ type Props = {
   read: ReadTime;
   playing: boolean;
   missed: number;
+  silent: boolean;
   disabled: boolean;
   /** The shots, right below the slider. */
   strip: ReactNode;
@@ -62,6 +63,7 @@ export function Timeline(props: Props) {
           read={props.read}
           playing={playing}
           missed={missed}
+          silent={props.silent}
           disabled={disabled}
         >
           {props.strip}

@@ -15,6 +15,7 @@ import type {
   Editing,
   FilmLook,
   FilmView,
+  Heard,
   InTheWay,
   Kept,
   LastOne,
@@ -790,8 +791,12 @@ let last: Promise<void> = Promise.resolve();
 /** How many asks have no answer yet. */
 let asked = 0;
 
-self.onmessage = ({ data }: MessageEvent<Ask | Alone | Part>) => {
+self.onmessage = ({ data }: MessageEvent<Ask | Alone | Heard | Part>) => {
   if (data.do === "part") return mediaCame(data);
+  if (data.do === "heard") {
+    engine?.heard(data.device ?? undefined, data.at - performance.timeOrigin);
+    return;
+  }
   if (data.do === "alone") {
     [saver, browser, place] = [undefined, false, "nowhere"];
     for (const told of waiting.splice(0)) told(undefined);

@@ -19,7 +19,15 @@ struct Going {
     since: Option<(Time, i64)>,
     /// The frame that was shown last.
     shown: Option<i64>,
+    /// How much earlier than its time the next frame may come, in hundredths of a frame.
+    early: i64,
 }
+
+/// A frame may come up to half of one early.
+const EARLY: std::ops::RangeInclusive<i64> = 10..=50;
+/// So close to a change of the screen, in hundredths of a frame, a clock that trembles would show
+/// one frame once and the next three times.
+const CLOSE: i64 = 8;
 
 impl Going {
     fn new(rate: FrameRate) -> Self {
@@ -27,6 +35,18 @@ impl Going {
             rate,
             since: None,
             shown: None,
+            early: 38,
+        }
+    }
+
+    /// Moves away from where the screen changes just when a frame does. `into` is how far into a
+    /// frame it is, in hundredths. Films and screens that never count alike come there from both
+    /// sides, and stay where they are.
+    fn lean(&mut self, into: i64) {
+        self.early += i64::from(into < CLOSE) - i64::from(into >= 100 - CLOSE);
+        if !EARLY.contains(&self.early) {
+            // There is no better place on this side. So one frame stays longer or shorter, once.
+            self.early = if self.early > 50 { 12 } else { 48 };
         }
     }
 }
@@ -92,11 +112,13 @@ impl Play {
             _ if ends => last,
             None => from.min(last),
             Some(shown) => {
-                // A screen and a film never count alike. So the next frame may come up to half
-                // of one early, and only when it is later than a whole one is it left out.
-                let half = (start(from + 1) - start(from)) / 2;
+                // A screen and a film never count alike. So the next frame may come a little
+                // early, and only when it is later than a whole one is it left out.
+                let one = start(from + 1) - start(from);
                 let at = |time| rate.frame_at(Time::from_flicks(time));
-                let (due, soon) = (at(time), at(time.saturating_add(half)));
+                let early = time.saturating_add(one * going.early / 100);
+                let (due, soon) = (at(time), at(early));
+                going.lean((early - start(soon)) * 100 / one);
                 soon.min(due.max(shown + 1)).max(shown).min(last)
             }
         };
