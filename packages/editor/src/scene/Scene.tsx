@@ -89,11 +89,16 @@ const Inside = memo(function Inside({ outline, scene, quiet, ...more }: InsidePr
     );
   }, [outline, scene, quiet]);
   const [rows, pinned] = [useSame(free ?? []), useSame(set ?? [])];
+  // What is chosen has to be seen.
+  const isChosen = useMemo(() => {
+    const chosen = new Set(more.all);
+    return pinned.some(({ id }) => chosen.has(id));
+  }, [pinned, more.all]);
   return (
     <>
       <Rows label="In this scene" rows={rows} {...more} />
       {pinned.length > 0 && (
-        <details data-set={pinned.length}>
+        <details data-set={pinned.length} open={isChosen || undefined}>
           <summary data-do="view.hide">Set {pinned.length}</summary>
           <Do name="placement.unpin" given={{ placements: pinned.map(({ id }) => id) }}>
             Let all go
