@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use kino_commands::{Envelope, History, Left, Refusal, calc_differs, looking_at};
+use kino_commands::{Envelope, History, Left, Refusal, Shared, calc_differs, looking_at};
 use kino_document::{EntityId, Field, Files, FilmId, Is, Json, Place, PlacementId, Project};
 use kino_evaluate::FilmFrames;
 use kino_session::Drag;
@@ -202,6 +202,19 @@ pub fn refused(refusal: Refusal) -> Json {
     ];
     why.extend(refusal.fix.map(|fix| ("fix".into(), text(fix))));
     why.extend(refusal.at.map(|at| ("at".into(), text(at))));
+    why.extend(refusal.shared.map(|shared| {
+        let Shared {
+            cameras,
+            shots,
+            own,
+        } = *shared;
+        let shared = object([
+            ("cameras", cameras.write()),
+            ("shots", shots.write()),
+            ("own", own.write()),
+        ]);
+        ("shared".into(), shared)
+    }));
     object([("refused", Is::Object(why).into())])
 }
 

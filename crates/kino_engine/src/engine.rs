@@ -302,6 +302,7 @@ impl Engine {
             say,
             fix: Some(fix),
             at: None,
+            shared: None,
         });
     }
 

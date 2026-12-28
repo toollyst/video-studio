@@ -5,7 +5,7 @@ mod again;
 mod arrange;
 mod audio;
 mod batch;
-mod camera;
+pub(crate) mod camera;
 mod clock;
 mod copy;
 mod cut;
@@ -88,6 +88,7 @@ pub fn find(name: &str) -> Done<&'static Command> {
     })
 }
 
+pub(crate) use set::put_ids;
 pub use trim::last_shots;
 
 pub fn run(work: &mut Work, name: &str, args: Json) -> Done {

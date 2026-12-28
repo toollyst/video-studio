@@ -29,7 +29,7 @@ export function fraction(speed: number): [number, number] {
 /** How each is shown, and how much of it one pixel is. All are in the units of the commands. */
 export const KINDS: Record<As, Kind> = {
   length: { unit: "m", step: 0.01, show: String },
-  angle: { unit: "°", step: 0.5, show: short },
+  angle: { unit: "°", step: 0.5, show: (x) => short(x) },
   lens: { unit: "mm", step: 0.1, show: String },
   temperature: { unit: "K", step: 10, show: String },
   speed: { unit: "km/h", step: 0.1 / KMH, show: (x) => (x * KMH).toFixed(1) },
@@ -111,11 +111,15 @@ type NumbersProps = {
 >;
 
 /** Numbers of a command. Any of them can be typed with a unit, calculated and dragged. */
-export function Numbers({ as, inFilm, does, args, now, seen, after, ...more }: NumbersProps) {
+export function Numbers(props: NumbersProps) {
+  const { as, inFilm, does, args, now, seen, after, show, ...more } = props;
   const cells = use(CellsContext);
   const { drag, count = countOf() } = cells ?? {};
   const time = as in TIMES ? TIMES[as as Timed] : undefined;
   const isFilm = (at?: number) => as === "film" || (at !== undefined && at === inFilm);
+  const kind = time ? timed(count, isFilm) : KINDS[as as As];
+  // What it says of a number can mean something else by another one behind that.
+  const says = show && ((x: number) => show(x));
   const how = (at: number, alone: boolean, hand: boolean, does: Name): How => {
     let made: How["ids"] | undefined;
     return {
@@ -130,7 +134,8 @@ export function Numbers({ as, inFilm, does, args, now, seen, after, ...more }: N
   return (
     <NumberCells
       title={TITLE}
-      {...(time ? timed(count, isFilm) : KINDS[as as As])}
+      {...kind}
+      show={says ?? kind.show}
       {...(time === "shift" && { title: LATER })}
       {...more}
       does={does}

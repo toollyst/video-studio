@@ -75,6 +75,10 @@ export type Lists = Omit<
 /** What to do with the project, by name: `entity.rename`, `history.undo`. */
 export type Command = Call<CommandName | HistoryName | DragName> & {
   seenShot?: string | undefined;
+  /** Which shots change with a camera that several are taken with. */
+  scope?: "thisShot" | "all";
+  /** All ids of a camera for this shot alone come from this. */
+  seed?: string;
 };
 
 /**

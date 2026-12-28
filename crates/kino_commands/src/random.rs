@@ -366,13 +366,14 @@ fn some_rig(project: &Project, dice: &mut Dice) -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// The whole command as one line. What is about a moment of a film needs a shot on screen.
+/// The whole command as one line. What is about a moment of a film needs a shot on screen, and
+/// what is about a camera goes for all shots that are taken with it.
 pub fn envelope(project: &Project, name: &str, args: &str) -> String {
     let shot = project.shots.keys().next();
     let shot = shot.filter(|_| args.contains(r#""T":"#));
     let seen = shot.map(|id| format!(r#","seenShot":"{id}""#));
     let seen = seen.unwrap_or_default();
-    format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"{seen}}}"#)
+    format!(r#"{{"name":"{name}","args":{args},"by":"pe_me","scope":"all"{seen}}}"#)
 }
 
 fn one_of<K: ToString, V>(all: &Kept<K, V>, dice: &mut Dice) -> Option<String> {

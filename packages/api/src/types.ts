@@ -13,6 +13,7 @@ export type CommandName =
   | "camera.createFromView"
   | "camera.deleteSpan"
   | "camera.follow"
+  | "camera.forkForShot"
   | "camera.setRig"
   | "camera.setShake"
   | "clock.hold"
@@ -176,6 +177,7 @@ export type AppName =
   | "all.show"
   | "all.type"
   | "calc.run"
+  | "camera.decide"
   | "engine.restart"
   | "export.how"
   | "export.open"
@@ -464,6 +466,11 @@ export type Args = {
       cut?: number | undefined;
     };
   };
+  /** Says which shots change, when something is about a camera that several are taken with. */
+  "camera.decide": {
+    /** Only the one on screen, which gets a camera of its own for it, or all of them. For all it counts until another shot is on screen. `none` leaves it as it is. */
+    shots: "thisShot" | "all" | "none";
+  };
   /** Takes a part of a level under a camera away. */
   "camera.deleteSpan": {
     /** The camera. */
@@ -524,6 +531,13 @@ export type Args = {
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
+  };
+  /** Gives a shot a camera of its own, which is where the old one is and moves as it does. The other shots keep the old one, and so does what goes along with it. Nothing happens when no other shot is taken with it. */
+  "camera.forkForShot": {
+    /** The shot. */
+    shot: string;
+    /** All ids of what is new come from this. */
+    seed: string;
   };
   /** Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so. */
   "camera.setRig": {
@@ -2588,9 +2602,11 @@ export type Answers = {
   "calc.run": Record<string, never> | Refused;
   "camera.addSpan": Done | Refused;
   "camera.createFromView": Done | Refused;
+  "camera.decide": Record<string, never> | Refused;
   "camera.deleteSpan": Done | Refused;
   "camera.explain": Rig | Refused;
   "camera.follow": Done | Refused;
+  "camera.forkForShot": Done | Refused;
   "camera.setRig": Done | Refused;
   "camera.setShake": Done | Refused;
   "clock.hold": Done | Refused;
@@ -3706,13 +3722,21 @@ export type Refused = {
   /** Why it was not done or not answered. Nothing has changed then. */
   refused: {
     /** For programs. */
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot" | "readOnly";
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot" | "readOnly" | "sharedCamera";
     /** For people. */
     say: string;
     /** What to do instead. */
     fix?: string;
     /** What is pinned and in the way. */
     at?: string;
+    /** Which shots would change together with the one on screen. */
+    shared?: {
+      /** The cameras that all of them are taken with. */
+      cameras: string[];
+      shots: string[];
+      /** Whether the shot on screen can have a camera of its own. */
+      own: boolean;
+    };
   };
 };
 
