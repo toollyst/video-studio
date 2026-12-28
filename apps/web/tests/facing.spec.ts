@@ -14,11 +14,13 @@ const picture = (page: Page) =>
   });
 
 /** Where all points of the path are seen in the picture. */
-const pathOf = (page: Page) =>
-  page.locator("[data-panel=view] [data-point] > rect").evaluateAll((all) => {
-    if (all.length < 2) throw new Error("there is no path");
-    return all.map((one) => `${one.getAttribute("x")} ${one.getAttribute("y")}`).join();
-  });
+const pathOf = async (page: Page) => {
+  const points = page.locator("[data-panel=view] [data-point] > rect");
+  await expect(points.nth(1)).toBeAttached();
+  return points.evaluateAll((all) =>
+    all.map((one) => `${one.getAttribute("x")} ${one.getAttribute("y")}`).join(),
+  );
+};
 
 /** While the box is on its way, half of it still ahead. */
 async function openTheBox(page: Page) {

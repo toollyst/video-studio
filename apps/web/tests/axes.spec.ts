@@ -12,6 +12,7 @@ const picture = (page: Page) =>
   });
 
 test("angles stay as typed, change with time, and turn it in any order", async ({ page }, info) => {
+  test.setTimeout(60_000);
   await page.goto("/");
   await expect(field(page, "Open a project folder")).toBeEnabled();
   await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");

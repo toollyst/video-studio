@@ -78,7 +78,7 @@ export type SoundFile = {
 
 const ACCEPT = {
   picture: ".png,.jpg,.jpeg,.webp",
-  sound: ".wav,.wave,.flac,.mp3,.m4a,.aac,.ogg,.oga",
+  sound: ".wav,.wave,.flac,.mp3,.m4a,.aac,.ogg,.oga,.opus",
 };
 
 /** Asks for the file of one of these. Gives nothing when nobody chose one. */

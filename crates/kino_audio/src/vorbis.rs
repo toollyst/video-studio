@@ -11,8 +11,9 @@ use kino_math::{pow, sin};
 use crate::low_bits::{Book, LowBits};
 use crate::waves::Turn;
 
-/// Where each channel goes, for each number of them. They have another order in a file.
-const PLACES: [&[usize]; 9] = [
+/// Where each channel goes, for each number of them. They have another order in a file, also in
+/// one of Opus.
+pub const PLACES: [&[usize]; 9] = [
     &[],
     &[0],
     &[0, 1],

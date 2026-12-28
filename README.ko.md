@@ -40,4 +40,4 @@
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE-APACHE)과 [MIT](LICENSE-MIT) 가운데 원하는 것을 골라 쓰면 됩니다.
+[Apache License 2.0](LICENSE-APACHE)과 [MIT](LICENSE-MIT) 가운데 원하는 것을 골라 쓰면 됩니다. [다른 이에게서 온 것](apps/web/public/notices.txt)은 따로 적어 두었습니다.

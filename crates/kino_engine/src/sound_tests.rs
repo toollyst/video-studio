@@ -219,6 +219,11 @@ fn every_kind_of_file_is_heard() {
             16_000,
         ),
         (
+            include_bytes!("../../../tests/sounds/song.opus"),
+            3000,
+            16_000,
+        ),
+        (
             include_bytes!("../../../tests/sounds/fine.flac"),
             1500,
             16_000,

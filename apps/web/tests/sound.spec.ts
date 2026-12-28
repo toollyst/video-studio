@@ -394,23 +394,23 @@ test("the film can be listened to on the page", async ({ page }) => {
   await expect(page.locator("[data-panel=sounds] output")).toHaveText("1 sound");
 });
 
-test("an MP3, a FLAC, an M4A, an OGG and what comes from a disc are heard as well", async ({
+test("an MP3, a FLAC, an M4A, an OGG, an OPUS and what comes from a disc are heard as well", async ({
   page,
 }, info) => {
   await open(page);
-  const files = ["steady.mp3", "two.flac", "phone.m4a", "slow.ogg", "fine.flac"];
+  const files = ["steady.mp3", "two.flac", "phone.m4a", "slow.ogg", "song.opus", "fine.flac"];
   for (const [i, name] of files.entries()) {
     await add(page, name, readFileSync(`tests/sounds/${name}`), 18 * i);
     await expect(blocks(page)).toHaveCount(i + 1);
   }
   // Each of them is silent for 3000 samples, and a third of a second long.
-  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "slow", "fine"]);
+  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "slow", "song", "fine"]);
   expect(await place(blocks(page).nth(1))).toEqual([0.75, 1.08]);
   const panel = page.locator("[data-panel=sounds]");
   await expect(panel).toContainText("Its first 31 ms are silent");
   await panel.getByRole("button", { name: "Cut them off" }).click();
   await expect(panel).not.toContainText("silent");
-  expect(await place(blocks(page).nth(4))).toEqual([3, 3.3]);
+  expect(await place(blocks(page).nth(5))).toEqual([3.75, 4.05]);
   await undo(page);
   await expect(panel).toContainText("Its first 31 ms are silent");
 
@@ -433,7 +433,8 @@ test("an MP3, a FLAC, an M4A, an OGG and what comes from a disc are heard as wel
     [0.75, 3265, 5],
     [1.5, 3265, 40],
     [2.25, 6531, 40],
-    [3, 1500, 5],
+    [3, 3000, 40],
+    [3.75, 1500, 5],
   ] as const) {
     expect(Math.abs(loud(from) - first), `${from}`).toBeLessThanOrEqual(most);
   }

@@ -18,6 +18,7 @@ mod mix;
 mod mp3;
 mod mp4;
 mod ogg;
+mod opus;
 #[cfg(test)]
 mod packet_tests;
 mod packets;

@@ -183,7 +183,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // writes MP4 files and 2 of the page.
 // That a video can be smaller or larger and have the codec that was chosen took 1.
 // What makes FLAC took 9 there: the sounds of a film without any loss.
-const EVERYTHING_KB: usize = 1753;
+// OPUS files took 36 there, which nobody fetches without a sound: they are two codes in one, one for
+// voices and one for music, and a third of it is their numbers.
+const EVERYTHING_KB: usize = 1790;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
