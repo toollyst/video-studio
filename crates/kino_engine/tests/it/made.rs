@@ -69,7 +69,7 @@ fn a_camera_from_a_view_sees_exactly_the_same() {
     let (files, mut dice) = (two_shots(), Dice(1));
     let scene = scene_of(&files);
     engine.open(&files).unwrap();
-    for _ in 0..50 {
+    for _ in 0..200 {
         let p = [(); 3].map(|()| (dice.between(-12.0, 12.0) * 1e6).round() / 1e6);
         let q = Quat([(); 4].map(|()| dice.between(-1.0, 1.0)));
         let (q, lens) = (q.unit().unwrap().0, dice.between(10.0, 90.0));

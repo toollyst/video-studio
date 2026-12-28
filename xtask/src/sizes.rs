@@ -210,7 +210,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // 13 of the engine, which finds the way back from a scene to the film, and 1 of the page.
 // That no shot changes with the camera of another before somebody said so, and that a shot can
 // get a camera of its own, took 10: 8 of the engine and 2 of the page.
-const EVERYTHING_KB: usize = 1914;
+// That another camera shows the film before it takes a shot, with a small picture of each,
+// took 4.
+const EVERYTHING_KB: usize = 1918;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

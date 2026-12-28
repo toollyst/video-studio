@@ -7,7 +7,7 @@ use kino_document::{
 };
 use kino_evaluate::{
     DOWN, FilmFrames, FilmMoment, Kept, SceneMoment, Through, above, chosen_finish,
-    evaluate_entity, scene_of, shapes_in,
+    evaluate_entity, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
 use kino_frame::{Behind, MeshKey, Moment};
@@ -148,18 +148,22 @@ pub enum Small {
     Shot(ShotId),
     /// This one alone.
     Entity(EntityId),
+    /// What this camera of a scene sees at a moment of that, in a shot or without any.
+    Camera(PlacementId, Time, Option<ShotId>),
 }
 
 impl Small {
-    /// Reads `{"shot":"sh_…"}` or `{"entity":"en_…"}`.
+    /// Reads `{"shot":"sh_…"}`, `{"entity":"en_…"}` or `{"camera":"pl_…","t":0}`, which can have
+    /// a `shot` too.
     ///
     /// # Errors
     /// When it is neither.
     pub fn read(text: &str) -> Result<Self, Refusal> {
         let mut args = Args::new(Json::read(text, 1)?)?;
-        let of = match args.maybe("shot")? {
-            Some(shot) => Self::Shot(shot),
-            None => Self::Entity(args.take("entity")?),
+        let of = match (args.maybe("camera")?, args.maybe("shot")?) {
+            (Some(camera), shot) => Self::Camera(camera, args.take("t")?, shot),
+            (None, Some(shot)) => Self::Shot(shot),
+            (None, None) => Self::Entity(args.take("entity")?),
         };
         args.end()?;
         Ok(of)
@@ -468,8 +472,10 @@ impl Engine {
 
     /// Shows the frame `n` of a film and says what that is, as JSON: see `film.rs`. Outside of
     /// the film it shows nothing and says `null`.
-    pub fn show_film(&mut self, film: FilmId, n: i64) -> String {
-        let mut is = self.film_moment(film, n);
+    ///
+    /// With a `camera` of the scene it is seen by that one instead of the one of the shot.
+    pub fn show_film(&mut self, film: FilmId, n: i64, camera: Option<PlacementId>) -> String {
+        let mut is = self.film_moment(film, n, camera);
         self.show_film_moment(is.as_mut());
         let stays = is.as_ref().filter(|_| self.views.stays());
         self.still = stays.map(|is| is.at.moment.clone());
@@ -484,14 +490,18 @@ impl Engine {
     }
 
     /// The frame `n` of a film, with everything it needs on the card.
-    fn film_moment(&mut self, film: FilmId, n: i64) -> Option<FilmMoment> {
+    fn film_moment(
+        &mut self,
+        film: FilmId,
+        n: i64,
+        camera: Option<PlacementId>,
+    ) -> Option<FilmMoment> {
         let mut is = self
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
                 let frames = FilmFrames::of(project, film).ok()?;
-                self.kept
-                    .borrow_mut()
-                    .evaluate_film(project, &frames, n, 0.0)
+                let mut kept = self.kept.borrow_mut();
+                kept.evaluate_film_by(project, &frames, n, 0.0, camera)
             })?;
         // What is only a colour has no lights either, and has to stay that colour.
         self.ready(&mut is.at, is.scene.is_some());
@@ -513,16 +523,7 @@ impl Engine {
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
                 let mut kept = self.kept.borrow_mut();
-                let mut is = kept.evaluate_film(project, frames, n, 0.0)?;
-                let scene = scene_of(project, &project.shots.get(&is.shot)?.1);
-                if let (Some(_), Some(scene)) = (camera, scene) {
-                    let finish = is.at.moment.finish;
-                    let shot = Some(is.shot);
-                    is.at = kept.evaluate_in_shot(project, shot, (scene, is.t), camera);
-                    is.at.moment.finish = finish;
-                    (is.scene, is.nothing) = (Some(scene), None);
-                }
-                Some(is)
+                kept.evaluate_film_by(project, frames, n, 0.0, camera)
             });
         self.picture_of_moment(is, width, height)
     }
@@ -612,6 +613,20 @@ impl Engine {
                 let mut kept = self.kept.borrow_mut();
                 let is = kept.evaluate_shot(project, shot, rate, middle, 0.0)?;
                 Some((film.size, is.at, is.scene.is_some()))
+            }
+            Small::Camera(id, t, shot) => {
+                let (scene, _) = project.placements.get(&id)?;
+                let film = shot.and_then(|shot| project.shots.get(&shot));
+                let film = film.map(|(film, _)| *film).or(self.film);
+                let films = &project.films;
+                let size = film
+                    .and_then(|film| films.get(&film))
+                    .or(films.values().next());
+                let size = size.map_or([16, 9], |film| film.size);
+                let mut kept = self.kept.borrow_mut();
+                let mut at = kept.evaluate_in_shot(project, shot, (*scene, t), Some(id));
+                at.moment.finish = chosen_finish(project, film);
+                Some((size, at, true))
             }
             Small::Entity(id) => {
                 let there = project.entities.contains_key(&id);

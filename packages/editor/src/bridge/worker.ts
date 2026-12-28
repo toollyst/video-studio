@@ -534,7 +534,7 @@ function look(engine: Engine, view: SceneView): string {
 }
 
 function lookFilm(engine: Engine, view: FilmView, resized: boolean): string {
-  const { film, n, placements } = view;
+  const { film, n, camera, placements } = view;
   near = placements;
   mark(engine, view);
   const plays = playing?.playing && playing.film === film;
@@ -542,7 +542,9 @@ function lookFilm(engine: Engine, view: FilmView, resized: boolean): string {
   if (plays && begins && !resized) return "null";
   // Whoever asks cannot know how far it has come.
   const at = plays && playing ? playing.at : n;
-  return JSON.stringify(placed(engine, JSON.parse(engine.showFilm(film, at))));
+  return JSON.stringify(
+    placed(engine, JSON.parse(engine.showFilm(film, at, plays ? undefined : camera))),
+  );
 }
 
 function placed(engine: Engine, look: Omit<FilmLook, "where"> | null): FilmLook | null {

@@ -84,7 +84,7 @@ import {
 } from "./move/hand.ts";
 import { type Chosen, into, goesInto as intoOf, layerNames, layersIn } from "./move/layer.ts";
 import { bending, choosing, chosenOn, heldOf, type OnPath } from "./move/path.ts";
-import type { Spot } from "./move/plane.ts";
+import { meets, type Spot } from "./move/plane.ts";
 import type { Spins } from "./move/rings.ts";
 import type { Going, Met } from "./move/snap.ts";
 import {
@@ -121,11 +121,12 @@ import { useValue, useWatch, useWatchEach } from "./use.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
-import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
+import { type Around, around, eyeOf, nearer, START, standing, turned } from "./view/around.ts";
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
+import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
 import { type Quality, View } from "./view/View.tsx";
 
@@ -145,6 +146,8 @@ type Free = {
   before: { show: Show; time: Time };
   /** The shot that was on screen before that. */
   shot: string | undefined;
+  /** The moment of the scene then. */
+  t: number;
 };
 
 /** How long the first shot is, which comes with the first camera. */
@@ -297,6 +300,8 @@ export function Editor() {
   const [state, setState] = useState<"starting" | "ready" | "failed" | "reopening">("starting");
   const [turn, setTurn] = useState(0);
   const [trouble, setTrouble] = useState<Trouble>();
+  /** The camera through which somebody only looks at the film, which is taken with another one. */
+  const [preview, setPreview] = useState("");
   /** What waits until somebody says which shots change with their camera. */
   const [waits, setWaits] = useState<Waits>();
   /** The cameras that change for all of their shots, until another one is on screen. */
@@ -520,6 +525,18 @@ export function Editor() {
   const head = useEffectEvent(() => ({ n, t: rate ? startOf(n, rate) : 0 }));
   const isFree = free !== undefined && free.scene === sceneId;
   const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
+  /** What plays is always the film, and only a camera of the same scene can see the same. */
+  const previewed =
+    film &&
+    !playing &&
+    shot &&
+    preview !== shot.camera &&
+    byId(outline?.placements ?? [], preview)?.scene === shot.scene
+      ? preview
+      : undefined;
+  useEffect(() => {
+    if (preview && !previewed && (playing || !filmId || shot)) setPreview("");
+  }, [preview, previewed, playing, filmId, shot]);
   // Whoever goes to another shot is asked again there.
   const place = `${shot?.id} ${sceneId}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when another one is on screen
@@ -552,7 +569,7 @@ export function Editor() {
         const { n, t } = head();
         // When this fails, the picture does too.
         if (still !== undefined) engine.play("play.seek", { film: filmId, t }).catch(() => {});
-        return engine.lookFilm({ film: filmId, n, ...marked });
+        return engine.lookFilm({ film: filmId, n, camera: previewed, ...marked });
       }
       if (sceneId) {
         const view = { scene: sceneId, camera: cameraId, eye, flicks: at, ...marked };
@@ -578,6 +595,7 @@ export function Editor() {
     onion,
     filmId,
     still,
+    previewed,
     sceneId,
     cameraId,
     filmNow,
@@ -759,7 +777,8 @@ export function Editor() {
       const at = from?.at ?? around(look.camera ?? START);
       const seenShot = "shot" in look ? look.shot : undefined;
       const before = from?.before ?? { show, time: inScene(time) };
-      return { scene: inView, at: change(at), before, shot: from ? from.shot : seenShot };
+      const t = from ? from.t : flicks(inScene(time).seconds);
+      return { scene: inView, at: change(at), before, shot: from ? from.shot : seenShot, t };
     });
   }
 
@@ -998,11 +1017,16 @@ export function Editor() {
   }
 
   /** Puts a camera to where one looks from. The first one of a project also gets a shot. */
-  async function placeCamera({ id, newEntity }: Args["camera.createFromView"]) {
+  async function placeCamera(
+    { id, newEntity }: Pick<Args["camera.createFromView"], "id" | "newEntity">,
+    from: Eye = eye ?? look.camera ?? START,
+  ) {
     if (!outline) return;
     const scene = inView ?? newId("sc");
     const names = outline.entities.map(({ name }) => name);
-    const view = eyeOf(eye ?? look.camera ?? START);
+    const view = eyeOf(from);
+    // Who looked around in the film sees the same moment of it by the new camera.
+    const isSame = isFree && free.shot !== undefined && flicks(time.seconds) === free.t;
     const args = { id, newEntity, scene, name: nextName("Camera", names), view };
     const commands: Call[] = [{ name: "camera.createFromView", args }];
     if (outline.shots.length === 0) {
@@ -1013,10 +1037,40 @@ export function Editor() {
       commands.push({ name: "shot.add", args: shot });
     }
     return put(intoScene("Place a camera", scene, commands), () => {
+      if (isSame) lookBack(free);
+      if (isSame || filmId) return setPreview(id);
       setFree(undefined);
       enterScene(scene, id);
     });
   }
+
+  /** Puts a new camera where a hand lets go of it in the plan. It looks as somebody looks now. */
+  const carryCamera = (from: PointerEvent) =>
+    later?.intoPlan(window, from, async (point, aspect) => {
+      const now = moment(atOnce(), plan.eye);
+      const [engine, sight] = [running.current, plan.sight];
+      if (!now || !engine || !sight) return;
+      const said = await engine.ask("view.pick", { ...now.ask, point, aspect });
+      const hit = "hits" in said ? said.hits.find(({ face }) => face !== null) : undefined;
+      const at = hit?.at ?? meets(sight, { through: [0, 0, 0], normal: [0, 1, 0] }, point);
+      if (!at) return;
+      const ids = { id: newId("pl"), newEntity: newId("en") };
+      placeCamera(ids, standing(eye ?? look.camera ?? START, at));
+    });
+
+  /** Turns a camera with a hand that holds what it sees in the plan. */
+  const turnSight = (camera: string, at: Point, from: PointerEvent) => {
+    const now = moment(atOnce(), plan.eye);
+    const over = (from.target as Element).closest(".canvas")?.querySelector("canvas");
+    const picture = over?.getBoundingClientRect();
+    if (!later || !now || !plan.sight || !picture) return;
+    choose(camera);
+    if (placementsOf(outline, [camera])[0]?.pinned) return refuse("It is pinned");
+    standStill(now);
+    later.turnCamera(window, from, { camera, at, sight: plan.sight, picture, when: now.when }, () =>
+      startDrag("placement.turnBy", now.shot),
+    );
+  };
 
   const readAmount: Cells["read"] = useSteady(async (args) => {
     const film = settings?.id;
@@ -1081,7 +1135,7 @@ export function Editor() {
       const says = timecode(n, rate, film.startTimecode);
       const when = { T: startOf(n, rate) };
       return {
-        ask: { film: film.id, n, ...(plan && { view: plan }) },
+        ask: { film: film.id, n, ...(plan ? { view: plan } : { camera: previewed }) },
         when,
         shot: shotAt(outline, film, n)?.id,
         says,
@@ -1844,6 +1898,11 @@ export function Editor() {
   const silent = quietCamera(outline, inView);
   const quiet = silent?.entity;
   const seeCamera = (camera: string) => {
+    // The film stays where it is, seen by another camera.
+    if (filmId) {
+      if (camera !== shot?.camera) stop();
+      return setPreview(camera);
+    }
     setFree(undefined);
     if (inView) enterScene(inView, camera);
   };
@@ -2216,7 +2275,7 @@ export function Editor() {
     now: {
       "film.choose": filmNow,
       "view.scene": filmId ?? sceneId ?? "",
-      "view.camera": cameraId ?? shot?.camera ?? "",
+      "view.camera": cameraId ?? previewed ?? shot?.camera ?? "",
       "view.quality": quality,
       "view.small": small,
       "room.enter": room,
@@ -2388,6 +2447,7 @@ export function Editor() {
     open: bent,
     filming: shot?.camera ?? cameraId,
     quiet: silent?.id,
+    turnSight,
     Marks: later?.Marks,
   };
   const library = outline && (
@@ -2620,9 +2680,15 @@ export function Editor() {
             )}
             {outline && has("cameras") && later && (
               <later.Cameras
+                engine={engine}
                 cameras={numbered(outline, camerasIn(outline, inView))}
-                now={isFree ? undefined : (cameraId ?? shot?.camera ?? undefined)}
+                now={isFree ? undefined : (cameraId ?? previewed ?? shot?.camera ?? undefined)}
+                filming={shot?.camera ?? undefined}
+                when={
+                  playing || dragging ? undefined : { t: "t" in look ? look.t : at, shot: shot?.id }
+                }
                 disabled={putting}
+                carry={carryCamera}
               />
             )}
           </aside>
@@ -2630,6 +2696,14 @@ export function Editor() {
         {left && <Edge of="left" sizes={sizes} change={setSizes} />}
         <div className="picture">
           <View
+            seeing={
+              outline && (
+                <Seeing
+                  {...{ outline, seen, shot, preview: previewed, free: isFree }}
+                  number={shot ? numberOf(shot.id) : 0}
+                />
+              )
+            }
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
             {...{ precise, snapping }}
