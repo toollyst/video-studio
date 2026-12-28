@@ -32,6 +32,7 @@ mod keys;
 mod landing;
 mod layers;
 mod legs;
+mod longer;
 mod moves;
 mod order;
 #[cfg(test)]
@@ -99,6 +100,7 @@ pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use landing::{Landing, LetGo};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
+pub use longer::{longer, moves_until};
 pub use order::{in_order, moved_with};
 pub use parts::Parts;
 pub use path::SAME;

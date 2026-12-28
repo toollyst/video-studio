@@ -298,6 +298,7 @@ main .blocks {
   white-space: nowrap;
 }
 main .blocks > button {
+  position: relative;
   padding: 0;
   /* A border would take more room than a short shot has. */
   border: 0;
@@ -319,6 +320,32 @@ main .blocks > button[data-joint] {
 }
 main .blocks > button[data-joint][aria-pressed="true"] {
   background: white;
+}
+main .blocks > button[data-joint] {
+  cursor: ew-resize;
+}
+main .blocks > button > i[data-waits] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* What is written below the picture can still be read. */
+  height: 45px;
+  background: repeating-linear-gradient(45deg, #0008 0 4px, #fff4 4px 8px);
+}
+main [data-jump] {
+  color: orange;
+}
+main .strip > [data-trims] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 4px;
+  background: black;
+  color: orange;
+}
+/* What is on screen then is the edge that is held. */
+main .strip:has([data-trims]) > [data-head] {
+  display: none;
 }
 main .blocks[data-tool] > button {
   cursor: crosshair;

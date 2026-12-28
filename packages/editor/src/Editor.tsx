@@ -2191,6 +2191,7 @@ export function Editor() {
     "shot.add": addShot,
     "shot.cutTo": ({ id, camera }) => cut(atOnce(), camera, id),
     "shot.join": () => joint && command("shot.join", joint),
+    "shot.roll": ({ by }) => joint && command("shot.roll", { ...joint, by }),
     "shot.split": ({ id }) => cut(atOnce(), undefined, id),
   };
 

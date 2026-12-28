@@ -58,6 +58,9 @@ fn commands_for(flat: bool, [r, g, b]: [f64; 3], seed: SeedId) -> String {
             r#"{{"name":"scene.create","args":{{"id":"{scene}","name":"Scene 1","newLocation":"{location}","locationName":"Location 1","sky":{sky}}}}}"#
         ),
     ];
+    all.push(format!(
+        r#"{{"name":"film.setLastShotAuto","args":{{"film":"{film}","on":true}}}}"#
+    ));
     if flat {
         all.push(format!(
             r#"{{"name":"film.setGrade","args":{{"film":"{film}","transform":"plain"}}}}"#

@@ -8,6 +8,7 @@ use kino_math::{FLICKS_PER_SECOND, Time};
 
 use crate::about::define;
 use crate::commands::shot::{can_take, copy_of, number, place, retire, row, scene_number};
+use crate::commands::trim::says_its_end;
 use crate::envelope::{Code, Refusal};
 use crate::work::{Done, Work};
 
@@ -101,20 +102,13 @@ fn cut(work: &mut Work, id: ShotId, from: Time, new: ShotId, camera: Option<Plac
     };
     work.create(Place::Shot(film, new), &rest)?;
 
-    // A speed can change up to the end of the shot, wherever that is. From now on it has to say
-    // where that was.
-    let mut time = whole.time.clone();
-    let last = spans(&whole).pop().unwrap_or_default();
-    if let Some(span) = time.iter_mut().find(|span| span.u == last.u) {
-        span.len = last.len;
-    }
     let at = Place::Shot(film, id);
     work.set(at, &[Step::Field("length")], &from)?;
-    work.set(at, &[Step::Field("time")], &time)
+    work.set(at, &[Step::Field("time")], &says_its_end(&whole))
 }
 
-/// What is not about time stays as it is in the front one.
-fn join(work: &mut Work, Join { front, back }: Join) -> Done {
+/// Two shots of a film with nothing between them that is seen.
+pub(super) fn neighbours(work: &Work, front: ShotId, back: ShotId) -> Done<(FilmId, Shot, Shot)> {
     let (film, a) = work.shot(front)?.clone();
     let (other, b) = work.shot(back)?.clone();
     if film != other {
@@ -135,6 +129,12 @@ fn join(work: &mut Work, Join { front, back }: Join) -> Done {
     {
         return Err(Refusal::bad("there is another shot between the two"));
     }
+    Ok((film, a, b))
+}
+
+/// What is not about time stays as it is in the front one.
+fn join(work: &mut Work, Join { front, back }: Join) -> Done {
+    let (film, a, b) = neighbours(work, front, back)?;
     let map = one_map(&a, &b).map_err(|why| Refusal::new(Code::NotContinuous, why))?;
     let (skip, time) = map;
     super::audio::join(work, film, front, back)?;
@@ -236,6 +236,6 @@ pub(super) fn add(a: Time, b: Time) -> Time {
     Time::from_flicks(a.flicks().saturating_add(b.flicks()))
 }
 
-fn subtract(a: Time, b: Time) -> Time {
+pub(super) fn subtract(a: Time, b: Time) -> Time {
     Time::from_flicks(a.flicks().saturating_sub(b.flicks()))
 }

@@ -396,6 +396,17 @@ const LEN: [Step; 1] = [Step::Field("len")];
 const FADE_OUT: [Step; 1] = [Step::Field("fadeOut")];
 const FADED: [Step; 1] = [Step::Field("faded")];
 
+/// A shot begins `by` later in its scene. What goes along with it stays with the same picture.
+pub(super) fn shift(work: &mut Work, shot: ShotId, by: Time) -> Done {
+    for (at, is) in along(work, shot) {
+        if is.anchor.to == "shot" {
+            let path = [Step::Field("anchor"), Step::Field("offset")];
+            work.set(at, &path, &apart(is.anchor.offset, by))?;
+        }
+    }
+    Ok(())
+}
+
 /// Attached to a shot, so long after its beginning.
 fn on(shot: ShotId, offset: Time) -> Anchor {
     Anchor {

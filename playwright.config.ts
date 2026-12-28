@@ -78,6 +78,7 @@ export default defineConfig({
         "snap",
         "turn",
         "shuttle",
+        "edges",
         "picture",
         "plan",
         "play",

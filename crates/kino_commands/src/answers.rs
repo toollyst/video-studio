@@ -769,7 +769,17 @@ pub(crate) const FILM_FRAMES: Shape = named!["FilmFrames":
         first: Whole,
         /// One that is too short has 0.
         frames: Whole,
+        /// How many of its first frames are before its scene begins. Everything waits in them.
+        before: Whole,
+        /// How much later its scene goes on than the shot before it ended, when that shows the
+        /// same one. Below 0 something is seen twice.
+        jump: OrNull(&Whole),
     ])),
+    /// How much longer the last shot has to be for all of its scene to have moved. `null` when
+    /// it is long enough, or would never come there.
+    goesOn: OrNull(&Whole),
+    /// Whether that shot gets longer by itself.
+    lastShotAuto: Yes,
 ];
 
 pub(crate) const FRAMES_AT: Shape = Group(group![

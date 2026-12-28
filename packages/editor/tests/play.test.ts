@@ -7,8 +7,17 @@ const shots = [
   [0, 58],
   [58, 0],
   [58, 38],
-].map(([first = 0, frames = 0], at) => ({ shot: `sh_${at}`, start: 0, first, frames }));
-const film: FilmFrames = { fps: [24, 1], length: 0, frames: 96, shots };
+].map(([first = 0, frames = 0], at) => {
+  return { shot: `sh_${at}`, start: 0, first, frames, before: 0, jump: null };
+});
+const film: FilmFrames = {
+  fps: [24, 1],
+  length: 0,
+  frames: 96,
+  shots,
+  goesOn: null,
+  lastShotAuto: false,
+};
 
 test("each press makes it twice as fast, and the other way begins anew", () => {
   const presses = (rate: number, ways: (1 | -1)[]) =>

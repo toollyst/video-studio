@@ -33,6 +33,7 @@ pub(crate) mod set;
 mod shot;
 mod shot_number;
 pub(crate) mod spin;
+mod trim;
 pub(crate) mod turning;
 mod value;
 mod whole;
@@ -54,7 +55,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut audio data batch value
+    film project entity camera scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim audio data batch value
 }
 
 const _: () = all_different(ABOUT);
@@ -85,6 +86,8 @@ pub fn find(name: &str) -> Done<&'static Command> {
             .fix(format!("the commands are {}", names.join(", ")))
     })
 }
+
+pub use trim::last_shots;
 
 pub fn run(work: &mut Work, name: &str, args: Json) -> Done {
     (find(name)?.run)(work, Args::new(args)?)

@@ -515,6 +515,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       compress: "Whether colors that are too strong for the screen are pulled in.",
     },
   },
+  "film.setLastShotAuto": {
+    help: "Whether the last shot gets longer by itself, until 3 seconds after the last thing in its scene has moved. That ends when somebody lets it end elsewhere.",
+    args: {
+      film: "The film.",
+      on: "Whether it does.",
+    },
+  },
   "film.sounds": {
     help: "The tracks of a film, and when every sound on them begins and ends.",
     args: {
@@ -1540,6 +1547,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       after: "The shot before it. `null` is the beginning of the film.",
     },
   },
+  "shot.roll": {
+    help: "Moves the cut between two shots. The film stays as long as it is, and nothing else moves.",
+    args: {
+      front: "The shot before the cut.",
+      back: "The one right after it.",
+      by: "How much later the cut is. Below 0 it is earlier. It becomes whole frames.",
+    },
+  },
   "shot.seen": {
     help: "What the camera sees of a scene in some frames of a shot: what has at least one point in a picture, and is not behind something else there. It looks at a few frames at a time, so for a whole shot it is asked again with the `next` of the answer, and all of them count.",
     args: {
@@ -1583,6 +1598,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new shot, which has the rest.",
       film: "The film.",
       t: "The moment of the film.",
+    },
+  },
+  "shot.trim": {
+    help: "Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits.",
+    args: {
+      shot: "The shot.",
+      edge: "Which end of it.",
+      by: "How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames.",
     },
   },
   "sound.add": {
