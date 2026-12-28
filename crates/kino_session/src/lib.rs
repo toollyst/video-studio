@@ -15,4 +15,4 @@ mod tests;
 pub use clock::Clock;
 pub use drag::Drag;
 pub use handles::{Grip, Hand, take};
-pub use play::{Play, Tick};
+pub use play::{Play, Range, Tick};

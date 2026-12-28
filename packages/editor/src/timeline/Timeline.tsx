@@ -28,12 +28,12 @@ type Props = {
   read: ReadTime;
   playing: boolean;
   missed: number;
-  silent: boolean;
-  disabled: boolean;
-  /** The shots, right below the slider. */
-  strip: ReactNode;
-  children: ReactNode;
-};
+} & Pick<Parameters<typeof FilmBar>[0], "silent" | "rate" | "part" | "again"> & {
+    disabled: boolean;
+    /** The shots, right below the slider. */
+    strip: ReactNode;
+    children: ReactNode;
+  };
 
 export function Timeline(props: Props) {
   const { outline, seen, look, seconds, go, playing, missed, disabled } = props;
@@ -64,6 +64,9 @@ export function Timeline(props: Props) {
           playing={playing}
           missed={missed}
           silent={props.silent}
+          rate={props.rate}
+          part={props.part}
+          again={props.again}
           disabled={disabled}
         >
           {props.strip}

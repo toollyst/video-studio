@@ -2,7 +2,7 @@ use kino_document::FilmId;
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
 use crate::tests::random::Dice;
-use crate::{Play, Tick};
+use crate::{Play, Range, Tick};
 
 const FILM_24: (u32, u32) = (24, 1);
 
@@ -180,4 +180,162 @@ fn a_film_that_got_shorter_ends_with_the_last_frame_it_has() {
     let ticks = [0.0, 0.02, 0.05].map(|now| film.tick(FILM_24, seconds(now)));
     let first = Some(Tick { show: Some(0) });
     assert_eq!(ticks, [first, None, Some(Tick { show: None })]);
+}
+
+/// The frames that are shown from `head` on, on a screen that trembles a little, in so many
+/// seconds.
+fn shuttles(play: &mut Play, head: i64, speed: f64, long: f64) -> Vec<i64> {
+    let mut dice = Dice(4);
+    play.seek(id(1), head);
+    play.shuttle(id(1), rate(FILM_24), 240, speed);
+    let mut shown = Vec::new();
+    for n in 0..(long * 60.0) as u32 {
+        let off = dice.below(2001) as f64 / 1e6;
+        let tick = play.tick(rate(FILM_24), 240, seconds(7.0 + f64::from(n) / 60.0 + off));
+        shown.extend(tick.and_then(|tick| tick.show));
+    }
+    shown
+}
+
+fn range(from: i64, to: i64) -> Range {
+    let at = |frame| Some(rate(FILM_24).start_of(frame));
+    Range {
+        from: at(from),
+        to: at(to),
+    }
+}
+
+#[test]
+fn it_goes_backwards_and_faster_and_slower() {
+    let mut play = Play::default();
+    let back: Vec<i64> = (0..=50).rev().collect();
+    assert_eq!(shuttles(&mut play, 50, -1.0, 4.0), back);
+    assert!(!play.playing());
+    assert_eq!((play.frame(), play.missed()), (0, 0));
+
+    // Half as fast shows each of them, only longer.
+    assert_eq!(
+        shuttles(&mut play, 200, 0.5, 3.0),
+        (200..=236).collect::<Vec<_>>()
+    );
+    assert_eq!(play.speed(), 0.5);
+    assert_eq!(
+        shuttles(&mut play, 200, -0.5, 1.0),
+        (188..=200).rev().collect::<Vec<_>>()
+    );
+
+    // Eight times as fast it is at its end after a second and a quarter.
+    let fast = shuttles(&mut play, 0, 8.0, 1.2);
+    assert!(play.playing() && fast.is_sorted_by(|a, b| a < b));
+    assert!((225..=235).contains(&play.frame()), "{}", play.frame());
+    shuttles(&mut play, 0, 8.0, 1.4);
+    assert_eq!(
+        (play.frame(), play.missed(), play.playing()),
+        (239, 0, false)
+    );
+
+    // Where it is stays the same when it goes another way.
+    play.seek(id(1), 100);
+    for (n, speed) in [1.0, 2.0, 4.0, -1.0, -2.0, 1.0].into_iter().enumerate() {
+        let before = play.frame();
+        play.shuttle(id(1), rate(FILM_24), 240, speed);
+        assert_eq!((play.frame(), play.speed()), (before, speed));
+        let now = |more: f64| seconds(n as f64 * 10.0 + more);
+        let first = play.tick(rate(FILM_24), 240, now(0.0));
+        assert_eq!(first, Some(Tick { show: Some(before) }));
+        play.tick(rate(FILM_24), 240, now(0.5));
+        assert_eq!(play.frame() - before, (12.0 * speed) as i64);
+    }
+}
+
+#[test]
+fn a_part_comes_again_and_again_without_a_gap() {
+    for (speed, first) in [(1.0, 100), (-1.0, 109)] {
+        let mut play = Play::default();
+        play.set_range(id(1), range(100, 109));
+        play.set_again(true);
+        // A hundred times ten frames, and a little more.
+        let shown = shuttles(&mut play, first, speed, 1000.0 / 24.0 + 0.1);
+        for (n, frame) in shown.iter().enumerate() {
+            let n = n as i64 % 10;
+            assert_eq!(*frame, if speed > 0.0 { 100 + n } else { 109 - n });
+        }
+        assert!(shown.len() > 1000 && play.playing());
+        assert_eq!(play.missed(), 0);
+    }
+}
+
+#[test]
+fn it_comes_into_the_part_from_wherever_it_begins() {
+    let mut play = Play::default();
+    play.set_range(id(1), range(100, 109));
+    play.set_again(true);
+    let to = |all: &[(i64, i64)]| -> Vec<i64> {
+        let one = |(a, b): &(i64, i64)| {
+            let step = if a <= b { 1 } else { -1 };
+            (0..=(b - a).abs())
+                .map(|n| a + n * step)
+                .collect::<Vec<_>>()
+        };
+        all.iter().flat_map(one).collect()
+    };
+    for (head, speed, way) in [
+        (95, 1.0, to(&[(95, 109), (100, 109), (100, 109)])),
+        (235, 1.0, to(&[(235, 239), (100, 109), (100, 109)])),
+        (115, -1.0, to(&[(115, 100), (109, 100), (109, 100)])),
+        (3, -1.0, to(&[(3, 0), (109, 100), (109, 100)])),
+    ] {
+        let shown = shuttles(&mut play, head, speed, 1.0);
+        assert!(shown.len() > 20 && way.starts_with(&shown), "{shown:?}");
+    }
+
+    // Without a part it is all of the film, and with only one end the rest of it.
+    play.set_range(id(1), Range::default());
+    assert_eq!(shuttles(&mut play, 238, 1.0, 0.2), [238, 239, 0, 1, 2]);
+    let from = range(230, 0).from;
+    play.set_range(id(1), Range { from, to: None });
+    assert_eq!(
+        shuttles(&mut play, 238, 1.0, 0.2),
+        [238, 239, 230, 231, 232]
+    );
+    // One that is of another film counts for nothing here.
+    play.set_range(id(2), range(100, 109));
+    assert_eq!(play.range(Some(id(1))), Range::default());
+    assert_eq!(shuttles(&mut play, 238, 1.0, 0.2), [238, 239, 0, 1, 2]);
+}
+
+#[test]
+fn a_part_can_change_while_it_plays() {
+    let mut play = Play::default();
+    play.set_again(true);
+    play.seek(id(1), 100);
+    play.toggle(id(1), rate(FILM_24), 240);
+    let mut frames = 240;
+    let mut shown = Vec::new();
+    for n in 0..=480 {
+        match n {
+            60 => play.set_range(id(1), range(100, 129)),
+            150 => play.set_range(id(1), range(90, 129)),
+            // The film becomes shorter than where the part ends, and than where it begins.
+            240 => frames = 120,
+            360 => frames = 50,
+            420 => play.set_again(false),
+            _ => {}
+        }
+        let now = seconds(f64::from(n) / 60.0);
+        let tick = play.tick(rate(FILM_24), frames, now);
+        shown.extend(tick.and_then(|tick| tick.show).map(|frame| (n, frame)));
+        assert!(play.frame() < frames);
+    }
+    // One after the other wherever nothing was cut off.
+    for two in shown.windows(2) {
+        let ((_, a), (n, b)) = (two[0], two[1]);
+        let goes_on = b == a + 1 || (a == 129 && (b == 100 || b == 90)) || (a == 119 && b == 90);
+        assert!(
+            goes_on || (238..=242).contains(&n) || n >= 358,
+            "{n}: {a} {b}"
+        );
+    }
+    assert!(!play.playing());
+    assert_eq!((play.frame(), play.missed()), (49, 0));
 }

@@ -1,9 +1,10 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
-import { startOf, timecode } from "../bridge/time.ts";
+import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
+import { ALL, faster, type Part, partWith } from "./play.ts";
 
 type FilmBarProps = {
   outline: Outline;
@@ -17,6 +18,11 @@ type FilmBarProps = {
   playing: boolean;
   /** How many frames there was no time for. */
   missed: number;
+  /** How many times as fast it plays, and 0 when it does not. */
+  rate: number;
+  /** What comes again and again as soon as `again` is on. */
+  part: Part;
+  again: boolean;
   /** Whether it plays without a sound device. */
   silent: boolean;
   disabled: boolean;
@@ -27,6 +33,7 @@ type FilmBarProps = {
 /** The time of a film, as a timecode and in frames. */
 export function FilmBar(props: FilmBarProps) {
   const { outline, film, frames, n, look, go, read, playing, missed, disabled, children } = props;
+  const { rate, part } = props;
   /** What was typed in the box for the frame since somebody is in there. */
   const [typed, setTyped] = useState<{ text: string; n: number }>();
   // A film that plays does not write over it. One that stands does when it goes elsewhere.
@@ -66,6 +73,8 @@ export function FilmBar(props: FilmBarProps) {
           return true;
         }}
       />
+      <Goes {...props} />
+      {rate !== 0 && rate !== 1 && <span data-rate={rate}> {rate}× </span>}
       {missed > 0 && <span data-missed>Missed frames {missed}</span>}
       {props.silent && <span data-silent>Plays without a sound device</span>}
       <input
@@ -77,6 +86,7 @@ export function FilmBar(props: FilmBarProps) {
         value={n}
         onChange={({ target }) => go(target.valueAsNumber)}
       />
+      {(part.from !== null || part.to !== null) && <Band {...{ part, frames }} />}
       {children}
       Frame{" "}
       <input
@@ -102,6 +112,68 @@ export function FilmBar(props: FilmBarProps) {
         </p>
       )}
     </fieldset>
+  );
+}
+
+/** The buttons that go through a film, and those for the part that comes again and again. */
+function Goes({ n, frames, rate, part, again }: FilmBarProps) {
+  const only = ({ from, to }: Part) => ({
+    ...(from !== null && { from }),
+    ...(to !== null && { to }),
+  });
+  return (
+    <>
+      <Do name="play.toStart">First frame</Do>{" "}
+      <Do name="play.toShot" given={{ by: -1 }}>
+        Shot ←
+      </Do>{" "}
+      <Do name="play.step" given={{ frames: -1 }}>
+        − 1
+      </Do>{" "}
+      <Do name="play.step" given={{ frames: 1 }}>
+        + 1
+      </Do>{" "}
+      <Do name="play.toShot" given={{ by: 1 }}>
+        Shot →
+      </Do>{" "}
+      <Do name="play.toEnd">Last frame</Do>{" "}
+      <Do name="play.shuttle" given={{ rate: faster(rate, -1) }}>
+        Play back
+      </Do>{" "}
+      <Do name="play.shuttle" given={{ rate: faster(rate, 1) }}>
+        Faster
+      </Do>{" "}
+      <Do name="play.setRange" given={only(partWith(part, "from", n, frames))}>
+        Part from here
+      </Do>{" "}
+      <Do name="play.setRange" given={only(partWith(part, "to", n, frames))}>
+        Part to here
+      </Do>{" "}
+      {(part.from !== null || part.to !== null) && (
+        <Do name="play.setRange" given={only(ALL)}>
+          Whole film
+        </Do>
+      )}{" "}
+      <Do name="play.loop" aria-pressed={again}>
+        Again and again
+      </Do>{" "}
+      <Do name="view.full">Whole screen</Do>{" "}
+    </>
+  );
+}
+
+/** Where the part that comes again and again is, below the slider. */
+function Band({ part, frames }: { part: Part; frames: FilmFrames }) {
+  const from = part.from === null ? 0 : nearestFrame(part.from, frames.fps);
+  const to = part.to === null ? frames.frames - 1 : nearestFrame(part.to, frames.fps);
+  const at = (n: number) => `${(Math.min(Math.max(n, 0), frames.frames) / frames.frames) * 100}%`;
+  return (
+    <div className="part">
+      <span
+        data-part={`${from}-${to}`}
+        style={{ left: at(from), right: `calc(100% - ${at(to + 1)})` }}
+      />
+    </div>
   );
 }
 

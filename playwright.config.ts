@@ -77,6 +77,7 @@ export default defineConfig({
         "pin",
         "snap",
         "turn",
+        "shuttle",
         "picture",
         "plan",
         "play",
