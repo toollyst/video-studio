@@ -133,8 +133,8 @@ test("projects open again as they were left, and that changes nothing in them", 
     for (const again of [false, true]) {
       if (again) await page.reload();
       await expect(title(page)).toHaveText(name);
-      await expect(steps(page)).toHaveCount(was.steps.length);
-      expect(await history(page)).toEqual(was);
+      // The list comes a moment later, and that of the last one can be as long.
+      await expect.poll(() => history(page)).toEqual(was);
       expect(await times()).toEqual(listed);
       expect(filesOf(await disk(page), id)).toEqual(filesOf(before, id));
     }
