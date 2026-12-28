@@ -456,13 +456,17 @@ pub(super) fn split(
             let over = add(is.faded[0], before);
             let comes = len.map_or(rest_of_shot, |len| len.min(rest_of_shot));
             let comes = add(is.faded[1], comes);
-            let part = |fade: Time, there: Time| match fade > there {
-                true => (fade, there),
+            let (fade_in, over) = match is.fade_in > over {
+                true => (is.fade_in, over),
                 false => (NO_TIME, NO_TIME),
             };
-            let (fade_in, over) = part(is.fade_in, over);
-            let (fade_out, comes) = part(is.fade_out, comes);
-            work.set(at, &FADE_OUT, &fade_out)?;
+            // The file can end sooner than that, and the fade begins sooner then. Only who has
+            // the file knows.
+            let comes = if is.fade_out > NO_TIME {
+                comes
+            } else {
+                NO_TIME
+            };
             work.set(at, &FADED, &[is.faded[0], comes])?;
             let rest = Sound {
                 id,

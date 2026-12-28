@@ -26,6 +26,9 @@ struct Voice<'a> {
     file: Reading<'a>,
     /// Where in the film it ends.
     end: i64,
+    /// Where all of it would begin and end if nothing of it was cut off. Whoever cut it did not
+    /// know how much is in the file, and nothing goes on after that.
+    whole: [i64; 2],
     /// How much of each channel goes to the left and to the right.
     sides: Vec<[f32; 2]>,
 }
@@ -55,14 +58,19 @@ impl<'a> Mixer<'a> {
             let (sound, bytes, rate) = find(&is.file)?;
             let has = rate.map_or(sound.rate, |rate| rate.to);
             let file = (has == heard.rate).then(|| Reading::new(sound, bytes, rate))?;
-            let len = is
-                .len
-                .unwrap_or(i64::MAX)
-                .min(file.frames().saturating_sub(is.from));
+            let left = file.frames().saturating_sub(is.from);
+            let most = is.start.saturating_add(left);
+            let end = is
+                .start
+                .saturating_add(left.min(is.len.unwrap_or(i64::MAX)));
             Some(Voice {
                 is,
                 file,
-                end: is.start.saturating_add(len),
+                end,
+                whole: [
+                    is.start.saturating_sub(is.faded[0]),
+                    end.saturating_add(is.faded[1]).min(most),
+                ],
                 sides: sound.sides(),
             })
         });
@@ -114,10 +122,10 @@ impl<'a> Mixer<'a> {
             is,
             file,
             end,
+            whole,
             sides,
         } = &mut self.voices[voice];
-        let end = *end;
-        let (from, to) = (first.max(is.start), (first + many as i64).min(end));
+        let (from, to) = (first.max(is.start), (first + many as i64).min(*end));
         if from >= to {
             return;
         }
@@ -127,11 +135,6 @@ impl<'a> Mixer<'a> {
         let samples = &mut self.samples[..many * channels];
         file.read(is.from + (from - is.start), samples);
         let [comes, goes] = is.fades;
-        // Where all of it would begin and end if nothing of it was cut off.
-        let whole = [
-            is.start.saturating_sub(is.faded[0]),
-            end.saturating_add(is.faded[1]),
-        ];
         let is_same = from >= whole[0].saturating_add(comes)
             && to <= whole[1].saturating_sub(goes)
             && is.gain.len() < 2;
