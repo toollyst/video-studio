@@ -73,6 +73,7 @@ export default defineConfig({
         "parent",
         "paths",
         "pin",
+        "snap",
         "picture",
         "plan",
         "play",

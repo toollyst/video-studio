@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
     Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
-    PathOf, Pick, PlanOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, Under, WhereIs, WordsMissing,
+    PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, Under, WhereIs,
+    WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -26,7 +27,7 @@ use crate::engine::play;
 use crate::film;
 use crate::follow::follow_of;
 use crate::keys::{explain, gimbal, over_time};
-use crate::landing::{answer_landing, answer_step};
+use crate::landing::{answer_landing, answer_snap, answer_step};
 use crate::legs::legs;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
@@ -210,6 +211,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "view.plan" => answer_plan(project, around.kept, PlanOf::read(args)?),
         "view.landing" => answer_landing(project, around.kept, LandingOf::read(args)?),
         "view.step" => answer_step(project, around.kept, StepOf::read(args)?),
+        "view.snap" => answer_snap(project, around.kept, SnapOf::read(args)?),
         // It takes a picture that has to be drawn first, see `Engine::in_box`.
         "view.inBox" => Err(Refusal::bad(
             "the answer to \"view.inBox\" has to be waited for",
@@ -461,6 +463,7 @@ fn answer_where(project: &Project, kept: &RefCell<Kept>, args: WhereIs) -> Resul
         Ok(object([
             ("p", is.p.write()),
             ("middle", is.middle.write()),
+            ("top", is.top.write()),
             ("facing", is.facing.write()),
             ("speed", is.speed.write()),
             ("in", is.within.map_or(Is::Nothing.into(), within)),
@@ -713,7 +716,7 @@ mod tests {
             let is = ask(&project, &History::default(), &question);
             // Without its take it stands still.
             let p = ["[3,4,5]", "[-10,0.7,0]"][usize::from(active == Some(gone))];
-            let begin = format!(r#"{{"p":{p},"middle":{p},"facing":["#);
+            let begin = format!(r#"{{"p":{p},"middle":{p},"top":"#);
             assert!(is.starts_with(&begin), "{is}");
         }
     }

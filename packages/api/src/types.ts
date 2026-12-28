@@ -146,6 +146,7 @@ export type QuestionName =
   | "view.landing"
   | "view.pick"
   | "view.plan"
+  | "view.snap"
   | "view.step"
   | "where"
   | "words.missing";
@@ -221,7 +222,9 @@ export type AppName =
   | "view.paths"
   | "view.quality"
   | "view.scene"
+  | "view.setArrows"
   | "view.setOnion"
+  | "view.setSnap"
   | "view.small"
   | "view.swap"
   | "view.time"
@@ -2109,6 +2112,11 @@ export type Args = {
     /** The scene or the film. An empty text is the film that is chosen. */
     id: string;
   };
+  /** Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves it exactly so with them. Without them there is only the arrow for its height. */
+  "view.setArrows": {
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
+  };
   /** Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there. */
   "view.setOnion": {
     /** Without it the other way round, or on when one of the numbers is given. */
@@ -2118,10 +2126,65 @@ export type Args = {
     /** How many frames from one to the next, from 1 to 240. At first 6. */
     every?: number | null | undefined;
   };
+  /** What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off. */
+  "view.setSnap": {
+    /** Without it the other way round, or on when something else is said. */
+    on?: boolean | null | undefined;
+    /** So many meters are a step, up to 100, or 0 for no steps. At first 0. */
+    grid?: number | null | undefined;
+    /** Sides and middles go to those of others. At first they do. */
+    things?: boolean | null | undefined;
+    /** It goes onto what is under the hand, when it is only one. At first it does not. */
+    onto?: boolean | null | undefined;
+  };
   /** Chooses what the small picture beside the big one shows. */
   "view.small": {
     /** The scene from above, or what is chosen, alone. */
     what: "above" | "chosen";
+  };
+  /** Where something comes to be that is moved near to others: where a side or the middle of it is nearly where one of something else is, it is exactly there. In a direction in which it meets nothing it can go in steps. */
+  "view.snap": {
+    /** What is moved together. Without any it is only a point. */
+    placements: string[];
+    /** Where the first of them would be in the world. */
+    to: [number, number, number];
+    /** It meets what is at most so many meters away. */
+    near: number;
+    /** So many meters are one step, counted from the middle of the world. */
+    grid?: number | null | undefined;
+    /** Whether it meets others. Without it only the steps count. */
+    things?: boolean | null | undefined;
+    /** It only goes along this. */
+    along?: [number, number, number] | null | undefined;
+    /** Or it stays as far along this as it is. */
+    flat?: [number, number, number] | null | undefined;
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
   };
   /** Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before. */
   "view.step": {
@@ -2428,8 +2491,11 @@ export type Answers = {
   "view.plan": Sight | Refused;
   "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
+  "view.setArrows": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
+  "view.setSnap": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
+  "view.snap": SnapAnswer | Refused;
   "view.step": StepAnswer | Refused;
   "view.swap": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;
@@ -3356,6 +3422,20 @@ export type Sleeping = {
   }[];
 };
 
+export type SnapAnswer = {
+  /** Where the first of them is then, in the world. */
+  p: Point;
+  /** What it met, at most once in every direction. */
+  met: {
+    placement: string;
+    /** Whether the middles of both met there, and not two of their sides. */
+    middle: boolean;
+    /** A line along which both are as far, from the middle of the other one to the middle of this. */
+    from: Point;
+    to: Point;
+  }[];
+};
+
 export type StepAnswer = {
   /** As seen from what it goes along with. `motion.drawPath` goes there with this. */
   p: Point;
@@ -3550,6 +3630,8 @@ export type Where = {
   p: Point;
   /** Where the middle of what is seen of it is. That is also `p` when nothing is seen of it. */
   middle: Point;
+  /** How high that reaches. */
+  top: number;
   /** A direction of length 1. */
   facing: Point;
   /** In meters per second. */

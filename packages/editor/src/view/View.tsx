@@ -3,6 +3,7 @@ import { type ReactNode, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import type { Snapping } from "../move/snap.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
@@ -24,6 +25,10 @@ type Props = {
   /** Whether what is before and after is seen in it, how often and how far apart. */
   onion: Onion & { on: boolean };
   setOnion: (to: Partial<Onion>) => void;
+  /** Whether arrows along all three axes are at what is chosen. */
+  precise: boolean;
+  snapping: Snapping;
+  setSnapping: (to: Partial<Snapping>) => void;
   look: Look;
   show: (show: Show) => void;
   /** Whether somebody looks from anywhere right now. */
@@ -62,6 +67,13 @@ export function View(props: Props) {
           Before and after
         </Do>{" "}
         {props.onion.on && <Onions {...props.onion} change={props.setOnion} />}
+        <Do name="view.setArrows" aria-pressed={props.precise}>
+          Arrows
+        </Do>{" "}
+        <Do name="view.setSnap" aria-pressed={props.snapping.on}>
+          Snap
+        </Do>{" "}
+        {props.snapping.on && <Snaps {...props.snapping} change={props.setSnapping} />}
         {outline && (film || scene) && (
           <Choice
             label="Show"
@@ -112,6 +124,37 @@ export function View(props: Props) {
           ))}
       </footer>
     </Panel>
+  );
+}
+
+type SnapsProps = Snapping & { change: (to: Partial<Snapping>) => void };
+/** To what something snaps. */
+function Snaps({ grid, things, onto, change }: SnapsProps) {
+  const steps = [0, 0.1, 0.5, 1];
+  const all = steps.includes(grid) ? steps : [...steps, grid];
+  const box = (label: string, name: "things" | "onto", checked: boolean) => (
+    <label>
+      <input
+        type="checkbox"
+        data-do="view.setSnap"
+        checked={checked}
+        onChange={() => change({ [name]: !checked })}
+      />
+      {label}{" "}
+    </label>
+  );
+  return (
+    <>
+      <Choice
+        label="Steps"
+        does="view.setSnap"
+        value={String(grid)}
+        options={all.map((step) => [String(step), step ? `${step} m` : "None"])}
+        choose={(step) => change({ grid: Number(step) })}
+      />{" "}
+      {box("To others", "things", things)}
+      {box("Onto what is there", "onto", onto)}
+    </>
   );
 }
 

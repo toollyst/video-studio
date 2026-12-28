@@ -38,6 +38,8 @@ mod keys_tests;
 mod landing_tests;
 mod onion;
 #[cfg(test)]
+mod snap_tests;
+#[cfg(test)]
 mod step_tests;
 pub use onion::Onion;
 mod paths;

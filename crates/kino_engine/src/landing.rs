@@ -3,9 +3,9 @@
 use std::cell::RefCell;
 
 use kino_commands::Refusal;
-use kino_commands::others::{LandingOf, StepOf};
-use kino_document::{Field, Json, Project};
-use kino_evaluate::{Kept, LetGo, StepTo, apply, undone};
+use kino_commands::others::{LandingOf, SnapOf, StepOf};
+use kino_document::{Field, Is, Json, Project};
+use kino_evaluate::{Kept, LetGo, SnapTo, StepTo, apply, undone};
 use kino_math::{FLICKS_PER_SECOND, Time, length, subtract};
 
 use crate::ask::there;
@@ -114,5 +114,52 @@ pub fn answer_step(project: &Project, kept: &RefCell<Kept>, args: StepOf) -> Res
         ("on", or_nothing(to.on)),
         ("meters", meters.write()),
         ("time", time.write()),
+    ]))
+}
+
+/// The answer to `view.snap`.
+pub fn answer_snap(project: &Project, kept: &RefCell<Kept>, args: SnapOf) -> Result<Json, Refusal> {
+    let kept = &mut *kept.borrow_mut();
+    if args.near <= 0.0 || args.grid.is_some_and(|grid| grid <= 0.0) {
+        return Err(Refusal::bad("\"near\" and \"grid\" are more than 0"));
+    }
+    let these = args.placements;
+    these.iter().try_for_each(|id| there(project, *id))?;
+    args.camera.map_or(Ok(()), |id| there(project, id))?;
+    let which = Which {
+        film: (args.film, args.n),
+        scene: (args.scene, args.t),
+        shot: args.shot,
+        through: Which::through(args.camera, args.view),
+    };
+    let seen = which.at(project, kept)?;
+    let Some(scene) = seen.scene else {
+        return Err(Refusal::bad("this shot has no scene"));
+    };
+    if let Some(id) = (these.iter()).find(|id| project.placements[*id].0 != scene) {
+        return Err(Refusal::bad(format!("{id} is not in this scene")));
+    }
+    let how = SnapTo {
+        to: args.to,
+        near: args.near,
+        grid: args.grid,
+        things: args.things.unwrap_or_default(),
+        along: args.along,
+        flat: args.flat,
+    };
+    let (kept, project) = kept.in_shot(project, seen.shot);
+    let is = kept.snap(project, (scene, seen.t, &seen.at), &these, &how);
+    let is = is.map_err(Refusal::bad)?;
+    let met = is.met.iter().map(|met| {
+        object([
+            ("placement", text(met.on)),
+            ("middle", met.middle.write()),
+            ("from", met.from.write()),
+            ("to", met.to.write()),
+        ])
+    });
+    Ok(object([
+        ("p", is.p.write()),
+        ("met", Is::List(met.collect()).into()),
     ]))
 }

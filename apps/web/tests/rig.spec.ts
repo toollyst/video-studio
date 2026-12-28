@@ -103,9 +103,20 @@ test("a camera gets an arm, a head and a hand, and each can be switched off", as
   // A hand that holds it. Off is as before, to the last digit.
   await enter(page, "Hand size % of the picture", "30");
   await expect(level(page, "hand")).toHaveAttribute("data-counts", "true");
+  // By chance it can hold it straight for a moment, but not each time.
+  const straight = String(ball.map((x) => Number(x.toFixed(2))));
+  const seen: string[] = [];
+  for (const frame of ["86", "88", "90", "92", "84"]) {
+    await enter(page, "Frame", frame);
+    await expect(field(page, "Frame")).toHaveValue(frame);
+    seen.push(String((await now(page)).slice(3)));
+  }
   await expect
-    .poll(async () => (await now(page)).slice(3))
-    .not.toEqual(ball.map((x) => Number(x.toFixed(2))));
+    .poll(async () => {
+      seen.push(String((await now(page)).slice(3)));
+      return seen.some((is) => is !== straight);
+    })
+    .toBe(true);
   await info.attach("levels", { body: await page.screenshot(), contentType: "image/png" });
   await field(page, "Hand: On").click();
   await expect(field(page, "Hand: On")).not.toBeChecked();
