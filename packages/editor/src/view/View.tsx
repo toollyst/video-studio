@@ -1,7 +1,7 @@
 import { Choice } from "@kopfkino/ui";
 import { type ReactNode, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Look, Outline } from "../bridge/messages.ts";
+import type { Args, Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
@@ -21,6 +21,9 @@ type Props = {
   seen: Seen;
   /** Whether the paths of everything are seen in it, and not only of what is chosen. */
   allPaths: boolean;
+  /** Whether what is before and after is seen in it, how often and how far apart. */
+  onion: Onion & { on: boolean };
+  setOnion: (to: Partial<Onion>) => void;
   look: Look;
   show: (show: Show) => void;
   /** Whether somebody looks from anywhere right now. */
@@ -53,6 +56,10 @@ export function View(props: Props) {
         <Do name="view.paths" aria-pressed={props.allPaths}>
           All paths
         </Do>{" "}
+        <Do name="view.setOnion" aria-pressed={props.onion.on}>
+          Before and after
+        </Do>{" "}
+        {props.onion.on && <Onions {...props.onion} change={props.setOnion} />}
         {outline && (film || scene) && (
           <Choice
             label="Show"
@@ -102,6 +109,31 @@ export function View(props: Props) {
           ))}
       </footer>
     </Panel>
+  );
+}
+
+type OnionsProps = Onion & { change: (to: Partial<Onion>) => void };
+/** How many are seen before and after, and how many frames are from one to the next. */
+function Onions({ count, every, change }: OnionsProps) {
+  const field = (label: string, name: keyof Onion, value: number, max: number) => (
+    <label>
+      {label}{" "}
+      <input
+        type="number"
+        data-do="view.setOnion"
+        {...{ min: 1, max, value }}
+        onChange={({ target }) => {
+          const is = Math.round(target.valueAsNumber);
+          if (is >= 1 && is <= max) change({ [name]: is });
+        }}
+      />{" "}
+    </label>
+  );
+  return (
+    <>
+      {field("Times", "count", count, 10)}
+      {field("Every so many frames", "every", every, 240)}
+    </>
   );
 }
 

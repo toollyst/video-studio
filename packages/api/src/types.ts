@@ -211,6 +211,7 @@ export type AppName =
   | "view.paths"
   | "view.quality"
   | "view.scene"
+  | "view.setOnion"
   | "view.small"
   | "view.swap"
   | "view.time"
@@ -2039,6 +2040,15 @@ export type Args = {
     /** The scene or the film. An empty text is the film that is chosen. */
     id: string;
   };
+  /** Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there. */
+  "view.setOnion": {
+    /** Without it the other way round, or on when one of the numbers is given. */
+    on?: boolean | null | undefined;
+    /** How many before and as many after, from 1 to 10. At first 3. */
+    count?: number | null | undefined;
+    /** How many frames from one to the next, from 1 to 240. At first 6. */
+    every?: number | null | undefined;
+  };
   /** Chooses what the small picture beside the big one shows. */
   "view.small": {
     /** The scene from above, or what is chosen, alone. */
@@ -2300,6 +2310,7 @@ export type Answers = {
   "view.plan": Sight | Refused;
   "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
+  "view.setOnion": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
   "view.swap": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;

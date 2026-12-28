@@ -229,6 +229,7 @@ export function Editor() {
   const [folded, setFolded] = useState(false);
   const [quality, setQuality] = useState<Quality>("full");
   const [allPaths, setAllPaths] = useState(false);
+  const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   const [second, setSecond] = useState<Second>();
   const [playing, setPlaying] = useState(false);
   /** Whether the film that was just opened has to play as soon as it is on screen, or is told to. */
@@ -460,7 +461,8 @@ export function Editor() {
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
     const placements = placementsOf(outline, all).map(({ id }) => id);
-    const marked = { placements, layer: layerId, paths: allPaths };
+    const before = onion.on ? onion : undefined;
+    const marked = { placements, layer: layerId, paths: allPaths, onion: before };
     const draw = async () => {
       if (filmId) {
         const { n, t } = head();
@@ -489,6 +491,7 @@ export function Editor() {
     all,
     layerId,
     allPaths,
+    onion,
     filmId,
     still,
     sceneId,
@@ -1537,6 +1540,17 @@ export function Editor() {
     ),
     "plan.cut": planned(({ height }) => plan.setCut(height ?? undefined)),
     "view.quality": ({ quality }) => setQuality(quality),
+    "view.setOnion": ({ on, count, every }) => {
+      if ((count ?? 1) < 1 || (count ?? 1) > 10)
+        return refused("outOfRange", "there can be 1 to 10 before and after");
+      if ((every ?? 1) < 1 || (every ?? 1) > 240)
+        return refused("outOfRange", "from one to the next there can be 1 to 240 frames");
+      setOnion((is) => ({
+        on: on ?? (count || every ? true : !is.on),
+        count: count ?? is.count,
+        every: every ?? is.every,
+      }));
+    },
     "view.paths": ({ all }) => setAllPaths((is) => all ?? !is),
     "window.second": ({ shows }) => showSecond(shows),
     "layout.resize": ({ edge, size }) => {
@@ -2024,7 +2038,8 @@ export function Editor() {
         {left && <Edge of="left" sizes={sizes} change={setSizes} />}
         <div className="picture">
           <View
-            {...{ quality, setQuality, allPaths, engine, outline, seen, look }}
+            {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
+            setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
             show={chooseShow}
             free={isFree}
             carrying={carrying}

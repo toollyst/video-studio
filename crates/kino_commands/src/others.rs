@@ -771,6 +771,19 @@ define! {
         all: Option<bool>,
     }
 
+    /// Shows how what is chosen stands some frames before and after, faintly over the picture and
+    /// the plan, or how all that moves does when nothing is chosen. While the film plays it is
+    /// not there.
+    App "view.setOnion" -> NOTHING, See, Quick, ["잔상 보기", "Show the frames before and after"],
+    SetOnion {
+        /// Without it the other way round, or on when one of the numbers is given.
+        on: Option<bool>,
+        /// How many before and as many after, from 1 to 10. At first 3.
+        count: Option<i64> => ["3"],
+        /// How many frames from one to the next, from 1 to 240. At first 6.
+        every: Option<i64> => ["6"],
+    }
+
     /// Opens a second window that shows one of these, or closes it.
     App "window.second" -> NOTHING, See, Quick, ["두 번째 창", "Open a second window"],
     SecondWindow {

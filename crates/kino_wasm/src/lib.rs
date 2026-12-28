@@ -4,7 +4,7 @@
 mod film;
 
 use kino_engine::{
-    FilmId, LayerId, PictureKey, PlacementId, Refusal, SceneId, Small, Through, Time, Write,
+    FilmId, LayerId, Onion, PictureKey, PlacementId, Refusal, SceneId, Small, Through, Time, Write,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{
@@ -177,11 +177,20 @@ impl Engine {
     }
 
     /// See `kino_engine::Engine::mark` and `show_paths`. There is a space between two of them.
-    pub fn mark(&mut self, placements: &str, layer: Option<String>, paths: bool) {
+    /// `count` and `every` are for `show_onion`, and 0 when there is none.
+    pub fn mark(
+        &mut self,
+        placements: &str,
+        layer: Option<String>,
+        paths: bool,
+        count: u32,
+        every: u32,
+    ) {
         let all = placements.split(' ').filter_map(PlacementId::parse);
         let layer = layer.as_deref().and_then(LayerId::parse);
         self.engine.mark(all.collect(), layer);
         self.engine.show_paths(paths);
+        self.engine.show_onion(Some(Onion { count, every }));
     }
 
     /// See `kino_engine::Engine::files`.

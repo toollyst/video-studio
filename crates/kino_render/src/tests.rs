@@ -16,7 +16,7 @@ use kino_mesh::{Mesh, block};
 use kino_shade::{LIGHT, Paint};
 
 use crate::by_hand::{Dice, Is, Known, UP, is_white, white, wrong_paints};
-use crate::{Marked, Meshes, Pictures, ScenePass, Skipped, Stroke, WrongPaint};
+use crate::{Ghost, Marked, Meshes, Pictures, ScenePass, Skipped, Stroke, WrongPaint};
 
 /// `None` when there is no card here and none is needed.
 fn gpu() -> Option<Gpu> {
@@ -752,6 +752,76 @@ fn a_way_past_the_camera_is_cut_off() {
         dot.iter().all(|at| (at[0] - x).hypot(at[1] - y) < 2.2),
         "{dot:?}"
     );
+}
+
+/// A ghost is seen where nothing is in front of it, each point of it once, and is stronger where
+/// it ends. Of two the nearer one is seen.
+#[test]
+fn a_ghost_lies_over_the_picture_once() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let mut moment = boxes();
+    let mut thing = moment.things[0].clone();
+    moment.things.clear();
+    let bare = scene.draw(&moment).0[0];
+    let mut at = |z: f64, color: [u8; 4]| {
+        thing.place = Place {
+            at: [0.0, 0.0, z],
+            ..Place::default()
+        };
+        Ghost {
+            things: vec![thing.clone()],
+            color,
+        }
+    };
+    let ([red, green], middle) = (
+        [at(-6.0, [255, 0, 0, 100]), at(-9.0, [0, 255, 0, 60])],
+        (SIZE / 2 * SIZE + SIZE / 2) as usize,
+    );
+    let mut look = |moment: &Moment, ghosts: Vec<Ghost>| {
+        let marked = Marked {
+            ghosts,
+            ..Marked::default()
+        };
+        scene.marked(moment, marked)
+    };
+    let mixed = |color: [u8; 4]| {
+        let part = f64::from(color[3]) / 255.0;
+        [0, 1, 2].map(|i| f64::from(bare[i]) * (1.0 - part) + f64::from(color[i]) * part)
+    };
+    let near =
+        |is: [u8; 4], color: [f64; 3]| (0..3).all(|i| (f64::from(is[i]) - color[i]).abs() < 2.0);
+    let alone = look(&moment, vec![red.clone()]);
+    assert!(near(alone[middle], mixed(red.color)), "{:?}", alone[middle]);
+    // Whatever changed is of its color, or stronger beside its end.
+    let ends = [255, 0, 0, 220];
+    let (mut inside, mut edge) = (0, 0);
+    for is in alone.iter().filter(|is| **is != bare) {
+        match near(*is, mixed(red.color)) {
+            true => inside += 1,
+            false => {
+                assert!(near(*is, mixed(ends)), "{is:?}");
+                edge += 1;
+            }
+        }
+    }
+    assert!(inside > edge && edge > 20, "{inside} {edge}");
+    // The order does not matter.
+    let both = look(&moment, vec![red.clone(), green.clone()]);
+    assert!(near(both[middle], mixed(red.color)));
+    assert!(both == look(&moment, vec![green.clone(), red.clone()]));
+    let behind = look(&moment, vec![green.clone()]);
+    assert!(near(behind[middle], mixed(green.color)));
+    // Behind something that is there, nothing is seen of it.
+    let mut front = boxes().things.remove(0);
+    front.place = Place {
+        at: [0.0, 0.0, -4.0],
+        ..Place::default()
+    };
+    moment.things = vec![front];
+    let hidden = look(&moment, vec![red, green]);
+    assert!(hidden == look(&moment, Vec::new()));
 }
 
 /// The same numbers come from things that share a shape and from things that do not.

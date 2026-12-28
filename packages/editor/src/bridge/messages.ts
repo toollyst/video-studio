@@ -98,7 +98,11 @@ export type Marked = {
   placements: string[];
   layer?: string | undefined;
   paths?: boolean | undefined;
+  onion?: Onion | undefined;
 };
+
+/** So many moments before and after are seen too, and so many frames are from one to the next. */
+export type Onion = { count: number; every: number };
 
 /**
  * What to look at: a scene through one of its cameras, or from anywhere, and where these

@@ -51,7 +51,7 @@ mod time_tests;
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
 pub use engine::{
-    Engine, Small,
+    Engine, Onion, Small,
     export::{Export, Part},
 };
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, tape_of, timecode_of, view};

@@ -5,12 +5,12 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use kino_frame::{Camera, MeshKey, Moment, PaintKey};
+use kino_frame::{Camera, MeshKey, Moment, PaintKey, Thing};
 use kino_gpu::{Coming, Gpu, wgpu};
 use kino_math::{dot, subtract};
 
 use crate::paints::{Draws, shader};
-use crate::scene_pass::{Ready, depth};
+use crate::scene_pass::{Ready, depth, kept};
 use crate::{Meshes, ScenePass, Skipped};
 
 /// Things that stand beside each other in the row and have the same paint and shape.
@@ -23,6 +23,18 @@ pub struct Marked {
     pub numbers: Vec<u32>,
     /// Lines through the scene, over each other in this order.
     pub strokes: Vec<Stroke>,
+    /// Other things that are only seen faintly.
+    pub ghosts: Vec<Ghost>,
+}
+
+/// What stands somewhere at another moment, in one color. Of two at the same point the nearer one
+/// is seen, and where one ends it is stronger, so none may have the color of another.
+#[derive(Clone, Debug)]
+pub struct Ghost {
+    /// Their numbers do not matter.
+    pub things: Vec<Thing>,
+    /// As a screen shows it. The last one is how much it covers, and more than nothing.
+    pub color: [u8; 4],
 }
 
 /// A straight piece of a line through a scene, or a dot.
@@ -36,8 +48,16 @@ pub struct Stroke {
     pub wide: f32,
 }
 
-/// What draws the lines around things, and those through the scene, for every format of a picture.
-type Lines = Vec<((wgpu::TextureFormat, bool), wgpu::RenderPipeline)>;
+/// What is drawn over a finished picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Over {
+    Ghosts,
+    Around,
+    Strokes,
+}
+
+/// What draws those for every format of a picture.
+type Lines = Vec<((wgpu::TextureFormat, Over), wgpu::RenderPipeline)>;
 
 #[derive(Default)]
 pub(crate) struct Marks {
@@ -48,6 +68,10 @@ pub(crate) struct Marks {
     part: Option<Part>,
     /// The strokes of the last picture as its camera sees them, and how many there are.
     strokes: Option<(wgpu::Buffer, u32)>,
+    /// Which ghost is where, and how far away. The colors are the numbers.
+    pub(crate) ghosts: [Option<wgpu::Texture>; 2],
+    /// Whether the last picture has some.
+    has_ghosts: bool,
     lines: Rc<RefCell<Lines>>,
 }
 
@@ -68,13 +92,18 @@ impl Marks {
         }
     }
 
+    /// What is only seen faintly.
+    pub(crate) fn ghosts(&self) -> &[Ghost] {
+        &self.marked.ghosts
+    }
+
     /// What of these is marked.
     pub(crate) fn runs(&self, ready: &[Ready]) -> Vec<Run> {
         let numbers = &self.marked.numbers;
         let is_marked = |one: &Ready| numbers.binary_search(&one.number).is_ok();
         match numbers.is_empty() {
             true => Vec::new(),
-            false => runs(ready, &is_marked),
+            false => runs(ready, &mut |one| is_marked(one)),
         }
     }
 
@@ -164,7 +193,7 @@ impl Marks {
     }
 }
 
-fn runs(ready: &[Ready], which: &dyn Fn(&Ready) -> bool) -> Vec<Run> {
+fn runs(ready: &[Ready], which: &mut dyn FnMut(&Ready) -> bool) -> Vec<Run> {
     let mut all: Vec<Run> = Vec::new();
     for (one, row) in ready.iter().zip(0..) {
         if !which(one) {
@@ -206,42 +235,73 @@ impl ScenePass {
         self.draw_places(gpu, work, (None, &depth), marked, meshes);
     }
 
-    /// Draws the lines of what is marked in the last picture, over all else that is on `view`.
-    /// Where something is in front of them, they are faint.
+    /// Draws which ghost is where, for [`ScenePass::draw_marks`]. They stand in the row from
+    /// `first` on.
+    pub(crate) fn draw_ghosts(
+        &mut self,
+        gpu: &Gpu,
+        work: &mut wgpu::CommandEncoder,
+        size: wgpu::Extent3d,
+        (ready, first): (&[Ready], usize),
+        meshes: &Meshes,
+    ) {
+        self.marks.has_ghosts = ready.len() > first;
+        if !self.marks.has_ghosts {
+            return;
+        }
+        let mut row = 0_usize..;
+        let runs = runs(ready, &mut |_| row.next().is_some_and(|row| row >= first));
+        let format = wgpu::TextureFormat::R32Uint;
+        let [colors, far] = &mut self.marks.ghosts;
+        let colors = kept(gpu, colors, size, format).create_view(&Default::default());
+        let far = depth(gpu, far, size).create_view(&Default::default());
+        self.draw_places(gpu, work, (Some(&colors), &far), &runs, meshes);
+    }
+
+    /// Draws the lines of what is marked in the last picture, and the ghosts, over all else that
+    /// is on `view`. Where something is in front of them, lines are faint and ghosts are not there.
     pub fn draw_marks(&self, gpu: &Gpu, view: &wgpu::TextureView) {
         let Marks { strokes, part, .. } = &self.marks;
-        let there = part.is_some() || strokes.is_some();
+        let there = part.is_some() || strokes.is_some() || self.marks.has_ghosts;
         let Some(scene) = self.depth.as_ref().filter(|_| there) else {
             return;
         };
         let look = |depth: &wgpu::Texture| depth.create_view(&Default::default());
         let (scene, format) = (look(scene), view.texture().format());
-        let begun = |is_stroke, other: wgpu::BindingResource<'_>| {
-            let pipeline = self.line(gpu, (format, is_stroke));
-            let resource = wgpu::BindingResource::TextureView(&scene);
+        let begun = |over, others: &[(u32, wgpu::BindingResource<'_>)]| {
+            let pipeline = self.line(gpu, (format, over));
+            let all = [(0, wgpu::BindingResource::TextureView(&scene))];
+            let all = all.iter().chain(others);
+            let entries = all.map(|(binding, resource)| wgpu::BindGroupEntry {
+                binding: *binding,
+                resource: resource.clone(),
+            });
             let bindings = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("marks"),
                 layout: &pipeline.get_bind_group_layout(0),
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource,
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: if is_stroke { 2 } else { 1 },
-                        resource: other,
-                    },
-                ],
+                entries: &entries.collect::<Vec<_>>(),
             });
             (pipeline, bindings)
         };
         let around = self.marks.depth.as_ref().map(look).zip(*part);
         let around = around.map(|(depth, part)| {
-            let begun = begun(false, wgpu::BindingResource::TextureView(&depth));
-            (begun, part)
+            let depth = wgpu::BindingResource::TextureView(&depth);
+            (begun(Over::Around, &[(1, depth)]), part)
+        });
+        let [colors, far] = self
+            .marks
+            .ghosts
+            .each_ref()
+            .map(|one| one.as_ref().map(look));
+        let ghosts = colors.zip(far).filter(|_| self.marks.has_ghosts);
+        let ghosts = ghosts.map(|(colors, far)| {
+            let both = [(3, &colors), (1, &far)];
+            let both = both.map(|(at, view)| (at, wgpu::BindingResource::TextureView(view)));
+            begun(Over::Ghosts, &both)
         });
         let strokes = strokes.as_ref();
-        let strokes = strokes.map(|all| (all, begun(true, self.input.as_entire_binding())));
+        let input = [(2, self.input.as_entire_binding())];
+        let strokes = strokes.map(|all| (all, begun(Over::Strokes, &input)));
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("marks"),
@@ -256,6 +316,11 @@ impl ScenePass {
             })],
             ..Default::default()
         });
+        if let Some((pipeline, bindings)) = &ghosts {
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bindings, &[]);
+            pass.draw(0..3, 0..1);
+        }
         if let Some(((pipeline, bindings), [x, y, wide, high])) = &around {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, bindings, &[]);
@@ -274,12 +339,17 @@ impl ScenePass {
         gpu.queue.submit([work.finish()]);
     }
 
-    fn line(&self, gpu: &Gpu, of: (wgpu::TextureFormat, bool)) -> wgpu::RenderPipeline {
+    fn line(&self, gpu: &Gpu, of: (wgpu::TextureFormat, Over)) -> wgpu::RenderPipeline {
         let mut lines = self.marks.lines.borrow_mut();
         if let Some((_, pipeline)) = lines.iter().find(|(is, _)| *is == of) {
             return pipeline.clone();
         }
-        let (format, is_stroke) = of;
+        let (format, over) = of;
+        let (vertex, point) = match over {
+            Over::Ghosts => ("corner", "ghost"),
+            Over::Around => ("corner", "point"),
+            Over::Strokes => ("end", "stroke"),
+        };
         let strokes = [Some(wgpu::VertexBufferLayout {
             array_stride: STROKE,
             step_mode: wgpu::VertexStepMode::Instance,
@@ -293,16 +363,16 @@ impl ScenePass {
             layout: None,
             vertex: wgpu::VertexState {
                 module: &shader,
-                entry_point: Some(if is_stroke { "end" } else { "corner" }),
+                entry_point: Some(vertex),
                 compilation_options: Default::default(),
-                buffers: if is_stroke { &strokes } else { &[] },
+                buffers: if over == Over::Strokes { &strokes } else { &[] },
             },
             primitive: Default::default(),
             depth_stencil: None,
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some(if is_stroke { "stroke" } else { "point" }),
+                entry_point: Some(point),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
@@ -335,7 +405,7 @@ impl ScenePass {
             self.paints.look();
             let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
             let mut work = gpu.device.create_command_encoder(&Default::default());
-            let all = runs(&ready, &|_| true);
+            let all = runs(&ready, &mut |_| true);
             self.draw_places(gpu, &mut work, (Some(view), &depth), &all, meshes);
             gpu.queue.submit([work.finish()]);
         })

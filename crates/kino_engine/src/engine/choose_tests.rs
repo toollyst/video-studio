@@ -299,6 +299,70 @@ fn a_mark_is_in_no_file_and_in_no_picture_that_is_kept() {
     assert!(shown(&mut engine) != bare && kept(&mut engine) == bare);
     engine.show_paths(false);
     assert!(shown(&mut engine) == bare);
+    engine.show_onion(Some(Onion { count: 3, every: 6 }));
+    assert!(shown(&mut engine) != bare && kept(&mut engine) == bare);
+    // The ball stands still.
+    engine.mark(vec![all[1]], None);
+    let marked_ball = shown(&mut engine);
+    engine.show_onion(None);
+    assert!(shown(&mut engine) == marked_ball);
+}
+
+/// Each ghost is what a new engine would show at that moment, and nothing is there twice.
+#[test]
+fn a_ghost_is_as_it_is_at_its_moment() {
+    let Some(mut engine) = engine() else { return };
+    let path = r#","p":[4,1,-2],"point":"pt_00000000000000000000000001","start":"pt_00000000000000000000000002","layer":"ly_00000000000000000000000003","take":"tk_00000000000000000000000004""#;
+    let lines = drop("box", [0.0; 3], "") + &drop("ball", [2.0, 0.0, 0.0], "");
+    let scene = open(&mut engine, &lines);
+    let all: Vec<_> = engine.project.placements.keys().copied().collect();
+    let run = |engine: &mut Engine, name: &str, args: &str| {
+        let text = format!(r#"{{"name":"{name}","by":"pe_me","args":{{{args}}}}}"#);
+        let said = engine.run(&text);
+        assert!(said.starts_with(r#"{"changed""#), "{said}");
+    };
+    let moves = format!(r#""placement":"{}","t":705600000{path}"#, all[0]);
+    run(&mut engine, "motion.setPointAt", &moves);
+    let (view, second) = (
+        || Through::View(Json::read(VIEW, 1).unwrap().to().unwrap()),
+        Time::from_flicks(705_600_000),
+    );
+    engine.show_onion(Some(Onion {
+        count: 3,
+        every: 10,
+    }));
+    let half = Time::from_flicks(second.flicks() / 2);
+    let now = engine.moment(scene, view(), half);
+    let ghosts = engine.ghosts(&now, (scene, half), None);
+    assert_eq!(ghosts.len(), 6);
+    let colors: BTreeSet<_> = ghosts.iter().map(|ghost| ghost.color).collect();
+    assert_eq!(colors.len(), 6);
+    for (n, ghost) in ghosts.iter().enumerate() {
+        let far = (n as i64 / 2 + 1) * 10 * 29_400_000 * if n % 2 == 0 { -1 } else { 1 };
+        let then = Time::from_flicks(half.flicks() + far);
+        let is = kino_evaluate::evaluate_scene(&engine.project, scene, None, then);
+        // Before it goes and after it has come it stands, and that is seen once.
+        let is_new = n < 4;
+        assert_eq!(ghost.things.len(), usize::from(is_new), "{n}");
+        assert!(
+            ghost
+                .things
+                .iter()
+                .all(|thing| is.moment.things.contains(thing))
+        );
+    }
+    // What is inside of something that is chosen goes along with it.
+    let inside = format!(r#""placement":"{}","parent":"{}""#, all[1], all[0]);
+    run(&mut engine, "placement.setParent", &inside);
+    engine.mark(vec![all[0]], None);
+    let now = engine.moment(scene, view(), half);
+    let count = |engine: &mut Engine| {
+        let ghosts = engine.ghosts(&now, (scene, half), None);
+        ghosts.iter().map(|ghost| ghost.things.len()).sum::<usize>()
+    };
+    assert_eq!(count(&mut engine), 8);
+    engine.mark(vec![all[1]], None);
+    assert_eq!(count(&mut engine), 4);
 }
 
 /// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_press_finds`

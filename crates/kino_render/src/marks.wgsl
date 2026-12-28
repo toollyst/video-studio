@@ -10,6 +10,9 @@ struct Input {
 }
 @group(0) @binding(2) var<uniform> input: Input;
 
+// Which color a ghost has, as a number, and 0 where none is.
+@group(0) @binding(3) var ghosts: texture_2d<u32>;
+
 // So many points wide it is.
 const WIDE: i32 = 2;
 const COLOR = vec3f(1.0, 2.0 / 3.0, 0.0);
@@ -44,6 +47,26 @@ fn point(@builtin(position) position: vec4f) -> @location(0) vec4f {
         }
     }
     return vec4f(COLOR, most);
+}
+
+// Where a ghost ends or another one begins, it is so much stronger.
+const EDGE: f32 = 2.2;
+
+@fragment
+fn ghost(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let at = vec2i(position.xy);
+    let is = textureLoad(ghosts, at, 0).x;
+    if is == 0u || textureLoad(marked, at, 0) * NEARER < textureLoad(scene, at, 0) {
+        discard;
+    }
+    let last = vec2i(textureDimensions(ghosts)) - 1;
+    var ends = false;
+    for (var way = 0; way < 4; way++) {
+        let there = at + array(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1))[way];
+        ends = ends || textureLoad(ghosts, clamp(there, vec2i(), last), 0).x != is;
+    }
+    let color = unpack4x8unorm(is);
+    return vec4f(color.rgb, min(color.a * select(1.0, EDGE, ends), 1.0));
 }
 
 struct End {
