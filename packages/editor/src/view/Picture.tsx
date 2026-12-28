@@ -262,6 +262,7 @@ export function Picture(props: Props) {
     <Overlay
       sight={sight}
       size={size}
+      isPlan={isPlan}
       paths={ways}
       boxes={boxes}
       marks={marks}

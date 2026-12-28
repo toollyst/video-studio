@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use kino_document::{Breaks, LayerId, Place, PlacementId, Point, Project, SceneId};
 use kino_frame::MeshKey;
+use kino_math::{FrameRate, Time};
 use kino_mesh::Solid;
 
 use crate::follow::Moment;
@@ -12,6 +13,7 @@ use crate::in_shot::InShot;
 use crate::order::{Needs, Order};
 use crate::still::{StillOne, Stills};
 use crate::trace::Trace;
+use crate::trail::{Frames, Trails};
 use crate::way::Track;
 
 /// The number of a layer, and its path.
@@ -43,6 +45,10 @@ pub struct Kept {
     pub(crate) solids: Vec<(MeshKey, Rc<Solid>)>,
     /// The paths that somebody saw, each in one of its layers, in the order of those.
     pub(crate) traces: Traces,
+    /// Where everything goes in the scenes that somebody saw, and what changed since.
+    pub(crate) trails: Vec<(SceneId, Trails, BTreeSet<PlacementId>)>,
+    /// The frames at which they were, for this project, scene and rate and when it was there.
+    pub(crate) frames: Option<((u64, SceneId, FrameRate, Time), Frames)>,
     /// The last shot that had something of its own.
     pub(crate) shot: Option<Box<InShot>>,
     /// How many of them were calculated.
@@ -57,6 +63,9 @@ pub struct Kept {
     /// How many that stand still were calculated.
     #[cfg(test)]
     pub stills_made: usize,
+    /// How many trails were made.
+    #[cfg(test)]
+    pub trails_made: usize,
     /// Whether everything counts as moving.
     #[cfg(test)]
     pub all_move: bool,
@@ -78,6 +87,7 @@ impl Kept {
             self.broken = project.broken().clone();
             self.orders.clear();
             self.stills.clear();
+            self.trails.clear();
             self.moments.clear();
         }
         let Some(since) = since else {
@@ -131,12 +141,15 @@ impl Kept {
         if entities.is_empty() {
             return;
         }
+        let is_one = |id: &PlacementId| {
+            let is = project.placements.get(id);
+            is.is_some_and(|(_, is)| entities.contains(&is.entity))
+        };
         for (stills, changed) in self.stills.values_mut() {
-            let ids = stills.numbers.iter().copied();
-            changed.extend(ids.filter(|id| {
-                let is = project.placements.get(id);
-                is.is_some_and(|(_, is)| entities.contains(&is.entity))
-            }));
+            changed.extend(stills.numbers.iter().copied().filter(is_one));
+        }
+        for (_, trails, changed) in &mut self.trails {
+            changed.extend(trails.all.iter().map(|(id, _)| *id).filter(is_one));
         }
     }
 
@@ -144,12 +157,17 @@ impl Kept {
         self.tracks.clear();
         self.orders.clear();
         self.stills.clear();
+        self.trails.clear();
         self.moments.clear();
     }
 
     /// Whoever moves something changes its record all the time, but not what it needs.
     fn has_changed(&mut self, project: &Project, scene: SceneId, id: PlacementId) {
         if let Some((_, changed)) = self.stills.get_mut(&scene) {
+            changed.insert(id);
+        }
+        let mut trails = self.trails.iter_mut();
+        if let Some((.., changed)) = trails.find(|(of, ..)| *of == scene) {
             changed.insert(id);
         }
         if let Some(order) = self.orders.get(&scene)

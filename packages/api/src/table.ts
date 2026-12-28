@@ -2110,6 +2110,15 @@ export const TABLE = [
     example: "{\"x\":40}",
   },
   {
+    name: "view.paths", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "모든 길 보기", en: "Show all paths" },
+    args: [
+      { name: "all", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{}",
+  },
+  {
     name: "view.pick", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "그림에서 짚기", en: "What is at a point of the picture" },
     args: [

@@ -176,11 +176,12 @@ impl Engine {
         future_to_promise(async move { Ok(said.await.map_err(JsError::from)?.into()) })
     }
 
-    /// See `kino_engine::Engine::mark`. There is a space between two of them.
-    pub fn mark(&mut self, placements: &str, layer: Option<String>) {
+    /// See `kino_engine::Engine::mark` and `show_paths`. There is a space between two of them.
+    pub fn mark(&mut self, placements: &str, layer: Option<String>, paths: bool) {
         let all = placements.split(' ').filter_map(PlacementId::parse);
         let layer = layer.as_deref().and_then(LayerId::parse);
         self.engine.mark(all.collect(), layer);
+        self.engine.show_paths(paths);
     }
 
     /// See `kino_engine::Engine::files`.

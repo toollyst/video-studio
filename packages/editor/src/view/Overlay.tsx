@@ -1,9 +1,12 @@
 import type { Mark, Path, Point, Sight, Size } from "../bridge/messages.ts";
+import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { metersOf, pieceOf, type Spot, spotOf } from "../move/plane.ts";
 
 type Props = {
   sight: Sight | null;
   size: Size;
+  /** Whether it is over a plan, where nobody sees how high something is. */
+  isPlan: boolean;
   /** The paths of what is chosen, whose lines are in the picture, and where it is right now. */
   paths: { id: string; name: string; path: Path; now: Point | undefined }[];
   /** What is only a grey box, and the middle of that. */
@@ -66,11 +69,11 @@ function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">)
  * in no picture that is given out.
  */
 export function Overlay(props: Props) {
-  const { sight, paths, boxes, marks, all, box, chosen, open, hand } = props;
+  const { sight, isPlan, paths, boxes, marks, all, box, chosen, open, hand } = props;
   const [width, height] = props.size;
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
-  const [side, letters] = [width / 120, width / 60];
+  const [side, letters] = [width / 120, width / (isPlan ? 40 : 60)];
   const inside = (p: Point) => spotOf(sight, p)?.every((x) => x >= 0 && x <= 1);
   const points = paths.flatMap(({ path }) => path.points);
   return (
@@ -104,7 +107,13 @@ export function Overlay(props: Props) {
               <rect x={x - side / 2} y={y - side / 2} width={side} height={side} stroke="#000" />
             )}
             <text x={x + side} y={y - side}>
-              {name}
+              {[
+                name,
+                isPlan && t !== null && `${(t / FLICKS_PER_SECOND).toFixed(2)} s`,
+                isPlan && `${p[1].toFixed(2)} m high`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </text>
           </g>
         );

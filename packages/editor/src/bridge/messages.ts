@@ -90,8 +90,15 @@ export type Eye = {
   cut?: number;
 };
 
-/** What has a line around it, and the layer whose paths are seen with it, if somebody chose one. */
-export type Marked = { placements: string[]; layer?: string | undefined };
+/**
+ * What has a line around it, and the layer whose paths are seen with it, if somebody chose one.
+ * With `paths` those of everything else are seen too, and not only in a plan.
+ */
+export type Marked = {
+  placements: string[];
+  layer?: string | undefined;
+  paths?: boolean | undefined;
+};
 
 /**
  * What to look at: a scene through one of its cameras, or from anywhere, and where these

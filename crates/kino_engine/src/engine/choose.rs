@@ -6,11 +6,12 @@ use std::sync::Arc;
 use kino_commands::Refusal;
 use kino_commands::others::InBox;
 use kino_document::{Field, LayerId, PlacementId, Project, SceneId, ShotId};
-use kino_evaluate::Through;
+use kino_evaluate::{Through, first_film, scene_time};
 use kino_gpu::GpuError;
-use kino_math::Time;
+use kino_math::{FrameRate, Time};
 use kino_render::Marked;
 
+use super::paths::Paths;
 use super::{Drawn, Engine, fitting};
 use crate::answer::{line, refused};
 use crate::ask::read;
@@ -19,6 +20,11 @@ use crate::pick::{Part, Seen, Which};
 
 /// A picture of what is seen where has no more points than that on its longer side.
 const LONGEST: u32 = 2048;
+
+/// So many places of ways are looked for in one go, and while a film plays: more would hold up what
+/// somebody does.
+const MANY: usize = 4000;
+const FEW: usize = 1000;
 
 /// What was asked for: the picture and the part of it, whether what is covered counts, and
 /// whether what is pinned does.
@@ -40,22 +46,34 @@ impl Engine {
         }
     }
 
-    /// What is marked at a moment of a scene, among the things that have these numbers. The way of
-    /// a camera is there too, which is nowhere to be seen itself.
+    /// Whether the ways of all that moves are seen in every picture on screen from the next one
+    /// on. Those over a plan are always.
+    pub fn show_paths(&mut self, all: bool) {
+        if std::mem::replace(&mut self.all_paths, all) != all {
+            self.still = None;
+        }
+    }
+
+    /// What is marked at a moment of a scene, among the things that have these numbers, and the
+    /// ways there. That of a camera is among them, which is nowhere to be seen itself. The trails
+    /// are only looked for when somebody sees them.
     pub(super) fn marked(
         &mut self,
         numbers: &[PlacementId],
         scene: Option<(SceneId, Time)>,
         shot: Option<ShotId>,
-    ) -> Marked {
+        all: bool,
+    ) -> (Vec<u32>, Paths) {
         let (marks, layer) = &self.marks;
-        let (Some((scene, time)), false) = (scene, marks.is_empty()) else {
-            return Marked::default();
+        let (Some((scene, time)), true) = (scene, all || !marks.is_empty()) else {
+            return Default::default();
         };
+        let most = if self.play.playing() { FEW } else { MANY };
+        let film = self.film;
         let number = |id| numbers.binary_search(id).ok().map(|at| at as u32);
         let numbers = marks.iter().filter_map(number).collect();
         let project = Arc::make_mut(&mut self.project);
-        let ways = self.drag.look(project, |project, _| {
+        let paths = self.drag.look(project, |project, _| {
             let mut kept = self.kept.borrow_mut();
             let mut way = |id| kept.trace_in_shot(project, shot, (id, *layer), time);
             let is_here = |id: &&PlacementId| {
@@ -64,9 +82,27 @@ impl Engine {
             };
             let ways = marks.iter().filter(is_here).filter_map(|id| way(*id));
             let ways = ways.filter(|trace| trace.line.len() > 1);
-            ways.map(|trace| trace.line.clone()).collect()
+            let chosen = ways.map(|trace| trace.line.clone()).collect();
+            let shot = shot.and_then(|id| Some(&project.shots.get(&id)?.1));
+            let seen = shot.map(|shot| [Time::default(), shot.length].map(|t| scene_time(shot, t)));
+            let film = film.and_then(|film| project.films.get(&film));
+            let film = film.or_else(|| project.films.get(&first_film(project)?));
+            let rate = film.and_then(|film| FrameRate::new(film.fps[0], film.fps[1]));
+            let (kept, project) = kept.in_shot(project, shot.map(|shot| shot.id));
+            let trails = rate.map(|rate| {
+                let zero = seen.map_or(Time::default(), |[from, _]| from);
+                let wants = |id| all || marks.binary_search(&id).is_ok();
+                let of = (scene, rate, zero);
+                kept.trails(project, of, &wants, most).clone()
+            });
+            Paths {
+                chosen,
+                trails: trails.unwrap_or_default(),
+                marks: marks.clone(),
+                shot: seen,
+            }
         });
-        Marked { numbers, ways }
+        (numbers, paths)
     }
 
     /// The picture of a scene as it is on screen, with a line around what is marked, in ordinary
@@ -83,7 +119,11 @@ impl Engine {
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
         let all = self.moment(scene, through, time);
-        let marked = self.marked(&all.numbers, Some((scene, time)), None);
+        let (numbers, paths) = self.marked(&all.numbers, Some((scene, time)), None, self.all_paths);
+        let marked = Marked {
+            numbers,
+            strokes: paths.over(&all.moment.camera, [width, height], self.all_paths),
+        };
         self.picture_with(&all.moment, marked, width, height)
     }
 

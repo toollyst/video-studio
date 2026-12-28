@@ -294,6 +294,11 @@ fn a_mark_is_in_no_file_and_in_no_picture_that_is_kept() {
     assert_eq!(engine.ask(r#"{"name":"history.size"}"#), steps);
     engine.mark(Vec::new(), None);
     assert!(shown(&mut engine) == bare);
+    // The way of what is not chosen is seen when somebody wants it.
+    engine.show_paths(true);
+    assert!(shown(&mut engine) != bare && kept(&mut engine) == bare);
+    engine.show_paths(false);
+    assert!(shown(&mut engine) == bare);
 }
 
 /// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_press_finds`

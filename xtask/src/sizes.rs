@@ -25,7 +25,7 @@ const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1362;
+const FIRST_KB: usize = 1372;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -185,7 +185,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // What makes FLAC took 9 there: the sounds of a film without any loss.
 // OPUS files took 36 there, which nobody fetches without a sound: they are two codes in one, one for
 // voices and one for music, and a third of it is their numbers.
-const EVERYTHING_KB: usize = 1790;
+// Where everything goes, with marks for its frames, took 8: the engine keeps it for as long as nothing
+// changes there, and thins it out for every picture.
+const EVERYTHING_KB: usize = 1798;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

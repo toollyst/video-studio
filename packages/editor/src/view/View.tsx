@@ -19,6 +19,8 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline | undefined;
   seen: Seen;
+  /** Whether the paths of everything are seen in it, and not only of what is chosen. */
+  allPaths: boolean;
   look: Look;
   show: (show: Show) => void;
   /** Whether somebody looks from anywhere right now. */
@@ -48,6 +50,9 @@ export function View(props: Props) {
           ]}
           choose={(quality) => setQuality(quality as Quality)}
         />{" "}
+        <Do name="view.paths" aria-pressed={props.allPaths}>
+          All paths
+        </Do>{" "}
         {outline && (film || scene) && (
           <Choice
             label="Show"

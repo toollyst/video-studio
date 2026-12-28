@@ -1509,6 +1509,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       nearer: "How far the wheel goes. Less than 0 is nearer.",
     },
   },
+  "view.paths": {
+    help: "Shows where everything goes over what is filmed too, or only what is chosen again. In the plan all of it is always seen, with a mark for every frame or every few.",
+    args: {
+      all: "Without it the other way round.",
+    },
+  },
   "view.pick": {
     help: "What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.",
     args: {

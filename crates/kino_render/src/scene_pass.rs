@@ -149,7 +149,7 @@ impl ScenePass {
         });
         self.paints.look();
         let marked = self.marks.runs(&ready);
-        let is_marked = self.marks.put_ways(gpu, &moment.camera) || !marked.is_empty();
+        let is_marked = self.marks.put_strokes(gpu, &moment.camera) || !marked.is_empty();
         let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
 
         let mut work = gpu.device.create_command_encoder(&Default::default());

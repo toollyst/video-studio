@@ -208,6 +208,7 @@ export type AppName =
   | "view.frame"
   | "view.hide"
   | "view.look"
+  | "view.paths"
   | "view.quality"
   | "view.scene"
   | "view.small"
@@ -1964,6 +1965,11 @@ export type Args = {
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
   };
+  /** Shows where everything goes over what is filmed too, or only what is chosen again. In the plan all of it is always seen, with a mark for every frame or every few. */
+  "view.paths": {
+    /** Without it the other way round. */
+    all?: boolean | null | undefined;
+  };
   /** What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`. */
   "view.pick": {
     /** The film. */
@@ -2289,6 +2295,7 @@ export type Answers = {
   } | Refused;
   "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
+  "view.paths": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.plan": Sight | Refused;
   "view.quality": Record<string, never> | Refused;
