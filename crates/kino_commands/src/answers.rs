@@ -28,6 +28,8 @@ pub(crate) const REFUSED: Shape = named!["Refused":
         say: Text,
         /// What to do instead.
         fix: Text => maybe,
+        /// What is pinned and in the way.
+        at: Text => maybe,
     ]),
 ];
 

@@ -53,6 +53,8 @@ mod pace_tests;
 mod parent_tests;
 #[cfg(test)]
 mod path_tests;
+#[cfg(test)]
+mod pin_tests;
 mod questions;
 #[cfg(test)]
 mod random;

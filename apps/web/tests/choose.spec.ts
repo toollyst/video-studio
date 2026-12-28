@@ -12,7 +12,7 @@ const THREE = [0.66, 0.66] as const;
 type Spot = readonly [number, number];
 
 const rows = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: /^(In this scene|Set)$/ }).getByRole("treeitem");
 const chosen = (page: Page) => rows(page).and(page.locator("[aria-selected=true]"));
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 
@@ -180,6 +180,7 @@ test("what is pinned is in nobody's way, and a point can be pressed", async ({ p
   await expect(chosen(page)).toHaveCount(0);
   await press(page, [0.1, 0.9], [0, 0], "right");
   await expect(chosen(page)).toHaveText([/Floor/]);
+  await expect(chosen(page)).toBeVisible();
 
   // All of it can be done by its name too.
   expect(await call(page, "view.chooseAt", { point: [0.7, 0.6] })).toBe("Done");
@@ -187,7 +188,7 @@ test("what is pinned is in nobody's way, and a point can be pressed", async ({ p
   expect(await call(page, "view.chooseAt", { point: [0.1, 0.9], pinned: true, more: true })).toBe(
     "Done",
   );
-  await expect(chosen(page)).toHaveText([/Floor/, /Ball/]);
+  await expect(chosen(page)).toHaveText([/Ball/, /Floor/]);
   expect(await call(page, "view.chooseIn", { box: [0.4, 0.7, 0.5, 0.75], covered: true })).toBe(
     "Done",
   );

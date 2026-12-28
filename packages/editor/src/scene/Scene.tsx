@@ -3,6 +3,7 @@ import { memo, type ReactNode, useMemo } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
+import { Do } from "../Do.tsx";
 import { typedAt } from "../hangul.ts";
 import { shortcut } from "../keys.ts";
 import { byId, inEachOther, placementName } from "../names.ts";
@@ -76,18 +77,44 @@ export function Scene(props: Props) {
 
 /** There can be thousands, so they are only gone through when something about them is new. */
 const Inside = memo(function Inside({ outline, scene, quiet, ...more }: InsideProps) {
-  const rows = useMemo(() => {
+  const [free, set] = useMemo(() => {
     const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
-    return inEachOther(here).map(([{ id, entity }, depth]) => {
-      const isCamera = byId(outline.entities, entity)?.kind === "camera";
-      return { id, depth, text: `${placementName(outline, id)}${isCamera ? " (camera)" : ""}` };
-    });
+    // What is pinned is only one line, however many there are.
+    const [free, set] = [here.filter((one) => !one.pinned), here.filter((one) => one.pinned)];
+    return [free, set].map((these) =>
+      inEachOther(these).map(([{ id, entity }, depth]) => {
+        const isCamera = byId(outline.entities, entity)?.kind === "camera";
+        return { id, depth, text: `${placementName(outline, id)}${isCamera ? " (camera)" : ""}` };
+      }),
+    );
   }, [outline, scene, quiet]);
-  return <Rows rows={useSame(rows)} {...more} />;
+  const [rows, pinned] = [useSame(free ?? []), useSame(set ?? [])];
+  // What is chosen has to be seen.
+  const isChosen = useMemo(() => {
+    const chosen = new Set(more.all);
+    return pinned.some(({ id }) => chosen.has(id));
+  }, [pinned, more.all]);
+  return (
+    <>
+      <Rows label="In this scene" rows={rows} {...more} />
+      {pinned.length > 0 && (
+        <details data-set={pinned.length} open={isChosen || undefined}>
+          <summary data-do="view.hide">Set {pinned.length}</summary>
+          <Do name="placement.unpin" given={{ placements: pinned.map(({ id }) => id) }}>
+            Let all go
+          </Do>
+          <Rows label="Set" rows={pinned} {...more} />
+        </details>
+      )}
+    </>
+  );
 });
 
 type Row = { id: string; depth: number; text: string };
-type RowsProps = Omit<InsideProps, "outline" | "scene" | "quiet"> & { rows: Row[] };
+type RowsProps = Omit<InsideProps, "outline" | "scene" | "quiet"> & {
+  label: string;
+  rows: Row[];
+};
 
 const isTaken = (event: KeyboardEvent) => shortcut(event) !== undefined;
 const DOES = { choose: "view.choose", carry: "placement.setParent" };
@@ -97,10 +124,10 @@ const SAYS = {
   onto: (name: string, to: string) => `${name} goes along with ${to || "nothing"}`,
 };
 
-const Rows = memo(function Rows({ rows, all, choose, folded, fold, run }: RowsProps) {
+const Rows = memo(function Rows({ label, rows, all, choose, folded, fold, run }: RowsProps) {
   return (
     <LongList
-      label="In this scene"
+      label={label}
       {...{ rows, choose, folded, fold }}
       chosen={all}
       find={typedAt}

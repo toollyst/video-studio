@@ -24,6 +24,8 @@
   "scale": ["placement.scale"],
   "snap floor drop 스냅 착지": ["placement.toGround"],
   "parent 부모 link constrain": ["placement.setParent"],
+  "lock 잠금 잠그기 freeze": ["placement.pin", "placement.pinOthers"],
+  "unlock 잠금풀기": ["placement.unpin"],
   "skybox": ["scene.setSky"],
   "playhead": ["play.seek"],
   "orbit": ["view.look"],

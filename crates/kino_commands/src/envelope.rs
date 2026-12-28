@@ -1,4 +1,4 @@
-use kino_document::{Field, Is, Json, Problem, ShotId};
+use kino_document::{Field, Is, Json, PlacementId, Problem, ShotId};
 
 use crate::args::Args;
 
@@ -104,6 +104,8 @@ pub struct Refusal {
     pub say: String,
     /// What to do instead, when there is something to say.
     pub fix: Option<String>,
+    /// What stands in the way, when that is something that is pinned.
+    pub at: Option<PlacementId>,
 }
 
 /// The kinds of refusal.
@@ -180,8 +182,17 @@ impl Code {
 
 impl Refusal {
     pub(crate) fn new(code: Code, say: impl Into<String>) -> Self {
-        let (say, fix) = (say.into(), None);
-        Self { code, say, fix }
+        let (say, fix, at) = (say.into(), None, None);
+        Self { code, say, fix, at }
+    }
+
+    /// What to do about it, for whoever wanted it. A person can let go what is pinned. Anybody else
+    /// has to leave it as it is.
+    pub(crate) fn told(mut self, by: &str) -> Self {
+        if self.code == Code::Pinned && by.starts_with("pe_") {
+            self.fix = Some("placement.unpin lets it go".into());
+        }
+        self
     }
     /// What it is about is not there.
     #[must_use]
