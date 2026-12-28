@@ -2,6 +2,7 @@ import type { Mark, Path, Point, Sight, Size } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import type { Handle, HandleName } from "../move/handles.ts";
 import { metersOf, pieceOf, type Spot, spotOf } from "../move/plane.ts";
+import type { Spin } from "../move/rings.ts";
 import type { Met } from "../move/snap.ts";
 
 type Props = {
@@ -20,6 +21,8 @@ type Props = {
   box: [Spot, Spot] | undefined;
   /** What moves the chosen thing along the axes. */
   handles: Handle[];
+  /** What turns it, and what makes it larger. */
+  spins: Spin[];
   /** What meets what while a hand moves something. */
   met: Met;
   /** The points that are chosen, and the one whose handles are seen. */
@@ -86,7 +89,8 @@ function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">)
  * in no picture that is given out.
  */
 export function Overlay(props: Props) {
-  const { sight, isPlan, paths, boxes, marks, all, box, chosen, open, hand, handles, met } = props;
+  const { sight, isPlan, paths, boxes, marks, all, box, chosen, open, hand, handles, spins, met } =
+    props;
   const [width, height] = props.size;
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
@@ -180,6 +184,21 @@ export function Overlay(props: Props) {
             <text x={x + height * HALF} y={y - height * HALF} {...OUTLINED(letters)}>
               {name}
             </text>
+          </g>
+        );
+      })}
+      {spins.map((one) => {
+        const look = { "data-spin": `${one.is} ${one.name}`, stroke: COLORS[one.name] };
+        if (one.is === "size") {
+          const [x, y] = at(one.at);
+          const box = { x: x - side / 2, y: y - side / 2, width: side, height: side };
+          return <rect key={`size ${one.name}`} {...look} {...box} fill={COLORS[one.name]} />;
+        }
+        const d = `M${one.spots.map((spot) => at(spot)).join("L")}${one.isClosed ? "Z" : ""}`;
+        return (
+          <g key={`turn ${one.name}`} {...look} fill="none">
+            <path d={d} stroke="#000" strokeWidth={side / 2.5} />
+            <path d={d} strokeWidth={side / 5} />
           </g>
         );
       })}

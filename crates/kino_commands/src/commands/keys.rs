@@ -1,6 +1,6 @@
 use kino_document::{
     ANGLES, Change, Channel, Facing, Field, Handle, Is, Json, Key, Keyed, Layer, LayerId, Own,
-    PLACES, Place, PlacementId, Position, SceneId, Step, TakeId, Value, range,
+    PLACES, Place, PlacementId, PointId, Position, SceneId, Step, TakeId, Value, range,
 };
 use kino_evaluate::{
     Looks, Now, TIME, as_drawn, follows, handles_as_now, is_alone, keys_at, laid_at, layers_now,
@@ -463,6 +463,34 @@ pub fn here(
     widen(work, at, spot)
 }
 
+/// The layer that is meant, and the ids of what is new when something is said for the first time.
+#[derive(Clone, Copy)]
+pub struct Ids {
+    pub into: Option<LayerId>,
+    pub take: Option<TakeId>,
+    pub layer: Option<LayerId>,
+    pub point: Option<PointId>,
+    pub start: Option<PointId>,
+}
+
+/// Whether the layer into which a hand goes says what this is over time.
+pub fn has_keys(work: &Work, id: PlacementId, field: &str, into: Option<LayerId>) -> Done<bool> {
+    Row::of(work, id, field.into(), into).map(|row| !row.keys.is_empty())
+}
+
+/// Says what a value is at a moment.
+pub fn say_value(
+    work: &mut Work,
+    id: PlacementId,
+    field: &str,
+    when: &When,
+    v: &Json,
+    ids: Ids,
+) -> Done {
+    let row = Row::of(work, id, field.into(), ids.into)?;
+    set_key(work, &row, when, Some(v.clone()), (ids.take, ids.layer))
+}
+
 fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
     no_path(work, &row)?;
@@ -470,11 +498,21 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     if let Some(v) = &args.v {
         row.check(v)?;
     }
-    let there = row.key(&when);
+    set_key(work, &row, &when, args.v, (args.take, args.layer))
+}
+
+fn set_key(
+    work: &mut Work,
+    row: &Row,
+    when: &When,
+    v: Option<Json>,
+    ids: (Option<TakeId>, Option<LayerId>),
+) -> Done {
+    let there = row.key(when);
     if there.is_none() {
         when.placed()?;
     }
-    let v = match (args.v, there) {
+    let v = match (v, there) {
         (Some(v), Some(key)) => {
             let v = row.says(work, row.keys[key].t, &v)?;
             return work.set(row.at(), &row.to(key, "v"), &v);
@@ -542,7 +580,7 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
         }
         let Some(count) = row.count else {
             let motion = work.project.motions.get(&(row.scene, row.id));
-            let (new, ids) = (New::of(motion), (args.take, args.layer));
+            let new = New::of(motion);
             return add_layer(work, row.at(), layer, None, [when.t; 2], new, ids);
         };
         (row.channels(), count, layer.channels.remove(0).write())

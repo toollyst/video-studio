@@ -185,6 +185,8 @@ test("only a film that is seen plays, and the page goes where it goes", async ({
 });
 
 test("every name does something or says why not", async ({ page }) => {
+  // There are more than two hundred of them.
+  test.setTimeout(90_000);
   await open(page);
   await page.locator('[data-do="all.show"]').click();
   page.on("dialog", (dialog) => dialog.accept());
