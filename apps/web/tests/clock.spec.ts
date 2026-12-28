@@ -282,3 +282,43 @@ test("only the key that is meant changes, also when it never comes on screen", a
   await does(every(page).selectOption("frame"));
   await are(["", "free", "auto", "line"]);
 });
+
+test("what was typed stays until it is there, and what was there before can be typed again", async ({
+  page,
+}) => {
+  await chooseBox(page);
+  const later = field(page, "Later by");
+  const steps = await howMany(history(page));
+  const [was, is] = ["00:00:00:00", "00:00:00:12"];
+  // In the page itself: from here, every look at it would take longer than what is looked for.
+  const seen = await later.evaluate(
+    async (field: HTMLInputElement, [was, is]) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      const type = (text = "") => {
+        field.focus();
+        set?.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      };
+      const looks = async (long: number) => {
+        const seen = [field.value];
+        for (const end = performance.now() + long; performance.now() < end; ) {
+          await new Promise((go) => setTimeout(go));
+          if (field.value !== seen.at(-1)) seen.push(field.value);
+        }
+        return seen;
+      };
+      const all: string[][] = [];
+      for (const wait of [30, 60, 90, 300]) {
+        type(is);
+        all.push(await looks(wait));
+        type(was);
+        all.push(await looks(600));
+      }
+      return all;
+    },
+    [was, is],
+  );
+  expect(seen).toEqual([[is], [was], [is], [was], [is], [was], [is], [was]]);
+  await expect(history(page)).toHaveCount(steps + 8);
+});
