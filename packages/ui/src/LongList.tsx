@@ -26,6 +26,8 @@ type Props = {
   fold: (ids: ReadonlySet<string>) => void;
   /** The first of the texts that begins with what was typed, or -1. */
   find: (texts: string[], typed: Letter[]) => number;
+  /** Whether a key with a letter does something on the page, where no name is looked for. */
+  isTaken: (event: globalThis.KeyboardEvent) => boolean;
   /** What a press on a line does, and what it does to carry one to another. */
   does: { choose: string; carry: string };
   /** Puts one into another, or out of all with `null`. */
@@ -46,6 +48,7 @@ const TOGETHER = 1000;
  */
 export function LongList(props: Props) {
   const { label, rows, chosen, choose, folded, fold, find, does, carry, says, out } = props;
+  const { isTaken } = props;
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
   const [{ top, high }, setSeen] = useState({ top: 0, high: 0 });
@@ -54,6 +57,8 @@ export function LongList(props: Props) {
   const [held, setHeld] = useState<Held>();
   /** Where several begin. */
   const from = useRef<string>(undefined);
+  /** Whether somebody pressed a line. Until the keys go through the list, those of the page count. */
+  const byHand = useRef(false);
   const typed = useRef<{ letters: Letter[]; last: number }>({ letters: [], last: 0 });
 
   const family = useMemo(() => familyOf(rows), [rows]);
@@ -218,6 +223,7 @@ export function LongList(props: Props) {
     // Some letters of Korean are only there with Shift.
     const isKey = shiftKey ? !/[ㄲㄸㅃㅆㅉ]/.test(key) : /\d/.test(key);
     if (isKey && before.length === 0) return false;
+    if (byHand.current && before.length === 0 && isTaken(event.nativeEvent)) return false;
     const all = [...before, { key, code, shiftKey }];
     typed.current = { letters: all, last: event.timeStamp };
     const begin = Math.max(0, all.length > 1 ? at : at + 1);
@@ -266,6 +272,7 @@ export function LongList(props: Props) {
         data-do={does.carry}
         onScroll={(_: UIEvent) => look()}
         onClick={(event: MouseEvent) => {
+          byHand.current = true;
           const place = placeOf(lineOf(event));
           if ((event.target as HTMLElement).dataset?.fold !== undefined) {
             return turn(rowAt(place)?.id ?? "");
@@ -275,11 +282,15 @@ export function LongList(props: Props) {
         }}
         onKeyDown={(event) => {
           if (!press(event)) return;
+          byHand.current = false;
           goes.current = true;
           event.preventDefault();
           event.stopPropagation();
         }}
-        onBlur={() => held?.by === "keys" && setHeld(undefined)}
+        onBlur={() => {
+          byHand.current = false;
+          if (held?.by === "keys") setHeld(undefined);
+        }}
         onDragStart={(event) => {
           const id = lineOf(event);
           if (id === undefined) return;

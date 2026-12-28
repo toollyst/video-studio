@@ -119,6 +119,33 @@ test("with the keys alone one goes, chooses, folds and attaches", async ({ page 
   await expect(history).toHaveCount(steps + 2);
 });
 
+test("after a press in the list the keys of the page count, until one goes through it", async ({
+  page,
+}) => {
+  await open(page, "tests/projects/two-shots");
+  const y = page.getByLabel("y", { exact: true }).first();
+  await row(page, "Box").click();
+  const was = await y.inputValue();
+  await y.fill("3");
+  await y.press("Enter");
+  await expect(page.locator("[data-unsent]")).toHaveCount(0);
+  await row(page, "Floor").click();
+  await row(page, "Box").click();
+  await expect(y).toHaveValue("3");
+  // There are things whose names begin with the second letter.
+  await press(page, "d");
+  await expect(y).toHaveValue(was);
+  const cut = page.locator('button[data-do="view.tool"]');
+  await expect(cut).toHaveAttribute("aria-pressed", "false");
+  await press(page, "b");
+  await expect(cut).toHaveAttribute("aria-pressed", "true");
+  expect(await here(page)).toBe("Box");
+  await press(page, "ArrowUp");
+  expect(await here(page)).toBe("Floor");
+  await press(page, "b");
+  expect(await here(page)).toBe("Box");
+});
+
 test("what is chosen elsewhere is shown, also when what it is in is folded", async ({ page }) => {
   await open(page, "tests/projects/two-shots");
   await row(page, "Ball").dragTo(row(page, "Box"));

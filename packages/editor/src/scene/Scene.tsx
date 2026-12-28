@@ -4,6 +4,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { typedAt } from "../hangul.ts";
+import { shortcut } from "../keys.ts";
 import { byId, inEachOther, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { ValueRows } from "../values/ValueRows.tsx";
@@ -88,6 +89,7 @@ const Inside = memo(function Inside({ outline, scene, quiet, ...more }: InsidePr
 type Row = { id: string; depth: number; text: string };
 type RowsProps = Omit<InsideProps, "outline" | "scene" | "quiet"> & { rows: Row[] };
 
+const isTaken = (event: KeyboardEvent) => shortcut(event) !== undefined;
 const DOES = { choose: "view.choose", carry: "placement.setParent" };
 const SAYS = {
   picked: (name: string) =>
@@ -102,6 +104,7 @@ const Rows = memo(function Rows({ rows, all, choose, folded, fold, run }: RowsPr
       {...{ rows, choose, folded, fold }}
       chosen={all}
       find={typedAt}
+      isTaken={isTaken}
       does={DOES}
       carry={(placement, parent) =>
         void run({ name: "placement.setParent", args: { placement, parent } })
