@@ -182,6 +182,32 @@ test("a job is paused, resumed and cancelled by its name as well", async ({ page
   await on(page).stop.click();
 });
 
+test("a page that makes a film asks before it is left", async ({ page }, info) => {
+  await start(page, info, 60 * SECOND);
+  const { make, jobs, stop } = on(page);
+  await make.click();
+  const film = jobs.first();
+  await film.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(film).toHaveAttribute("data-state", "paused");
+  const leaves = async () => {
+    const asked = page.waitForEvent("dialog", { timeout: 10_000 });
+    await page.close({ runBeforeUnload: true });
+    const dialog = await asked;
+    expect(dialog.type()).toBe("beforeunload");
+    await dialog.dismiss();
+  };
+  // Also when it is paused, and the film is still there afterwards.
+  await leaves();
+  await film.getByRole("button", { name: "Resume", exact: true }).click();
+  await leaves();
+  await stop.click();
+  await expect(jobs).toHaveCount(0);
+  page.on("dialog", () => expect("somebody").toBe("asked"));
+  const closed = page.waitForEvent("close");
+  await page.close({ runBeforeUnload: true });
+  await closed;
+});
+
 test("nothing is left of jobs that are cancelled", async ({ page }, info) => {
   await start(page, info, FIVE_SECONDS, undefined, COUNT, SMALL);
   const { make, pictures: zip, stop, jobs, says } = on(page);

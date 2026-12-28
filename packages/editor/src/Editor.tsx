@@ -1301,7 +1301,13 @@ export function Editor() {
     const is = store.saving.value?.state;
     const saves = is === "saving" || is === "failed";
     const gone = is === "none";
-    if (saves || isTyping() || (gone && engine?.history.value.undo)) event.preventDefault();
+    // What is made for somebody, or brought in, is nowhere else yet. The rest comes by itself.
+    const makes = list.value.some(
+      ({ kind, state }) =>
+        (kind === "export" || kind === "import") && state !== "done" && state !== "failed",
+    );
+    const loses = saves || makes || isTyping() || (gone && engine?.history.value.undo);
+    if (loses) event.preventDefault();
   });
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => leave(event);
