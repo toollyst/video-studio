@@ -69,7 +69,7 @@ import { Getting } from "./jobs/Getting.tsx";
 import { shortcut, takesText, UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import type { Carried, Vary } from "./move/carry.ts";
-import { together } from "./move/command.ts";
+import { leading, together } from "./move/command.ts";
 import type { Drawer, Drawn } from "./move/draw.ts";
 import { pathInWorld, wayInside } from "./move/frame.ts";
 import {
@@ -250,6 +250,10 @@ export function Editor() {
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
+  /** What was made once more last, and of what. */
+  const copied = useRef<{ from: string[]; made: string[] } | undefined>(undefined);
+  /** What is being made once more right now. */
+  const copying = useRef(Promise.resolve<string[] | undefined>(undefined));
   /** Whether several are turned and sized around their middle. */
   const [asOne, setAsOne] = useState(true);
   /** What was turned by hand and looks somewhere instead, and why that did not show. */
@@ -833,7 +837,11 @@ export function Editor() {
     const { name, args } = command;
     const isTurn = name === "placement.turnBy" || name === "placement.growBy";
     const isOne = isTurn || name === "placement.setParent" || name === "placement.delete";
-    const isSome = name === "placement.toGround";
+    const isSome =
+      name === "placement.toGround" ||
+      name === "placement.align" ||
+      name === "placement.distribute" ||
+      name === "placement.duplicate";
     if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
     const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
@@ -843,6 +851,8 @@ export function Editor() {
     return { ...its, args: { ...its.args, ...now.when }, seenShot: now.shot } as Command;
   });
 
+  /** What the last command changed that made something once more. */
+  const changed = useRef<Done["changed"]>([]);
   /** Everything that changes the project goes through here. */
   const tell = useCallback(
     async (command: Command, inTurn = false): Promise<Done | Refused | undefined> => {
@@ -866,6 +876,8 @@ export function Editor() {
         setBaked(said.baked);
         setGone(said.targetGone?.length ?? 0);
         setLeftOut(said.left);
+        if (name === "placement.duplicate" || name === "drag.commit")
+          changed.current = said.changed;
         return said;
       } catch (error) {
         refuse(error);
@@ -1229,7 +1241,9 @@ export function Editor() {
     const one = touched.placements[handle ? 0 : at];
     const place = handle?.at ?? first?.at;
     if (!place || !one) return undefined;
-    const { goes, stays, by, only } = hold(touched, whole ? "whole" : "drag", place);
+    // Then these stay where they are, and new ones go.
+    const isWhole = whole || alone;
+    const { goes, stays, by, only } = hold(touched, isWhole ? "whole" : "drag", place);
     const tell = () => stays[0] !== undefined && refuse(`Not everything moves: ${stays[0]}`);
     tell();
     if (goes.length === 0) {
@@ -1242,18 +1256,78 @@ export function Editor() {
         ? " · time stands still here, so it is one and the same moment"
         : "";
     const says = one.moves ? `Here at ${touched.moment.says}${stands}` : "Stands here all the time";
-    const started = startDrag("batch", touched.moment.shot, turn);
+    const started = startDrag(alone ? "placement.duplicate" : "batch", moment.shot, turn);
     const ids = goes.map(({ args }) => args.placement);
     const is = touched.where[touched.placements.findIndex(({ id }) => id === ids[0])];
     const from = is && "p" in is ? is.p : place;
-    const args = (way: Point) => together(whole ? "Move the whole path" : "Move", goes, way);
+    const its = { placements: ids, ...moment.when, seed: newId("sd") };
+    const args = (way: Point) =>
+      alone ? { ...its, by: way } : together(whole ? "Move the whole path" : "Move", goes, way);
     const goesOn = goingWith(touched, started, { ids, from, by, only, args });
     return {
       ...goesOn,
-      says: whole ? "Moves the whole path" : says,
-      commit: () => goesOn.commit().then(() => void tell()),
+      says: alone ? "Once more, here" : whole ? "Moves the whole path" : says,
+      commit: async () => {
+        changed.current = [];
+        await goesOn.commit();
+        if (alone) chooseNew(ids);
+        tell();
+      },
     };
   }
+
+  /** Chooses what there is once more now. `from` is what it is a copy of. */
+  function chooseNew(from: string[] | undefined) {
+    const rows = changed.current.flatMap((one) => (one.list === "placements" ? [one.row] : []));
+    const is = new Set(rows.map((row) => row?.id));
+    // What goes along with another new one is only a part of that.
+    const made = rows.flatMap((row) => (row && !is.has(row.parent?.placement) ? [row.id] : []));
+    if (made.length === 0) return;
+    copied.current = from && { from, made };
+    chooseAll(made);
+  }
+
+  /** Where the middle of some of these is now. Nothing when nobody knows it of each. */
+  async function middleOf(placements: string[]): Promise<Point | undefined> {
+    const said = await engine?.ask("where", { placements, t: overTime.t ?? 0 });
+    if (!said || !("all" in said)) return undefined;
+    const all = said.all.flatMap((is) => ("p" in is ? [is.p] : []));
+    if (all.length < placements.length || all.length === 0) return undefined;
+    const sum = (i: 0 | 1 | 2) => all.reduce((sum, p) => sum + p[i], 0) / all.length;
+    return [sum(0), sum(1), sum(2)];
+  }
+
+  /**
+   * Puts these there once more. While what this made last is still chosen, it goes as far again
+   * as that is away by now.
+   */
+  function duplicate(given: Partial<Args["placement.duplicate"]>) {
+    // Whoever presses again before it is there means the one that comes.
+    const next = copying.current.then((made) => copyOf(given, made));
+    const made = next.then((done) => (done ? copied.current?.made : undefined));
+    copying.current = made;
+    made.then(() => {
+      if (copying.current === made) copying.current = Promise.resolve(undefined);
+    });
+    return next;
+  }
+  async function copyOf(given: Partial<Args["placement.duplicate"]>, made: string[] | undefined) {
+    const those = made ?? leading(picked, (id) => parentOf(id)).map(({ id }) => id);
+    const placements = given.placements ?? those;
+    const last = copied.current;
+    const same = last && String([...last.made].sort()) === String([...placements].sort());
+    let by = given.by;
+    if (same && !by && (given.times ?? 1) === 1) {
+      await idle();
+      const [was, is] = await Promise.all([middleOf(last.from), middleOf(last.made)]);
+      if (was && is) by = was.map((x, i) => Math.round(((is[i] ?? 0) - x) * 1e6) / 1e6) as Point;
+    }
+    const seed = given.seed ?? newId("sd");
+    const done = await command("placement.duplicate", { ...given, placements, by, seed });
+    if (done) chooseNew((given.times ?? 1) === 1 ? placements : undefined);
+    return done;
+  }
+  const parentOf = (id: string) => outline && byId(outline.placements, id)?.parent?.placement;
 
   /** The chosen point of a path, when the arrows are at that. */
   function pointOf({ handle }: Touched): Held | undefined {
@@ -1983,6 +2057,11 @@ export function Editor() {
       return command("placement.unpin", { placements: placements ?? pinned });
     },
     "placement.pinOthers": pinOthers,
+    "placement.align": ({ placements = picked.map(({ id }) => id), ...more }) =>
+      command("placement.align", { placements, ...more }),
+    "placement.distribute": ({ placements = picked.map(({ id }) => id), ...more }) =>
+      command("placement.distribute", { placements, ...more }),
+    "placement.duplicate": duplicate,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
     "placement.setShow": ({ placements = every.map(({ id }) => id), picture }) =>
       command("placement.setShow", { placements, picture: picture ?? !every[0]?.shown }),
@@ -2430,6 +2509,7 @@ export function Editor() {
                 baked={baked}
                 gone={gone}
                 left={leftOut}
+                many={picked.length}
                 now={overTime}
                 drag={startDrag}
                 run={run}
