@@ -122,6 +122,8 @@ pub struct Views<S> {
     stamp: i64,
     /// How often a moment of the project was worked out for that.
     pub evaluated: i64,
+    /// Whether there are ways that nobody has looked for yet.
+    looking: bool,
     /// Those whose place is gone, until somebody was told.
     gone: RefCell<Vec<String>>,
 }
@@ -132,6 +134,7 @@ impl<S> Default for Views<S> {
             all: Vec::new(),
             stamp: 0,
             evaluated: 0,
+            looking: false,
             gone: RefCell::default(),
         }
     }
@@ -232,7 +235,7 @@ impl<S> Views<S> {
             ])
         });
         let seen = self.all.iter().filter(|one| !one.view.hidden);
-        let (mut waiting, mut wrong) = (0, Vec::<&WrongPaint>::new());
+        let (mut waiting, mut wrong) = (u32::from(self.looking), Vec::<&WrongPaint>::new());
         for (_, skipped) in seen.map(|one| is(&one.on)) {
             waiting = waiting.max(skipped.waiting);
             wrong.extend(&skipped.wrong);
@@ -302,7 +305,7 @@ impl Views<OnScreen> {
 
     /// Whether the same moment would give the same pictures a little later.
     pub(super) fn stays(&self) -> bool {
-        self.all.iter().all(|one| one.on.skipped.waiting == 0)
+        !self.looking && self.all.iter().all(|one| one.on.skipped.waiting == 0)
     }
 
     /// The width of the moment as it is filmed divided by its height, on screen.
@@ -507,7 +510,10 @@ impl Engine {
     ) {
         self.still = None;
         self.views.evaluated += 1;
-        let marked = self.marked(&all.numbers, scene, shot);
+        let is_seen = |one: &One<_>| !one.view.hidden && one.view.what == What::Above;
+        let any_plan = self.views.all.iter().any(is_seen);
+        let (numbers, paths) = self.marked(&all.numbers, scene, shot, self.all_paths || any_plan);
+        self.views.looking = paths.trails.waiting > 0;
         let is = &*all;
         let (views, project) = (&self.views, Arc::make_mut(&mut self.project));
         let mut shown: Vec<_> = self.drag.look(project, |project, _| {
@@ -521,7 +527,7 @@ impl Engine {
                     (Shows::Plan(plan), Some(when)) => {
                         let (kept, project) = kept.in_shot(project, shot);
                         let (unseen, seen) = (unseen(kept, project, when), &plan.camera);
-                        Some(is.marks(project, unseen, &marked.numbers, (seen, aspect)))
+                        Some(is.marks(project, unseen, &numbers, (seen, aspect)))
                     }
                     _ => None,
                 };
@@ -543,15 +549,23 @@ impl Engine {
             (one.say, one.marks) = (why, marks);
             at.camera = usual;
             let moment = match &shows {
-                Shows::AsItIs => (&*at, marked.clone()),
+                Shows::AsItIs => &*at,
                 Shows::Through(camera) => {
                     at.camera = *camera;
-                    (&*at, marked.clone())
+                    &*at
                 }
-                Shows::Plan(plan) => (&**plan, marked.clone()),
-                Shows::Alone(alone) => (&alone.moment, Marked::default()),
+                Shows::Plan(plan) => plan,
+                Shows::Alone(alone) => {
+                    let alone = (&alone.moment, Marked::default());
+                    return one.on.draw(&self.gpu, alone, &self.meshes, pictures);
+                }
             };
-            one.on.draw(&self.gpu, moment, &self.meshes, pictures)
+            let all = self.all_paths || matches!(shows, Shows::Plan(_));
+            let marked = Marked {
+                numbers: numbers.clone(),
+                strokes: paths.over(&moment.camera, one.on.size(), all),
+            };
+            (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)
         });
         at.camera = usual;
     }

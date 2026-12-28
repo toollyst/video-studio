@@ -763,6 +763,14 @@ define! {
         quality: String where ["full", "half", "quarter"],
     }
 
+    /// Shows where everything goes over what is filmed too, or only what is chosen again. In the
+    /// plan all of it is always seen, with a mark for every frame or every few.
+    App "view.paths" -> NOTHING, See, Quick, ["모든 길 보기", "Show all paths"],
+    ShowPaths {
+        /// Without it the other way round.
+        all: Option<bool>,
+    }
+
     /// Opens a second window that shows one of these, or closes it.
     App "window.second" -> NOTHING, See, Quick, ["두 번째 창", "Open a second window"],
     SecondWindow {

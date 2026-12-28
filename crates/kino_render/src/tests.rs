@@ -16,7 +16,7 @@ use kino_mesh::{Mesh, block};
 use kino_shade::{LIGHT, Paint};
 
 use crate::by_hand::{Dice, Is, Known, UP, is_white, white, wrong_paints};
-use crate::{Marked, Meshes, Pictures, ScenePass, Skipped, WrongPaint};
+use crate::{Marked, Meshes, Pictures, ScenePass, Skipped, Stroke, WrongPaint};
 
 /// `None` when there is no card here and none is needed.
 fn gpu() -> Option<Gpu> {
@@ -538,6 +538,17 @@ impl Scene {
     }
 }
 
+/// A line from place to place.
+fn line(places: &[[f64; 3]]) -> Vec<Stroke> {
+    let pieces = places.windows(2);
+    let pieces = pieces.map(|two| Stroke {
+        ends: [two[0], two[1]],
+        color: [255, 170, 0, 255],
+        wide: 2.0,
+    });
+    pieces.collect()
+}
+
 fn around(number: u32) -> Marked {
     Marked {
         numbers: vec![number],
@@ -669,7 +680,7 @@ fn a_way_is_faint_where_something_is_in_front_of_it() {
         let marked = scene.marked(
             &moment,
             Marked {
-                ways: vec![way],
+                strokes: line(&way),
                 ..Marked::default()
             },
         );
@@ -699,11 +710,11 @@ fn a_way_past_the_camera_is_cut_off() {
     let moment = boxes();
     let (bare, _) = scene.draw(&moment);
     let mut look = |ends: [[f64; 3]; 2]| {
-        let ways = vec![ends.to_vec()];
+        let strokes = line(&ends);
         let marked = scene.marked(
             &moment,
             Marked {
-                ways,
+                strokes,
                 ..Marked::default()
             },
         );
@@ -733,7 +744,14 @@ fn a_way_past_the_camera_is_cut_off() {
         .any(|at| at.iter().any(|x| [0.5, 127.5].contains(x)));
     assert!(ends && there.len() > 60, "{}", there.len());
     assert!(look([behind, [1.0, 2.0, 3.0]]).is_empty());
-    assert!(look([ahead, ahead]).len() < 5);
+    // To the same place it is a dot.
+    let dot = look([ahead, ahead]);
+    assert!((4..=9).contains(&dot.len()), "{dot:?}");
+    let [x, y] = seen(0.0);
+    assert!(
+        dot.iter().all(|at| (at[0] - x).hypot(at[1] - y) < 2.2),
+        "{dot:?}"
+    );
 }
 
 /// The same numbers come from things that share a shape and from things that do not.

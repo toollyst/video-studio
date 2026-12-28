@@ -36,6 +36,7 @@ pub mod export;
 mod keys_tests;
 #[cfg(test)]
 mod landing_tests;
+mod paths;
 pub(crate) mod pictures;
 #[cfg(test)]
 mod plan_tests;
@@ -80,6 +81,8 @@ pub struct Engine {
     away: Option<Drawing>,
     /// What has a line around it on screen, in its order, and the layer whose paths are seen.
     marks: (Vec<PlacementId>, Option<LayerId>),
+    /// Whether the ways of everything else are seen too, and not only in a plan.
+    all_paths: bool,
 }
 
 /// All that is done to get from a moment to a picture.
@@ -175,6 +178,7 @@ impl Engine {
             kept: RefCell::default(),
             away: None,
             marks: Default::default(),
+            all_paths: false,
         })
     }
 

@@ -21,8 +21,19 @@ type Run = (PaintKey, MeshKey, Range<u32>);
 pub struct Marked {
     /// Things by their numbers: each has a line around it.
     pub numbers: Vec<u32>,
-    /// Lines through the scene, each from place to place in the world.
-    pub ways: Vec<Vec<[f64; 3]>>,
+    /// Lines through the scene, over each other in this order.
+    pub strokes: Vec<Stroke>,
+}
+
+/// A straight piece of a line through a scene, or a dot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stroke {
+    /// From where to where in the world. For a dot both are the same.
+    pub ends: [[f64; 3]; 2],
+    /// As a screen shows it. The last one is how much it covers.
+    pub color: [u8; 4],
+    /// How many points wide it is.
+    pub wide: f32,
 }
 
 /// What draws the lines around things, and those through the scene, for every format of a picture.
@@ -35,8 +46,8 @@ pub(crate) struct Marks {
     pub(crate) depth: Option<wgpu::Texture>,
     /// The part of the last picture in which there are lines around things.
     part: Option<Part>,
-    /// The places of all ways of the last picture as its camera sees them, and which are of one.
-    ways: Option<(wgpu::Buffer, Vec<Range<u32>>)>,
+    /// The strokes of the last picture as its camera sees them, and how many there are.
+    strokes: Option<(wgpu::Buffer, u32)>,
     lines: Rc<RefCell<Lines>>,
 }
 
@@ -46,8 +57,8 @@ type Part = [u32; 4];
 /// The lines go so far beyond what they are around, and one point is for what is cut off.
 const BESIDE: f64 = 3.0;
 
-/// How many bytes the place of a way takes.
-const PLACE: u64 = 12;
+/// How many bytes a stroke takes.
+const STROKE: u64 = 32;
 
 impl Marks {
     pub(crate) fn another(&self) -> Self {
@@ -124,31 +135,31 @@ impl Marks {
         })
     }
 
-    /// Gets the ways onto the card. Says whether there are any.
-    pub(crate) fn put_ways(&mut self, gpu: &Gpu, camera: &Camera) -> bool {
-        self.ways = None;
-        let Some(axes) = camera.axes().filter(|_| !self.marked.ways.is_empty()) else {
+    /// Gets the strokes onto the card. Says whether there are any.
+    pub(crate) fn put_strokes(&mut self, gpu: &Gpu, camera: &Camera) -> bool {
+        self.strokes = None;
+        let strokes = &self.marked.strokes;
+        let Some(axes) = camera.axes().filter(|_| !strokes.is_empty()) else {
             return false;
         };
-        let (mut all, mut which) = (Vec::new(), Vec::new());
-        for way in &self.marked.ways {
-            let first = (all.len() as u64 / PLACE) as u32;
-            for place in way {
-                let far = subtract(*place, camera.place.at);
+        let mut all = Vec::with_capacity(strokes.len() * STROKE as usize);
+        for stroke in strokes {
+            for place in stroke.ends {
+                let far = subtract(place, camera.place.at);
                 let here = axes.map(|axis| dot(axis, far) as f32);
                 all.extend(here.map(f32::to_le_bytes).as_flattened());
             }
-            // From each place to the next one.
-            which.push(first..first + (way.len() as u32).saturating_sub(1));
+            all.extend(stroke.color);
+            all.extend(stroke.wide.to_le_bytes());
         }
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("ways"),
-            size: (all.len() as u64).max(PLACE),
+            label: Some("strokes"),
+            size: all.len() as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         gpu.queue.write_buffer(&buffer, 0, &all);
-        self.ways = Some((buffer, which));
+        self.strokes = Some((buffer, strokes.len() as u32));
         true
     }
 }
@@ -198,15 +209,15 @@ impl ScenePass {
     /// Draws the lines of what is marked in the last picture, over all else that is on `view`.
     /// Where something is in front of them, they are faint.
     pub fn draw_marks(&self, gpu: &Gpu, view: &wgpu::TextureView) {
-        let Marks { ways, part, .. } = &self.marks;
-        let there = part.is_some() || ways.is_some();
+        let Marks { strokes, part, .. } = &self.marks;
+        let there = part.is_some() || strokes.is_some();
         let Some(scene) = self.depth.as_ref().filter(|_| there) else {
             return;
         };
         let look = |depth: &wgpu::Texture| depth.create_view(&Default::default());
         let (scene, format) = (look(scene), view.texture().format());
-        let begun = |is_way, other: wgpu::BindingResource<'_>| {
-            let pipeline = self.line(gpu, (format, is_way));
+        let begun = |is_stroke, other: wgpu::BindingResource<'_>| {
+            let pipeline = self.line(gpu, (format, is_stroke));
             let resource = wgpu::BindingResource::TextureView(&scene);
             let bindings = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("marks"),
@@ -217,7 +228,7 @@ impl ScenePass {
                         resource,
                     },
                     wgpu::BindGroupEntry {
-                        binding: if is_way { 2 } else { 1 },
+                        binding: if is_stroke { 2 } else { 1 },
                         resource: other,
                     },
                 ],
@@ -229,8 +240,8 @@ impl ScenePass {
             let begun = begun(false, wgpu::BindingResource::TextureView(&depth));
             (begun, part)
         });
-        let ways = ways.as_ref();
-        let ways = ways.map(|ways| (ways, begun(true, self.input.as_entire_binding())));
+        let strokes = strokes.as_ref();
+        let strokes = strokes.map(|all| (all, begun(true, self.input.as_entire_binding())));
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("marks"),
@@ -253,14 +264,11 @@ impl ScenePass {
             let whole = view.texture().size();
             pass.set_scissor_rect(0, 0, whole.width, whole.height);
         }
-        if let Some(((places, which), (pipeline, bindings))) = &ways {
+        if let Some(((buffer, count), (pipeline, bindings))) = &strokes {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, bindings, &[]);
-            pass.set_vertex_buffer(0, places.slice(..));
-            pass.set_vertex_buffer(1, places.slice(PLACE.min(places.size() - PLACE)..));
-            for pieces in which {
-                pass.draw(0..6, pieces.clone());
-            }
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, 0..*count);
         }
         drop(pass);
         gpu.queue.submit([work.finish()]);
@@ -271,32 +279,30 @@ impl ScenePass {
         if let Some((_, pipeline)) = lines.iter().find(|(is, _)| *is == of) {
             return pipeline.clone();
         }
-        let (format, is_way) = of;
-        let place = |at: usize| wgpu::VertexBufferLayout {
-            array_stride: PLACE,
+        let (format, is_stroke) = of;
+        let strokes = [Some(wgpu::VertexBufferLayout {
+            array_stride: STROKE,
             step_mode: wgpu::VertexStepMode::Instance,
-            attributes: [
-                &wgpu::vertex_attr_array![0 => Float32x3],
-                &wgpu::vertex_attr_array![1 => Float32x3],
-            ][at],
-        };
-        let places = [Some(place(0)), Some(place(1))];
+            attributes: &wgpu::vertex_attr_array![
+                0 => Float32x3, 1 => Float32x3, 2 => Unorm8x4, 3 => Float32
+            ],
+        })];
         let shader = shader(gpu, "marks", include_str!("marks.wgsl").into());
         let pipeline = wgpu::RenderPipelineDescriptor {
             label: Some("marks"),
             layout: None,
             vertex: wgpu::VertexState {
                 module: &shader,
-                entry_point: Some(if is_way { "end" } else { "corner" }),
+                entry_point: Some(if is_stroke { "end" } else { "corner" }),
                 compilation_options: Default::default(),
-                buffers: if is_way { &places } else { &[] },
+                buffers: if is_stroke { &strokes } else { &[] },
             },
             primitive: Default::default(),
             depth_stencil: None,
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some(if is_way { "way" } else { "point" }),
+                entry_point: Some(if is_stroke { "stroke" } else { "point" }),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,

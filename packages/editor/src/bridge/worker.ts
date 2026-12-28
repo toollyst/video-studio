@@ -517,18 +517,18 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
 
 /** The picture and the numbers of the same moment. */
 function look(engine: Engine, view: SceneView): string {
-  const { scene, film, camera, eye, flicks, placements, layer } = view;
+  const { scene, film, camera, eye, flicks, placements, layer, paths = false } = view;
   const from = eye && JSON.stringify(eye);
   engine.chooseFilm(film);
-  engine.mark(placements.join(" "), layer);
+  engine.mark(placements.join(" "), layer, paths);
   const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
 
 function lookFilm(engine: Engine, view: FilmView, resized: boolean): string {
-  const { film, n, placements, layer } = view;
+  const { film, n, placements, layer, paths = false } = view;
   near = placements;
-  engine.mark(placements.join(" "), layer);
+  engine.mark(placements.join(" "), layer, paths);
   const plays = playing?.playing && playing.film === film;
   // The first picture comes by itself, and would only come later after another one of the same.
   if (plays && begins && !resized) return "null";

@@ -29,6 +29,16 @@ async function picture(page: Page): Promise<string> {
   return last;
 }
 
+/** The same without the way of the ball, which is seen as long as it is chosen. */
+async function without(page: Page): Promise<string> {
+  await row(page, "Floor").click();
+  await expect(row(page, "Floor")).toHaveAttribute("aria-selected", "true");
+  const is = await picture(page);
+  await row(page, "Ball").click();
+  await expect(now(page)).toContainText("m/s");
+  return is;
+}
+
 /** Where it is at the time that is on screen. */
 const place = async (page: Page) =>
   (await now(page).textContent())
@@ -51,7 +61,7 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
   page,
 }, info) => {
   await open(page);
-  const [first, stood] = [await picture(page), await place(page)];
+  const [first, stood] = [await without(page), await place(page)];
 
   // Nothing jumps when it is attached.
   await row(page, "Ball").dragTo(row(page, "Box"));
@@ -60,7 +70,7 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
   await expect(page.getByText("Attached to Box")).toBeVisible();
   await expect(page.getByText("In 001 inside Box")).toBeVisible();
   expect(await place(page)).toEqual(stood);
-  expect(await picture(page)).toBe(first);
+  expect(await without(page)).toBe(first);
 
   // A second later both are somewhere else.
   await page.getByLabel("Frame", { exact: true }).fill("24");
@@ -91,7 +101,7 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
   await expect(page.getByText(/Box.*→.*Ball.*→.*Box.* wait for each other/)).toBeVisible();
   expect(await depth(page, "Box")).toBe("1");
 
-  const attached = await picture(page);
+  const attached = await without(page);
   const box = await row(page, "Ball").boundingBox();
   await row(page, "Ball").hover();
   await page.mouse.down();
@@ -102,7 +112,7 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
   await expect.poll(() => depth(page, "Ball")).toBe("1");
   await expect(page.getByText("Attached to Box")).toHaveCount(0);
   expect(await place(page)).toEqual(placed);
-  expect(await picture(page)).toBe(attached);
+  expect(await without(page)).toBe(attached);
   await page.keyboard.press("Control+z");
   await expect.poll(() => depth(page, "Ball")).toBe("2");
   expect(await place(page)).toEqual(placed);

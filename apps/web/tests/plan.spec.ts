@@ -137,6 +137,57 @@ test("the points of a path are taken in the plan too", async ({ page }) => {
   }
 });
 
+/** How many points there have the color of the lines that show where things go. */
+async function blue(page: Page, of = plan): Promise<number> {
+  const file = (await of(page).screenshot()).toString("base64");
+  return page.evaluate(async (file) => {
+    const bytes = Uint8Array.from(atob(file), (letter) => letter.charCodeAt(0));
+    const picture = await createImageBitmap(new Blob([bytes]));
+    const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+    pen?.drawImage(picture, 0, 0);
+    const { data = [] } = pen?.getImageData(0, 0, picture.width, picture.height) ?? {};
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4)
+      if ((data[i + 2] ?? 0) - (data[i] ?? 0) > 90) count += 1;
+    return count;
+  }, file);
+}
+
+test("where everything goes is seen in the plan, and over what is filmed for who wants it", async ({
+  page,
+}) => {
+  await open(page);
+  // Nothing is chosen. The box goes about 25 meters, and the camera nowhere yet.
+  await expect.poll(() => blue(page)).toBeGreaterThan(80);
+  const [box, filmed] = [await blue(page), await blue(page, big)];
+  const ids = ["pt", "pt", "ly", "tk"].map(
+    (kind, n) => `${kind}_0000000000000000000000000${n + 1}`,
+  );
+  const [point, start, layer, take] = ids;
+  const at = { t: 2_822_400_000, p: [-15, 3, 14] };
+  const goes = { placement: CAMERA, ...at, point, start, layer, take };
+  expect(await call(page, "motion.setPointAt", goes)).toContain("changed");
+  await expect.poll(() => blue(page)).toBeGreaterThan(box + 40);
+  await call(page, "history.undo");
+  await expect.poll(() => blue(page)).toBe(box);
+
+  const steps = await howMany(history(page));
+  const all = page.getByRole("button", { name: "All paths" });
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await all.click();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => blue(page, big)).toBeGreaterThan(filmed + 300);
+  await all.click();
+  await expect.poll(() => blue(page, big)).toBe(filmed);
+  await expect(history(page)).toHaveCount(steps);
+
+  // What is chosen says when it is at its points, and how high that is.
+  await rows(page).filter({ hasText: "Box" }).click();
+  const points = page.locator("[data-panel=plan] [data-point] text");
+  await expect(points.first()).toHaveText(/0\.00 s · 0\.70 m high$/);
+  await expect(page.locator("[data-panel=view] [data-point] text").first()).toHaveText("");
+});
+
 test("a hand draws the plan, makes it wider, turns it and cuts it", async ({ page }) => {
   await open(page);
   const all = await whole(page);
