@@ -2,14 +2,16 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { allPanels, listen } from "./film.ts";
 
 listen();
-test.beforeEach(async ({ page }) => {
+test.beforeEach(({ page }) => open(page));
+
+async function open(page: Page) {
   await page.goto("/");
   const choose = page.getByLabel("Open a project folder");
   await expect(choose).toBeEnabled();
   await choose.setInputFiles("tests/projects/two-shots");
   await expect(page.locator("[data-shot]")).toHaveCount(2);
   await allPanels(page);
-});
+}
 
 const on = (page: Page) => ({
   time: page.getByLabel("Timecode"),
@@ -83,6 +85,27 @@ test("a moment is typed as editors type it", async ({ page }, info) => {
   await page.keyboard.type("5");
   await time.press("Enter");
   await expect(frame).toHaveValue("5");
+});
+
+test("a moment typed right after the film became longer is found", async ({ page }) => {
+  // All that the engine says comes late, in its order.
+  await page.addInitScript(() => {
+    const own = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage");
+    if (!own) throw new Error("there are no workers");
+    const late = (hear: (event: MessageEvent) => void) => (event: MessageEvent) =>
+      setTimeout(() => hear(event), 200);
+    const set = function (this: Worker, hear: (event: MessageEvent) => void) {
+      own.set?.call(this, late(hear));
+    };
+    Object.defineProperty(Worker.prototype, "onmessage", { ...own, set });
+  });
+  await open(page);
+  await longer(page);
+  const { time, frame } = on(page);
+  await time.fill("705");
+  await time.press("Enter");
+  await expect(frame).toHaveValue("173");
+  await expect(time).toHaveValue("00:00:07:05");
 });
 
 test("all timecodes of a film begin with its first one", async ({ page }, info) => {
