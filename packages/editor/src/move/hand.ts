@@ -10,6 +10,7 @@ import type {
   Where,
 } from "../bridge/messages.ts";
 import { going, type How, type When } from "./command.ts";
+import { axisOf, type Handle, pullBy } from "./handles.ts";
 import { type Chosen, handGoesInto, layersIn } from "./layer.ts";
 import { meets, planeOf, type Spot, spotOf } from "./plane.ts";
 
@@ -33,12 +34,15 @@ export type Touched = {
   /** What is there of the paths of the chosen things, and those paths. */
   path?: Held | null;
   paths?: Record<string, Path>;
+  /** What of the arrows and squares at the chosen thing was pressed, and where those are. */
+  handle?: { is: Handle; at: Point } | undefined;
 };
 
 /** Something that goes with the hand, and what to say about that. */
 export type Moving = {
   says: string;
-  to: (spot: Spot) => void;
+  /** With `other` it snaps when it otherwise does not, and the other way round. */
+  to: (spot: Spot, other: boolean) => void;
   commit: () => Promise<void>;
   cancel: () => Promise<void>;
 };
@@ -114,18 +118,19 @@ const tidy = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
 /** Takes what is chosen by a place of it. `by` is how far it goes with a hand that is there. */
 export function hold(touched: Touched, how: How, at: Point) {
   const { moment, sight, hits, placements, where, along } = touched;
-  const { plane, way, drag } = pull(touched, at, touched.foot);
+  const { plane, way, drag, only } = pull(touched, at, touched.foot);
   // Nothing that is seen there is too far, and up in the sky it is as far away as it is now.
   const here = (to: Spot) =>
     way(
       meets(sight, plane, to, hits.length > 0 ? Number.POSITIVE_INFINITY : undefined) ??
         meets(sight, { through: at, normal: sight.back }, to),
     );
-  return { ...going(placements, where, moment.when, how, along), by: how === "here" ? here : drag };
+  const by = how === "here" ? here : drag;
+  return { ...going(placements, where, moment.when, how, along), by, only };
 }
 
 /** How far something goes with a hand that holds it at a place. `foot` is what it stands on. */
-export function pull({ spot, sight }: Touched, at: Point, foot: Point | null) {
+export function pull({ spot, sight, handle }: Touched, at: Point, foot: Point | null) {
   const plane = planeOf(sight, at, foot);
   const way = (is: Point | undefined) =>
     is?.map((x, i) => tidy(x - (plane.through[i] ?? 0))) as Point | undefined;
@@ -133,5 +138,8 @@ export function pull({ spot, sight }: Touched, at: Point, foot: Point | null) {
   const from = spotOf(sight, plane.through) ?? spot;
   const drag = ([x, y]: Spot) =>
     way(meets(sight, plane, [x + from[0] - spot[0], y + from[1] - spot[1]]));
-  return { plane, way, drag };
+  if (!handle) return { plane, way, drag, only: { flat: plane.normal } };
+  const by = pullBy(sight, handle.at, handle.is, spot);
+  const tidied = (to: Spot) => by(to)?.map(tidy) as Point | undefined;
+  return { plane, way, drag: tidied, only: axisOf(handle.is.name) };
 }

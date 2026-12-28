@@ -1,6 +1,8 @@
 import type { Mark, Path, Point, Sight, Size } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
+import type { Handle, HandleName } from "../move/handles.ts";
 import { metersOf, pieceOf, type Spot, spotOf } from "../move/plane.ts";
+import type { Met } from "../move/snap.ts";
 
 type Props = {
   sight: Sight | null;
@@ -16,6 +18,10 @@ type Props = {
   all: string[];
   /** Two corners of the part whose things are chosen when the hand is gone. */
   box: [Spot, Spot] | undefined;
+  /** What moves the chosen thing along the axes. */
+  handles: Handle[];
+  /** What meets what while a hand moves something. */
+  met: Met;
   /** The points that are chosen, and the one whose handles are seen. */
   chosen: string[];
   open: string | undefined;
@@ -28,6 +34,17 @@ const OUTLINED = (letters: number) => ({
   stroke: "#000",
   strokeWidth: letters / 5,
   paintOrder: "stroke",
+});
+
+const COLORS: Record<HandleName, string> = {
+  ...{ x: "#f55", y: "#6d4", z: "#59f" },
+  ...{ yz: "#f55", xz: "#6d4", xy: "#59f" },
+};
+/** Where two things meet. */
+const LINE = (side: number, dash?: string) => ({
+  stroke: "#f0f",
+  strokeWidth: side / 5,
+  strokeDasharray: dash,
 });
 
 /** Half as large as a point is shown, however far away it is, beside the height of the picture. */
@@ -69,7 +86,7 @@ function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">)
  * in no picture that is given out.
  */
 export function Overlay(props: Props) {
-  const { sight, isPlan, paths, boxes, marks, all, box, chosen, open, hand } = props;
+  const { sight, isPlan, paths, boxes, marks, all, box, chosen, open, hand, handles, met } = props;
   const [width, height] = props.size;
   if (!sight) return null;
   const at = ([x, y]: Spot) => [x * width, y * height] as const;
@@ -165,6 +182,33 @@ export function Overlay(props: Props) {
             </text>
           </g>
         );
+      })}
+      {handles.map(({ name, spots, isAlong }) => {
+        const d = `M${spots.map((spot) => at(spot)).join("L")}`;
+        const look = { "data-arrow": name, opacity: isAlong ? 0.5 : 1 };
+        if (spots.length > 2)
+          return <path key={name} {...look} d={`${d}Z`} fill={COLORS[name]} fillOpacity={0.6} />;
+        const [a, b] = spots.map(at);
+        if (!a || !b) return null;
+        const turn = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+        const tip = `M0 0L${-side * 1.4} ${-side * 0.6}V${side * 0.6}Z`;
+        return (
+          <g key={name} {...look} fill={COLORS[name]}>
+            <path d={d} stroke="#000" strokeWidth={side / 2.5} />
+            <path d={d} stroke={COLORS[name]} strokeWidth={side / 5} />
+            <path d={tip} transform={`translate(${b}) rotate(${turn})`} stroke="#000" />
+          </g>
+        );
+      })}
+      {met.map(({ from, to, middle }) => {
+        const piece = pieceOf(sight, from, to);
+        if (!piece) return null;
+        const [a, b] = [at(piece[0]), at(piece[1])];
+        // Where both have the same middle the line has no length.
+        const ring = `M${b[0] - side / 2} ${b[1]}a${side / 2} ${side / 2} 0 1 0 ${side} 0a${side / 2} ${side / 2} 0 1 0 ${-side} 0`;
+        const dash = middle ? `${side / 2} ${side / 4}` : undefined;
+        const is = { "data-met": middle ? "middle" : "side", ...LINE(side, dash) };
+        return <path key={String([from, to])} {...is} fill="none" d={`M${a}L${b}${ring}`} />;
       })}
       {box && (
         <rect
