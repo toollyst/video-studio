@@ -496,3 +496,74 @@ main ul[aria-label="Projects"] {
   max-height: 30vh;
   overflow: auto;
 }
+main .rows {
+  position: relative;
+}
+main .rows > [data-moment-now] {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-left: 2px solid blue;
+  pointer-events: none;
+}
+main .rows > ul {
+  margin: 0;
+  padding: 0;
+  max-height: 200px;
+  overflow: hidden auto;
+  /* As wide as the shots above it. */
+  scrollbar-width: none;
+  list-style: none;
+}
+main .rows li,
+main .rows > [data-used] {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  background: rgb(128 128 128 / 15%);
+  border-bottom: 1px solid rgb(128 128 128 / 30%);
+}
+main .rows li[data-chosen] {
+  background: rgb(80 120 255 / 30%);
+}
+main .rows > [data-used] > span {
+  position: absolute;
+  height: 100%;
+  outline: 1px solid gray;
+  outline-offset: -1px;
+  background: rgb(128 128 128 / 40%);
+}
+main .rows li > button:not([data-moment]),
+main .rows li > [data-count] {
+  position: absolute;
+  left: 12px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+}
+main .rows li > i {
+  position: absolute;
+  top: 7px;
+  height: 4px;
+  background: gray;
+}
+main .rows li > button[data-moment] {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  width: 10px;
+  height: 10px;
+  margin: 4px 0 0 -5px;
+  border: 1px solid black;
+  background: white;
+  rotate: 45deg;
+  touch-action: none;
+}
+main .rows li > button[data-moment=""] {
+  background: gray;
+}
+main .rows li > button[data-moment][aria-pressed="true"] {
+  background: orange;
+}

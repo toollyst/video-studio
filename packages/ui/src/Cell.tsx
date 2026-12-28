@@ -26,7 +26,12 @@ type Row<T, Its extends Turn> = {
   /** What they are by now, when that can be something else than what is shown yet. */
   ask?: (() => Promise<T[] | undefined>) | undefined;
   /** What a text means, or nothing when it means none and whoever typed it was told why. */
-  read: (text: string, was: T | undefined, turn?: Its) => T | undefined | Promise<T | undefined>;
+  read: (
+    text: string,
+    was: T | undefined,
+    turn: Its | undefined,
+    at: number,
+  ) => T | undefined | Promise<T | undefined>;
   enter: (values: T[], by: By, turn?: Its) => Promise<boolean>;
   /** When reading takes a while, what is done next has to wait for it. */
   turn?: (() => Its) | undefined;
@@ -53,7 +58,7 @@ export function useRow<T, Its extends Turn = Turn>(row: Row<T, Its>) {
     const mine = async () => {
       await turn?.before;
       const asked = await its.ask?.();
-      const is = await its.read(text, (asked ?? its.values)[at], turn);
+      const is = await its.read(text, (asked ?? its.values)[at], turn, at);
       if (is === undefined) return false;
       const before = its.values;
       const values = (asked ?? before).with(at, is);

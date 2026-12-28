@@ -200,8 +200,9 @@ test("what stands on a floor goes to the end of it, and up in the air only in th
   await expect.poll(async () => (await place(page))?.[1]).toBeGreaterThan(2);
   expect((await place(page))?.[2]).toBe(0);
   await page.keyboard.press("Control+z");
-  // By its upper end, by its middle and by its lower end.
-  for (const y of [0.65, 0.75, 0.83]) {
+  await expect(points(page)).toHaveCount(0);
+  // By its upper end right below the ring that turns it, by its middle and by its lower end.
+  for (const y of [0.68, 0.75, 0.83]) {
     await expect(field(page, "z")).toHaveValue("0");
     await pull(page, [0.5, y], [0, -40]);
     await page.mouse.up();

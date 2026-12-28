@@ -7,11 +7,15 @@ import { type Chosen, into } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
-import { Numbers, useTimeText } from "./Numbers.tsx";
+import { useFilmTime } from "./film.ts";
+import { Numbers } from "./Numbers.tsx";
+import type { Now } from "./OverTime.tsx";
 
 type Props = {
   engine: Engine | undefined;
   placement: string;
+  scene: string;
+  now: Now;
   /** Nothing until it is asked for. */
   path: Path | undefined;
   /** What is chosen of it. */
@@ -33,11 +37,16 @@ const only = (alone: boolean) => (alone ? { keepRest: true } : {});
 const inKmh = (speed: number) => (speed * KMH).toFixed(1);
 
 /** Where something has to be and when, how fast it goes, and the shape of the chosen point. */
-export function Points({ engine, placement, path, on, less, layer, run }: Props) {
+export function Points(props: Props) {
+  const { engine, placement, scene, now, path, on, less, layer, run } = props;
   const said = useWatch(engine, "motion.legs", into("motion.legs", { placement }, layer));
   const all = said && "points" in said ? said : undefined;
   const clock = useClock(engine, placement);
-  const textOf = useTimeText();
+  const rows = path?.points.map(({ id }) => all?.points.find((row) => row.id === id)) ?? [];
+  // One that only bends the path is passed at some moment too.
+  const moments = path?.points.map(({ t }, at) => t ?? rows[at]?.passes ?? 0) ?? [];
+  const seen = { engine, film: now.film?.id, scene, shot: now.moment?.shot };
+  const film = useFilmTime(seen, moments);
   const [slow] = less?.filter(({ point }) => all?.points.some(({ id }) => id === point)) ?? [];
   return (
     <>
@@ -45,7 +54,7 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
       {clock?.usual === false && <p>{IN_ITS_OWN}</p>}
       <ol aria-label="Points">
         {path?.points.map(({ id, name, t, shape }, at) => {
-          const row = all?.points.find((row) => row.id === id);
+          const row = rows[at];
           const leg = all?.legs.find(({ from }) => from === id);
           return (
             <li key={id}>
@@ -67,16 +76,20 @@ export function Points({ engine, placement, path, on, less, layer, run }: Props)
               />
               {t === null && (row?.passes === null ? "never reached " : "bends only ")}
               <Numbers
-                as="moment"
+                as={film.as}
                 labels={["Arrives"]}
-                values={[t ?? Number.NaN]}
-                hint={row?.passes == null ? undefined : textOf(row.passes)}
+                values={[t === null ? Number.NaN : film.value(at)]}
+                hint={row?.passes == null ? undefined : film.text(at)}
                 does="motion.setPointTime"
-                args={([t = 0], { alone }) => ({
-                  ...{ placement, point: id, t },
-                  ...only(alone),
-                })}
-              />
+                args={async ([to = 0], { alone, hand }) => {
+                  const t = await film.ofScene(at, to, hand);
+                  if (t === undefined) return undefined;
+                  return { placement, point: id, t, ...only(alone) };
+                }}
+              />{" "}
+              {(on?.points[0] === id || !film.isSeen(at)) && (
+                <small data-seen-in>{film.say(at)}</small>
+              )}
               {all && row && t !== null && <Passes {...{ placement, row, run }} legs={all.legs} />}
               {on?.points[0] === id && (
                 <div>

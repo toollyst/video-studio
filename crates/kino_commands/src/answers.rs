@@ -48,6 +48,9 @@ pub(crate) const DONE: Shape = Either(&[
         /// Only after a command about when something is where on its path: what is slower now than
         /// somebody said, because it would have to go back or be there in no time.
         less: List(&LESS) => maybe,
+        /// Only after a command about a moment that a shot shows: all shots of its film that show
+        /// that too, when there are others.
+        shownIn: List(&Text) => maybe,
         /// Only after `layer.mergeDown` and `layer.convert`: what became of each layer.
         baked: List(&BAKED) => maybe,
         /// Only after `placement.delete`: what looked at it. It looks where that was last.
@@ -782,6 +785,70 @@ pub(crate) const FILM_FRAMES: Shape = named!["FilmFrames":
     goesOn: OrNull(&Whole),
     /// Whether that shot gets longer by itself.
     lastShotAuto: Yes,
+];
+
+pub(crate) const FILM_AT: Shape = named!["FilmAt":
+    shot: Text,
+    /// Which picture of the shot that is, from 0 on. Below that before it begins.
+    k: Whole,
+    /// `null` when the shot shows none.
+    scene: OrNull(&Text),
+    /// The moment of the scene.
+    t: OrNull(&Whole),
+];
+
+pub(crate) const FILM_WHERE: Shape = named!["FilmWhere":
+    /// One for each moment, in the same order.
+    moments: List(&Group(group![
+        /// Every time that the film shows it, from the beginning on.
+        seen: List(&Group(group![
+            shot: Text,
+            /// The first moment of the film at which it is seen.
+            from: Whole,
+            /// The last one. That is the same, unless the scene stands still.
+            to: Whole,
+            /// The number of the frame that comes nearest to `from`.
+            frame: Whole,
+        ])),
+        /// When it is never seen, the shot that comes nearest to it. `null` when none shows the
+        /// scene.
+        beside: OrNull(&Group(group![
+            shot: Text,
+            /// So much later than all that the shot shows, or earlier when it is below 0. 0 is
+            /// somewhere that the shot jumps over.
+            by: Whole,
+            /// The moment of the film if that shot began earlier or went on. `null` when it would
+            /// never come there.
+            T: OrNull(&Whole),
+        ])),
+    ])),
+];
+
+pub(crate) const ROWS: Shape = named!["Rows":
+    /// Those that move, in the order of the scenes in the film and then of the list of things.
+    rows: List(&Group(group![
+        placement: Text,
+        scene: Text,
+        /// From when to when it moves. In a film these are several when it is seen again.
+        bars: List(&PAIR),
+        /// Where somebody said something about it. Empty when there are too many of them.
+        marks: List(&Group(group![
+            /// The moment of the film, or of the scene when that is seen alone.
+            at: Whole,
+            /// `null` when the scene is seen alone.
+            shot: OrNull(&Text),
+            /// The moment of the scene.
+            t: Whole,
+            /// The point of its path to which it comes there.
+            point: OrNull(&Text),
+        ])),
+        /// How many of them there are, each counted once.
+        of: Whole,
+    ])),
+    /// So many others move too.
+    more: Whole,
+    /// Which parts of the scene the film shows, when that is seen alone.
+    used: List(&Group(group![shot: Text, from: Whole, to: Whole])),
 ];
 
 pub(crate) const FRAMES_AT: Shape = Group(group![

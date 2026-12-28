@@ -3,10 +3,10 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesAt,
-    FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf,
-    OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, TurningOf,
-    Under, WhereIs, WordsMissing,
+    AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FilmAt, FilmWhere,
+    FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn,
+    MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead,
+    TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -35,6 +35,7 @@ use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
+use crate::rows;
 use crate::sounds::answer_sounds;
 
 /// What is not in a picture because it could not be calculated, and why.
@@ -114,6 +115,17 @@ pub struct Around<'a> {
 /// {"fps":[24,1], "length":1764000000, "frames":60,
 ///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60, "before":0, "jump":null}],
 ///  "goesOn":1058400000, "lastShotAuto":false}
+///
+/// {"name":"film.at", "args":{"film":"fi_…", "T":1764000000}}
+/// {"shot":"sh_…", "k":0, "scene":"sc_…", "t":1764000000}
+///
+/// {"name":"film.where", "args":{"film":"fi_…", "scene":"sc_…", "moments":[0,2822400000]}}
+/// {"moments":[{"seen":[{"shot":"sh_…", "from":0, "to":0, "frame":0}], "beside":null},
+///             {"seen":[], "beside":{"shot":"sh_…", "by":1058400001, "T":3528000000}}]}
+///
+/// {"name":"timeline.rows", "args":{"film":"fi_…"}}
+/// {"rows":[{"placement":"pl_…", "scene":"sc_…", "bars":[[0,1763999999]],
+///           "marks":[{"at":0, "shot":"sh_…", "t":0, "point":"pt_…"}], "of":3}], "more":0, "used":[]}
 ///
 /// {"name":"time.read", "args":{"text":"705", "as":"film", "film":"fi_…"}}
 /// {"t":5086200000, "frame":173, "text":"00:00:07:05"}
@@ -227,6 +239,9 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(object([("at", at.write())]))
         }
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
+        "film.at" => rows::answer_at(project, &FilmAt::read(args)?),
+        "film.where" => rows::answer_where(project, &FilmWhere::read(args)?),
+        "timeline.rows" => rows::answer_rows(project, TimelineRows::read(args)?),
         "film.framesAt" => film::answer_frames_at(project, &FramesAt::read(args)?),
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
@@ -312,7 +327,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.framesAt, film.sounds, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.at, film.where, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

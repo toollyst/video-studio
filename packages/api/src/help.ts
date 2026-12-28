@@ -466,6 +466,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
     },
   },
+  "film.at": {
+    help: "What a film shows at a moment: which shot, and which moment of its scene.",
+    args: {
+      film: "The film.",
+      T: "The moment of the film.",
+      shot: "The shot that is meant, as if it had begun before and went on after its end. Without it the one that is seen then.",
+    },
+  },
   "film.choose": {
     help: "Chooses the film that the timeline and everything else is about, and looks at it.",
     args: {
@@ -526,6 +534,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "The tracks of a film, and when every sound on them begins and ends.",
     args: {
       film: "The film.",
+    },
+  },
+  "film.where": {
+    help: "When a film shows these moments of a scene: never, once, or several times.",
+    args: {
+      film: "The film.",
+      scene: "The scene.",
+      moments: "The moments of the scene.",
     },
   },
   "find.open": {
@@ -1639,9 +1655,17 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Which moment somebody means who types one: `7:05` and `705` are 7 seconds and 5 frames, `+12` is 12 frames later, `7.2s`, `173f` and `3.2+0.5` are counted from the beginning. How long something is and how much later are read in the same way.",
     args: {
       text: "What was typed.",
-      as: "A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame.",
+      as: "A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only `film` goes to the nearest frame, and `moment` is a moment of the film too.",
       film: "The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.",
       now: "What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now.",
+    },
+  },
+  "timeline.rows": {
+    help: "When what moves, in the time of a film, or of one of its scenes alone.",
+    args: {
+      film: "The film.",
+      scene: "A scene of which all is wanted, in its own time.",
+      chosen: "Those that have a row in any case. Of all others only the first ones do.",
     },
   },
   "under": {
