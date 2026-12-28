@@ -536,9 +536,9 @@ define! {
     App "picture.add" -> NOTHING, Person, Long, ["그림 넣기", "Add a picture"] when ["engine"],
     AddPicture {}
 
-    /// Lets somebody choose a WAV, FLAC, MP3, M4A, AAC or OGG file, keeps it with the project and
-    /// lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes
-    /// along with the shot there, and music and ambience with the film.
+    /// Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project
+    /// and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks
+    /// goes along with the shot there, and music and ambience with the film.
     App "sound.add" -> NOTHING, Person, Long, ["소리 파일 넣기", "Add a sound file"]
         when ["engine", "film"],
     AddSound {

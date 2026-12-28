@@ -41,7 +41,7 @@ kino <command>
         keeps these pictures and sounds with the project, and says what each one is: one line of
         JSON. entity.setMaterial puts a picture on a surface, and audio.addClip a sound on a
         track, by its \"asset\". PNG, JPEG, WebP, WAV, FLAC, MP3, M4A,
-        AAC and OGG are fine.
+        AAC, OGG and OPUS are fine.
 
   ask <project folder> where <what> <time> [<time> ...]
         says where something in a scene is at these times, which way it looks and how fast it

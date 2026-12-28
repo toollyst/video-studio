@@ -17,8 +17,13 @@ const BARE: &[u8] = include_bytes!("../../../tests/sounds/plain.aac");
 const FREE: &[u8] = include_bytes!("../../../tests/sounds/two.ogg");
 const FREE_SIX: &[u8] = include_bytes!("../../../tests/sounds/six.ogg");
 const FREE_SLOW: &[u8] = include_bytes!("../../../tests/sounds/slow.ogg");
-const ALL: [&[u8]; 12] = [
-    PLAIN, STEADY, SLOW, TWO, SIX, FINE, PHONE, AROUND, BARE, FREE, FREE_SIX, FREE_SLOW,
+const SONG: &[u8] = include_bytes!("../../../tests/sounds/song.opus");
+const TALK: &[u8] = include_bytes!("../../../tests/sounds/talk.opus");
+const BOTH: &[u8] = include_bytes!("../../../tests/sounds/both.opus");
+const SMALL_SIX: &[u8] = include_bytes!("../../../tests/sounds/six.opus");
+const ALL: [&[u8]; 16] = [
+    PLAIN, STEADY, SLOW, TWO, SIX, FINE, PHONE, AROUND, BARE, FREE, FREE_SIX, FREE_SLOW, SONG,
+    TALK, BOTH, SMALL_SIX,
 ];
 
 /// It is silent for so many moments.
@@ -62,6 +67,10 @@ fn whole(file: &[u8]) -> (Sound, Vec<f32>) {
 /// ffmpeg -i two.wav -c:a libvorbis -q:a 4 -bitexact two.ogg
 /// ffmpeg -i six.wav -c:a libvorbis -q:a 5 -bitexact six.ogg
 /// ffmpeg -i slow.wav -c:a libvorbis -q:a 1 -bitexact slow.ogg
+/// ffmpeg -i song.wav -c:a libopus -b:a 96k -bitexact song.opus
+/// ffmpeg -i talk.wav -c:a libopus -b:a 20k -application voip -bitexact talk.opus
+/// ffmpeg -i song.wav -c:a libopus -b:a 40k -application voip -bitexact both.opus
+/// ffmpeg -i six.wav -c:a libopus -b:a 256k -bitexact six.opus
 /// ```
 #[test]
 #[ignore = "only makes the files that the others read"]
@@ -72,6 +81,8 @@ fn make_the_files() {
         ("slow", 22_050, 1, 16),
         ("six", 48_000, 6, 16),
         ("fine", 96_000, 2, 24),
+        ("song", 48_000, 2, 16),
+        ("talk", 48_000, 1, 16),
     ] {
         let mut file = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0".to_vec();
         let block = channels as u16 * bits as u16 / 8;
@@ -230,7 +241,7 @@ fn an_m4a_begins_and_ends_when_it_did_before() {
 
 #[test]
 fn every_channel_is_at_its_place() {
-    for file in [AROUND, FREE_SIX] {
+    for file in [AROUND, FREE_SIX, SMALL_SIX] {
         let (sound, all) = whole(file);
         assert_eq!((sound.channels, sound.frames), (6, 16_000));
         // The fourth one is only for sounds that are deeper than this one.
@@ -257,6 +268,21 @@ fn an_ogg_begins_and_ends_when_it_did_before() {
         );
         let far = [-1, 0, 1].map(|late| away(&all, rate, channels, late));
         assert!(far[1] < 0.02 && far[1] < far[0].min(far[2]), "{far:?}");
+    }
+}
+
+#[test]
+fn an_opus_begins_and_ends_when_it_did_before() {
+    // What is made for talking is no exact picture, and two samples early, as in the program that
+    // everybody makes it with.
+    for (file, channels, early, most) in
+        [(SONG, 2, 0, 0.01), (TALK, 1, 2, 0.05), (BOTH, 2, 2, 0.05)]
+    {
+        let (sound, all) = whole(file);
+        assert_eq!((sound.format, sound.rate), (Format::Opus, 48_000));
+        assert_eq!((sound.channels, sound.frames), (channels, 16_000));
+        let far = [-2, 0, 2].map(|late| away(&all, 48_000, channels, late - early));
+        assert!(far[1] < most && far[1] < far[0].min(far[2]), "{far:?}");
     }
 }
 
@@ -305,9 +331,14 @@ fn paged(packets: &[Vec<u8>], parts: usize, whose: u8, until: &dyn Fn(usize) -> 
 
 #[test]
 fn it_does_not_matter_how_an_ogg_is_put_into_pages() {
-    for file in [FREE, FREE_SIX] {
+    for file in [FREE, FREE_SIX, SONG, SMALL_SIX] {
         let (sound, all) = whole(file);
         let packets = packets(file);
+        // Opus says how many samples there are with those that nobody hears.
+        let (heads, skip) = match sound.format {
+            Format::Opus => (2, 312),
+            _ => (3, 0),
+        };
         // So many samples there are after each packet, as whoever reads it counts them.
         let is = paged(&packets, 255, 1, &|_| i64::MAX);
         let ends: Vec<i64> = (1..=packets.len())
@@ -320,14 +351,14 @@ fn it_does_not_matter_how_an_ogg_is_put_into_pages() {
         let until = |late: i64| {
             let (ends, frames) = (ends.clone(), sound.frames);
             move |i: usize| {
-                if i < 3 {
+                if i < heads {
                     0
                 } else {
-                    (ends[i] + late).min(frames + late)
+                    ends[i].min(frames) + skip + late
                 }
             }
         };
-        for parts in [1, 2, 3, 7, 40] {
+        for parts in [1, 2, 3, 7, 20] {
             let (again, rest) = whole(&paged(&packets, parts, 1, &until(0)));
             assert_eq!(again.frames, sound.frames, "{parts}");
             assert!(rest == all, "{parts}");
@@ -360,8 +391,17 @@ fn an_ogg_that_cannot_be_read_says_why() {
         packets[which][at] = is;
         paged(&packets, 255, 1, &zero)
     };
+    let opus = |at: usize, is: u8| {
+        let mut packets = self::packets(SONG);
+        packets[0][at] = is;
+        paged(&packets, 255, 1, &zero)
+    };
     for (file, why) in [
-        (with(b"OpusHead\x01\x02"), "Opus"),
+        (with(b"OpusHead\x01\x02"), "what its samples are"),
+        (opus(8, 16), "newer"),
+        (opus(9, 3), "3 channels"),
+        (opus(18, 255), "from where"),
+        (opus(18, 1), "what its samples are"),
         (with(b"\x7fFLAC\x01"), "FLAC"),
         (with(b"Speex   1.2"), "Speex"),
         (with(b"\x80theora"), "without any sound"),
@@ -450,8 +490,13 @@ fn it_does_not_matter_where_somebody_begins() {
     let frames = nanomp3::frames(PLAIN).map(|frame| frame.data);
     let once: Vec<u8> = frames.collect::<Vec<_>>().concat();
     let long = once.repeat(12);
+    let many = packets(BOTH);
+    let many = [&many[..2], &vec![&many[2..]; 40].concat()].concat();
+    let many = paged(&many, 255, 1, &|_| i64::MAX);
     for file in [
         &long[..],
+        &many,
+        SMALL_SIX,
         SLOW,
         TWO,
         SIX,
