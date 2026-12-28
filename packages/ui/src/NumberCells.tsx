@@ -20,9 +20,9 @@ type NumberCellsProps<Its extends Turn> = {
   values: number[];
   /** What they are by now, when that can be something else than what is shown yet. */
   ask?: (() => Promise<number[] | undefined>) | undefined;
-  show: (x: number) => string;
+  show: (x: number, at: number) => string;
   /** What else there is to say about each of them. */
-  more?: ((x: number) => { title: string; mark?: Mark }) | undefined;
+  more?: ((x: number, at: number) => { title: string; mark?: Mark }) | undefined;
   /** Stands behind them. */
   unit?: string;
   mark?: Mark | undefined;
@@ -35,7 +35,7 @@ type NumberCellsProps<Its extends Turn> = {
   /** Whether an empty field says something too. */
   empty?: boolean;
   /** What a text means, or nothing when whoever typed it was told why it means none. */
-  read: (text: string, was: number, turn?: Its) => Promise<number | undefined>;
+  read: (text: string, was: number, turn?: Its, at?: number) => Promise<number | undefined>;
   enter: (values: number[], by: By, turn?: Its) => Promise<boolean>;
   turn?: () => Its;
   /** How one of them is dragged, when it can be. */
@@ -69,8 +69,8 @@ export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
     about,
     values,
     ask,
-    read: (text, was = Number.NaN, turn) =>
-      empty && !text.trim() ? Number.NaN : read(text, was, turn),
+    read: (text, was = Number.NaN, turn, at) =>
+      empty && !text.trim() ? Number.NaN : read(text, was, turn, at),
     enter,
     turn,
   });
@@ -102,13 +102,13 @@ export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
     <>
       {labels.map((label, at) => {
         const x = held?.at === at ? held.x : (values[at] ?? Number.NaN);
-        const its = Number.isNaN(x) ? undefined : more?.(x);
+        const its = Number.isNaN(x) ? undefined : more?.(x, at);
         const title = its ? `${its.title}. ${props.title}` : props.title;
         return (
           <Fragment key={label}>
             <Cell
               {...{ label, at, does, hint, begin }}
-              is={Number.isNaN(x) ? "" : show(x)}
+              is={Number.isNaN(x) ? "" : show(x, at)}
               title={off ?? title}
               off={off !== undefined}
               going={row.going}

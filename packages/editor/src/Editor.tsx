@@ -972,7 +972,12 @@ export function Editor() {
     turn: useSteady(newTurn),
   };
   const count = countOf(settings);
-  const cells: Cells = useSame({ run, ...ways, count });
+  const numberOf = useSteady((id: string) => {
+    const film = byId(outline?.shots ?? [], id)?.film;
+    const its = outline?.shots.filter((shot) => shot.film === film) ?? [];
+    return its.findIndex((shot) => shot.id === id) + 1;
+  });
+  const cells: Cells = useSame({ run, ...ways, count, numberOf });
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
@@ -2386,6 +2391,27 @@ export function Editor() {
           choose={chooseSound}
           run={run}
           at={seen.film?.id === settings.id && whole ? startOf(n, settings.fps) / whole : undefined}
+        />
+      )}
+      {settings && later && (seen.film?.id === settings.id || seen.scene) && (
+        <later.Rows
+          key={`${settings.id} ${seen.scene?.id ?? ""}`}
+          engine={engine}
+          outline={outline}
+          film={settings}
+          scene={seen.scene?.id}
+          whole={whole}
+          chosen={every}
+          on={on}
+          at={seen.film ? startOf(n, settings.fps) : flicks(time.seconds)}
+          choose={(placement, point) => {
+            choose(placement);
+            setPoints(point ? { placement, points: [point] } : undefined);
+          }}
+          go={(t) => {
+            if (seen.film) goInFilm(nearestFrame(t, settings.fps));
+            else go({ seconds: t / FLICKS_PER_SECOND });
+          }}
         />
       )}
       {settings && later ? (

@@ -9,6 +9,7 @@ import type { Chosen } from "../move/layer.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
+import { useFilmTime } from "./film.ts";
 import { short as exact, type How, Numbers, useLength, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
@@ -91,17 +92,28 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
         <p>These are of another layer than the one that changes go into</p>
       )}
       {last.levels.map((one) => (
-        <Row key={one.level} {...{ one, targets, tell, about }} back={(clock?.speed ?? 1) < 0} />
+        <Row
+          key={one.level}
+          {...{ one, targets, tell, about, engine }}
+          back={(clock?.speed ?? 1) < 0}
+          // What is in its own time is no moment of the scene.
+          film={clock?.usual ? now.film?.id : undefined}
+          scene={placement.scene}
+          shot={now.moment?.shot}
+        />
       ))}
     </fieldset>
   );
 }
 
 /** `back` is whether its own time runs back. */
-type RowProps = { one: RigLevel; targets: Options; tell: Tell; about: About; back: boolean };
+type RowProps = { one: RigLevel; targets: Options; tell: Tell; about: About; back: boolean } & Pick<
+  Parameters<typeof useFilmTime>[0],
+  "engine" | "film" | "scene" | "shot"
+>;
 
 /** One level. It is only drawn again when it does something else itself. */
-const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
+const Row = memo(function Row({ one, targets, tell, about, back, ...where }: RowProps) {
   const { on, spans, why } = one;
   const level = one.level as Level;
   const called = CALLED[level];
@@ -116,6 +128,12 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
     const begins = (span?: RigSpan) => span && onScreen(span.range, back)[0];
     choose(spans.findIndex((span, n) => begins(span) !== begins(before[n])));
   }
+  // Two for each: when it begins and when it stops.
+  const times = spans.flatMap(({ range }) => {
+    const [begins, stops] = onScreen(range, back);
+    return [begins ?? 0, stops ?? 0];
+  });
+  const film = useFilmTime(where, times);
   const at = Math.min(chosen, Math.max(spans.length - 1, 0));
   const span: RigSpan | undefined = spans[at];
   const kind = span?.kind ?? FIRST[level];
@@ -152,12 +170,12 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
     setBefore(spans);
     if (!(await tell("camera.addSpan", begun(), true))) setBefore(undefined);
   };
-  const named = (span: RigSpan) => {
+  const named = (span: RigSpan, at: number) => {
     const name = targets.find(([id]) => id === span.target)?.[1] ?? "something that is gone";
     const what = span.kind === "look" ? `look at ${name}` : span.kind;
     const [begins = null, stops = null] = onScreen(span.range, back);
-    const since = begins === null ? "– " : textOf(begins);
-    const until = stops === null ? " –" : `${begins === null ? "" : "–"}${textOf(stops)}`;
+    const since = begins === null ? "– " : film.text(2 * at);
+    const until = stops === null ? " –" : `${begins === null ? "" : "–"}${film.text(2 * at + 1)}`;
     const time = span.range ? since + until : "always";
     return `${time} · ${what} · ${textOf(span.blend)} blend`;
   };
@@ -175,14 +193,14 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
       </label>{" "}
       {why}
       <ol>
-        {spans.map((span) => (
+        {spans.map((span, at_) => (
           <li key={span.span}>
             <Do
               name="camera.explain"
               aria-pressed={span.span === at}
               onClick={() => choose(span.span)}
             >
-              {named(span)}
+              {named(span, at_)}
             </Do>{" "}
             {Math.round(span.weight * 100)}%
           </li>
@@ -227,11 +245,20 @@ const Row = memo(function Row({ one, targets, tell, about, back }: RowProps) {
         <Numbers
           about={String(at)}
           as="moment"
+          inFilm={film.as === "film" ? 0 : undefined}
           labels={["from", "for", "blend"].map((label) => `${called} ${label}`)}
-          values={[begins, lasts, span.blend].map((time) => time ?? Number.NaN)}
+          values={[
+            begins === null ? Number.NaN : film.value(2 * at),
+            lasts ?? Number.NaN,
+            span.blend,
+          ]}
           empty
           does="camera.setRig"
-          args={([from = 0, long = 0, blend = 0], how) => {
+          args={async ([to = 0, long = 0, blend = 0], how) => {
+            const stays = Number.isNaN(to) || to === film.value(2 * at);
+            const was = Number.isNaN(to) ? to : (begins ?? to);
+            const from = stays ? was : await film.ofScene(2 * at, to, how.hand);
+            if (from === undefined) return undefined;
             const its = { level, span: at, blend };
             if (Number.isNaN(blend)) return undefined;
             // An empty end or beginning is none.

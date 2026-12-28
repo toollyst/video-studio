@@ -131,9 +131,11 @@ export type QuestionName =
   | "engine.card"
   | "engine.views"
   | "entity.mesh"
+  | "film.at"
   | "film.frames"
   | "film.framesAt"
   | "film.sounds"
+  | "film.where"
   | "history.list"
   | "history.size"
   | "material.notDrawn"
@@ -154,6 +156,7 @@ export type QuestionName =
   | "project.tryCalc"
   | "shot.seen"
   | "time.read"
+  | "timeline.rows"
   | "under"
   | "value.explain"
   | "value.fields"
@@ -855,6 +858,15 @@ export type Args = {
     /** The last moment. The frame that is seen then is in it too. Without these three, as chosen. */
     to?: number | null | undefined;
   };
+  /** What a film shows at a moment: which shot, and which moment of its scene. */
+  "film.at": {
+    /** The film. */
+    film: string;
+    /** The moment of the film. */
+    T: number;
+    /** The shot that is meant, as if it had begun before and went on after its end. Without it the one that is seen then. */
+    shot?: string | null | undefined;
+  };
   /** Chooses the film that the timeline and everything else is about, and looks at it. */
   "film.choose": {
     /** The film. */
@@ -922,6 +934,15 @@ export type Args = {
   "film.sounds": {
     /** The film. */
     film: string;
+  };
+  /** When a film shows these moments of a scene: never, once, or several times. */
+  "film.where": {
+    /** The film. */
+    film: string;
+    /** The scene. */
+    scene: string;
+    /** The moments of the scene. */
+    moments: number[];
   };
   /** Finds anything that can be done and does it. When it is open already it is closed. */
   "find.open": {
@@ -2125,12 +2146,21 @@ export type Args = {
   "time.read": {
     /** What was typed. */
     text: string;
-    /** A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only a moment of the film goes to the nearest frame. */
-    as: "film" | "start" | "scene" | "length" | "shift";
+    /** A moment of the film, what its first frame is called, a moment of a scene, how long something is, or how much later. Only `film` goes to the nearest frame, and `moment` is a moment of the film too. */
+    as: "film" | "moment" | "start" | "scene" | "length" | "shift";
     /** The film, for its rate and its first timecode. Without it 24 frames in a second, from 0. */
     film?: string | null | undefined;
     /** What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now. */
     now?: number | null | undefined;
+  };
+  /** When what moves, in the time of a film, or of one of its scenes alone. */
+  "timeline.rows": {
+    /** The film. */
+    film: string;
+    /** A scene of which all is wanted, in its own time. */
+    scene?: string | null | undefined;
+    /** Those that have a row in any case. Of all others only the first ones do. */
+    chosen?: string[] | null | undefined;
   };
   /** The place on which something stands. `null` when it hangs in the air. */
   "under": {
@@ -2604,6 +2634,7 @@ export type Answers = {
   "export.sound": Record<string, never> | Refused;
   "export.stop": Record<string, never> | Refused;
   "export.video": Record<string, never> | Refused;
+  "film.at": FilmAt | Refused;
   "film.choose": Record<string, never> | Refused;
   "film.create": Done | Refused;
   "film.frames": FilmFrames | Refused;
@@ -2615,6 +2646,7 @@ export type Answers = {
   "film.setGrade": Done | Refused;
   "film.setLastShotAuto": Done | Refused;
   "film.sounds": FilmSounds | Refused;
+  "film.where": FilmWhere | Refused;
   "find.open": Record<string, never> | Refused;
   "help.show": Record<string, never> | Refused;
   "history.goTo": Done | Refused;
@@ -2782,6 +2814,7 @@ export type Answers = {
   "sound.add": Record<string, never> | Refused;
   "sound.listen": Record<string, never> | Refused;
   "time.read": TimeRead | Refused;
+  "timeline.rows": Rows | Refused;
   "under": {
     at: Point | null;
   } | Refused;
@@ -3009,6 +3042,8 @@ export type Done = {
   frames?: Recount;
   /** Only after a command about when something is where on its path: what is slower now than somebody said, because it would have to go back or be there in no time. */
   less?: Less[];
+  /** Only after a command about a moment that a shot shows: all shots of its film that show that too, when there are others. */
+  shownIn?: string[];
   /** Only after `layer.mergeDown` and `layer.convert`: what became of each layer. */
   baked?: Baked[];
   /** Only after `placement.delete`: what looked at it. It looks where that was last. */
@@ -3084,6 +3119,16 @@ export type Fields = {
     /** Whether nothing happens because of it yet. */
     asleep: boolean;
   }[];
+};
+
+export type FilmAt = {
+  shot: string;
+  /** Which picture of the shot that is, from 0 on. Below that before it begins. */
+  k: number;
+  /** `null` when the shot shows none. */
+  scene: string | null;
+  /** The moment of the scene. */
+  t: number | null;
 };
 
 export type FilmFrames = {
@@ -3181,6 +3226,30 @@ export type FilmSounds = {
     heard: boolean;
     /** What is not as it should be, for people. */
     say: string[];
+  }[];
+};
+
+export type FilmWhere = {
+  /** One for each moment, in the same order. */
+  moments: {
+    /** Every time that the film shows it, from the beginning on. */
+    seen: {
+      shot: string;
+      /** The first moment of the film at which it is seen. */
+      from: number;
+      /** The last one. That is the same, unless the scene stands still. */
+      to: number;
+      /** The number of the frame that comes nearest to `from`. */
+      frame: number;
+    }[];
+    /** When it is never seen, the shot that comes nearest to it. `null` when none shows the scene. */
+    beside: {
+      shot: string;
+      /** So much later than all that the shot shows, or earlier when it is below 0. 0 is somewhere that the shot jumps over. */
+      by: number;
+      /** The moment of the film if that shot began earlier or went on. `null` when it would never come there. */
+      T: number | null;
+    } | null;
   }[];
 };
 
@@ -3693,6 +3762,37 @@ export type RigSpan = {
   /** What it says of its numbers. */
   values: unknown;
   seed: number;
+};
+
+export type Rows = {
+  /** Those that move, in the order of the scenes in the film and then of the list of things. */
+  rows: {
+    placement: string;
+    scene: string;
+    /** From when to when it moves. In a film these are several when it is seen again. */
+    bars: [number, number][];
+    /** Where somebody said something about it. Empty when there are too many of them. */
+    marks: {
+      /** The moment of the film, or of the scene when that is seen alone. */
+      at: number;
+      /** `null` when the scene is seen alone. */
+      shot: string | null;
+      /** The moment of the scene. */
+      t: number;
+      /** The point of its path to which it comes there. */
+      point: string | null;
+    }[];
+    /** How many of them there are, each counted once. */
+    of: number;
+  }[];
+  /** So many others move too. */
+  more: number;
+  /** Which parts of the scene the film shows, when that is seen alone. */
+  used: {
+    shot: string;
+    from: number;
+    to: number;
+  }[];
 };
 
 export type SceneRow = {

@@ -117,9 +117,10 @@ pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
     let names = names.unwrap_or(Timecode::midnight(FrameRate::default()));
     let (mut all, name, fixed);
     match args.kind.as_str() {
-        kind @ ("film" | "scene" | "length" | "shift") => {
+        kind @ ("film" | "moment" | "scene" | "length" | "shift") => {
             let (names, read) = match kind {
                 "film" => (names, names.read(&typed, now)),
+                "moment" => (names, names.read_exactly(&typed, Sign::From(now))),
                 _ => {
                     let names = names.from_zero();
                     let signs = match kind {
@@ -138,7 +139,7 @@ pub fn read_time(project: &Project, args: TimeRead) -> Result<Json, Refusal> {
             (name, fixed) = names.read_start(&typed).map_err(unread)?;
         }
         other => {
-            let all = "film, start, scene, length or shift";
+            let all = "film, moment, start, scene, length or shift";
             let why = format!("nothing can be read as \"{other}\", only as {all}");
             return Err(Refusal::bad(why));
         }

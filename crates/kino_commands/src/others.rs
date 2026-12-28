@@ -9,11 +9,11 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
-    FILM_SOUNDS, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH,
-    MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
-    PROBLEMS, PROJECTS, REFUSED, RIG, SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE,
-    TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_AT,
+    FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING,
+    LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES,
+    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN, SIGHT, SLEEPING, SNAP,
+    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -421,6 +421,43 @@ define! {
         film: FilmId,
     }
 
+    /// What a film shows at a moment: which shot, and which moment of its scene.
+    Question "film.at" -> Either(&[FILM_AT, REFUSED]), See, Quick,
+        ["영화의 이 순간에 무엇이", "What a film shows at a moment"],
+    FilmAt {
+        /// The film.
+        film: FilmId,
+        /// The moment of the film.
+        film_t as "T": Time,
+        /// The shot that is meant, as if it had begun before and went on after its end. Without
+        /// it the one that is seen then.
+        shot: Option<ShotId>,
+    }
+
+    /// When a film shows these moments of a scene: never, once, or several times.
+    Question "film.where" -> Either(&[FILM_WHERE, REFUSED]), See, Quick,
+        ["이 순간이 영화의 어디에", "When a film shows a moment"],
+    FilmWhere {
+        /// The film.
+        film: FilmId,
+        /// The scene.
+        scene: SceneId,
+        /// The moments of the scene.
+        moments: Vec<Time> => ["[705600000]"],
+    }
+
+    /// When what moves, in the time of a film, or of one of its scenes alone.
+    Question "timeline.rows" -> Either(&[ROWS, REFUSED]), See, Quick,
+        ["타임라인의 줄", "The rows of the timeline"],
+    TimelineRows {
+        /// The film.
+        film: FilmId,
+        /// A scene of which all is wanted, in its own time.
+        scene: Option<SceneId>,
+        /// Those that have a row in any case. Of all others only the first ones do.
+        chosen: Option<Vec<PlacementId>>,
+    }
+
     /// The frames of the shot at a frame of a film that come nearest to these moments of its
     /// scene. One moment can be seen several times, when the scene runs back.
     Question "film.framesAt" -> Either(&[FRAMES_AT, REFUSED]), See, Quick,
@@ -450,8 +487,9 @@ define! {
         /// What was typed.
         text: String => ["\"7:05\"", "\"+12\"", "\"7.2s\""],
         /// A moment of the film, what its first frame is called, a moment of a scene, how long
-        /// something is, or how much later. Only a moment of the film goes to the nearest frame.
-        kind as "as": String where ["film", "start", "scene", "length", "shift"],
+        /// something is, or how much later. Only `film` goes to the nearest frame, and `moment`
+        /// is a moment of the film too.
+        kind as "as": String where ["film", "moment", "start", "scene", "length", "shift"],
         /// The film, for its rate and its first timecode. Without it 24 frames in a second, from 0.
         film: Option<FilmId>,
         /// What it is now, from which `+` and `-` go on. Without it 0. Only for how much later,

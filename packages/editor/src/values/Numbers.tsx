@@ -6,8 +6,11 @@ import { type Count, called, countOf, movedBy, timeText } from "../bridge/time.t
 import { CellsContext } from "./cells.ts";
 
 export type As = Args["amount.read"]["as"];
-/** Times are in flicks. What begins at 0, how long something is, and how much later it comes. */
-const TIMES = { moment: "scene", span: "length", shift: "shift" } as const;
+/**
+ * Times are in flicks. What begins at 0, a moment of the film, how long something is, and how much
+ * later it comes.
+ */
+const TIMES = { moment: "scene", film: "moment", span: "length", shift: "shift" } as const;
 type Timed = keyof typeof TIMES;
 type Kind = { unit: string; step: number; show: (x: number) => string };
 
@@ -26,7 +29,7 @@ export function fraction(speed: number): [number, number] {
 /** How each is shown, and how much of it one pixel is. All are in the units of the commands. */
 export const KINDS: Record<As, Kind> = {
   length: { unit: "m", step: 0.01, show: String },
-  angle: { unit: "°", step: 0.5, show: short },
+  angle: { unit: "°", step: 0.5, show: (x) => short(x) },
   lens: { unit: "mm", step: 0.1, show: String },
   temperature: { unit: "K", step: 10, show: String },
   speed: { unit: "km/h", step: 0.1 / KMH, show: (x) => (x * KMH).toFixed(1) },
@@ -56,11 +59,12 @@ const TIMED =
 const LATER = `${TIMED} -12 is 12 frames below 0.`;
 const BETWEEN = "between two frames";
 /** Every fourth pixel is a frame. */
-const timed = (count: Count) => ({
+const timed = (count: Count, isFilm: (at: number) => boolean) => ({
   unit: "",
   step: 1 / 4,
   title: TIMED,
-  show: (t: number) => called(t, count).text,
+  show: (t: number, at: number) =>
+    called(t, isFilm(at) ? { ...count, zero: count.start } : count).text,
   moved: (t: number, by: number) => movedBy(t, Math.round(by), count),
   more: (t: number) => {
     const { between, exact } = called(t, count);
@@ -84,6 +88,8 @@ type NumbersProps = {
   /** What says which moment or which of several it is, when that can be another one next. */
   about?: string | undefined;
   as: As | Timed;
+  /** Which of them is a moment of the film, when only one is. */
+  inFilm?: number | undefined;
   labels: string[];
   /** Exactly. `NaN` is an empty field. */
   values: number[];
@@ -105,10 +111,15 @@ type NumbersProps = {
 >;
 
 /** Numbers of a command. Any of them can be typed with a unit, calculated and dragged. */
-export function Numbers({ as, does, args, now, seen, after, ...more }: NumbersProps) {
+export function Numbers(props: NumbersProps) {
+  const { as, inFilm, does, args, now, seen, after, show, ...more } = props;
   const cells = use(CellsContext);
   const { drag, count = countOf() } = cells ?? {};
   const time = as in TIMES ? TIMES[as as Timed] : undefined;
+  const isFilm = (at?: number) => as === "film" || (at !== undefined && at === inFilm);
+  const kind = time ? timed(count, isFilm) : KINDS[as as As];
+  // What it says of a number can mean something else by another one behind that.
+  const says = show && ((x: number) => show(x));
   const how = (at: number, alone: boolean, hand: boolean, does: Name): How => {
     let made: How["ids"] | undefined;
     return {
@@ -123,13 +134,15 @@ export function Numbers({ as, does, args, now, seen, after, ...more }: NumbersPr
   return (
     <NumberCells
       title={TITLE}
-      {...(time ? timed(count) : KINDS[as as As])}
+      {...kind}
+      show={says ?? kind.show}
       {...(time === "shift" && { title: LATER })}
       {...more}
       does={does}
-      read={async (text, is, turn) => {
+      read={async (text, is, turn, at) => {
         const now = Number.isNaN(is) ? {} : { now: is };
-        if (time) return (await turn?.time({ text, as: time, ...now }))?.t;
+        const kind = isFilm(at) ? "moment" : time;
+        if (kind) return (await turn?.time({ text, as: kind, ...now }))?.t;
         return turn?.read({ text, as: as as As, ...now });
       }}
       {...(cells && { turn: cells.turn })}

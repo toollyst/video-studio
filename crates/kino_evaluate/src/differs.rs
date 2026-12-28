@@ -1,7 +1,8 @@
 //! How much a scene changes when something about its project does.
 
 use kino_document::{
-    Axes, During, Layer, Motion, PlacementId, Project, Rig, SceneId, SceneLength, TurnAxes,
+    Axes, During, Layer, Motion, PlacementId, PointId, Project, Rig, SceneId, SceneLength,
+    TurnAxes, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
@@ -39,6 +40,36 @@ pub fn moments_of<'a, T: Iterator<Item = Time> + 'a>(
 /// does not end.
 pub(crate) fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     moments_of(project, scene, |motion| own_moments(motion).into_iter())
+}
+
+/// All that somebody said about when something is how, in its own time and one after the other:
+/// the points of its path, and the other moments at which something is written.
+#[must_use]
+pub fn marks_of(motion: &Motion) -> Vec<(Time, Option<PointId>)> {
+    let points = that_count(motion).flat_map(points_of);
+    let mut all: Vec<_> = points.filter_map(|is| Some((is.t?, Some(is.id)))).collect();
+    all.extend(own_moments(motion).into_iter().map(|t| (t, None)));
+    for layer in that_count(motion) {
+        let keys = layer.channels.iter().flat_map(|is| &is.keys);
+        all.extend(keys.map(|key| (key.t, None)));
+        if let Value::Keys(is) = &layer.weight {
+            all.extend(is.keys.iter().map(|key| (key.t, None)));
+        }
+    }
+    // What is at a point belongs to it.
+    kino_math::sort_by(&mut all, |a, b| {
+        (a.0, a.1.is_none()).cmp(&(b.0, b.1.is_none()))
+    });
+    all.dedup_by(|next, one| next.0 == one.0 && next.1.is_none());
+    all
+}
+
+/// Whether `marks_of` has any.
+#[must_use]
+pub fn says_a_moment(motion: &Motion) -> bool {
+    let mut layers = that_count(motion);
+    layers.any(|layer| layer.channels.iter().any(|is| !is.keys.is_empty()))
+        || !own_moments(motion).is_empty()
 }
 
 fn own_moments(motion: &Motion) -> Vec<Time> {

@@ -79,6 +79,7 @@ export default defineConfig({
         "turn",
         "shuttle",
         "edges",
+        "rows",
         "picture",
         "plan",
         "play",
