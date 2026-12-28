@@ -75,7 +75,8 @@ async function pull(page: Page, from: [number, number], by: [number, number]) {
 
 /** Something is pressed until it is the box. */
 async function find(page: Page): Promise<[number, number]> {
-  for (const y of [0.55, 0.6, 0.65, 0.5]) {
+  // The lower half first: around its top is the ring that turns it.
+  for (const y of [0.65, 0.6, 0.55, 0.5]) {
     for (let x = 0.04; x < 1; x += 0.04) {
       await pull(page, [x, y], [0, 0]);
       await page.waitForTimeout(40);

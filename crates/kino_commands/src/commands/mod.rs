@@ -30,6 +30,7 @@ mod scene;
 pub(crate) mod set;
 mod shot;
 mod shot_number;
+pub(crate) mod spin;
 pub(crate) mod turning;
 mod value;
 mod whole;
@@ -51,7 +52,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent ground pin arrange motion facing turning keys layer merge rig follow clock pace points draw whole shot cut audio data batch value
+    film project entity camera scene set placement parent ground pin arrange motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut audio data batch value
 }
 
 const _: () = all_different(ABOUT);

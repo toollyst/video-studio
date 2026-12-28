@@ -14,7 +14,7 @@ use crate::work::{Done, Work, between, tidy};
 
 pub const POSITION: [Step; 2] = [Step::Field("at"), Step::Field("p")];
 pub const DIRECTION: [Step; 2] = [Step::Field("at"), Step::Field("q")];
-const SIZE: [Step; 2] = [Step::Field("at"), Step::Field("s")];
+pub const SIZE: [Step; 2] = [Step::Field("at"), Step::Field("s")];
 
 define! {
     /// Puts an entity into a scene. The same one can stand in it many times.
@@ -134,7 +134,7 @@ pub fn go_to(work: &mut Work, Move { placement: id, p }: Move) -> Done {
     work.set(Place::Placement(scene, id), &POSITION, &p)
 }
 
-fn rotate(work: &mut Work, args: Rotate) -> Done {
+pub fn rotate(work: &mut Work, args: Rotate) -> Done {
     let Rotate {
         placement: id,
         q,
@@ -316,7 +316,7 @@ pub fn take_out(work: &mut Work, all: &[PlacementId], t: Option<Time>, film: Opt
 }
 
 /// Below 0 is mirrored.
-fn size(s: [f64; 3]) -> Done<[f64; 3]> {
+pub fn size(s: [f64; 3]) -> Done<[f64; 3]> {
     if s.contains(&0.0) {
         return Err(Refusal::range("\"s\" cannot be 0 in any direction"));
     }

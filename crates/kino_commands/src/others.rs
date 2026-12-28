@@ -13,7 +13,7 @@ use crate::answers::{
     FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
     PROJECTS, REFUSED, RIG, SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ,
-    UNDER, VIEWS, WHERE,
+    TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -114,6 +114,20 @@ define! {
     FollowOf {
         /// What moves.
         placement: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
+    }
+
+    /// Around what a hand can turn something, and how it is turned at a moment.
+    Question "placement.turning" -> Either(&[TURNING, REFUSED]), See, Quick,
+        ["어떻게 돌아 있나 묻기", "How it is turned"],
+    TurningOf {
+        /// What is turned.
+        placement: PlacementId,
+        /// The shot that shows it, when that is not as in the scene.
+        shot: Option<ShotId>,
         /// The moment of the scene.
         t: Time,
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
@@ -901,6 +915,15 @@ define! {
     /// it exactly so with them. Without them there is only the arrow for its height.
     App "view.setArrows" -> NOTHING, See, Quick, ["정밀하게 옮기기", "Show the arrows that move exactly"],
     SetArrows {
+        /// Without it the other way round.
+        on: Option<bool>,
+    }
+
+    /// Whether several things are turned and sized together around their middle, or each around its
+    /// own.
+    App "view.setTogether" -> NOTHING, See, Quick,
+        ["함께 돌리기", "Turn and size several together"],
+    SetTogether {
         /// Without it the other way round.
         on: Option<bool>,
     }
