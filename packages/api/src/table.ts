@@ -1428,6 +1428,21 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "placement.align", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "정렬", en: "Line up" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "axis", is: "\"x\" or \"y\" or \"z\"", needed: true },
+      { name: "to", is: "\"start\" or \"middle\" or \"end\"", needed: true },
+      { name: "with", is: "\"first\" or \"all\"", needed: false },
+      { name: "at", is: "a number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"placements\":[\"pl_…\"],\"axis\":\"x\",\"to\":\"start\"}",
+  },
+  {
     name: "placement.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
     title: { ko: "씬에서 빼기", en: "Take out of the scene" },
     args: [
@@ -1437,6 +1452,20 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "placement.distribute", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "나누기", en: "Space evenly" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "axis", is: "\"x\" or \"y\" or \"z\"", needed: true },
+      { name: "what", is: "\"gaps\" or \"middles\"", needed: false },
+      { name: "far", is: "a number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"placements\":[\"pl_…\"],\"axis\":\"x\"}",
   },
   {
     name: "placement.drop", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -1451,6 +1480,20 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"id\":\"pl_…\",\"scene\":\"sc_…\",\"entity\":\"en_…\"}",
+  },
+  {
+    name: "placement.duplicate", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬에서 복제", en: "Duplicate in the scene" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "by", is: "a list of 3, each a number", needed: false },
+      { name: "times", is: "a whole number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"placements\":[\"pl_…\"],\"by\":[2,0,0],\"times\":2,\"seed\":\"sd_…\"}",
   },
   {
     name: "placement.growBy", kind: "command", permission: "edit", cost: "quick", cancel: false,
