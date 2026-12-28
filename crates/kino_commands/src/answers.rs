@@ -377,6 +377,8 @@ const PLACEMENT: Shape = named!["PlacementRow":
     /// Whether it says what a camera stands on.
     rig: Yes,
     pinned: Yes,
+    /// Whether pictures have it. What it is made of can change that with time.
+    shown: Yes,
 ];
 
 pub(crate) const WHERE: Shape = named!["Where":
@@ -743,6 +745,14 @@ pub(crate) const SNAP: Shape = named!["SnapAnswer":
 ];
 
 pub(crate) const IN_BOX: Shape = Group(group![placements: List(&Text)]);
+
+pub(crate) const SHOT_SEEN: Shape = Group(group![
+    placements: List(&Text),
+    /// The first frame that it did not look at, or `null` when that was all of the shot.
+    next: OrNull(&Whole),
+    /// How many frames the shot has.
+    frames: Whole,
+]);
 
 pub(crate) const UNDER: Shape = Either(&[Group(group![at: OrNull(&POINT)]), REFUSED]);
 

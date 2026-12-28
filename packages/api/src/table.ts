@@ -1490,6 +1490,16 @@ export const TABLE = [
     example: "{\"keep\":[\"pl_…\"]}",
   },
   {
+    name: "placement.reorder", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "목록에서 옮기기", en: "Move in the list of a scene" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "after", is: "pl_… or null", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"after\":\"pl_…\"}",
+  },
+  {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
     args: [
@@ -1513,6 +1523,16 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"s\":[1,1,1]}",
   },
   {
+    name: "placement.setLabel", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "하나만 이름 바꾸기", en: "Give one its own name" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "label", is: "a text", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"label\":\"A\"}",
+  },
+  {
     name: "placement.setParent", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "붙이기", en: "Attach" },
     args: [
@@ -1525,6 +1545,16 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "placement.setShow", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "보이고 숨기기", en: "Show or hide" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "picture", is: "true or false", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placements\":[\"pl_…\"],\"picture\":true}",
   },
   {
     name: "placement.toGround", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -1945,6 +1975,18 @@ export const TABLE = [
     example: "{\"shot\":\"sh_…\",\"after\":\"sh_…\"}",
   },
   {
+    name: "shot.seen", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "샷에 나오는 것", en: "What is seen in a shot" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "every", is: "a whole number", needed: false },
+      { name: "size", is: "a list of 2, each a whole number from 1", needed: false },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"n\":0,\"every\":1,\"size\":[960,540]}",
+  },
+  {
     name: "shot.setCamera", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷의 카메라 바꾸기", en: "Choose the camera of a shot" },
     args: [
@@ -2192,6 +2234,15 @@ export const TABLE = [
     ],
     when: ["scene"],
     example: "{\"x\":40}",
+  },
+  {
+    name: "view.onlyInShot", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "이 샷에 나오는 것만", en: "List only what this shot shows" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: ["filmSeen"],
+    example: "{}",
   },
   {
     name: "view.paths", kind: "app", permission: "see", cost: "quick", cancel: false,

@@ -95,7 +95,7 @@ test("everything in a project is in the lists", async ({ page }) => {
   await open(page, "tests/projects/eight-placed");
   await expect(page.getByRole("status")).toHaveText(info.name);
   const list = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
-  const rows = page.getByRole("treeitem");
+  const rows = page.locator("[role=tree] [aria-selected]");
   await expect(page.locator(ENTITIES)).toHaveText([
     "Floor (background)",
     "Crate (prop)",
@@ -106,14 +106,14 @@ test("everything in a project is in the lists", async ({ page }) => {
   await expect(page.locator(ENTITIES)).toHaveCount(info.entities);
   await expect(page.getByRole("heading", { name: "In 001 Yard" })).toBeVisible();
   await expect(rows).toHaveText([
+    "Camera A (camera)",
+    "Camera B (camera)",
     "Floor",
     "Crate",
     "Crate",
     "Top crate",
     "Ball",
     "Ball",
-    "Camera A (camera)",
-    "Camera B (camera)",
   ]);
   await expect(rows).toHaveCount(info.placements);
   await expect(rows.filter({ hasText: "(camera)" })).toHaveCount(info.cameras);
@@ -322,7 +322,7 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
     else await page.locator('[data-do="project.open"]').setInputFiles(many);
     // How long it takes is not what counts here, and the first time it can be a while.
     const all = page.locator("[role=tree] > div");
-    await expect(all).toHaveCSS("height", `${20_008 * 24}px`, { timeout: 20_000 });
+    await expect(all).toHaveCSS("height", `${20_010 * 24}px`, { timeout: 20_000 });
     await expect(page.locator('[aria-label="Frame"]')).toBeVisible();
     await expect(page.locator("[data-saved]")).toHaveText("Saved");
     longest.push(longestWork(await browser.stopTracing()));
@@ -345,7 +345,7 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
       return Math.min(...times);
     };
     const slider = document.querySelector<HTMLInputElement>("input[type=range]");
-    const rows = document.querySelectorAll<HTMLElement>("[role=treeitem]");
+    const rows = document.querySelectorAll<HTMLElement>("[role=tree] [aria-selected]");
     const time = await after(() => {
       slider?.stepUp();
       slider?.dispatchEvent(new Event("change", { bubbles: true }));
@@ -368,7 +368,7 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
       const began = begin();
       list.scrollTop = (n / 200) * (list.scrollHeight - list.clientHeight);
       list.dispatchEvent(new Event("scroll"));
-      const first = `[aria-posinset="${Math.floor(list.scrollTop / 24) + 1}"]`;
+      const first = `[role=treeitem][style*="top: ${Math.floor(list.scrollTop / 24) * 24}px"]`;
       while (!list.querySelector(first)) {
         // A timer would wait four thousandths each time.
         await new Promise((next) => {
@@ -382,7 +382,7 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
       await new Promise((next) => requestAnimationFrame(next));
     }
     scrolling.sort((a, b) => a - b);
-    const last = document.querySelector("[role=treeitem]:last-child")?.ariaPosInSet;
+    const last = document.querySelector<HTMLElement>("[role=treeitem]:last-child")?.style.top;
     const [scrolled, seldom, most] = [scrolling[99], scrolling[189], Math.max(...made)];
     return { time, choosing, room: Math.min(...rooms), scrolled, seldom, most, last };
   });
@@ -390,7 +390,7 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
   await expect(page.locator('[aria-label="Frame"]')).toHaveValue("30");
   // What was chosen is still there, although it is far away by now.
   await expect(page.locator("[role=treeitem][aria-selected=true]")).toHaveCount(1);
-  expect(busy.last).toBe("20008");
+  expect(busy.last).toBe(`${20_009 * 24}px`);
   expect(busy.most).toBeLessThan(200);
   // Half of them, within one of 60 pictures a second. It is 6 where nothing else runs, and up to
   // twice as much on the computers that test all of it.

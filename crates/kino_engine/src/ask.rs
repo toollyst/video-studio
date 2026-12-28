@@ -155,7 +155,7 @@ pub struct Around<'a> {
 /// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
 /// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. Of the `paths` it says what a
 /// hand would take there: a handle of the point `open`, or a point, or the line. `view.inBox` is
-/// answered by `Engine::in_box`: of all that is `covered` it knows only when that is asked for.
+/// answered by `Engine::ask_drawn`, as `shot.seen` is: of all that is `covered` it knows only when that is asked for.
 /// `under` is about
 /// the place on which something stands, and has `null` when it hangs in the air.
 ///
@@ -212,10 +212,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "view.landing" => answer_landing(project, around.kept, LandingOf::read(args)?),
         "view.step" => answer_step(project, around.kept, StepOf::read(args)?),
         "view.snap" => answer_snap(project, around.kept, SnapOf::read(args)?),
-        // It takes a picture that has to be drawn first, see `Engine::in_box`.
-        "view.inBox" => Err(Refusal::bad(
-            "the answer to \"view.inBox\" has to be waited for",
-        )),
+        // They take pictures that have to be drawn first, see `Engine::ask_drawn`.
+        "view.inBox" | "shot.seen" => Err(Refusal::bad("the answer to that has to be waited for")),
         "under" => {
             let Under { placement: id, t } = Under::read(args)?;
             there(project, id)?;
@@ -310,7 +308,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, under, film.frames, film.sounds, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.sounds, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -762,9 +760,9 @@ mod tests {
             r#""category":"camera","cruise":null,"speed":1,"body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
-            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false},"#,
+            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false,"shown":true},"#,
             r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"turn":{"e":[0,"#,
-            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"follows":false,"rig":false,"pinned":false}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
+            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"follows":false,"rig":false,"pinned":false,"shown":true}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

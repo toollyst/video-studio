@@ -16,7 +16,7 @@ const field = (page: Page, name: string) => page.getByLabel(name, { exact: true 
 const box = (page: Page) =>
   page
     .getByRole("tree", { name: "In this scene" })
-    .getByRole("treeitem")
+    .locator("[aria-selected]")
     .filter({ hasText: "Box" });
 const holds = (page: Page) => page.getByRole("list", { name: "Holds still" }).getByRole("listitem");
 

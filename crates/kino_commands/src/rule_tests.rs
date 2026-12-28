@@ -100,7 +100,7 @@ fn pinned(project: &Project) -> BTreeMap<Place, (Json, Option<Json>)> {
         let pinned = fields
             .iter()
             .any(|(name, is)| name == "pinned" && is.is == Is::Bool(true));
-        fields.retain(|(name, _)| name != "pinned" && name != "label");
+        fields.retain(|(name, _)| !["pinned", "label", "order"].contains(&&**name));
         pinned.then(|| (at, (is, project.record(&motion))))
     });
     all.collect()
@@ -171,7 +171,9 @@ fn whatever_is_done_nothing_is_broken() {
                             continue;
                         };
                         if let Is::Object(fields) = &mut now.is {
-                            fields.retain(|(name, _)| name != "pinned" && name != "label");
+                            fields.retain(|(name, _)| {
+                                !["pinned", "label", "order"].contains(&&**name)
+                            });
                         }
                         assert!((now, world.project.record(&motion)) == is, "{text}");
                     }

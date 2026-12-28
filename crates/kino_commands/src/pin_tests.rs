@@ -9,11 +9,11 @@ use crate::tests::World;
 use crate::value_tests::{every_field, world};
 use crate::{Code, Envelope};
 
-/// All of a record but whether it is pinned and what it is called.
+/// All of a record but whether it is pinned, what it is called and where it is in the list.
 fn rest(project: &Project, at: Place) -> Option<Json> {
     let mut is = project.record(&at)?;
     if let Is::Object(fields) = &mut is.is {
-        fields.retain(|(name, _)| name != "pinned" && name != "label");
+        fields.retain(|(name, _)| !["pinned", "label", "order"].contains(&&**name));
     }
     Some(is)
 }
