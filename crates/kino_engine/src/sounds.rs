@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use kino_audio::{
-    AacWriter, Depth, Format, Mixer, PACKET, Rate, Sound, aac_description, wav_head, write_samples,
+    AacWriter, Depth, FlacWriter, Format, Mixer, PACKET, Quality, Rate, Sound, aac_description,
+    wav_head, write_samples,
 };
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
@@ -196,7 +197,11 @@ pub struct SoundFile {
     names: Vec<(String, Vec<String>)>,
     /// What is left of the film, in samples: the part that comes next is the first one.
     left: Vec<Range<i64>>,
+    /// How many samples there are in all.
+    total: u64,
     depth: Depth,
+    /// Makes it smaller, unless it becomes a WAV file.
+    flac: Option<FlacWriter>,
     files: BTreeMap<String, Opened>,
     /// For every number of samples in a second that a file has and the film has not.
     rates: Vec<Rate>,
@@ -250,12 +255,22 @@ impl SoundFile {
             sounds: heard.sounds.len(),
             names: names.collect(),
             heard,
+            total: in_all(&left),
             left,
             depth,
+            flac: None,
             files: BTreeMap::new(),
             rates: Vec::new(),
             loud: 0,
         })
+    }
+
+    /// Makes it a FLAC file, which is smaller than a WAV file and has the very same samples.
+    /// `None` when these have a point.
+    #[must_use]
+    pub fn flac(mut self) -> Option<Self> {
+        self.flac = Some(FlacWriter::new(self.heard.rate, self.depth, self.total)?);
+        Some(self)
     }
 
     /// The hashes of all files that are heard in it.
@@ -359,7 +374,9 @@ impl SoundFile {
             sounds: heard.sounds.len(),
             names,
             heard,
+            total: in_all(&left),
             left,
+            flac: None,
             depth: depths.into_iter().find(|one| *one as i64 == depth)?,
             files: BTreeMap::new(),
             rates: Vec::new(),
@@ -370,7 +387,7 @@ impl SoundFile {
     /// How many samples are left.
     #[must_use]
     pub fn left(&self) -> i64 {
-        self.left.iter().map(|part| part.end - part.start).sum()
+        in_all(&self.left).cast_signed()
     }
 
     /// How many pieces that is.
@@ -381,11 +398,14 @@ impl SoundFile {
         self.left.iter().map(pieces).sum()
     }
 
-    /// What stands at the beginning of the file. It has to be asked for before any piece.
+    /// What stands at the beginning of the file. It always has as many bytes, but only after the
+    /// last piece it says all there is to say.
     #[must_use]
     pub fn head(&self) -> Vec<u8> {
-        let samples = u64::try_from(self.left()).unwrap_or_default();
-        wav_head(samples, self.heard.rate, self.depth)
+        match &self.flac {
+            Some(flac) => flac.head(),
+            None => wav_head(self.total, self.heard.rate, self.depth),
+        }
     }
 
     fn piece(&self) -> Range<i64> {
@@ -438,7 +458,16 @@ impl SoundFile {
     /// Adds the next piece to `to`. `false` when there is none any more.
     pub fn next(&mut self, to: &mut Vec<u8>) -> bool {
         let samples = self.samples();
-        self.loud += write_samples(samples.as_flattened(), self.depth, to);
+        match &mut self.flac {
+            Some(flac) => {
+                to.extend(flac.add(&samples).concat());
+                if self.left.is_empty() {
+                    to.extend(flac.finish().concat());
+                }
+                self.loud = flac.loud;
+            }
+            None => self.loud += write_samples(samples.as_flattened(), self.depth, to),
+        }
         !samples.is_empty()
     }
 
@@ -471,30 +500,79 @@ impl SoundFile {
     }
 }
 
-/// The same sounds for a film with pictures: packets of AAC, which every player knows. Each is
-/// [`PACKET`](Self::PACKET) moments long, and the first one is only there for the second.
+/// How many moments these parts have.
+fn in_all(parts: &[Range<i64>]) -> u64 {
+    let all: i64 = parts.iter().map(|part| part.end - part.start).sum();
+    all.unsigned_abs()
+}
+
+/// What the sounds of a film with pictures become.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Packing {
+    /// Which every player knows.
+    Aac(Quality),
+    /// Without any loss, but larger, and not every program knows it.
+    Flac,
+}
+
+impl Packing {
+    /// `flac`, or how good AAC is.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "flac" => Some(Self::Flac),
+            name => Quality::named(name).map(Self::Aac),
+        }
+    }
+}
+
+enum Packer {
+    Aac(Option<Box<AacWriter>>),
+    Flac(Box<FlacWriter>),
+}
+
+/// The same sounds for a film with pictures, as packets.
 pub struct FilmSound {
     /// What is mixed. It says which files it needs for the next piece, and gets them.
     pub file: SoundFile,
-    to: Option<AacWriter>,
+    to: Packer,
     /// How many moments are heard.
     pub samples: u64,
+    /// How many moments are in a packet.
+    pub packet: u32,
+    /// How many moments come before the first one that is heard.
+    pub before: u32,
+    /// Whether they are FLAC and not AAC.
+    pub is_flac: bool,
     /// What a player has to know before the first one.
-    pub description: [u8; 2],
+    pub description: Vec<u8>,
 }
 
 impl FilmSound {
-    /// So many moments are in a packet.
-    pub const PACKET: u32 = PACKET as u32;
-
-    /// `None` when AAC does not know so many samples in a second.
+    /// `None` when nobody can pack so many samples in a second.
     #[must_use]
-    pub fn new(file: SoundFile) -> Option<Self> {
+    pub fn new(file: SoundFile, packing: Packing) -> Option<Self> {
         let rate = file.heard.rate;
+        let (to, packet, before, description) = match packing {
+            Packing::Aac(quality) => {
+                let to = Packer::Aac(Some(Box::new(AacWriter::new(rate, quality)?)));
+                // The first packet is only there for the second one.
+                let packet = PACKET as u32;
+                (to, packet, packet, aac_description(rate)?.to_vec())
+            }
+            Packing::Flac => {
+                let to = FlacWriter::new(rate, file.depth, file.total)?;
+                let info = to.info().to_vec();
+                (Packer::Flac(Box::new(to)), FlacWriter::PACKET, 0, info)
+            }
+        };
         Some(Self {
-            to: Some(AacWriter::new(rate)?),
-            samples: file.left().unsigned_abs(),
-            description: aac_description(rate)?,
+            to,
+            samples: file.total,
+            packet,
+            before,
+            is_flac: packing == Packing::Flac,
+            description,
             file,
         })
     }
@@ -507,8 +585,19 @@ impl FilmSound {
 
     /// The packets of the next piece. `None` when there is none any more.
     pub fn packets(&mut self) -> Option<Vec<Vec<u8>>> {
-        let to = self.to.as_mut()?;
         let mut samples = self.file.samples();
+        let to = match &mut self.to {
+            Packer::Aac(to) => to,
+            Packer::Flac(to) => {
+                let mut packets = to.add(&samples);
+                if self.file.left.is_empty() {
+                    packets.extend(to.finish());
+                }
+                self.file.loud = to.loud;
+                return (!samples.is_empty()).then_some(packets);
+            }
+        };
+        to.as_ref()?;
         // Whoever plays it cuts off what is too loud. Then it is better to know.
         for x in samples.as_flattened_mut() {
             if x.abs() > 1.0 {
@@ -516,9 +605,9 @@ impl FilmSound {
                 self.file.loud += 1;
             }
         }
-        let mut packets = to.add(&samples);
-        if self.file.left() == 0
-            && let Some(to) = self.to.take()
+        let mut packets = to.as_mut()?.add(&samples);
+        if self.file.left.is_empty()
+            && let Some(to) = to.take()
         {
             packets.extend(to.finish());
         }

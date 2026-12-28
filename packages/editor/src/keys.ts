@@ -9,7 +9,10 @@ export const KEYS = {
   "history.redo": "Ctrl+Shift+Z",
   "history.undoThis": "Ctrl+Alt+Z",
   "motion.deletePoints": "Delete",
+  "motion.drawPath": "P",
   "motion.setPointAt": "Shift+P",
+  "placement.pin": "G",
+  "placement.pinOthers": "Shift+G",
   "placement.toGround": "D",
   "plan.fit": "F",
   "play.toggle": "Space",
@@ -18,6 +21,7 @@ export const KEYS = {
   "shot.join": "Delete",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "view.setSnap": "N",
   "view.swap": "V",
   "view.tool": "B",
 } as const satisfies Partial<Record<Name, string>>;
@@ -72,7 +76,13 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   }
   if (is("d") && alone) return { does: "placement.toGround" };
   if (is("f") && alone) return { does: "plan.fit" };
+  if (is("g") && alone) return { does: "placement.pin" };
+  if (is("g") && shiftKey && !(ctrlKey || metaKey || altKey)) {
+    return { does: "placement.pinOthers" };
+  }
+  if (is("n") && alone) return { does: "view.setSnap" };
   if (is("v") && alone) return { does: "view.swap" };
+  if (is("p") && alone) return { does: "motion.drawPath" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };
   return alone && (key === "Delete" || key === "Backspace") ? { does: "shot.delete" } : undefined;
 }

@@ -1,6 +1,7 @@
 // The pictures on surfaces. The engine says which ones it needs. A worker of its own reads each
 // of them, so nobody waits for that, and all the memory it took is given back in the end. Sounds
 // are read and mixed in such a worker too.
+import type { Quality } from "./codec.ts";
 import type { Says, Work } from "./jobs.ts";
 import PictureWorker from "./picture-worker.ts?worker&inline";
 
@@ -10,12 +11,14 @@ const PIECE = 8 << 20;
 /**
  * What the reader is given first. With a `name` it only says what the file is, and with a `sum`,
  * which is a SHA-256, it only reads a file that has it. A `list` is that of the sounds of a film,
- * which become a WAV file, or are `packed` for a video.
+ * and what they become: a file that ends with that, or the packets for a video.
  */
 type First =
   | { file: Blob; name: string; of: "picture" | "sound" }
   | { file: Blob; wanted: string; sum?: string | undefined }
-  | { list: Uint8Array<ArrayBuffer>; packed: boolean };
+  | { list: Uint8Array<ArrayBuffer>; into: Into };
+/** What the sounds of a film become. */
+export type Into = ".wav" | ".flac" | Quality | "flac";
 /** The files of sounds that it said it needs, each with its hash. */
 type Give = { give: [hash: string, file: Blob | undefined][] };
 export type ReaderAsk = First | Give | "next";
@@ -31,14 +34,16 @@ export type ReaderSays =
   | Mixed
   | { why: string };
 /**
- * The next piece of a file with sounds, first its head, or packets for a video, first none. For the one after that these files are
- * `needed`. So many are `left`, and after the last one it says what is in the file.
+ * The next piece of a file with sounds, or packets for a video. The first one is empty. For the one
+ * after that these files are `needed`. So many are `left`, and after the last one it says what is in
+ * the file and what stands at its beginning.
  */
 export type Mixed = {
   piece: Uint8Array<ArrayBuffer>;
   needed: string[];
   left: number;
   said: string;
+  head?: Uint8Array<ArrayBuffer>;
 };
 
 /** A worker that reads one file, or the sounds of a film, as soon as the code for that is there. */

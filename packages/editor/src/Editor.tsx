@@ -16,6 +16,7 @@ import type {
   Done,
   Eye,
   FilmLook,
+  Held,
   InTheWay,
   Left,
   Less,
@@ -26,8 +27,10 @@ import type {
   Path,
   Played,
   PlayState,
+  Point,
   Recount,
   Refused,
+  Sight,
   Used,
   What,
 } from "./bridge/messages.ts";
@@ -59,6 +62,7 @@ import { shortcut, takesText, UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import type { Carried, Vary } from "./move/carry.ts";
 import { together } from "./move/command.ts";
+import type { Drawer, Drawn } from "./move/draw.ts";
 import { pathInWorld, wayInside } from "./move/frame.ts";
 import {
   hold,
@@ -73,6 +77,7 @@ import {
 import { type Chosen, into, goesInto as intoOf, layerNames, layersIn } from "./move/layer.ts";
 import { bending, choosing, chosenOn, heldOf, type OnPath } from "./move/path.ts";
 import type { Spot } from "./move/plane.ts";
+import type { Going, Met } from "./move/snap.ts";
 import {
   byId,
   camerasIn,
@@ -177,6 +182,8 @@ const SOON = 10_000;
  * as well.
  */
 const WAITS = [0, 0, 1000, 2000, 4000, 8000, 15_000, 30_000];
+/** Nothing meets anything. Always the same, so that nothing is drawn anew for it. */
+const NO_MET: Met = [];
 /** After so long it did come back, and the next time is a first time. */
 const BACK = 60_000;
 /** What was on its way when the engine stopped can be in the project or not. */
@@ -228,6 +235,13 @@ export function Editor() {
   const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
   const [quality, setQuality] = useState<Quality>("full");
+  const [allPaths, setAllPaths] = useState(false);
+  const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
+  /** Whether there are arrows for all three axes at what is chosen. */
+  const [precise, setPrecise] = useState(false);
+  const [snapping, setSnapping] = useState({ on: false, grid: 0, things: true, onto: false });
+  /** What meets what while a hand moves something. */
+  const [met, setMet] = useState(NO_MET);
   const [second, setSecond] = useState<Second>();
   const [playing, setPlaying] = useState(false);
   /** Whether the film that was just opened has to play as soon as it is on screen, or is told to. */
@@ -300,6 +314,17 @@ export function Editor() {
   /** Whether something of the library is carried over the pictures, and how to put it down. */
   const [carrying, setCarrying] = useState(false);
   const setDown = useRef<() => void>(undefined);
+  /** The way that is being drawn, and what does that. */
+  const [drawing, setDrawing] = useState<Drawn>();
+  const drawer = useRef<Drawer>(undefined);
+  /** What was pinned at once, and all but what. */
+  const [setOf, setSetOf] = useState<{ free: string; ids: string[] }>();
+  /** When everything is done that hands did, and nobody draws any more. */
+  const idle = useSteady((): Promise<void> => {
+    const drawn = drawer.current?.finish();
+    // What a hand does from now on is not waited for.
+    return drawn ? drawn.then(() => turns.current) : turns.current;
+  });
   const [vary, setVary] = useState<Vary>({ turn: 0, size: 0 });
   /** What is typed in one field right after the other one must not bring back what was there. */
   const differs = (what: Partial<Vary>) => setVary((old) => ({ ...old, ...what }));
@@ -364,6 +389,8 @@ export function Editor() {
       gone = true;
       running.current = undefined;
       held.current = undefined;
+      drawer.current = undefined;
+      setDrawing(undefined);
       setPlaying(false);
       setBegins(false);
       const reopens = isCard || (broke && performance.now() - again.current > SOON);
@@ -458,7 +485,9 @@ export function Editor() {
   const at = flicks(time.seconds);
   useEffect(() => {
     if (!ready || !engine || !outline || waiting) return;
-    const marked = { placements: placementsOf(outline, all).map(({ id }) => id), layer: layerId };
+    const placements = placementsOf(outline, all).map(({ id }) => id);
+    const before = onion.on ? onion : undefined;
+    const marked = { placements, layer: layerId, paths: allPaths, onion: before };
     const draw = async () => {
       if (filmId) {
         const { n, t } = head();
@@ -486,6 +515,8 @@ export function Editor() {
     waiting,
     all,
     layerId,
+    allPaths,
+    onion,
     filmId,
     still,
     sceneId,
@@ -546,7 +577,7 @@ export function Editor() {
     return () => document.removeEventListener("visibilitychange", play);
   }, [begins, ready, engine, filmId, rate, waiting, playing]);
 
-  const refuse = useCallback((error: unknown, refused = false, fix?: string) => {
+  const refuse = useCallback((error: unknown, refused = false, fix?: string, at?: string) => {
     // When the engine stopped, the page says so already.
     if (!running.current) {
       dropped.current = true;
@@ -555,7 +586,7 @@ export function Editor() {
     const why = error instanceof Error ? error.message : String(error);
     // The line with "Try again" says this one, whatever needed the part.
     if (why.startsWith(UNFETCHED) || why.startsWith(NO_PANELS)) return;
-    setTrouble({ why, restart: false, refused, fix });
+    setTrouble({ why, restart: false, refused, fix, at });
   }, []);
 
   /** What was typed for something, or nothing. Then the page says why. */
@@ -788,12 +819,12 @@ export function Editor() {
     async (command: Command, inTurn = false): Promise<Done | Refused | undefined> => {
       try {
         // What was typed or done by hand comes before what is pressed right after it.
-        if (!inTurn && !command.name.startsWith("drag.")) await turns.current;
+        if (!inTurn && !command.name.startsWith("drag.")) await idle();
         const said = await running.current?.run(inTurn ? command : atThisMoment(command));
         if (!said) return said;
         if ("refused" in said) {
-          const { say, fix } = said.refused;
-          refuse(say, true, fix);
+          const { say, fix, at } = said.refused;
+          refuse(say, true, fix, at);
           return said;
         }
         // These only follow a refusal, or a key or a hand that has nothing to do with one.
@@ -811,7 +842,7 @@ export function Editor() {
         refuse(error);
       }
     },
-    [refuse, atThisMoment],
+    [refuse, atThisMoment, idle],
   );
   /** Says whether it was done. */
   const run = useCallback(
@@ -884,6 +915,8 @@ export function Editor() {
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
+    // Whoever does something else has drawn enough.
+    drawer.current?.finish();
     const before = turns.current;
     const { promise, resolve } = Promise.withResolvers<void>();
     turns.current = before.then(() => promise);
@@ -937,6 +970,18 @@ export function Editor() {
     return { ask, when: { t }, shot, says: timeText(t, countOf(settings)) };
   }
 
+  /** Where the arrows are: at the chosen point of a path, or else at the first chosen thing. */
+  function arrowsAt() {
+    if (playing || drawing) return undefined;
+    const [point] = seenOn?.points ?? [];
+    const row = paths[seenOn?.placement ?? ""]?.points.find(({ id }) => id === point);
+    const now = look.where[every[0]?.id ?? ""];
+    const its = now && "middle" in now ? now : undefined;
+    const middle = row?.middle ?? its?.middle;
+    // A point of a path has nothing above it.
+    return middle && { middle, top: row || !its ? middle[1] : its.top, all: precise };
+  }
+
   function touchAt(spot: Spot, aspect: number, { again, ...how }: Presses, eye?: Eye) {
     const [turn, now, engine] = [newTurn(), moment(atOnce(), eye), running.current];
     const touched = turn.before.then(() => {
@@ -981,37 +1026,130 @@ export function Editor() {
     over: () => setCarrying(false),
   };
 
+  /** Pins all but what is chosen. Once more lets go of those that this has pinned. */
+  async function pinOthers({ keep }: { keep?: string[] }) {
+    const free = keep ?? picked.map(({ id }) => id);
+    if (setOf && setOf.free === String(free) && stillSet.length > 0) {
+      setSetOf(undefined);
+      return command("placement.unpin", { placements: stillSet });
+    }
+    const said = await tell({ name: "placement.pinOthers", args: { keep: free } });
+    if (!said || "refused" in said) return false;
+    const ids = said.changed.flatMap(({ list, id }) => (list === "placements" ? [id] : []));
+    if (ids.length === 0) return refused("badValue", "all others are pinned already");
+    setSetOf({ free: String(free), ids });
+  }
+
+  /** Lets somebody press where what is chosen goes, or that is over. */
+  function drawPath() {
+    if (drawer.current) return drawer.current.finish();
+    const [now, one] = [moment(atOnce()), picked[0]];
+    if (!later || !now || !one) return;
+    standStill(now);
+    const grows = other === "above" && !swapped;
+    if (grows) setSwaps({ ...swaps, [room]: true });
+    drawer.current = later.draw(window, {
+      placement: one.id,
+      now,
+      into: layerId ? { into: layerId } : {},
+      engine: () => running.current,
+      moment: (isPlan) => seenIn.current(isPlan).now,
+      sight: (isPlan) => seenIn.current(isPlan).sight,
+      start: () => {
+        const it = drawer.current;
+        drawer.current = undefined;
+        const started = startDrag("motion.drawPath", now.shot);
+        // It has its own keys.
+        held.current = undefined;
+        drawer.current = it;
+        return started;
+      },
+      shows: (is) => {
+        setDrawing(is);
+        if (is) return;
+        drawer.current = undefined;
+        if (grows) setSwaps((all) => ({ ...all, [room]: false }));
+      },
+      refuse,
+    });
+  }
+  /** What is on screen now, also for what began when it was something else. */
+  const seenIn = useRef((_isPlan: boolean): { now?: Moment; sight?: Sight } => ({}));
+  seenIn.current = (isPlan) => {
+    const now = moment(atOnce(), isPlan ? plan.eye : undefined);
+    const sight = isPlan ? plan.sight : look.camera;
+    return { ...(now && { now }), ...(sight && { sight }) };
+  };
+  /** Sends how far something goes with a hand, which can be exactly to something. */
+  function goingWith(
+    touched: Touched,
+    started: Drag,
+    { by, args, only, ids, from }: Going,
+  ): Pick<Moving, "to" | "commit" | "cancel"> {
+    let went = false;
+    let over = false;
+    const end = (how: () => Promise<void>) => () => {
+      return how().finally(() => {
+        over = true;
+        setMet(NO_MET);
+      });
+    };
+    return {
+      to: (spot, other) => {
+        const way = by(spot);
+        if (!way) return;
+        const snaps = snapping.on !== other;
+        started.update(async () => {
+          let is = way;
+          if (snaps && later) {
+            const isBody = !touched.handle;
+            const what = { ids, from, way, spot, only, isBody };
+            const said = await later.snapped(running.current, touched, snapping, what);
+            is = said.way;
+            if (!over) setMet(said.met);
+          } else setMet(NO_MET);
+          went = is.some((x) => x !== 0);
+          return args(is);
+        });
+      },
+      commit: end(() => started.commit(() => went)),
+      cancel: end(started.cancel),
+    };
+  }
+
   /** Begins to move what is chosen, when that is the first thing that was touched. */
   function grab(touched: Touched, { whole, alone }: Keys, turn: Turn): Moving | undefined {
-    const held = heldOf(touched);
+    const held = touched.handle ? pointOf(touched) : heldOf(touched);
     if (held) {
       const id = newId("pt");
       const path = touched.paths?.[held.placement];
       const { name, args, says } = bending(held, path, newest.current.on, id, alone);
       const { at } = held;
       const foot = touched.foot && ([at[0], touched.foot[1], at[2]] as const);
-      const { drag } = pull(touched, at, foot && [...foot]);
+      const { drag, only } = pull(touched, at, foot && [...foot]);
       standStill(touched.moment);
       const started = startDrag(name, touched.moment.shot, turn);
       const is = touched.where[touched.placements.findIndex(({ id }) => id === held.placement)];
       let last = false;
-      const to = (spot: Spot) => {
-        const by = wayInside(is && "in" in is ? is.in : null, drag(spot));
-        if (!by) return;
-        last = by.some((x) => x !== 0);
-        started.update(args(by));
-      };
+      const goes = goingWith(touched, started, {
+        ...{ ids: [], from: at, by: drag, only },
+        args: (way) => {
+          last = way.some((x) => x !== 0);
+          return args(wayInside(is && "in" in is ? is.in : null, way) ?? [0, 0, 0]);
+        },
+      });
       const commit = async () => {
-        await (last ? started.commit() : started.cancel());
+        await goes.commit();
         if (last && held.is === "line") setPoints({ placement: held.placement, points: [id] });
       };
-      return { says, to, commit, cancel: started.cancel };
+      return { ...goes, says, commit };
     }
-    const { first } = touched;
+    const { first, handle } = touched;
     const at = touched.placements.findIndex(({ id }) => id === first?.placement);
-    const one = touched.placements[at];
-    if (!first || !one) return undefined;
-    const { goes, stays, by } = hold(touched, whole ? "whole" : "drag", first.at);
+    const one = touched.placements[handle ? 0 : at];
+    const place = handle?.at ?? first?.at;
+    if (!place || !one) return undefined;
+    const { goes, stays, by, only } = hold(touched, whole ? "whole" : "drag", place);
     const tell = () => stays[0] !== undefined && refuse(`Not everything moves: ${stays[0]}`);
     tell();
     if (goes.length === 0) {
@@ -1025,23 +1163,30 @@ export function Editor() {
         : "";
     const says = one.moves ? `Here at ${touched.moment.says}${stands}` : "Stands here all the time";
     const started = startDrag("batch", touched.moment.shot, turn);
-    let last = false;
+    const ids = goes.map(({ args }) => args.placement);
+    const is = touched.where[touched.placements.findIndex(({ id }) => id === ids[0])];
+    const from = is && "p" in is ? is.p : place;
+    const args = (way: Point) => together(whole ? "Move the whole path" : "Move", goes, way);
+    const goesOn = goingWith(touched, started, { ids, from, by, only, args });
     return {
+      ...goesOn,
       says: whole ? "Moves the whole path" : says,
-      to: (spot) => {
-        const way = by(spot);
-        if (!way) return;
-        last = way.some((x) => x !== 0);
-        started.update(together(whole ? "Move the whole path" : "Move", goes, way));
-      },
-      commit: () => (last ? started.commit() : started.cancel()).then(() => void tell()),
-      cancel: started.cancel,
+      commit: () => goesOn.commit().then(() => void tell()),
     };
+  }
+
+  /** The chosen point of a path, when the arrows are at that. */
+  function pointOf({ handle }: Touched): Held | undefined {
+    const { on } = newest.current;
+    const [id] = on?.points ?? [];
+    if (!handle || !on || !id) return undefined;
+    return { is: "point", placement: on.placement, points: [id], at: handle.at };
   }
 
   /** Something was pressed: it is chosen, or this is where what is chosen has to be now. */
   function pressAt(touched: Touched | undefined, { more, twice, again }: Pressed) {
-    if (!touched) return;
+    // Who only presses an arrow means nothing by that.
+    if (!touched || touched.handle) return;
     if (!here) {
       const held = heldOf(touched);
       if (held?.is === "point") return setPoints((on) => choosing(on, held, more));
@@ -1295,7 +1440,13 @@ export function Editor() {
     const is = store.saving.value?.state;
     const saves = is === "saving" || is === "failed";
     const gone = is === "none";
-    if (saves || isTyping() || (gone && engine?.history.value.undo)) event.preventDefault();
+    // What is made for somebody, or brought in, is nowhere else yet. The rest comes by itself.
+    const makes = list.value.some(
+      ({ kind, state }) =>
+        (kind === "export" || kind === "import") && state !== "done" && state !== "failed",
+    );
+    const loses = saves || makes || isTyping() || (gone && engine?.history.value.undo);
+    if (loses) event.preventDefault();
   });
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => leave(event);
@@ -1333,6 +1484,16 @@ export function Editor() {
   const every = placementsOf(outline, all);
   /** What a hand on the picture moves: a path in another scene has nothing to do with this one. */
   const picked = every.filter(({ scene }) => scene === inView);
+  /** Those that are still pinned of the ones that were pinned at once, around what is chosen now. */
+  const isSet = setOf?.free === String(picked.map(({ id }) => id));
+  const stillSet = (isSet ? (setOf?.ids ?? []) : []).filter(
+    (id) => outline && byId(outline.placements, id)?.pinned,
+  );
+  const isOther = drawing !== undefined && picked[0]?.id !== drawing.placement;
+  useEffect(() => {
+    // Somebody chose something else, or went elsewhere.
+    if (isOther) drawer.current?.finish();
+  }, [isOther]);
   const seenPaths = picked.flatMap(({ id, moves }): [string, Path][] => {
     const path = moves && paths[id];
     const is = look.where[id];
@@ -1402,7 +1563,7 @@ export function Editor() {
   const typedFirst = async (does: () => unknown) => {
     if (isTyping()) {
       // A number is read before it is sent.
-      await turns.current;
+      await idle();
       await running.current?.ask("engine.card");
     }
     return does();
@@ -1534,6 +1695,39 @@ export function Editor() {
     ),
     "plan.cut": planned(({ height }) => plan.setCut(height ?? undefined)),
     "view.quality": ({ quality }) => setQuality(quality),
+    "view.setOnion": ({ on, count, every }) => {
+      if ((count ?? 1) < 1 || (count ?? 1) > 10)
+        return refused("outOfRange", "there can be 1 to 10 before and after");
+      if ((every ?? 1) < 1 || (every ?? 1) > 240)
+        return refused("outOfRange", "from one to the next there can be 1 to 240 frames");
+      setOnion((is) => ({
+        on: on ?? (count || every ? true : !is.on),
+        count: count ?? is.count,
+        every: every ?? is.every,
+      }));
+    },
+    "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
+    "view.setSnap": ({ on, grid, things, onto }) => {
+      if (!((grid ?? 0) >= 0 && (grid ?? 0) <= 100))
+        return refused("outOfRange", "a step is from 0 to 100 meters");
+      const isMore = [grid, things, onto].some((one) => typeof one !== "undefined" && one !== null);
+      setSnapping((is) => ({
+        on: on ?? (isMore || !is.on),
+        grid: grid ?? is.grid,
+        things: things ?? is.things,
+        onto: onto ?? is.onto,
+      }));
+    },
+    "view.paths": ({ all }) => setAllPaths((is) => all ?? !is),
+    "path.to": ({ point, nth, higher, aside }) => {
+      const [width, height] = shapeOf(settings?.size);
+      const at = { spot: point, aspect: width / height, isPlan: false };
+      const how = { nth: nth ?? 0, higher: higher ?? 0, aside: aside ?? 0 };
+      return drawer.current?.to(at, how);
+    },
+    "path.back": () => drawer.current?.back(),
+    "path.finish": () => drawer.current?.finish(),
+    "path.cancel": () => drawer.current?.cancel(),
     "window.second": ({ shows }) => showSecond(shows),
     "layout.resize": ({ edge, size }) => {
       const now = within({ ...sizes, [edge]: size });
@@ -1582,6 +1776,7 @@ export function Editor() {
     "export.open": (args) => exporter.current?.["export.open"](args),
     "export.size": (args) => exporter.current?.["export.size"](args),
     "export.part": (args) => exporter.current?.["export.part"](args),
+    "export.how": (args) => exporter.current?.["export.how"](args),
     "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),
@@ -1620,6 +1815,7 @@ export function Editor() {
     plan: planScene !== undefined,
     folder: picker() !== undefined,
     dragging,
+    drawing: drawing !== undefined,
     list: listed,
     later: false,
   };
@@ -1681,7 +1877,21 @@ export function Editor() {
   const own: { [N in Name]?: (args: Args[N]) => unknown } = {
     "camera.createFromView": placeCamera,
     "history.undoThis": undoThis,
+    "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
+    "placement.pin": async ({ placements = every.map(({ id }) => id) }) => {
+      const done = await command("placement.pin", { placements });
+      // Nothing can be done with it any more, so the hand is free for something else.
+      const goes = (id: string) => placementsOf(outline, [id]).some((one) => is.has(one.id));
+      const is = new Set(placements);
+      if (done) chooseAll(all.filter((id) => !goes(id)));
+      return done;
+    },
+    "placement.unpin": ({ placements }) => {
+      const pinned = every.flatMap(({ id, pinned }) => (pinned ? [id] : []));
+      return command("placement.unpin", { placements: placements ?? pinned });
+    },
+    "placement.pinOthers": pinOthers,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
     "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
       command("placement.toGround", { placements, ...more }),
@@ -1714,6 +1924,8 @@ export function Editor() {
    * Returns why nothing was done, when that is clear at once.
    */
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
+    // As long as a way is drawn, this takes back its last place.
+    if (name === "history.undo" && drawer.current) return void drawer.current.back();
     const no = why(name, facts.value, given);
     // What is on its way can be taken back too, and only the engine knows about that.
     if (no && !/^history\.(un|re)do$/.test(name)) return refused("badValue", no);
@@ -1808,6 +2020,8 @@ export function Editor() {
       chooseIn({ box, more, covered }, eye).then((why) => why && refuse(why.refused.say));
     },
     size: settings?.size,
+    handles: arrowsAt(),
+    met,
     placing: here !== undefined,
     all: every.map(({ id }) => id),
     paths: seenPaths,
@@ -2019,10 +2233,14 @@ export function Editor() {
         {left && <Edge of="left" sizes={sizes} change={setSizes} />}
         <div className="picture">
           <View
-            {...{ quality, setQuality, engine, outline, seen, look }}
+            {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
+            setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
+            {...{ precise, snapping }}
+            setSnapping={(to) => setSnapping((is) => ({ ...is, ...to }))}
             show={chooseShow}
             free={isFree}
             carrying={carrying}
+            drawing={drawing && later && <later.Drawing beside={drawing.beside} />}
             hit={below.hit}
           >
             <Picture id="main" what={big} quality={QUALITIES[quality]} {...shared} />
@@ -2088,7 +2306,19 @@ export function Editor() {
                 <Undo />{" "}
                 <Do name="motion.setPointAt" aria-pressed={here !== undefined}>
                   Be here at {says}
+                </Do>{" "}
+                <Do name="motion.drawPath" aria-pressed={drawing !== undefined}>
+                  Go there
+                </Do>{" "}
+                {every.some(({ pinned }) => pinned) ? (
+                  <Do name="placement.unpin">Pinned: let go</Do>
+                ) : (
+                  <Do name="placement.pin">Pin this</Do>
+                )}{" "}
+                <Do name="placement.pinOthers" aria-pressed={stillSet.length > 0}>
+                  Pin all others
                 </Do>
+                {drawing && <later.Places count={drawing.count} path={paths[drawing.placement]} />}
                 {group && (
                   <later.AllFields
                     key={JSON.stringify(group)}
@@ -2129,6 +2359,11 @@ export function Editor() {
       {trouble?.refused && (
         <p role="alert" key={trouble.why}>
           {trouble.why}{" "}
+          {trouble.at && (
+            <Do name="placement.unpin" given={{ placements: [trouble.at] }}>
+              Let go
+            </Do>
+          )}
           {trouble.fix && (
             <details>
               <summary data-do="view.hide">How to fix</summary>
@@ -2144,7 +2379,7 @@ export function Editor() {
           setOpen={setListed}
           engine={engine}
           tell={tell}
-          settled={() => turns.current}
+          settled={idle}
           app={app}
           here={{
             en: chosenIn(outline, chosen).entity?.id,

@@ -20,6 +20,7 @@ import type {
   LastOne,
   Look,
   Lost,
+  Marked,
   News,
   Part,
   PartOfFilm,
@@ -515,20 +516,25 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
   return { outline: JSON.parse(engine.ask(OUTLINE)), why, browser, fresh };
 }
 
+function mark(engine: Engine, { placements, layer, paths = false, onion }: Marked) {
+  const { count = 0, every = 0 } = onion ?? {};
+  engine.mark(placements.join(" "), layer, paths, count, every);
+}
+
 /** The picture and the numbers of the same moment. */
 function look(engine: Engine, view: SceneView): string {
-  const { scene, film, camera, eye, flicks, placements, layer } = view;
+  const { scene, film, camera, eye, flicks, placements } = view;
   const from = eye && JSON.stringify(eye);
   engine.chooseFilm(film);
-  engine.mark(placements.join(" "), layer);
+  mark(engine, view);
   const shown: Omit<Look, "where"> = JSON.parse(engine.showScene(scene, camera, flicks, from));
   return JSON.stringify({ ...shown, where: where(engine, placements, flicks) } satisfies Look);
 }
 
 function lookFilm(engine: Engine, view: FilmView, resized: boolean): string {
-  const { film, n, placements, layer } = view;
+  const { film, n, placements } = view;
   near = placements;
-  engine.mark(placements.join(" "), layer);
+  mark(engine, view);
   const plays = playing?.playing && playing.film === film;
   // The first picture comes by itself, and would only come later after another one of the same.
   if (plays && begins && !resized) return "null";
@@ -597,6 +603,7 @@ const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue"
 function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | undefined {
   if (!("width" in ask)) return addSounds(engine, ask);
   const { id, title, film, width, height, as, shots, from, to } = ask;
+  const { how = { quality: "normal", codec: "any" } } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
     const what = as === "video" ? "a video" : "the pictures";
@@ -636,12 +643,14 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   if (as === "pictures") return void add((says) => new PicturesWork(about, source, says));
   const all = soundsOf(engine, ask, 24);
   const sounds = all.files.size > 0 ? all : undefined;
+  const into = how.sound === "FLAC" ? "flac" : how.quality;
   const open = async ({ name, level }: Codec) => {
     await initMedia({ module_or_path: await needMedia() });
-    return new Video(name, level, width, height, rate, frames, sounds?.list, tape, called);
+    const list = sounds?.list;
+    return new Video(name, level, width, height, rate, frames, list, into, tape, called);
   };
-  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), true));
-  add((says) => new VideoWork(about, source, says, open, mix));
+  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), into));
+  add((says) => new VideoWork(about, source, says, how, open, mix));
 }
 
 /** What is heard in a film or a part of it as it is now, and the files for that. */
@@ -664,7 +673,8 @@ function addSounds(
   // Every browser plays 16 bits, and not every one more.
   const sounds = soundsOf(engine, part, as === "listen" ? 16 : 24);
   jobs.add({ id, kind: "export", title, total: 0 }, (says) => {
-    return new SoundWork(sounds, says, () => new Reader(needMedia()));
+    const into = as === "flac" ? ".flac" : ".wav";
+    return new SoundWork(sounds, says, into, () => new Reader(needMedia()));
   });
   return undefined;
 }

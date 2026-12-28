@@ -1,9 +1,11 @@
 import { useSteady } from "@kopfkino/ui";
 import { type PointerEvent, useEffect, useRef, useState, type WheelEvent } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Eye, Look, Name, Outline, Path, What } from "../bridge/messages.ts";
+import type { Eye, Look, Name, Outline, Path, Point, What } from "../bridge/messages.ts";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
+import { handleAt, handlesAt, topOf } from "../move/handles.ts";
 import type { Spot } from "../move/plane.ts";
+import type { Met } from "../move/snap.ts";
 import { placementName } from "../names.ts";
 import type { Marks as MarksOf } from "../plan/Marks.tsx";
 import type { Planned } from "../plan/usePlan.ts";
@@ -47,6 +49,10 @@ export type Shared = {
   grab: (touched: Touched, keys: Keys, turn: Turn) => Moving | undefined;
   /** Hears where the mouse is, and says what is seen there. */
   below: ReturnType<typeof useBelow>;
+  /** The arrows and squares at what is chosen, when there are any, and where a picture has them. */
+  handles: { middle: Point; top: number; all: boolean } | undefined;
+  /** What meets what while a hand moves something. */
+  met: Met;
   /** Whether the next press says where something has to be. */
   placing: boolean;
   /** What is chosen, as far as it stands somewhere. */
@@ -86,6 +92,9 @@ const TWICE = 400;
 /** Nearer than this many points of the screen it is a press and no way, and the same place. */
 const PRESS = 4;
 
+/** So near to an arrow it is taken. */
+const PRESS_ARROW = 7;
+
 /** The button in the middle, and the one on the right. */
 const [MIDDLE, RIGHT] = [1, 2];
 
@@ -110,12 +119,14 @@ type Hand = {
   does?: Moving | "around" | "box" | "nothing";
   spot: (at: Spot) => Spot;
   aspect: number;
+  /** Whether it snaps when it otherwise does not, and the other way round. */
+  other: boolean;
 };
 
 /** One picture of the moment that is on screen, and what a hand does there. */
 export function Picture(props: Props) {
   const { id, what, quality = 1, engine, refuse, outline, look, plan, lookAround, below } = props;
-  const { turn, touch, press, grab, placing, paths, points, open, all, Marks } = props;
+  const { turn, touch, press, grab, placing, paths, points, open, all, Marks, handles } = props;
   const isPlan = what === "above";
   const does: Name = isPlan ? "plan.pan" : "view.look";
   const eye = isPlan ? plan.eye : undefined;
@@ -149,7 +160,7 @@ export function Picture(props: Props) {
       else plan.draw(from, spot);
     } else if (is.does === "box") setBox([is.spot(is.from), spot]);
     else if (typeof is.does === "object") {
-      is.does.to(spot);
+      is.does.to(spot, is.other);
       setSaid({ spot, text: is.does.says });
     }
     if (!is.up) return;
@@ -184,24 +195,26 @@ export function Picture(props: Props) {
     const more = event.ctrlKey || event.metaKey;
     const spot = ([x, y]: Spot): Spot => [(x - box.x) / box.width, (y - box.y) / box.height];
     const keys = { whole: event.shiftKey, alone: event.altKey };
+    const handle = handleAt(arrows, spot(at), box.width / box.height, PRESS_ARROW / box.height);
     const before = last.current;
-    const near = Math.hypot(at[0] - before.at[0], at[1] - before.at[1]) <= PRESS;
-    const again = near && button === before.button;
+    const isNear = Math.hypot(at[0] - before.at[0], at[1] - before.at[1]) <= PRESS;
+    const again = isNear && button === before.button;
     const twice = again && event.timeStamp - before.when < TWICE;
     // Where it is said to be the same place, that does not go along with the hand.
     last.current = { at: again ? before.at : at, when: event.timeStamp, button };
     const how = { more, twice, again };
     const aspect = box.width / box.height;
     const now = { button, from: at, at, gone: at, up: false, over: false, known: button !== 0 };
-    const is: Hand = { ...now, how, keys, spot, aspect };
+    const is: Hand = { ...now, how, keys, spot, aspect, other: more };
     hand.current = is;
     below.hold(true);
     if (button !== 0) return;
     const presses = { whole: keys.whole, again, pinned: false };
     const { turn, touched } = touch(spot(at), aspect, presses, eye);
     is.turn = turn;
+    const its = handle && base && { is: handle, at: base };
     const known = (touched?: Touched) => {
-      Object.assign(is, { touched, known: true });
+      Object.assign(is, { touched: touched && { ...touched, handle: its }, known: true });
       go(is);
     };
     touched.then(known, () => known());
@@ -217,7 +230,8 @@ export function Picture(props: Props) {
     over(event);
     const is = hand.current;
     if (!is || is.up) return;
-    Object.assign(is, { at: [event.clientX, event.clientY], up });
+    const other = event.ctrlKey || event.metaKey;
+    Object.assign(is, { at: [event.clientX, event.clientY], up, other });
     go(is);
   };
   /** As if it had never touched anything. */
@@ -245,6 +259,9 @@ export function Picture(props: Props) {
   useEffect(() => () => letGo.current(), [turn, what]);
 
   const size = shapeOf(props.size);
+  const { all: every = false, middle, top = 0 } = (!placing && handles) || {};
+  const base = middle && (every ? middle : topOf(sight ?? undefined, middle, top));
+  const arrows = base ? handlesAt(sight ?? undefined, base, every) : [];
   // In a plan everything has its name already.
   const nameOf = (id: string) => (outline && !isPlan ? placementName(outline, id) : "");
   const boxes = look.leftOut.flatMap(({ placement, box }) =>
@@ -262,11 +279,14 @@ export function Picture(props: Props) {
     <Overlay
       sight={sight}
       size={size}
+      isPlan={isPlan}
       paths={ways}
       boxes={boxes}
       marks={marks}
       all={all}
       box={box}
+      handles={arrows}
+      met={props.met}
       chosen={points}
       open={open}
       hand={said}

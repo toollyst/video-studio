@@ -249,9 +249,10 @@ fn names() -> Vec<&'static str> {
     use crate::{data, entity_records, film_records, records, scene_records};
     let all = [records::NAMES, scene_records::NAMES, film_records::NAMES];
     let all = [&all.concat(), entity_records::NAMES, data::NAMES].concat();
-    // Which piece is swapped is only in the journal, and how wide a plan is only in questions.
+    // Which piece is swapped is only in the journal, how wide a plan is only in questions, and
+    // how a new way is bent only in a command.
     all.into_iter()
-        .filter(|name| !["index", "across"].contains(name))
+        .filter(|name| !["index", "across", "bend"].contains(name))
         .collect()
 }
 

@@ -59,9 +59,8 @@ impl Tape {
     }
 }
 
-/// The sound of a film, as packets of AAC. The first of them is only there for the second one, so
-/// a player leaves out as many samples as it has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The sound of a film, as packets.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SoundTrack {
     /// How many samples a second has.
     pub rate: u32,
@@ -69,22 +68,28 @@ pub struct SoundTrack {
     pub channels: u16,
     /// How many moments are in a packet.
     pub packet: u32,
+    /// How many moments a player leaves out at the beginning: with AAC the first packet is only
+    /// there for the second one.
+    pub before: u32,
     /// How many moments are heard.
     pub samples: u64,
-    /// What a player has to know before the first packet.
-    pub description: [u8; 2],
+    /// Whether the packets are FLAC and not AAC.
+    pub is_flac: bool,
+    /// What a player has to know before the first packet: the `AudioSpecificConfig` of AAC, or
+    /// the `STREAMINFO` of FLAC.
+    pub description: Vec<u8>,
 }
 
 impl SoundTrack {
     /// How many packets there are.
     #[must_use]
     pub fn packets(&self) -> u64 {
-        self.samples.div_ceil(self.packet.into()) + 1
+        self.duration().div_ceil(self.packet.into())
     }
 
-    /// How many moments they are for: the first one, and all that is heard.
+    /// How many moments they are for.
     fn duration(&self) -> u64 {
-        u64::from(self.packet) + self.samples
+        u64::from(self.before) + self.samples
     }
 }
 

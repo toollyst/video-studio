@@ -181,7 +181,7 @@ function One({ sound, tracks, silence, run }: OneProps) {
         />{" "}
         {time("Fade in", "fadeIn")} {time("Fade out", "fadeOut")}
         {before > 0 && " A part of the fade in is in the sound before."}
-        {after > 0 && " A part of the fade out is in the next sound."}
+        {after > 0 && " The fade out ends in the next sound."}
       </p>
       {to === "shot" && (
         <Choice

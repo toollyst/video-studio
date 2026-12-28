@@ -10,6 +10,7 @@ use crate::flac::{self, Frame};
 use crate::mp3::{self, Mp3};
 use crate::mp4;
 use crate::ogg::{self, Parts};
+use crate::opus::Opus;
 use crate::rate::Rate;
 use crate::vorbis::Vorbis;
 use crate::wav::{Wav, is_wav, sane, sides_of};
@@ -57,17 +58,20 @@ pub enum Format {
     Aac,
     /// As small, and free for everybody from the beginning on (Vorbis).
     Ogg,
+    /// Smaller still, as messengers and pages use it. It stands in the same files.
+    Opus,
 }
 
 impl Format {
     /// All of them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Wav,
         Self::Flac,
         Self::Mp3,
         Self::M4a,
         Self::Aac,
         Self::Ogg,
+        Self::Opus,
     ];
 
     /// How the name of such a file ends.
@@ -80,12 +84,13 @@ impl Format {
             Self::M4a => "m4a",
             Self::Aac => "aac",
             Self::Ogg => "ogg",
+            Self::Opus => "opus",
         }
     }
 
     /// At which packets somebody begins anew, and how many of those before it count too. Where it
-    /// is 0 nobody has to: going on is the same.
-    fn begins(self) -> (usize, usize) {
+    /// is 0 nobody has to: going on is the same. Packets have so many moments.
+    fn begins(self, count: usize) -> (usize, usize) {
         match self {
             // Every frame says all about itself.
             Self::Wav | Self::Flac => (1, 0),
@@ -94,6 +99,8 @@ impl Format {
             Self::Mp3 => (64, 12),
             // The end of the one before it is heard in every packet.
             Self::M4a | Self::Aac | Self::Ogg => (0, 1),
+            // How loud something is goes on from one to the next, always a little less.
+            Self::Opus => (256, 28_800_usize.div_ceil(count.max(120))),
         }
     }
 }
@@ -166,9 +173,9 @@ impl Sound {
             }
             (Format::Flac, found)
         } else if inside.starts_with(b"OggS") {
-            let (found, its) = ogg::find(bytes)?;
+            let (found, its, is_opus) = ogg::find(bytes)?;
             parts = Some(its);
-            (Format::Ogg, found)
+            (if is_opus { Format::Opus } else { Format::Ogg }, found)
         } else if bytes.get(4..8) == Some(b"ftyp") {
             (Format::M4a, mp4::find(bytes)?)
         } else if let Some(found) = mp4::find_plain(inside) {
@@ -178,7 +185,7 @@ impl Sound {
             }
             (Format::Aac, found)
         } else {
-            let none = "it is no sound that can be read: WAV, FLAC, MP3, M4A and OGG can";
+            let none = "it is no sound that can be read: WAV, FLAC, MP3, M4A, OGG and OPUS can";
             (Format::Mp3, mp3::find(bytes).ok_or(none)??)
         };
         let Found {
@@ -242,6 +249,7 @@ enum State {
     Mp3(Box<Mp3>),
     Aac(Box<Aac>),
     Vorbis(Box<Vorbis>),
+    Opus(Box<Opus>),
 }
 
 /// Somebody who reads a file from one place on, and only seldom from another one.
@@ -361,7 +369,7 @@ impl<'a> Reading<'a> {
 
     /// Reads this packet and holds what is in it.
     fn packet(&mut self, packets: &[Packet], which: usize) {
-        let (every, before) = self.sound.format.begins();
+        let (every, before) = self.sound.format.begins(packets[which].count);
         let begins = which.checked_div(every).map_or(which, |n| n * every);
         if (every > 0 && which == begins) || self.state.is_none() {
             self.state = None;
@@ -423,6 +431,17 @@ impl<'a> Reading<'a> {
                 }
                 if let Some(State::Vorbis(vorbis)) = &mut self.state {
                     vorbis.next(bytes, &mut to);
+                }
+            }
+            Format::Opus => {
+                if let Is::Parts(_, parts) = &self.sound.is
+                    && self.state.is_none()
+                {
+                    let opus = parts.opus(self.bytes).ok();
+                    self.state = opus.map(|is| State::Opus(Box::new(is)));
+                }
+                if let Some(State::Opus(opus)) = &mut self.state {
+                    opus.next(bytes, &mut to);
                 }
             }
         }

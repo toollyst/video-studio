@@ -55,11 +55,13 @@ mod scene;
 mod shape;
 #[cfg(test)]
 mod shape_tests;
+mod snap;
 mod sounds;
 mod stack;
 #[cfg(test)]
 mod stack_tests;
 mod stand;
+mod step;
 mod still;
 #[cfg(test)]
 mod still_tests;
@@ -70,6 +72,7 @@ mod time_map;
 mod trace;
 #[cfg(test)]
 mod trace_tests;
+mod trail;
 #[cfg(test)]
 mod waiting_tests;
 mod way;
@@ -107,15 +110,18 @@ pub use scene::{
     shapes_in, whereabouts,
 };
 pub use shape::{Form, Shape};
+pub use snap::{Met, SnapTo, Snapped};
 pub use sounds::{FilmSound, begins, heard_of, sample_at, sounds_of};
 pub use stack::{
     Angles, LayerNow, Now, adds, angle_hidden, is_alone, laid_at, layers_now, looks, order_of,
     place_for, tells, that_count, that_lean, value_for,
 };
 pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
+pub use step::{Step, StepTo};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed};
 pub use trace::Trace;
+pub use trail::{Frames, Trail, Trails};
 pub use way::{
     PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, layer_of, looks_from,
     only_follows, passes_at, place_at, place_in_path, rests, way_of,

@@ -1,4 +1,4 @@
-import { bytesOf, COLORS, type Codec, codecsFor, type Trial, tryCodec } from "./codec.ts";
+import { bytesOf, COLORS, type Codec, codecsFor, type How, type Trial, tryCodec } from "./codec.ts";
 import type { Says, Work } from "./jobs.ts";
 import type { FromPng, ToPng } from "./png.ts";
 import type { Mixing } from "./sounds.ts";
@@ -117,6 +117,8 @@ export class VideoWork extends Frames implements Work {
   #open: (codec: Codec) => Promise<Mp4>;
   /** Those that are not tried yet, the first one as it is tried, and those that said nothing. */
   #codecs: Codec[];
+  #all: Codec[];
+  #heard: string;
   #trial: Trial | undefined;
   #dumb: string[] = [];
   #codec: Codec | undefined;
@@ -141,12 +143,15 @@ export class VideoWork extends Frames implements Work {
     film: Film,
     source: Source,
     says: Says,
+    how: How,
     open: (codec: Codec) => Promise<Mp4>,
     mix?: () => Mixing,
   ) {
     super(film, source, says);
     [this.#open, this.#mix] = [open, mix];
-    this.#codecs = codecsFor(film.size, film.rate);
+    this.#all = codecsFor(film.size, film.rate, how);
+    this.#heard = how.sound ?? "AAC";
+    this.#codecs = [...this.#all];
     this.#keys = keyFrames(film.frames, film.cuts, film.rate);
   }
 
@@ -228,7 +233,7 @@ export class VideoWork extends Frames implements Work {
     if (typeof VideoEncoder === "undefined") throw new Error(`${no} it has no encoder`);
     const [codec] = this.#codecs;
     if (!codec) {
-      const all = codecsFor(size, rate).map(({ config }) => config.codec);
+      const all = this.#all.map(({ config }) => config.codec);
       const none = `it has none of ${all.join(", ")} for ${size.join(" × ")} points`;
       const dumb = this.#dumb.length > 0 ? `. No answer came for ${this.#dumb.join(", ")}` : "";
       throw new Error(`${no} ${none}${dumb}`);
@@ -344,7 +349,7 @@ export class VideoWork extends Frames implements Work {
     }
     const [head, rest, count, seconds] = this.#mp4.finish();
     const file = new Blob([head, ...this.#parts, rest], { type: "video/mp4" });
-    const heard = this.#sound?.last ? ` and AAC, ${this.#sound.last.said}` : "";
+    const heard = this.#sound?.last ? ` and ${this.#heard}, ${this.#sound.last.said}` : "";
     this.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}${heard}`, file);
     return true;
   }

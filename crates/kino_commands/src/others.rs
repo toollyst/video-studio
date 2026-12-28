@@ -12,7 +12,8 @@ use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
     FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
-    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, UNDER, VIEWS,
+    WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -302,6 +303,76 @@ define! {
         seed: Option<i64>,
     }
 
+    /// Where something that is there comes to be when it goes to a point of the picture, and how
+    /// long that takes. It stands on what is seen there, turned as it is now, and beside a wall.
+    /// Where nothing is, it stays as high as before.
+    Question "view.step" -> Either(&[STEP, REFUSED]), See, Quick,
+        ["갈 자리", "Where something would go"],
+    StepOf {
+        /// What goes there.
+        placement: PlacementId => ["\"pl_…\""],
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// From (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.7778"],
+        /// Which of the surfaces there, one behind the other, the first being 0. After the last
+        /// one comes the first again.
+        nth: Option<i64> => ["1"],
+        /// From where it goes there, as `p` has it in the answer to this. Without it from where it
+        /// is.
+        from: Option<[f64; 3]>,
+    }
+
+    /// Where something comes to be that is moved near to others: where a side or the middle of it
+    /// is nearly where one of something else is, it is exactly there. In a direction in which it
+    /// meets nothing it can go in steps.
+    Question "view.snap" -> Either(&[SNAP, REFUSED]), See, Quick,
+        ["붙는 자리", "Where something snaps to"],
+    SnapOf {
+        /// What is moved together. Without any it is only a point.
+        placements: Vec<PlacementId>,
+        /// Where the first of them would be in the world.
+        to: [f64; 3],
+        /// It meets what is at most so many meters away.
+        near: f64 => ["0.1"],
+        /// So many meters are one step, counted from the middle of the world.
+        grid: Option<f64> => ["0.5"],
+        /// Whether it meets others. Without it only the steps count.
+        things: Option<bool>,
+        /// It only goes along this.
+        along: Option<[f64; 3]> => ["[0,1,0]"],
+        /// Or it stays as far along this as it is.
+        flat: Option<[f64; 3]> => ["[0,1,0]"],
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+    }
+
     /// The place on which something stands. `null` when it hangs in the air.
     Question "under" -> UNDER, See, Quick, ["무엇 위에 있나", "What something stands on"],
     Under {
@@ -536,9 +607,9 @@ define! {
     App "picture.add" -> NOTHING, Person, Long, ["그림 넣기", "Add a picture"] when ["engine"],
     AddPicture {}
 
-    /// Lets somebody choose a WAV, FLAC, MP3, M4A, AAC or OGG file, keeps it with the project and
-    /// lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes
-    /// along with the shot there, and music and ambience with the film.
+    /// Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project
+    /// and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks
+    /// goes along with the shot there, and music and ambience with the film.
     App "sound.add" -> NOTHING, Person, Long, ["소리 파일 넣기", "Add a sound file"]
         when ["engine", "film"],
     AddSound {
@@ -763,6 +834,75 @@ define! {
         quality: String where ["full", "half", "quarter"],
     }
 
+    /// Shows where everything goes over what is filmed too, or only what is chosen again. In the
+    /// plan all of it is always seen, with a mark for every frame or every few.
+    App "view.paths" -> NOTHING, See, Quick, ["모든 길 보기", "Show all paths"],
+    ShowPaths {
+        /// Without it the other way round.
+        all: Option<bool>,
+    }
+
+    /// Lets the way that is being drawn go on to a point of the picture.
+    App "path.to" -> NOTHING, Edit, Quick, ["다음 자리로", "Go on to a point"] when ["drawing"],
+    PathTo {
+        /// The point of what is filmed, from (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// Which of the surfaces there, one behind the other, the first being 0.
+        nth: Option<i64> => ["1"],
+        /// So many meters higher than that.
+        higher: Option<f64> => ["2"],
+        /// So many meters to the right the middle of the way there is bent, below 0 to the left.
+        aside: Option<f64> => ["1"],
+    }
+
+    /// Takes the last place of the way that is being drawn back. When there is none it is over.
+    App "path.back" -> NOTHING, Edit, Quick, ["마지막 자리 빼기", "Take the last place back"] when ["drawing"],
+    PathBack {}
+
+    /// Ends the way that is being drawn. It is one step.
+    App "path.finish" -> NOTHING, Edit, Quick, ["그리기 끝내기", "Finish the way"] when ["drawing"],
+    PathFinish {}
+
+    /// Gives up the way that is being drawn, as if nothing had been.
+    App "path.cancel" -> NOTHING, Edit, Quick, ["그리기 그만두기", "Give up the way"] when ["drawing"],
+    PathCancel {}
+
+    /// Shows how what is chosen stands some frames before and after, faintly over the picture and
+    /// the plan, or how all that moves does when nothing is chosen. While the film plays it is
+    /// not there.
+    App "view.setOnion" -> NOTHING, See, Quick, ["잔상 보기", "Show the frames before and after"],
+    SetOnion {
+        /// Without it the other way round, or on when one of the numbers is given.
+        on: Option<bool>,
+        /// How many before and as many after, from 1 to 10. At first 3.
+        count: Option<i64> => ["3"],
+        /// How many frames from one to the next, from 1 to 240. At first 6.
+        every: Option<i64> => ["6"],
+    }
+
+    /// Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves
+    /// it exactly so with them. Without them there is only the arrow for its height.
+    App "view.setArrows" -> NOTHING, See, Quick, ["정밀하게 옮기기", "Show the arrows that move exactly"],
+    SetArrows {
+        /// Without it the other way round.
+        on: Option<bool>,
+    }
+
+    /// What a hand moves goes to something exact that is near. Ctrl turns that round as long as it
+    /// is down. Everything that is not said stays as it was, and with nothing at all it is turned
+    /// on or off.
+    App "view.setSnap" -> NOTHING, See, Quick, ["붙기", "Snap to something exact"],
+    SetSnap {
+        /// Without it the other way round, or on when something else is said.
+        on: Option<bool>,
+        /// So many meters are a step, up to 100, or 0 for no steps. At first 0.
+        grid: Option<f64> => ["0.5"],
+        /// Sides and middles go to those of others. At first they do.
+        things: Option<bool>,
+        /// It goes onto what is under the hand, when it is only one. At first it does not.
+        onto: Option<bool>,
+    }
+
     /// Opens a second window that shows one of these, or closes it.
     App "window.second" -> NOTHING, See, Quick, ["두 번째 창", "Open a second window"],
     SecondWindow {
@@ -882,11 +1022,30 @@ define! {
         to: Option<Time>,
     }
 
+    /// Chooses how large the file of a video becomes, and which codec it has. Without one of them it
+    /// stays as it is.
+    App "export.how" -> NOTHING, See, Quick, ["비디오 파일 종류", "Choose the kind of video file"],
+    ExportHow {
+        /// Small to send it, normal so that nobody sees what is lost, or large to go on working
+        /// with it.
+        quality: Option<String> where ["small", "normal", "large"],
+        /// The codec, or `any` for the first one that works here: H.264 opens in most places.
+        codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
+        /// What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.
+        sound: Option<String> where ["AAC", "FLAC"],
+    }
+
     /// Begins to make the film, or a part of it, into a video.
     App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"] when ["engine", "film"],
     ExportVideo {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
         short: Option<String> where ["film", "720", "1080"],
+        /// How large the file becomes. Without it, as chosen.
+        quality: Option<String> where ["small", "normal", "large"],
+        /// Its codec, or `any`. Without it, as chosen.
+        codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
+        /// What its sound is. Without it, as chosen.
+        sound: Option<String> where ["AAC", "FLAC"],
         /// Only these shots, one after another in the order of the film.
         shots: Option<Vec<ShotId>>,
         /// Nothing of the film before this moment.
@@ -915,6 +1074,8 @@ define! {
     App "export.sound" -> NOTHING, Export, Stoppable, ["소리로 내보내기", "Export the sound"]
         when ["engine", "film"],
     ExportSound {
+        /// What the file is. Nothing is lost with either, and FLAC is smaller. Without it, WAV.
+        into as "as": Option<String> where ["wav", "flac"],
         /// Only these shots, one after another in the order of the film.
         shots: Option<Vec<ShotId>>,
         /// Nothing of the film before this moment.

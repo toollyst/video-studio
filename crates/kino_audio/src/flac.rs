@@ -186,11 +186,7 @@ impl Head {
                 usual[usize::from(code) - 1]
             }
         };
-        let sum = bytes[..at].iter().fold(0, |sum, byte| {
-            (0..8).fold(sum ^ byte, |sum, _| {
-                sum << 1 ^ if sum & 0x80 != 0 { 0x07 } else { 0 }
-            })
-        });
+        let sum = short_check(&bytes[..at]);
         if bytes.get(at) != Some(&sum) || count > MOST_COUNT {
             return None;
         }
@@ -368,7 +364,17 @@ fn rest(from: &mut Bits, count: usize, order: usize, line: &mut Vec<i64>) -> Opt
     Some(())
 }
 
-fn check(bytes: &[u8]) -> u16 {
+/// The sum behind what stands in front of a frame.
+pub fn short_check(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0, |sum, byte| {
+        (0..8).fold(sum ^ byte, |sum, _| {
+            sum << 1 ^ if sum & 0x80 != 0 { 0x07 } else { 0 }
+        })
+    })
+}
+
+/// The sum behind a frame.
+pub fn check(bytes: &[u8]) -> u16 {
     const TABLE: [u16; 256] = {
         let mut all = [0; 256];
         let mut i = 0;

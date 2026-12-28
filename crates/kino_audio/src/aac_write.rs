@@ -9,6 +9,7 @@ use std::ops::Range;
 use kino_math::{log2, pow, sqrt};
 
 use crate::aac::{Info, SILENT};
+use crate::bits::ToBits;
 use crate::codes::{Codes, LOUDER, RATES, SPECTRUM, long_bands, short_bands};
 use crate::waves::{EACH, SHORT, Waves, Windows};
 
@@ -43,6 +44,40 @@ const NEAR: f64 = 1.5;
 const HIGHER: f64 = 0.031_622_776_6;
 const LOWER: f64 = 0.001;
 
+/// How much of a sound or a film stays in a file. The more that is, the larger is the file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Quality {
+    /// To send it, or to show it while it is made.
+    Small,
+    /// Nobody hears or sees what is lost.
+    #[default]
+    Normal,
+    /// For whoever goes on working with the file, so that something else can be lost after that.
+    Large,
+}
+
+impl Quality {
+    /// The one with this name: `small`, `normal` or `large`.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "small" => Some(Self::Small),
+            "normal" => Some(Self::Normal),
+            "large" => Some(Self::Large),
+            _ => None,
+        }
+    }
+
+    /// So many times as much noise as nobody hears.
+    fn noise(self) -> f64 {
+        match self {
+            Self::Small => 4.0,
+            Self::Normal => 1.0,
+            Self::Large => 0.25,
+        }
+    }
+}
+
 type Two<T> = [T; 2];
 
 /// A code: its bits, and how many these are.
@@ -51,6 +86,7 @@ type Code = (u32, u8);
 /// Writes the packets of a sound, one after another.
 pub struct AacWriter {
     rate: usize,
+    quality: Quality,
     waves: Waves,
     louder: Vec<Code>,
     books: Vec<Vec<Code>>,
@@ -102,34 +138,6 @@ struct Numbers {
     all: Vec<i32>,
     /// The band after the last one that is not silent.
     many: usize,
-}
-
-/// Puts bits together, the highest one of each byte first.
-#[derive(Default)]
-struct ToBits {
-    bytes: Vec<u8>,
-    held: u64,
-    count: u32,
-}
-
-impl ToBits {
-    fn put(&mut self, is: u32, bits: u32) {
-        self.held = self.held << bits | u64::from(is);
-        self.count += bits;
-        while self.count >= 8 {
-            self.count -= 8;
-            self.bytes.push((self.held >> self.count) as u8);
-        }
-    }
-
-    fn code(&mut self, (is, bits): Code) {
-        self.put(is, u32::from(bits));
-    }
-
-    fn finish(mut self) -> Vec<u8> {
-        self.put(0, (8 - self.count % 8) % 8);
-        self.bytes
-    }
 }
 
 /// What a player has to know before the first packet (AudioSpecificConfig). `None` when nobody
@@ -249,10 +257,11 @@ impl Begins {
 impl AacWriter {
     /// Begins a sound with so many samples in a second, or `None` when there is none like that.
     #[must_use]
-    pub fn new(rate: u32) -> Option<Self> {
+    pub fn new(rate: u32, quality: Quality) -> Option<Self> {
         let place = RATES.iter().position(|is| *is == rate)?;
         Some(Self {
             rate: place,
+            quality,
             waves: Waves::new(),
             louder: codes_of(&LOUDER),
             books: SPECTRUM.iter().map(codes_of).collect(),
@@ -418,6 +427,8 @@ impl AacWriter {
         for ((is, before), ear) in allowed.iter_mut().zip(before).zip(ears) {
             *is = is.min(before * 2.0).max(ear.quiet);
         }
+        let noise = self.quality.noise();
+        allowed.iter_mut().for_each(|is| *is *= noise);
         Line {
             spectrum,
             energy,
@@ -654,7 +665,8 @@ impl AacWriter {
             }
         }
         for (level, _) in there() {
-            to.code(self.louder[(level - last + 60) as usize]);
+            let (is, bits) = self.louder[(level - last + 60) as usize];
+            to.put(is, bits.into());
             last = *level;
         }
         // No pulses, no shapes over time, and nothing louder for a while.
@@ -672,7 +684,8 @@ impl AacWriter {
 
     fn write_some(&self, to: &mut ToBits, kind: usize, all: &[i32]) {
         for some in all.chunks_exact(sort(kind).0) {
-            to.code(self.books[kind - 1][place(kind, some)]);
+            let (is, bits) = self.books[kind - 1][place(kind, some)];
+            to.put(is, bits.into());
             if is_both(kind) {
                 continue;
             }

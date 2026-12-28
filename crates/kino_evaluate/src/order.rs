@@ -176,6 +176,21 @@ impl Order {
         Self::with(needs, row)
     }
 
+    /// See the function of this name.
+    pub fn moved_with(&self, these: impl Iterator<Item = PlacementId>) -> Vec<PlacementId> {
+        let both = these.flat_map(|id| [(id, false), (id, true)]);
+        let mut moved: BTreeSet<(PlacementId, bool)> = both.collect();
+        let mut all = Vec::new();
+        for (Grain { number, turn }, _) in &self.row {
+            let (id, its) = &self.needs[*number];
+            let is = (*id, *turn);
+            if before(its, is).any(|one| moved.contains(&one)) && moved.insert(is) && !turn {
+                all.push(*id);
+            }
+        }
+        all
+    }
+
     /// Only what one placement needs, and that as the last.
     pub fn up_to(project: &Project, scene: SceneId, id: PlacementId) -> Self {
         let mut all: BTreeSet<(PlacementId, bool)> = BTreeSet::new();
@@ -221,18 +236,7 @@ pub fn in_order(project: &Project, scene: SceneId) -> Vec<PlacementId> {
 /// without these themselves: what goes along with it, what follows it, and so on.
 #[must_use]
 pub fn moved_with(project: &Project, scene: SceneId, these: &[PlacementId]) -> Vec<PlacementId> {
-    let Order { needs, row, .. } = Order::of(project, scene);
-    let both = these.iter().flat_map(|id| [(*id, false), (*id, true)]);
-    let mut moved: BTreeSet<(PlacementId, bool)> = both.collect();
-    let mut all = Vec::new();
-    for (Grain { number, turn }, _) in row {
-        let (id, its) = &needs[number];
-        let is = (*id, turn);
-        if before(its, is).any(|one| moved.contains(&one)) && moved.insert(is) && !turn {
-            all.push(*id);
-        }
-    }
-    all
+    Order::of(project, scene).moved_with(these.iter().copied())
 }
 
 fn number_of(needs: &[(PlacementId, Needs)], id: PlacementId) -> Option<usize> {

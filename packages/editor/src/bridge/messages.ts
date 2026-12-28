@@ -15,6 +15,7 @@ import type {
   Views,
   Where,
 } from "@kopfkino/api";
+import type { How } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import type { JobAsk } from "./jobs.ts";
 import type { Wanted } from "./small.ts";
@@ -89,8 +90,19 @@ export type Eye = {
   cut?: number;
 };
 
-/** What has a line around it, and the layer whose paths are seen with it, if somebody chose one. */
-export type Marked = { placements: string[]; layer?: string | undefined };
+/**
+ * What has a line around it, and the layer whose paths are seen with it, if somebody chose one.
+ * With `paths` those of everything else are seen too, and not only in a plan.
+ */
+export type Marked = {
+  placements: string[];
+  layer?: string | undefined;
+  paths?: boolean | undefined;
+  onion?: Onion | undefined;
+};
+
+/** So many moments before and after are seen too, and so many frames are from one to the next. */
+export type Onion = { count: number; every: number };
 
 /**
  * What to look at: a scene through one of its cameras, or from anywhere, and where these
@@ -194,9 +206,15 @@ export type SmallPicture = {
 };
 
 /** A film, and what file to make of it: a video, or a zip with a PNG for every frame. */
-export type Seen = PartOfFilm & { width: number; height: number; as: "video" | "pictures" };
-/** Or all that is heard in it: a WAV file, or a smaller one to `listen` to on the page. */
-export type Sounded = PartOfFilm & { as: "sound" | "listen" };
+export type Seen = PartOfFilm & {
+  width: number;
+  height: number;
+  as: "video" | "pictures";
+  /** Without it a video is normal, and has the first codec that works. */
+  how?: How;
+};
+/** Or all that is heard in it: a WAV or FLAC file, or a smaller WAV to `listen` to on the page. */
+export type Sounded = PartOfFilm & { as: "sound" | "flac" | "listen" };
 /**
  * A film, or only these shots of it, and nothing before or after two moments. The frame that is
  * seen at the last one is in it too. `called` is how the name of the file says that.

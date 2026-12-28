@@ -1,11 +1,11 @@
 //! `kino sound`
 
 use std::ffi::OsString;
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Seek, Write};
 
 use kino_engine::{Depth, Folder, SoundFile, sound_paths};
 
-use crate::args::Args;
+use crate::args::{Args, cannot_be};
 use crate::new_file::NewFile;
 use crate::picture::{Film, has_place, not_written};
 use crate::{Stop, print};
@@ -24,7 +24,16 @@ pub fn sound(args: &[OsString]) -> Result<(), Stop> {
     ];
     let why = "a sample has 16 or 24 bits, or 32 with a point in it";
     let depth = args.one_of("--bits", &all, why)?.unwrap_or_default();
-    let to = args.file(".wav")?;
+    let (to, end) = args.one_file(&[".wav", ".flac"])?;
+    if end == ".flac" && depth == Depth::Float {
+        let why = "the numbers in a FLAC file have no point";
+        return Err(cannot_be(
+            "--bits",
+            "32",
+            why,
+            "give --bits 24, or -o a.wav",
+        ));
+    }
 
     let film = Film::open(&args.project)?;
     let parts = film.parts(&args, ends)?;
@@ -34,6 +43,12 @@ pub fn sound(args: &[OsString]) -> Result<(), Stop> {
         let fix = "give other frames to --from and --to";
         Stop::wrong("this film cannot be heard", why, fix)
     })?;
+    if end == ".flac" {
+        sound = sound.flac().ok_or_else(|| {
+            let fix = "this is a mistake in kino, please report it with this message";
+            Stop::unable("it cannot become a FLAC file", "of its samples", fix)
+        })?;
+    }
 
     let folder = Folder::new(&film.folder);
     let samples = sound.left();
@@ -51,7 +66,10 @@ pub fn sound(args: &[OsString]) -> Result<(), Stop> {
             break;
         }
     }
-    let file = file.into_inner().map_err(|e| not_written(e.to_string()))?;
+    let mut file = file.into_inner().map_err(|e| not_written(e.to_string()))?;
+    // Only now it can say everything about what follows.
+    let head = file.rewind().and_then(|()| file.write_all(&sound.head()));
+    head.map_err(|e| not_written(e.to_string()))?;
     new.commit(file).map_err(not_written)?;
 
     say_what_is_wrong(&sound, ", or give --bits 32");

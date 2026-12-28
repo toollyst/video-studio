@@ -27,6 +27,7 @@ export type CommandName =
   | "entity.resetMaterial"
   | "entity.setBody"
   | "entity.setCategory"
+  | "entity.setCruise"
   | "entity.setMaterial"
   | "entity.setSourceInfo"
   | "film.create"
@@ -43,6 +44,7 @@ export type CommandName =
   | "motion.clearPointTime"
   | "motion.deleteKeys"
   | "motion.deletePoints"
+  | "motion.drawPath"
   | "motion.evenSpeed"
   | "motion.insertPoint"
   | "motion.mirror"
@@ -68,10 +70,13 @@ export type CommandName =
   | "placement.delete"
   | "placement.drop"
   | "placement.move"
+  | "placement.pin"
+  | "placement.pinOthers"
   | "placement.rotate"
   | "placement.scale"
   | "placement.setParent"
   | "placement.toGround"
+  | "placement.unpin"
   | "project.rename"
   | "project.setCalc"
   | "project.setShotNumbers"
@@ -141,6 +146,8 @@ export type QuestionName =
   | "view.landing"
   | "view.pick"
   | "view.plan"
+  | "view.snap"
+  | "view.step"
   | "where"
   | "words.missing";
 
@@ -151,6 +158,7 @@ export type AppName =
   | "all.type"
   | "calc.run"
   | "engine.restart"
+  | "export.how"
   | "export.open"
   | "export.part"
   | "export.pictures"
@@ -170,6 +178,10 @@ export type AppName =
   | "jobs.show"
   | "layout.resize"
   | "part.fetch"
+  | "path.back"
+  | "path.cancel"
+  | "path.finish"
+  | "path.to"
   | "picture.add"
   | "picture.save"
   | "placement.hold"
@@ -207,8 +219,12 @@ export type AppName =
   | "view.frame"
   | "view.hide"
   | "view.look"
+  | "view.paths"
   | "view.quality"
   | "view.scene"
+  | "view.setArrows"
+  | "view.setOnion"
+  | "view.setSnap"
   | "view.small"
   | "view.swap"
   | "view.time"
@@ -713,6 +729,13 @@ export type Args = {
     /** What it counts as from now on. */
     category: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point";
   };
+  /** Says how fast an entity usually goes. Ways that are drawn with `motion.drawPath` from now on take as long as that says, and those that are there stay as they are. */
+  "entity.setCruise": {
+    /** The entity. */
+    entity: string;
+    /** In meters per second, more than 0. Without it as fast as its category: 1.4 for people, 13.9 for vehicles, and 1 for all others. */
+    speed?: number | null | undefined;
+  };
   /** Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1. */
   "entity.setMaterial": {
     /** The entity. */
@@ -738,6 +761,15 @@ export type Args = {
     date?: string | null | undefined;
     /** Whether people made it, a model, or both. */
     made?: "human" | "mixed" | "ai" | "unknown" | null | undefined;
+  };
+  /** Chooses how large the file of a video becomes, and which codec it has. Without one of them it stays as it is. */
+  "export.how": {
+    /** Small to send it, normal so that nobody sees what is lost, or large to go on working with it. */
+    quality?: "small" | "normal" | "large" | null | undefined;
+    /** The codec, or `any` for the first one that works here: H.264 opens in most places. */
+    codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
+    /** What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost. */
+    sound?: "AAC" | "FLAC" | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -768,6 +800,8 @@ export type Args = {
   };
   /** Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and 48000 samples in a second. */
   "export.sound": {
+    /** What the file is. Nothing is lost with either, and FLAC is smaller. Without it, WAV. */
+    as?: "wav" | "flac" | null | undefined;
     /** Only these shots, one after another in the order of the film. */
     shots?: string[] | null | undefined;
     /** Nothing of the film before this moment. */
@@ -781,6 +815,12 @@ export type Args = {
   "export.video": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
     short?: "film" | "720" | "1080" | null | undefined;
+    /** How large the file becomes. Without it, as chosen. */
+    quality?: "small" | "normal" | "large" | null | undefined;
+    /** Its codec, or `any`. Without it, as chosen. */
+    codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
+    /** What its sound is. Without it, as chosen. */
+    sound?: "AAC" | "FLAC" | null | undefined;
     /** Only these shots, one after another in the order of the film. */
     shots?: string[] | null | undefined;
     /** Nothing of the film before this moment. */
@@ -1063,6 +1103,26 @@ export type Args = {
     points: string[];
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
+  };
+  /** Lets something go to these places, one after another, as fast as it usually goes. It begins at this moment from where it stands. What has a path already goes on from the end of that, and nothing before changes. It comes to each place just when a frame begins. */
+  "motion.drawPath": {
+    /** What goes there. */
+    placement: string;
+    /** The places, each as seen from what it goes along with, which mostly is the world. */
+    points: {
+      /** Where that is, in meters. */
+      p: [number, number, number];
+      /** How far the middle of the way there is beside the straight one, in meters. */
+      bend?: [number, number, number] | undefined;
+    }[];
+    /** The moment of the scene. One that has a path leaves the end of it then, or when it gets there if that is later. Without this it does at once. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** What all new ids come from. */
+    seed: string;
   };
   /** Makes something equally fast on its whole path. It begins, ends and stays when it did. */
   "motion.evenSpeed": {
@@ -1395,6 +1455,23 @@ export type Args = {
   };
   /** Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more. */
   "part.fetch": Record<string, never>;
+  /** Takes the last place of the way that is being drawn back. When there is none it is over. */
+  "path.back": Record<string, never>;
+  /** Gives up the way that is being drawn, as if nothing had been. */
+  "path.cancel": Record<string, never>;
+  /** Ends the way that is being drawn. It is one step. */
+  "path.finish": Record<string, never>;
+  /** Lets the way that is being drawn go on to a point of the picture. */
+  "path.to": {
+    /** The point of what is filmed, from (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** Which of the surfaces there, one behind the other, the first being 0. */
+    nth?: number | null | undefined;
+    /** So many meters higher than that. */
+    higher?: number | null | undefined;
+    /** So many meters to the right the middle of the way there is bent, below 0 to the left. */
+    aside?: number | null | undefined;
+  };
   /** Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says. */
   "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
@@ -1434,6 +1511,16 @@ export type Args = {
     placement: string;
     /** Where it goes, in meters. */
     p: [number, number, number];
+  };
+  /** Pins these: from then on nobody can move, change or take them out by accident, and a press goes through them to what is behind. How they move stays too, and is still seen. What goes along with something else goes on doing that. They can still be called something else, and what they are made of can change. */
+  "placement.pin": {
+    /** What stays as it is. */
+    placements: string[];
+  };
+  /** Pins everything else in a scene, but no cameras, lights and sounds. */
+  "placement.pinOthers": {
+    /** What stays free, all in one scene. How it is until now does not change. */
+    keep: string[];
   };
   /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is. */
   "placement.rotate": {
@@ -1478,6 +1565,11 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+  };
+  /** Lets these go again. They are as they were when they were pinned. */
+  "placement.unpin": {
+    /** What can be changed again. */
+    placements: string[];
   };
   /** Chooses how different things are from each other that a hand puts into a scene. */
   "placement.vary": {
@@ -1755,7 +1847,7 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Lets somebody choose a WAV, FLAC, MP3, M4A, AAC or OGG file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
+  /** Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
   "sound.add": {
     /** The track. Without it that of the chosen sound, or the first one, or a new one. */
     track?: string | null | undefined;
@@ -1946,6 +2038,11 @@ export type Args = {
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
   };
+  /** Shows where everything goes over what is filmed too, or only what is chosen again. In the plan all of it is always seen, with a mark for every frame or every few. */
+  "view.paths": {
+    /** Without it the other way round. */
+    all?: boolean | null | undefined;
+  };
   /** What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`. */
   "view.pick": {
     /** The film. */
@@ -2015,10 +2112,119 @@ export type Args = {
     /** The scene or the film. An empty text is the film that is chosen. */
     id: string;
   };
+  /** Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves it exactly so with them. Without them there is only the arrow for its height. */
+  "view.setArrows": {
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
+  };
+  /** Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there. */
+  "view.setOnion": {
+    /** Without it the other way round, or on when one of the numbers is given. */
+    on?: boolean | null | undefined;
+    /** How many before and as many after, from 1 to 10. At first 3. */
+    count?: number | null | undefined;
+    /** How many frames from one to the next, from 1 to 240. At first 6. */
+    every?: number | null | undefined;
+  };
+  /** What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off. */
+  "view.setSnap": {
+    /** Without it the other way round, or on when something else is said. */
+    on?: boolean | null | undefined;
+    /** So many meters are a step, up to 100, or 0 for no steps. At first 0. */
+    grid?: number | null | undefined;
+    /** Sides and middles go to those of others. At first they do. */
+    things?: boolean | null | undefined;
+    /** It goes onto what is under the hand, when it is only one. At first it does not. */
+    onto?: boolean | null | undefined;
+  };
   /** Chooses what the small picture beside the big one shows. */
   "view.small": {
     /** The scene from above, or what is chosen, alone. */
     what: "above" | "chosen";
+  };
+  /** Where something comes to be that is moved near to others: where a side or the middle of it is nearly where one of something else is, it is exactly there. In a direction in which it meets nothing it can go in steps. */
+  "view.snap": {
+    /** What is moved together. Without any it is only a point. */
+    placements: string[];
+    /** Where the first of them would be in the world. */
+    to: [number, number, number];
+    /** It meets what is at most so many meters away. */
+    near: number;
+    /** So many meters are one step, counted from the middle of the world. */
+    grid?: number | null | undefined;
+    /** Whether it meets others. Without it only the steps count. */
+    things?: boolean | null | undefined;
+    /** It only goes along this. */
+    along?: [number, number, number] | null | undefined;
+    /** Or it stays as far along this as it is. */
+    flat?: [number, number, number] | null | undefined;
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
+  };
+  /** Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before. */
+  "view.step": {
+    /** What goes there. */
+    placement: string;
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
+    /** From (0, 0) at the top left to (1, 1). */
+    point: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+    /** Which of the surfaces there, one behind the other, the first being 0. After the last one comes the first again. */
+    nth?: number | null | undefined;
+    /** From where it goes there, as `p` has it in the answer to this. Without it from where it is. */
+    from?: [number, number, number] | null | undefined;
   };
   /** Shows in the big picture what the small one shows, and the other way round. */
   "view.swap": Record<string, never>;
@@ -2105,8 +2311,10 @@ export type Answers = {
   "entity.resetMaterial": Done | Refused;
   "entity.setBody": Done | Refused;
   "entity.setCategory": Done | Refused;
+  "entity.setCruise": Done | Refused;
   "entity.setMaterial": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
+  "export.how": Record<string, never> | Refused;
   "export.open": Record<string, never> | Refused;
   "export.part": Record<string, never> | Refused;
   "export.pictures": Record<string, never> | Refused;
@@ -2157,6 +2365,7 @@ export type Answers = {
   "motion.clearPointTime": Done | Refused;
   "motion.deleteKeys": Done | Refused;
   "motion.deletePoints": Done | Refused;
+  "motion.drawPath": Done | Refused;
   "motion.evenSpeed": Done | Refused;
   "motion.facing": Facing | Refused;
   "motion.follow": Follow | Refused;
@@ -2189,16 +2398,23 @@ export type Answers = {
   "motion.toPath": Done | Refused;
   "motion.tryAs": Baked | Refused;
   "part.fetch": Record<string, never> | Refused;
+  "path.back": Record<string, never> | Refused;
+  "path.cancel": Record<string, never> | Refused;
+  "path.finish": Record<string, never> | Refused;
+  "path.to": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
   "placement.hold": Record<string, never> | Refused;
   "placement.move": Done | Refused;
+  "placement.pin": Done | Refused;
+  "placement.pinOthers": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
   "placement.setParent": Done | Refused;
   "placement.toGround": Done | Refused;
+  "placement.unpin": Done | Refused;
   "placement.vary": Record<string, never> | Refused;
   "plan.cut": Record<string, never> | Refused;
   "plan.fit": Record<string, never> | Refused;
@@ -2270,11 +2486,17 @@ export type Answers = {
   } | Refused;
   "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
+  "view.paths": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.plan": Sight | Refused;
   "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
+  "view.setArrows": Record<string, never> | Refused;
+  "view.setOnion": Record<string, never> | Refused;
+  "view.setSnap": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
+  "view.snap": SnapAnswer | Refused;
+  "view.step": StepAnswer | Refused;
   "view.swap": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;
   "view.tool": Record<string, never> | Refused;
@@ -2486,6 +2708,10 @@ export type EntityRow = {
   name: string;
   kind: string;
   category: string;
+  /** How many meters it usually goes in a second. `null` when nobody said so, and then it is as fast as its category. */
+  cruise: number | null;
+  /** The same, whoever says it. */
+  speed: number;
   /** `null` when only a newer version knows it. */
   body: Body | null;
   /** `null` when nobody gave it one. */
@@ -3081,6 +3307,8 @@ export type Refused = {
     say: string;
     /** What to do instead. */
     fix?: string;
+    /** What is pinned and in the way. */
+    at?: string;
   };
 };
 
@@ -3192,6 +3420,33 @@ export type Sleeping = {
     /** The film that it is in. */
     film: string | null;
   }[];
+};
+
+export type SnapAnswer = {
+  /** Where the first of them is then, in the world. */
+  p: Point;
+  /** What it met, at most once in every direction. */
+  met: {
+    placement: string;
+    /** Whether the middles of both met there, and not two of their sides. */
+    middle: boolean;
+    /** A line along which both are as far, from the middle of the other one to the middle of this. */
+    from: Point;
+    to: Point;
+  }[];
+};
+
+export type StepAnswer = {
+  /** As seen from what it goes along with. `motion.drawPath` goes there with this. */
+  p: Point;
+  /** The same in the world. */
+  at: Point;
+  /** What it stands on. */
+  on: string | null;
+  /** How far that is from where it comes from, straight. */
+  meters: number;
+  /** How long it takes when it goes as fast as it usually does. */
+  time: number;
 };
 
 export type Stepped = {
@@ -3375,6 +3630,8 @@ export type Where = {
   p: Point;
   /** Where the middle of what is seen of it is. That is also `p` when nothing is seen of it. */
   middle: Point;
+  /** How high that reaches. */
+  top: number;
   /** A direction of length 1. */
   facing: Point;
   /** In meters per second. */

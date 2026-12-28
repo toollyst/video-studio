@@ -11,7 +11,10 @@ export type JobArgs = Args["job.reorder"] & Args["job.retry"];
 type Tell = (ask: Extract<Ask, { do: "addJob" | "job" }>) => Promise<string>;
 
 /** What the name of the file ends with. */
-const ENDS = { video: ".mp4", pictures: "-pictures.zip", sound: ".wav", listen: "-listen.wav" };
+const ENDS = {
+  ...{ video: ".mp4", pictures: "-pictures.zip" },
+  ...{ sound: ".wav", flac: ".flac", listen: "-listen.wav" },
+};
 /** So many that ended are still there. */
 const KEPT = 20;
 

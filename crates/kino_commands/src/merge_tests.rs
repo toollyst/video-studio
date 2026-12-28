@@ -1470,6 +1470,37 @@ fn how_long_a_scene_is_makes_no_difference() {
     }
 }
 
+/// In a scene that is too long to be looked at everywhere, only what is around the keys is. There
+/// was nothing to look at when there are none, and that ended the program.
+#[test]
+fn what_has_no_keys_can_be_written_anew_in_a_long_scene() {
+    let along = r#""facing":{"along":{"reach":17.0}}"#;
+    for (name, more) in [
+        ("layer.convert", r#","mode":"add","addBy":"layer""#),
+        ("layer.convert", r#","mode":"add","addBy":"axes""#),
+        ("layer.convert", r#","mode":"over""#),
+        ("layer.mergeDown", ""),
+    ] {
+        for all in [
+            vec![along.to_string()],
+            vec![along.into(), format!("{ADDS},{along}")],
+            vec![along.into(), r#""mode":"over""#.into()],
+            vec![along.into(), ADDS.into()],
+        ] {
+            let all: Vec<_> = all.iter().map(String::as_str).collect();
+            let (mut world, scene, id) = world(these(&all), false, "");
+            let ends = SceneLength::Fixed(Time::from_flicks(3600 * SECOND));
+            world.project.scenes.get_mut(&scene).unwrap().length = ends;
+            let was = world.project.clone();
+            for at in 0..all.len() {
+                _ = run(&mut world, name, id, at, more);
+            }
+            let times = (0..100).map(|n| Time::from_flicks(n * SECOND));
+            assert!(far_at([&was, &world.project], id, times) < 1e-4);
+        }
+    }
+}
+
 /// Another film of the same shots, with a few less frames in a second than 24.
 fn with_another_film(project: &mut Project) {
     let mut film = project.films.values().next().unwrap().clone();

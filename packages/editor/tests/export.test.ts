@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { codecsFor, sizeFor, sizesFor } from "../src/bridge/codec.ts";
+import {
+  askCodecs,
+  askEncoder,
+  codecsFor,
+  type How,
+  NAMES,
+  sizeFor,
+  sizesFor,
+  videoSizes,
+  whyNot,
+} from "../src/bridge/codec.ts";
 import {
   type Film,
   type Mp4,
@@ -32,7 +42,7 @@ class Slow extends EventTarget {
   /** What comes out for the picture at a time. */
   static make = (timestamp: number) => ({ timestamp, avcC: [0x67, 0x64] });
   static all: Slow[] = [];
-  static isConfigSupported = async () => {
+  static isConfigSupported = async (_: { codec: string; width: number }) => {
     now("choose");
     if (Slow.takes() !== undefined) await new Promise((done) => setTimeout(done, 2));
     return { supported: true };
@@ -52,7 +62,10 @@ class Slow extends EventTarget {
     this.error = error;
     Slow.all.push(this);
   }
-  configure() {}
+  static bits: number[] = [];
+  configure({ bitrate }: { bitrate: number }) {
+    Slow.bits.push(bitrate);
+  }
   get encodeQueueSize() {
     return this.waiting.length;
   }
@@ -117,6 +130,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const NORMAL: How = { quality: "normal", codec: "any" };
 const FILM: Film = { frames: 12, rate: [24, 1], cuts: [0], parts: [0, 12], size: [64, 36] };
 const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms));
 
@@ -133,6 +147,7 @@ function row(
   opens: () => Promise<unknown> = async () => {},
   notShown: string[] = [],
   mix?: () => Mixing,
+  how = NORMAL,
 ) {
   const [drawn, pieces]: [number[], number[]] = [[], []];
   /** What came into the file, one after the other: pictures, and pieces of what is heard. */
@@ -178,7 +193,7 @@ function row(
     const film = { ...FILM, frames };
     jobs.add(about, (says) =>
       as === "video"
-        ? new VideoWork(film, source, says, mp4, mix)
+        ? new VideoWork(film, source, says, how, mp4, mix)
         : new PicturesWork(film, source, says),
     );
   };
@@ -248,7 +263,7 @@ function mixes(count: number) {
       return { piece, needed: [], left, said: left ? "" : "2 sounds" };
     };
     const reader = { ask, close: () => void all.open-- } as never;
-    return new Mixing({ list: new Uint8Array(), files: new Map() }, reader, true);
+    return new Mixing({ list: new Uint8Array(), files: new Map() }, reader, "normal");
   };
   return { all, mix };
 }
@@ -504,7 +519,7 @@ test("sizes are even, and levels are the lowest that are enough", () => {
     expect(sizeFor(size, short, most)).toEqual(is);
   }
   const levels = (size: [number, number], fps: number) =>
-    codecsFor(size, [fps, 1]).map(({ config }) => config.codec);
+    codecsFor(size, [fps, 1], NORMAL).map(({ config }) => config.codec);
   expect(levels([1920, 1080], 24)).toEqual([
     "avc1.640028",
     "avc1.42E028",
@@ -521,7 +536,7 @@ test("sizes are even, and levels are the lowest that are enough", () => {
     "vp09.00.51.08.01.01.13.01.00",
     "av01.0.13M.08",
   ]);
-  expect(codecsFor([1920, 1080], [24, 1])[0]?.config.bitrate).toBe(9_953_280);
+  expect(codecsFor([1920, 1080], [24, 1], NORMAL)[0]?.config.bitrate).toBe(9_953_280);
 });
 
 test("a film has its own size, and what comes nearest where that cannot be done", () => {
@@ -564,4 +579,118 @@ test("a codec that makes broken films is not used, whatever the browser says", a
   expect((await end("failed"))?.why).toContain("cannot make a video: it has none of avc1");
   // All that were tried are closed again.
   expect(Slow.all.every(({ state }) => state === "closed")).toBe(true);
+});
+
+test("a level is enough for the points, the pictures and the bits of a film", () => {
+  // What the standard allows: blocks in a picture, blocks in a second, and million bits in one.
+  const most: Record<string, [number, number, number]> = {
+    "1f": [3600, 108_000, 14],
+    "20": [5120, 216_000, 20],
+    "28": [8192, 245_760, 20],
+    "2a": [8704, 522_240, 50],
+    "32": [22_080, 589_824, 135],
+    "33": [36_864, 983_040, 240],
+    "34": [36_864, 2_073_600, 240],
+  };
+  for (const size of [
+    [1280, 720],
+    [1920, 1080],
+    [3840, 2160],
+  ] as [number, number][]) {
+    for (const fps of [24, 30, 60]) {
+      const bits = (["small", "normal", "large"] as const).map((quality) => {
+        const all = codecsFor(size, [fps, 1], { quality, codec: "any" });
+        const { codec, bitrate = 0 } = all[0]?.config ?? { codec: "" };
+        const [blocks, rate, million] = most[codec.slice(-2)] ?? [0, 0, 0];
+        const [wide, high] = size;
+        const is = Math.ceil(wide / 16) * Math.ceil(high / 16);
+        expect([is <= blocks, is * fps <= rate, bitrate <= million * 1e6]).toEqual([
+          true,
+          true,
+          true,
+        ]);
+        return bitrate;
+      });
+      expect(bits).toEqual([...bits].sort((a, b) => a - b));
+      expect(new Set(bits).size).toBe(3);
+    }
+  }
+  // More than there can be is not asked for.
+  const huge = codecsFor([7680, 4320], [60, 1], { quality: "large", codec: "any" });
+  expect(huge.map(({ config }) => (config.bitrate ?? 0) / 1e6)).toEqual([240, 240, 120, 40]);
+});
+
+test("everybody sees which codecs a browser has, and why not the others", async () => {
+  const starts = { "H.264": "avc1", VP9: "vp09", AV1: "av01" };
+  const all = [...NAMES];
+  let n = 0;
+  for (const [has, broken] of [
+    [all, false],
+    [["H.264"], false],
+    [["VP9"], false],
+    [["VP9", "AV1"], false],
+    [[], false],
+    // It says that it has all of them, and what it makes of H.264 cannot be played.
+    [["VP9", "AV1"], true],
+  ] as [(typeof all)[number][], boolean][]) {
+    Slow.takes = () => 0;
+    Slow.isConfigSupported = async ({ codec }) => {
+      return { supported: broken || has.some((name) => codec.startsWith(starts[name])) };
+    };
+    if (broken) Slow.make = (timestamp) => ({ timestamp, avcC: [0x67, 0x67] });
+    // What is known about a size and a rate stays known.
+    const [size, rate]: [[number, number], Rate] = [
+      [640, 360],
+      [++n, 1],
+    ];
+    await askCodecs(size, rate, "normal");
+    const why = all.map((codec) => whyNot(size, rate, { quality: "normal", codec }));
+    const no = "this browser cannot make it with 640 × 360 points";
+    expect(why).toEqual(all.map((name) => (has.includes(name) ? "" : no)));
+  }
+  // A codec can do less than another one. Then there are other sizes with it.
+  Slow.isConfigSupported = async ({ codec, width }) => {
+    return { supported: !codec.startsWith("vp09") || width < 1500 };
+  };
+  Slow.make = MAKE;
+  for (const [codec, near] of [
+    ["H.264", undefined],
+    ["VP9", "1280,720"],
+    ["any", undefined],
+  ] as const) {
+    const how: How = { quality: "large", codec };
+    await askEncoder([1920, 1080], [24, 1], 8192, how);
+    const sizes = videoSizes([1920, 1080], [24, 1], 8192, how);
+    expect(sizes.find(({ short }) => short === "near")?.size.join()).toBe(near);
+  }
+  vi.stubGlobal("VideoEncoder", undefined);
+  await askCodecs([640, 360], [99, 1], "normal");
+  const none = whyNot([640, 360], [99, 1], { quality: "normal", codec: "AV1" });
+  expect(none).toBe("this browser has no encoder");
+});
+
+test("a video has the codec that was asked for, or none", async () => {
+  Slow.takes = () => 0;
+  const film = async (how: How, state: Job["state"]) => {
+    const { add, end } = row(undefined, 12, undefined, undefined, [], undefined, how);
+    add("a");
+    return end(state);
+  };
+  for (const codec of NAMES) {
+    const { made } = (await film({ quality: "small", codec }, "done")) ?? {};
+    expect(made?.split(", ").at(-1)).toBe(codec);
+  }
+  // Each time it is tried first, and then the film is made.
+  const bits = [];
+  for (const quality of ["small", "normal", "large"] as const) {
+    Slow.bits = [];
+    await film({ quality, codec: "H.264" }, "done");
+    expect(new Set(Slow.bits).size).toBe(1);
+    bits.push(Slow.bits[0]);
+  }
+  expect(bits).toEqual([3871, 11_059, 27_648]);
+  Slow.isConfigSupported = async ({ codec }) => ({ supported: !codec.startsWith("vp09") });
+  const { why } = (await film({ quality: "small", codec: "VP9" }, "failed")) ?? {};
+  expect(why).toContain("cannot make a video: it has none of vp09");
+  expect(why).not.toContain("avc1");
 });

@@ -379,6 +379,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       category: "What it counts as from now on.",
     },
   },
+  "entity.setCruise": {
+    help: "Says how fast an entity usually goes. Ways that are drawn with `motion.drawPath` from now on take as long as that says, and those that are there stay as they are.",
+    args: {
+      entity: "The entity.",
+      speed: "In meters per second, more than 0. Without it as fast as its category: 1.4 for people, 13.9 for vehicles, and 1 for all others.",
+    },
+  },
   "entity.setMaterial": {
     help: "Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1.",
     args: {
@@ -397,6 +404,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       url: "The address where it was found.",
       date: "When it was received, such as `2026-12-23`.",
       made: "Whether people made it, a model, or both.",
+    },
+  },
+  "export.how": {
+    help: "Chooses how large the file of a video becomes, and which codec it has. Without one of them it stays as it is.",
+    args: {
+      quality: "Small to send it, normal so that nobody sees what is lost, or large to go on working with it.",
+      codec: "The codec, or `any` for the first one that works here: H.264 opens in most places.",
+      sound: "What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.",
     },
   },
   "export.open": {
@@ -429,6 +444,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "export.sound": {
     help: "Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and 48000 samples in a second.",
     args: {
+      as: "What the file is. Nothing is lost with either, and FLAC is smaller. Without it, WAV.",
       shots: "Only these shots, one after another in the order of the film.",
       from: "Nothing of the film before this moment.",
       to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
@@ -442,6 +458,9 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Begins to make the film, or a part of it, into a video.",
     args: {
       short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      quality: "How large the file becomes. Without it, as chosen.",
+      codec: "Its codec, or `any`. Without it, as chosen.",
+      sound: "What its sound is. Without it, as chosen.",
       shots: "Only these shots, one after another in the order of the film.",
       from: "Nothing of the film before this moment.",
       to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
@@ -703,6 +722,17 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placement: "What moves along the path.",
       points: "The points.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
+    },
+  },
+  "motion.drawPath": {
+    help: "Lets something go to these places, one after another, as fast as it usually goes. It begins at this moment from where it stands. What has a path already goes on from the end of that, and nothing before changes. It comes to each place just when a frame begins.",
+    args: {
+      placement: "What goes there.",
+      points: "The places, each as seen from what it goes along with, which mostly is the world.",
+      t: "The moment of the scene. One that has a path leaves the end of it then, or when it gets there if that is later. Without this it does at once.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      seed: "What all new ids come from.",
     },
   },
   "motion.evenSpeed": {
@@ -975,6 +1005,27 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Fetches the part of the engine that reads pictures and writes videos. That comes by itself when something needs it, and once it is here no connection is needed any more.",
     args: {},
   },
+  "path.back": {
+    help: "Takes the last place of the way that is being drawn back. When there is none it is over.",
+    args: {},
+  },
+  "path.cancel": {
+    help: "Gives up the way that is being drawn, as if nothing had been.",
+    args: {},
+  },
+  "path.finish": {
+    help: "Ends the way that is being drawn. It is one step.",
+    args: {},
+  },
+  "path.to": {
+    help: "Lets the way that is being drawn go on to a point of the picture.",
+    args: {
+      point: "The point of what is filmed, from (0, 0) at the top left to (1, 1).",
+      nth: "Which of the surfaces there, one behind the other, the first being 0.",
+      higher: "So many meters higher than that.",
+      aside: "So many meters to the right the middle of the way there is bent, below 0 to the left.",
+    },
+  },
   "picture.add": {
     help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",
     args: {},
@@ -1015,6 +1066,18 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       p: "Where it goes, in meters.",
     },
   },
+  "placement.pin": {
+    help: "Pins these: from then on nobody can move, change or take them out by accident, and a press goes through them to what is behind. How they move stays too, and is still seen. What goes along with something else goes on doing that. They can still be called something else, and what they are made of can change.",
+    args: {
+      placements: "What stays as it is.",
+    },
+  },
+  "placement.pinOthers": {
+    help: "Pins everything else in a scene, but no cameras, lights and sounds.",
+    args: {
+      keep: "What stays free, all in one scene. How it is until now does not change.",
+    },
+  },
   "placement.rotate": {
     help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is.",
     args: {
@@ -1049,6 +1112,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placements: "What goes there, all in one scene.",
       t: "The moment of the scene at which it stands there. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.unpin": {
+    help: "Lets these go again. They are as they were when they were pinned.",
+    args: {
+      placements: "What can be changed again.",
     },
   },
   "placement.vary": {
@@ -1354,7 +1423,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "sound.add": {
-    help: "Lets somebody choose a WAV, FLAC, MP3, M4A, AAC or OGG file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film.",
+    help: "Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film.",
     args: {
       track: "The track. Without it that of the chosen sound, or the first one, or a new one.",
     },
@@ -1497,6 +1566,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       nearer: "How far the wheel goes. Less than 0 is nearer.",
     },
   },
+  "view.paths": {
+    help: "Shows where everything goes over what is filmed too, or only what is chosen again. In the plan all of it is always seen, with a mark for every frame or every few.",
+    args: {
+      all: "Without it the other way round.",
+    },
+  },
   "view.pick": {
     help: "What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.",
     args: {
@@ -1539,10 +1614,69 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The scene or the film. An empty text is the film that is chosen.",
     },
   },
+  "view.setArrows": {
+    help: "Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves it exactly so with them. Without them there is only the arrow for its height.",
+    args: {
+      on: "Without it the other way round.",
+    },
+  },
+  "view.setOnion": {
+    help: "Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there.",
+    args: {
+      on: "Without it the other way round, or on when one of the numbers is given.",
+      count: "How many before and as many after, from 1 to 10. At first 3.",
+      every: "How many frames from one to the next, from 1 to 240. At first 6.",
+    },
+  },
+  "view.setSnap": {
+    help: "What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off.",
+    args: {
+      on: "Without it the other way round, or on when something else is said.",
+      grid: "So many meters are a step, up to 100, or 0 for no steps. At first 0.",
+      things: "Sides and middles go to those of others. At first they do.",
+      onto: "It goes onto what is under the hand, when it is only one. At first it does not.",
+    },
+  },
   "view.small": {
     help: "Chooses what the small picture beside the big one shows.",
     args: {
       what: "The scene from above, or what is chosen, alone.",
+    },
+  },
+  "view.snap": {
+    help: "Where something comes to be that is moved near to others: where a side or the middle of it is nearly where one of something else is, it is exactly there. In a direction in which it meets nothing it can go in steps.",
+    args: {
+      placements: "What is moved together. Without any it is only a point.",
+      to: "Where the first of them would be in the world.",
+      near: "It meets what is at most so many meters away.",
+      grid: "So many meters are one step, counted from the middle of the world.",
+      things: "Whether it meets others. Without it only the steps count.",
+      along: "It only goes along this.",
+      flat: "Or it stays as far along this as it is.",
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+    },
+  },
+  "view.step": {
+    help: "Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before.",
+    args: {
+      placement: "What goes there.",
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      point: "From (0, 0) at the top left to (1, 1).",
+      aspect: "The width of the picture divided by its height.",
+      nth: "Which of the surfaces there, one behind the other, the first being 0. After the last one comes the first again.",
+      from: "From where it goes there, as `p` has it in the answer to this. Without it from where it is.",
     },
   },
   "view.swap": {

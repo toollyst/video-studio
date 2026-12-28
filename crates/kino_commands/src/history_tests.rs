@@ -511,8 +511,10 @@ fn two_hundred_steps_are_small_beside_a_big_project() {
         let mut dice = Dice(seed);
         while world.steps().0 < 200 {
             let (name, args) = some_command(&world.project, &mut dice).unwrap();
-            // A hundred placements go with it, and all of them have to be there to come back.
-            if name != "entity.delete" {
+            // A hundred placements go with the one, and all of them have to be there to come back.
+            // A thousand change with the other.
+            let many = ["entity.delete", "placement.pinOthers"];
+            if !many.iter().any(|one| name == *one || args.contains(one)) {
                 _ = world.run(name, &args);
             }
         }

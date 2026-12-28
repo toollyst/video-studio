@@ -35,6 +35,7 @@ export default defineConfig({
       name: "webgpu",
       testMatch: [
         "axes",
+        "draw",
         "blocked",
         "browser-store",
         "cells",
@@ -71,6 +72,8 @@ export default defineConfig({
         "parts",
         "parent",
         "paths",
+        "pin",
+        "snap",
         "picture",
         "plan",
         "play",

@@ -28,6 +28,8 @@ pub(crate) const REFUSED: Shape = named!["Refused":
         say: Text,
         /// What to do instead.
         fix: Text => maybe,
+        /// What is pinned and in the way.
+        at: Text => maybe,
     ]),
 ];
 
@@ -215,6 +217,11 @@ const ENTITY: Shape = named!["EntityRow":
     name: Text,
     kind: Text,
     category: Text,
+    /// How many meters it usually goes in a second. `null` when nobody said so, and then it is as
+    /// fast as its category.
+    cruise: OrNull(&Number),
+    /// The same, whoever says it.
+    speed: Number,
     /// `null` when only a newer version knows it.
     body: OrNull(&BODY),
     /// `null` when nobody gave it one.
@@ -377,6 +384,8 @@ pub(crate) const WHERE: Shape = named!["Where":
     p: POINT,
     /// Where the middle of what is seen of it is. That is also `p` when nothing is seen of it.
     middle: POINT,
+    /// How high that reaches.
+    top: Number,
     /// A direction of length 1.
     facing: POINT,
     /// In meters per second.
@@ -703,6 +712,34 @@ pub(crate) const LANDING: Shape = named!["Landing":
     /// What it stands on or hangs from.
     on: OrNull(&Text),
     side: Word(&["floor", "wall", "ceiling", "air"]),
+];
+
+pub(crate) const STEP: Shape = named!["StepAnswer":
+    /// As seen from what it goes along with. `motion.drawPath` goes there with this.
+    p: POINT,
+    /// The same in the world.
+    at: POINT,
+    /// What it stands on.
+    on: OrNull(&Text),
+    /// How far that is from where it comes from, straight.
+    meters: Number,
+    /// How long it takes when it goes as fast as it usually does.
+    time: Shape::Time,
+];
+
+pub(crate) const SNAP: Shape = named!["SnapAnswer":
+    /// Where the first of them is then, in the world.
+    p: POINT,
+    /// What it met, at most once in every direction.
+    met: List(&Group(group![
+        placement: Text,
+        /// Whether the middles of both met there, and not two of their sides.
+        middle: Yes,
+        /// A line along which both are as far, from the middle of the other one to the middle of
+        /// this.
+        from: POINT,
+        to: POINT,
+    ])),
 ];
 
 pub(crate) const IN_BOX: Shape = Group(group![placements: List(&Text)]);

@@ -41,7 +41,7 @@ kino <command>
         keeps these pictures and sounds with the project, and says what each one is: one line of
         JSON. entity.setMaterial puts a picture on a surface, and audio.addClip a sound on a
         track, by its \"asset\". PNG, JPEG, WebP, WAV, FLAC, MP3, M4A,
-        AAC and OGG are fine.
+        AAC, OGG and OPUS are fine.
 
   ask <project folder> where <what> <time> [<time> ...]
         says where something in a scene is at these times, which way it looks and how fast it
@@ -84,18 +84,22 @@ kino <command>
         --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
 
   video <project folder> [--shots <which>] [--from <number>] [--to <number>]
-        [--size <width>x<height>] [--progress] -o <file.mp4>
+        [--size <width>x<height>] [--quality small|normal|large] [--sound aac|flac]
+        [--progress] -o <file.mp4>
         the film, or these shots or frames of it one after another, as one MP4 with AV1 in it,
         and AAC when something is heard. It also says what the project is called, and which
         timecode its frames have, unless the first one is 00:00:00:00.
+        Small is to send it, large to go on working with it, and with normal, or without
+        --quality, nobody sees or hears what is lost. Its sound is AAC, which every program
+        knows, or FLAC, of which nothing at all is lost.
 
         --progress says after every frame how many are done and how long the rest takes.
         It goes to where the errors go, so the answer stays the same.
 
   sound <project folder> [--shots <which>] [--from <number>] [--to <number>]
-        [--rate 48000|96000] [--bits 16|24|32] -o <file.wav>
-        all sounds of the film, or of these shots or frames of it, as one WAV with a left and a
-        right side. Without --rate it has 48000 samples in a second, and without --bits 24 bits
+        [--rate 48000|96000] [--bits 16|24|32] -o <file.wav or file.flac>
+        all sounds of the film, or of these shots or frames of it, as one WAV or FLAC with a
+        left and a right side. A FLAC has the very same samples and is smaller. Without --rate it has 48000 samples in a second, and without --bits 24 bits
         in each. With 32 nothing is ever too loud for it. What could not be heard is said.
 
   set <project folder> <scene> -o <file>

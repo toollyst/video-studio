@@ -219,6 +219,11 @@ fn every_kind_of_file_is_heard() {
             16_000,
         ),
         (
+            include_bytes!("../../../tests/sounds/song.opus"),
+            3000,
+            16_000,
+        ),
+        (
             include_bytes!("../../../tests/sounds/fine.flac"),
             1500,
             16_000,
@@ -238,6 +243,49 @@ fn every_kind_of_file_is_heard() {
             "{begins} {first}"
         );
         assert!((long - 3..=long).contains(&end), "{end} {long}");
+    }
+}
+
+/// A shot can be cut anywhere without a difference in what is heard, also when the file is shorter
+/// than the sound could be.
+#[test]
+fn nobody_hears_where_a_shot_was_cut() {
+    const FRAME: i64 = 29_400_000;
+    let mut dice = Dice(28);
+    let file = noise(4, RATE);
+    let make = |project: &Project, film| {
+        let sound = SoundFile::new(project, film, None, RATE, Depth::TwentyFour).unwrap();
+        all_of(sound, Some(&file)).0
+    };
+    for round in 0..20 {
+        let (mut project, film) = world(&mut dice, 0);
+        for (_, shot) in project.shots.values_mut() {
+            shot.length = Time::from_flicks(240 * FRAME);
+        }
+        let mut below = |most: usize| Time::from_flicks(dice.below(most) as i64 * FRAME);
+        let mut fades = false;
+        for (_, row) in project.rows.values_mut() {
+            let Row::Sound(sound) = row else { panic!() };
+            let len = below(300);
+            sound.len = (len.flicks() > 80 * FRAME).then_some(len);
+            sound.anchor.offset = below(150);
+            sound.from = below(40);
+            (sound.fade_in, sound.fade_out) = (below(120), below(120));
+            sound.on_shot_end = if fades { "goOn" } else { "cut" }.into();
+            fades = true;
+        }
+        let was = make(&project, film);
+        let cuts: String = (0..3)
+            .map(|_| {
+                let t = below(478).flicks() + FRAME;
+                format!("shot.split {{\"film\":\"{film}\",\"t\":{t}}}\n")
+            })
+            .collect();
+        let cut = run_file(&project.to_files(), &cuts).unwrap().files;
+        let is = make(&Project::open(&cut).unwrap().0, film);
+        let far = was.iter().zip(&is).position(|(a, b)| a != b);
+        assert_eq!(far.map(|at| at / 12_000), None, "{round}: {cuts}");
+        assert_eq!(was.len(), is.len());
     }
 }
 

@@ -97,7 +97,7 @@ fn pictures_stay_in_order() {
 
 #[test]
 fn it_keeps_a_few_pictures_back_and_never_more() {
-    let mut encoder = Av1::default();
+    let mut encoder = Av1::new(60);
     let rgba: Vec<u8> = (0..64 * 48 * 4).map(|n| (n * n / 7) as u8).collect();
     let picture = |height| Source::Memory {
         width: 64,

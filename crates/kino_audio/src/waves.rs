@@ -176,7 +176,7 @@ impl Size {
 }
 
 impl Turn {
-    /// For spectra with `half` numbers, which is a power of two.
+    /// For spectra with `half` numbers, which is a power of two, or that a few times.
     pub fn new(half: usize) -> Self {
         let circle = |part: f64| [cos(2.0 * PI * part), sin(2.0 * PI * part)];
         let (whole, few) = (2.0 * half as f64, half / 2);
@@ -194,14 +194,14 @@ impl Turn {
         let half = spectrum.len();
         let few = half / 2;
         let mut all = vec![[0.0; 2]; few];
-        let bits = few.trailing_zeros();
+        let (bits, odd) = (few.trailing_zeros(), few >> few.trailing_zeros());
         let forth = spectrum.iter().step_by(2);
         let back = spectrum.iter().rev().step_by(2);
         for (k, ((x, y), turn)) in back.zip(forth).zip(&self.around).enumerate() {
             let two = [x * by, y * by];
             // In the order in which the transform needs them.
             let place = (k as u32).reverse_bits() >> (32 - bits);
-            all[place as usize] = times(two, *turn);
+            all[place as usize * odd + (k >> bits)] = times(two, *turn);
         }
         self.whirl(&mut all);
         for (two, turn) in all.iter_mut().zip(&self.around) {
@@ -245,12 +245,30 @@ impl Turn {
 
     /// A fast Fourier transform, four parts at once as long as there are four.
     fn whirl(&self, all: &mut [Two]) {
-        let mut each = 1;
-        if all.len().trailing_zeros() % 2 == 1 {
-            for [a, b] in all.as_chunks_mut::<2>().0 {
-                (*a, *b) = (plus(*a, *b), minus(*a, *b));
+        let len = all.len();
+        let mut each = len >> len.trailing_zeros();
+        if each > 1 {
+            let mut old = vec![[0.0; 2]; each];
+            for some in all.chunks_exact_mut(each) {
+                old.copy_from_slice(some);
+                for (k, to) in some.iter_mut().enumerate() {
+                    let turned =
+                        |(n, x): (usize, &Two)| times(*x, self.steps[n * k % each * (len / each)]);
+                    *to = old.iter().enumerate().map(turned).fold([0.0; 2], plus);
+                }
             }
-            each = 2;
+        }
+        if len.trailing_zeros() % 2 == 1 {
+            for block in all.chunks_exact_mut(2 * each) {
+                let (first, second) = block.split_at_mut(each);
+                for (i, (a, b)) in first.iter_mut().zip(second).enumerate() {
+                    if i > 0 {
+                        *b = times(*b, self.steps[i * (len / (2 * each))]);
+                    }
+                    (*a, *b) = (plus(*a, *b), minus(*a, *b));
+                }
+            }
+            each *= 2;
         }
         while each < all.len() {
             let step = all.len() / (4 * each);
@@ -305,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_fast_way_is_the_same_as_the_long_one() {
-        for half in [32, SHORT, 512, EACH, 4096] {
+        for half in [32, SHORT, 512, EACH, 4096, 120, 240, 480, 960] {
             let turn = Turn::new(half);
             let spectrum: Vec<f64> = (0..half)
                 .map(|k| ((k * 7919 % 1009) as f64 - 500.0) * 3.0)

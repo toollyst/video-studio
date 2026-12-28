@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use crate::opus::{self, Head, Opus};
 use crate::packets::{About, Found, Packet};
 use crate::vorbis::{self, Vorbis};
 
@@ -76,18 +77,28 @@ impl Parts {
         is.unwrap_or_default()
     }
 
-    /// Whoever reads the packets.
+    fn head<'a>(&'a self, bytes: &'a [u8], which: usize) -> &'a [u8] {
+        self.get(bytes, self.heads.get(which).cloned().unwrap_or_default())
+    }
+
+    /// Whoever reads the packets of Vorbis.
     pub fn vorbis(&self, bytes: &[u8]) -> Result<Vorbis, String> {
-        let head = |i: usize| self.heads.get(i).cloned().unwrap_or_default();
-        Vorbis::new(self.get(bytes, head(0)), self.get(bytes, head(2)))
+        Vorbis::new(self.head(bytes, 0), self.head(bytes, 2))
+    }
+
+    /// Whoever reads the packets of Opus.
+    pub fn opus(&self, bytes: &[u8]) -> Result<Opus, String> {
+        Head::new(self.head(bytes, 0)).map(Opus::new)
     }
 }
 
-/// Finds all packets of the first sound.
-pub fn find(bytes: &[u8]) -> Result<(Found, Parts), String> {
+/// Finds all packets of the first sound, and says whether they are written as Opus.
+pub fn find(bytes: &[u8]) -> Result<(Found, Parts, bool), String> {
     let mut parts = Parts::default();
     let mut whose = None;
     let mut other = "";
+    // So many packets stand before the sound.
+    let mut heads = 3;
     let mut packets: Vec<Packet> = Vec::new();
     // What was begun on the page before.
     let mut begun: Vec<u8> = Vec::new();
@@ -101,10 +112,10 @@ pub fn find(bytes: &[u8]) -> Result<(Found, Parts), String> {
             if whose.is_some() && !packets.is_empty() {
                 return Err("it holds several sounds one after another: save it as one".into());
             }
-            if vorbis::is_first(first) && whose.is_none() {
+            let is_opus = opus::is_first(first);
+            if (is_opus || vorbis::is_first(first)) && whose.is_none() {
                 whose = Some(page.whose);
-            } else if first.starts_with(b"OpusHead") {
-                other = "Opus";
+                heads = if is_opus { 2 } else { 3 };
             } else if first.starts_with(b"\x7fFLAC") {
                 other = "FLAC";
             } else if first.starts_with(b"Speex") {
@@ -137,7 +148,7 @@ pub fn find(bytes: &[u8]) -> Result<(Found, Parts), String> {
             if !std::mem::replace(&mut is_whole, true) {
                 continue;
             }
-            if parts.heads.len() < 3 {
+            if parts.heads.len() < heads {
                 parts.heads.push(range);
             } else {
                 packets.push(Packet {
@@ -156,16 +167,28 @@ pub fn find(bytes: &[u8]) -> Result<(Found, Parts), String> {
     if whose.is_none() {
         return Err(match other {
             "" => "it is an Ogg file without any sound that can be read".into(),
-            other => format!("it holds {other}, and only Vorbis can be read in an Ogg file yet"),
+            other => {
+                format!("it holds {other}, and only Vorbis and Opus can be read in an Ogg file")
+            }
         });
     }
-    let reads = parts.vorbis(bytes)?;
-    // So many samples come out of each: until the middle of its window from that of the one before.
+    let is_opus = heads == 2;
+    let (channels, rate, skip, vorbis);
+    if is_opus {
+        let head = Head::new(parts.head(bytes, 0))?;
+        (channels, rate, skip, vorbis) = (head.channels, opus::RATE, head.skip, None);
+    } else {
+        let is = parts.vorbis(bytes)?;
+        (channels, rate, skip, vorbis) = (is.channels, is.rate, 0, Some(is));
+    }
     let (mut before, mut end) = (None, 0);
     for packet in &mut packets {
-        let half = reads.half(parts.get(bytes, packet.at..packet.at + packet.len));
+        let its = parts.get(bytes, packet.at..packet.at + packet.len);
         packet.first = end;
-        if let Some(half) = half {
+        if is_opus {
+            packet.count = opus::count(its);
+        } else if let Some(half) = vorbis.as_ref().and_then(|is| is.half(its)) {
+            // Until the middle of its window from that of the one before.
             packet.count = before.map_or(0, |before: usize| (before + half) / 2);
             before = Some(half);
         }
@@ -192,13 +215,13 @@ pub fn find(bytes: &[u8]) -> Result<(Found, Parts), String> {
         .next_back()
         .or(first)
         .map_or(end, |(_, said, _)| said.saturating_sub(late));
-    let skip = late.saturating_neg().clamp(0, end);
+    let skip = late.saturating_neg().max(0).saturating_add(skip).min(end);
     for packet in &mut packets {
         packet.first -= skip;
     }
     let about = About {
-        channels: reads.channels,
-        rate: reads.rate,
+        channels,
+        rate,
         bits: 0,
     };
     let frames = last.min(end) - skip;
@@ -209,5 +232,6 @@ pub fn find(bytes: &[u8]) -> Result<(Found, Parts), String> {
             frames,
         },
         parts,
+        is_opus,
     ))
 }

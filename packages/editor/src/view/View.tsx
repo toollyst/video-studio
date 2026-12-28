@@ -1,8 +1,9 @@
 import { Choice } from "@kopfkino/ui";
 import { type ReactNode, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Look, Outline } from "../bridge/messages.ts";
+import type { Args, Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import type { Snapping } from "../move/snap.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
@@ -19,12 +20,23 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline | undefined;
   seen: Seen;
+  /** Whether the paths of everything are seen in it, and not only of what is chosen. */
+  allPaths: boolean;
+  /** Whether what is before and after is seen in it, how often and how far apart. */
+  onion: Onion & { on: boolean };
+  setOnion: (to: Partial<Onion>) => void;
+  /** Whether arrows along all three axes are at what is chosen. */
+  precise: boolean;
+  snapping: Snapping;
+  setSnapping: (to: Partial<Snapping>) => void;
   look: Look;
   show: (show: Show) => void;
   /** Whether somebody looks from anywhere right now. */
   free: boolean;
   /** Whether a hand carries something that it can put there. */
   carrying: boolean;
+  /** The way that is being drawn. */
+  drawing: ReactNode;
   /** What the mouse is over. */
   hit: ReturnType<typeof useBelow>["hit"];
 };
@@ -48,6 +60,20 @@ export function View(props: Props) {
           ]}
           choose={(quality) => setQuality(quality as Quality)}
         />{" "}
+        <Do name="view.paths" aria-pressed={props.allPaths}>
+          All paths
+        </Do>{" "}
+        <Do name="view.setOnion" aria-pressed={props.onion.on}>
+          Before and after
+        </Do>{" "}
+        {props.onion.on && <Onions {...props.onion} change={props.setOnion} />}
+        <Do name="view.setArrows" aria-pressed={props.precise}>
+          Arrows
+        </Do>{" "}
+        <Do name="view.setSnap" aria-pressed={props.snapping.on}>
+          Snap
+        </Do>{" "}
+        {props.snapping.on && <Snaps {...props.snapping} change={props.setSnapping} />}
         {outline && (film || scene) && (
           <Choice
             label="Show"
@@ -86,6 +112,7 @@ export function View(props: Props) {
         {props.carrying && (
           <p>Let go where it should be. Alt: in the air · Shift: one more · Esc: put it back</p>
         )}
+        {props.drawing}
         <Surfaces engine={engine} />
         {outline &&
           (film || scene) &&
@@ -97,6 +124,62 @@ export function View(props: Props) {
           ))}
       </footer>
     </Panel>
+  );
+}
+
+type SnapsProps = Snapping & { change: (to: Partial<Snapping>) => void };
+/** To what something snaps. */
+function Snaps({ grid, things, onto, change }: SnapsProps) {
+  const steps = [0, 0.1, 0.5, 1];
+  const all = steps.includes(grid) ? steps : [...steps, grid];
+  const box = (label: string, name: "things" | "onto", checked: boolean) => (
+    <label>
+      <input
+        type="checkbox"
+        data-do="view.setSnap"
+        checked={checked}
+        onChange={() => change({ [name]: !checked })}
+      />
+      {label}{" "}
+    </label>
+  );
+  return (
+    <>
+      <Choice
+        label="Steps"
+        does="view.setSnap"
+        value={String(grid)}
+        options={all.map((step) => [String(step), step ? `${step} m` : "None"])}
+        choose={(step) => change({ grid: Number(step) })}
+      />{" "}
+      {box("To others", "things", things)}
+      {box("Onto what is there", "onto", onto)}
+    </>
+  );
+}
+
+type OnionsProps = Onion & { change: (to: Partial<Onion>) => void };
+/** How many are seen before and after, and how many frames are from one to the next. */
+function Onions({ count, every, change }: OnionsProps) {
+  const field = (label: string, name: keyof Onion, value: number, max: number) => (
+    <label>
+      {label}{" "}
+      <input
+        type="number"
+        data-do="view.setOnion"
+        {...{ min: 1, max, value }}
+        onChange={({ target }) => {
+          const is = Math.round(target.valueAsNumber);
+          if (is >= 1 && is <= max) change({ [name]: is });
+        }}
+      />{" "}
+    </label>
+  );
+  return (
+    <>
+      {field("Times", "count", count, 10)}
+      {field("Every so many frames", "every", every, 240)}
+    </>
   );
 }
 

@@ -25,7 +25,11 @@ test("a key means the same on every keyboard", () => {
   for (const [keys, platform, does] of [
     ["Digit1 1", "Linux", "shot.cutTo1"],
     ["Shift+KeyP P", "Linux", "motion.setPointAt"],
-    ["KeyP p", "Linux", undefined],
+    ["KeyP p", "Linux", "motion.drawPath"],
+    ["Ctrl+KeyP p", "Linux", undefined],
+    ["KeyN n", "Linux", "view.setSnap"],
+    ["KeyG g", "Linux", "placement.pin"],
+    ["Shift+KeyG G", "Linux", "placement.pinOthers"],
     ["Digit2 é", "Win32", "shot.cutTo2"],
     ["Alt+Digit9 9", "Linux", "shot.setCamera9"],
     ["Alt+Digit1 ¡", "MacIntel", "shot.setCamera1"],

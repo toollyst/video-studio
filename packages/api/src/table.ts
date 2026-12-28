@@ -524,6 +524,16 @@ export const TABLE = [
     example: "{\"entity\":\"en_…\",\"category\":\"person\"}",
   },
   {
+    name: "entity.setCruise", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "보통 빠르기", en: "Say how fast it usually goes" },
+    args: [
+      { name: "entity", is: "en_…", needed: true },
+      { name: "speed", is: "a number", needed: false },
+    ],
+    when: ["engine", "entity"],
+    example: "{\"entity\":\"en_…\",\"speed\":1.4}",
+  },
+  {
     name: "entity.setMaterial", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "재질 바꾸기", en: "Change the material of an entity" },
     args: [
@@ -548,6 +558,17 @@ export const TABLE = [
     ],
     when: ["engine", "entity"],
     example: "{\"entity\":\"en_…\"}",
+  },
+  {
+    name: "export.how", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "비디오 파일 종류", en: "Choose the kind of video file" },
+    args: [
+      { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
+      { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
+      { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
+    ],
+    when: [],
+    example: "{}",
   },
   {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -592,6 +613,7 @@ export const TABLE = [
     name: "export.sound", kind: "app", permission: "export", cost: "long", cancel: true,
     title: { ko: "소리로 내보내기", en: "Export the sound" },
     args: [
+      { name: "as", is: "\"wav\" or \"flac\"", needed: false },
       { name: "shots", is: "a list, each sh_…", needed: false },
       { name: "from", is: "a time in flicks", needed: false },
       { name: "to", is: "a time in flicks", needed: false },
@@ -611,6 +633,9 @@ export const TABLE = [
     title: { ko: "비디오로 내보내기", en: "Export a video" },
     args: [
       { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
+      { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
+      { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
+      { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
       { name: "shots", is: "a list, each sh_…", needed: false },
       { name: "from", is: "a time in flicks", needed: false },
       { name: "to", is: "a time in flicks", needed: false },
@@ -982,6 +1007,20 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"points\":[\"pt_…\"]}",
   },
   {
+    name: "motion.drawPath", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "여기로 가기", en: "Go there" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "points", is: "a list, each { p, bend }", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"placement\":\"pl_…\",\"points\":[{\"p\":[2,0.5,0]},{\"p\":[2,0.5,4],\"bend\":[1,0,0]}],\"t\":0,\"seed\":\"sd_…\"}",
+  },
+  {
     name: "motion.evenSpeed", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "고른 빠르기", en: "Make it equally fast everywhere" },
     args: [
@@ -1342,6 +1381,39 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "path.back", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "마지막 자리 빼기", en: "Take the last place back" },
+    args: [],
+    when: ["drawing"],
+    example: "{}",
+  },
+  {
+    name: "path.cancel", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "그리기 그만두기", en: "Give up the way" },
+    args: [],
+    when: ["drawing"],
+    example: "{}",
+  },
+  {
+    name: "path.finish", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "그리기 끝내기", en: "Finish the way" },
+    args: [],
+    when: ["drawing"],
+    example: "{}",
+  },
+  {
+    name: "path.to", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "다음 자리로", en: "Go on to a point" },
+    args: [
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "nth", is: "a whole number", needed: false },
+      { name: "higher", is: "a number", needed: false },
+      { name: "aside", is: "a number", needed: false },
+    ],
+    when: ["drawing"],
+    example: "{\"point\":[0.5,0.5],\"nth\":1,\"higher\":2,\"aside\":1}",
+  },
+  {
     name: "picture.add", kind: "app", permission: "person", cost: "long", cancel: false,
     title: { ko: "그림 넣기", en: "Add a picture" },
     args: [],
@@ -1400,6 +1472,24 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"p\":[1,1,1]}",
   },
   {
+    name: "placement.pin", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "고정하기", en: "Pin" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "placement.pinOthers", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "나머지를 세트로", en: "Pin all others" },
+    args: [
+      { name: "keep", is: "a list, each pl_…", needed: true },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"keep\":[\"pl_…\"]}",
+  },
+  {
     name: "placement.rotate", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "돌리기", en: "Turn" },
     args: [
@@ -1445,6 +1535,15 @@ export const TABLE = [
       { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "placement", "here"],
+    example: "{\"placements\":[\"pl_…\"]}",
+  },
+  {
+    name: "placement.unpin", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "고정 풀기", en: "Let go" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+    ],
+    when: ["engine", "placement"],
     example: "{\"placements\":[\"pl_…\"]}",
   },
   {
@@ -2095,6 +2194,15 @@ export const TABLE = [
     example: "{\"x\":40}",
   },
   {
+    name: "view.paths", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "모든 길 보기", en: "Show all paths" },
+    args: [
+      { name: "all", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{}",
+  },
+  {
     name: "view.pick", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "그림에서 짚기", en: "What is at a point of the picture" },
     args: [
@@ -2149,6 +2257,38 @@ export const TABLE = [
     example: "{\"id\":\"A\"}",
   },
   {
+    name: "view.setArrows", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "정밀하게 옮기기", en: "Show the arrows that move exactly" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{}",
+  },
+  {
+    name: "view.setOnion", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "잔상 보기", en: "Show the frames before and after" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "count", is: "a whole number", needed: false },
+      { name: "every", is: "a whole number", needed: false },
+    ],
+    when: [],
+    example: "{\"count\":3,\"every\":6}",
+  },
+  {
+    name: "view.setSnap", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "붙기", en: "Snap to something exact" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "grid", is: "a number", needed: false },
+      { name: "things", is: "true or false", needed: false },
+      { name: "onto", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{\"grid\":0.5}",
+  },
+  {
     name: "view.small", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "작은 그림 고르기", en: "Choose the small picture" },
     args: [
@@ -2156,6 +2296,48 @@ export const TABLE = [
     ],
     when: ["small"],
     example: "{\"what\":\"above\"}",
+  },
+  {
+    name: "view.snap", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "붙는 자리", en: "Where something snaps to" },
+    args: [
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "to", is: "a list of 3, each a number", needed: true },
+      { name: "near", is: "a number", needed: true },
+      { name: "grid", is: "a number", needed: false },
+      { name: "things", is: "true or false", needed: false },
+      { name: "along", is: "a list of 3, each a number", needed: false },
+      { name: "flat", is: "a list of 3, each a number", needed: false },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"placements\":[\"pl_…\"],\"to\":[1,1,1],\"near\":0.1,\"grid\":0.5,\"along\":[0,1,0],\"flat\":[0,1,0],\"film\":\"fi_…\",\"n\":0}",
+  },
+  {
+    name: "view.step", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "갈 자리", en: "Where something would go" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
+      { name: "point", is: "a list of 2, each a number", needed: true },
+      { name: "aspect", is: "a number", needed: true },
+      { name: "nth", is: "a whole number", needed: false },
+      { name: "from", is: "a list of 3, each a number", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"placement\":\"pl_…\",\"film\":\"fi_…\",\"n\":0,\"point\":[0.5,0.5],\"aspect\":1.7778,\"nth\":1}",
   },
   {
     name: "view.swap", kind: "app", permission: "see", cost: "quick", cancel: false,

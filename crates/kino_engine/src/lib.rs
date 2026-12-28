@@ -51,13 +51,13 @@ mod time_tests;
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
 pub use engine::{
-    Engine, Small,
+    Engine, Onion, Small,
     export::{Export, Part},
 };
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, tape_of, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
-pub use kino_audio::{Depth, is_sound};
+pub use kino_audio::{Depth, Quality, is_sound};
 #[cfg(target_arch = "wasm32")]
 pub use kino_commands::COMPOSE;
 pub use kino_commands::{
@@ -84,4 +84,4 @@ pub use problems::check;
 pub use same_everywhere::same_everywhere;
 pub use sample::{sample, sample_meshes};
 pub use set::set_of;
-pub use sounds::{FilmSound, SoundFile, sound_file, sound_paths};
+pub use sounds::{FilmSound, Packing, SoundFile, sound_file, sound_paths};

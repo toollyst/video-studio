@@ -1181,7 +1181,11 @@ fn begin(work: &Work, id: PlacementId, layer: LayerId) -> Done<One> {
     };
     if work.placement(id)?.1.pinned {
         let why = "it is pinned";
-        return Err(Refusal::new(Code::Pinned, why).fix("let it go first"));
+        let at = Some(id);
+        return Err(Refusal {
+            at,
+            ..Refusal::new(Code::Pinned, why)
+        });
     }
     let project = &*work.project;
     let place = Place::Placement(scene, id);

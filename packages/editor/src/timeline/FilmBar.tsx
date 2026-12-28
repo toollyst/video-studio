@@ -37,8 +37,13 @@ export function FilmBar(props: FilmBarProps) {
     if (kept === undefined && current?.ownerDocument.activeElement === current) current?.select();
   }, [kept, n]);
   const last = frames.frames - 1;
+  /** The film can become longer after somebody typed, and before that is understood. */
+  const end = useRef(last);
+  useLayoutEffect(() => {
+    end.current = last;
+  }, [last]);
   /** The nearest frame that there is. */
-  const within = (n: number) => Math.min(Math.max(n, 0), last);
+  const within = (n: number) => Math.min(Math.max(n, 0), end.current);
   const now = "shot" in look ? byId(outline.shots, look.shot) : undefined;
   return (
     <fieldset disabled={disabled}>

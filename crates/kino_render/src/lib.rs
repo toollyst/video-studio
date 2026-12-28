@@ -15,7 +15,7 @@ mod test_card;
 mod tests;
 
 pub use kino_shade::Paint;
-pub use marks::Marked;
+pub use marks::{Ghost, Marked, Stroke};
 pub use meshes::Meshes;
 pub use paints::WrongPaint;
 pub use pictures::Pictures;

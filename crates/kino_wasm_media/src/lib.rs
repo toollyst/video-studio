@@ -3,7 +3,7 @@
 //! the bytes from one to the other. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::{FilmSound, SoundFile};
+use kino_engine::{FilmSound, Packing, SoundFile};
 use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Tape, Track, look_again};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::js_sys::{Array, Uint8Array};
@@ -31,16 +31,7 @@ pub fn sound_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
     Ok(Array::of2(&path.into(), &answer.into()))
 }
 
-/// All sounds of a film as one file, see `kino_engine::SoundFile`, or for a file with pictures.
-#[wasm_bindgen]
-pub enum How {
-    /// A WAV file.
-    Alone,
-    /// Packets for a `Video`.
-    Packed,
-}
-
-/// See [`How`].
+/// All sounds of a film as a WAV or FLAC file, see `kino_engine::SoundFile`, or as packets for a `Video`.
 #[wasm_bindgen]
 pub struct Sounds(Made);
 
@@ -67,23 +58,25 @@ impl Sounds {
 
 #[wasm_bindgen]
 impl Sounds {
-    /// `list` is what the engine said.
+    /// `list` is what the engine said. It goes into a file that ends with `.wav` or `.flac`, or
+    /// into a `Video` as the `kino_engine::Packing` with this name.
     ///
     /// # Errors
     /// When it is none.
     #[wasm_bindgen(constructor)]
-    pub fn new(list: &[u8], how: How) -> Result<Sounds, JsError> {
+    pub fn new(list: &[u8], into: &str) -> Result<Sounds, JsError> {
         let is = SoundFile::read(list).and_then(|file| {
-            Some(match how {
-                How::Alone => Made::Alone(file),
-                How::Packed => Made::Packed(FilmSound::new(file)?),
+            Some(match into {
+                ".wav" => Made::Alone(file),
+                ".flac" => Made::Alone(file.flac()?),
+                name => Made::Packed(FilmSound::new(file, Packing::named(name)?)?),
             })
         });
         let none = || JsError::new("this is no list of sounds");
         Ok(Self(is.ok_or_else(none)?))
     }
 
-    /// What stands at the beginning of the file. It has to be asked for before any piece. In
+    /// What stands at the beginning of the file. It has to be asked for after the last piece. In
     /// front of packets there is nothing.
     #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
     #[must_use]
@@ -200,7 +193,8 @@ pub struct Video {
 #[wasm_bindgen]
 impl Video {
     /// The codec is `H.264`, `VP9` or `AV1`, and `level` only counts for VP9. `sounds` is what
-    /// the engine said is heard, if anything is, and `tape` what the frames are called.
+    /// the engine said is heard, if anything is, and `packing` what it goes in as. `tape` is what
+    /// the frames are called.
     ///
     /// # Errors
     /// When it is another one, or the film is too large.
@@ -213,6 +207,7 @@ impl Video {
         rate: &[u32],
         frames: f64,
         sounds: Option<Vec<u8>>,
+        packing: &str,
         tape: &[i32],
         title: String,
     ) -> Result<Video, JsError> {
@@ -232,12 +227,14 @@ impl Video {
             codec: codec.boxes(),
             color: Color::SRGB,
             sound: sounds
-                .and_then(|list| FilmSound::new(SoundFile::read(&list)?))
+                .and_then(|list| FilmSound::new(SoundFile::read(&list)?, Packing::named(packing)?))
                 .map(|sound| SoundTrack {
                     rate: sound.rate(),
                     channels: 2,
-                    packet: FilmSound::PACKET,
+                    packet: sound.packet,
+                    before: sound.before,
                     samples: sound.samples,
+                    is_flac: sound.is_flac,
                     description: sound.description,
                 }),
             tape: Tape::read(tape),

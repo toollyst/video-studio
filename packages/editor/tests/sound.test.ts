@@ -82,8 +82,11 @@ function mixer() {
     const ask = async (ask: ReaderAsk): Promise<Mixed> => {
       asked.push(ask);
       left--;
-      const piece = new TextEncoder().encode("dcba"[left]) as Uint8Array<ArrayBuffer>;
-      return { piece, needed: left === 2 ? ["9f", "aa"] : [], left, said: left ? "" : "2 sounds" };
+      const letter = (is: string | undefined) =>
+        new TextEncoder().encode(is) as Uint8Array<ArrayBuffer>;
+      const all = { piece: letter("dcba"[left]), needed: left === 2 ? ["9f", "aa"] : [], left };
+      // Only at the end anybody knows what stands at the beginning.
+      return left ? { ...all, said: "" } : { ...all, said: "2 sounds", head: letter("head ") };
     };
     return { ask, close: () => void open-- } as unknown as Pick<Reader, "ask" | "close">;
   };
@@ -101,7 +104,7 @@ test("the sounds of a film come in pieces, and get the files that they need", as
     done: (...how: number[]) => told.push(how),
     made: (what: string, file: Blob) => made.push([what, file]),
   };
-  const work = new SoundWork({ list, files }, says, read);
+  const work = new SoundWork({ list, files }, says, ".flac", read);
   while ((await work.step()) === "more");
   const none = { give: [] };
   // One that is not there is said too, and the one who mixes says why it is silent.
@@ -109,7 +112,7 @@ test("the sounds of a film come in pieces, and get the files that they need", as
     ["9f", door],
     ["aa", undefined],
   ];
-  expect(asked).toEqual([{ list, packed: false }, { give: [] }, { give }, none]);
+  expect(asked).toEqual([{ list, into: ".flac" }, { give: [] }, { give }, none]);
   expect(told).toEqual([
     [0, 3],
     [1, 3],
@@ -118,8 +121,8 @@ test("the sounds of a film come in pieces, and get the files that they need", as
   ]);
   expect([made[0]?.[0], await made[0]?.[1].text(), made[0]?.[1].type]).toEqual([
     "2 sounds",
-    "abcd",
-    "audio/wav",
+    "head abcd",
+    "audio/flac",
   ]);
   work.free();
   expect(open()).toBe(0);
@@ -129,7 +132,7 @@ test("nothing comes of sounds that nobody wants any more", async () => {
   const { read, open } = mixer();
   const made: string[] = [];
   const says = { done: () => {}, made: (what: string) => made.push(what) };
-  const work = new SoundWork({ list: new Uint8Array(), files: new Map() }, says, read);
+  const work = new SoundWork({ list: new Uint8Array(), files: new Map() }, says, ".flac", read);
   await work.step();
   const last = work.step();
   work.free();

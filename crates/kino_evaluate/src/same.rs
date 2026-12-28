@@ -152,7 +152,9 @@ impl Times {
                 add(&mut seen, t);
             }
         } else {
-            for t in around(keys) {
+            // Without any it is the same everywhere, and looked at in the beginning.
+            let begin = BTreeSet::from([0]);
+            for t in around(if keys.is_empty() { &begin } else { keys }) {
                 add(&mut seen, t);
             }
             let there = seen

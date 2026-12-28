@@ -275,6 +275,87 @@ test("a film with pictures has its sounds in it, at the same moment", async ({ p
   await expect(on(page).says).toHaveText("96 frames, 4.000 s, H.264");
 });
 
+test("nothing is lost in a FLAC file, alone or with the pictures", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await add(page, "steps.wav", noise(0.5, 2, 44_100), 30);
+  await expect(blocks(page)).toHaveCount(2);
+  await page.locator('[data-do="export.open"]').click();
+  await call(page, "export.part", { what: "range", from: 20 * 29_400_000, to: 43 * 29_400_000 });
+  const name = "Two shots frames 20-43";
+  const files = [];
+  for (const [button, end] of [
+    ["Make a WAV file", "wav"],
+    ["Make a FLAC file", "flac"],
+  ] as const) {
+    const file = made(info, `${name}.${end}`, `film.${end}`);
+    await page.locator(".export").getByRole("button", { name: button }).click();
+    files.push(await file);
+  }
+  await page.getByRole("combobox", { name: "Its sound", exact: true }).selectOption("FLAC");
+  await page.getByRole("button", { name: "Jobs" }).click();
+  const mp4 = made(info, `${name}.mp4`, "film.mp4");
+  await on(page).make.click();
+  files.push(await mp4);
+  await expect(on(page).says).toHaveText("24 frames, 1.000 s, H.264 and FLAC, 2 sounds");
+  test.skip(!canLook, "there is no ffmpeg");
+  const all = files.map((file) => {
+    const args = ["-v", "error", "-xerror", "-i", file, "-vn", "-f", "s24le", "-"];
+    return execFileSync("ffmpeg", args, { maxBuffer: Number.POSITIVE_INFINITY });
+  });
+  expect(all.map((one) => one.length)).toEqual([288_000, 288_000, 288_000]);
+  expect(all[1]?.equals(all[0] as Buffer)).toBe(true);
+  expect(all[2]?.equals(all[0] as Buffer)).toBe(true);
+});
+
+test("a video is as large as was asked, and has the codec that was chosen", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await add(page, "door.wav", noise(4, 1));
+  await expect(blocks(page)).toHaveCount(1);
+  await page.locator('[data-do="export.open"]').click();
+  await call(page, "export.part", { what: "range", from: 20 * 29_400_000, to: 43 * 29_400_000 });
+  const [file, codec] = ["File", "Codec"].map((name) =>
+    page.getByRole("combobox", { name, exact: true }),
+  );
+  if (!file || !codec) throw new Error("there are two lists");
+  await expect(codec.locator("option")).toHaveText(["The first that works", "H.264", "VP9", "AV1"]);
+  await page.getByRole("button", { name: "Jobs" }).click();
+  /** How many bytes the pictures and the sounds of the next video have, and what they are. */
+  const next = async (name: string) => {
+    await on(page).make.click();
+    const film = await made(info, "Two shots frames 20-43.mp4", `${name}.mp4`);
+    if (!canLook) return { codecs: "", bytes: [0, 0] };
+    const what = ["-show_entries", "packet=codec_type,size:stream=codec_name", "-of", "json", film];
+    const said = JSON.parse(`${execFileSync("ffprobe", ["-v", "error", ...what])}`);
+    type Packet = { codec_type: string; size: string };
+    const bytes = ["video", "audio"].map((kind) =>
+      (said.packets as Packet[])
+        .filter(({ codec_type }) => codec_type === kind)
+        .reduce((sum, { size }) => sum + Number(size), 0),
+    );
+    const codecs = said.streams.map(({ codec_name }: { codec_name: string }) => codec_name);
+    return { codecs: codecs.slice(0, 2).join(), bytes };
+  };
+  const all = [];
+  for (const quality of ["small", "normal", "large"]) {
+    await file.selectOption(quality);
+    all.push(await next(quality));
+  }
+  await codec.selectOption("VP9");
+  const vp9 = await next("vp9");
+  await expect(on(page).says).toHaveText("24 frames, 1.000 s, VP9 and AAC, 1 sound");
+  test.skip(!canLook, "there is no ffmpeg");
+  expect(vp9.codecs).toBe("vp9,aac");
+  // Pictures as plain as these need fewer bits than any of the three would give them.
+  const [small = 0, normal = 0, large = 0] = all.map(({ bytes }) => bytes[1]);
+  expect(normal).toBeGreaterThan(small * 1.2);
+  expect(large).toBeGreaterThan(normal * 1.2);
+});
+
 test("a sound stays with its picture when its shot is cut and the beginning goes", async ({
   page,
 }) => {
@@ -313,23 +394,23 @@ test("the film can be listened to on the page", async ({ page }) => {
   await expect(page.locator("[data-panel=sounds] output")).toHaveText("1 sound");
 });
 
-test("an MP3, a FLAC, an M4A, an OGG and what comes from a disc are heard as well", async ({
+test("an MP3, a FLAC, an M4A, an OGG, an OPUS and what comes from a disc are heard as well", async ({
   page,
 }, info) => {
   await open(page);
-  const files = ["steady.mp3", "two.flac", "phone.m4a", "slow.ogg", "fine.flac"];
+  const files = ["steady.mp3", "two.flac", "phone.m4a", "slow.ogg", "song.opus", "fine.flac"];
   for (const [i, name] of files.entries()) {
     await add(page, name, readFileSync(`tests/sounds/${name}`), 18 * i);
     await expect(blocks(page)).toHaveCount(i + 1);
   }
   // Each of them is silent for 3000 samples, and a third of a second long.
-  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "slow", "fine"]);
+  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "slow", "song", "fine"]);
   expect(await place(blocks(page).nth(1))).toEqual([0.75, 1.08]);
   const panel = page.locator("[data-panel=sounds]");
   await expect(panel).toContainText("Its first 31 ms are silent");
   await panel.getByRole("button", { name: "Cut them off" }).click();
   await expect(panel).not.toContainText("silent");
-  expect(await place(blocks(page).nth(4))).toEqual([3, 3.3]);
+  expect(await place(blocks(page).nth(5))).toEqual([3.75, 4.05]);
   await undo(page);
   await expect(panel).toContainText("Its first 31 ms are silent");
 
@@ -352,7 +433,8 @@ test("an MP3, a FLAC, an M4A, an OGG and what comes from a disc are heard as wel
     [0.75, 3265, 5],
     [1.5, 3265, 40],
     [2.25, 6531, 40],
-    [3, 1500, 5],
+    [3, 3000, 40],
+    [3.75, 1500, 5],
   ] as const) {
     expect(Math.abs(loud(from) - first), `${from}`).toBeLessThanOrEqual(most);
   }

@@ -69,6 +69,8 @@ pub(crate) struct Ready {
     maps: Option<Arc<Maps>>,
     pub(crate) mesh: MeshKey,
     pub(crate) number: u32,
+    /// Whether it is only there faintly. Then the number is its color.
+    ghost: bool,
     pub(crate) values: [[f32; 3]; 7],
     surface: [f32; 16],
 }
@@ -136,8 +138,13 @@ impl ScenePass {
     ) -> Skipped {
         let size = view.texture().size();
         let mut skipped = Skipped::default();
-        let ready = self.ready(gpu, size, moment, meshes, &mut skipped);
-        self.write_things(gpu, &ready, &|thing, takes| {
+        let mut all = self.ready(gpu, size, moment, meshes, &mut skipped);
+        let count = all.len();
+        all.extend(self.ghosts(&moment.camera, meshes));
+        self.write_things(gpu, &all, &|thing, takes| {
+            if thing.ghost {
+                return [thing.number, 0];
+            }
             let uvs = meshes.get(thing.mesh).flatten();
             let uvs = uvs.is_some_and(|mesh| mesh.uvs);
             let first = takes.len() as u32;
@@ -148,8 +155,10 @@ impl ScenePass {
             [first, takes.len() as u32 - first]
         });
         self.paints.look();
-        let marked = self.marks.runs(&ready);
-        let is_marked = self.marks.put_ways(gpu, &moment.camera) || !marked.is_empty();
+        let ready = &all[..count];
+        let marked = self.marks.runs(ready);
+        let is_marked = !marked.is_empty() || all.len() > count;
+        let is_marked = self.marks.put_strokes(gpu, &moment.camera) || is_marked;
         let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -207,10 +216,32 @@ impl ScenePass {
             }
         }
         drop(pass);
-        let part = self.marks.part(&ready, meshes, &moment.camera, size);
+        let part = self.marks.part(ready, meshes, &moment.camera, size);
         self.draw_marked(gpu, &mut work, size, (&marked, part), meshes);
+        self.draw_ghosts(gpu, &mut work, size, (&all, count), meshes);
         gpu.queue.submit([work.finish()]);
         skipped
+    }
+
+    /// The ghosts as this camera sees them, those that share a shape beside each other.
+    fn ghosts(&self, camera: &Camera, meshes: &Meshes) -> Vec<Ready> {
+        let (ghosts, axes) = (self.marks.ghosts(), camera.axes());
+        let Some(axes) = axes.filter(|_| !ghosts.is_empty()) else {
+            return Vec::new();
+        };
+        let all = ghosts.iter().flat_map(|ghost| {
+            let number = u32::from_le_bytes(ghost.color);
+            let ready = ghost.things.iter();
+            let ready = ready.filter_map(|thing| prepare(thing, camera, &axes, meshes).ok());
+            ready.map(move |one| Ready {
+                number,
+                ghost: true,
+                ..one
+            })
+        });
+        let mut all: Vec<_> = all.collect();
+        kino_math::sort_by(&mut all, |a, b| (a.paint, a.mesh).cmp(&(b.paint, b.mesh)));
+        all
     }
 
     /// Whether there is something to draw. Then the things and what they are like are there for it.
@@ -315,6 +346,9 @@ impl Drop for ScenePass {
     fn drop(&mut self) {
         forget(&mut self.depth);
         forget(&mut self.marks.depth);
+        for one in &mut self.marks.ghosts {
+            forget(one);
+        }
     }
 }
 
@@ -324,17 +358,27 @@ pub(crate) fn depth<'a>(
     there: &'a mut Option<wgpu::Texture>,
     size: wgpu::Extent3d,
 ) -> &'a wgpu::Texture {
-    if there.as_ref().is_some_and(|depth| depth.size() != size) {
+    kept(gpu, there, size, wgpu::TextureFormat::Depth32Float)
+}
+
+/// Something of each point of a picture of this size, which stays there too.
+pub(crate) fn kept<'a>(
+    gpu: &Gpu,
+    there: &'a mut Option<wgpu::Texture>,
+    size: wgpu::Extent3d,
+    format: wgpu::TextureFormat,
+) -> &'a wgpu::Texture {
+    if there.as_ref().is_some_and(|is| is.size() != size) {
         forget(there);
     }
     there.get_or_insert_with(|| {
         gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("depth"),
+            label: Some("places"),
             size,
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Depth32Float,
+            format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -444,6 +488,7 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
         maps: thing.maps.clone(),
         mesh: thing.mesh,
         number: thing.number,
+        ghost: false,
         values: [at, x, y, z, nx, ny, nz],
         surface,
     })

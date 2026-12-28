@@ -143,6 +143,13 @@ const onPicture = async (page: Page) => {
   const { width = 0, height = 0 } = (await canvas(page).boundingBox()) ?? {};
   await canvas(page).click({ position: { x: width / 2, y: (height * 5) / 9 } });
 };
+/** Draws a way with one place. */
+const goesOn = async (page: Page) => {
+  await expect(page.locator('[data-do="motion.drawPath"][aria-pressed=true]')).toBeVisible();
+  await canvas(page).click({ position: { x: 90, y: 150 } });
+  await expect(page.locator("[data-places='1']")).toBeVisible();
+  await page.keyboard.press("Enter");
+};
 const box = presses("Box (prop)");
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
@@ -227,6 +234,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   ],
   "entity.rename": [box, types("Name", "A"), ["A"]],
   "entity.setCategory": [box, picks("Category", "vehicle"), ["Vehicle"]],
+  "entity.setCruise": [box, types("Usual speed", "9"), ["9"]],
   "entity.duplicate": [box, presses("Duplicate")],
   "entity.delete": [box, both(presses("Delete"), presses("Delete it"))],
   "entity.setBody": [box, types("width", "3"), ["3 1.4 4.2"]],
@@ -258,6 +266,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.setParent": [box, (page) => row(page, "Box").dragTo(row(page, "Ball")), ["Ball"]],
   "placement.toGround": [both(box, types("y", "3")), presses("To the ground")],
   "placement.delete": [box, {}],
+  "placement.pin": [box, presses("Pin this")],
+  "placement.unpin": [both(both(box, presses("Pin this")), box), presses("Pinned: let go")],
+  "placement.pinOthers": [box, presses("Pin all others")],
   "motion.clear": [box, { keep: undefined, t: undefined, p: undefined }],
   "motion.paste": [
     both(box, presses("Copy motion")),
@@ -269,6 +280,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "motion.stretch": [box, types("Length %", "50"), ["50"]],
   "motion.shift": [box, types("Motion later by", "2"), ["2"]],
   "motion.setPointAt": [box, both(clicks('[data-do="motion.setPointAt"]'), onPicture), onPicture],
+  "motion.drawPath": [box, both(clicks('[data-do="motion.drawPath"]'), goesOn), goesOn],
   "motion.setPointName": [
     both(box, (page) => expect(field(page, "Point 1")).toBeVisible()),
     types("Point 1", "start"),
@@ -376,7 +388,8 @@ test.describe(() => {
         const sent: string[] = [];
         await expect(async () => {
           sent.push(...(await asked(page)));
-          expect(sent).toHaveLength(1);
+          // What is dragged is begun, changed and let go of.
+          expect(sent).toHaveLength(sent[0]?.includes('"drag.begin"') ? 3 : 1);
         }).toPass({ timeout: 5000 });
         said.push(sent);
         // It is done before the project goes, or it would be done to the next one.

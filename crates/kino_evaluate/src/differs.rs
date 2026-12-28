@@ -37,7 +37,7 @@ pub fn moments_of<'a, T: Iterator<Item = Time> + 'a>(
 /// The moments that somebody gave to points of the paths and to angles in a scene, and at which
 /// something under a camera or something that is followed begins and ends, or has come in when it
 /// does not end.
-fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
+pub(crate) fn moments(project: &Project, scene: SceneId) -> impl Iterator<Item = Time> {
     moments_of(project, scene, |motion| own_moments(motion).into_iter())
 }
 
