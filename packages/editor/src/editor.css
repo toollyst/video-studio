@@ -66,6 +66,29 @@ main input[type="range"] {
   width: 100%;
   margin: 0;
 }
+/* What comes again and again. */
+main .part {
+  position: relative;
+  height: 4px;
+}
+main .part span {
+  position: absolute;
+  inset: 0;
+  background: orange;
+}
+/* Nothing but the picture. */
+main .canvas[data-full] {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  width: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  background: black;
+}
+main .canvas[data-full] > :not(canvas) {
+  display: none;
+}
 main [data-panel="values"] input {
   width: 80px;
 }

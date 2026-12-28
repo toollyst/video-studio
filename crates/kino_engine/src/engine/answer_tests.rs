@@ -104,7 +104,12 @@ fn every_answer_looks_as_described() {
         Err(GpuError::NoCard(_)) if std::env::var_os("KINO_GPU").is_none() => return,
         Err(e) => panic!("{e}"),
     };
-    let here = |one: &&About| one.kind != Kind::App || one.name.starts_with("play.");
+    // The page itself does these, and the engine only hears where it went.
+    let page = ["step", "toShot", "toPoint", "toStart", "toEnd"].map(|name| format!("play.{name}"));
+    let here = |one: &&About| {
+        let plays = one.name.starts_with("play.") && page.iter().all(|name| name != one.name);
+        one.kind != Kind::App || plays
+    };
     let all: Vec<&About> = about().filter(here).collect();
     let find = |name: &str| *all.iter().find(|one| one.name == name).unwrap();
     let mut done: BTreeMap<&str, usize> = all.iter().map(|one| (one.name, 0)).collect();
@@ -139,6 +144,11 @@ fn every_answer_looks_as_described() {
             (
                 "motion.setPointAt",
                 &format!(r#"{{{new},"t":0,"p":[1,2,3],"point":"pt_{:026}"}}"#, 200),
+            ),
+            // By chance hardly any moment is one at which something has a size.
+            (
+                "placement.growBy",
+                &format!(r#"{{"placement":"{camera}","by":1.5,"t":0}}"#),
             ),
             ("drag.begin", r#"{"name":"placement.move"}"#),
             ("drag.update", &MOVE.replace("PL", &placement)),

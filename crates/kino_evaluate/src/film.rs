@@ -111,6 +111,34 @@ pub fn time_in_shot(rate: FrameRate, k: i64, shutter: f64) -> Time {
     Time::from_flicks(start.saturating_add(rate.share(shutter).flicks()))
 }
 
+/// The pictures of a shot that come nearest to these moments of its scene, from the first one on.
+/// One moment can be seen several times, for example when the scene runs back. Where the scene
+/// stands still, it is the first picture of that. `count` is how many pictures the shot has.
+#[must_use]
+pub fn pictures_at(shot: &Shot, rate: FrameRate, count: i64, moments: &[Time]) -> Vec<i64> {
+    let mut moments: Vec<i64> = moments.iter().map(|t| t.flicks()).collect();
+    moments.sort_unstable();
+    let at = |k| scene_time(shot, time_in_shot(rate, k, 0.0)).flicks();
+    let mut all = Vec::new();
+    let mut from = at(0);
+    for k in 0..count {
+        let to = at(k + 1);
+        // One where it begins was at the end of the picture before.
+        let (low, high) = (from.min(to), from.max(to));
+        let first = moments.partition_point(|t| *t < low);
+        for t in moments[first..].iter().take_while(|t| **t <= high) {
+            if *t != from || k == 0 {
+                let is_nearer = t.abs_diff(to) < t.abs_diff(from);
+                all.push((k + i64::from(is_nearer)).min(count - 1));
+            }
+        }
+        from = to;
+    }
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 /// What a frame of a film shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilmMoment {
@@ -324,6 +352,36 @@ mod tests {
             }
         }
         all
+    }
+
+    #[test]
+    fn every_moment_of_a_scene_is_found_in_the_shot_that_shows_it() {
+        let mut dice = Dice(8);
+        for round in 0..2000 {
+            let rate = rate(RATES[round % 3]);
+            let count = 1 + dice.below(60) as i64;
+            let shot = any_shot(&mut dice, rate.start_of(count).flicks());
+            let at = |k| scene_time(&shot, time_in_shot(rate, k, 0.0)).flicks();
+            let row: Vec<i64> = (0..count).map(at).collect();
+            // What a picture shows is found there, where it is seen first.
+            let k = dice.below(count as u64) as usize;
+            let all = pictures_at(&shot, rate, count, &[Time::from_flicks(row[k])]);
+            let seen = |k: usize| row[k] == row[all[0] as usize];
+            assert!(seen(k) || all.len() > 1, "{round}: {k} {all:?}");
+            let first = |k: usize| row[k - 1] != row[k];
+            for n in (0..row.len()).filter(|n| row[*n] == row[k]) {
+                let is_there = all.contains(&(n as i64));
+                assert_eq!(is_there, n == 0 || first(n), "{round}: {n} {all:?}");
+            }
+            // Between two pictures it is the nearer one, and what it never comes to is nowhere.
+            if k + 1 < row.len() && row[k].abs_diff(row[k + 1]) > 10 {
+                let near = row[k] + (row[k + 1] - row[k]) / 4;
+                let all = pictures_at(&shot, rate, count, &[Time::from_flicks(near)]);
+                assert!(all.contains(&(k as i64)), "{round}: {k} {all:?}");
+            }
+            let far = Time::from_flicks(i64::MAX / 2);
+            assert!(pictures_at(&shot, rate, count, &[far]).is_empty());
+        }
     }
 
     #[test]
