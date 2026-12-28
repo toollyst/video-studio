@@ -69,6 +69,7 @@ export type CommandName =
   | "motion.toPath"
   | "placement.delete"
   | "placement.drop"
+  | "placement.growBy"
   | "placement.move"
   | "placement.pin"
   | "placement.pinOthers"
@@ -79,6 +80,7 @@ export type CommandName =
   | "placement.setParent"
   | "placement.setShow"
   | "placement.toGround"
+  | "placement.turnBy"
   | "placement.unpin"
   | "project.rename"
   | "project.setCalc"
@@ -134,6 +136,7 @@ export type QuestionName =
   | "motion.legs"
   | "motion.path"
   | "motion.tryAs"
+  | "placement.turning"
   | "play.state"
   | "project.calc"
   | "project.outline"
@@ -230,6 +233,7 @@ export type AppName =
   | "view.setArrows"
   | "view.setOnion"
   | "view.setSnap"
+  | "view.setTogether"
   | "view.small"
   | "view.swap"
   | "view.time"
@@ -1505,6 +1509,31 @@ export type Args = {
     /** How many times bigger it is. Below 0 is mirrored. */
     s?: [number, number, number] | null | undefined;
   };
+  /** Makes something so many times as large as it is, in all directions or in one. */
+  "placement.growBy": {
+    /** What gets another size. */
+    placement: string;
+    /** So many times, more than 0. */
+    by: number;
+    /** Only in one direction: the one of its own axes that is the nearest to this direction of the world. */
+    along?: [number, number, number] | null | undefined;
+    /** The place in the world from which it goes away by as much, in meters. Without it, it stays where it is. */
+    about?: [number, number, number] | null | undefined;
+    /** The moment of the scene. Needed when it moves or its size changes with time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+    /** Needed when it goes to another place and there is no point at this moment yet. */
+    point?: string | null | undefined;
+    /** Needed when the path begins earlier with this. */
+    start?: string | null | undefined;
+  };
   /** Takes something from the library in hand. The next press on a picture puts it there. */
   "placement.hold": {
     /** What to put there. */
@@ -1591,6 +1620,48 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+  };
+  /** Turns something by so many degrees: around one of its own axes, or around a direction of the world. What moves, or is turned over time, is only turned otherwise at this moment. */
+  "placement.turnBy": {
+    /** What is turned. */
+    placement: string;
+    /** By how many degrees, counterclockwise for whom the axis points at. It can be more than once around. */
+    by: number;
+    /** The one of its three angles that changes. Then the two others stay as they are. */
+    axis?: "x" | "y" | "z" | null | undefined;
+    /** Instead of `axis` a direction of the world. */
+    around?: [number, number, number] | null | undefined;
+    /** Only with `around`: the place in the world around which it goes too, in meters. Without it, it stays where it is. */
+    about?: [number, number, number] | null | undefined;
+    /** Whether all of its path and of how it is turned over time comes along. */
+    whole?: boolean | null | undefined;
+    /** Whether something that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment. */
+    byHand?: boolean | null | undefined;
+    /** The moment of the scene. Needed when it moves or is turned over time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+    /** Needed when it goes to another place and there is no point at this moment yet. */
+    point?: string | null | undefined;
+    /** Needed when the path begins earlier with this. */
+    start?: string | null | undefined;
+  };
+  /** Around what a hand can turn something, and how it is turned at a moment. */
+  "placement.turning": {
+    /** What is turned. */
+    placement: string;
+    /** The shot that shows it, when that is not as in the scene. */
+    shot?: string | null | undefined;
+    /** The moment of the scene. */
+    t: number;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Lets these go again. They are as they were when they were pinned. */
   "placement.unpin": {
@@ -2179,6 +2250,11 @@ export type Args = {
     /** It goes onto what is under the hand, when it is only one. At first it does not. */
     onto?: boolean | null | undefined;
   };
+  /** Whether several things are turned and sized together around their middle, or each around its own. */
+  "view.setTogether": {
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
+  };
   /** Chooses what the small picture beside the big one shows. */
   "view.small": {
     /** The scene from above, or what is chosen, alone. */
@@ -2448,6 +2524,7 @@ export type Answers = {
   "picture.save": Record<string, never> | Refused;
   "placement.delete": Done | Refused;
   "placement.drop": Done | Refused;
+  "placement.growBy": Done | Refused;
   "placement.hold": Record<string, never> | Refused;
   "placement.move": Done | Refused;
   "placement.pin": Done | Refused;
@@ -2459,6 +2536,8 @@ export type Answers = {
   "placement.setParent": Done | Refused;
   "placement.setShow": Done | Refused;
   "placement.toGround": Done | Refused;
+  "placement.turnBy": Done | Refused;
+  "placement.turning": Turning | Refused;
   "placement.unpin": Done | Refused;
   "placement.vary": Record<string, never> | Refused;
   "plan.cut": Record<string, never> | Refused;
@@ -2547,6 +2626,7 @@ export type Answers = {
   "view.setArrows": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
   "view.setSnap": Record<string, never> | Refused;
+  "view.setTogether": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
   "view.snap": SnapAnswer | Refused;
   "view.step": StepAnswer | Refused;
@@ -3034,7 +3114,7 @@ export type Layers = {
 export type Left = {
   /** Whose it is. */
   placement: string;
-  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground";
+  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn";
   /** For people. */
   why: string;
 };
@@ -3581,6 +3661,19 @@ export type TimeRead = {
 };
 
 export type Turn = [number, number, number, number];
+
+export type Turning = {
+  /** Where it is in the world: around that it turns. */
+  p: Point;
+  /** Where the axes for x, y and z point in the world. Each one turns it by its own angle. */
+  axes: [Point, Point, Point];
+  /** Those three angles, in degrees. */
+  e: Point;
+  /** The outermost axis first. */
+  order: string;
+  /** Why turning it by hand does not show, because it looks somewhere. `null` when it does. */
+  why: string | null;
+};
 
 export type ValueHandle = {
   t: number;

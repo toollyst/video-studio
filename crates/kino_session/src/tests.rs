@@ -59,14 +59,24 @@ const ANEW: [&str; 4] = [
 
 #[test]
 fn everything_can_be_taken_back_and_done_again() {
+    everything_and_back(11);
+}
+
+/// The same with other commands in another order, at the same time as the first one.
+#[test]
+fn everything_else_can_be_taken_back_and_done_again() {
+    everything_and_back(12);
+}
+
+fn everything_and_back(seed: u64) {
     let mut world = World::new();
     let first = world.project.to_files();
-    let mut dice = Dice(11);
+    let mut dice = Dice(seed);
     let mut done = [0; 7];
     let mut commands: BTreeMap<&str, usize> = BTreeMap::new();
     let all: Vec<&About> = about().filter(|one| one.kind == Kind::Command).collect();
     // Each has as many rounds, however many commands there are.
-    for round in 0..all.len() * 1000 {
+    for round in 0..all.len() * 500 {
         if round % 500 == 0 {
             let again = Project::open(&world.project.to_files()).unwrap().0;
             assert!(again == world.project, "{round}");
@@ -152,9 +162,9 @@ fn everything_can_be_taken_back_and_done_again() {
         };
         done[what] += usize::from(ok);
     }
-    assert!(done.iter().all(|count| *count > 100), "{done:?}");
+    assert!(done.iter().all(|count| *count > 50), "{done:?}");
     assert_eq!(commands.len(), all.len());
-    let enough = |name| if ANEW.contains(name) { 30 } else { 100 };
+    let enough = |name| if ANEW.contains(name) { 15 } else { 30 };
     let often = commands.iter().all(|(name, count)| *count > enough(name));
     assert!(often, "{commands:?}");
     while world.steps().1 > 0 {

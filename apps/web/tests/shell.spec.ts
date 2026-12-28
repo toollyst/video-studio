@@ -363,12 +363,15 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
     }
     const list = document.querySelector("[role=tree]");
     const [scrolling, made] = [[] as number[], new Set<number>()];
+    // The cameras are the last group there is. To look for the style of a line would be slow.
+    const [camera] = [...document.querySelectorAll<HTMLElement>("[aria-posinset]")].slice(-1);
+    const above = Number.parseInt(camera?.style.top ?? "", 10) / 24 - Number(camera?.ariaPosInSet);
     // All of it in two hundred steps, and none of them leads to a line that is there already.
     for (let n = 1; list && n <= 200; n++) {
       const began = begin();
       list.scrollTop = (n / 200) * (list.scrollHeight - list.clientHeight);
       list.dispatchEvent(new Event("scroll"));
-      const first = `[role=treeitem][style*="top: ${Math.floor(list.scrollTop / 24) * 24}px"]`;
+      const first = `[aria-posinset="${Math.floor(list.scrollTop / 24) - above}"]`;
       while (!list.querySelector(first)) {
         // A timer would wait four thousandths each time.
         await new Promise((next) => {
@@ -392,7 +395,7 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
   await expect(page.locator("[role=treeitem][aria-selected=true]")).toHaveCount(1);
   expect(busy.last).toBe(`${20_009 * 24}px`);
   expect(busy.most).toBeLessThan(200);
-  // Half of them, within one of 60 pictures a second. It is 6 where nothing else runs, and up to
+  // Half of them, within one of 60 pictures a second. It is 3 where nothing else runs, and up to
   // twice as much on the computers that test all of it.
   expect(busy.scrolled).toBeLessThan(16);
   expect(busy.room).toBeLessThan(100);

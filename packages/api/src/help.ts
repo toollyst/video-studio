@@ -1053,6 +1053,22 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       s: "How many times bigger it is. Below 0 is mirrored.",
     },
   },
+  "placement.growBy": {
+    help: "Makes something so many times as large as it is, in all directions or in one.",
+    args: {
+      placement: "What gets another size.",
+      by: "So many times, more than 0.",
+      along: "Only in one direction: the one of its own axes that is the nearest to this direction of the world.",
+      about: "The place in the world from which it goes away by as much, in meters. Without it, it stays where it is.",
+      t: "The moment of the scene. Needed when it moves or its size changes with time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      point: "Needed when it goes to another place and there is no point at this moment yet.",
+      start: "Needed when the path begins earlier with this.",
+    },
+  },
   "placement.hold": {
     help: "Takes something from the library in hand. The next press on a picture puts it there.",
     args: {
@@ -1133,6 +1149,34 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placements: "What goes there, all in one scene.",
       t: "The moment of the scene at which it stands there. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.turnBy": {
+    help: "Turns something by so many degrees: around one of its own axes, or around a direction of the world. What moves, or is turned over time, is only turned otherwise at this moment.",
+    args: {
+      placement: "What is turned.",
+      by: "By how many degrees, counterclockwise for whom the axis points at. It can be more than once around.",
+      axis: "The one of its three angles that changes. Then the two others stay as they are.",
+      around: "Instead of `axis` a direction of the world.",
+      about: "Only with `around`: the place in the world around which it goes too, in meters. Without it, it stays where it is.",
+      whole: "Whether all of its path and of how it is turned over time comes along.",
+      byHand: "Whether something that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment.",
+      t: "The moment of the scene. Needed when it moves or is turned over time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      point: "Needed when it goes to another place and there is no point at this moment yet.",
+      start: "Needed when the path begins earlier with this.",
+    },
+  },
+  "placement.turning": {
+    help: "Around what a hand can turn something, and how it is turned at a moment.",
+    args: {
+      placement: "What is turned.",
+      shot: "The shot that shows it, when that is not as in the scene.",
+      t: "The moment of the scene.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
   "placement.unpin": {
@@ -1671,6 +1715,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       grid: "So many meters are a step, up to 100, or 0 for no steps. At first 0.",
       things: "Sides and middles go to those of others. At first they do.",
       onto: "It goes onto what is under the hand, when it is only one. At first it does not.",
+    },
+  },
+  "view.setTogether": {
+    help: "Whether several things are turned and sized together around their middle, or each around its own.",
+    args: {
+      on: "Without it the other way round.",
     },
   },
   "view.small": {

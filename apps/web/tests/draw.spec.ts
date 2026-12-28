@@ -33,7 +33,8 @@ async function begin(page: Page) {
 test("a way of five places is one step, and the last one can be taken back", async ({ page }) => {
   await begin(page);
   const before = await history(page).count();
-  const had = await points(page).count();
+  const had = 3;
+  await expect(points(page)).toHaveCount(had);
   await page.keyboard.press("p");
   await expect(drawn(page, 0)).toBeVisible();
   const way: [number, number][] = [

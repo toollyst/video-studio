@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FollowOf, FramesOf,
     Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
-    PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, Under, WhereIs,
-    WordsMissing,
+    PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead, TryAs, TryCalc, TurningOf, Under,
+    WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -204,6 +204,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "clock.of" => answer_clock(project, ClockOf::read(args)?),
         "camera.explain" => explain_rig(project, around.kept, ExplainRig::read(args)?),
         "motion.gimbal" => gimbal(project, Gimbal::read(args)?),
+        "placement.turning" => kino_commands::turning(project, TurningOf::read(args)?),
         "motion.tryAs" => kino_commands::try_as(project, TryAs::read(args)?),
         "value.explain" => explain(project, Explain::read(args)?),
         "value.overTime" => over_time(project, OverTime::read(args)?),
@@ -308,7 +309,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.sounds, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.sounds, time.read, amount.read, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
