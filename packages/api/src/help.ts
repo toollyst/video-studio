@@ -485,6 +485,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       film: "The film.",
     },
   },
+  "film.framesAt": {
+    help: "The frames of the shot at a frame of a film that come nearest to these moments of its scene. One moment can be seen several times, when the scene runs back.",
+    args: {
+      film: "The film.",
+      at: "The number of any frame of the shot.",
+      moments: "The moments of the scene.",
+    },
+  },
   "film.setFormat": {
     help: "Changes the size, the frame rate or the first timecode of a film. Only what is given changes.",
     args: {
@@ -1258,6 +1266,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       across: "So many meters from left to right, from 0.01 to 100000.",
     },
   },
+  "play.loop": {
+    help: "Begins again at the end of that part, or at the end of the film when there is none.",
+    args: {
+      on: "Without it the other way than now.",
+    },
+  },
   "play.seek": {
     help: "Goes to a moment of a film, also while it plays.",
     args: {
@@ -1265,12 +1279,53 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the film.",
     },
   },
+  "play.setRange": {
+    help: "Chooses the part of a film that comes again and again. That is no change of the project.",
+    args: {
+      film: "The film.",
+      from: "The first moment. Without it, where the film begins.",
+      to: "Its last one. The frame that is seen then is in it too. Without it, where the film ends.",
+    },
+  },
+  "play.shuttle": {
+    help: "Plays a film from where it is so many times as fast, or backwards. As it is, it plays 1.",
+    args: {
+      film: "The film.",
+      rate: "From 0.1 to 32, and below 0 backwards.",
+    },
+  },
   "play.state": {
     help: "Which film plays, and the frame it is at.",
     args: {},
   },
+  "play.step": {
+    help: "Stops, and goes some frames on or back.",
+    args: {
+      frames: "How many. Below 0 it goes back.",
+    },
+  },
   "play.stop": {
     help: "Stops what plays.",
+    args: {},
+  },
+  "play.toEnd": {
+    help: "Stops, and goes to the last frame of the film.",
+    args: {},
+  },
+  "play.toPoint": {
+    help: "Stops, and goes to when what is chosen comes to a point of its path before or after this moment, within the shot.",
+    args: {
+      by: "How many points. Below 0 it goes back.",
+    },
+  },
+  "play.toShot": {
+    help: "Stops, and goes to where a shot before or after this moment begins.",
+    args: {
+      by: "How many shots. Below 0 it goes back, first of all to where this one begins.",
+    },
+  },
+  "play.toStart": {
+    help: "Stops, and goes to the first frame of the film.",
     args: {},
   },
   "play.toggle": {
@@ -1624,6 +1679,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Goes to a frame of the film.",
     args: {
       n: "Its number. The first one is 0.",
+    },
+  },
+  "view.full": {
+    help: "Shows nothing but the picture that is filmed, on the whole screen, or ends that.",
+    args: {
+      on: "Without it the other way than now.",
     },
   },
   "view.hide": {

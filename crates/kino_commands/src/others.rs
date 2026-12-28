@@ -10,10 +10,10 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
-    FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
-    NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
-    PROJECTS, REFUSED, RIG, SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ,
-    TURNING, UNDER, VIEWS, WHERE,
+    FILM_SOUNDS, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH,
+    MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
+    PROBLEMS, PROJECTS, REFUSED, RIG, SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE,
+    TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -419,6 +419,19 @@ define! {
     FramesOf {
         /// The film.
         film: FilmId,
+    }
+
+    /// The frames of the shot at a frame of a film that come nearest to these moments of its
+    /// scene. One moment can be seen several times, when the scene runs back.
+    Question "film.framesAt" -> Either(&[FRAMES_AT, REFUSED]), See, Quick,
+        ["씬의 때가 몇 프레임인가", "The frames of moments of a scene"],
+    FramesAt {
+        /// The film.
+        film: FilmId,
+        /// The number of any frame of the shot.
+        at: i64 => ["0"],
+        /// The moments of the scene.
+        moments: Vec<Time>,
     }
 
     /// The tracks of a film, and when every sound on them begins and ends.
@@ -1042,6 +1055,70 @@ define! {
         film: FilmId,
         /// The moment of the film.
         t: Time,
+    }
+
+    /// Plays a film from where it is so many times as fast, or backwards. As it is, it plays 1.
+    App "play.shuttle" -> PLAYS, See, Quick, ["빠르기 정해 재생하기", "Play faster, slower or backwards"] when ["engine", "filmSeen"],
+    Shuttle {
+        /// The film.
+        film: FilmId,
+        /// From 0.1 to 32, and below 0 backwards.
+        rate: f64 => ["-1", "2"],
+    }
+
+    /// Chooses the part of a film that comes again and again. That is no change of the project.
+    App "play.setRange" -> PLAYS, See, Quick, ["되풀이할 구간 정하기", "Choose the part to repeat"] when ["engine", "filmSeen"],
+    SetRange {
+        /// The film.
+        film: FilmId,
+        /// The first moment. Without it, where the film begins.
+        from: Option<Time>,
+        /// Its last one. The frame that is seen then is in it too. Without it, where the film ends.
+        to: Option<Time>,
+    }
+
+    /// Begins again at the end of that part, or at the end of the film when there is none.
+    App "play.loop" -> PLAYS, See, Quick, ["되풀이하기", "Play again and again"] when ["engine", "filmSeen"],
+    Loop {
+        /// Without it the other way than now.
+        on: Option<bool>,
+    }
+
+    /// Stops, and goes some frames on or back.
+    App "play.step" -> NOTHING, See, Quick, ["몇 프레임 옮기기", "Go some frames on or back"] when ["engine", "filmSeen"],
+    StepFrames {
+        /// How many. Below 0 it goes back.
+        frames: i64 => ["1", "-10"],
+    }
+
+    /// Stops, and goes to where a shot before or after this moment begins.
+    App "play.toShot" -> NOTHING, See, Quick, ["앞뒤 샷으로 가기", "Go to the shot before or after"] when ["engine", "filmSeen"],
+    ToShot {
+        /// How many shots. Below 0 it goes back, first of all to where this one begins.
+        by: i64 => ["1", "-1"],
+    }
+
+    /// Stops, and goes to when what is chosen comes to a point of its path before or after this
+    /// moment, within the shot.
+    App "play.toPoint" -> NOTHING, See, Quick, ["앞뒤 지점으로 가기", "Go to the point before or after"] when ["engine", "filmSeen", "here"],
+    ToPoint {
+        /// How many points. Below 0 it goes back.
+        by: i64 => ["1", "-1"],
+    }
+
+    /// Stops, and goes to the first frame of the film.
+    App "play.toStart" -> NOTHING, See, Quick, ["처음으로 가기", "Go to the start"] when ["engine", "filmSeen"],
+    ToStart {}
+
+    /// Stops, and goes to the last frame of the film.
+    App "play.toEnd" -> NOTHING, See, Quick, ["끝으로 가기", "Go to the end"] when ["engine", "filmSeen"],
+    ToEnd {}
+
+    /// Shows nothing but the picture that is filmed, on the whole screen, or ends that.
+    App "view.full" -> NOTHING, See, Quick, ["크게 보기", "Watch on the whole screen"] when ["engine"],
+    FullView {
+        /// Without it the other way than now.
+        on: Option<bool>,
     }
 
     /// Stops what plays.

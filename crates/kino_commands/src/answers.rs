@@ -772,6 +772,11 @@ pub(crate) const FILM_FRAMES: Shape = named!["FilmFrames":
     ])),
 ];
 
+pub(crate) const FRAMES_AT: Shape = Group(group![
+    /// Their numbers in the film, from the first one on.
+    frames: List(&Whole),
+]);
+
 pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
     /// From the uppermost to the lowest.
     tracks: List(&Group(group![
@@ -859,6 +864,14 @@ pub(crate) const PLAY_STATE: Shape = named!["PlayState":
     playing: Yes,
     /// How many frames were left out since it began to play.
     missed: Whole,
+    /// How many times as fast it plays, below 0 backwards, and 0 when it does not.
+    rate: Number,
+    /// The part of the film that comes again and again, from its first moment to its last one.
+    /// `null` is where the film begins or ends.
+    from: OrNull(&Whole),
+    to: OrNull(&Whole),
+    /// Whether it begins again at its end.
+    again: Yes,
 ];
 pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
 

@@ -672,6 +672,17 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\"}",
   },
   {
+    name: "film.framesAt", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "씬의 때가 몇 프레임인가", en: "The frames of moments of a scene" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "at", is: "a whole number", needed: true },
+      { name: "moments", is: "a list, each a time in flicks", needed: true },
+    ],
+    when: ["engine", "film"],
+    example: "{\"film\":\"fi_…\",\"at\":0,\"moments\":[705600000]}",
+  },
+  {
     name: "film.setFormat", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "영화 규격 바꾸기", en: "Change the format of a film" },
     args: [
@@ -1730,6 +1741,15 @@ export const TABLE = [
     example: "{\"across\":20}",
   },
   {
+    name: "play.loop", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "되풀이하기", en: "Play again and again" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{}",
+  },
+  {
     name: "play.seek", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생 머리 옮기기", en: "Go to a moment of a film" },
     args: [
@@ -1740,6 +1760,27 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\",\"t\":705600000}",
   },
   {
+    name: "play.setRange", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "되풀이할 구간 정하기", en: "Choose the part to repeat" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{\"film\":\"fi_…\"}",
+  },
+  {
+    name: "play.shuttle", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "빠르기 정해 재생하기", en: "Play faster, slower or backwards" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "rate", is: "a number", needed: true },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{\"film\":\"fi_…\",\"rate\":-1}",
+  },
+  {
     name: "play.state", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "재생 상태", en: "What plays" },
     args: [],
@@ -1747,10 +1788,51 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "play.step", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "몇 프레임 옮기기", en: "Go some frames on or back" },
+    args: [
+      { name: "frames", is: "a whole number", needed: true },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{\"frames\":1}",
+  },
+  {
     name: "play.stop", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "멈추기", en: "Stop" },
     args: [],
     when: ["engine"],
+    example: "{}",
+  },
+  {
+    name: "play.toEnd", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "끝으로 가기", en: "Go to the end" },
+    args: [],
+    when: ["engine", "filmSeen"],
+    example: "{}",
+  },
+  {
+    name: "play.toPoint", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "앞뒤 지점으로 가기", en: "Go to the point before or after" },
+    args: [
+      { name: "by", is: "a whole number", needed: true },
+    ],
+    when: ["engine", "filmSeen", "here"],
+    example: "{\"by\":1}",
+  },
+  {
+    name: "play.toShot", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "앞뒤 샷으로 가기", en: "Go to the shot before or after" },
+    args: [
+      { name: "by", is: "a whole number", needed: true },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{\"by\":1}",
+  },
+  {
+    name: "play.toStart", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "처음으로 가기", en: "Go to the start" },
+    args: [],
+    when: ["engine", "filmSeen"],
     example: "{}",
   },
   {
@@ -2270,6 +2352,15 @@ export const TABLE = [
     ],
     when: ["filmSeen"],
     example: "{\"n\":1}",
+  },
+  {
+    name: "view.full", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "크게 보기", en: "Watch on the whole screen" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: ["engine"],
+    example: "{}",
   },
   {
     name: "view.hide", kind: "app", permission: "see", cost: "quick", cancel: false,
