@@ -59,7 +59,8 @@ fn largest(m: &Axes) -> f64 {
 }
 
 /// How much room there is in it, below 0 when it is mirrored.
-fn volume([x, y, z]: Axes) -> f64 {
+#[must_use]
+pub fn volume([x, y, z]: Axes) -> f64 {
     dot(x, cross(y, z))
 }
 

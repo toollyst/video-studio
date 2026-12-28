@@ -64,7 +64,7 @@ pub(crate) const DONE: Shape = Either(&[
 const LEFT: Shape = named!["Left":
     /// Whose it is.
     placement: Text,
-    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground"]),
+    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn"]),
     /// For people.
     why: Text,
 ];
@@ -1095,6 +1095,19 @@ pub(crate) const EXPLAINED: Shape = named!["Explained":
     keys: OrNull(&List(&VALUE_KEY)),
     /// Why this is not what is seen, or not all of it.
     say: OrNull(&Text),
+];
+
+pub(crate) const TURNING: Shape = named!["Turning":
+    /// Where it is in the world: around that it turns.
+    p: POINT,
+    /// Where the axes for x, y and z point in the world. Each one turns it by its own angle.
+    axes: Row(3, &POINT),
+    /// Those three angles, in degrees.
+    e: POINT,
+    /// The outermost axis first.
+    order: Text,
+    /// Why turning it by hand does not show, because it looks somewhere. `null` when it does.
+    why: OrNull(&Text),
 ];
 
 pub(crate) const GIMBAL: Shape = named!["Overlap":

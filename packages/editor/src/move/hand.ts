@@ -13,6 +13,7 @@ import { going, type How, type When } from "./command.ts";
 import { axisOf, type Handle, pullBy } from "./handles.ts";
 import { type Chosen, handGoesInto, layersIn } from "./layer.ts";
 import { meets, planeOf, type Spot, spotOf } from "./plane.ts";
+import type { Taken } from "./rings.ts";
 
 /** What is on screen: how to ask for it, what a command says about it, and people. */
 export type Moment = { ask: object; when: When; shot: string | undefined; says: string };
@@ -36,11 +37,14 @@ export type Touched = {
   paths?: Record<string, Path>;
   /** What of the arrows and squares at the chosen thing was pressed, and where those are. */
   handle?: { is: Handle; at: Point } | undefined;
+  /** Or what of the rings and small squares. */
+  spin?: Taken | undefined;
 };
 
 /** Something that goes with the hand, and what to say about that. */
 export type Moving = {
-  says: string;
+  /** It can say something else whenever the hand went on. */
+  readonly says: string;
   /** With `other` it snaps when it otherwise does not, and the other way round. */
   to: (spot: Spot, other: boolean) => void;
   commit: () => Promise<void>;

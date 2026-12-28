@@ -75,6 +75,7 @@ export default defineConfig({
         "paths",
         "pin",
         "snap",
+        "turn",
         "picture",
         "plan",
         "play",

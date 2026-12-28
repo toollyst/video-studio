@@ -30,7 +30,11 @@ pub fn points(layer: &Layer) -> &[Point] {
 /// Whether a layer says where the placement is, or with `adds` also one that only says by how much
 /// it differs from another, or something that a camera stands on.
 pub fn has_path(work: &Work, scene: SceneId, id: PlacementId, adds: bool) -> bool {
-    let motion = work.project.motions.get(&(scene, id));
+    goes(work.project.motions.get(&(scene, id)), adds)
+}
+
+/// The same when only the motion is there.
+pub fn goes(motion: Option<&Motion>, adds: bool) -> bool {
     let mut layers = motion.iter().flat_map(|m| &m.takes).flat_map(|t| &t.layers);
     let counts = |mode: &str| mode == "over" || adds && mode == "add";
     layers.any(|layer| layer.rig.is_some() || counts(&layer.mode) && says_where(layer))
@@ -453,6 +457,13 @@ impl When {
             same: self.same.map(by),
             ..*self
         }
+    }
+
+    /// Where the shot on screen begins, when that is earlier. What is said for the first time is
+    /// as it was then.
+    pub fn begins(&self) -> Option<Self> {
+        let earlier = !self.is(self.start) && earlier(self.start, self.t);
+        earlier.then(|| Self::brief(self.start))
     }
 
     pub fn is(&self, t: Time) -> bool {

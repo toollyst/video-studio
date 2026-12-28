@@ -85,6 +85,7 @@ import {
 import { type Chosen, into, goesInto as intoOf, layerNames, layersIn } from "./move/layer.ts";
 import { bending, choosing, chosenOn, heldOf, type OnPath } from "./move/path.ts";
 import type { Spot } from "./move/plane.ts";
+import type { Spins } from "./move/rings.ts";
 import type { Going, Met } from "./move/snap.ts";
 import {
   byId,
@@ -92,6 +93,7 @@ import {
   chosenIn,
   nextName,
   numbered,
+  placementName,
   placementsOf,
   quietCamera,
   shotAt,
@@ -248,6 +250,14 @@ export function Editor() {
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
+  /** Whether several are turned and sized around their middle. */
+  const [asOne, setAsOne] = useState(true);
+  /** What was turned by hand and looks somewhere instead, and why that did not show. */
+  const [byHand, setByHand] = useState<{
+    why: string;
+    args: Args["placement.turnBy"];
+    shot: string | undefined;
+  }>();
   const [snapping, setSnapping] = useState({ on: false, grid: 0, things: true, onto: false });
   /** Whether only what the shot shows is listed, and what was found of that. */
   const [onlyInShot, setOnlyInShot] = useState(false);
@@ -821,14 +831,16 @@ export function Editor() {
   /** What stays where it is does so at the moment on screen, when nobody says another one. */
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
-    const isOne = name === "placement.setParent" || name === "placement.delete";
+    const isTurn = name === "placement.turnBy" || name === "placement.growBy";
+    const isOne = isTurn || name === "placement.setParent" || name === "placement.delete";
     const isSome = name === "placement.toGround";
     if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
     const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
     const isSeen = chosenIn(outline, id ?? "").placements.some(({ scene }) => scene === inView);
-    if (!now || !isSeen || "t" in args || "T" in args) return command;
-    return { ...command, args: { ...args, ...now.when }, seenShot: now.shot } as Command;
+    const its = isTurn ? inLayer(command) : command;
+    if (!now || !isSeen || "t" in args || "T" in args) return its;
+    return { ...its, args: { ...its.args, ...now.when }, seenShot: now.shot } as Command;
   });
 
   /** Everything that changes the project goes through here. */
@@ -992,11 +1004,33 @@ export function Editor() {
     if (playing || drawing) return undefined;
     const [point] = seenOn?.points ?? [];
     const row = paths[seenOn?.placement ?? ""]?.points.find(({ id }) => id === point);
-    const now = look.where[every[0]?.id ?? ""];
-    const its = now && "middle" in now ? now : undefined;
-    const middle = row?.middle ?? its?.middle;
     // A point of a path has nothing above it.
-    return middle && { middle, top: row || !its ? middle[1] : its.top, all: precise };
+    if (row) return { middle: row.middle, top: row.middle[1], all: precise };
+    const [first, ...more] = every.flatMap(({ id }) => {
+      const now = look.where[id];
+      return now && "middle" in now ? [now] : [];
+    });
+    if (!first) return undefined;
+    const many = more.length + 1;
+    const sum = (i: 0 | 1 | 2) => more.reduce((sum, one) => sum + one.middle[i], first.middle[i]);
+    const middle: Point = [sum(0) / many, sum(1) / many, sum(2) / many];
+    const top = more.reduce((top, one) => Math.max(top, one.top), first.top);
+    return { middle, top, all: precise };
+  }
+
+  /** What the rings at what is chosen turn, when they are not at a point of a path. */
+  function spinsAt(arrows: ReturnType<typeof arrowsAt>): Spins | undefined {
+    if (!arrows || (seenOn?.points.length ?? 0) > 0) return undefined;
+    const only = itsAngles && "axes" in itsAngles ? itsAngles : undefined;
+    // Around its own axes, which are not known yet.
+    if (every.length === 1 && !only) return undefined;
+    const hasSize = ({ entity }: (typeof every)[number]) =>
+      !["camera", "light", "sound"].includes(byId(outline?.entities ?? [], entity)?.kind ?? "");
+    return {
+      ...{ axes: only?.axes, angles: only?.e, why: only?.why ?? undefined },
+      sizes: every.some(hasSize),
+      about: every.length > 1 && asOne ? arrows.middle : undefined,
+    };
   }
 
   function touchAt(spot: Spot, aspect: number, { again, ...how }: Presses, eye?: Eye) {
@@ -1136,6 +1170,35 @@ export function Editor() {
 
   /** Begins to move what is chosen, when that is the first thing that was touched. */
   function grab(touched: Touched, { whole, alone }: Keys, turn: Turn): Moving | undefined {
+    const { spin, moment } = touched;
+    if (spin && later) {
+      const { is, why } = spin;
+      const nothing = async () => turn.done();
+      const [one] = touched.placements;
+      if (is.is === "turn" && why && one && !whole) {
+        const ids = {
+          take: newId("tk"),
+          layer: newId("ly"),
+          point: newId("pt"),
+          start: newId("pt"),
+        };
+        const args = { placement: one.id, ...moment.when, by: 0, axis: is.name, byHand: true };
+        const commit = async () => {
+          turn.done();
+          setByHand({ why, args: { ...args, ...ids }, shot: moment.shot });
+        };
+        return { says: why, to: () => {}, commit, cancel: nothing };
+      }
+      standStill(moment);
+      const start = () => startDrag("batch", moment.shot, turn);
+      const moving = later.spinning(
+        { ...touched, spin },
+        { whole, alone },
+        start,
+        () => newest.current.snaps,
+      );
+      return moving ?? { says: "", to: () => {}, commit: nothing, cancel: nothing };
+    }
     const held = touched.handle ? pointOf(touched) : heldOf(touched);
     if (held) {
       const id = newId("pt");
@@ -1203,7 +1266,7 @@ export function Editor() {
   /** Something was pressed: it is chosen, or this is where what is chosen has to be now. */
   function pressAt(touched: Touched | undefined, { more, twice, again }: Pressed) {
     // Who only presses an arrow means nothing by that.
-    if (!touched || touched.handle) return;
+    if (!touched || touched.handle || touched.spin) return;
     if (!here) {
       const held = heldOf(touched);
       if (held?.is === "point") return setPoints((on) => choosing(on, held, more));
@@ -1520,11 +1583,11 @@ export function Editor() {
   const on = every.some(({ id }) => id === points?.placement) ? chosenOn(points, paths) : undefined;
   const seenOn = seenPaths.some(([id]) => id === on?.placement) ? on : undefined;
   const bent = seenOn?.one?.shape === "free" ? seenOn.one.id : undefined;
-  const newest = useRef({ picked, on, bent });
+  const newest = useRef({ picked, on, bent, snaps: snapping.on });
   /** What the last press on the picture took. */
   const taken = useRef<string>(undefined);
   useLayoutEffect(() => {
-    newest.current = { picked, on, bent };
+    newest.current = { picked, on, bent, snaps: snapping.on };
   });
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
@@ -1549,6 +1612,15 @@ export function Editor() {
     toFrame: goInFilm,
     toSeconds: (seconds: number) => go({ seconds }),
   };
+  const asked = byHand && picked[0]?.id === byHand.args.placement ? byHand : undefined;
+  const single = every.length === 1 && overTime.t !== undefined ? every[0] : undefined;
+  const itsTime = { placement: single?.id, t: overTime.t, ...(shot && { shot: shot.id }) };
+  const itsAngles = useWatch(
+    single ? engine : undefined,
+    "placement.turning",
+    into("placement.turning", itsTime, layer),
+  );
+  const arrows = arrowsAt();
   const silent = quietCamera(outline, inView);
   const quiet = silent?.entity;
   const seeCamera = (camera: string) => {
@@ -1724,6 +1796,7 @@ export function Editor() {
       }));
     },
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
+    "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
     "view.setSnap": ({ on, grid, things, onto }) => {
       if (!((grid ?? 0) >= 0 && (grid ?? 0) <= 100))
         return refused("outOfRange", "a step is from 0 to 100 meters");
@@ -2040,7 +2113,9 @@ export function Editor() {
       chooseIn({ box, more, covered }, eye).then((why) => why && refuse(why.refused.say));
     },
     size: settings?.size,
-    handles: arrowsAt(),
+    handles: arrows,
+    spins: spinsAt(arrows),
+    rings: later,
     met,
     placing: here !== undefined,
     all: every.map(({ id }) => id),
@@ -2269,6 +2344,29 @@ export function Editor() {
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
             {...{ precise, snapping }}
+            together={every.length > 1 ? asOne : undefined}
+            asks={
+              asked &&
+              outline && (
+                <p>
+                  {placementName(outline, asked.args.placement)}: {asked.why}, so turning it does
+                  not show.{" "}
+                  <Do
+                    name="placement.turnBy"
+                    onClick={() => {
+                      setByHand(undefined);
+                      const { args, shot: seenShot } = asked;
+                      run({ name: "placement.turnBy", args, seenShot });
+                    }}
+                  >
+                    Turn it by hand from now on
+                  </Do>{" "}
+                  <Do name="placement.turnBy" onClick={() => setByHand(undefined)}>
+                    Leave it
+                  </Do>
+                </p>
+              )
+            }
             setSnapping={(to) => setSnapping((is) => ({ ...is, ...to }))}
             show={chooseShow}
             free={isFree}

@@ -27,6 +27,10 @@ type Props = {
   setOnion: (to: Partial<Onion>) => void;
   /** Whether arrows along all three axes are at what is chosen. */
   precise: boolean;
+  /** Whether several are turned around their middle, when there are several. */
+  together: boolean | undefined;
+  /** Asks whether something that looks somewhere is turned by hand from now on. */
+  asks: ReactNode;
   snapping: Snapping;
   setSnapping: (to: Partial<Snapping>) => void;
   look: Look;
@@ -70,6 +74,11 @@ export function View(props: Props) {
         <Do name="view.setArrows" aria-pressed={props.precise}>
           Arrows
         </Do>{" "}
+        {props.together !== undefined && (
+          <Do name="view.setTogether" aria-pressed={props.together}>
+            Together
+          </Do>
+        )}{" "}
         <Do name="view.setSnap" aria-pressed={props.snapping.on}>
           Snap
         </Do>{" "}
@@ -113,6 +122,7 @@ export function View(props: Props) {
           <p>Let go where it should be. Alt: in the air · Shift: one more · Esc: put it back</p>
         )}
         {props.drawing}
+        {props.asks}
         <Surfaces engine={engine} />
         {outline &&
           (film || scene) &&

@@ -5,6 +5,7 @@ import type { Eye, Look, Name, Outline, Path, Point, What } from "../bridge/mess
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import { handleAt, handlesAt, topOf } from "../move/handles.ts";
 import type { Spot } from "../move/plane.ts";
+import type { Spins } from "../move/rings.ts";
 import type { Met } from "../move/snap.ts";
 import { placementName } from "../names.ts";
 import type { Marks as MarksOf } from "../plan/Marks.tsx";
@@ -51,6 +52,9 @@ export type Shared = {
   below: ReturnType<typeof useBelow>;
   /** The arrows and squares at what is chosen, when there are any, and where a picture has them. */
   handles: { middle: Point; top: number; all: boolean } | undefined;
+  /** What turns and sizes it, and what shows that. It comes later than the page. */
+  spins: Spins | undefined;
+  rings: Pick<typeof import("../later.ts"), "spinAt" | "spinsAt"> | undefined;
   /** What meets what while a hand moves something. */
   met: Met;
   /** Whether the next press says where something has to be. */
@@ -196,6 +200,14 @@ export function Picture(props: Props) {
     const spot = ([x, y]: Spot): Spot => [(x - box.x) / box.width, (y - box.y) / box.height];
     const keys = { whole: event.shiftKey, alone: event.altKey };
     const handle = handleAt(arrows, spot(at), box.width / box.height, PRESS_ARROW / box.height);
+    // A small square is on an arrow, and a ring goes behind one.
+    const its = props.rings?.spinAt(
+      spins,
+      spot(at),
+      box.width / box.height,
+      PRESS_ARROW / box.height,
+    );
+    const spin = its?.is === "size" || !handle ? its : undefined;
     const before = last.current;
     const isNear = Math.hypot(at[0] - before.at[0], at[1] - before.at[1]) <= PRESS;
     const again = isNear && button === before.button;
@@ -212,9 +224,12 @@ export function Picture(props: Props) {
     const presses = { whole: keys.whole, again, pinned: false };
     const { turn, touched } = touch(spot(at), aspect, presses, eye);
     is.turn = turn;
-    const its = handle && base && { is: handle, at: base };
+    const all = base && {
+      handle: handle && !spin ? { is: handle, at: base } : undefined,
+      spin: spin && props.spins && { ...props.spins, is: spin, at: base, height: box.height },
+    };
     const known = (touched?: Touched) => {
-      Object.assign(is, { touched: touched && { ...touched, handle: its }, known: true });
+      Object.assign(is, { touched: touched && { ...touched, ...all }, known: true });
       go(is);
     };
     touched.then(known, () => known());
@@ -262,6 +277,9 @@ export function Picture(props: Props) {
   const { all: every = false, middle, top = 0 } = (!placing && handles) || {};
   const base = middle && (every ? middle : topOf(sight ?? undefined, middle, top));
   const arrows = base ? handlesAt(sight ?? undefined, base, every) : [];
+  const { rings, spins: its } = props;
+  const spins =
+    base && its && rings ? rings.spinsAt(sight ?? undefined, base, its.axes, every, its.sizes) : [];
   // In a plan everything has its name already.
   const nameOf = (id: string) => (outline && !isPlan ? placementName(outline, id) : "");
   const boxes = look.leftOut.flatMap(({ placement, box }) =>
@@ -286,6 +304,7 @@ export function Picture(props: Props) {
       all={all}
       box={box}
       handles={arrows}
+      spins={spins}
       met={props.met}
       chosen={points}
       open={open}

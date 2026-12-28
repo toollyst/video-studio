@@ -17,7 +17,8 @@ const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const satisfies Rec
 const ACROSS = { yz: "x", xz: "y", xy: "z" } as const;
 
 /** So long is an arrow beside the height of the picture, and where a square begins and ends. */
-const [LONG, ...SIDES] = [1 / 7, 0.35, 0.6] as const;
+export const LONG = 1 / 7;
+const SIDES = [0.35, 0.6] as const;
 /** What is in the middle belongs to what stands there. */
 const BEGINS = 0.25;
 /** Whoever looks along an axis more exactly than by 5° does not see it. */

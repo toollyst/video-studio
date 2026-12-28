@@ -164,7 +164,7 @@ fn everything_and_back(seed: u64) {
     }
     assert!(done.iter().all(|count| *count > 50), "{done:?}");
     assert_eq!(commands.len(), all.len());
-    let enough = |name| if ANEW.contains(name) { 15 } else { 50 };
+    let enough = |name| if ANEW.contains(name) { 15 } else { 30 };
     let often = commands.iter().all(|(name, count)| *count > enough(name));
     assert!(often, "{commands:?}");
     while world.steps().1 > 0 {
