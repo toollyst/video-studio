@@ -148,7 +148,8 @@ test("what somebody does never waits for a film that is made", async ({ page }, 
     await several(page, 3);
     const before = await count(page);
     expect(late(await waits(page, times))).toBeLessThanOrEqual(AT_MOST);
-    expect(await count(page)).toBeGreaterThan(before + 5);
+    // It goes on all the same, as fast as this computer can.
+    await expect.poll(() => count(page), { timeout: 10_000 }).toBeGreaterThan(before + 5);
     await stop.click();
     await expect(jobs).toHaveCount(0);
   }

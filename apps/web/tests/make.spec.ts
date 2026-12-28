@@ -74,7 +74,9 @@ async function download(page: Page, info: TestInfo, as = "it.zip") {
 
 /** The big picture, without what lies over it: the small one, and what moves the chosen thing. */
 const shot = (page: Page) =>
-  canvas(page).screenshot({ style: "[data-panel=small], [data-arrow] { visibility: hidden }" });
+  canvas(page).screenshot({
+    style: "[data-panel=small], [data-arrow], [data-spin] { visibility: hidden }",
+  });
 
 /** Waits for a picture that is this one, or any other. */
 async function shows(page: Page, picture: Buffer, wanted = true) {

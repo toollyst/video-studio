@@ -46,6 +46,30 @@ export function targetsOf(
   return others.map((one) => [one.id, placementName(outline, one.id)]);
 }
 
+/** Makes it its own mirror image along one of its axes, which no hand does by chance. */
+function Flip({ placement: { id, s } }: Pick<Props, "placement">) {
+  if (!s) return null;
+  return (
+    <p>
+      Flip{" "}
+      {(["x", "y", "z"] as const).map((axis, at) => {
+        const other = s.map((x, i) => (i === at ? -x : x)) as typeof s;
+        return (
+          <Do
+            key={axis}
+            name="placement.scale"
+            aria-label={`Flip ${axis}`}
+            aria-pressed={(s[at] ?? 1) < 0}
+            given={{ placement: id, s: other }}
+          >
+            {axis}
+          </Do>
+        );
+      })}
+    </p>
+  );
+}
+
 /** How it is turned by hand, and what else decides which way it looks. */
 export function Direction(props: Props) {
   const { engine, outline, entity, placement, layer, now, rows, run } = props;
@@ -94,6 +118,7 @@ export function Direction(props: Props) {
         {...{ engine, now }}
         of={{ id, entity, placement, rows, alone: only }}
       />
+      <Flip placement={placement} />
       {moves && (
         <Choice
           label="Turn y turns"

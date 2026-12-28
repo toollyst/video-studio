@@ -77,6 +77,8 @@ mod shot_tests;
 #[cfg(test)]
 mod span_tests;
 #[cfg(test)]
+mod spin_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod turning_tests;
@@ -94,6 +96,7 @@ pub use commands::facing::looking_at;
 pub use commands::merge::try_as;
 pub use commands::project::other_calc;
 pub use commands::set::{Set, calc_differs, set_of};
+pub use commands::spin::turning;
 pub use commands::turning::{order_named, too_far};
 pub use commands::{about, names};
 pub use envelope::{Code, Envelope, Refusal};

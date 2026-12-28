@@ -131,10 +131,12 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | placement.pinOthers | it only says yes or no
 - | placement.reorder | only its place in the list is written
 - | placement.scale | V-06 looks at "s"
+- | placement.growBy | it says itself how large and how small something can get, and V-06 looks at "s"
 - | placement.setLabel | a name can be anything
 - | placement.setParent | what comes out goes through the same limits as a path that is carried
 - | placement.setShow | it only says yes or no
 - | placement.toGround | where it goes is a surface that is there, and it goes like placement.move
+- | placement.turnBy | an angle has the same limits as with placement.rotate
 - | placement.unpin | it only says yes or no
 - | project.rename | a name can be anything
 - | project.setCalc | a newer version can know more formulas
@@ -167,6 +169,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes
 @ commands/rig.rs | 4 | numbers without an end, a hand that stands still, and moments of a part
 @ commands/shot.rs | 2 | V-08 looks at the length, and a rate of frames
+@ commands/spin.rs | 3 | a direction without a length, and sizes that go to nothing or without an end
 @ commands/turning.rs | 1 | angles that go around too often to be counted
 @ commands/value.rs | 1 | a line of code, which is also looked at when a project is opened
 @ commands/whole.rs | 3 | how long it takes, moments after the last one that can be written down, and how fast it goes then

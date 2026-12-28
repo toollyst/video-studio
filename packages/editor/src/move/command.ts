@@ -30,6 +30,12 @@ function isTaken(id: string, by: Set<string>, along: Along): boolean {
   return false;
 }
 
+/** Those that no other one of them takes along. */
+export function leading<One extends { id: string }>(all: One[], along: Along): One[] {
+  const by = new Set(all.map(({ id }) => id));
+  return all.filter(({ id }) => !isTaken(id, by, along));
+}
+
 /**
  * What a hand does to each of these, and why it leaves some where they are. What has no path
  * never gets one by being dragged. What goes along with another one that goes is taken by that.
