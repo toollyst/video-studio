@@ -169,10 +169,10 @@ impl Engine {
         self.engine.ask(question)
     }
 
-    /// See `kino_engine::Engine::in_box`.
-    #[wasm_bindgen(js_name = inBox, unchecked_return_type = "Promise<string>")]
-    pub fn in_box(&mut self, question: &str) -> Promise {
-        let said = self.engine.in_box(question);
+    /// See `kino_engine::Engine::ask_drawn`.
+    #[wasm_bindgen(js_name = askDrawn, unchecked_return_type = "Promise<string>")]
+    pub fn ask_drawn(&mut self, question: &str) -> Promise {
+        let said = self.engine.ask_drawn(question);
         future_to_promise(async move { Ok(said.await.map_err(JsError::from)?.into()) })
     }
 

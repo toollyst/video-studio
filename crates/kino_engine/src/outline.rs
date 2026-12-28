@@ -28,7 +28,7 @@ use crate::problems::count;
 ///            "length":0, "name":"", "note":"", "off":false}],
 ///  "placements":[{"id":"", "order":"", "scene":"", "entity":"", "label":"", "p":[0,0,0],
 ///                 "q":[0,0,0,1], "turn":{"e":[0,0,0],"order":"YXZ"}, "turns":false, "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
-///                 "pinned":false}],
+///                 "pinned":false, "shown":true}],
 ///  "notices":[{"file":"", "line":1, "say":""}], "problems":0,
 ///  "raised":[{"from":"project/1", "to":"project/2", "files":1}], "raisedHere":false,
 ///  "readOnly":null}
@@ -294,6 +294,7 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("follows", Is::Bool(follows).into()),
         ("rig", Is::Bool(rig).into()),
         ("pinned", Is::Bool(placement.pinned).into()),
+        ("shown", Is::Bool(placement.show.picture).into()),
     ])
 }
 

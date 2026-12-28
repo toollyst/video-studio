@@ -20,6 +20,7 @@ export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "placement.drop": ["entity"],
   "placement.pin": [],
   "placement.pinOthers": [],
+  "placement.setShow": [],
   "placement.toGround": [],
   "placement.unpin": [],
   "shot.add": [],

@@ -23,6 +23,7 @@ export { snapped } from "./move/snap.ts";
 export { Marks } from "./plan/Marks.tsx";
 export { Plan, Tools } from "./plan/Plan.tsx";
 export { History } from "./scene/History.tsx";
+export { InShot } from "./scene/InShot.tsx";
 export { Problems } from "./scene/Problems.tsx";
 export { putIn, SetPicker } from "./scene/SetPicker.tsx";
 export { Lanes } from "./sound/Lanes.tsx";

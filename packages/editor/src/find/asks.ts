@@ -5,7 +5,7 @@ import type { Color, Job, Name } from "../bridge/messages.ts";
 import { countOf, timeText } from "../bridge/time.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
 import { CATEGORIES, categories, KINDS, type Kind, madeOf } from "../library/kinds.ts";
-import { camerasIn, nextName, numbered } from "../names.ts";
+import { camerasIn, nextName, numbered, placementName } from "../names.ts";
 import { DAY } from "../scene/Scene.tsx";
 import { SETS } from "../scene/SetPicker.tsx";
 import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
@@ -223,6 +223,19 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const s = meant(here).placement?.s;
     const usual = s?.every((x) => x === s[0]) ? s[0] : undefined;
     return [{ arg: "s", label: "How many times as big", type: "number", usual, as }];
+  },
+  "placement.reorder": (here) => {
+    const all = targetsOf(here.outline, meant(here).placement);
+    const as = (id: string) => id || null;
+    return [pick("after", "What it comes after", [["", "The beginning"], ...all], "", as)];
+  },
+  "placement.setLabel": (here) => {
+    const usual = here.outline && placementName(here.outline, meant(here).placement?.id);
+    return [{ arg: "label", label: "Its own name here", type: "text", usual }];
+  },
+  "placement.setShow": (here) => {
+    const usual = String(!meant(here).placement?.shown);
+    return [pick("picture", "Seen", YES_NO, usual, (said: string) => said === "true")];
   },
   "placement.setParent": (here) => {
     const placement = meant(here).placement;

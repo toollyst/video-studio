@@ -6,6 +6,8 @@ mod about;
 mod answers;
 mod args;
 #[cfg(test)]
+mod arrange_tests;
+#[cfg(test)]
 mod audio_tests;
 #[cfg(test)]
 mod axes_tests;

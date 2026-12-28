@@ -72,9 +72,12 @@ export type CommandName =
   | "placement.move"
   | "placement.pin"
   | "placement.pinOthers"
+  | "placement.reorder"
   | "placement.rotate"
   | "placement.scale"
+  | "placement.setLabel"
   | "placement.setParent"
+  | "placement.setShow"
   | "placement.toGround"
   | "placement.unpin"
   | "project.rename"
@@ -137,6 +140,7 @@ export type QuestionName =
   | "project.problems"
   | "project.sleeping"
   | "project.tryCalc"
+  | "shot.seen"
   | "time.read"
   | "under"
   | "value.explain"
@@ -219,6 +223,7 @@ export type AppName =
   | "view.frame"
   | "view.hide"
   | "view.look"
+  | "view.onlyInShot"
   | "view.paths"
   | "view.quality"
   | "view.scene"
@@ -1522,6 +1527,13 @@ export type Args = {
     /** What stays free, all in one scene. How it is until now does not change. */
     keep: string[];
   };
+  /** Puts something at another place in the list of its scene. In the pictures nothing changes. */
+  "placement.reorder": {
+    /** What goes to another place. */
+    placement: string;
+    /** What stands before it then, in the same scene. `null` is the beginning. */
+    after: string | null;
+  };
   /** Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is. */
   "placement.rotate": {
     /** What is turned. */
@@ -1542,6 +1554,13 @@ export type Args = {
     /** How many times bigger it is than the entity. Below 0 is mirrored. */
     s: [number, number, number];
   };
+  /** Calls something in a scene differently from what it is made of, so that one of many has a name of its own. */
+  "placement.setLabel": {
+    /** What gets the name. */
+    placement: string;
+    /** What it is called from now on. With nothing in it, it is called as before. */
+    label: string;
+  };
   /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. */
   "placement.setParent": {
     /** What goes along. */
@@ -1556,6 +1575,13 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
+  };
+  /** Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen. */
+  "placement.setShow": {
+    /** What is seen or not. */
+    placements: string[];
+    /** Whether the picture has them. */
+    picture: boolean;
   };
   /** Puts each of these on what is right under it, with all that goes along with it. It goes straight down from its middle until the lowest of it stands on the first surface there. What it is sunk into it comes out of. What is all inside of something, as in a room, stands on the floor of that. They never stand on each other, and what goes along with another one of them only goes with that. A path comes along as a whole. What has nothing under it stays where it is. */
   "placement.toGround": {
@@ -1810,6 +1836,17 @@ export type Args = {
     /** The shot before it. `null` is the beginning of the film. */
     after: string | null;
   };
+  /** What the camera sees of a scene in some frames of a shot: what has at least one point in a picture, and is not behind something else there. It looks at a few frames at a time, so for a whole shot it is asked again with the `next` of the answer, and all of them count. */
+  "shot.seen": {
+    /** The shot. */
+    shot: string;
+    /** From which of its frames on. Without it from the first one, which is 0. */
+    n?: number | null | undefined;
+    /** Only every so manieth frame, to know most of it soon. Without it every one. */
+    every?: number | null | undefined;
+    /** How many points the picture has. What is smaller than one of them is not seen. Without it the longer side has 960. */
+    size?: [number, number] | null | undefined;
+  };
   /** Takes a shot with another camera of its scene, or with none. */
   "shot.setCamera": {
     /** The shot. */
@@ -2037,6 +2074,11 @@ export type Args = {
     y?: number | null | undefined;
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
+  };
+  /** Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound. */
+  "view.onlyInShot": {
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
   };
   /** Shows where everything goes over what is filmed too, or only what is chosen again. In the plan all of it is always seen, with a mark for every frame or every few. */
   "view.paths": {
@@ -2410,9 +2452,12 @@ export type Answers = {
   "placement.move": Done | Refused;
   "placement.pin": Done | Refused;
   "placement.pinOthers": Done | Refused;
+  "placement.reorder": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
+  "placement.setLabel": Done | Refused;
   "placement.setParent": Done | Refused;
+  "placement.setShow": Done | Refused;
   "placement.toGround": Done | Refused;
   "placement.unpin": Done | Refused;
   "placement.vary": Record<string, never> | Refused;
@@ -2459,6 +2504,13 @@ export type Answers = {
   "shot.join": Done | Refused;
   "shot.rename": Done | Refused;
   "shot.reorder": Done | Refused;
+  "shot.seen": {
+    placements: string[];
+    /** The first frame that it did not look at, or `null` when that was all of the shot. */
+    next: number | null;
+    /** How many frames the shot has. */
+    frames: number;
+  } | Refused;
   "shot.setCamera": Done | Refused;
   "shot.setEnabled": Done | Refused;
   "shot.setNote": Done | Refused;
@@ -2486,6 +2538,7 @@ export type Answers = {
   } | Refused;
   "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
+  "view.onlyInShot": Record<string, never> | Refused;
   "view.paths": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.plan": Sight | Refused;
@@ -3225,6 +3278,8 @@ export type PlacementRow = {
   /** Whether it says what a camera stands on. */
   rig: boolean;
   pinned: boolean;
+  /** Whether pictures have it. What it is made of can change that with time. */
+  shown: boolean;
 };
 
 export type PlayState = {

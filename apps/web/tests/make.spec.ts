@@ -44,7 +44,7 @@ const canvas = (page: Page) => page.locator("[data-panel=view] canvas");
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 /** Every row of every list of what is in the scene: an old list that is still there counts too. */
 const standing = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const asked = (page: Page) =>
   page.evaluate(() => (window as unknown as { asked: string[] }).asked.map((x) => JSON.parse(x)));
 
@@ -107,7 +107,7 @@ test("a scene made by hand is the project and the picture the commands make", as
   await press(page, "Shoot");
   await page.getByRole("button", { name: "Place a camera here" }).dblclick();
   await expect(page.getByRole("combobox", { name: "Camera" })).toHaveValue(/^pl_/);
-  await expect(standing(page)).toHaveText(["문", "Sun 1", "Camera 1 (camera)"]);
+  await expect(standing(page)).toHaveText(["Camera 1 (camera)", "Sun 1", "문"]);
   await expect(async () => {
     const picture = await shot(page);
     expect(picture).toMatchSnapshot("by-hand.png", { threshold: 0.004, maxDiffPixels: 100 });
@@ -344,7 +344,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   }
   await page.screenshot({ path: info.outputPath("plane.png") });
   // Neither the way back nor another project leaves anything of the old list.
-  const all = ["Floor", "Sun", "Camera A (camera)", "Plane 1"];
+  const all = ["Camera A (camera)", "Sun", "Floor", "Plane 1"];
   await press(page, "Back");
   await expect(standing(page)).toHaveText(all);
   page.once("dialog", (lose) => lose.accept());

@@ -405,7 +405,11 @@ export class Engine {
     if (this.#outline.value) this.#outline.value = { ...this.#outline.value, raised };
   }
 
+  /** Another one after everything that can have changed the project. */
+  readonly changes = new Value(0);
+
   #askAgain(): void {
+    this.changes.value++;
     for (const answer of this.#answers.values()) answer.askAgain();
     this.#small.askAgain();
   }
@@ -466,7 +470,7 @@ export class Engine {
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
   async ask<Name extends keyof Answers>(name: Name, args?: object): Promise<Answers[Name]> {
     const question = JSON.stringify({ name, args });
-    const does = name === "view.inBox" ? "inBox" : "ask";
+    const does = /^(view\.inBox|shot\.seen)$/.test(name) ? "askDrawn" : "ask";
     const said = JSON.parse(await this.#ask({ do: does, question }));
     // The engine says only once which views are gone.
     if (name === "engine.views") this.#shown(said);

@@ -39,7 +39,7 @@ const arrives = (page: Page) =>
   field(page, "Arrives").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
 const hand = (page: Page) => page.locator("[data-hand]");
 const inScene = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const now = (page: Page) => page.locator("[data-now]").first();
 const asked = (page: Page) =>
   page.evaluate(() => (window as unknown as { asked: string[] }).asked.splice(0));

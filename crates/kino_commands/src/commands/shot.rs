@@ -204,6 +204,19 @@ pub(super) fn place(
             at.ok_or_else(|| Refusal::bad(format!("{after} is in another film")))? + 1
         }
     };
+    let order = make_room(row, at, |id, to| {
+        work.set(Place::Shot(film, id), &[Step::Field("order")], to)
+    })?;
+    Ok((at, order))
+}
+
+/// An order for something that comes to the place `at` of a row. Those that are in the way are
+/// moved on with `set`.
+pub(super) fn make_room<Id: Copy>(
+    row: &[(Order, Id)],
+    at: usize,
+    mut set: impl FnMut(Id, &Order) -> Done,
+) -> Done<Order> {
     let before = at.checked_sub(1).map(|at| &row[at].0);
     let same = row[at..]
         .iter()
@@ -214,9 +227,9 @@ pub(super) fn place(
     let mut last = order.clone();
     for (_, id) in &row[at..same] {
         last = between(Some(&last), end)?;
-        work.set(Place::Shot(film, *id), &[Step::Field("order")], &last)?;
+        set(*id, &last)?;
     }
-    Ok((at, order))
+    Ok(order)
 }
 
 /// What a new shot is called that has `at` shots of the row before it.
