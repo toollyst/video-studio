@@ -12,8 +12,8 @@ use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
     FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
-    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, UNDER, VIEWS,
-    WHERE,
+    PROJECTS, REFUSED, RIG, SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ,
+    UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -262,6 +262,23 @@ define! {
         q: Option<[f64; 4]>,
         /// The width of the picture divided by its height.
         aspect: f64 => ["1.7778"],
+    }
+
+    /// What the camera sees of a scene in some frames of a shot: what has at least one point in a
+    /// picture, and is not behind something else there. It looks at a few frames at a time, so
+    /// for a whole shot it is asked again with the `next` of the answer, and all of them count.
+    Question "shot.seen" -> Either(&[SHOT_SEEN, REFUSED]), See, Quick,
+        ["샷에 나오는 것", "What is seen in a shot"],
+    ShotSeen {
+        /// The shot.
+        shot: ShotId,
+        /// From which of its frames on. Without it from the first one, which is 0.
+        n: Option<i64> => ["0"],
+        /// Only every so manieth frame, to know most of it soon. Without it every one.
+        every: Option<i64> => ["1"],
+        /// How many points the picture has. What is smaller than one of them is not seen. Without
+        /// it the longer side has 960.
+        size: Option<[u32; 2]> => ["[960,540]"],
     }
 
     /// Where an entity comes to be when a hand lets go of it at a point of the picture. It stands
@@ -901,6 +918,15 @@ define! {
         things: Option<bool>,
         /// It goes onto what is under the hand, when it is only one. At first it does not.
         onto: Option<bool>,
+    }
+
+    /// Lists only what the shot on screen shows of its scene: what is seen in any of its frames,
+    /// its own camera, and all light and sound.
+    App "view.onlyInShot" -> NOTHING, See, Quick,
+        ["이 샷에 나오는 것만", "List only what this shot shows"] when ["filmSeen"],
+    OnlyInShot {
+        /// Without it the other way round.
+        on: Option<bool>,
     }
 
     /// Opens a second window that shows one of these, or closes it.

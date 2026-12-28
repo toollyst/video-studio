@@ -12,7 +12,7 @@ const THREE = [0.66, 0.66] as const;
 type Spot = readonly [number, number];
 
 const rows = (page: Page) =>
-  page.getByRole("tree", { name: /^(In this scene|Set)$/ }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const chosen = (page: Page) => rows(page).and(page.locator("[aria-selected=true]"));
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 
@@ -136,7 +136,7 @@ test("a box chooses what is in it, and the button on the right looks around", as
   await page.keyboard.down("Alt");
   await drag(page, ...(inside as [Spot, Spot]));
   await page.keyboard.up("Alt");
-  await expect(chosen(page)).toHaveText([/Floor/, /Box/]);
+  await expect(chosen(page)).toHaveText([/Box/, /Floor/]);
   // From any corner, and with Ctrl it comes to what is chosen already, or goes away from that.
   await drag(page, ...(over as [Spot, Spot]));
   await expect(chosen(page)).toHaveText([/Ball/]);

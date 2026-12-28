@@ -1,6 +1,14 @@
 import { useSame, useSteady } from "@kopfkino/ui";
 import { same } from "@kopfkino/ui/same";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
@@ -184,6 +192,7 @@ const SOON = 10_000;
 const WAITS = [0, 0, 1000, 2000, 4000, 8000, 15_000, 30_000];
 /** Nothing meets anything. Always the same, so that nothing is drawn anew for it. */
 const NO_MET: Met = [];
+const NONE_SEEN: ReadonlySet<string> = new Set();
 /** After so long it did come back, and the next time is a first time. */
 const BACK = 60_000;
 /** What was on its way when the engine stopped can be in the project or not. */
@@ -240,6 +249,9 @@ export function Editor() {
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
   const [snapping, setSnapping] = useState({ on: false, grid: 0, things: true, onto: false });
+  /** Whether only what the shot shows is listed, and what was found of that. */
+  const [onlyInShot, setOnlyInShot] = useState(false);
+  const [found, setFound] = useState<{ shot: string; seen: ReadonlySet<string> }>();
   /** What meets what while a hand moves something. */
   const [met, setMet] = useState(NO_MET);
   const [second, setSecond] = useState<Second>();
@@ -473,6 +485,11 @@ export function Editor() {
   const head = useEffectEvent(() => ({ n, t: rate ? startOf(n, rate) : 0 }));
   const isFree = free !== undefined && free.scene === sceneId;
   const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
+  const listedOnly = useMemo(() => {
+    if (!onlyInShot || !shot) return undefined;
+    const seen = found?.shot === shot.id ? found.seen : NONE_SEEN;
+    return { seen, camera: shot.camera };
+  }, [onlyInShot, found, shot]);
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
@@ -1718,6 +1735,7 @@ export function Editor() {
         onto: onto ?? is.onto,
       }));
     },
+    "view.onlyInShot": ({ on }) => setOnlyInShot((is) => on ?? !is),
     "view.paths": ({ all }) => setAllPaths((is) => all ?? !is),
     "path.to": ({ point, nth, higher, aside }) => {
       const [width, height] = shapeOf(settings?.size);
@@ -1893,6 +1911,8 @@ export function Editor() {
     },
     "placement.pinOthers": pinOthers,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
+    "placement.setShow": ({ placements = every.map(({ id }) => id), picture }) =>
+      command("placement.setShow", { placements, picture: picture ?? !every[0]?.shown }),
     "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
       command("placement.toGround", { placements, ...more }),
     "scene.applySet": ({ scene, set, seed }) =>
@@ -2187,6 +2207,19 @@ export function Editor() {
                 choose={chooseAll}
                 folded={closed}
                 fold={setClosed}
+                inShot={listedOnly}
+                looking={
+                  listedOnly &&
+                  shot &&
+                  later && (
+                    <later.InShot
+                      engine={engine}
+                      shot={shot}
+                      busy={playing || dragging}
+                      found={(seen) => setFound({ shot: shot.id, seen })}
+                    />
+                  )
+                }
                 problems={
                   later && (
                     <later.Problems

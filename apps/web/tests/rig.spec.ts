@@ -130,7 +130,10 @@ test("a camera gets an arm, a head and a hand, and each can be switched off", as
 });
 
 const inScene = (page: Page, name: string) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem").filter({ hasText: name });
+  page
+    .getByRole("tree", { name: "In this scene" })
+    .locator("[aria-selected]")
+    .filter({ hasText: name });
 /** Where the box and the camera are at frame 70. */
 async function both(page: Page): Promise<number[][]> {
   const args = { placements: [BOX, CAMERA], t: (70 * 705_600_000) / 24 };

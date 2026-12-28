@@ -11,7 +11,7 @@ const list = (page: Page) => page.getByRole("list", { name: "Entities", exact: t
 const line = (page: Page, name: string) => list(page).getByRole("button", { name, exact: true });
 const heads = (page: Page) => list(page).getByRole("heading");
 const rows = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 
 async function open(page: Page, folder = "tests/projects/two-shots") {
   await page.goto("/");

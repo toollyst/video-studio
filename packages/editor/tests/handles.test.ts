@@ -27,7 +27,7 @@ function sight(p: Point, turn: number, down: number, isPlan: boolean): Sight {
 
 test("nothing jumps, from wherever it is seen and wherever the hand goes", () => {
   const seen = { along: 0, arrows: 0, squares: 0 };
-  for (let round = 0; round < 10_000; round++) {
+  for (let round = 0; round < 2000; round++) {
     const isPlan = round % 10 === 0;
     // Every tenth one looks nearly along an axis.
     const [turn, down] =

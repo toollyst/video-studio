@@ -1,5 +1,5 @@
 //! V-03: what is pinned stays as it is, and so does how it moves, also in one shot alone. It can
-//! be let go, and its name can change. It goes away with the entity it is, or with its scene.
+//! be let go, and its name and its place in the list can change. It goes away with the entity it is, or with its scene.
 //!
 //! This looks at what a command has changed, whichever it was. So there is no field and no new
 //! command that could go around it.
@@ -37,7 +37,7 @@ pub fn look(project: &Project, changed: &[Was], out: &mut Vec<Broken>) {
                 }
                 let rest = |json: Option<&Json>| match json.map(|json| &json.is) {
                     Some(Is::Object(all)) => {
-                        let free = |name: &str| ["pinned", "label"].contains(&name);
+                        let free = |name: &str| ["pinned", "label", "order"].contains(&name);
                         let all = all.iter().filter(|(name, _)| !free(name));
                         Some(all.cloned().collect::<Vec<_>>())
                     }

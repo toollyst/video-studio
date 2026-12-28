@@ -104,7 +104,9 @@ test("only what shows something new is drawn again", async ({ page }, info) => {
   const rows = (name: string) => page.getByRole("list", { name, exact: true }).locator("li");
   await expect(rows("Entities")).toHaveCount(300);
   const all = page.getByRole("tree", { name: "In this scene" }).locator("> div");
-  await expect(all).toHaveCSS("height", `${1000 * 24}px`);
+  await page.getByRole("treeitem", { name: "Background and props" }).click();
+  const heads = await page.locator("[role=tree] [data-head]").count();
+  await expect(all).toHaveCSS("height", `${(1000 + heads) * 24}px`);
   await rows("Entities").getByRole("button", { name: "Ball 2 (prop)" }).click();
   const color = page.getByLabel("color", { exact: true });
   await expect(color).toBeVisible();

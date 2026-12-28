@@ -35,6 +35,7 @@ export default defineConfig({
       name: "webgpu",
       testMatch: [
         "axes",
+        "scene",
         "draw",
         "blocked",
         "browser-store",

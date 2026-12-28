@@ -78,8 +78,8 @@ fn call(engine: &mut Engine, of: &About, args: &str) -> bool {
     let text = format!(r#"{{"name":"{}","args":{args}}}"#, of.name);
     let said = match of.kind {
         // It has to be waited for.
-        Kind::Question if of.name == "view.inBox" => {
-            pollster::block_on(engine.in_box(&text)).unwrap()
+        Kind::Question if ["view.inBox", "shot.seen"].contains(&of.name) => {
+            pollster::block_on(engine.ask_drawn(&text)).unwrap()
         }
         Kind::Question => engine.ask(&text),
         Kind::App => engine.play(&text),

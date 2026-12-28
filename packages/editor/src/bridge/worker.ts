@@ -247,7 +247,7 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: "" };
   }
   if (ask.do === "ask") return { value: engine.ask(ask.question) };
-  if (ask.do === "inBox") return { value: await engine.inBox(ask.question) };
+  if (ask.do === "askDrawn") return { value: await engine.askDrawn(ask.question) };
   if (ask.do === "play") {
     const value = engine.play(ask.command);
     const said: PlayState | Refused = JSON.parse(value);

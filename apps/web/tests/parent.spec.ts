@@ -12,7 +12,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 const rows = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 const now = (page: Page) => page.locator("[data-now]").first();
 const canvas = (page: Page) => page.locator("[data-panel=view] canvas");
@@ -65,8 +65,8 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
 
   // Nothing jumps when it is attached.
   await row(page, "Ball").dragTo(row(page, "Box"));
-  await expect.poll(() => depth(page, "Ball")).toBe("2");
-  await expect(rows(page)).toHaveText([/Floor/, /Box/, /Ball/, /Camera A/, /Camera B/]);
+  await expect.poll(() => depth(page, "Ball")).toBe("3");
+  await expect(rows(page)).toHaveText([/Box/, /Ball/, /Camera A/, /Camera B/, /Floor/]);
   await expect(page.getByText("Attached to Box")).toBeVisible();
   await expect(page.getByText("In 001 inside Box")).toBeVisible();
   expect(await place(page)).toEqual(stood);
@@ -99,7 +99,7 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
   // The box cannot go along with what goes along with it.
   await row(page, "Box").dragTo(row(page, "Ball"));
   await expect(page.getByText(/Box.*→.*Ball.*→.*Box.* wait for each other/)).toBeVisible();
-  expect(await depth(page, "Box")).toBe("1");
+  expect(await depth(page, "Box")).toBe("2");
 
   const attached = await without(page);
   const box = await row(page, "Ball").boundingBox();
@@ -109,12 +109,12 @@ test("a ball goes along with the box it was dragged to, and is let go again", as
   const out = page.getByText("Drop here to detach");
   await out.hover();
   await page.mouse.up();
-  await expect.poll(() => depth(page, "Ball")).toBe("1");
+  await expect.poll(() => depth(page, "Ball")).toBe("2");
   await expect(page.getByText("Attached to Box")).toHaveCount(0);
   expect(await place(page)).toEqual(placed);
   expect(await without(page)).toBe(attached);
   await page.keyboard.press("Control+z");
-  await expect.poll(() => depth(page, "Ball")).toBe("2");
+  await expect.poll(() => depth(page, "Ball")).toBe("3");
   expect(await place(page)).toEqual(placed);
 });
 
@@ -123,7 +123,7 @@ test("what goes along with something that is dragged too goes as far as that", a
 }, info) => {
   await open(page);
   await row(page, "Ball").dragTo(row(page, "Box"));
-  await expect.poll(() => depth(page, "Ball")).toBe("2");
+  await expect.poll(() => depth(page, "Ball")).toBe("3");
   await page.getByLabel("Frame", { exact: true }).fill("24");
   const of = async (name: string) => {
     await row(page, name).click();
