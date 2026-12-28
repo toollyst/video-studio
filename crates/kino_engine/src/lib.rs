@@ -37,6 +37,9 @@ mod problems;
 mod rig;
 #[cfg(test)]
 mod rig_tests;
+mod rows;
+#[cfg(test)]
+mod rows_tests;
 mod same_everywhere;
 mod sample;
 mod set;

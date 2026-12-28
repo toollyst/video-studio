@@ -52,17 +52,24 @@ export function timecode(n: number, rate: Rate, start = ""): string {
 }
 
 /** How the frames of what begins at 0 are counted: like those of a film, also with drop frame. */
-export type Count = { rate: Rate; zero: string };
+export type Count = {
+  rate: Rate;
+  /** What 0 is called. */
+  zero: string;
+  /** What the first frame of the film is called. */
+  start: string;
+};
 export const countOf = (film?: { fps: Rate; startTimecode: string }): Count => ({
   rate: film?.fps ?? [24, 1],
   zero: film?.startTimecode[8] === ";" ? "00:00:00;00" : "",
+  start: film?.startTimecode ?? "",
 });
 
 /**
  * What a moment of a scene or a length is called, and what that does not say. Whatever is nearer
  * to a frame than a thousandth of a second is the same moment for the engine.
  */
-export function called(t: number, { rate, zero }: Count) {
+export function called(t: number, { rate, zero }: Omit<Count, "start">) {
   const n = nearestFrame(t, rate);
   const between = Math.abs(t - startOf(n, rate)) >= FLICKS_PER_SECOND / 1000;
   const exact = `${Number((t / FLICKS_PER_SECOND).toFixed(6))} s`;
@@ -70,7 +77,7 @@ export function called(t: number, { rate, zero }: Count) {
 }
 
 /** The same in a text. Between two frames there is a `~` behind it. */
-export function timeText(t: number, count: Count): string {
+export function timeText(t: number, count: Omit<Count, "start">): string {
   const { text, between } = called(t, count);
   return between ? `${text}~` : text;
 }

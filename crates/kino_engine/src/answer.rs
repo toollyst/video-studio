@@ -8,6 +8,7 @@ use kino_session::Drag;
 use crate::legs::Paced;
 use crate::outline::{object, row, text};
 use crate::problems::count;
+use crate::rows::shown_in;
 
 /// Runs a command and says what is different now, as rows of the outline, or why not. A row is
 /// `null` when the record is gone. While something is being dragged, the rows are as it looks.
@@ -34,6 +35,9 @@ use crate::problems::count;
 ///  "less":[{"point":"pt_…", "what":"arrive", "asked":60, "is":41.25}]}
 /// ```
 ///
+/// One about a moment that a shot shows says which shots of the film show it, when there are
+/// others that do: `"shownIn":["sh_…", "sh_…"]`.
+///
 /// One that makes layers into others says what became of them, as `"baked":[{"layer":"ly_…", …}]`.
 ///
 /// `placement.delete` and `entity.delete` say what looked at it, as `"targetGone":["pl_…"]`, and `scene.applySet`
@@ -54,6 +58,7 @@ pub fn answer(
         let frames_of = |project: &Project| FilmFrames::of(project, film?).ok();
         let before = frames_of(project);
         let paced = Paced::of(project, &envelope);
+        let said = (envelope.seen_shot.is_some()).then(|| envelope.clone());
         let (mut looked, calc) = aside(project, &envelope);
         let changed = drag.run(project, history, envelope, changed)?;
         let mut all = vec![
@@ -67,6 +72,8 @@ pub fn answer(
         }
         let less = paced.and_then(|paced| paced.less(project));
         all.extend(less.map(|less| ("less".into(), less)));
+        let shown_in = said.and_then(|command| shown_in(project, &command));
+        all.extend(shown_in.map(|all| ("shownIn".into(), all)));
         let baked = history.take_baked();
         if !baked.is_empty() {
             all.push(("baked".into(), Is::List(baked).into()));

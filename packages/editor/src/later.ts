@@ -32,6 +32,7 @@ export { Lanes } from "./sound/Lanes.tsx";
 export { putSound } from "./sound/put.ts";
 export { Sounds } from "./sound/Sounds.tsx";
 export { FilmSettings } from "./timeline/FilmSettings.tsx";
+export { Rows } from "./timeline/Rows.tsx";
 export { Export } from "./top/Export.tsx";
 export { Projects } from "./top/Projects.tsx";
 export { CutTo } from "./values/CutTo.tsx";

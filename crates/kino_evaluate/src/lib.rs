@@ -16,6 +16,9 @@ mod facing;
 #[cfg(test)]
 mod facing_tests;
 mod film;
+mod film_time;
+#[cfg(test)]
+mod film_time_tests;
 mod fit;
 mod follow;
 #[cfg(test)]
@@ -84,13 +87,14 @@ pub use bake::{
     mapped, mapped_axes, mapped_path, new_point, path_in,
 };
 pub use color::{chosen_finish, finish_of, first_film};
-pub use differs::{Differs, Where, differs, end_of, moments_of};
+pub use differs::{Differs, Where, differs, end_of, marks_of, moments_of, says_a_moment};
 pub use drawn::as_drawn;
 pub use facing::{Axes, Looks, apply, looks_back, turned_aside};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, pictures_at, scene_of,
     time_in_shot,
 };
+pub use film_time::{Beside, Shown, Shows, seen_at, seen_by};
 pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
 pub use frame::{Frame, apart, leaning, swapped, times, undone, volume};

@@ -208,6 +208,8 @@ export function Values(props: ValuesProps) {
                   less={less}
                   layer={layer}
                   placement={placement.id}
+                  scene={placement.scene}
+                  now={now}
                   path={paths[placement.id]}
                   on={on?.placement === placement.id ? on : undefined}
                   run={run}

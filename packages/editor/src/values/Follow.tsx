@@ -10,6 +10,7 @@ import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
 import { targetsOf } from "./Facing.tsx";
+import { useFilmTime } from "./film.ts";
 import { short as exact, type How, Numbers, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
@@ -62,6 +63,16 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
   if (answer && answer !== last) setLast(answer);
   const targets = targetsOf(outline, placement);
   const [next, setNext] = useState(WORLD);
+  // What is in its own time is no moment of the scene.
+  const film = useFilmTime(
+    {
+      engine,
+      film: clock?.usual ? now.film?.id : undefined,
+      scene: placement.scene,
+      shot: now.moment?.shot,
+    },
+    last && "spans" in last ? last.spans.map(({ is }) => is.from ?? 0) : [],
+  );
   if (!last || !("spans" in last)) return null;
   const one = heard(last);
   const { when = { t: 0 }, shot: seenShot } = now.moment ?? {};
@@ -231,9 +242,9 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
       )}
       {clock?.usual === false && last.spans.length > 0 && <p>{IN_ITS_OWN}</p>}
       <ol>
-        {last.spans.map(({ span, is }) => (
+        {last.spans.map(({ span, is }, at) => (
           <li key={span}>
-            {textOf(is.from ?? 0)} · follows {named(is.target)} · {textOf(is.blend)} blend{" "}
+            {film.text(at)} · follows {named(is.target)} · {textOf(is.blend)} blend{" "}
             <Do name="camera.follow" onClick={() => tell({ kind: "off", span })}>
               Delete
             </Do>
