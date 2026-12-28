@@ -178,6 +178,23 @@ impl<'a> Work<'a> {
         self.changed.iter().map(|(at, _)| *at).collect()
     }
 
+    /// Whether this command lets a shot that was there before end at another moment of its own
+    /// time. When shots came or went, that is not what it was about.
+    pub fn ends_elsewhere(&self, film: FilmId, now: &Shot) -> bool {
+        let here = |at: &Place| matches!(at, Place::Shot(is, _) if *is == film);
+        let there =
+            |at: &Place| matches!(at, Place::Shot(_, id) if self.project.shots.contains_key(id));
+        let mut shots = self.changed.iter().filter(|(at, _)| here(at));
+        if shots.any(|(at, before)| before.is_none() || !there(at)) {
+            return false;
+        }
+        let end = |shot: &Shot| shot.skip.flicks().saturating_add(shot.length.flicks());
+        let is = |(at, _): &&Was| *at == Place::Shot(film, now.id);
+        let before = self.changed.iter().find(is);
+        let before = before.and_then(|(_, before)| before.clone()?.to::<Shot>().ok());
+        before.is_some_and(|before| end(&before) != end(now))
+    }
+
     pub fn change(&mut self, change: Change) -> Done {
         let at = change.at();
         let is_first = self.changed.iter().all(|(is, _)| *is != at);

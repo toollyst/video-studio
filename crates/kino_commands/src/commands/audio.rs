@@ -396,6 +396,40 @@ const LEN: [Step; 1] = [Step::Field("len")];
 const FADE_OUT: [Step; 1] = [Step::Field("fadeOut")];
 const FADED: [Step; 1] = [Step::Field("faded")];
 
+/// A shot begins `by` later in its scene. What goes along with it stays with the same picture.
+pub(super) fn shift(work: &mut Work, shot: ShotId, by: Time) -> Done {
+    for (at, is) in along(work, shot) {
+        if is.anchor.to == "shot" {
+            let path = [Step::Field("anchor"), Step::Field("offset")];
+            work.set(at, &path, &apart(is.anchor.offset, by))?;
+        }
+    }
+    Ok(())
+}
+
+/// What goes along with a shot is heard so long after its first picture as `to` makes of what
+/// that was. On a track that is locked nothing changes.
+pub(super) fn carry(work: &mut Work, shot: ShotId, to: impl Fn(Time) -> Done<Time>) -> Done {
+    let (film, is) = work.shot(shot)?;
+    let (film, skip) = (*film, is.skip);
+    let locked = |id| {
+        work.film(film).is_ok_and(|film| {
+            let mut tracks = film.audio.tracks.iter();
+            tracks.any(|track| track.id == id && track.locked)
+        })
+    };
+    let mut all = along(work, shot);
+    all.retain(|(_, sound)| !locked(sound.track));
+    for (at, is) in all {
+        // One of them is counted in the own time of the shot.
+        let own = if is.anchor.to == "map" { skip } else { NO_TIME };
+        let offset = add(to(apart(is.anchor.offset, own))?, own);
+        let path = [Step::Field("anchor"), Step::Field("offset")];
+        work.set(at, &path, &offset)?;
+    }
+    Ok(())
+}
+
 /// Attached to a shot, so long after its beginning.
 fn on(shot: ShotId, offset: Time) -> Anchor {
     Anchor {

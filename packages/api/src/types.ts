@@ -33,6 +33,7 @@ export type CommandName =
   | "film.create"
   | "film.setFormat"
   | "film.setGrade"
+  | "film.setLastShotAuto"
   | "layer.add"
   | "layer.convert"
   | "layer.delete"
@@ -93,17 +94,21 @@ export type CommandName =
   | "scene.setNumber"
   | "scene.setSky"
   | "shot.add"
+  | "shot.again"
   | "shot.cutTo"
   | "shot.delete"
   | "shot.duplicate"
   | "shot.join"
   | "shot.rename"
   | "shot.reorder"
+  | "shot.roll"
   | "shot.setCamera"
   | "shot.setEnabled"
   | "shot.setNote"
   | "shot.setNumber"
+  | "shot.setTimeMap"
   | "shot.split"
+  | "shot.trim"
   | "value.set";
 
 export type HistoryName =
@@ -905,6 +910,13 @@ export type Args = {
     tint?: number | null | undefined;
     /** Whether colors that are too strong for the screen are pulled in. */
     compress?: boolean | null | undefined;
+  };
+  /** Whether the last shot gets longer by itself, until 3 seconds after the last thing in its scene has moved. That ends when somebody lets it end elsewhere. */
+  "film.setLastShotAuto": {
+    /** The film. */
+    film: string;
+    /** Whether it does. */
+    on: boolean;
   };
   /** The tracks of a film, and when every sound on them begins and ends. */
   "film.sounds": {
@@ -1970,6 +1982,15 @@ export type Args = {
     /** The shot before it. `null` is the beginning of the film. */
     after?: string | null | undefined;
   };
+  /** Shows what a shot shows once more, right after it, with another camera. */
+  "shot.again": {
+    /** The new shot. */
+    id: string;
+    /** The one that is there already. */
+    shot: string;
+    /** The camera of its scene that the new one is taken with. */
+    camera: string;
+  };
   /** Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot. */
   "shot.cutTo": {
     /** The new shot, which has the rest. */
@@ -2009,12 +2030,23 @@ export type Args = {
     /** What it is called from now on. */
     name: string;
   };
-  /** Puts a shot at another place of its film. */
+  /** Puts a shot at another place of its film, or several. */
   "shot.reorder": {
     /** The shot. */
     shot: string;
-    /** The shot before it. `null` is the beginning of the film. */
+    /** Others that go along. All of them stand in the same order then as now. */
+    with?: string[] | null | undefined;
+    /** The shot before them. `null` is the beginning of the film. */
     after: string | null;
+  };
+  /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. */
+  "shot.roll": {
+    /** The shot before the cut. */
+    front: string;
+    /** The one right after it. */
+    back: string;
+    /** How much later the cut is. Below 0 it is earlier. It becomes whole frames. */
+    by: number;
   };
   /** What the camera sees of a scene in some frames of a shot: what has at least one point in a picture, and is not behind something else there. It looks at a few frames at a time, so for a whole shot it is asked again with the `next` of the answer, and all of them count. */
   "shot.seen": {
@@ -2055,6 +2087,15 @@ export type Args = {
     /** One line, which no other shot of the film has or had. */
     number: string;
   };
+  /** Lets all of the scene in a shot run at one speed. What goes along with the shot is heard at the same picture as before. */
+  "shot.setTimeMap": {
+    /** The shot. */
+    shot: string;
+    /** How fast, as a fraction: [3,10] is 30 %. 0 stands still at its first picture, and below 0 it runs back, from its last picture to its first. */
+    rate: [number, number];
+    /** What stays: `action` is all that happens in it, and then it lasts longer or shorter, in whole frames. `length` is how long it is. Without it `action`. */
+    keep?: "action" | "length" | null | undefined;
+  };
   /** Cuts a shot in two, right before the frame that is on screen at this moment. */
   "shot.split": {
     /** The new shot, which has the rest. */
@@ -2063,6 +2104,15 @@ export type Args = {
     film: string;
     /** The moment of the film. */
     t: number;
+  };
+  /** Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits. */
+  "shot.trim": {
+    /** The shot. */
+    shot: string;
+    /** Which end of it. */
+    edge: "start" | "end";
+    /** How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. */
+    by: number;
   };
   /** Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
   "sound.add": {
@@ -2563,6 +2613,7 @@ export type Answers = {
   } | Refused;
   "film.setFormat": Done | Refused;
   "film.setGrade": Done | Refused;
+  "film.setLastShotAuto": Done | Refused;
   "film.sounds": FilmSounds | Refused;
   "find.open": Record<string, never> | Refused;
   "help.show": Record<string, never> | Refused;
@@ -2706,12 +2757,14 @@ export type Answers = {
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
   "shot.add": Done | Refused;
+  "shot.again": Done | Refused;
   "shot.cutTo": Done | Refused;
   "shot.delete": Done | Refused;
   "shot.duplicate": Done | Refused;
   "shot.join": Done | Refused;
   "shot.rename": Done | Refused;
   "shot.reorder": Done | Refused;
+  "shot.roll": Done | Refused;
   "shot.seen": {
     placements: string[];
     /** The first frame that it did not look at, or `null` when that was all of the shot. */
@@ -2723,7 +2776,9 @@ export type Answers = {
   "shot.setEnabled": Done | Refused;
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
+  "shot.setTimeMap": Done | Refused;
   "shot.split": Done | Refused;
+  "shot.trim": Done | Refused;
   "sound.add": Record<string, never> | Refused;
   "sound.listen": Record<string, never> | Refused;
   "time.read": TimeRead | Refused;
@@ -3044,7 +3099,15 @@ export type FilmFrames = {
     first: number;
     /** One that is too short has 0. */
     frames: number;
+    /** How many of its first frames are before its scene begins. Everything waits in them. */
+    before: number;
+    /** How much later its scene goes on than the shot before it ended, when that shows the same one. Below 0 something is seen twice. */
+    jump: number | null;
   }[];
+  /** How much longer the last shot has to be for all of its scene to have moved. `null` when it is long enough, or would never come there. */
+  goesOn: number | null;
+  /** Whether that shot gets longer by itself. */
+  lastShotAuto: boolean;
 };
 
 export type FilmRow = {
@@ -3657,6 +3720,8 @@ export type ShotRow = {
   camera: string | null;
   /** In flicks. */
   length: number;
+  /** How fast its scene runs, or `null` when that changes. */
+  rate: [number, number] | null;
   name: string;
   note: string;
   /** Whether it is left out of the film. It keeps its place. */

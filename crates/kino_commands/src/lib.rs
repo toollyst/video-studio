@@ -3,6 +3,8 @@
 //! Nothing here knows the disk, clocks or chance. Whoever calls brings the ids of new records.
 
 mod about;
+#[cfg(test)]
+mod again_tests;
 mod answers;
 mod args;
 #[cfg(test)]
@@ -82,6 +84,8 @@ mod span_tests;
 mod spin_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trim_tests;
 #[cfg(test)]
 mod turning_tests;
 mod undo_this;

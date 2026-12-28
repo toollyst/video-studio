@@ -10,6 +10,7 @@ use crate::files::Project;
 use crate::film_records::Sound;
 use crate::id::ShotId;
 use crate::json::{Is, Json};
+use crate::records::Shot;
 use crate::scene_records::{Anchor, Home, Row, RowId};
 use kino_math::Time;
 
@@ -26,7 +27,8 @@ fn locked(audio: &Json) -> impl Iterator<Item = &str> {
 }
 
 /// Whether a sound only goes along with the second part of its shot, which this command cut in
-/// two. It is heard as before then.
+/// two, or with the same picture of its shot, which begins earlier or later now. It is heard as
+/// before then.
 fn is_carried(project: &Project, changed: &[Was], was: &Sound, now: &Sound) -> bool {
     let of = |sound: &Sound| ShotId::parse(sound.anchor.of.as_deref()?);
     let Some((front, back)) = of(was).zip(of(now)) else {
@@ -40,10 +42,17 @@ fn is_carried(project: &Project, changed: &[Was], was: &Sound, now: &Sound) -> b
         .get(&back)
         .filter(|_| changed.iter().any(is_new));
     let origin = shot.and_then(|(_, shot)| shot.origin.as_ref());
-    let Some(cut) = origin
+    let cut = origin
         .filter(|from| from.shot == front)
-        .and_then(|from| from.at)
-    else {
+        .and_then(|from| from.at);
+    let later = || {
+        let is = |(at, _): &&Was| matches!(at, Place::Shot(_, shot) if *shot == back);
+        let (_, before) = changed.iter().find(is).filter(|_| front == back)?;
+        let skip = before.clone()?.to::<Shot>().ok()?.skip.flicks();
+        let (_, shot) = project.shots.get(&back)?;
+        Some(Time::from_flicks(shot.skip.flicks().checked_sub(skip)?))
+    };
+    let Some(cut) = cut.or_else(later) else {
         return false;
     };
     let by = if was.anchor.to == "shot" {

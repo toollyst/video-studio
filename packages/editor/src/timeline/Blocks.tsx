@@ -1,8 +1,16 @@
-import { useSteady } from "@kopfkino/ui";
-import { type MouseEvent, memo, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type Slide, useSteady } from "@kopfkino/ui";
+import {
+  type MouseEvent,
+  memo,
+  type PointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Name, Outline } from "../bridge/messages.ts";
-import { lengthText, nearestFrame, timecode } from "../bridge/time.ts";
+import type { FilmFrames, Name, Outline } from "../bridge/messages.ts";
+import { FLICKS_PER_SECOND, lengthText, nearestFrame, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { placementName, quietCamera } from "../names.ts";
 import { SmallPicture } from "../view/SmallPicture.tsx";
@@ -13,16 +21,22 @@ const TREMBLE = 4;
 const NARROW = 24;
 /** How wide the place between two blocks is that can be pressed. */
 const JOINT = 8;
+/** So near to its ends a block is made longer or shorter, and one that has room for that. */
+const EDGE = 12;
+const HAS_EDGES = 4 * EDGE;
 
 type Shot = Outline["shots"][number];
 type Film = Outline["films"][number];
 /** Two shots with nothing in between. */
 export type Joint = { front: string; back: string };
+/** What a hand moves: where a shot begins or ends, or the cut between two. */
+export type Edge = { shot: string; edge: "start" | "end" } | Joint;
 
 type Props = {
   engine: Engine | undefined;
   outline: Outline;
   film: Film;
+  frames: FilmFrames | undefined;
   /** The shot on screen, as long as nothing plays. */
   now: string | undefined;
   /** All that is chosen, which can be something else than shots. */
@@ -36,7 +50,10 @@ type Props = {
   cut: (part: number) => void;
   /** `after` is `null` for the beginning. */
   reorder: (shot: string, after: string | null) => void;
+  /** Takes hold of an edge. It is told how far the hand is then: 1 is as long as the film. */
+  trim: (edge: Edge) => Slide | undefined;
 };
+type Held = { id: string; from: number; edge?: Edge | undefined; slide?: Slide | undefined };
 
 const isMore = (event: MouseEvent) => event.ctrlKey || event.metaKey;
 
@@ -45,16 +62,18 @@ const isMore = (event: MouseEvent) => event.ctrlKey || event.metaKey;
  * about them is new, and never because a film plays.
  */
 export const Blocks = memo(function Blocks(props: Props) {
-  const { engine, outline, film, now, chosen, joint, tool, press, pressJoint, cut, reorder } =
-    props;
+  const { engine, outline, film, frames, now, chosen, joint, tool } = props;
+  const { press, pressJoint, cut, reorder, trim } = props;
   const does: Name = tool ? "shot.split" : "view.frame";
   const bar = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const held = useRef<{ id: string; from: number }>(undefined);
+  const held = useRef<Held>(undefined);
   /** Whether the last press became a drag. Then the click at its end is none. */
   const moved = useRef(false);
   /** How many blocks stand before the place where the held one would go. */
   const [to, setTo] = useState<number>();
+  /** The shot whose end is held, how long it was, and how long all were: nothing jumps then. */
+  const [was, setWas] = useState<{ id: string; length: string; whole: number }>();
 
   // The outline alone says what is on and how long, because other answers come a bit later.
   const row = outline.shots.filter((shot) => shot.film === film.id);
@@ -67,7 +86,8 @@ export const Blocks = memo(function Blocks(props: Props) {
     whole += length;
     return [{ shot, number, length, end: whole }];
   });
-  const part = (length: number) => length / (whole || 1);
+  const part = (length: number) => length / (was?.whole || whole || 1);
+  const known = useMemo(() => new Map(frames?.shots.map((is) => [is.shot, is])), [frames]);
   const isOn = new Set(chosen);
 
   useEffect(() => {
@@ -76,10 +96,14 @@ export const Blocks = memo(function Blocks(props: Props) {
     return () => observer.disconnect();
   }, []);
 
-  const end = useSteady(() => {
+  const end = useSteady((how: "commit" | "cancel" = "cancel") => {
+    held.current?.slide?.[how]();
     held.current = undefined;
     setTo(undefined);
+    setWas(undefined);
   });
+  // Nobody can let go of what is not there any more.
+  useEffect(() => () => end(), [end]);
   // Before anybody else hears it: a hand that drags a block presses no other keys.
   useEffect(() => {
     const hear = (event: KeyboardEvent) => {
@@ -98,24 +122,47 @@ export const Blocks = memo(function Blocks(props: Props) {
       const { left, width } = block.getBoundingClientRect();
       return block.matches("[data-shot]") && left + width / 2 < x;
     }).length;
-  const down = useSteady((event: PointerEvent, id: string) => {
-    if (event.button !== 0 || tool) return;
+  const edgeAt = ({ clientX, currentTarget }: PointerEvent): "start" | "end" | undefined => {
+    const { left, right, width } = currentTarget.getBoundingClientRect();
+    if (tool || width < HAS_EDGES) return undefined;
+    if (clientX - left < EDGE) return "start";
+    return right - clientX < EDGE ? "end" : undefined;
+  };
+  const down = useSteady((event: PointerEvent, id: string, between?: Joint) => {
+    if (event.button !== 0 || tool || held.current) return;
     moved.current = false;
-    held.current = { id, from: event.clientX };
+    const edge = between ? undefined : edgeAt(event);
+    held.current = { id, from: event.clientX, edge: between ?? (edge && { shot: id, edge }) };
     // Then the hand may leave the block.
     event.currentTarget.setPointerCapture(event.pointerId);
   });
-  const move = useSteady(({ clientX }: PointerEvent) => {
-    if (!held.current) return;
-    moved.current ||= Math.abs(clientX - held.current.from) > TREMBLE;
-    if (moved.current) setTo(place(clientX));
+  const move = useSteady((event: PointerEvent) => {
+    const { clientX, currentTarget } = event;
+    const mine = held.current;
+    if (!mine) {
+      const cursor = edgeAt(event) ? "ew-resize" : "";
+      if (currentTarget instanceof HTMLElement) currentTarget.style.cursor = cursor;
+      return;
+    }
+    const begins = !moved.current && Math.abs(clientX - mine.from) > TREMBLE;
+    moved.current ||= begins;
+    if (!moved.current) return;
+    if (!mine.edge) return setTo(place(clientX));
+    if (begins) {
+      mine.slide = trim(mine.edge);
+      const is = on.find(({ shot }) => shot.id === mine.id);
+      if (mine.slide && is) setWas({ id: mine.id, length: lengthText(is.length, film.fps), whole });
+    }
+    mine.slide?.update((clientX - mine.from) / (width || 1));
   });
   const letGo = useSteady(({ clientX }: PointerEvent) => {
-    const shot = held.current?.id;
-    end();
-    if (!shot || !moved.current) return;
+    const { id: shot, edge } = held.current ?? {};
+    end("commit");
+    if (!shot || !moved.current || edge) return;
     const [is, at] = [on.findIndex((one) => one.shot.id === shot), place(clientX)];
-    if (at !== is && at !== is + 1) reorder(shot, on[at - 1]?.shot.id ?? null);
+    // With several that go together, the engine knows whether anything changes.
+    const several = isOn.has(shot) && isOn.size > 1;
+    if (several || (at !== is && at !== is + 1)) reorder(shot, on[at - 1]?.shot.id ?? null);
   });
   const click = useSteady((id: string, event: MouseEvent) => {
     const { left, width } = bar.current?.getBoundingClientRect() ?? { left: 0, width: 0 };
@@ -123,6 +170,8 @@ export const Blocks = memo(function Blocks(props: Props) {
     else if (!moved.current) press(id, isMore(event));
     moved.current = false;
   });
+  const letLoose = () => end();
+  const isHeld = was && on.find(({ shot }) => shot.id === was.id);
 
   return (
     <>
@@ -130,7 +179,11 @@ export const Blocks = memo(function Blocks(props: Props) {
         {on.map(({ shot, number, length, end: to }) => (
           <Block
             key={shot.id}
-            {...{ engine, does, shot, number, length, down, move, letGo, end, click }}
+            {...{ engine, does, shot, number, down, move, letGo, end, click }}
+            wide={was ? `0 0 ${part(length) * 100}%` : `${length} 0 0`}
+            waits={waitsOf(known.get(shot.id))}
+            jump={known.get(shot.id)?.jump ?? 0}
+            fps={film.fps}
             camera={camera(outline, shot)}
             time={timeOf(shot.length, to - length, film)}
             isNow={shot.id === now}
@@ -151,7 +204,14 @@ export const Blocks = memo(function Blocks(props: Props) {
               aria-label={`Between ${shot.number} and ${next.shot.number}`}
               aria-pressed={joint?.front === front && joint.back === back}
               style={{ left: `calc(${part(end) * 100}% - ${wide / 2}px)`, width: wide }}
-              onClick={() => pressJoint({ front, back })}
+              onPointerDown={(event) => down(event, front, { front, back })}
+              onPointerMove={(event) => held.current && move(event)}
+              onPointerUp={letGo}
+              onPointerCancel={() => letLoose()}
+              onClick={() => {
+                if (!moved.current) pressJoint({ front, back });
+                moved.current = false;
+              }}
             />
           );
         })}
@@ -159,6 +219,11 @@ export const Blocks = memo(function Blocks(props: Props) {
           <i data-drop={to} style={{ left: `${part(on[to - 1]?.end ?? 0) * 100}%` }} />
         )}
       </div>
+      {isHeld && (
+        <output data-trims>
+          {isHeld.shot.number}: {was.length} → {lengthText(isHeld.length, film.fps)}
+        </output>
+      )}
       {off.length > 0 && (
         <div className="off">
           {off.map(({ shot: { id, number: its }, number }) => (
@@ -178,12 +243,27 @@ export const Blocks = memo(function Blocks(props: Props) {
   );
 });
 
+/** Which part of a shot is before its scene begins. */
+const waitsOf = (is: FilmFrames["shots"][number] | undefined) =>
+  is && is.frames > 0 ? is.before / is.frames : 0;
+
+/** What a cut leaves out of the scene, or shows twice. Less than half a frame is none. */
+const jumpText = (jump: number, fps: Film["fps"]) => {
+  if (nearestFrame(Math.abs(jump), fps) === 0) return "";
+  const seconds = `${Math.round((Math.abs(jump) / FLICKS_PER_SECOND) * 100) / 100} s`;
+  return jump > 0 ? `skips ${seconds}` : `${seconds} again`;
+};
+
 type BlockProps = {
   engine: Engine | undefined;
   does: Name;
   shot: Shot;
   number: number;
-  length: number;
+  /** How much room it takes. */
+  wide: string;
+  waits: number;
+  jump: number;
+  fps: Film["fps"];
   camera: string;
   /** When it begins and how long it is. */
   time: string;
@@ -194,30 +274,33 @@ type BlockProps = {
   down: (event: PointerEvent, id: string) => void;
   move: (event: PointerEvent) => void;
   letGo: (event: PointerEvent) => void;
-  end: () => void;
+  end: (how?: "cancel") => void;
   click: (id: string, event: MouseEvent) => void;
 };
 
 /** One shot. It is drawn again when something about it is new, whatever happens to the others. */
 const Block = memo(function Block(props: BlockProps) {
-  const { engine, does, shot, number, length, camera, time, isNow, isChosen, isWide } = props;
-  const { down, move, letGo, end, click } = props;
+  const { engine, does, shot, number, wide, camera, time, isNow, isChosen, isWide } = props;
+  const { waits, down, move, letGo, end, click } = props;
+  const jumps = jumpText(props.jump, props.fps);
   return (
     <Do
       name={does}
       data-shot={shot.id}
       aria-current={isNow}
       aria-pressed={isChosen}
-      style={{ flex: `${length} 0 0` }}
+      style={{ flex: wide }}
       onPointerDown={(event) => down(event, shot.id)}
       onPointerMove={move}
       onPointerUp={letGo}
-      onPointerCancel={end}
+      onPointerCancel={() => end()}
       onClick={(event) => click(shot.id, event)}
     >
       {isWide && <SmallPicture engine={engine} of={{ shot: shot.id }} />}
+      {waits > 0 && <i data-waits style={{ width: `${waits * 100}%` }} />}
       <b>{number}</b> <small>{shot.number}</small> {shot.name}
       <br />
+      {jumps && <span data-jump>{jumps} · </span>}
       {camera} {time}
     </Do>
   );

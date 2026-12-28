@@ -32,6 +32,7 @@ mod keys;
 mod landing;
 mod layers;
 mod legs;
+mod longer;
 mod moves;
 mod order;
 #[cfg(test)]
@@ -99,6 +100,7 @@ pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use landing::{Landing, LetGo};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
+pub use longer::{longer, moves_until};
 pub use order::{in_order, moved_with};
 pub use parts::Parts;
 pub use path::SAME;
@@ -120,7 +122,7 @@ pub use stack::{
 pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use step::{Step, StepTo};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
-pub use time_map::{scene_time, spans, speed};
+pub use time_map::{scene_time, spans, speed, speed_of};
 pub use trace::Trace;
 pub use trail::{Frames, Trail, Trails};
 pub use way::{

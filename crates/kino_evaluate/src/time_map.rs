@@ -81,6 +81,15 @@ pub fn speed(shot: &Shot, in_shot: Time) -> Option<Speed> {
     }
 }
 
+/// How fast the scene runs in all of a shot, or `None` when that changes.
+#[must_use]
+pub fn speed_of(shot: &Shot) -> Option<Speed> {
+    match &spans(shot)[..] {
+        [Span { rate, to: None, .. }] => Some(*rate),
+        _ => None,
+    }
+}
+
 /// How far the scene runs in the first `x` flicks of `span`, which ends at `end`. Below zero it
 /// runs back from where the span begins, straight on at its first speed.
 fn run(span: &Span, end: i128, x: i128) -> i128 {

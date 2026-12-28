@@ -129,6 +129,7 @@ impl History {
                 let entry = Entry::of(&envelope);
                 let mut work = Work::new(project, envelope.seen_shot);
                 let done = commands::run(&mut work, &envelope.name, envelope.args);
+                let done = done.and_then(|()| commands::last_shots(&mut work));
                 return Ok(self.push(entry, work.end(done)?));
             }
         };

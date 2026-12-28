@@ -515,6 +515,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       compress: "Whether colors that are too strong for the screen are pulled in.",
     },
   },
+  "film.setLastShotAuto": {
+    help: "Whether the last shot gets longer by itself, until 3 seconds after the last thing in its scene has moved. That ends when somebody lets it end elsewhere.",
+    args: {
+      film: "The film.",
+      on: "Whether it does.",
+    },
+  },
   "film.sounds": {
     help: "The tracks of a film, and when every sound on them begins and ends.",
     args: {
@@ -1496,6 +1503,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       after: "The shot before it. `null` is the beginning of the film.",
     },
   },
+  "shot.again": {
+    help: "Shows what a shot shows once more, right after it, with another camera.",
+    args: {
+      id: "The new shot.",
+      shot: "The one that is there already.",
+      camera: "The camera of its scene that the new one is taken with.",
+    },
+  },
   "shot.cutTo": {
     help: "Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot.",
     args: {
@@ -1534,10 +1549,19 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "shot.reorder": {
-    help: "Puts a shot at another place of its film.",
+    help: "Puts a shot at another place of its film, or several.",
     args: {
       shot: "The shot.",
-      after: "The shot before it. `null` is the beginning of the film.",
+      with: "Others that go along. All of them stand in the same order then as now.",
+      after: "The shot before them. `null` is the beginning of the film.",
+    },
+  },
+  "shot.roll": {
+    help: "Moves the cut between two shots. The film stays as long as it is, and nothing else moves.",
+    args: {
+      front: "The shot before the cut.",
+      back: "The one right after it.",
+      by: "How much later the cut is. Below 0 it is earlier. It becomes whole frames.",
     },
   },
   "shot.seen": {
@@ -1577,12 +1601,28 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       number: "One line, which no other shot of the film has or had.",
     },
   },
+  "shot.setTimeMap": {
+    help: "Lets all of the scene in a shot run at one speed. What goes along with the shot is heard at the same picture as before.",
+    args: {
+      shot: "The shot.",
+      rate: "How fast, as a fraction: [3,10] is 30 %. 0 stands still at its first picture, and below 0 it runs back, from its last picture to its first.",
+      keep: "What stays: `action` is all that happens in it, and then it lasts longer or shorter, in whole frames. `length` is how long it is. Without it `action`.",
+    },
+  },
   "shot.split": {
     help: "Cuts a shot in two, right before the frame that is on screen at this moment.",
     args: {
       id: "The new shot, which has the rest.",
       film: "The film.",
       t: "The moment of the film.",
+    },
+  },
+  "shot.trim": {
+    help: "Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits.",
+    args: {
+      shot: "The shot.",
+      edge: "Which end of it.",
+      by: "How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames.",
     },
   },
   "sound.add": {

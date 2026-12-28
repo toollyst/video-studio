@@ -215,7 +215,9 @@ test("nothing but the picture is on the whole screen, and it goes on there", asy
     }
     await nowhere(page);
     await page.keyboard.press("Control+Shift+F");
-    await expect.poll(async () => (await canvas.boundingBox())?.width).toBeGreaterThan(small * 1.2);
+    await expect
+      .poll(async () => (await canvas.boundingBox())?.width, { message: `allowed: ${allowed}` })
+      .toBeGreaterThan(small * 1.2);
     const { width = 0, height = 0 } = page.viewportSize() ?? {};
     const box = await canvas.boundingBox();
     expect(Math.max((box?.width ?? 0) / width, (box?.height ?? 0) / height)).toBeCloseTo(1, 1);

@@ -108,10 +108,12 @@ pub struct Around<'a> {
 /// {"name":"under", "args":{"placement":"pl_…", "t":1411200000}}
 /// {"at":[0,0,2]}
 ///
-/// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"name":"film.sounds", "args":{"film":"fi_…"}}
+///
+/// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
-///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
+///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60, "before":0, "jump":null}],
+///  "goesOn":1058400000, "lastShotAuto":false}
 ///
 /// {"name":"time.read", "args":{"text":"705", "as":"film", "film":"fi_…"}}
 /// {"t":5086200000, "frame":173, "text":"00:00:07:05"}
@@ -728,8 +730,9 @@ mod tests {
         let ask_for = |film| format!(r#"{{"name":"film.frames","args":{{"film":"{film}"}}}}"#);
         let expected = concat!(
             r#"{"fps":[24,1],"length":2822400000,"frames":96,"shots":["#,
-            r#"{"shot":"sh_01kdvdna0pe00800000000000p","start":0,"first":0,"frames":60},"#,
-            r#"{"shot":"sh_01kdvdna0qe00800000000000q","start":1764000000,"first":60,"frames":36}]}"#,
+            r#"{"shot":"sh_01kdvdna0pe00800000000000p","start":0,"first":0,"frames":60,"before":0,"jump":null},"#,
+            r#"{"shot":"sh_01kdvdna0qe00800000000000q","start":1764000000,"first":60,"frames":36,"before":0,"jump":0}],"#,
+            r#""goesOn":null,"lastShotAuto":false}"#,
         );
         assert_eq!(
             ask(&project, &History::default(), &ask_for(film)).trim_end(),
@@ -761,7 +764,7 @@ mod tests {
             r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background","cruise":null,"speed":1,"body":{"shape":"plane","size":[40,40],"origin":"middle"},"color":null},"#,
             r#""category":"camera","cruise":null,"speed":1,"body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
-            r#""length":1058400000,"name":"","note":"","off":false}],"placements":["#,
+            r#""length":1058400000,"rate":[1,1],"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false,"shown":true},"#,
             r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"turn":{"e":[0,"#,
             r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"follows":false,"rig":false,"pinned":false,"shown":true}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,

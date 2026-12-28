@@ -11,6 +11,7 @@ import { SETS } from "../scene/SetPicker.tsx";
 import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
+import { fraction } from "../values/Numbers.tsx";
 import { measuresOf } from "../values/table.ts";
 
 type Options = [value: string, label: string][];
@@ -306,6 +307,24 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   ],
   "motion.shift": () => [inTime("by", "How much later", "shift")],
   "point.choose": (here) => [aPoint(here)],
+  "shot.trim": () => [
+    pick("edge", "Which end", [
+      ["end", "The end"],
+      ["start", "The beginning"],
+    ]),
+    inTime("by", "How much later", "shift"),
+  ],
+  "shot.setTimeMap": () => [
+    {
+      arg: "rate",
+      label: "Speed, in %",
+      type: "number",
+      usual: 100,
+      as: (x: number) => fraction(x / 100),
+    },
+  ],
+  "shot.again": (here) => camera("camera", here, meant(here).shot?.scene),
+  "shot.roll": () => [inTime("by", "How much later", "shift")],
   "shot.reorder": (here) => {
     const { shot } = meant(here);
     const same = here.outline?.shots.filter(({ film, off }) => film === shot?.film && !off);
