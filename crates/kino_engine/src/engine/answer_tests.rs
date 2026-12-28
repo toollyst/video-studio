@@ -148,7 +148,7 @@ fn every_answer_looks_as_described() {
             // By chance hardly any moment is one at which something has a size.
             (
                 "placement.growBy",
-                &format!(r#"{{"placement":"{camera}","by":1.5,"t":0}}"#),
+                &format!(r#"{{"placement":"{placement}","by":1.5,"t":0}}"#),
             ),
             ("drag.begin", r#"{"name":"placement.move"}"#),
             ("drag.update", &MOVE.replace("PL", &placement)),
