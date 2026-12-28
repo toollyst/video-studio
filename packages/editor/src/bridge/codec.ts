@@ -1,8 +1,20 @@
 import { type Rate, timestampOf } from "./time.ts";
 
+/** How much of a film stays in its file, and how large that becomes. */
+export type Quality = "small" | "normal" | "large";
+/** The codecs there are, the one that opens in most places first. */
+export const NAMES = ["H.264", "VP9", "AV1"] as const;
+/** One of them, or the first one that a browser has. */
+export type Wanted = (typeof NAMES)[number] | "any";
+/** What somebody wants a video to be. */
+export type How = { quality: Quality; codec: Wanted };
+
+/** How many bits each point of a picture gets. */
+const BITS: Record<Quality, number> = { small: 0.07, normal: 0.2, large: 0.5 };
+
 /** How a browser makes the pieces of a film. The `level` only has to be known for VP9. */
 export type Codec = {
-  name: "H.264" | "VP9" | "AV1";
+  name: (typeof NAMES)[number];
   level: number;
   config: VideoEncoderConfig;
 };
@@ -78,15 +90,15 @@ export function sizesFor(film: Size, side: number, works?: (size: Size) => boole
 /** The most that a level allows. Every codec counts in its own way. */
 type Level = [name: string, picture: number, second: number, ...more: number[]];
 
-/** In blocks of 16 by 16 points. */
+/** In blocks of 16 by 16 points, and then how many million bits a second has. */
 const H264: Level[] = [
-  ["1f", 3600, 108_000],
-  ["20", 5120, 216_000],
-  ["28", 8192, 245_760],
-  ["2a", 8704, 522_240],
-  ["32", 22_080, 589_824],
-  ["33", 36_864, 983_040],
-  ["34", 36_864, 2_073_600],
+  ["1f", 3600, 108_000, 14],
+  ["20", 5120, 216_000, 20],
+  ["28", 8192, 245_760, 20],
+  ["2a", 8704, 522_240, 50],
+  ["32", 22_080, 589_824, 135],
+  ["33", 36_864, 983_040, 240],
+  ["34", 36_864, 2_073_600, 240],
 ];
 /** In points, and then how long a side can be and how many million bits a second has. */
 const VP9: Level[] = [
@@ -110,31 +122,35 @@ function levelOf(levels: Level[], fits: (level: Level) => boolean): string {
   return (levels.find(fits) ?? levels.at(-1))?.[0] ?? "";
 }
 
-/** The codecs to try, the one that opens in most places first. */
-export function codecsFor([width, height]: [number, number], [a, b]: Rate): Codec[] {
+/** The codecs to try for that, the one that opens in most places first. */
+export function codecsFor([width, height]: Size, [a, b]: Rate, { quality, codec }: How): Codec[] {
   const second = a / b;
-  const bitrate = Math.round((width * height * a * 0.2) / b);
+  const wanted = Math.round((width * height * a * BITS[quality]) / b);
+  /** With more than the highest level has it would be no film of that kind any more. */
+  const within = (levels: Level[]) => Math.min(wanted, (levels.at(-1)?.at(-1) as number) * 1e6);
   const [points, blocks] = [width * height, Math.ceil(width / 16) * Math.ceil(height / 16)];
   const longer = Math.max(width, height);
   const h264 = levelOf(
     H264,
-    ([, most, rate]) =>
-      blocks <= most && blocks * second <= rate && Math.ceil(longer / 16) <= Math.sqrt(8 * most),
+    ([, most, rate, million = 0]) =>
+      blocks <= most &&
+      blocks * second <= rate &&
+      Math.ceil(longer / 16) <= Math.sqrt(8 * most) &&
+      within(H264) <= million * 1e6,
   );
   const enough = ([, most, rate]: Level) => points <= most && points * second <= rate;
   const vp9 = levelOf(VP9, (level) => {
     const [, , , side = 0, million = 0] = level;
-    return enough(level) && longer <= side && bitrate <= million * 1e6;
+    return enough(level) && longer <= side && within(VP9) <= million * 1e6;
   });
   const av1 = levelOf(AV1, (level) => {
     const [, , , wide = 0, high = 0, million = 0] = level;
-    return enough(level) && width <= wide && height <= high && bitrate <= million * 1e6;
+    return enough(level) && width <= wide && height <= high && within(AV1) <= million * 1e6;
   });
   const config = {
     width,
     height,
     framerate: second,
-    bitrate,
     bitrateMode: "variable",
     // The other one may leave pictures out.
     latencyMode: "quality",
@@ -142,18 +158,32 @@ export function codecsFor([width, height]: [number, number], [a, b]: Rate): Code
   const h264As = (profile: string): Codec => ({
     name: "H.264",
     level: Number.parseInt(h264, 16),
-    config: { ...config, codec: `avc1.${profile}${h264}`, avc: { format: "avc" } },
+    config: {
+      ...config,
+      bitrate: within(H264),
+      codec: `avc1.${profile}${h264}`,
+      avc: { format: "avc" },
+    },
   });
-  return [
+  const all: Codec[] = [
     h264As("6400"),
     h264As("42E0"),
     {
       name: "VP9",
       level: Number(vp9),
-      config: { ...config, codec: `vp09.00.${vp9}.08.01.01.13.01.00` },
+      config: {
+        ...config,
+        bitrate: within(VP9),
+        codec: `vp09.00.${vp9}.08.01.01.13.01.00`,
+      },
     },
-    { name: "AV1", level: Number(av1), config: { ...config, codec: `av01.0.${av1}M.08` } },
+    {
+      name: "AV1",
+      level: Number(av1),
+      config: { ...config, bitrate: within(AV1), codec: `av01.0.${av1}M.08` },
+    },
   ];
+  return all.filter(({ name }) => codec === "any" || name === codec);
 }
 
 /** A try whether a browser can use a codec. `works` is not there until it knows. */
@@ -213,9 +243,10 @@ export function tryCodec({ name, config }: Codec, rate: Rate, heard: () => void)
 /** How long a codec can take to say something, in milliseconds. */
 const PATIENCE = 10_000;
 
-/** Whether any codec makes a video of this size. */
-async function canMake(size: Size, rate: Rate): Promise<boolean> {
-  for (const codec of codecsFor(size, rate)) {
+/** Whether this codec makes a video of this size. */
+async function canMake(size: Size, rate: Rate, how: How): Promise<boolean> {
+  if (typeof VideoEncoder === "undefined") return false;
+  for (const codec of codecsFor(size, rate, how)) {
     const { promise, resolve } = Promise.withResolvers<void>();
     const trial = tryCodec(codec, rate, resolve);
     const timer = setTimeout(resolve, PATIENCE);
@@ -227,29 +258,60 @@ async function canMake(size: Size, rate: Rate): Promise<boolean> {
   return false;
 }
 
-/** What the encoder can do, or who waits to know it. It is asked once for every size and rate. */
+/** What each codec can do, or who waits to know it. It is asked once for every size and rate. */
 const known = new Map<string, boolean | Promise<unknown>>();
+const nameOf = (size: Size, rate: Rate, how: How) => `${size} ${rate} ${how.quality} ${how.codec}`;
+
+/** Whether one of these codecs can do it, as far as anybody knows. */
+function can(size: Size, rate: Rate, { quality, codec }: How): boolean | undefined {
+  const each = NAMES.filter((name) => codec === "any" || name === codec);
+  const all = each.map((codec) => known.get(nameOf(size, rate, { quality, codec })));
+  if (all.includes(true)) return true;
+  return all.every((is) => is === false) ? false : undefined;
+}
+
+/** Tries these codecs one after another. When any will do, it is enough to know one that can. */
+async function ask(size: Size, rate: Rate, { quality, codec }: How): Promise<void> {
+  for (const name of NAMES) {
+    if (codec !== "any" && name !== codec) continue;
+    const how = { quality, codec: name };
+    const key = nameOf(size, rate, how);
+    const asked = known.get(key) ?? canMake(size, rate, how).then((is) => known.set(key, is));
+    if (!known.has(key)) known.set(key, asked);
+    await asked;
+    if (known.get(key) === true) return;
+  }
+}
 
 /** The sizes for a video. What nobody knows yet can be done. */
-export function videoSizes(film: Size, rate: Rate, side: number): Choice[] {
-  return sizesFor(film, side, (size) => known.get(`${size} ${rate}`) !== false);
+export function videoSizes(film: Size, rate: Rate, side: number, how: How): Choice[] {
+  return sizesFor(film, side, (size) => can(size, rate, how) !== false);
 }
 
 /** Comes back when all is known that these sizes depend on. */
-export async function askEncoder(film: Size, rate: Rate, side: number): Promise<void> {
+export async function askEncoder(film: Size, rate: Rate, side: number, how: How): Promise<void> {
   const missing: Size[] = [];
   sizesFor(film, side, (size) => {
-    const is = known.get(`${size} ${rate}`);
-    if (typeof is !== "boolean") missing.push(size);
+    const is = can(size, rate, how);
+    if (is === undefined) missing.push(size);
     return is !== false;
   });
   const [size] = missing;
   if (!size) return;
-  const name = `${size} ${rate}`;
-  const asked = known.get(name) ?? canMake(size, rate).then((works) => known.set(name, works));
-  known.set(name, asked);
-  await asked;
-  return askEncoder(film, rate, side);
+  await ask(size, rate, how);
+  return askEncoder(film, rate, side, how);
+}
+
+/** Why a codec cannot be used for a video of this size, for each that is known not to work. */
+export function whyNot(size: Size, rate: Rate, how: How): string {
+  if (can(size, rate, how) !== false) return "";
+  if (typeof VideoEncoder === "undefined") return "this browser has no encoder";
+  return `this browser cannot make it with ${size.join(" × ")} points`;
+}
+
+/** Finds that out for all of them, one after another. */
+export async function askCodecs(size: Size, rate: Rate, quality: Quality): Promise<void> {
+  for (const codec of NAMES) await ask(size, rate, { quality, codec });
 }
 
 export function bytesOf(all: AllowSharedBufferSource): Uint8Array {

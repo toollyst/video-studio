@@ -50,7 +50,7 @@ export class JobList extends Value<Job[]> {
   /** Puts a film as it is now to the end of the row. `project` is what it is called now. */
   async add(of: Export, project: string): Promise<Refused | undefined> {
     const id = newId("jb");
-    const name = `${project}${ENDS[of.as]}`;
+    const name = `${[project, of.called].filter(Boolean).join(" ")}${ENDS[of.as]}`;
     const now = new Date();
     const time = [now.getHours(), now.getMinutes()].map((part) => `${part}`.padStart(2, "0"));
     this.#asked.set(id, { of, name });

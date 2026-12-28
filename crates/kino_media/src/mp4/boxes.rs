@@ -1,9 +1,11 @@
-use super::{Sample, SoundTrack, Stored, Track};
+use super::{Sample, SoundTrack, Stored, Tape, Track};
 
 /// The version and the flags that some boxes begin with.
 const PLAIN: [u8; 4] = [0, 0, 0, 0];
 /// With 64 bits for every time.
 const LONG: [u8; 4] = [1, 0, 0, 0];
+/// `und`: no language.
+const UNKNOWN: [u8; 2] = [0x55, 0xc4];
 /// Not turned and not stretched.
 const MATRIX: [u32; 9] = [0x1_0000, 0, 0, 0, 0x1_0000, 0, 0, 0, 0x4000_0000];
 
@@ -31,7 +33,8 @@ pub fn moov(track: &Track, stored: &Stored, description: &[u8]) -> Result<Vec<u8
     let (scale, step) = track.rate;
     let length = stored.pictures.len() as u64 * u64::from(step);
     let times = times(scale, length);
-    let next = if track.sound.is_some() { 3_u32 } else { 2 };
+    let is_heard = u32::from(track.sound.is_some());
+    let next = 2 + is_heard + u32::from(track.tape.is_some());
     let mvhd = [
         &LONG[..],
         &times,
@@ -58,7 +61,63 @@ pub fn moov(track: &Track, stored: &Stored, description: &[u8]) -> Result<Vec<u8
     if let Some(sound) = &track.sound {
         inside.extend(trak_of_sound(sound, length, stored)?);
     }
+    if let Some(tape) = &track.tape {
+        inside.extend(trak_of_tape(
+            tape,
+            2 + is_heard,
+            track.rate,
+            length,
+            stored.tape,
+        )?);
+    }
+    if !track.title.is_empty() {
+        inside.extend(named(&track.title)?);
+    }
     boxed(*b"moov", &[&inside])
+}
+
+/// What the film is called, once for those who edit it and once for those who play it.
+fn named(title: &str) -> Result<Vec<u8>, String> {
+    let title = title.as_bytes();
+    let first = boxed(*b"titl", &[&PLAIN, &UNKNOWN, title, &[0]])?;
+    let kind = boxed(*b"hdlr", &[&PLAIN, &[0; 4], b"mdirappl", &[0; 9]])?;
+    // A text in UTF-8, for every country.
+    let data = boxed(*b"data", &[&be([1, 0]), title])?;
+    let list = boxed(*b"ilst", &[&boxed(*b"\xa9nam", &[&data])?])?;
+    let second = boxed(*b"meta", &[&PLAIN, &kind, &list])?;
+    boxed(*b"udta", &[&first, &second])
+}
+
+/// What the pictures are called: a number for each part, `at` this place in the file.
+fn trak_of_tape(
+    tape: &Tape,
+    number: u32,
+    (scale, step): (u32, u32),
+    length: u64,
+    at: u64,
+) -> Result<Vec<u8>, String> {
+    let entry = [
+        &[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0][..],
+        &be([tape.drop.into(), scale, step]),
+        &[tape.names, 0],
+    ];
+    let count = tape.parts.len() as u32;
+    let long = tape.parts.iter().map(|(frames, _)| be([1, frames * step]));
+    let stbl = [
+        table(*b"stsd", PLAIN, [boxed(*b"tmcd", &entry)?])?,
+        table(*b"stts", PLAIN, long)?,
+        table(*b"stsc", PLAIN, [be([1, count, 1])])?,
+        boxed(*b"stsz", &[&PLAIN, &be([4, count])])?,
+        table(*b"co64", PLAIN, [at.to_be_bytes()])?,
+    ];
+    let mdia = mdia(
+        &times(scale, length),
+        *b"tmcd",
+        &boxed(*b"nmhd", &[&PLAIN])?,
+        &boxed(*b"stbl", &[&stbl.concat()])?,
+    )?;
+    let head = tkhd(number, length, [0; 2], &[0; 8])?;
+    boxed(*b"trak", &[&head, &mdia])
 }
 
 /// When it was made and changed, which nobody says, then the steps in a second and how many.
@@ -85,8 +144,7 @@ fn tkhd(number: u32, length: u64, volume: [u8; 2], size: &[u8]) -> Result<Vec<u8
 }
 
 fn mdia(times: &[u8], kind: [u8; 4], head: &[u8], stbl: &[u8]) -> Result<Vec<u8>, String> {
-    // `und`: no language.
-    let mdhd = [&LONG[..], times, &[0x55, 0xc4, 0, 0]];
+    let mdhd = [&LONG[..], times, &UNKNOWN, &[0; 2]];
     let hdlr = [&PLAIN[..], &[0; 4], &kind, &[0; 13]];
     // The pieces are in this very file.
     let url = boxed(*b"url ", &[&[0, 0, 0, 1]])?;

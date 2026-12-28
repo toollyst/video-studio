@@ -74,25 +74,30 @@ kino <command>
         A plan is all of that scene from above, and every kind of thing has one color in it.
         Without --size, the picture is as large as the film.
 
-  pictures <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
-           [--again] [--progress] [--report] -o <folder>
+  pictures <project folder> [--shots <which>] [--from <number>] [--to <number>]
+           [--size <width>x<height>] [--again] [--progress] [--report] -o <folder>
         these frames and all in between, as film-000000.png and so on. A picture that is
         there already stays as it is, whatever is in it, unless --again is given.
+        <which> are shots by their numbers or ids, with commas in between: 001-0010,001-0030.
+        Then there is nothing of the others. The pictures keep the numbers they have in the film.
 
         --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
 
-  video <project folder> [--from <number>] [--to <number>] [--size <width>x<height>]
-        [--progress] -o <file.mp4>
-        the film, or these frames and all in between, as one MP4 with AV1 in it, and AAC when
-        something is heard.
+  video <project folder> [--shots <which>] [--from <number>] [--to <number>]
+        [--size <width>x<height>] [--quality small|normal|large] [--progress] -o <file.mp4>
+        the film, or these shots or frames of it one after another, as one MP4 with AV1 in it,
+        and AAC when something is heard. It also says what the project is called, and which
+        timecode its frames have, unless the first one is 00:00:00:00.
+        Small is to send it, large to go on working with it, and with normal, or without
+        --quality, nobody sees or hears what is lost.
 
         --progress says after every frame how many are done and how long the rest takes.
         It goes to where the errors go, so the answer stays the same.
 
-  sound <project folder> [--from <number>] [--to <number>] [--rate 48000|96000]
-        [--bits 16|24|32] -o <file.wav>
-        all sounds of the film, or of these frames and all in between, as one WAV with a left and
-        a right side. Without --rate it has 48000 samples in a second, and without --bits 24 bits
+  sound <project folder> [--shots <which>] [--from <number>] [--to <number>]
+        [--rate 48000|96000] [--bits 16|24|32] -o <file.wav>
+        all sounds of the film, or of these shots or frames of it, as one WAV with a left and a
+        right side. Without --rate it has 48000 samples in a second, and without --bits 24 bits
         in each. With 32 nothing is ever too loud for it. What could not be heard is said.
 
   set <project folder> <scene> -o <file>

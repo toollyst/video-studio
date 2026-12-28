@@ -3,8 +3,8 @@
 //! the bytes from one to the other. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::{FilmSound, SoundFile};
-use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Track, look_again};
+use kino_engine::{FilmSound, Quality, SoundFile};
+use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Tape, Track, look_again};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::js_sys::{Array, Uint8Array};
 
@@ -31,16 +31,7 @@ pub fn sound_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
     Ok(Array::of2(&path.into(), &answer.into()))
 }
 
-/// All sounds of a film as one file, see `kino_engine::SoundFile`, or for a file with pictures.
-#[wasm_bindgen]
-pub enum How {
-    /// A WAV file.
-    Alone,
-    /// Packets for a `Video`.
-    Packed,
-}
-
-/// See [`How`].
+/// All sounds of a film as a WAV file, see `kino_engine::SoundFile`, or as packets for a `Video`.
 #[wasm_bindgen]
 pub struct Sounds(Made);
 
@@ -67,16 +58,16 @@ impl Sounds {
 
 #[wasm_bindgen]
 impl Sounds {
-    /// `list` is what the engine said.
+    /// `list` is what the engine said. For a `Video` it also needs a `kino_engine::Quality`.
     ///
     /// # Errors
     /// When it is none.
     #[wasm_bindgen(constructor)]
-    pub fn new(list: &[u8], how: How) -> Result<Sounds, JsError> {
+    pub fn new(list: &[u8], quality: Option<String>) -> Result<Sounds, JsError> {
         let is = SoundFile::read(list).and_then(|file| {
-            Some(match how {
-                How::Alone => Made::Alone(file),
-                How::Packed => Made::Packed(FilmSound::new(file)?),
+            Some(match quality {
+                None => Made::Alone(file),
+                Some(name) => Made::Packed(FilmSound::new(file, Quality::named(&name)?)?),
             })
         });
         let none = || JsError::new("this is no list of sounds");
@@ -200,7 +191,7 @@ pub struct Video {
 #[wasm_bindgen]
 impl Video {
     /// The codec is `H.264`, `VP9` or `AV1`, and `level` only counts for VP9. `sounds` is what
-    /// the engine said is heard, if anything is.
+    /// the engine said is heard, if anything is, and `tape` what the frames are called.
     ///
     /// # Errors
     /// When it is another one, or the film is too large.
@@ -213,6 +204,8 @@ impl Video {
         rate: &[u32],
         frames: f64,
         sounds: Option<Vec<u8>>,
+        tape: &[i32],
+        title: String,
     ) -> Result<Video, JsError> {
         let codec = match codec {
             "H.264" => Codec::H264,
@@ -230,7 +223,7 @@ impl Video {
             codec: codec.boxes(),
             color: Color::SRGB,
             sound: sounds
-                .and_then(|list| FilmSound::new(SoundFile::read(&list)?))
+                .and_then(|list| FilmSound::new(SoundFile::read(&list)?, Quality::Normal))
                 .map(|sound| SoundTrack {
                     rate: sound.rate(),
                     channels: 2,
@@ -238,9 +231,11 @@ impl Video {
                     samples: sound.samples,
                     description: sound.description,
                 }),
+            tape: Tape::read(tape),
+            title,
         };
         let frames = frames as u64;
-        let mut mp4 = Mp4Writer::new(Parts::default(), track, frames).map_err(failed)?;
+        let mut mp4 = Mp4Writer::new(Parts::default(), track.clone(), frames).map_err(failed)?;
         mp4.to().begin();
         Ok(Video {
             mp4: Some(mp4),

@@ -1,8 +1,8 @@
 //! One file out of all the sounds of a film, made one piece after another.
 
 use kino_audio::{Depth, wav_head, write_samples};
-use kino_document::{Files, FilmId, Project, Row, RowId, SoundId, Value};
-use kino_evaluate::{heard_of, sample_at, sounds_of};
+use kino_document::{Files, FilmId, Project, Row, RowId, ShotId, SoundId, Value};
+use kino_evaluate::{FilmFrames, Parts, ShotFrames, heard_of, sounds_of};
 use kino_math::Time;
 
 use crate::here_tests::Dice;
@@ -66,22 +66,24 @@ fn a_part_of_a_film_sounds_like_all_of_it() {
     let mut dice = Dice(4);
     let (project, film) = world(&mut dice, 40);
     let file = noise(25, RATE);
-    let make = |project: &Project, part| {
+    let frames = FilmFrames::of(&project, film).unwrap();
+    let make = |project: &Project, part: Option<&Parts>| {
         let sound = SoundFile::new(project, film, part, RATE, Depth::TwentyFour).unwrap();
         all_of(sound, Some(&file))
     };
-    let (whole, said) = make(&project, [None; 2]);
+    let (whole, said) = make(&project, None);
     assert_eq!((whole.len(), &said[..]), (60 * 48_000 * 6, &[][..]));
     for _ in 0..6 {
-        let mut ends = [0; 2].map(|_| Time::from_flicks(dice.below(60 * 705_600_000) as i64));
+        let mut ends = [0; 2].map(|_| dice.below(60 * 24) as i64);
         ends.sort_unstable();
-        let [from, to] = ends.map(|end| sample_at(end, RATE) as usize * 6);
-        let (part, _) = make(&project, ends.map(Some));
+        let part = Parts::of(&frames, None, ends[0]..ends[1] + 1).unwrap();
+        let [from, to] = [ends[0], ends[1] + 1].map(|frame| frame as usize * 2000 * 6);
+        let (part, _) = make(&project, Some(&part));
         assert!(part == whole[from..to], "{ends:?}");
     }
     // Somebody with another memory makes the same.
-    let [from, to] = [7, 31].map(|second| Some(Time::from_flicks(second * 705_600_000)));
-    let sound = SoundFile::new(&project, film, [from, to], RATE, Depth::TwentyFour).unwrap();
+    let part = Parts::of(&frames, None, 7 * 24..31 * 24).unwrap();
+    let sound = SoundFile::new(&project, film, Some(&part), RATE, Depth::TwentyFour).unwrap();
     let list = sound.write();
     let there = SoundFile::read(&list).unwrap();
     assert_eq!((there.pieces(), there.head()), (3, sound.head()));
@@ -101,14 +103,63 @@ fn a_part_of_a_film_sounds_like_all_of_it() {
     lines[1..].reverse();
     *text = lines.join("\n").into_bytes();
     let turned = Project::open(&files).unwrap().0;
-    assert!(make(&turned, [None; 2]).0 == whole);
+    assert!(make(&turned, None).0 == whole);
+}
+
+/// A hundred parts of a film whose frames are no whole number of samples: each of them has the
+/// samples of its own place in the film, and none comes later in the file than its pictures.
+#[test]
+fn many_parts_stay_with_their_pictures() {
+    let mut dice = Dice(11);
+    let (mut project, film) = world(&mut dice, 40);
+    project.films.get_mut(&film).unwrap().fps = [24_000, 1001];
+    let file = noise(25, RATE);
+    let mut frames = FilmFrames::of(&project, film).unwrap();
+    // As if it had that many shots.
+    let shots = (0..200).map(|n| ShotFrames {
+        shot: ShotId::new(n, [1; 10]),
+        first: n as i64 * 7,
+        frames: 7,
+        ..frames.shots[0]
+    });
+    frames.shots = shots.collect();
+    let every_other: Vec<_> = frames.shots.iter().step_by(2).map(|one| one.shot).collect();
+    let parts = Parts::of(&frames, Some(&every_other), 0..frames.frames).unwrap();
+    assert_eq!((parts.each().len(), parts.frames()), (100, 700));
+    let make = |parts: Option<&Parts>| {
+        let sound = SoundFile::new(&project, film, parts, RATE, Depth::TwentyFour).unwrap();
+        assert_eq!(
+            SoundFile::read(&sound.write()).unwrap().left(),
+            sound.left()
+        );
+        all_of(sound, Some(&file)).0
+    };
+    let (whole, some) = (make(None), make(Some(&parts)));
+    let sample = |frame: usize| (frame as f64 * 1001.0 / 24_000.0 * 48_000.0).round() as usize;
+    assert_eq!(some.len(), sample(700) * 6);
+    for n in 0..100 {
+        let [from, to] = [n * 7, (n + 1) * 7].map(sample);
+        let there = sample(n * 14);
+        assert!(
+            some[from * 6..to * 6] == whole[there * 6..][..(to - from) * 6],
+            "{n}"
+        );
+    }
+    // The end of a film is as long as its pictures too, wherever it begins.
+    frames.shots[0].frames = frames.frames;
+    frames.shots.truncate(1);
+    for first in frames.frames - 20..frames.frames {
+        let end = Parts::of(&frames, None, first..frames.frames).unwrap();
+        let long = sample((frames.frames - first) as usize);
+        assert_eq!(make(Some(&end)).len(), long * 6, "{first}");
+    }
 }
 
 #[test]
 fn what_cannot_be_heard_is_said_once() {
     let (project, film) = world(&mut Dice(4), 0);
     let make = |file: Option<&[u8]>| {
-        let sound = SoundFile::new(&project, film, [None; 2], RATE, Depth::Sixteen).unwrap();
+        let sound = SoundFile::new(&project, film, None, RATE, Depth::Sixteen).unwrap();
         all_of(sound, file)
     };
     for (file, why) in [
@@ -174,7 +225,7 @@ fn every_kind_of_file_is_heard() {
         ),
         (&noise(1, 44_100), 0, 48_000),
     ] {
-        let sound = SoundFile::new(&project, film, [None; 2], RATE, Depth::TwentyFour).unwrap();
+        let sound = SoundFile::new(&project, film, None, RATE, Depth::TwentyFour).unwrap();
         let (bytes, said) = all_of(sound, Some(file));
         assert!(said.is_empty(), "{said:?}");
         let all = bytes.as_chunks::<6>().0.iter();
@@ -222,7 +273,7 @@ fn many_sounds() {
     }
     let file = noise(61, RATE);
     let start = Instant::now();
-    let sound = SoundFile::new(&project, film, [None; 2], RATE, Depth::TwentyFour).unwrap();
+    let sound = SoundFile::new(&project, film, None, RATE, Depth::TwentyFour).unwrap();
     let (bytes, _) = all_of(sound, Some(&file));
     println!(
         "{} s with 256 sounds at once: {:?}",

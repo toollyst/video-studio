@@ -50,11 +50,14 @@ mod time_tests;
 
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
-pub use engine::{Engine, Small, export::Export};
-pub use film::{camera_of_shot, film_table, frame_of, placement_name, timecode_of, view};
+pub use engine::{
+    Engine, Small,
+    export::{Export, Part},
+};
+pub use film::{camera_of_shot, film_table, frame_of, placement_name, tape_of, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
-pub use kino_audio::{Depth, is_sound};
+pub use kino_audio::{Depth, Quality, is_sound};
 #[cfg(target_arch = "wasm32")]
 pub use kino_commands::COMPOSE;
 pub use kino_commands::{
@@ -64,7 +67,7 @@ pub use kino_document::{
     EntityId, Field, Files, FilmId, Is, Json, LayerId, OPENPBR, PlacementId, Project, Property,
     Remark, SceneId, ShotId, View,
 };
-pub use kino_evaluate::{FilmFrames, FilmMoment, Through, first_film};
+pub use kino_evaluate::{FilmFrames, FilmMoment, Parts, Through, first_film};
 pub use kino_frame::{
     Behind, Camera, Finish, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
     Thing, Transform,

@@ -36,6 +36,7 @@ mod moves;
 mod order;
 #[cfg(test)]
 mod parent_tests;
+mod parts;
 mod path;
 #[cfg(test)]
 mod path_tests;
@@ -95,6 +96,7 @@ pub use landing::{Landing, LetGo};
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
 pub use legs::{Leg, Legs, Passed, legs_of};
 pub use order::{in_order, moved_with};
+pub use parts::Parts;
 pub use path::SAME;
 pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
 pub use plan::{DOWN, Marks, Named, Unseen, above, above_these, unseen};

@@ -6,8 +6,8 @@ use crate::{Codec, Encoder, Piece, Source};
 
 /// AV1, calculated by the processor. The same pictures give the same bytes, however many cores
 /// there are.
-#[derive(Default)]
 pub struct Av1 {
+    quantizer: u8,
     film: Option<Film>,
     description: Vec<u8>,
 }
@@ -52,7 +52,7 @@ impl Encoder for Av1 {
                 matrix_coefficients: MatrixCoefficients::BT709,
             }),
             low_latency: true,
-            quantizer: 60,
+            quantizer: self.quantizer.into(),
             bitrate: 0,
             min_key_frame_interval: key,
             max_key_frame_interval: key,
@@ -112,6 +112,17 @@ impl Encoder for Av1 {
 }
 
 impl Av1 {
+    /// How coarse the numbers become that stand for a picture: with 0 hardly anything is lost, and
+    /// with 255 nearly all of it. At 60 nobody sees a difference.
+    #[must_use]
+    pub fn new(quantizer: u8) -> Self {
+        Self {
+            quantizer,
+            film: None,
+            description: Vec::new(),
+        }
+    }
+
     fn ready(&mut self) -> Result<Vec<Piece>, String> {
         let mut pieces = Vec::new();
         let Some(film) = &mut self.film else {

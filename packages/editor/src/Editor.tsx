@@ -305,6 +305,8 @@ export function Editor() {
   const differs = (what: Partial<Vary>) => setVary((old) => ({ ...old, ...what }));
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
+  /** Until the last sound that was chosen has its place. */
+  const adding = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
@@ -1166,7 +1168,12 @@ export function Editor() {
     const at = seen.film ? atOnce() : nearestFrame(time.moment, fps);
     const file = await chooseFile("sound");
     if (!file) return refused("badValue", "no sound was chosen");
+    // One that comes right after another goes onto the track that this one has to make first.
+    const before = adding.current;
+    const { promise, resolve: done } = Promise.withResolvers<void>();
+    adding.current = promise;
     try {
+      await before;
       const is = await engine.addSound(file);
       if ("refused" in is) return is;
       const { putSound } = panels.here ?? (await panels.get());
@@ -1185,6 +1192,8 @@ export function Editor() {
       setAdded({ sound: id, silence: is.silence });
     } catch (error) {
       return refused("badValue", error instanceof Error ? error.message : String(error));
+    } finally {
+      done();
     }
   }
 
@@ -1572,6 +1581,8 @@ export function Editor() {
     "view.tool": () => setTool(!tool),
     "export.open": (args) => exporter.current?.["export.open"](args),
     "export.size": (args) => exporter.current?.["export.size"](args),
+    "export.part": (args) => exporter.current?.["export.part"](args),
+    "export.how": (args) => exporter.current?.["export.how"](args),
     "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),
@@ -1774,7 +1785,6 @@ export function Editor() {
     has("library") || has("scene"),
     has("values") || has("sounds") || has("grade"),
   ];
-  const chooses = { chosen, choose };
   const entity = chosenIn(outline, chosen).entity?.id;
   const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
   /** What is beside what is filmed, unless that is the big one. */
@@ -1840,7 +1850,8 @@ export function Editor() {
             seen={seen}
             look={look}
             playing={playing}
-            {...chooses}
+            chosen={all}
+            choose={choose}
             joint={joint}
             chooseJoint={(joint) => {
               chooseAll([]);
@@ -1929,7 +1940,17 @@ export function Editor() {
         trouble={trouble?.refused ? undefined : trouble}
         end={
           later ? (
-            <later.Export ref={exporter} engine={engine} film={settings} disabled={!ready} />
+            <later.Export
+              ref={exporter}
+              engine={engine}
+              film={settings}
+              shots={outline?.shots}
+              chosen={all}
+              frames={counted?.frames ?? 0}
+              now={seen.film && seen.film.id === settings?.id ? seen.n : undefined}
+              read={read}
+              disabled={!ready}
+            />
           ) : (
             <Do name="export.open">Export</Do>
           )

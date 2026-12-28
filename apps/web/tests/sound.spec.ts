@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type FileChooser, type Locator, type Page, test } from "@playwright/test";
 import { canLook, listen, made, on, pictures } from "./film.ts";
 import { call, disk } from "./kept.ts";
 
@@ -142,6 +142,21 @@ async function make(page: Page): Promise<Buffer> {
   return readFileSync(await file.path());
 }
 
+test("sounds that come right after each other go onto one track", async ({ page }) => {
+  await open(page);
+  // All of them are read at the same time.
+  const choosers: FileChooser[] = [];
+  for (let n = 0; n < 3; n++) {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add a sound file" }).click();
+    choosers.push(await chooser);
+  }
+  const file = (n: number) => ({ mimeType: "audio/wav", buffer: noise(1, n), name: `${n}.wav` });
+  await Promise.all(choosers.map((chooser, n) => chooser.setFiles(file(n))));
+  await expect(blocks(page)).toHaveCount(3);
+  await expect(page.locator("[data-track]")).toHaveCount(1);
+});
+
 test("what is heard is in one file, and stays so with the project", async ({ page }, info) => {
   await open(page);
   const [door, steps] = [noise(1, 1), noise(0.5, 2)];
@@ -217,6 +232,8 @@ function heard(file: string): Float32Array {
 }
 
 test("a film with pictures has its sounds in it, at the same moment", async ({ page }, info) => {
+  // Two films of 96 pictures take long without a graphics card.
+  test.setTimeout(120_000);
   await open(page);
   await add(page, "door.wav", noise(1, 1), 24);
   await add(page, "steps.wav", noise(0.5, 2, 44_100), 72);
@@ -256,6 +273,53 @@ test("a film with pictures has its sounds in it, at the same moment", async ({ p
   await on(page).make.click();
   await made(info, "Two shots.mp4", "silent.mp4");
   await expect(on(page).says).toHaveText("96 frames, 4.000 s, H.264");
+});
+
+test("a video is as large as was asked, and has the codec that was chosen", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await add(page, "door.wav", noise(4, 1));
+  await expect(blocks(page)).toHaveCount(1);
+  await page.locator('[data-do="export.open"]').click();
+  await call(page, "export.part", { what: "range", from: 20 * 29_400_000, to: 43 * 29_400_000 });
+  const [file, codec] = ["File", "Codec"].map((name) =>
+    page.getByRole("combobox", { name, exact: true }),
+  );
+  if (!file || !codec) throw new Error("there are two lists");
+  await expect(codec.locator("option")).toHaveText(["The first that works", "H.264", "VP9", "AV1"]);
+  await page.getByRole("button", { name: "Jobs" }).click();
+  /** How many bytes the pictures and the sounds of the next video have, and what they are. */
+  const next = async (name: string) => {
+    await on(page).make.click();
+    const film = await made(info, "Two shots frames 20-43.mp4", `${name}.mp4`);
+    if (!canLook) return { codecs: "", bytes: [0, 0] };
+    const what = ["-show_entries", "packet=codec_type,size:stream=codec_name", "-of", "json", film];
+    const said = JSON.parse(`${execFileSync("ffprobe", ["-v", "error", ...what])}`);
+    type Packet = { codec_type: string; size: string };
+    const bytes = ["video", "audio"].map((kind) =>
+      (said.packets as Packet[])
+        .filter(({ codec_type }) => codec_type === kind)
+        .reduce((sum, { size }) => sum + Number(size), 0),
+    );
+    const codecs = said.streams.map(({ codec_name }: { codec_name: string }) => codec_name);
+    return { codecs: codecs.slice(0, 2).join(), bytes };
+  };
+  const all = [];
+  for (const quality of ["small", "normal", "large"]) {
+    await file.selectOption(quality);
+    all.push(await next(quality));
+  }
+  await codec.selectOption("VP9");
+  const vp9 = await next("vp9");
+  await expect(on(page).says).toHaveText("24 frames, 1.000 s, VP9 and AAC, 1 sound");
+  test.skip(!canLook, "there is no ffmpeg");
+  expect(vp9.codecs).toBe("vp9,aac");
+  // Pictures as plain as these need fewer bits than any of the three would give them.
+  const [small = 0, normal = 0, large = 0] = all.map(({ bytes }) => bytes[1]);
+  expect(normal).toBeGreaterThan(small * 1.2);
+  expect(large).toBeGreaterThan(normal * 1.2);
 });
 
 test("a sound stays with its picture when its shot is cut and the beginning goes", async ({

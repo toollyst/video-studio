@@ -89,7 +89,7 @@ fn a_shape_stays_while_the_project_or_a_film_that_is_exported_has_it() {
         }
     }
 
-    let export = engine.export(film()).unwrap();
+    let export = engine.export(film(), &crate::Part::default()).unwrap();
     let exported = |engine: &mut Engine| {
         let drawn = engine.picture_of_export(&export, 30, 64, 36);
         pollster::block_on(drawn).unwrap().unwrap().0

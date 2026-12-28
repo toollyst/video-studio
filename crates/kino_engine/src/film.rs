@@ -8,7 +8,8 @@ use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
 use kino_evaluate::{
-    FilmFrames, FilmMoment, Overlay, SceneMoment, first_film, scene_of, scene_time, time_in_shot,
+    FilmFrames, FilmMoment, Overlay, Parts, SceneMoment, first_film, scene_of, scene_time,
+    time_in_shot,
 };
 use kino_frame::Camera;
 use kino_math::color::on_screen;
@@ -46,6 +47,31 @@ pub fn timecode_of(project: &Project, id: FilmId) -> Result<Timecode, Refusal> {
     let (film, rate) = rate_of(project, id)?;
     // One that is wrong is in the list of problems, and counts as 0.
     Ok(Timecode::new(&film.start_timecode, rate).unwrap_or(Timecode::midnight(rate)))
+}
+
+/// What the frames of these parts are called, for a file: how many names a second has, 1 when that
+/// is with drop frame, and for each part how many frames it has and which frame since midnight
+/// its first one is. Nothing when that says no more than that it begins at 0, or when there is
+/// no room for it.
+#[must_use]
+pub fn tape_of(project: &Project, id: FilmId, parts: &Parts) -> Vec<i32> {
+    let Ok(names) = timecode_of(project, id) else {
+        return Vec::new();
+    };
+    let (_, each, drop) = names.count(0);
+    let mut all = vec![
+        Some(each).filter(|each| (1..256).contains(each)),
+        Some(drop.into()),
+    ];
+    let mut is_plain = !drop;
+    for part in parts.each() {
+        let (first, ..) = names.count(part.start);
+        is_plain &= first == 0;
+        all.extend([Some(i128::from(part.end - part.start)), Some(first)]);
+    }
+    let all = all.into_iter().map(|is| i32::try_from(is?).ok());
+    let all = all.collect::<Option<Vec<_>>>();
+    all.filter(|_| !is_plain).unwrap_or_default()
 }
 
 /// Reads what somebody typed for a moment of a film or a scene, for how long something is, or for

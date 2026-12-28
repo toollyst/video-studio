@@ -29,7 +29,7 @@ fn high(i: i32) -> i16 {
 
 /// The two shots with two sounds over each other, from the first second on and half a second
 /// later.
-fn with_sounds(folder: &Path) {
+pub fn with_sounds(folder: &Path) {
     changed(&folder.join("p"), &[]);
     fs::write(folder.join("low.wav"), wav(48_000, 72_000, low)).unwrap();
     fs::write(folder.join("high.wav"), wav(48_000, 48_000, high)).unwrap();
@@ -114,16 +114,14 @@ fn a_film_has_its_sounds_in_it() {
             "{film}"
         );
         answer(&folder, &format!("sound p{part} --bits 32 -o a.wav"));
+        // What the pictures are called is one more, and no codec.
         let args = "-show_entries stream=codec_name,duration -of csv=p=0";
         let Some(is) = ask("ffprobe", &folder.join("a.mp4"), args) else {
             return;
         };
         let expected = format!("av1,{seconds}000 aac,{seconds}000");
-        let is = str::from_utf8(&is).unwrap();
-        assert_eq!(
-            is.split_whitespace().collect::<Vec<_>>().join(" "),
-            expected
-        );
+        let is = str::from_utf8(&is).unwrap().split_whitespace();
+        assert_eq!(is.take(2).collect::<Vec<_>>().join(" "), expected);
         let [is, was] = ["a.mp4", "a.wav"].map(|file| {
             let bytes = ask("ffmpeg", &folder.join(file), "-vn -f f32le -").unwrap();
             let all = bytes.as_chunks::<4>().0.iter();
@@ -145,6 +143,27 @@ fn a_film_has_its_sounds_in_it() {
         assert!(wrong(0) < all / 100.0, "{} of {all}", wrong(0));
         assert!(wrong(0) < wrong(1), "it is a sample too late");
     }
+    // The pictures and the sounds become smaller and larger, and it is the same film.
+    let sizes = ["small", "normal", "large"].map(|quality| {
+        let words = format!(
+            "video p --size 320x180 --from 20 --to 43 --quality {quality} -o {quality}.mp4"
+        );
+        answer(&folder, &words);
+        let args = "-show_entries packet=codec_type,size -of csv=p=0";
+        let is = ask("ffprobe", &folder.join(format!("{quality}.mp4")), args).unwrap();
+        ["video", "audio"].map(|kind| {
+            let lines = str::from_utf8(&is).unwrap().lines();
+            let sizes = lines.filter_map(|line| line.strip_prefix(kind)?.strip_prefix(','));
+            let sizes = sizes.map(|size| size.trim_matches(',').parse::<u32>().unwrap());
+            sizes.sum::<u32>()
+        })
+    });
+    for kind in [0, 1] {
+        assert!(sizes.is_sorted_by(|a, b| a[kind] < b[kind]), "{sizes:?}");
+    }
+    answer(&folder, "video p --size 320x180 --from 20 --to 43 -o a.mp4");
+    let [is, normal] = ["a.mp4", "normal.mp4"].map(|file| fs::read(folder.join(file)).unwrap());
+    assert!(is == normal);
     // One that is missing is said here too.
     let sounds: Vec<_> = crate::files(&folder.join("p/assets")).into_keys().collect();
     for file in sounds {

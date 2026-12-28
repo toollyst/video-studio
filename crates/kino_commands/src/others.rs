@@ -871,26 +871,72 @@ define! {
         short: String where ["film", "720", "1080"],
     }
 
-    /// Begins to make the film into a video.
+    /// Chooses what of the film goes into a file.
+    App "export.part" -> NOTHING, See, Quick, ["내보낼 부분", "Choose what of the film to export"] when ["film"],
+    ExportPart {
+        /// All of the film, the shots that are chosen then, or what is between two moments.
+        what: String where ["film", "shots", "range"],
+        /// The first moment of a range. Without it, as before.
+        from: Option<Time>,
+        /// Its last one. The frame that is seen then is in it too. Without it, as before.
+        to: Option<Time>,
+    }
+
+    /// Chooses how large the file of a video becomes, and which codec it has. Without one of them it
+    /// stays as it is.
+    App "export.how" -> NOTHING, See, Quick, ["비디오 파일 종류", "Choose the kind of video file"],
+    ExportHow {
+        /// Small to send it, normal so that nobody sees what is lost, or large to go on working
+        /// with it.
+        quality: Option<String> where ["small", "normal", "large"],
+        /// The codec, or `any` for the first one that works here: H.264 opens in most places.
+        codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
+    }
+
+    /// Begins to make the film, or a part of it, into a video.
     App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"] when ["engine", "film"],
     ExportVideo {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
         short: Option<String> where ["film", "720", "1080"],
+        /// How large the file becomes. Without it, as chosen.
+        quality: Option<String> where ["small", "normal", "large"],
+        /// Its codec, or `any`. Without it, as chosen.
+        codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
+        /// Only these shots, one after another in the order of the film.
+        shots: Option<Vec<ShotId>>,
+        /// Nothing of the film before this moment.
+        from: Option<Time>,
+        /// The last moment. The frame that is seen then is in it too. Without these three, as chosen.
+        to: Option<Time>,
     }
 
-    /// Begins to make the film into a zip with a PNG for every frame.
+    /// Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is
+    /// called after its number in the film.
     App "export.pictures" -> NOTHING, Export, Stoppable,
         ["그림으로 내보내기", "Export the pictures"] when ["engine", "film"],
     ExportPictures {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
         short: Option<String> where ["film", "720", "1080"],
+        /// Only these shots, one after another in the order of the film.
+        shots: Option<Vec<ShotId>>,
+        /// Nothing of the film before this moment.
+        from: Option<Time>,
+        /// The last moment. The frame that is seen then is in it too. Without these three, as chosen.
+        to: Option<Time>,
     }
 
-    /// Begins to make a WAV file out of all sounds of the film, with 24 bits and 48000 samples in a
-    /// second.
+    /// Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and
+    /// 48000 samples in a second.
     App "export.sound" -> NOTHING, Export, Stoppable, ["소리로 내보내기", "Export the sound"]
         when ["engine", "film"],
-    ExportSound {}
+    ExportSound {
+        /// Only these shots, one after another in the order of the film.
+        shots: Option<Vec<ShotId>>,
+        /// Nothing of the film before this moment.
+        from: Option<Time>,
+        /// The last moment. The frame that is seen then is in it too. Without these three, as chosen.
+        to: Option<Time>,
+    }
 
     /// Ends the first export in the row of jobs. Nothing is left of it.
     App "export.stop" -> NOTHING, See, Quick, ["내보내기 멈추기", "Stop the export"] when ["exporting"],

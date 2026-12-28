@@ -1,5 +1,5 @@
 // Reads one picture, or mixes the sounds of a film, apart from the engine and from the page.
-import init, { How, Levels, pictureFile, pictureSum, Sounds, soundFile } from "../../wasm/media.js";
+import init, { Levels, pictureFile, pictureSum, Sounds, soundFile } from "../../wasm/media.js";
 import type { Mixed, ReaderSays, ToReader } from "./pictures.ts";
 
 let levels: Levels | undefined;
@@ -25,7 +25,7 @@ async function answer(ask: ToReader): Promise<ReaderSays> {
   }
   await init({ module_or_path: ask.part });
   if ("list" in ask) {
-    sounds = new Sounds(ask.list, ask.packed ? How.Packed : How.Alone);
+    sounds = new Sounds(ask.list, ask.quality);
     return mixed(sounds, sounds.head());
   }
   const bytes = await bytesOf(ask.file);

@@ -151,7 +151,9 @@ export type AppName =
   | "all.type"
   | "calc.run"
   | "engine.restart"
+  | "export.how"
   | "export.open"
+  | "export.part"
   | "export.pictures"
   | "export.size"
   | "export.sound"
@@ -738,26 +740,65 @@ export type Args = {
     /** Whether people made it, a model, or both. */
     made?: "human" | "mixed" | "ai" | "unknown" | null | undefined;
   };
+  /** Chooses how large the file of a video becomes, and which codec it has. Without one of them it stays as it is. */
+  "export.how": {
+    /** Small to send it, normal so that nobody sees what is lost, or large to go on working with it. */
+    quality?: "small" | "normal" | "large" | null | undefined;
+    /** The codec, or `any` for the first one that works here: H.264 opens in most places. */
+    codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
+  };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
-  /** Begins to make the film into a zip with a PNG for every frame. */
+  /** Chooses what of the film goes into a file. */
+  "export.part": {
+    /** All of the film, the shots that are chosen then, or what is between two moments. */
+    what: "film" | "shots" | "range";
+    /** The first moment of a range. Without it, as before. */
+    from?: number | null | undefined;
+    /** Its last one. The frame that is seen then is in it too. Without it, as before. */
+    to?: number | null | undefined;
+  };
+  /** Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is called after its number in the film. */
   "export.pictures": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
     short?: "film" | "720" | "1080" | null | undefined;
+    /** Only these shots, one after another in the order of the film. */
+    shots?: string[] | null | undefined;
+    /** Nothing of the film before this moment. */
+    from?: number | null | undefined;
+    /** The last moment. The frame that is seen then is in it too. Without these three, as chosen. */
+    to?: number | null | undefined;
   };
   /** Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can. */
   "export.size": {
     /** As big as the film, or how many points the shorter side has. */
     short: "film" | "720" | "1080";
   };
-  /** Begins to make a WAV file out of all sounds of the film, with 24 bits and 48000 samples in a second. */
-  "export.sound": Record<string, never>;
+  /** Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and 48000 samples in a second. */
+  "export.sound": {
+    /** Only these shots, one after another in the order of the film. */
+    shots?: string[] | null | undefined;
+    /** Nothing of the film before this moment. */
+    from?: number | null | undefined;
+    /** The last moment. The frame that is seen then is in it too. Without these three, as chosen. */
+    to?: number | null | undefined;
+  };
   /** Ends the first export in the row of jobs. Nothing is left of it. */
   "export.stop": Record<string, never>;
-  /** Begins to make the film into a video. */
+  /** Begins to make the film, or a part of it, into a video. */
   "export.video": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
     short?: "film" | "720" | "1080" | null | undefined;
+    /** How large the file becomes. Without it, as chosen. */
+    quality?: "small" | "normal" | "large" | null | undefined;
+    /** Its codec, or `any`. Without it, as chosen. */
+    codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
+    /** Only these shots, one after another in the order of the film. */
+    shots?: string[] | null | undefined;
+    /** Nothing of the film before this moment. */
+    from?: number | null | undefined;
+    /** The last moment. The frame that is seen then is in it too. Without these three, as chosen. */
+    to?: number | null | undefined;
   };
   /** Chooses the film that the timeline and everything else is about, and looks at it. */
   "film.choose": {
@@ -2078,7 +2119,9 @@ export type Answers = {
   "entity.setCategory": Done | Refused;
   "entity.setMaterial": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
+  "export.how": Record<string, never> | Refused;
   "export.open": Record<string, never> | Refused;
+  "export.part": Record<string, never> | Refused;
   "export.pictures": Record<string, never> | Refused;
   "export.size": Record<string, never> | Refused;
   "export.sound": Record<string, never> | Refused;

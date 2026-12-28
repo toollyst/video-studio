@@ -1,5 +1,5 @@
 use kino_assets::prepare;
-use kino_audio::{Depth, Rate, Reading, Sound, wav_head, write_samples};
+use kino_audio::{Depth, Quality, Rate, Reading, Sound, wav_head, write_samples};
 use kino_commands::{Wrong, run_file};
 use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
@@ -139,7 +139,7 @@ impl Sum {
         {
             let mut file = wav_head(72_000, 48_000, depth);
             write_samples(&tone, depth, &mut file);
-            let Ok(mut all) = SoundFile::new(project, film, [None; 2], 48_000, depth) else {
+            let Ok(mut all) = SoundFile::new(project, film, None, 48_000, depth) else {
                 continue;
             };
             let mut bytes = all.head();
@@ -151,8 +151,8 @@ impl Sum {
             }
             self.add(&bytes);
             // And as it goes into a film.
-            let all = SoundFile::new(project, film, [None; 2], 48_000, depth).ok();
-            let Some(mut all) = all.and_then(FilmSound::new) else {
+            let all = SoundFile::new(project, film, None, 48_000, depth).ok();
+            let Some(mut all) = all.and_then(|all| FilmSound::new(all, Quality::Normal)) else {
                 continue;
             };
             while all.file.left() > 0 {

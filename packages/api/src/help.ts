@@ -399,14 +399,32 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       made: "Whether people made it, a model, or both.",
     },
   },
+  "export.how": {
+    help: "Chooses how large the file of a video becomes, and which codec it has. Without one of them it stays as it is.",
+    args: {
+      quality: "Small to send it, normal so that nobody sees what is lost, or large to go on working with it.",
+      codec: "The codec, or `any` for the first one that works here: H.264 opens in most places.",
+    },
+  },
   "export.open": {
     help: "Shows how a film becomes a file, or hides it.",
     args: {},
   },
+  "export.part": {
+    help: "Chooses what of the film goes into a file.",
+    args: {
+      what: "All of the film, the shots that are chosen then, or what is between two moments.",
+      from: "The first moment of a range. Without it, as before.",
+      to: "Its last one. The frame that is seen then is in it too. Without it, as before.",
+    },
+  },
   "export.pictures": {
-    help: "Begins to make the film into a zip with a PNG for every frame.",
+    help: "Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is called after its number in the film.",
     args: {
       short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      shots: "Only these shots, one after another in the order of the film.",
+      from: "Nothing of the film before this moment.",
+      to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
     },
   },
   "export.size": {
@@ -416,17 +434,26 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "export.sound": {
-    help: "Begins to make a WAV file out of all sounds of the film, with 24 bits and 48000 samples in a second.",
-    args: {},
+    help: "Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and 48000 samples in a second.",
+    args: {
+      shots: "Only these shots, one after another in the order of the film.",
+      from: "Nothing of the film before this moment.",
+      to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
+    },
   },
   "export.stop": {
     help: "Ends the first export in the row of jobs. Nothing is left of it.",
     args: {},
   },
   "export.video": {
-    help: "Begins to make the film into a video.",
+    help: "Begins to make the film, or a part of it, into a video.",
     args: {
       short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      quality: "How large the file becomes. Without it, as chosen.",
+      codec: "Its codec, or `any`. Without it, as chosen.",
+      shots: "Only these shots, one after another in the order of the film.",
+      from: "Nothing of the film before this moment.",
+      to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
     },
   },
   "film.choose": {

@@ -106,9 +106,11 @@ mod tests {
             codec: Codec::H264.boxes(),
             color: Color::SRGB,
             sound: None,
+            tape: None,
+            title: String::new(),
         };
-        let mut whole = Mp4Writer::new(Cursor::new(Vec::new()), track, 200).unwrap();
-        let mut parts = Mp4Writer::new(Parts::default(), track, 200).unwrap();
+        let mut whole = Mp4Writer::new(Cursor::new(Vec::new()), track.clone(), 200).unwrap();
+        let mut parts = Mp4Writer::new(Parts::default(), track.clone(), 200).unwrap();
         parts.to().begin();
         let mut given = Vec::new();
         for number in 0..200 {

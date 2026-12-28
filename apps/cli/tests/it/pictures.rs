@@ -389,6 +389,9 @@ const WRONG: &str = "\
 2 | --from | video {} --from 5 --to 3 -o out/a.mp4
 1 | 1920x1081 | video odd -o out/a.mp4
 1 | 96 | video {} --to 96 -o out/a.mp4
+1 | 001-0010, 001-0020 | video {} --shots 001-0020,3 -o out/a.mp4
+1 | nothing | pictures {} --shots 001-0010 --from 60 -o out
+2 | --quality small | video {} --quality best -o out/a.mp4
 1 | film | video no-film -o out/a.mp4
 2 | graphics card | video {} -o out/a.mp4
 ";

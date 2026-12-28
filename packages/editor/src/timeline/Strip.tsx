@@ -20,8 +20,10 @@ export type StripProps = {
   seen: Seen;
   look: Look | FilmLook;
   playing: boolean;
-  chosen: string;
-  choose: (id: string) => void;
+  /** All that is chosen, which can be something else than shots. */
+  chosen: string[];
+  /** With `more` the others stay chosen. */
+  choose: (id: string, more?: boolean) => void;
   joint: Joint | undefined;
   chooseJoint: (joint: Joint) => void;
   /** Whether a press on a block cuts there. */
@@ -45,8 +47,9 @@ export function Strip(props: StripProps) {
   const whole = lengthOf(row);
   const isSeen = seen.film?.id === film.id;
 
-  const press = useSteady((id: string) => {
-    choose(id);
+  const press = useSteady((id: string, more: boolean) => {
+    choose(id, more);
+    if (more) return;
     const is = frames?.shots.find(({ shot }) => shot === id);
     if (is && is.frames > 0) props.go(is.first);
   });
@@ -117,7 +120,10 @@ export function lengthOf(shots: Outline["shots"]): number {
   return shots.reduce((all, shot) => all + (shot.off ? 0 : Math.max(shot.length, 0)), 0);
 }
 
-type Seeing = Pick<StripProps, "outline" | "film" | "seen" | "look" | "chosen"> & { time: Time };
+type Seeing = Pick<StripProps, "outline" | "film" | "seen" | "look"> & {
+  chosen: string;
+  time: Time;
+};
 
 /** What a new shot has to show what is on screen: right after that shot, or the chosen one. */
 export function whatIsSeen({ outline, film, seen, look, time, chosen }: Seeing) {
