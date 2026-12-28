@@ -15,7 +15,7 @@ use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::Mesh;
 use kino_render::{Marked, Meshes, Pictures, ScenePass, Skipped, TestCard};
-use kino_session::{Drag, Play};
+use kino_session::{Clock, Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
 use crate::answer::{answer, files_as_text, line, refused};
@@ -68,6 +68,8 @@ pub struct Engine {
     history: History,
     drag: Drag,
     play: Play,
+    /// By which a film plays.
+    clock: Clock,
     remarks: Vec<Remark>,
     lines: Lines,
     /// Where it is kept, when it was opened for that.
@@ -175,6 +177,7 @@ impl Engine {
             history: History::default(),
             drag: Drag::default(),
             play: Play::default(),
+            clock: Clock::default(),
             remarks: Vec::new(),
             lines: Lines::default(),
             store: None,

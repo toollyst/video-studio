@@ -485,6 +485,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       film: "The film.",
     },
   },
+  "film.framesAt": {
+    help: "The frames of the shot at a frame of a film that come nearest to these moments of its scene. One moment can be seen several times, when the scene runs back.",
+    args: {
+      film: "The film.",
+      at: "The number of any frame of the shot.",
+      moments: "The moments of the scene.",
+    },
+  },
   "film.setFormat": {
     help: "Changes the size, the frame rate or the first timecode of a film. Only what is given changes.",
     args: {
@@ -1034,11 +1042,34 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Makes the picture on screen into a file.",
     args: {},
   },
+  "placement.align": {
+    help: "Lines these up along one axis of the world, each with all that goes along with it: where they begin, their middles or where they end. How far they reach is as they are turned at that moment. A path comes along as a whole.",
+    args: {
+      placements: "What is lined up, all in one scene.",
+      axis: "Along which axis they go: `x`, `y`, which is up and down, or `z`.",
+      to: "What of them is in one line then. `start` is their lowest number.",
+      with: "With what: the `first` of the list, which stays where it is, or how far `all` of them together reach, which is usual.",
+      at: "Instead of `with` a place on that axis, in meters. 0 with `y` is the floor.",
+      t: "The moment of the scene at which it is so. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "placement.delete": {
     help: "Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is.",
     args: {
       placement: "What goes away.",
       t: "The moment of the scene at which nothing else moves by this. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.distribute": {
+    help: "Gives these the same room between them along one axis of the world. They stay in their order, and the first and the last stay where they are. A path comes along as a whole.",
+    args: {
+      placements: "What gets the same room, all in one scene. At least three, or two with `far`.",
+      axis: "Along which axis: `x`, `y`, which is up and down, or `z`.",
+      what: "What is the same: the `gaps` from where one ends to where the next begins, which is usual, or how far it is from middle to middle.",
+      far: "So many meters. Then the last one also moves.",
+      t: "The moment of the scene at which it is so. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
     },
   },
@@ -1051,6 +1082,17 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       p: "Where, in meters. Without it in the middle.",
       q: "Its direction, as a quaternion.",
       s: "How many times bigger it is. Below 0 is mirrored.",
+    },
+  },
+  "placement.duplicate": {
+    help: "Puts these into their scene once more, or several times, with how they move, what is different only of them, also in one shot alone, and all that goes along with them. What they look at or follow among themselves is the new one then, and anything else is the same as before. The new ones are not pinned.",
+    args: {
+      placements: "What there is once more then, all in one scene.",
+      by: "How far away the new ones are in the world, in meters, at every moment. Without it they are right beside each other along x.",
+      times: "How often, from 1 to 10000. Each time it is as much further away. Without it once.",
+      t: "The moment of the scene at which it is so far away. It only makes a difference when it goes along with something that turns, or for how far these reach. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      seed: "The ids of all that is new come from this.",
     },
   },
   "placement.growBy": {
@@ -1224,6 +1266,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       across: "So many meters from left to right, from 0.01 to 100000.",
     },
   },
+  "play.loop": {
+    help: "Begins again at the end of that part, or at the end of the film when there is none.",
+    args: {
+      on: "Without it the other way than now.",
+    },
+  },
   "play.seek": {
     help: "Goes to a moment of a film, also while it plays.",
     args: {
@@ -1231,12 +1279,53 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the film.",
     },
   },
+  "play.setRange": {
+    help: "Chooses the part of a film that comes again and again. That is no change of the project.",
+    args: {
+      film: "The film.",
+      from: "The first moment. Without it, where the film begins.",
+      to: "Its last one. The frame that is seen then is in it too. Without it, where the film ends.",
+    },
+  },
+  "play.shuttle": {
+    help: "Plays a film from where it is so many times as fast, or backwards. As it is, it plays 1.",
+    args: {
+      film: "The film.",
+      rate: "From 0.1 to 32, and below 0 backwards.",
+    },
+  },
   "play.state": {
     help: "Which film plays, and the frame it is at.",
     args: {},
   },
+  "play.step": {
+    help: "Stops, and goes some frames on or back.",
+    args: {
+      frames: "How many. Below 0 it goes back.",
+    },
+  },
   "play.stop": {
     help: "Stops what plays.",
+    args: {},
+  },
+  "play.toEnd": {
+    help: "Stops, and goes to the last frame of the film.",
+    args: {},
+  },
+  "play.toPoint": {
+    help: "Stops, and goes to when what is chosen comes to a point of its path before or after this moment, within the shot.",
+    args: {
+      by: "How many points. Below 0 it goes back.",
+    },
+  },
+  "play.toShot": {
+    help: "Stops, and goes to where a shot before or after this moment begins.",
+    args: {
+      by: "How many shots. Below 0 it goes back, first of all to where this one begins.",
+    },
+  },
+  "play.toStart": {
+    help: "Stops, and goes to the first frame of the film.",
     args: {},
   },
   "play.toggle": {
@@ -1590,6 +1679,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Goes to a frame of the film.",
     args: {
       n: "Its number. The first one is 0.",
+    },
+  },
+  "view.full": {
+    help: "Shows nothing but the picture that is filmed, on the whole screen, or ends that.",
+    args: {
+      on: "Without it the other way than now.",
     },
   },
   "view.hide": {

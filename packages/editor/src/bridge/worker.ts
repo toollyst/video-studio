@@ -15,6 +15,7 @@ import type {
   Editing,
   FilmLook,
   FilmView,
+  Heard,
   InTheWay,
   Kept,
   LastOne,
@@ -398,7 +399,8 @@ function goOn(engine: Engine, { film, at }: PlayState): void {
       return;
     }
   }
-  tell({ film, at, playing: false, missed: 0, look: null });
+  const { from, to, again }: PlayState = JSON.parse(engine.ask('{"name":"play.state"}'));
+  tell({ film, at, playing: false, missed: 0, rate: 0, from, to, again, look: null });
 }
 
 /**
@@ -572,7 +574,7 @@ function playOn(now: number): void {
       readPictures(engine);
     }
   } catch (error) {
-    const said = { ...playing, playing: false };
+    const said = { ...playing, playing: false, rate: 0 };
     plays(said);
     const why = whatOf(error);
     self.postMessage(isBroken(error) ? { broken: why } : { ...said, look: null, why });
@@ -790,8 +792,12 @@ let last: Promise<void> = Promise.resolve();
 /** How many asks have no answer yet. */
 let asked = 0;
 
-self.onmessage = ({ data }: MessageEvent<Ask | Alone | Part>) => {
+self.onmessage = ({ data }: MessageEvent<Ask | Alone | Heard | Part>) => {
   if (data.do === "part") return mediaCame(data);
+  if (data.do === "heard") {
+    engine?.heard(data.device ?? undefined, data.at - performance.timeOrigin);
+    return;
+  }
   if (data.do === "alone") {
     [saver, browser, place] = [undefined, false, "nowhere"];
     for (const told of waiting.splice(0)) told(undefined);

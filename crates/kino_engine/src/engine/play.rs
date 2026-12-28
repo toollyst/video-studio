@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use kino_commands::Refusal;
-use kino_commands::others::{Seek, Toggle};
+use kino_commands::others::{Loop, Seek, SetRange, Shuttle, Toggle};
 use kino_document::{Field, FilmId, Is, Json, Project};
 use kino_evaluate::{FilmFrames, FilmMoment};
 use kino_math::Time;
-use kino_session::Play;
+use kino_session::{Play, Range};
 
 use super::Engine;
 use crate::answer::{line, refused};
@@ -33,6 +33,12 @@ impl Engine {
         line(&done.unwrap_or_else(refused))
     }
 
+    /// What a sound device counts at `now`, or `None` when none counts. As long as one does, a
+    /// film that plays stays with what is heard, however that and the computer count apart.
+    pub fn heard(&mut self, device: Option<Time>, now: Time) {
+        self.clock.heard(device, now);
+    }
+
     /// Shows the frame of the film that plays at `now`, by any clock that only goes forward.
     /// Asked for every picture of the screen, the film goes as fast as it should, and frames
     /// that there is no time for are left out. Gives nothing as long as the picture stays, and
@@ -44,7 +50,8 @@ impl Engine {
         // All views leave out the same frames, or they would show different moments.
         let stands = self.stands();
         let unfinished = if stands { 0 } else { self.unfinished() };
-        let Played(mut is) = self.next_moment(now, unfinished)?;
+        let time = self.clock.at(now);
+        let Played(mut is) = self.next_moment(time, unfinished)?;
         if !stands {
             self.show_film_moment(is.as_mut());
         }
@@ -89,8 +96,11 @@ impl Engine {
 /// ```json
 /// {"name":"play.toggle", "args":{"film":"fi_…"}}
 /// {"name":"play.seek", "args":{"film":"fi_…", "t":1764000000}}
+/// {"name":"play.shuttle", "args":{"film":"fi_…", "rate":-2}}
+/// {"name":"play.setRange", "args":{"film":"fi_…", "from":1764000000, "to":3528000000}}
+/// {"name":"play.loop", "args":{"on":true}}
 /// {"name":"play.stop"}
-/// {"film":"fi_…", "at":60, "playing":true, "missed":0}
+/// {"film":"fi_…", "at":60, "playing":true, "missed":0, "rate":1, "from":null, "to":null, "again":false}
 /// ```
 ///
 /// `at` is the number of the frame, and `missed` how many had to be left out since it began to
@@ -107,14 +117,36 @@ fn run(
         play.stop();
         return Ok(state(play, None));
     }
-    let (film, to) = match name.as_str() {
-        "play.toggle" => (Toggle::read(args)?.film, None),
+    if name == "play.loop" {
+        let on = Loop::read(args)?.on.unwrap_or(!play.again());
+        play.set_again(on);
+        return Ok(state(play, None));
+    }
+    let (film, does) = match name.as_str() {
+        "play.toggle" => (Toggle::read(args)?.film, Does::Toggle),
         "play.seek" => {
             let Seek { film, t } = Seek::read(args)?;
-            (film, Some(t))
+            (film, Does::Seek(t))
+        }
+        "play.shuttle" => {
+            let Shuttle { film, rate } = Shuttle::read(args)?;
+            if !(SLOWEST..=FASTEST).contains(&rate.abs()) {
+                let why = format!(
+                    "\"rate\" is {rate}, which is not from {SLOWEST} to {FASTEST}, or the same below 0"
+                );
+                return Err(Refusal::range(why));
+            }
+            (film, Does::Shuttle(rate))
+        }
+        "play.setRange" => {
+            let SetRange { film, from, to } = SetRange::read(args)?;
+            if from.zip(to).is_some_and(|(from, to)| from > to) {
+                return Err(Refusal::bad("\"from\" is later than \"to\""));
+            }
+            (film, Does::Choose(Range { from, to }))
         }
         _ => {
-            let there = "play.toggle, play.seek, play.stop";
+            let there = "play.toggle, play.shuttle, play.seek, play.setRange, play.loop, play.stop";
             let why = format!("there is no \"{name}\" for what plays, only {there}");
             return Err(Refusal::bad(why));
         }
@@ -123,20 +155,39 @@ fn run(
     if all.frames <= 0 {
         return Err(Refusal::bad("the film has no frame"));
     }
-    match to {
-        None => play.toggle(film, all.rate, all.frames),
-        Some(to) => play.seek(film, all.rate.frame_at(to).clamp(0, all.frames - 1)),
+    match does {
+        Does::Toggle => play.toggle(film, all.rate, all.frames),
+        Does::Shuttle(speed) => play.shuttle(film, all.rate, all.frames, speed),
+        Does::Seek(to) => play.seek(film, all.rate.frame_at(to).clamp(0, all.frames - 1)),
+        Does::Choose(range) => play.set_range(film, range),
     }
     Ok(state(play, None))
 }
 
+/// What is done with a film, once it is known that it has a frame.
+enum Does {
+    Toggle,
+    Shuttle(f64),
+    Seek(Time),
+    Choose(Range),
+}
+
+/// How many times as fast a film can play.
+const SLOWEST: f64 = 0.1;
+const FASTEST: f64 = 32.0;
+
 /// How it is now, and what is new on screen when that is asked for.
 pub fn state(play: &Play, look: Option<Json>) -> Json {
+    let Range { from, to } = play.range(play.film());
     let mut all = vec![
         ("film".into(), or_nothing(play.film())),
         ("at".into(), play.frame().write()),
         ("playing".into(), Is::Bool(play.playing()).into()),
         ("missed".into(), play.missed().write()),
+        ("rate".into(), play.speed().write()),
+        ("from".into(), from.write()),
+        ("to".into(), to.write()),
+        ("again".into(), Is::Bool(play.again()).into()),
     ];
     all.extend(look.map(|look| ("look".into(), look)));
     Is::Object(all).into()

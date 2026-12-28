@@ -87,12 +87,13 @@ pub use differs::{Differs, Where, differs, end_of, moments_of};
 pub use drawn::as_drawn;
 pub use facing::{Axes, Looks, apply, looks_back, turned_aside};
 pub use film::{
-    FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, scene_of, time_in_shot,
+    FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, pictures_at, scene_of,
+    time_in_shot,
 };
 pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
 pub use frame::{Frame, apart, leaning, swapped, times, undone, volume};
-pub use hit::{Foot, Ground, Hit, Ray, side_of};
+pub use hit::{Foot, Ground, Hit, Ray, boxes, side_of};
 pub use kept::Kept;
 pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use landing::{Landing, LetGo};

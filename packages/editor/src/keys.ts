@@ -11,16 +11,26 @@ export const KEYS = {
   "motion.deletePoints": "Delete",
   "motion.drawPath": "P",
   "motion.setPointAt": "Shift+P",
+  "placement.duplicate": "Ctrl+D",
   "placement.pin": "G",
   "placement.pinOthers": "Shift+G",
   "placement.toGround": "D",
   "plan.fit": "F",
+  "play.loop": "Ctrl+L",
+  "play.setRange": "I O",
+  "play.shuttle": "J K L",
+  "play.step": "← →",
+  "play.toEnd": "End",
+  "play.toPoint": "Ctrl+← →",
+  "play.toShot": "↑ ↓",
+  "play.toStart": "Home",
   "play.toggle": "Space",
   "shot.cutTo": "1–9",
   "shot.delete": "Delete",
   "shot.join": "Delete",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "view.full": "Ctrl+Shift+F",
   "view.setSnap": "N",
   "view.swap": "V",
   "view.tool": "B",
@@ -36,8 +46,27 @@ export function keyOf(name: Name): string | undefined {
 
 /** The key of `shot.delete` stands for these too. */
 type Too = "audio.deleteClip" | "shot.join" | "motion.deletePoints";
-/** `camera` is its number, from 1 to 9. */
-export type Pressed = { does: Exclude<keyof typeof KEYS, Too>; camera?: number };
+/**
+ * `camera` is its number, from 1 to 9. `way` is 1 on, -1 back and 0 neither, `far` whether it is a
+ * bigger step, and `end` which end of a part is meant, or that there is none any more.
+ */
+export type Pressed = {
+  does: Exclude<keyof typeof KEYS, Too>;
+  camera?: number;
+  way?: 1 | 0 | -1;
+  far?: boolean;
+  end?: "from" | "to";
+};
+const [ON, BACK] = [{ way: 1 }, { way: -1 }] as const;
+/** What goes through a film. */
+const GOES: Record<string, Pressed> = {
+  Home: { does: "play.toStart" },
+  End: { does: "play.toEnd" },
+  ArrowUp: { does: "play.toShot", ...BACK },
+  ArrowDown: { does: "play.toShot", ...ON },
+  ArrowLeft: { does: "play.step", ...BACK },
+  ArrowRight: { does: "play.step", ...ON },
+};
 
 /** What a key stands for, or nothing. */
 export function shortcut(event: KeyboardEvent): Pressed | undefined {
@@ -59,8 +88,29 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     return { does: shiftKey ? "history.redo" : "history.undo" };
   }
   if (is("k") && command && !altKey && !shiftKey) return { does: "find.open" };
+  // It means nothing in a field, where somebody may just have typed a number.
+  if (is("d") && command && !altKey && !shiftKey) return { does: "placement.duplicate" };
   if (key === "F1" && alone) return { does: "help.show" };
   if (takesText(event.target)) return;
+  const goes = GOES[key];
+  if (goes) {
+    // They choose something in there, or did so in a list.
+    const { tagName } = (event.target ?? {}) as Partial<HTMLElement>;
+    if (tagName === "INPUT" || tagName === "SELECT" || event.defaultPrevented || altKey) return;
+    if (goes.does !== "play.step") return alone ? goes : undefined;
+    if (command && !shiftKey) return { ...goes, does: "play.toPoint" };
+    return ctrlKey || metaKey ? undefined : { ...goes, far: shiftKey };
+  }
+  if (is("l") && command && !altKey && !shiftKey) return { does: "play.loop" };
+  if (is("f") && command && !altKey && shiftKey) return { does: "view.full" };
+  if (is("x") && altKey && !(ctrlKey || metaKey || shiftKey)) return { does: "play.setRange" };
+  if (alone) {
+    if (is("j")) return { does: "play.shuttle", ...BACK };
+    if (is("k")) return { does: "play.shuttle", way: 0 };
+    if (is("l")) return { does: "play.shuttle", ...ON };
+    if (is("i")) return { does: "play.setRange", end: "from" };
+    if (is("o")) return { does: "play.setRange", end: "to" };
+  }
   if (code === "Space") return alone ? { does: "play.toggle" } : undefined;
   // By their place, because not every keyboard writes numbers without Shift, and a Mac writes
   // other signs with Alt. Without its lock the block of numbers moves the caret.

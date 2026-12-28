@@ -3,13 +3,13 @@
 use std::fmt::Write;
 
 use kino_commands::Refusal;
-use kino_commands::others::{AmountRead, TimeRead};
+use kino_commands::others::{AmountRead, FramesAt, TimeRead};
 use kino_document::{
     Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
 };
 use kino_evaluate::{
-    FilmFrames, FilmMoment, Overlay, Parts, SceneMoment, first_film, scene_of, scene_time,
-    time_in_shot,
+    FilmFrames, FilmMoment, Overlay, Parts, SceneMoment, first_film, pictures_at, scene_of,
+    scene_time, time_in_shot,
 };
 use kino_frame::Camera;
 use kino_math::color::on_screen;
@@ -37,6 +37,22 @@ pub fn answer_frames(project: &Project, id: FilmId) -> Result<Json, Refusal> {
         ("frames", all.frames.write()),
         ("shots", Is::List(shots.collect()).into()),
     ]))
+}
+
+/// The answer to `film.framesAt`, see `ask.rs`.
+pub fn answer_frames_at(project: &Project, args: &FramesAt) -> Result<Json, Refusal> {
+    let (_, all) = frames_of(project, args.film)?;
+    let (shot, _) = all.at(args.at).ok_or_else(|| {
+        let last = all.frames - 1;
+        Refusal::bad(format!(
+            "the film has no frame {}, only 0 to {last}",
+            args.at
+        ))
+    })?;
+    let is = &project.shots[&shot.shot].1;
+    let pictures = pictures_at(is, all.rate, shot.frames, &args.moments);
+    let numbers: Vec<i64> = pictures.iter().map(|k| shot.first + k).collect();
+    Ok(object([("frames", numbers.write())]))
 }
 
 /// What the frames of a film are called.

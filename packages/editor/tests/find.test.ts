@@ -35,7 +35,7 @@ test("the words of other programs lead to ours", () => {
     "placement.setShow": "visibility eye 숨김",
     "view.onlyInShot": "outliner filter 거르기",
     "view.setArrows": "gizmo 기즈모 손잡이",
-    "view.setSnap": "magnet align 자석 격자 정렬",
+    "view.setSnap": "magnet align 자석 격자",
     "view.quality": "viewport 뷰포트",
     "entity.create": "object 오브젝트 actor",
     "placement.drop": "instance 인스턴스",
@@ -57,7 +57,7 @@ test("the words of other programs lead to ours", () => {
   const each = Object.entries(words).flatMap(([name, all]) =>
     all.split(" ").map((word) => [name, word] as const),
   );
-  expect(each).toHaveLength(51);
+  expect(each).toHaveLength(50);
   for (const [name, word] of each) expect(names(word), word).toContain(name);
   for (const ours of Object.values(synonyms).flat()) expect(names(ours), ours).not.toEqual([]);
 });

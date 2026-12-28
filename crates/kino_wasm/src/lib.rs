@@ -253,12 +253,16 @@ impl Engine {
         self.engine.play(command)
     }
 
+    /// See `kino_engine::Engine::heard`. The device counts seconds.
+    pub fn heard(&mut self, device: Option<f64>, now: f64) {
+        self.engine
+            .heard(device.map(|s| time(s * 1000.0)), time(now));
+    }
+
     /// See `kino_engine::Engine::play_on`. The clock counts milliseconds.
     #[wasm_bindgen(js_name = playOn)]
     pub fn play_on(&mut self, now: f64) -> Option<String> {
-        let flicks = now * kino_engine::FLICKS_PER_SECOND as f64 / 1000.0;
-        let now = Time::from_flicks(flicks.round() as i64);
-        self.engine.play_on(now)
+        self.engine.play_on(time(now))
     }
 
     /// A small picture of a shot or an entity: its fingerprint, width, height and points. Nothing
@@ -348,6 +352,11 @@ impl Engine {
         let moment = kino_engine::sample(Time::from_flicks(flicks as i64));
         self.engine.show_frame(&moment);
     }
+}
+
+fn time(milliseconds: f64) -> Time {
+    let flicks = milliseconds * kino_engine::FLICKS_PER_SECOND as f64 / 1000.0;
+    Time::from_flicks(flicks.round() as i64)
 }
 
 fn picture_key(key: &str) -> PictureKey {

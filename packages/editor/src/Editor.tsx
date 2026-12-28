@@ -69,7 +69,7 @@ import { Getting } from "./jobs/Getting.tsx";
 import { shortcut, takesText, UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import type { Carried, Vary } from "./move/carry.ts";
-import { together } from "./move/command.ts";
+import { leading, together } from "./move/command.ts";
 import type { Drawer, Drawn } from "./move/draw.ts";
 import { pathInWorld, wayInside } from "./move/frame.ts";
 import {
@@ -110,6 +110,7 @@ import type { SetFile } from "./scene/SetPicker.tsx";
 import { type Show, seen as see } from "./seen.ts";
 import { remember, remembered, within } from "./sizes.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
+import { ALL, faster, nextOf, partWith, shotStart } from "./timeline/play.ts";
 import { lengthOf, Strip, whatIsSeen } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import type { Exporter } from "./top/Export.tsx";
@@ -122,6 +123,7 @@ import { Undo } from "./values/Undo.tsx";
 import { type Around, around, eyeOf, nearer, START, turned } from "./view/around.ts";
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
+import { isFull, showFull } from "./view/full.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
 import { type Quality, View } from "./view/View.tsx";
@@ -250,6 +252,10 @@ export function Editor() {
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
+  /** What was made once more last, and of what. */
+  const copied = useRef<{ from: string[]; made: string[] } | undefined>(undefined);
+  /** What is being made once more right now. */
+  const copying = useRef(Promise.resolve<string[] | undefined>(undefined));
   /** Whether several are turned and sized around their middle. */
   const [asOne, setAsOne] = useState(true);
   /** What was turned by hand and looks somewhere instead, and why that did not show. */
@@ -270,6 +276,16 @@ export function Editor() {
   const [begins, setBegins] = useState<false | "soon" | "told">(false);
   /** How many frames were left out since it began to play. */
   const [missed, setMissed] = useState(0);
+  /** How many times as fast it plays, and what comes again and again. */
+  const [rates, setRates] = useState(0);
+  const [part, setPart] = useState(ALL);
+  const [loops, setLoops] = useState(false);
+  /** The same as somebody wants it, before the engine has said so. */
+  const wants = useRef({ rate: 0, part: ALL, asks: 0 });
+  /** Where somebody went who goes on from there before that is drawn. */
+  const went = useRef<number>(undefined);
+  /** Whether K is held down, and whether J or L goes slowly meanwhile. */
+  const slowly = useRef({ k: false, goes: false });
   /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
   const going = useRef(0);
   /** Whether the engine stopped before it said what became of the last thing that was done. */
@@ -313,6 +329,8 @@ export function Editor() {
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
   const [engine, setEngine] = useState<Engine>();
+  /** Whether a sound device counts the time of a film that plays. */
+  const counts = useValue(engine?.device.counts);
   /** The engine that runs now. A stopped one is still shown, but has nothing to say any more. */
   const running = useRef<Engine>(undefined);
   const [store] = useState(() => new Store());
@@ -582,6 +600,11 @@ export function Editor() {
     }
     setPlaying(now.playing);
     setMissed(now.missed);
+    const { rate: rates, from, to } = now;
+    setRates(rates);
+    setLoops(now.again);
+    setPart((old) => (old.from === from && old.to === to ? old : { from, to }));
+    if (wants.current.asks === 0) Object.assign(wants.current, { rate: rates, part: { from, to } });
     if (now.look) setLook(now.look);
     if (now.why) setTrouble({ why: now.why, restart: true });
   });
@@ -633,6 +656,7 @@ export function Editor() {
 
   /** What is not looked at does not play. */
   function stop() {
+    wants.current.rate = 0;
     running.current?.play("play.stop").catch(() => {});
   }
 
@@ -833,7 +857,11 @@ export function Editor() {
     const { name, args } = command;
     const isTurn = name === "placement.turnBy" || name === "placement.growBy";
     const isOne = isTurn || name === "placement.setParent" || name === "placement.delete";
-    const isSome = name === "placement.toGround";
+    const isSome =
+      name === "placement.toGround" ||
+      name === "placement.align" ||
+      name === "placement.distribute" ||
+      name === "placement.duplicate";
     if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
     const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
@@ -843,6 +871,8 @@ export function Editor() {
     return { ...its, args: { ...its.args, ...now.when }, seenShot: now.shot } as Command;
   });
 
+  /** What the last command changed that made something once more. */
+  const changed = useRef<Done["changed"]>([]);
   /** Everything that changes the project goes through here. */
   const tell = useCallback(
     async (command: Command, inTurn = false): Promise<Done | Refused | undefined> => {
@@ -866,6 +896,8 @@ export function Editor() {
         setBaked(said.baked);
         setGone(said.targetGone?.length ?? 0);
         setLeftOut(said.left);
+        if (name === "placement.duplicate" || name === "drag.commit")
+          changed.current = said.changed;
         return said;
       } catch (error) {
         refuse(error);
@@ -1229,7 +1261,9 @@ export function Editor() {
     const one = touched.placements[handle ? 0 : at];
     const place = handle?.at ?? first?.at;
     if (!place || !one) return undefined;
-    const { goes, stays, by, only } = hold(touched, whole ? "whole" : "drag", place);
+    // Then these stay where they are, and new ones go.
+    const isWhole = whole || alone;
+    const { goes, stays, by, only } = hold(touched, isWhole ? "whole" : "drag", place);
     const tell = () => stays[0] !== undefined && refuse(`Not everything moves: ${stays[0]}`);
     tell();
     if (goes.length === 0) {
@@ -1242,18 +1276,78 @@ export function Editor() {
         ? " · time stands still here, so it is one and the same moment"
         : "";
     const says = one.moves ? `Here at ${touched.moment.says}${stands}` : "Stands here all the time";
-    const started = startDrag("batch", touched.moment.shot, turn);
+    const started = startDrag(alone ? "placement.duplicate" : "batch", moment.shot, turn);
     const ids = goes.map(({ args }) => args.placement);
     const is = touched.where[touched.placements.findIndex(({ id }) => id === ids[0])];
     const from = is && "p" in is ? is.p : place;
-    const args = (way: Point) => together(whole ? "Move the whole path" : "Move", goes, way);
+    const its = { placements: ids, ...moment.when, seed: newId("sd") };
+    const args = (way: Point) =>
+      alone ? { ...its, by: way } : together(whole ? "Move the whole path" : "Move", goes, way);
     const goesOn = goingWith(touched, started, { ids, from, by, only, args });
     return {
       ...goesOn,
-      says: whole ? "Moves the whole path" : says,
-      commit: () => goesOn.commit().then(() => void tell()),
+      says: alone ? "Once more, here" : whole ? "Moves the whole path" : says,
+      commit: async () => {
+        changed.current = [];
+        await goesOn.commit();
+        if (alone) chooseNew(ids);
+        tell();
+      },
     };
   }
+
+  /** Chooses what there is once more now. `from` is what it is a copy of. */
+  function chooseNew(from: string[] | undefined) {
+    const rows = changed.current.flatMap((one) => (one.list === "placements" ? [one.row] : []));
+    const is = new Set(rows.map((row) => row?.id));
+    // What goes along with another new one is only a part of that.
+    const made = rows.flatMap((row) => (row && !is.has(row.parent?.placement) ? [row.id] : []));
+    if (made.length === 0) return;
+    copied.current = from && { from, made };
+    chooseAll(made);
+  }
+
+  /** Where the middle of some of these is now. Nothing when nobody knows it of each. */
+  async function middleOf(placements: string[]): Promise<Point | undefined> {
+    const said = await engine?.ask("where", { placements, t: overTime.t ?? 0 });
+    if (!said || !("all" in said)) return undefined;
+    const all = said.all.flatMap((is) => ("p" in is ? [is.p] : []));
+    if (all.length < placements.length || all.length === 0) return undefined;
+    const sum = (i: 0 | 1 | 2) => all.reduce((sum, p) => sum + p[i], 0) / all.length;
+    return [sum(0), sum(1), sum(2)];
+  }
+
+  /**
+   * Puts these there once more. While what this made last is still chosen, it goes as far again
+   * as that is away by now.
+   */
+  function duplicate(given: Partial<Args["placement.duplicate"]>) {
+    // Whoever presses again before it is there means the one that comes.
+    const next = copying.current.then((made) => copyOf(given, made));
+    const made = next.then((done) => (done ? copied.current?.made : undefined));
+    copying.current = made;
+    made.then(() => {
+      if (copying.current === made) copying.current = Promise.resolve(undefined);
+    });
+    return next;
+  }
+  async function copyOf(given: Partial<Args["placement.duplicate"]>, made: string[] | undefined) {
+    const those = made ?? leading(picked, (id) => parentOf(id)).map(({ id }) => id);
+    const placements = given.placements ?? those;
+    const last = copied.current;
+    const same = last && String([...last.made].sort()) === String([...placements].sort());
+    let by = given.by;
+    if (same && !by && (given.times ?? 1) === 1) {
+      await idle();
+      const [was, is] = await Promise.all([middleOf(last.from), middleOf(last.made)]);
+      if (was && is) by = was.map((x, i) => Math.round(((is[i] ?? 0) - x) * 1e6) / 1e6) as Point;
+    }
+    const seed = given.seed ?? newId("sd");
+    const done = await command("placement.duplicate", { ...given, placements, by, seed });
+    if (done) chooseNew((given.times ?? 1) === 1 ? placements : undefined);
+    return done;
+  }
+  const parentOf = (id: string) => outline && byId(outline.placements, id)?.parent?.placement;
 
   /** The chosen point of a path, when the arrows are at that. */
   function pointOf({ handle }: Touched): Held | undefined {
@@ -1384,7 +1478,54 @@ export function Editor() {
   }
 
   /** The frame somebody sees who does something right now. */
-  const atOnce = () => (playing ? heard.current : n);
+  const atOnce = () => went.current ?? (playing ? heard.current : n);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another frame is when
+  useLayoutEffect(() => {
+    went.current = undefined;
+  }, [n]);
+
+  /** Stops there. */
+  function stopAt(to: number) {
+    const { frames } = seen;
+    if (!frames) return refused("badValue", "No film is seen now");
+    if (playing) stop();
+    const there = Math.min(Math.max(to, 0), frames.frames - 1);
+    // Nothing is drawn anew when it is there already.
+    if (there !== n) went.current = there;
+    go({ moment: startOf(there, frames.fps) });
+  }
+
+  /** The points of what is chosen, as frames of the shot that is on screen. */
+  async function toPoint(by: number) {
+    const at = atOnce();
+    const engine = running.current;
+    if (!engine || !filmId) return;
+    const placements = picked.map(({ id }) => id);
+    const its = await engine.ask("motion.path", { placements });
+    if ("refused" in its) return its;
+    const paths = its.paths.flatMap((path) => ("points" in path ? path.points : []));
+    const moments = paths.flatMap(({ t }) => t ?? []);
+    const said = await engine.ask("film.framesAt", { film: filmId, at, moments });
+    if ("refused" in said) return said;
+    const to = nextOf(said.frames, at, by);
+    if (to !== undefined) stopAt(to);
+  }
+
+  /** What J, K and L do, by themselves and while K is held down. */
+  function shuttle(way: 1 | 0 | -1, held: boolean) {
+    const is = slowly.current;
+    if (way === 0) {
+      is.k = true;
+      if (!held) act("play.stop");
+    } else if (!is.k) {
+      if (!held) act("play.shuttle", { rate: faster(wants.current.rate, way) });
+    } else if (!held) {
+      act("play.step", { frames: way });
+    } else if (!is.goes) {
+      is.goes = true;
+      act("play.shuttle", { rate: way / 2 });
+    }
+  }
 
   /** Lets somebody choose a sound, which begins at the frame somebody sees who does it. */
   async function addSound({ track }: Args["sound.add"]) {
@@ -1473,6 +1614,7 @@ export function Editor() {
       return;
     }
     if (event.key === "Escape") {
+      if (isFull(front.current)) return act("view.full", { on: false });
       setTool(false);
       setHere(undefined);
       // Not when it called off what a hand did with them, nor as long as it is held down then.
@@ -1482,11 +1624,20 @@ export function Editor() {
     if (!pressed) return;
     // Right now, or the browser does something else with it.
     event.preventDefault();
-    const { does, camera } = pressed;
+    const { does, camera, way = 0, far, end } = pressed;
     if (/^history/.test(does)) return act(does);
+    if (does === "play.shuttle") return shuttle(way, event.repeat);
+    if (does === "play.step") return act(does, { frames: far ? way * 10 : way });
+    if (does === "play.toShot" || does === "play.toPoint") return act(does, { by: way });
     // The others do nothing more as long as they are held down.
     if (event.repeat) return;
     if (does === "help.show") return explain(event);
+    if (does === "play.setRange") {
+      const { frames } = seen;
+      if (!frames) return;
+      const { from, to } = end ? partWith(wants.current.part, end, atOnce(), frames) : ALL;
+      return act(does, { ...(from !== null && { from }), ...(to !== null && { to }) });
+    }
     if (does === "shot.delete" && on) return act("motion.deletePoints");
     if (does === "plan.fit") return act(does, { what: "chosen" });
     if (does === "shot.delete" && joint) return act("shot.join");
@@ -1508,7 +1659,13 @@ export function Editor() {
   }
   const release = useEffectEvent((event: KeyboardEvent) => {
     // This is when a button would be pressed.
-    if (keyOf(event)?.does === "play.toggle") event.preventDefault();
+    const { does, way } = keyOf(event) ?? {};
+    if (does === "play.toggle") event.preventDefault();
+    if (does !== "play.shuttle") return;
+    const is = slowly.current;
+    if (way === 0) is.k = false;
+    if (is.goes) act("play.stop");
+    is.goes = false;
   });
   const hide = useEffectEvent(() => {
     // A hidden page gets no pictures, and all of them would count as missed.
@@ -1856,7 +2013,43 @@ export function Editor() {
       }
       return said;
     },
-    "play.stop": () => running.current?.play("play.stop"),
+    "play.stop": () => {
+      wants.current.rate = 0;
+      return running.current?.play("play.stop");
+    },
+    "play.shuttle": async (args) => {
+      const no = unseen(args.film);
+      if (no) return no;
+      const is = wants.current;
+      is.rate = args.rate;
+      is.asks++;
+      const said = await running.current?.play("play.shuttle", args).catch(() => undefined);
+      is.asks--;
+      return said;
+    },
+    "play.setRange": async (args) => {
+      const no = unseen(args.film);
+      if (no) return no;
+      const is = wants.current;
+      is.part = { from: args.from ?? null, to: args.to ?? null };
+      is.asks++;
+      const said = await running.current?.play("play.setRange", args).catch(() => undefined);
+      is.asks--;
+      return said;
+    },
+    "play.loop": (args) => running.current?.play("play.loop", args),
+    "play.step": ({ frames }) => stopAt(atOnce() + frames),
+    "play.toShot": ({ by }) => {
+      const { frames } = seen;
+      return frames && stopAt(shotStart(frames, atOnce(), by));
+    },
+    "play.toPoint": ({ by }) => toPoint(by),
+    "play.toStart": () => stopAt(0),
+    "play.toEnd": () => stopAt(Number.MAX_SAFE_INTEGER),
+    "view.full": async ({ on }) =>
+      (await showFull(front.current, on ?? undefined))
+        ? undefined
+        : refused("badValue", "nothing that is filmed is on screen"),
     "project.saved": async () => {
       if ((store.saving.value?.state ?? "none") === "none") {
         return refused("badValue", "nothing is saved");
@@ -1983,6 +2176,11 @@ export function Editor() {
       return command("placement.unpin", { placements: placements ?? pinned });
     },
     "placement.pinOthers": pinOthers,
+    "placement.align": ({ placements = picked.map(({ id }) => id), ...more }) =>
+      command("placement.align", { placements, ...more }),
+    "placement.distribute": ({ placements = picked.map(({ id }) => id), ...more }) =>
+      command("placement.distribute", { placements, ...more }),
+    "placement.duplicate": duplicate,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
     "placement.setShow": ({ placements = every.map(({ id }) => id), picture }) =>
       command("placement.setShow", { placements, picture: picture ?? !every[0]?.shown }),
@@ -2146,6 +2344,10 @@ export function Editor() {
       read={read}
       playing={playing}
       missed={missed}
+      silent={playing && counts === false}
+      rate={rates}
+      part={part}
+      again={loops}
       disabled={!ready}
       strip={
         settings && (
@@ -2430,6 +2632,7 @@ export function Editor() {
                 baked={baked}
                 gone={gone}
                 left={leftOut}
+                many={picked.length}
                 now={overTime}
                 drag={startDrag}
                 run={run}

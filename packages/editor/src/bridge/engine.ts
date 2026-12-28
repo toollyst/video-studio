@@ -1,3 +1,4 @@
+import { Device } from "./device.ts";
 import { EMPTY } from "./empty.ts";
 import { newId } from "./id.ts";
 import { type JobArgs, JobList, type JobName } from "./job-list.ts";
@@ -99,6 +100,8 @@ const sized = (size: Size): ViewChange =>
 /** There is no graphics card, or the browser does not give one now. */
 export class NoCard extends Error {}
 
+type PlayName = "play.stop" | "play.shuttle" | "play.setRange" | "play.loop";
+
 /** The part of a `Worker` that is needed here, so that tests can stand in for it. */
 export type Line = Pick<Worker, "postMessage" | "terminate"> & {
   onmessage: ((event: MessageEvent<Answer | Lost | Played | News>) => void) | null;
@@ -150,6 +153,8 @@ export class Engine {
   /** What is only fetched when it is needed. It outlives the engine too. */
   readonly parts: Parts;
   #leaveParts: () => void;
+  /** The sound device by which a film plays. */
+  readonly device = new Device((heard) => this.#line.postMessage(heard));
   #small = new SmallPictures((all) => this.#ask({ do: "wantSmall", all }));
 
   constructor(line: Line, store?: Store, jobs = new JobList(), parts = new Parts()) {
@@ -438,6 +443,8 @@ export class Engine {
   }
 
   #played(now: PlayState & Partial<Played>): void {
+    if (now.playing) this.device.begin();
+    else this.device.stop();
     if (now.views) this.#shown(now.views);
     this.onplay(now);
   }
@@ -445,11 +452,15 @@ export class Engine {
   /** Plays a film, goes to a moment of it, in flicks, or stops it. Nothing in it changes. */
   async play(name: "play.toggle", args: { film: string }): Promise<PlayState | Refused>;
   async play(name: "play.seek", args: { film: string; t: number }): Promise<PlayState | Refused>;
-  async play(name: "play.stop"): Promise<PlayState | Refused>;
+  async play(name: PlayName, args?: object): Promise<PlayState | Refused>;
   async play(name: string, args?: object): Promise<PlayState | Refused> {
     const command = JSON.stringify({ name, args });
+    // Now, because browsers only allow it to whoever just pressed something.
+    const begins = name === "play.toggle" || name === "play.shuttle";
+    if (begins) this.device.begin();
     const said: PlayState | Refused = JSON.parse(await this.#ask({ do: "play", command }));
     if ("at" in said) this.#played(said);
+    else if (begins) this.device.stop();
     return said;
   }
 
@@ -648,6 +659,7 @@ export class Engine {
 
   #fail(why: string): void {
     this.#gone ||= why;
+    this.device.close();
     this.#leaveParts();
     const next = this.#next;
     this.#next = undefined;

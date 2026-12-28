@@ -41,6 +41,9 @@ test("a key means the same on every keyboard", () => {
     ["Ctrl+Digit1 1", "Linux", undefined],
     ["AltGraph+Digit2 @", "Win32", undefined],
     ["Ctrl+KeyB b", "Linux", "shot.split"],
+    ["Ctrl+KeyD d", "Linux", "placement.duplicate"],
+    ["Meta+KeyD d", "MacIntel", "placement.duplicate"],
+    ["Ctrl+KeyD ㅇ", "Linux", "placement.duplicate"],
     ["Meta+KeyB b", "MacIntel", "shot.split"],
     ["Ctrl+KeyB b", "MacIntel", undefined],
     ["Ctrl+KeyB ㅠ", "Linux", "shot.split"],
@@ -63,10 +66,13 @@ test("a key means the same on every keyboard", () => {
 test("every key that is told is one that is heard, and the other way round", () => {
   const heard = Object.entries(KEYS).map(([name, keys]) => {
     const how = keys
+      .replace(/(?<=[^+]) .*/, "")
       .replace("1–9", "Digit7 7")
+      .replace("←", "ArrowLeft ArrowLeft")
+      .replace("↑", "ArrowUp ArrowUp")
       .replace(/\b[A-Z]$/, (key) => `Key${key} ${key}`)
       .replace("Space", "Space  ")
-      .replace(/^(Delete|F1)$/, "$1 $1");
+      .replace(/^(Delete|F1|Home|End)$/, "$1 $1");
     // The same key stands for all four.
     const does = name.replace(/audio.deleteClip|shot.join|motion.deletePoints/, "shot.delete");
     expect(press(how), keys).toBe(does + (keys.includes("9") ? "7" : ""));
@@ -80,6 +86,55 @@ test("every key that is told is one that is heard, and the other way round", () 
   vi.stubGlobal("navigator", { platform: "MacIntel" });
   const mac = (["history.undoThis", "help.show", "view.look"] as const).map(keyOf);
   expect(mac).toEqual(["⌘+⌥+Z", "Fn F1", undefined]);
+});
+
+test("a film is gone through with the keys that editing programs have", () => {
+  vi.stubGlobal("navigator", { platform: "Linux" });
+  const hear = (chord: string, key: string, target: object = element("MAIN"), more = {}) => {
+    const held = chord.split("+");
+    const code = held.pop();
+    const [ctrlKey, altKey, shiftKey] = ["Ctrl", "Alt", "Shift"].map((one) => held.includes(one));
+    const getModifierState = () => false;
+    const event = { key, code, ctrlKey, metaKey: false, altKey, shiftKey, getModifierState };
+    return shortcut({ ...event, target, ...more } as never);
+  };
+  for (const [chord, key, means] of [
+    ["KeyJ", "j", { does: "play.shuttle", way: -1 }],
+    ["KeyK", "k", { does: "play.shuttle", way: 0 }],
+    ["KeyL", "ㅣ", { does: "play.shuttle", way: 1 }],
+    ["Ctrl+KeyL", "l", { does: "play.loop" }],
+    ["KeyI", "i", { does: "play.setRange", end: "from" }],
+    ["KeyO", "o", { does: "play.setRange", end: "to" }],
+    ["Alt+KeyX", "≈", { does: "play.setRange" }],
+    ["ArrowLeft", "ArrowLeft", { does: "play.step", way: -1, far: false }],
+    ["Shift+ArrowRight", "ArrowRight", { does: "play.step", way: 1, far: true }],
+    ["Ctrl+ArrowRight", "ArrowRight", { does: "play.toPoint", way: 1 }],
+    ["Ctrl+Shift+ArrowRight", "ArrowRight", undefined],
+    ["Alt+ArrowLeft", "ArrowLeft", undefined],
+    ["Shift+ArrowUp", "ArrowUp", undefined],
+    ["ArrowDown", "ArrowDown", { does: "play.toShot", way: 1 }],
+    ["Home", "Home", { does: "play.toStart" }],
+    ["Ctrl+End", "End", undefined],
+    ["Ctrl+Shift+KeyF", "F", { does: "view.full" }],
+    ["Ctrl+KeyF", "f", undefined],
+  ] as const) {
+    expect(hear(chord, key), chord).toEqual(means);
+    expect(hear(chord, key, undefined, { isComposing: true }), chord).toBeUndefined();
+    const arrows = /Arrow|Home|End/.test(chord);
+    for (const [tag, type] of [
+      ["INPUT", "range"],
+      ["SELECT", "select-one"],
+    ] as const) {
+      const said = hear(chord, key, element(tag, { type }));
+      expect(said, `${chord} in ${tag}`).toEqual(arrows ? undefined : means);
+    }
+    // A list has taken it for itself.
+    const taken = hear(chord, key, undefined, { defaultPrevented: true });
+    expect(taken, chord).toEqual(arrows ? undefined : means);
+    if (!chord.includes("Ctrl")) {
+      expect(hear(chord, key, element("INPUT", { type: "text" })), chord).toBeUndefined();
+    }
+  }
 });
 
 test("where somebody writes, letters and numbers stay what they are", () => {

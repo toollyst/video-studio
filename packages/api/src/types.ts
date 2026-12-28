@@ -67,8 +67,11 @@ export type CommandName =
   | "motion.stretch"
   | "motion.toAxes"
   | "motion.toPath"
+  | "placement.align"
   | "placement.delete"
+  | "placement.distribute"
   | "placement.drop"
+  | "placement.duplicate"
   | "placement.growBy"
   | "placement.move"
   | "placement.pin"
@@ -124,6 +127,7 @@ export type QuestionName =
   | "engine.views"
   | "entity.mesh"
   | "film.frames"
+  | "film.framesAt"
   | "film.sounds"
   | "history.list"
   | "history.size"
@@ -198,8 +202,16 @@ export type AppName =
   | "plan.pan"
   | "plan.turn"
   | "plan.zoom"
+  | "play.loop"
   | "play.seek"
+  | "play.setRange"
+  | "play.shuttle"
+  | "play.step"
   | "play.stop"
+  | "play.toEnd"
+  | "play.toPoint"
+  | "play.toShot"
+  | "play.toStart"
   | "play.toggle"
   | "point.choose"
   | "problems.show"
@@ -224,6 +236,7 @@ export type AppName =
   | "view.chooseAt"
   | "view.chooseIn"
   | "view.frame"
+  | "view.full"
   | "view.hide"
   | "view.look"
   | "view.onlyInShot"
@@ -853,6 +866,15 @@ export type Args = {
   "film.frames": {
     /** The film. */
     film: string;
+  };
+  /** The frames of the shot at a frame of a film that come nearest to these moments of its scene. One moment can be seen several times, when the scene runs back. */
+  "film.framesAt": {
+    /** The film. */
+    film: string;
+    /** The number of any frame of the shot. */
+    at: number;
+    /** The moments of the scene. */
+    moments: number[];
   };
   /** Changes the size, the frame rate or the first timecode of a film. Only what is given changes. */
   "film.setFormat": {
@@ -1485,11 +1507,43 @@ export type Args = {
   "picture.add": Record<string, never>;
   /** Makes the picture on screen into a file. */
   "picture.save": Record<string, never>;
+  /** Lines these up along one axis of the world, each with all that goes along with it: where they begin, their middles or where they end. How far they reach is as they are turned at that moment. A path comes along as a whole. */
+  "placement.align": {
+    /** What is lined up, all in one scene. */
+    placements: string[];
+    /** Along which axis they go: `x`, `y`, which is up and down, or `z`. */
+    axis: "x" | "y" | "z";
+    /** What of them is in one line then. `start` is their lowest number. */
+    to: "start" | "middle" | "end";
+    /** With what: the `first` of the list, which stays where it is, or how far `all` of them together reach, which is usual. */
+    with?: "first" | "all" | null | undefined;
+    /** Instead of `with` a place on that axis, in meters. 0 with `y` is the floor. */
+    at?: number | null | undefined;
+    /** The moment of the scene at which it is so. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** Takes something out of its scene, with its motion. The entity stays. What looked at it goes on looking where it was last. What went along with it goes by itself, from where that is. */
   "placement.delete": {
     /** What goes away. */
     placement: string;
     /** The moment of the scene at which nothing else moves by this. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
+  /** Gives these the same room between them along one axis of the world. They stay in their order, and the first and the last stay where they are. A path comes along as a whole. */
+  "placement.distribute": {
+    /** What gets the same room, all in one scene. At least three, or two with `far`. */
+    placements: string[];
+    /** Along which axis: `x`, `y`, which is up and down, or `z`. */
+    axis: "x" | "y" | "z";
+    /** What is the same: the `gaps` from where one ends to where the next begins, which is usual, or how far it is from middle to middle. */
+    what?: "gaps" | "middles" | null | undefined;
+    /** So many meters. Then the last one also moves. */
+    far?: number | null | undefined;
+    /** The moment of the scene at which it is so. Without one the beginning. */
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
@@ -1508,6 +1562,21 @@ export type Args = {
     q?: [number, number, number, number] | null | undefined;
     /** How many times bigger it is. Below 0 is mirrored. */
     s?: [number, number, number] | null | undefined;
+  };
+  /** Puts these into their scene once more, or several times, with how they move, what is different only of them, also in one shot alone, and all that goes along with them. What they look at or follow among themselves is the new one then, and anything else is the same as before. The new ones are not pinned. */
+  "placement.duplicate": {
+    /** What there is once more then, all in one scene. */
+    placements: string[];
+    /** How far away the new ones are in the world, in meters, at every moment. Without it they are right beside each other along x. */
+    by?: [number, number, number] | null | undefined;
+    /** How often, from 1 to 10000. Each time it is as much further away. Without it once. */
+    times?: number | null | undefined;
+    /** The moment of the scene at which it is so far away. It only makes a difference when it goes along with something that turns, or for how far these reach. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The ids of all that is new come from this. */
+    seed: string;
   };
   /** Makes something so many times as large as it is, in all directions or in one. */
   "placement.growBy": {
@@ -1704,6 +1773,11 @@ export type Args = {
     /** So many meters from left to right, from 0.01 to 100000. */
     across: number;
   };
+  /** Begins again at the end of that part, or at the end of the film when there is none. */
+  "play.loop": {
+    /** Without it the other way than now. */
+    on?: boolean | null | undefined;
+  };
   /** Goes to a moment of a film, also while it plays. */
   "play.seek": {
     /** The film. */
@@ -1711,10 +1785,45 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
+  /** Chooses the part of a film that comes again and again. That is no change of the project. */
+  "play.setRange": {
+    /** The film. */
+    film: string;
+    /** The first moment. Without it, where the film begins. */
+    from?: number | null | undefined;
+    /** Its last one. The frame that is seen then is in it too. Without it, where the film ends. */
+    to?: number | null | undefined;
+  };
+  /** Plays a film from where it is so many times as fast, or backwards. As it is, it plays 1. */
+  "play.shuttle": {
+    /** The film. */
+    film: string;
+    /** From 0.1 to 32, and below 0 backwards. */
+    rate: number;
+  };
   /** Which film plays, and the frame it is at. */
   "play.state": Record<string, never>;
+  /** Stops, and goes some frames on or back. */
+  "play.step": {
+    /** How many. Below 0 it goes back. */
+    frames: number;
+  };
   /** Stops what plays. */
   "play.stop": Record<string, never>;
+  /** Stops, and goes to the last frame of the film. */
+  "play.toEnd": Record<string, never>;
+  /** Stops, and goes to when what is chosen comes to a point of its path before or after this moment, within the shot. */
+  "play.toPoint": {
+    /** How many points. Below 0 it goes back. */
+    by: number;
+  };
+  /** Stops, and goes to where a shot before or after this moment begins. */
+  "play.toShot": {
+    /** How many shots. Below 0 it goes back, first of all to where this one begins. */
+    by: number;
+  };
+  /** Stops, and goes to the first frame of the film. */
+  "play.toStart": Record<string, never>;
   /** Plays a film from where it is, or stops it. */
   "play.toggle": {
     /** The film. */
@@ -2050,6 +2159,11 @@ export type Args = {
   "view.frame": {
     /** Its number. The first one is 0. */
     n: number;
+  };
+  /** Shows nothing but the picture that is filmed, on the whole screen, or ends that. */
+  "view.full": {
+    /** Without it the other way than now. */
+    on?: boolean | null | undefined;
   };
   /** Folds the small picture away, or shows it again. */
   "view.hide": Record<string, never>;
@@ -2443,6 +2557,10 @@ export type Answers = {
   "film.choose": Record<string, never> | Refused;
   "film.create": Done | Refused;
   "film.frames": FilmFrames | Refused;
+  "film.framesAt": {
+    /** Their numbers in the film, from the first one on. */
+    frames: number[];
+  } | Refused;
   "film.setFormat": Done | Refused;
   "film.setGrade": Done | Refused;
   "film.sounds": FilmSounds | Refused;
@@ -2522,8 +2640,11 @@ export type Answers = {
   "path.to": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
+  "placement.align": Done | Refused;
   "placement.delete": Done | Refused;
+  "placement.distribute": Done | Refused;
   "placement.drop": Done | Refused;
+  "placement.duplicate": Done | Refused;
   "placement.growBy": Done | Refused;
   "placement.hold": Record<string, never> | Refused;
   "placement.move": Done | Refused;
@@ -2545,9 +2666,17 @@ export type Answers = {
   "plan.pan": Record<string, never> | Refused;
   "plan.turn": Record<string, never> | Refused;
   "plan.zoom": Record<string, never> | Refused;
+  "play.loop": PlayState | Refused;
   "play.seek": PlayState | Refused;
+  "play.setRange": PlayState | Refused;
+  "play.shuttle": PlayState | Refused;
   "play.state": PlayState;
+  "play.step": Record<string, never> | Refused;
   "play.stop": PlayState | Refused;
+  "play.toEnd": Record<string, never> | Refused;
+  "play.toPoint": Record<string, never> | Refused;
+  "play.toShot": Record<string, never> | Refused;
+  "play.toStart": Record<string, never> | Refused;
   "play.toggle": PlayState | Refused;
   "point.choose": Record<string, never> | Refused;
   "problems.show": Record<string, never> | Refused;
@@ -2611,6 +2740,7 @@ export type Answers = {
   "view.chooseAt": Record<string, never> | Refused;
   "view.chooseIn": Record<string, never> | Refused;
   "view.frame": Record<string, never> | Refused;
+  "view.full": Record<string, never> | Refused;
   "view.hide": Record<string, never> | Refused;
   "view.inBox": {
     placements: string[];
@@ -3370,6 +3500,13 @@ export type PlayState = {
   playing: boolean;
   /** How many frames were left out since it began to play. */
   missed: number;
+  /** How many times as fast it plays, below 0 backwards, and 0 when it does not. */
+  rate: number;
+  /** The part of the film that comes again and again, from its first moment to its last one. `null` is where the film begins or ends. */
+  from: number | null;
+  to: number | null;
+  /** Whether it begins again at its end. */
+  again: boolean;
 };
 
 export type Point = [number, number, number];
