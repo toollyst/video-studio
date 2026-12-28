@@ -91,7 +91,7 @@ pub use film::{
 };
 pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
-pub use frame::{Frame, apart, leaning, swapped, times, undone};
+pub use frame::{Frame, apart, leaning, swapped, times, undone, volume};
 pub use hit::{Foot, Ground, Hit, Ray, side_of};
 pub use kept::Kept;
 pub use keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};

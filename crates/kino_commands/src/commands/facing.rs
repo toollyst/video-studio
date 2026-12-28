@@ -50,7 +50,28 @@ define! {
     }
 }
 
-fn set_facing(work: &mut Work, args: SetFacing) -> Done {
+impl SetFacing {
+    /// It is turned by hand.
+    pub fn stand(placement: PlacementId, into: Option<LayerId>) -> Self {
+        Self {
+            placement,
+            kind: "stand".into(),
+            reach: None,
+            backwards: None,
+            tilt: None,
+            early: None,
+            t: None,
+            film_t: None,
+            target: None,
+            part: None,
+            take: None,
+            layer: None,
+            into,
+        }
+    }
+}
+
+pub fn set_facing(work: &mut Work, args: SetFacing) -> Done {
     let id = args.placement;
     let scene = work.placement(id)?.0;
     let extra = [

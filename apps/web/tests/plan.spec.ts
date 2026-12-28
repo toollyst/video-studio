@@ -139,7 +139,8 @@ test("the points of a path are taken in the plan too", async ({ page }) => {
 
 /** How many points there have the color of lines that show where things go, or of what is after. */
 async function blue(page: Page, of = plan, after = false): Promise<number> {
-  const file = (await of(page).screenshot()).toString("base64");
+  const style = "[data-spin] { visibility: hidden }";
+  const file = (await of(page).screenshot({ style })).toString("base64");
   const look = async ([file, after]: [string, boolean]) => {
     const bytes = Uint8Array.from(atob(file), (letter) => letter.charCodeAt(0));
     const picture = await createImageBitmap(new Blob([bytes]));
