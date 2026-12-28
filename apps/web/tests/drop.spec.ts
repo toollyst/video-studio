@@ -10,7 +10,7 @@ type Point = [number, number, number];
 type Spot = readonly [number, number];
 
 const rows = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const chosen = (page: Page) => rows(page).and(page.locator("[aria-selected=true]"));
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 const plan = (page: Page) => page.locator("[data-panel=plan] canvas");

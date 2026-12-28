@@ -220,7 +220,7 @@ const NEVER: &str = r#"
  | pl_01kdvdna09e008000000000009 at.s [1,1,1] | V-03
  | pl_01kdvdna09e008000000000009 entity "en_01kdvdna05e008000000000005" | V-03
  | pl_01kdvdna09e008000000000009 pinned false & pl_01kdvdna09e008000000000009 at.p [0,1,0] | V-03
- | pl_01kdvdna09e008000000000009 order "b00" | V-03
+ | pl_01kdvdna09e008000000000009 order "b00" | -
 pl_01kdvdna0ae00800000000000a pinned true | pl_01kdvdna0ae00800000000000a/motion takes.0.layers.0.position.path.points.0.p [0,0,0] | V-03
  | pl_01kdvdna09e008000000000009 pinned false | -
  | pl_01kdvdna09e008000000000009 label "Lawn" | -

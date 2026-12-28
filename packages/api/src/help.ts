@@ -1078,6 +1078,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       keep: "What stays free, all in one scene. How it is until now does not change.",
     },
   },
+  "placement.reorder": {
+    help: "Puts something at another place in the list of its scene. In the pictures nothing changes.",
+    args: {
+      placement: "What goes to another place.",
+      after: "What stands before it then, in the same scene. `null` is the beginning.",
+    },
+  },
   "placement.rotate": {
     help: "Turns something that stands in a scene. Its path turns around it to the left and right, and stays where it is when it leans. What looks where its path goes goes on doing so however far it leans: past half a turn, `backwards` changes with it when nobody wrote down how far it is turned to the side. Its angles over time are turned as far as it is. What follows something and has no path turns where it is.",
     args: {
@@ -1095,6 +1102,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       s: "How many times bigger it is than the entity. Below 0 is mirrored.",
     },
   },
+  "placement.setLabel": {
+    help: "Calls something in a scene differently from what it is made of, so that one of many has a name of its own.",
+    args: {
+      placement: "What gets the name.",
+      label: "What it is called from now on. With nothing in it, it is called as before.",
+    },
+  },
   "placement.setParent": {
     help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans.",
     args: {
@@ -1104,6 +1118,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       inheritScale: "Whether the size of that stretches it too. Without this it is as before, or yes.",
       t: "The moment of the scene at which it stays where it is. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "placement.setShow": {
+    help: "Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen.",
+    args: {
+      placements: "What is seen or not.",
+      picture: "Whether the picture has them.",
     },
   },
   "placement.toGround": {
@@ -1386,6 +1407,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       after: "The shot before it. `null` is the beginning of the film.",
     },
   },
+  "shot.seen": {
+    help: "What the camera sees of a scene in some frames of a shot: what has at least one point in a picture, and is not behind something else there. It looks at a few frames at a time, so for a whole shot it is asked again with the `next` of the answer, and all of them count.",
+    args: {
+      shot: "The shot.",
+      n: "From which of its frames on. Without it from the first one, which is 0.",
+      every: "Only every so manieth frame, to know most of it soon. Without it every one.",
+      size: "How many points the picture has. What is smaller than one of them is not seen. Without it the longer side has 960.",
+    },
+  },
   "shot.setCamera": {
     help: "Takes a shot with another camera of its scene, or with none.",
     args: {
@@ -1564,6 +1594,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       x: "So many points of the screen to the right.",
       y: "So many points of the screen down.",
       nearer: "How far the wheel goes. Less than 0 is nearer.",
+    },
+  },
+  "view.onlyInShot": {
+    help: "Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound.",
+    args: {
+      on: "Without it the other way round.",
     },
   },
   "view.paths": {

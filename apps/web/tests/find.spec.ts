@@ -207,7 +207,10 @@ const addSound = both(addTrack, (page) => {
 });
 const aSound = both(addSound, closes);
 const row = (page: Page, name: string) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem").filter({ hasText: name });
+  page
+    .getByRole("tree", { name: "In this scene" })
+    .locator("[aria-selected]")
+    .filter({ hasText: name });
 const drags = (page: Page) =>
   page
     .locator("[data-shot]")
@@ -263,7 +266,22 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],
   "placement.rotate": [box, types("turn y", "30"), ["0 30 0"]],
   "placement.scale": [box, types("size", "2"), ["2"]],
-  "placement.setParent": [box, (page) => row(page, "Box").dragTo(row(page, "Ball")), ["Ball"]],
+  "placement.setLabel": [
+    both(box, (page) => row(page, "Box").dblclick()),
+    types("Its name in this scene", "Red"),
+    ["Red"],
+  ],
+  "placement.setShow": [box, (page) => row(page, "Box").locator("[data-eye]").click(), ["No"]],
+  "placement.reorder": [
+    (page) => row(page, "Floor").click(),
+    (page) => page.keyboard.press("Alt+ArrowDown"),
+    ["Ball"],
+  ],
+  "placement.setParent": [
+    box,
+    (page) => row(page, "Box").dragTo(row(page, "Camera A")),
+    ["Camera A"],
+  ],
   "placement.toGround": [both(box, types("y", "3")), presses("To the ground")],
   "placement.delete": [box, {}],
   "placement.pin": [box, presses("Pin this")],

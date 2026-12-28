@@ -37,6 +37,9 @@ mod keys_tests;
 #[cfg(test)]
 mod landing_tests;
 mod onion;
+mod shown;
+#[cfg(test)]
+mod shown_tests;
 #[cfg(test)]
 mod snap_tests;
 #[cfg(test)]

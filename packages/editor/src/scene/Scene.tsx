@@ -1,14 +1,15 @@
 import { LongList, useSame } from "@kopfkino/ui";
-import { memo, type ReactNode, useMemo } from "react";
+import { memo, type ReactNode, useMemo, useRef } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
 import { typedAt } from "../hangul.ts";
 import { shortcut } from "../keys.ts";
-import { byId, inEachOther, placementName } from "../names.ts";
+import { byId, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { ValueRows } from "../values/ValueRows.tsx";
+import { closedOf, foldedOf, headOf, type InShot, type Listed, listed } from "./groups.ts";
 
 type InsideProps = {
   outline: Outline;
@@ -23,9 +24,13 @@ type InsideProps = {
   folded: ReadonlySet<string>;
   fold: (ids: ReadonlySet<string>) => void;
   run: (command: Command) => Promise<boolean>;
+  /** What the shot on screen shows, when only that is listed. */
+  inShot: InShot | undefined;
 };
 type Props = InsideProps & {
   engine: Engine | undefined;
+  /** How far the shot was looked through for that. */
+  looking: ReactNode;
   /** What is wrong in the project. */
   problems: ReactNode;
   children: ReactNode;
@@ -37,7 +42,7 @@ export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] 
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene(props: Props) {
   const { engine, outline, scene, quiet, all, choose, folded, fold, run } = props;
-  const { problems, children } = props;
+  const { problems, children, inShot, looking } = props;
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -50,7 +55,13 @@ export function Scene(props: Props) {
       {problems}
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
       {now && <ValueRows key={`${now.id} number`} kind="scene" of={{ id: now.id, scene: now }} />}
-      <Inside key={scene} {...{ outline, scene, quiet, all, choose, folded, fold, run }} />
+      <div>
+        <Do name="view.onlyInShot" aria-pressed={inShot !== undefined}>
+          Only what this shot shows
+        </Do>
+        {looking}
+      </div>
+      <Inside key={scene} {...{ outline, scene, quiet, all, choose, folded, fold, run, inShot }} />
       {now && (
         <ColorField
           // Not the key of the list beside it, or that one would never be taken away.
@@ -76,66 +87,92 @@ export function Scene(props: Props) {
 }
 
 /** There can be thousands, so they are only gone through when something about them is new. */
-const Inside = memo(function Inside({ outline, scene, quiet, ...more }: InsideProps) {
-  const [free, set] = useMemo(() => {
-    const here = outline.placements.filter((one) => one.scene === scene && one.entity !== quiet);
-    // What is pinned is only one line, however many there are.
-    const [free, set] = [here.filter((one) => !one.pinned), here.filter((one) => one.pinned)];
-    return [free, set].map((these) =>
-      inEachOther(these).map(([{ id, entity }, depth]) => {
-        const isCamera = byId(outline.entities, entity)?.kind === "camera";
-        return { id, depth, text: `${placementName(outline, id)}${isCamera ? " (camera)" : ""}` };
-      }),
-    );
-  }, [outline, scene, quiet]);
-  const [rows, pinned] = [useSame(free ?? []), useSame(set ?? [])];
-  // What is chosen has to be seen.
-  const isChosen = useMemo(() => {
-    const chosen = new Set(more.all);
-    return pinned.some(({ id }) => chosen.has(id));
-  }, [pinned, more.all]);
+const Inside = memo(function Inside(props: InsideProps) {
+  const { outline, scene, quiet, inShot, folded, fold, run, all, choose } = props;
+  const rows = useSame(
+    useMemo(() => listed(outline, scene, quiet, inShot), [outline, scene, quiet, inShot]),
+  );
+  const shut = useMemo(() => foldedOf(rows, folded), [rows, folded]);
+  const pinned = useMemo(() => {
+    const at = rows.findIndex(({ id }) => id === headOf("set"));
+    return at < 0 ? [] : rows.slice(at + 1).map(({ id }) => id);
+  }, [rows]);
+  // Of many rows none is drawn again because of these.
+  const now = useRef(outline);
+  now.current = outline;
+  const does = useMemo(() => changes(run, now), [run]);
   return (
     <>
-      <Rows label="In this scene" rows={rows} {...more} />
+      {inShot && <Many outline={outline} scene={scene} inShot={inShot} />}
+      <Rows
+        {...{ rows, all, choose }}
+        folded={shut}
+        fold={(ids) => fold(closedOf(rows, shut, ids))}
+        does={does}
+      />
       {pinned.length > 0 && (
-        <details data-set={pinned.length} open={isChosen || undefined}>
-          <summary data-do="view.hide">Set {pinned.length}</summary>
-          <Do name="placement.unpin" given={{ placements: pinned.map(({ id }) => id) }}>
-            Let all go
-          </Do>
-          <Rows label="Set" rows={pinned} {...more} />
-        </details>
+        <Do name="placement.unpin" given={{ placements: pinned }}>
+          Let all go
+        </Do>
       )}
     </>
   );
 });
 
-type Row = { id: string; depth: number; text: string };
-type RowsProps = Omit<InsideProps, "outline" | "scene" | "quiet"> & {
-  label: string;
-  rows: Row[];
+/** What a hand changes in the list itself. */
+const changes = (run: InsideProps["run"], now: { current: Outline }) => ({
+  carry: (placement: string, parent: string | null) =>
+    void run({ name: "placement.setParent", args: { placement, parent } }),
+  put: (placement: string, { parent, after }: { parent: string | null; after: string | null }) => {
+    const order = { name: "placement.reorder" as const, args: { placement, after } };
+    const is = byId(now.current.placements, placement)?.parent?.placement ?? null;
+    if (is === parent) return void run(order);
+    const on = { name: "placement.setParent" as const, args: { placement, parent } };
+    void run({ name: "batch", args: { name: "Move in the list", commands: [on, order] } });
+  },
+  show: (placement: string, picture: boolean) =>
+    void run({ name: "placement.setShow", args: { placements: [placement], picture } }),
+  rename: (placement: string, label: string) =>
+    void run({ name: "placement.setLabel", args: { placement, label } }),
+  nameOf: (id: string) => placementName(now.current, id),
+});
+
+/** How many of all the shot shows. */
+function Many({ outline, scene, inShot }: Pick<InsideProps, "outline" | "scene" | "inShot">) {
+  const all = outline.placements.filter((one) => one.scene === scene).length;
+  const is = [inShot?.seen.size ?? 0, all].map((many) => many.toLocaleString("en"));
+  return (
+    <p data-in-shot>
+      {is[0]} of {is[1]}
+    </p>
+  );
+}
+
+type RowsProps = Pick<InsideProps, "all" | "choose" | "folded" | "fold"> & {
+  rows: Listed[];
+  does: ReturnType<typeof changes>;
 };
 
 const isTaken = (event: KeyboardEvent) => shortcut(event) !== undefined;
-const DOES = { choose: "view.choose", carry: "placement.setParent" };
+const DOES = {
+  ...{ choose: "view.choose", carry: "placement.setParent", put: "placement.reorder" },
+  ...{ show: "placement.setShow", rename: "placement.setLabel", fold: "view.hide" },
+};
 const SAYS = {
   picked: (name: string) =>
     `${name} is picked up. ↑ and ↓ go to what it shall go along with, Enter attaches it, Esc leaves it`,
   onto: (name: string, to: string) => `${name} goes along with ${to || "nothing"}`,
 };
 
-const Rows = memo(function Rows({ label, rows, all, choose, folded, fold, run }: RowsProps) {
+const Rows = memo(function Rows({ rows, all, choose, folded, fold, does }: RowsProps) {
   return (
     <LongList
-      label={label}
-      {...{ rows, choose, folded, fold }}
+      label="In this scene"
+      {...{ rows, choose, folded, fold, ...does }}
       chosen={all}
       find={typedAt}
       isTaken={isTaken}
       does={DOES}
-      carry={(placement, parent) =>
-        void run({ name: "placement.setParent", args: { placement, parent } })
-      }
       says={SAYS}
       out="Drop here to detach"
     />

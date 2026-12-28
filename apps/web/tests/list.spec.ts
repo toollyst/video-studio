@@ -60,13 +60,19 @@ test("with the keys alone one goes, chooses, folds and attaches", async ({ page 
   await expect(isChosen(page)).toHaveText(["Box"]);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Box");
   // Several, with the first one still the one that all is about.
-  await press(page, "Shift+ArrowDown", "Shift+ArrowDown");
-  await expect(isChosen(page)).toHaveText(["Box", "Ball", "Camera A (camera)"]);
+  // The heading between them is none of them.
+  await press(page, "Shift+ArrowDown", "Shift+ArrowDown", "Shift+ArrowDown");
+  await expect(isChosen(page)).toHaveText(["Box", "Camera A (camera)", "Camera B (camera)"]);
   await press(page, "Shift+ArrowUp");
-  await expect(isChosen(page)).toHaveText(["Box", "Ball"]);
+  await expect(isChosen(page)).toHaveText(["Box", "Camera A (camera)"]);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Box");
-  await press(page, "ArrowUp", "Control+Enter");
-  await expect(isChosen(page)).toHaveText(["Ball"]);
+  await press(page, "ArrowUp", "ArrowUp", "Control+Enter");
+  await expect(isChosen(page)).toHaveText(["Camera A (camera)"]);
+
+  // Very many props are folded until somebody wants to see them.
+  await press(page, "End");
+  expect(await here(page)).toBe("Background and props 202");
+  await press(page, "ArrowRight");
 
   // To the very end and back, and to a name. Only what can be seen is on the page.
   await press(page, "End");
@@ -74,7 +80,7 @@ test("with the keys alone one goes, chooses, folds and attaches", async ({ page 
   await expect(row(page, "Star 199")).toBeInViewport();
   await expect(row(page, "Star 199")).toHaveAttribute("aria-posinset", "9");
   await expect(row(page, "Star 199")).toHaveAttribute("aria-setsize", "9");
-  await expect(row(page, "Star 199")).toHaveAttribute("aria-level", "2");
+  await expect(row(page, "Star 199")).toHaveAttribute("aria-level", "3");
   expect(await list(page).getByRole("treeitem").count()).toBeLessThan(60);
   // It goes to the one it is in, which takes them away, and gives them back.
   await press(page, "ArrowLeft");
@@ -100,20 +106,21 @@ test("with the keys alone one goes, chooses, folds and attaches", async ({ page 
 
   // The ball goes along with the box, and out of it again.
   await page.keyboard.type("ball");
-  await press(page, "Shift+Enter", "ArrowUp");
+  const toBox = Array.from({ length: 6 }, () => "ArrowUp");
+  await press(page, "Shift+Enter", ...toBox);
   await expect(page.getByText("Ball goes along with Box")).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("picked-up.png") });
   await press(page, "Escape");
   await expect(page.getByText("Ball goes along with Box")).toHaveCount(0);
   await page.keyboard.type("ball");
-  await press(page, "Enter", "Shift+Enter", "ArrowUp", "Enter");
-  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "2");
+  await press(page, "Enter", "Shift+Enter", ...toBox, "Enter");
+  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "3");
   await expect(attached(page, "Box")).toBeVisible();
   await page.keyboard.type("ball");
   await press(page, "Shift+Enter", "ArrowUp", "ArrowUp", "ArrowUp");
   await expect(page.getByText("Ball goes along with nothing")).toBeVisible();
   await press(page, "Enter");
-  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "1");
+  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "2");
   await expect(attached(page, "Box")).toHaveCount(0);
   const history = page.getByRole("list", { name: "History" }).getByRole("listitem");
   await expect(history).toHaveCount(steps + 2);
@@ -141,7 +148,7 @@ test("after a press in the list the keys of the page count, until one goes throu
   await expect(cut).toHaveAttribute("aria-pressed", "true");
   expect(await here(page)).toBe("Box");
   await press(page, "ArrowUp");
-  expect(await here(page)).toBe("Floor");
+  expect(await here(page)).toBe("Cast 1");
   await press(page, "b");
   expect(await here(page)).toBe("Box");
 });
@@ -149,7 +156,7 @@ test("after a press in the list the keys of the page count, until one goes throu
 test("what is chosen elsewhere is shown, also when what it is in is folded", async ({ page }) => {
   await open(page, "tests/projects/two-shots");
   await row(page, "Ball").dragTo(row(page, "Box"));
-  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "2");
+  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "3");
   // The sign in front folds it, and chooses nothing.
   await row(page, "Box").locator("[data-fold]").click();
   await expect(row(page, "Ball")).toHaveCount(0);
@@ -171,6 +178,7 @@ test("what is chosen elsewhere is shown, also when what it is in is folded", asy
 
 test("thousands are chosen at once, and a hand reaches one far away", async ({ page }, info) => {
   await open(page, many(info, 5000));
+  await list(page).getByRole("treeitem", { name: "Background and props" }).click();
   await row(page, "Star 0").click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Box");
   // From the key until the page shows it. The picture is drawn again as after any other choice,
@@ -194,8 +202,8 @@ test("thousands are chosen at once, and a hand reaches one far away", async ({ p
   info.annotations.push({ type: "5,000 at once", description: `${took} ms` });
   expect(took).toBeLessThan(1000);
   await expect(row(page, "Star 4999")).toHaveAttribute("aria-selected", "true");
-  await press(page, "Home", "Enter");
-  await expect(isChosen(page)).toHaveText(["Floor"]);
+  await press(page, "Home", "ArrowDown", "Enter");
+  await expect(isChosen(page)).toHaveText(["Box"]);
 
   // The line that is carried stays on the page while the list goes on below it.
   await row(page, "Ball").hover();
@@ -209,7 +217,7 @@ test("thousands are chosen at once, and a hand reaches one far away", async ({ p
   await row(page, "Star 100").hover();
   await row(page, "Star 100").hover();
   await page.mouse.up();
-  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "2");
+  await expect(row(page, "Ball")).toHaveAttribute("aria-level", "3");
   await row(page, "Ball").click();
   await expect(attached(page, "Star 100")).toBeVisible();
 });

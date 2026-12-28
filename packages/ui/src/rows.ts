@@ -1,5 +1,15 @@
 /** One of many lines. `depth` is in how many others it is, each of which stands above it. */
-export type Row = { id: string; depth: number; text: string };
+export type Row = {
+  id: string;
+  depth: number;
+  text: string;
+  /** Only stands above others: it is folded and opened, and nothing else happens to it. */
+  isHead?: boolean;
+  /** Whether it is seen, where it can be hidden. */
+  seen?: boolean;
+};
+/** Where something is let go at a line: on it, or in the row before or after it. */
+export type Side = "on" | "before" | "after";
 
 /** How high every line is, in pixels. A finger needs that much. */
 export const HIGH = 24;
@@ -21,6 +31,33 @@ export function familyOf(rows: Row[]) {
   const kidsOf = (at: number) => kids[at + 1] ?? 0;
   const parentOf = (at: number) => parent[at] ?? -1;
   return { parentOf, kidsOf, nthOf: (at: number) => nth[at] ?? 0 };
+}
+
+/**
+ * What a line is in and which one it comes after there, once it is put before or after another.
+ * Nothing when the two do not stand under the same head.
+ */
+export function placeAt(
+  rows: Row[],
+  { parentOf }: Pick<ReturnType<typeof familyOf>, "parentOf">,
+  one: number,
+  at: number,
+  side: Side,
+): { parent: string | null; after: string | null } | undefined {
+  const headOf = (of: number) => {
+    let up = of;
+    while (up >= 0 && !rows[up]?.isHead) up = parentOf(up);
+    return up;
+  };
+  if (one < 0 || at < 0 || rows[at]?.isHead || headOf(one) !== headOf(at)) return undefined;
+  const its = parentOf(at);
+  let after = at;
+  if (side === "before") {
+    after--;
+    while (after > its && (after === one || parentOf(after) !== its)) after--;
+  }
+  const parent = rows[its]?.isHead ? undefined : rows[its]?.id;
+  return { parent: parent ?? null, after: after > its ? (rows[after]?.id ?? null) : null };
 }
 
 /** The places of all lines that are not inside of a folded one. */

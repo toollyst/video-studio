@@ -10,7 +10,7 @@ const field = (page: Page, name: string) => page.getByLabel(name, { exact: true 
 const choice = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const rows = (page: Page) =>
-  page.getByRole("tree", { name: "In this scene" }).getByRole("treeitem");
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const chosen = (page: Page) => page.getByRole("group", { name: "Chosen", exact: true });
 
 test("every shape can be made, measured, and made into another one", async ({ page }) => {
@@ -108,6 +108,7 @@ test("points are seen over the picture, as large wherever they are", async ({ pa
   const left = async () =>
     (await mark(2).locator("circle:not([data-chosen])").boundingBox())?.x ?? 0;
   const before = await left();
+  await page.getByRole("treeitem", { name: /^Background and props/ }).click();
   await page.getByRole("treeitem", { name: "P2", exact: true }).click();
   await field(page, "x").fill("3");
   await field(page, "x").press("Enter");
