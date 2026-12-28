@@ -15,6 +15,8 @@ type Does = {
 export type Cells = Does & {
   /** How the frames of the film that is chosen are counted. */
   count: Count;
+  /** Which one a shot is in its film, from 1 on. */
+  numberOf?: (shot: string) => number;
   /** Without it nothing can be dragged. */
   drag?: (name: Name, seenShot?: string) => Drag;
   /** In a turn, the film and the layer count that were chosen when it was taken. */

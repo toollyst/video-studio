@@ -4,6 +4,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Command, Name, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
+import { useFilmTime } from "./film.ts";
 import { fraction, Numbers, short, useLength, useTimeText } from "./Numbers.tsx";
 import { type Now, useEnds } from "./OverTime.tsx";
 
@@ -46,6 +47,8 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
   const lengthOf = useLength();
   const textOf = useTimeText();
   const ends = useEnds(engine, now);
+  const seen = { engine, film: now.film?.id, scene: now.scene, shot: now.moment?.shot };
+  const film = useFilmTime(seen, last?.hold.map(({ t }) => t ?? 0) ?? []);
   if (!last) return null;
   const { shift, speed, hold, step, own } = last;
   const fps = outline.films.find(({ id }) => id === now.film?.id)?.fps ?? [24, 1];
@@ -127,7 +130,7 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
               off={one.t === null ? "Its time never comes there" : ends.why(one.t)}
               onClick={() => one.t !== null && ends.go(one.t)}
             >
-              {one.t === null ? "never" : textOf(one.t)}
+              {one.t === null ? "never" : film.text(at)}
             </Do>{" "}
             <Numbers
               as="span"

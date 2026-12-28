@@ -7,7 +7,7 @@ use crate::differs::{moments, moments_of};
 use crate::time_map::{scene_time, spans, speed};
 
 /// Nothing is made longer than this by itself: a day.
-const MOST: i64 = 24 * 3600 * kino_math::FLICKS_PER_SECOND;
+pub(crate) const MOST: i64 = 24 * 3600 * kino_math::FLICKS_PER_SECOND;
 
 /// The last moment of a scene that somebody gave to something that changes in it, or `None` when
 /// nothing does.

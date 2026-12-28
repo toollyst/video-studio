@@ -644,6 +644,17 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "film.at", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "영화의 이 순간에 무엇이", en: "What a film shows at a moment" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "T", is: "a time in flicks", needed: true },
+      { name: "shot", is: "sh_…", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"film\":\"fi_…\",\"T\":705600000}",
+  },
+  {
     name: "film.choose", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "영화 고르기", en: "Choose a film" },
     args: [
@@ -728,6 +739,17 @@ export const TABLE = [
     ],
     when: ["engine", "film"],
     example: "{\"film\":\"fi_…\"}",
+  },
+  {
+    name: "film.where", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "이 순간이 영화의 어디에", en: "When a film shows a moment" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "moments", is: "a list, each a time in flicks", needed: true },
+    ],
+    when: ["engine", "film", "scene"],
+    example: "{\"film\":\"fi_…\",\"scene\":\"sc_…\",\"moments\":[705600000]}",
   },
   {
     name: "find.open", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -2291,12 +2313,23 @@ export const TABLE = [
     title: { ko: "친 시각 읽기", en: "Read a time" },
     args: [
       { name: "text", is: "a text", needed: true },
-      { name: "as", is: "\"film\" or \"start\" or \"scene\" or \"length\" or \"shift\"", needed: true },
+      { name: "as", is: "\"film\" or \"moment\" or \"start\" or \"scene\" or \"length\" or \"shift\"", needed: true },
       { name: "film", is: "fi_…", needed: false },
       { name: "now", is: "a time in flicks", needed: false },
     ],
     when: ["engine"],
     example: "{\"text\":\"7:05\",\"as\":\"film\"}",
+  },
+  {
+    name: "timeline.rows", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "타임라인의 줄", en: "The rows of the timeline" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "chosen", is: "a list, each pl_…", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"film\":\"fi_…\"}",
   },
   {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
