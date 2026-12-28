@@ -1,8 +1,7 @@
 // All sounds of a film as one file. The engine says once what is heard when. Then a worker of its
 // own mixes them, so that nobody waits for it.
-import type { Quality } from "./codec.ts";
 import type { Says, Work } from "./jobs.ts";
-import type { Mixed, Reader } from "./pictures.ts";
+import type { Into, Mixed, Reader } from "./pictures.ts";
 
 /** What the engine says is heard, and the files for that by their hashes. */
 export type SoundsOf = {
@@ -15,14 +14,13 @@ type Mixer = Pick<Reader, "ask" | "close">;
 /** Mixes the sounds of a film, ten seconds after ten seconds. */
 export class Mixing {
   #of: SoundsOf;
-  #quality: Quality | undefined;
+  #into: Into;
   #reader: Mixer;
   /** What the next piece needs. */
   #last: Mixed | undefined;
 
-  /** With a `quality` they become packets for a video. */
-  constructor(of: SoundsOf, reader: Mixer, quality?: Quality) {
-    [this.#of, this.#reader, this.#quality] = [of, reader, quality];
+  constructor(of: SoundsOf, reader: Mixer, into: Into) {
+    [this.#of, this.#reader, this.#into] = [of, reader, into];
   }
 
   /** How many pieces are left, and after the last one what is in them. Nobody knows at first. */
@@ -43,7 +41,7 @@ export class Mixing {
 
   async #asks() {
     const { list, files } = this.#of;
-    if (!this.#last) return { list, quality: this.#quality };
+    if (!this.#last) return { list, into: this.#into };
     const { needed } = this.#last;
     const give = needed.map(async (hash): Promise<[string, Blob | undefined]> => {
       return [hash, await files.get(hash)];
@@ -52,31 +50,34 @@ export class Mixing {
   }
 }
 
-/** Makes a WAV file. */
+/** Makes a file with nothing but sounds. */
 export class SoundWork implements Work {
   #says: Says;
+  #type: string;
   #open: () => Mixing;
   #mixing: Mixing | undefined;
   #parts: Blob[] = [];
   #total = 0;
   #freed = false;
 
-  constructor(of: SoundsOf, says: Says, read: () => Mixer) {
+  constructor(of: SoundsOf, says: Says, into: ".wav" | ".flac", read: () => Mixer) {
     this.#says = says;
-    this.#open = () => new Mixing(of, read());
+    this.#type = into === ".wav" ? "audio/wav" : "audio/flac";
+    this.#open = () => new Mixing(of, read(), into);
   }
 
   async step(): Promise<"more" | "done"> {
     const isFirst = !this.#mixing;
     this.#mixing ??= this.#open();
-    const { piece, left, said } = await this.#mixing.next();
+    const { piece, left, said, head } = await this.#mixing.next();
     if (this.#freed) return "done";
     // The browser can put this on the disk.
     this.#parts.push(new Blob([piece]));
     if (isFirst) this.#total = left;
     this.#says.done(this.#total - left, this.#total);
     if (left > 0) return "more";
-    this.#says.made(said, new Blob(this.#parts, { type: "audio/wav" }));
+    const parts = head ? [head, ...this.#parts] : this.#parts;
+    this.#says.made(said, new Blob(parts, { type: this.#type }));
     return "done";
   }
 

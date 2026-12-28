@@ -746,6 +746,8 @@ export type Args = {
     quality?: "small" | "normal" | "large" | null | undefined;
     /** The codec, or `any` for the first one that works here: H.264 opens in most places. */
     codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
+    /** What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost. */
+    sound?: "AAC" | "FLAC" | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -776,6 +778,8 @@ export type Args = {
   };
   /** Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and 48000 samples in a second. */
   "export.sound": {
+    /** What the file is. Nothing is lost with either, and FLAC is smaller. Without it, WAV. */
+    as?: "wav" | "flac" | null | undefined;
     /** Only these shots, one after another in the order of the film. */
     shots?: string[] | null | undefined;
     /** Nothing of the film before this moment. */
@@ -793,6 +797,8 @@ export type Args = {
     quality?: "small" | "normal" | "large" | null | undefined;
     /** Its codec, or `any`. Without it, as chosen. */
     codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
+    /** What its sound is. Without it, as chosen. */
+    sound?: "AAC" | "FLAC" | null | undefined;
     /** Only these shots, one after another in the order of the film. */
     shots?: string[] | null | undefined;
     /** Nothing of the film before this moment. */

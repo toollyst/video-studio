@@ -87,13 +87,20 @@ impl Args {
 
     /// The one file it goes into, which ends with `end`.
     pub fn file(&self, end: &str) -> Result<PathBuf, Stop> {
-        let to = self.to(&format!("a{end}"))?;
-        if to.to_string_lossy().to_lowercase().ends_with(end) {
-            return Ok(to);
+        self.one_file(&[end]).map(|(to, _)| to)
+    }
+
+    /// The same when it can be one of several kinds, with the end that it has.
+    pub fn one_file<'a>(&self, ends: &[&'a str]) -> Result<(PathBuf, &'a str), Stop> {
+        let to = self.to(&format!("a{}", ends[0]))?;
+        let name = to.to_string_lossy().to_lowercase();
+        if let Some(end) = ends.iter().find(|end| name.ends_with(**end)) {
+            return Ok((to, end));
         }
+        let ends = ends.join(" or ");
         let what = format!("the file cannot be called \"{}\"", to.display());
-        let why = format!("it becomes a {end} file, whatever its name is");
-        let fix = format!("give it a name that ends with {end}");
+        let why = format!("it becomes a {ends} file, whatever its name is");
+        let fix = format!("give it a name that ends with {ends}");
         Err(Stop::unable(what, why, fix))
     }
 

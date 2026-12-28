@@ -891,6 +891,8 @@ define! {
         quality: Option<String> where ["small", "normal", "large"],
         /// The codec, or `any` for the first one that works here: H.264 opens in most places.
         codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
+        /// What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.
+        sound: Option<String> where ["AAC", "FLAC"],
     }
 
     /// Begins to make the film, or a part of it, into a video.
@@ -902,6 +904,8 @@ define! {
         quality: Option<String> where ["small", "normal", "large"],
         /// Its codec, or `any`. Without it, as chosen.
         codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
+        /// What its sound is. Without it, as chosen.
+        sound: Option<String> where ["AAC", "FLAC"],
         /// Only these shots, one after another in the order of the film.
         shots: Option<Vec<ShotId>>,
         /// Nothing of the film before this moment.
@@ -930,6 +934,8 @@ define! {
     App "export.sound" -> NOTHING, Export, Stoppable, ["소리로 내보내기", "Export the sound"]
         when ["engine", "film"],
     ExportSound {
+        /// What the file is. Nothing is lost with either, and FLAC is smaller. Without it, WAV.
+        into as "as": Option<String> where ["wav", "flac"],
         /// Only these shots, one after another in the order of the film.
         shots: Option<Vec<ShotId>>,
         /// Nothing of the film before this moment.

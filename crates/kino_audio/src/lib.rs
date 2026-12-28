@@ -10,6 +10,9 @@ mod aac_write_tests;
 mod bits;
 mod codes;
 mod flac;
+mod flac_write;
+#[cfg(test)]
+mod flac_write_tests;
 mod low_bits;
 mod mix;
 mod mp3;
@@ -28,6 +31,7 @@ mod wav;
 mod waves;
 
 pub use aac_write::{AacWriter, PACKET, Quality, aac_description};
+pub use flac_write::FlacWriter;
 pub use mix::{Mixer, Opened};
 pub use packets::{Format, Reading, Sound, is_sound};
 pub use rate::Rate;

@@ -9,6 +9,7 @@ use std::ops::Range;
 use kino_math::{log2, pow, sqrt};
 
 use crate::aac::{Info, SILENT};
+use crate::bits::ToBits;
 use crate::codes::{Codes, LOUDER, RATES, SPECTRUM, long_bands, short_bands};
 use crate::waves::{EACH, SHORT, Waves, Windows};
 
@@ -137,34 +138,6 @@ struct Numbers {
     all: Vec<i32>,
     /// The band after the last one that is not silent.
     many: usize,
-}
-
-/// Puts bits together, the highest one of each byte first.
-#[derive(Default)]
-struct ToBits {
-    bytes: Vec<u8>,
-    held: u64,
-    count: u32,
-}
-
-impl ToBits {
-    fn put(&mut self, is: u32, bits: u32) {
-        self.held = self.held << bits | u64::from(is);
-        self.count += bits;
-        while self.count >= 8 {
-            self.count -= 8;
-            self.bytes.push((self.held >> self.count) as u8);
-        }
-    }
-
-    fn code(&mut self, (is, bits): Code) {
-        self.put(is, u32::from(bits));
-    }
-
-    fn finish(mut self) -> Vec<u8> {
-        self.put(0, (8 - self.count % 8) % 8);
-        self.bytes
-    }
 }
 
 /// What a player has to know before the first packet (AudioSpecificConfig). `None` when nobody
@@ -692,7 +665,8 @@ impl AacWriter {
             }
         }
         for (level, _) in there() {
-            to.code(self.louder[(level - last + 60) as usize]);
+            let (is, bits) = self.louder[(level - last + 60) as usize];
+            to.put(is, bits.into());
             last = *level;
         }
         // No pulses, no shapes over time, and nothing louder for a while.
@@ -710,7 +684,8 @@ impl AacWriter {
 
     fn write_some(&self, to: &mut ToBits, kind: usize, all: &[i32]) {
         for some in all.chunks_exact(sort(kind).0) {
-            to.code(self.books[kind - 1][place(kind, some)]);
+            let (is, bits) = self.books[kind - 1][place(kind, some)];
+            to.put(is, bits.into());
             if is_both(kind) {
                 continue;
             }

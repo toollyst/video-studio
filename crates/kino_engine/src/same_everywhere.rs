@@ -9,7 +9,7 @@ use kino_math::{
 };
 use kino_mesh::Model;
 
-use crate::sounds::{FilmSound, SoundFile};
+use crate::sounds::{FilmSound, Packing, SoundFile};
 
 /// A number made from many small calculations. Every system has to give the same one;
 /// `tests/same-everywhere.txt` holds it. If a browser and a desktop disagree here, the same
@@ -151,16 +151,18 @@ impl Sum {
             }
             self.add(&bytes);
             // And as it goes into a film.
-            let all = SoundFile::new(project, film, None, 48_000, depth).ok();
-            let Some(mut all) = all.and_then(|all| FilmSound::new(all, Quality::Normal)) else {
-                continue;
-            };
-            while all.file.left() > 0 {
-                for hash in all.file.needed() {
-                    all.file.give(&hash, Some(file.clone()));
+            for packing in [Packing::Aac(Quality::Normal), Packing::Flac] {
+                let all = SoundFile::new(project, film, None, 48_000, depth).ok();
+                let Some(mut all) = all.and_then(|all| FilmSound::new(all, packing)) else {
+                    continue;
+                };
+                while all.file.left() > 0 {
+                    for hash in all.file.needed() {
+                        all.file.give(&hash, Some(file.clone()));
+                    }
+                    let packets = all.packets().unwrap_or_default();
+                    packets.iter().for_each(|packet| self.add(packet));
                 }
-                let packets = all.packets().unwrap_or_default();
-                packets.iter().for_each(|packet| self.add(packet));
             }
         }
     }

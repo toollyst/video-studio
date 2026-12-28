@@ -5,6 +5,7 @@ import {
   askCodecs,
   askEncoder,
   type Choice,
+  type Heard,
   type How,
   NAMES,
   sizesFor,
@@ -54,6 +55,13 @@ const pick = (all: Choice[], short: Short) =>
   all.find((one) => one.short === short && !one.why) ?? all.find(({ why }) => !why);
 
 const points = (one: Choice | undefined) => one?.size.join(" × ");
+
+/** What was asked for, and the rest as it was chosen. */
+const howIs = ({ quality, codec, sound }: Args["export.how"], old: How): How => ({
+  quality: quality ?? old.quality,
+  codec: codec ?? old.codec,
+  sound: sound ?? old.sound ?? "AAC",
+});
 
 /** Why a file cannot have this size, and which one it can have. */
 function cannot(as: File["as"], all: Choice[], one: Choice) {
@@ -142,8 +150,8 @@ export function Export(props: Props) {
   const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
   async function make(as: File["as"], asked: Args["export.video"]) {
-    const { short: wanted, quality, codec, ...some } = asked;
-    const its = { quality: quality ?? how.quality, codec: codec ?? how.codec };
+    const { short: wanted, quality, codec, sound, ...some } = asked;
+    const its = howIs({ quality, codec, sound }, how);
     const none = refused("badValue", "there is no film to export yet");
     const part = partOf(some);
     if ("refused" in part) return part;
@@ -180,13 +188,13 @@ export function Export(props: Props) {
     "export.size": ({ short }) => choose(short),
     "export.part": ({ what, from, to }) =>
       setPart({ what, ...(from != null && { from }), ...(to != null && { to }) }),
-    "export.how": ({ quality, codec }) =>
-      setHow((old) => ({ quality: quality ?? old.quality, codec: codec ?? old.codec })),
+    "export.how": (asked) => setHow((old) => howIs(asked, old)),
     "export.video": (asked) => make("video", asked),
     "export.pictures": (asked) => make("pictures", asked),
-    "export.sound": (asked) => {
+    "export.sound": ({ as, ...asked }) => {
       const part = partOf(asked);
-      return "refused" in part ? part : engine?.export({ ...part, as: "sound" });
+      if ("refused" in part) return part;
+      return engine?.export({ ...part, as: as === "flac" ? "flac" : "sound" });
     },
     "export.stop": stop,
   };
@@ -279,6 +287,16 @@ export function Export(props: Props) {
               })}
             </select>
           </label>{" "}
+          <Which
+            label="Its sound"
+            does="export.how"
+            value={how.sound ?? "AAC"}
+            options={[
+              ["AAC", "AAC"],
+              ["FLAC", "FLAC, nothing lost, not every program opens it"],
+            ]}
+            choose={(to) => setHow({ ...how, sound: to as Heard })}
+          />{" "}
           <Do name="export.video">Make the video</Do>
           {differ && (
             <Sizes
@@ -289,7 +307,10 @@ export function Export(props: Props) {
             />
           )}
           <Do name="export.pictures">Make the pictures</Do>{" "}
-          <Do name="export.sound">Make a WAV file</Do>
+          <Do name="export.sound">Make a WAV file</Do>{" "}
+          <Do name="export.sound" given={{ as: "flac" }}>
+            Make a FLAC file
+          </Do>
           {!film && " There is no film to export yet"}
           {alone.length > 0 && (
             <p>"Only this" is on for {alone.join(", ")}. The film has all layers.</p>
