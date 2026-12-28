@@ -1,11 +1,13 @@
 import { Choice, useSteady } from "@kopfkino/ui";
+import { use } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
-import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND, flicks, lengthText, nearestFrame, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, camerasIn, shotAt } from "../names.ts";
 import type { Seen } from "../seen.ts";
-import { Blocks, type Joint } from "./Blocks.tsx";
+import { CellsContext } from "../values/cells.ts";
+import { Blocks, type Edge, type Joint } from "./Blocks.tsx";
 import type { Time } from "./Timeline.tsx";
 
 const NEW_LENGTH = 2 * FLICKS_PER_SECOND;
@@ -61,6 +63,36 @@ export function Strip(props: StripProps) {
   const reorder = useSteady((shot: string, after: string | null) => {
     run({ name: "shot.reorder", args: { shot, after } });
   });
+  const drag = use(CellsContext)?.drag;
+  const trim = useSteady((edge: Edge) => {
+    const rolls = "back" in edge;
+    const its = (id: string) => frames?.shots.find(({ shot }) => shot === id);
+    const is = its(rolls ? edge.back : edge.shot);
+    const started = is && drag?.(rolls ? "shot.roll" : "shot.trim");
+    if (!started) return undefined;
+    const before = seen.n;
+    /** The frame at the edge: what is on screen says best where to cut. */
+    const show = (n: number) => isSeen && !playing && props.go(n);
+    const end = (how: () => Promise<void>) => () => {
+      show(before);
+      return how();
+    };
+    return {
+      update: (part: number) => {
+        const more = nearestFrame(part * whole, film.fps);
+        const by = Math.sign(more) * startOf(Math.abs(more), film.fps);
+        started.update({ ...edge, by });
+        if (rolls) {
+          const least = 1 - (its(edge.front)?.frames ?? 1);
+          show(is.first + Math.max(Math.min(more, is.frames - 1), least));
+        } else {
+          show(is.first + (edge.edge === "end" ? Math.max(is.frames + more, 1) - 1 : 0));
+        }
+      },
+      commit: end(started.commit),
+      cancel: end(started.cancel),
+    };
+  });
 
   if (row.length === 0) {
     return (
@@ -71,6 +103,8 @@ export function Strip(props: StripProps) {
   }
 
   const now = !playing && "shot" in look ? look.shot : undefined;
+  const last = frames?.shots.at(-1)?.shot;
+  const goesOn = frames?.goesOn ?? null;
   return (
     <fieldset disabled={props.disabled} aria-label="Shots">
       <div className="strip">
@@ -78,6 +112,7 @@ export function Strip(props: StripProps) {
           engine={props.engine}
           outline={outline}
           film={film}
+          frames={frames}
           now={now}
           chosen={chosen}
           joint={props.joint}
@@ -86,6 +121,7 @@ export function Strip(props: StripProps) {
           pressJoint={pressJoint}
           cut={cut}
           reorder={reorder}
+          trim={trim}
         />
         {isSeen && whole > 0 && (
           <i
@@ -110,7 +146,27 @@ export function Strip(props: StripProps) {
           const style = to === "letters" ? to : "tens";
           run({ name: "project.setShotNumbers", args: { style } });
         }}
-      />
+      />{" "}
+      <label>
+        <input
+          type="checkbox"
+          data-do="film.setLastShotAuto"
+          checked={frames?.lastShotAuto ?? false}
+          onChange={({ target }) => {
+            run({ name: "film.setLastShotAuto", args: { film: film.id, on: target.checked } });
+          }}
+        />{" "}
+        The last shot gets longer by itself
+      </label>
+      {last && goesOn !== null && !frames?.lastShotAuto && (
+        <span data-goes-on>
+          {" "}
+          · Its scene goes on for {lengthText(goesOn, film.fps)}{" "}
+          <Do name="shot.trim" given={{ shot: last, edge: "end", by: goesOn }}>
+            Show that too
+          </Do>
+        </span>
+      )}
     </fieldset>
   );
 }

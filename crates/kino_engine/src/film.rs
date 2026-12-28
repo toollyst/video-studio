@@ -5,11 +5,11 @@ use std::fmt::Write;
 use kino_commands::Refusal;
 use kino_commands::others::{AmountRead, FramesAt, TimeRead};
 use kino_document::{
-    Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, ShotId, View,
+    Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, Shot, ShotId, View,
 };
 use kino_evaluate::{
-    FilmFrames, FilmMoment, Overlay, Parts, SceneMoment, first_film, pictures_at, scene_of,
-    scene_time, time_in_shot,
+    FilmFrames, FilmMoment, Overlay, Parts, SceneMoment, first_film, longer, moves_until,
+    pictures_at, scene_of, scene_time, time_in_shot,
 };
 use kino_frame::Camera;
 use kino_math::color::on_screen;
@@ -23,19 +23,38 @@ use crate::outline::{object, or_nothing, text};
 /// The answer to `film.frames`, see `ask.rs`.
 pub fn answer_frames(project: &Project, id: FilmId) -> Result<Json, Refusal> {
     let (film, all) = frames_of(project, id)?;
+    let mut before: Option<&Shot> = None;
     let shots = all.shots.iter().map(|shot| {
+        let is = &project.shots[&shot.shot].1;
+        let scene = scene_of(project, is);
+        let same = before.filter(|before| scene.is_some() && scene_of(project, before) == scene);
+        let begins = scene_time(is, Time::default()).flicks();
+        let ended = same.map(|before| scene_time(before, before.length).flicks());
+        let jump = ended.map(|ended| Time::from_flicks(begins.saturating_sub(ended)));
+        let waits = |k: &i64| scene_time(is, time_in_shot(all.rate, *k, 0.0)) < Time::default();
+        let waits = (0..shot.frames).take_while(|k| scene.is_some() && waits(k));
+        before = Some(is);
         object([
             ("shot", text(shot.shot)),
             ("start", shot.start.write()),
             ("first", shot.first.write()),
             ("frames", shot.frames.write()),
+            ("before", (waits.count() as i64).write()),
+            ("jump", jump.write()),
         ])
+    });
+    let shots = shots.collect();
+    let goes_on = before.and_then(|last| {
+        let until = moves_until(project, scene_of(project, last)?)?;
+        longer(last, all.rate, until)
     });
     Ok(object([
         ("fps", film.fps.write()),
         ("length", all.length.write()),
         ("frames", all.frames.write()),
-        ("shots", Is::List(shots.collect()).into()),
+        ("shots", Is::List(shots).into()),
+        ("goesOn", goes_on.write()),
+        ("lastShotAuto", film.last_shot_auto.write()),
     ]))
 }
 

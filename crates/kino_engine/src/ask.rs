@@ -108,10 +108,12 @@ pub struct Around<'a> {
 /// {"name":"under", "args":{"placement":"pl_…", "t":1411200000}}
 /// {"at":[0,0,2]}
 ///
-/// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"name":"film.sounds", "args":{"film":"fi_…"}}
+///
+/// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
-///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60}]}
+///  "shots":[{"shot":"sh_…", "start":0, "first":0, "frames":60, "before":0, "jump":null}],
+///  "goesOn":1058400000, "lastShotAuto":false}
 ///
 /// {"name":"time.read", "args":{"text":"705", "as":"film", "film":"fi_…"}}
 /// {"t":5086200000, "frame":173, "text":"00:00:07:05"}
@@ -728,8 +730,9 @@ mod tests {
         let ask_for = |film| format!(r#"{{"name":"film.frames","args":{{"film":"{film}"}}}}"#);
         let expected = concat!(
             r#"{"fps":[24,1],"length":2822400000,"frames":96,"shots":["#,
-            r#"{"shot":"sh_01kdvdna0pe00800000000000p","start":0,"first":0,"frames":60},"#,
-            r#"{"shot":"sh_01kdvdna0qe00800000000000q","start":1764000000,"first":60,"frames":36}]}"#,
+            r#"{"shot":"sh_01kdvdna0pe00800000000000p","start":0,"first":0,"frames":60,"before":0,"jump":null},"#,
+            r#"{"shot":"sh_01kdvdna0qe00800000000000q","start":1764000000,"first":60,"frames":36,"before":0,"jump":0}],"#,
+            r#""goesOn":null,"lastShotAuto":false}"#,
         );
         assert_eq!(
             ask(&project, &History::default(), &ask_for(film)).trim_end(),

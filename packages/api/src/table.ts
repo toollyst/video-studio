@@ -711,6 +711,16 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\",\"bright\":1,\"contrast\":1.2,\"temperature\":5000,\"tint\":10}",
   },
   {
+    name: "film.setLastShotAuto", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "마지막 샷이 저절로 길어지게", en: "Let the last shot get longer by itself" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "on", is: "true or false", needed: true },
+    ],
+    when: ["engine", "film"],
+    example: "{\"film\":\"fi_…\",\"on\":true}",
+  },
+  {
     name: "film.sounds", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "영화의 소리", en: "The sounds of a film" },
     args: [
@@ -2153,6 +2163,17 @@ export const TABLE = [
     example: "{\"shot\":\"sh_…\",\"after\":\"sh_…\"}",
   },
   {
+    name: "shot.roll", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "두 샷이 바뀌는 순간 옮기기", en: "Move the cut between two shots" },
+    args: [
+      { name: "front", is: "sh_…", needed: true },
+      { name: "back", is: "sh_…", needed: true },
+      { name: "by", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "joint"],
+    example: "{\"front\":\"sh_…\",\"back\":\"sh_…\",\"by\":705600000}",
+  },
+  {
     name: "shot.seen", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "샷에 나오는 것", en: "What is seen in a shot" },
     args: [
@@ -2214,6 +2235,17 @@ export const TABLE = [
     ],
     when: ["engine", "filmSeen"],
     example: "{\"id\":\"sh_…\",\"film\":\"fi_…\",\"t\":705600000}",
+  },
+  {
+    name: "shot.trim", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "샷의 처음이나 끝 옮기기", en: "Let a shot begin or end elsewhere" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "edge", is: "\"start\" or \"end\"", needed: true },
+      { name: "by", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"edge\":\"start\",\"by\":705600000}",
   },
   {
     name: "sound.add", kind: "app", permission: "person", cost: "long", cancel: false,

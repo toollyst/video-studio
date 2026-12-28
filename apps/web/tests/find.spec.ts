@@ -238,6 +238,11 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "project.setShotNumbers": [null, picks("New numbers", "letters"), ["letters"]],
   "film.create": [null, { name: "Second" }, ["Second"]],
   "film.setFormat": [null, picks("Frames per second", "25/1"), ["25"]],
+  "film.setLastShotAuto": [
+    null,
+    (page) => page.getByLabel("The last shot gets longer by itself").click(),
+    ["Yes"],
+  ],
   "film.setGrade": [clicks("[data-room=color]"), types("Brightness", "1.5"), ["bright", "1.5"]],
   "entity.create": [
     both(presses("+ Make"), clicks('[data-do="entity.create"]', "Box")),
@@ -365,6 +370,16 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "shot.cutTo": [at10, clicks("[aria-label='Cut to'] button >> nth=1"), ["2"]],
   "shot.setCamera": [at10, key("Alt+2"), ["2"]],
   "shot.join": [clicks("[data-joint]"), key("Delete")],
+  "shot.trim": [shot, types("How long", "3s"), ["end", "0.5s"]],
+  "shot.roll": [
+    clicks("[data-joint]"),
+    {
+      back: "sh_01kdvdna0qe00800000000000q",
+      by: -705600000,
+      front: "sh_01kdvdna0pe00800000000000p",
+    },
+    ["-1s"],
+  ],
   "audio.addTrack": [null, { name: "Doors", bus: "effects" }, ["Doors", "effects"]],
   "audio.setTrack": inList({ track: TRACK, name: "Steps" }),
   "audio.addClip": inList({ track: TRACK, name: "A step" }),

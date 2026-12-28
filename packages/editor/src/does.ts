@@ -29,6 +29,7 @@ export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "shot.add": [],
   "shot.cutTo": ["camera"],
   "shot.join": [],
+  "shot.roll": ["by"],
   "shot.split": [],
 };
 /** These are about a panel that is not on the page from the start. */

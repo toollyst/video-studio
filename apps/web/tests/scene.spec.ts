@@ -63,11 +63,11 @@ test("one is called by its own name, hidden and put somewhere else", async ({ pa
   await expect(lines(page)).toHaveText([...all, "Background and props 2", "Moon", "Floor"]);
   await expect(row(page, "Moon")).toHaveAttribute("aria-selected", "true");
   // Where it is already it does not go again.
-  const now = await howMany(history(page));
+  await expect(history(page)).toHaveCount(steps + 6);
   await page.keyboard.press("Alt+ArrowUp");
   await page.keyboard.press("Alt+ArrowDown");
   await expect(lines(page)).toHaveText([...all, "Background and props 2", "Floor", "Moon"]);
-  await expect(history(page)).toHaveCount(now + 1);
+  await expect(history(page)).toHaveCount(steps + 7);
 });
 
 test("what gets a way of its own joins the cast, and leaves it without", async ({ page }) => {

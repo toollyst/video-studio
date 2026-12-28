@@ -23,7 +23,7 @@ fn film(world: &World) -> FilmId {
 }
 
 /// Two tracks, and the first shots of the film, which have so many sounds.
-fn with_sounds(dice: &mut Dice, rate: [u32; 2], shots: usize, sounds: usize) -> World {
+pub fn with_sounds(dice: &mut Dice, rate: [u32; 2], shots: usize, sounds: usize) -> World {
     let mut world = any_film(dice, &World::new().project, rate, shots);
     let film = film(&world);
     for bus in ["effects", "music"] {

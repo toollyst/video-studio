@@ -306,6 +306,14 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   ],
   "motion.shift": () => [inTime("by", "How much later", "shift")],
   "point.choose": (here) => [aPoint(here)],
+  "shot.trim": () => [
+    pick("edge", "Which end", [
+      ["end", "The end"],
+      ["start", "The beginning"],
+    ]),
+    inTime("by", "How much later", "shift"),
+  ],
+  "shot.roll": () => [inTime("by", "How much later", "shift")],
   "shot.reorder": (here) => {
     const { shot } = meant(here);
     const same = here.outline?.shots.filter(({ film, off }) => film === shot?.film && !off);

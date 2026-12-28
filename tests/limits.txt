@@ -97,6 +97,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | entity.setCategory | a newer version can know more words
 - | entity.setSourceInfo | "made" is a word, and a newer version can know more of them
 - | film.create | its values are the usual ones
+- | film.setLastShotAuto | it writes only yes or no
 - | layer.add | V-15 looks at nothing in a layer that is empty
 - | layer.convert | it writes only what is seen already, and refuses what cannot be written
 - | layer.delete | it only takes a layer away
@@ -153,11 +154,13 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.join | what it writes comes from the shots that were there
 - | shot.rename | a name can be anything
 - | shot.reorder | the place among the others is not written as a number
+- | shot.roll | what it writes comes from the shots that were there
 - | shot.setCamera | V-08 looks at the camera
 - | shot.setEnabled | it is yes or no
 - | shot.setNote | a note can be anything
 - | shot.setNumber | V-11 looks at the number, and value.set cannot change it
 - | shot.split | "T" is not written
+- | shot.trim | what it writes comes from the shot that was there
 - | value.set | it is the other way that is tried in every line above
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film

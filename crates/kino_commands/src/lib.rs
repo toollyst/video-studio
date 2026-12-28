@@ -83,6 +83,8 @@ mod spin_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod trim_tests;
+#[cfg(test)]
 mod turning_tests;
 mod undo_this;
 #[cfg(test)]

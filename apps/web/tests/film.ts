@@ -71,7 +71,14 @@ export function listen(but?: RegExp) {
  */
 export async function howMany(all: Locator): Promise<number> {
   await expect(all.first()).toBeVisible();
-  return all.count();
+  // What was done a moment ago can still be on its way into a list.
+  let count = -1;
+  await expect(async () => {
+    const before = count;
+    count = await all.count();
+    expect(count).toBe(before);
+  }).toPass({ intervals: [200] });
+  return count;
 }
 
 /** Waits for the panels that the page fetches after its first picture. */

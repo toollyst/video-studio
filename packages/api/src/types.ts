@@ -33,6 +33,7 @@ export type CommandName =
   | "film.create"
   | "film.setFormat"
   | "film.setGrade"
+  | "film.setLastShotAuto"
   | "layer.add"
   | "layer.convert"
   | "layer.delete"
@@ -99,11 +100,13 @@ export type CommandName =
   | "shot.join"
   | "shot.rename"
   | "shot.reorder"
+  | "shot.roll"
   | "shot.setCamera"
   | "shot.setEnabled"
   | "shot.setNote"
   | "shot.setNumber"
   | "shot.split"
+  | "shot.trim"
   | "value.set";
 
 export type HistoryName =
@@ -905,6 +908,13 @@ export type Args = {
     tint?: number | null | undefined;
     /** Whether colors that are too strong for the screen are pulled in. */
     compress?: boolean | null | undefined;
+  };
+  /** Whether the last shot gets longer by itself, until 3 seconds after the last thing in its scene has moved. That ends when somebody lets it end elsewhere. */
+  "film.setLastShotAuto": {
+    /** The film. */
+    film: string;
+    /** Whether it does. */
+    on: boolean;
   };
   /** The tracks of a film, and when every sound on them begins and ends. */
   "film.sounds": {
@@ -2016,6 +2026,15 @@ export type Args = {
     /** The shot before it. `null` is the beginning of the film. */
     after: string | null;
   };
+  /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. */
+  "shot.roll": {
+    /** The shot before the cut. */
+    front: string;
+    /** The one right after it. */
+    back: string;
+    /** How much later the cut is. Below 0 it is earlier. It becomes whole frames. */
+    by: number;
+  };
   /** What the camera sees of a scene in some frames of a shot: what has at least one point in a picture, and is not behind something else there. It looks at a few frames at a time, so for a whole shot it is asked again with the `next` of the answer, and all of them count. */
   "shot.seen": {
     /** The shot. */
@@ -2063,6 +2082,15 @@ export type Args = {
     film: string;
     /** The moment of the film. */
     t: number;
+  };
+  /** Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits. */
+  "shot.trim": {
+    /** The shot. */
+    shot: string;
+    /** Which end of it. */
+    edge: "start" | "end";
+    /** How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. */
+    by: number;
   };
   /** Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
   "sound.add": {
@@ -2563,6 +2591,7 @@ export type Answers = {
   } | Refused;
   "film.setFormat": Done | Refused;
   "film.setGrade": Done | Refused;
+  "film.setLastShotAuto": Done | Refused;
   "film.sounds": FilmSounds | Refused;
   "find.open": Record<string, never> | Refused;
   "help.show": Record<string, never> | Refused;
@@ -2712,6 +2741,7 @@ export type Answers = {
   "shot.join": Done | Refused;
   "shot.rename": Done | Refused;
   "shot.reorder": Done | Refused;
+  "shot.roll": Done | Refused;
   "shot.seen": {
     placements: string[];
     /** The first frame that it did not look at, or `null` when that was all of the shot. */
@@ -2724,6 +2754,7 @@ export type Answers = {
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
   "shot.split": Done | Refused;
+  "shot.trim": Done | Refused;
   "sound.add": Record<string, never> | Refused;
   "sound.listen": Record<string, never> | Refused;
   "time.read": TimeRead | Refused;
@@ -3044,7 +3075,15 @@ export type FilmFrames = {
     first: number;
     /** One that is too short has 0. */
     frames: number;
+    /** How many of its first frames are before its scene begins. Everything waits in them. */
+    before: number;
+    /** How much later its scene goes on than the shot before it ended, when that shows the same one. Below 0 something is seen twice. */
+    jump: number | null;
   }[];
+  /** How much longer the last shot has to be for all of its scene to have moved. `null` when it is long enough, or would never come there. */
+  goesOn: number | null;
+  /** Whether that shot gets longer by itself. */
+  lastShotAuto: boolean;
 };
 
 export type FilmRow = {
