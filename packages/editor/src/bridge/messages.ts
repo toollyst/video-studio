@@ -15,6 +15,7 @@ import type {
   Views,
   Where,
 } from "@kopfkino/api";
+import type { How } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import type { JobAsk } from "./jobs.ts";
 import type { Wanted } from "./small.ts";
@@ -194,7 +195,13 @@ export type SmallPicture = {
 };
 
 /** A film, and what file to make of it: a video, or a zip with a PNG for every frame. */
-export type Seen = PartOfFilm & { width: number; height: number; as: "video" | "pictures" };
+export type Seen = PartOfFilm & {
+  width: number;
+  height: number;
+  as: "video" | "pictures";
+  /** Without it a video is normal, and has the first codec that works. */
+  how?: How;
+};
 /** Or all that is heard in it: a WAV file, or a smaller one to `listen` to on the page. */
 export type Sounded = PartOfFilm & { as: "sound" | "listen" };
 /**

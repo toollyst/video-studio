@@ -1582,6 +1582,7 @@ export function Editor() {
     "export.open": (args) => exporter.current?.["export.open"](args),
     "export.size": (args) => exporter.current?.["export.size"](args),
     "export.part": (args) => exporter.current?.["export.part"](args),
+    "export.how": (args) => exporter.current?.["export.how"](args),
     "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),

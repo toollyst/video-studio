@@ -84,10 +84,12 @@ kino <command>
         --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
 
   video <project folder> [--shots <which>] [--from <number>] [--to <number>]
-        [--size <width>x<height>] [--progress] -o <file.mp4>
+        [--size <width>x<height>] [--quality small|normal|large] [--progress] -o <file.mp4>
         the film, or these shots or frames of it one after another, as one MP4 with AV1 in it,
         and AAC when something is heard. It also says what the project is called, and which
         timecode its frames have, unless the first one is 00:00:00:00.
+        Small is to send it, large to go on working with it, and with normal, or without
+        --quality, nobody sees or hears what is lost.
 
         --progress says after every frame how many are done and how long the rest takes.
         It goes to where the errors go, so the answer stays the same.

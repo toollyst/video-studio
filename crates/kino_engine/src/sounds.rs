@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use kino_audio::{
-    AacWriter, Depth, Format, Mixer, PACKET, Rate, Sound, aac_description, wav_head, write_samples,
+    AacWriter, Depth, Format, Mixer, PACKET, Quality, Rate, Sound, aac_description, wav_head,
+    write_samples,
 };
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
@@ -489,10 +490,10 @@ impl FilmSound {
 
     /// `None` when AAC does not know so many samples in a second.
     #[must_use]
-    pub fn new(file: SoundFile) -> Option<Self> {
+    pub fn new(file: SoundFile, quality: Quality) -> Option<Self> {
         let rate = file.heard.rate;
         Some(Self {
-            to: Some(AacWriter::new(rate)?),
+            to: Some(AacWriter::new(rate, quality)?),
             samples: file.left().unsigned_abs(),
             description: aac_description(rate)?,
             file,

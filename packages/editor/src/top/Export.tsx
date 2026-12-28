@@ -1,7 +1,17 @@
 import { Choice as Which } from "@kopfkino/ui";
 import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
-import { askEncoder, type Choice, sizesFor, videoSizes } from "../bridge/codec.ts";
+import {
+  askCodecs,
+  askEncoder,
+  type Choice,
+  type How,
+  NAMES,
+  sizesFor,
+  videoSizes,
+  type Wanted,
+  whyNot,
+} from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Args, Seen as File, Lists, PartOfFilm, Refused } from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
@@ -65,9 +75,10 @@ export function Export(props: Props) {
   }
   const side = useWatch(engine, "engine.card")?.side;
   const [, heard] = useReducer((times: number) => times + 1, 0);
+  const [how, setHow] = useState<How>({ quality: "normal", codec: "any" });
   useEffect(() => {
-    if (open && film && side) askEncoder(film.size, film.fps, side).then(heard);
-  }, [open, film, side]);
+    if (open && film && side) askEncoder(film.size, film.fps, side, how).then(heard);
+  }, [open, film, side, how]);
 
   const [, draw] = useReducer((times: number) => times + 1, 0);
   /** Whoever types a moment and presses at once gets what was typed. */
@@ -117,12 +128,22 @@ export function Export(props: Props) {
   }
 
   const most = side ?? Number.POSITIVE_INFINITY;
-  const video = film ? videoSizes(film.size, film.fps, most) : [];
+  const video = film ? videoSizes(film.size, film.fps, most, how) : [];
+  // Which codecs there are for a video of this size takes a moment to find out.
+  const size = pick(video, short.video)?.size.join();
+  const [rate, quality] = [film?.fps.join(), how.quality];
+  useEffect(() => {
+    if (!open || !size || !rate) return;
+    const [wide = 0, high = 0, a = 0, b = 0] = `${size},${rate}`.split(",").map(Number);
+    askCodecs([wide, high], [a, b], quality).then(heard);
+  }, [open, size, rate, quality]);
   const pictures = film ? sizesFor(film.size, most) : [];
   // A card makes pictures that no encoder takes.
   const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
-  async function make(as: File["as"], { short: asked, ...some }: Args["export.video"]) {
+  async function make(as: File["as"], asked: Args["export.video"]) {
+    const { short: wanted, quality, codec, ...some } = asked;
+    const its = { quality: quality ?? how.quality, codec: codec ?? how.codec };
     const none = refused("badValue", "there is no film to export yet");
     const part = partOf(some);
     if ("refused" in part) return part;
@@ -131,16 +152,16 @@ export function Export(props: Props) {
     // The page can still be drawn as it was before the last command.
     const now = engine.watch("project.outline").value?.films.find(({ id }) => id === film.id);
     if (!now) return none;
-    if (as === "video") await askEncoder(now.size, now.fps, most);
+    if (as === "video") await askEncoder(now.size, now.fps, most, its);
     const { size, fps } = now;
-    const all = as === "video" ? videoSizes(size, fps, most) : sizesFor(size, most);
-    const one = asked
-      ? all.find(({ short }) => short === asked)
+    const all = as === "video" ? videoSizes(size, fps, most, its) : sizesFor(size, most);
+    const one = wanted
+      ? all.find(({ short }) => short === wanted)
       : pick(all, differ ? short[as] : short.video);
     if (!one) return none;
     if (one.why) return cannot(as, all, one);
     const [width, height] = one.size;
-    return engine.export({ ...part, width, height, as });
+    return engine.export({ ...part, width, height, as, ...(as === "video" && { how: its }) });
   }
   function choose(short: Short) {
     const [own] = pictures;
@@ -159,6 +180,8 @@ export function Export(props: Props) {
     "export.size": ({ short }) => choose(short),
     "export.part": ({ what, from, to }) =>
       setPart({ what, ...(from != null && { from }), ...(to != null && { to }) }),
+    "export.how": ({ quality, codec }) =>
+      setHow((old) => ({ quality: quality ?? old.quality, codec: codec ?? old.codec })),
     "export.video": (asked) => make("video", asked),
     "export.pictures": (asked) => make("pictures", asked),
     "export.sound": (asked) => {
@@ -226,6 +249,36 @@ export function Export(props: Props) {
             short={short.video}
             choose={(to) => setShort({ ...short, video: to })}
           />{" "}
+          <Which
+            label="File"
+            does="export.how"
+            value={how.quality}
+            options={[
+              ["small", "Small, to send it"],
+              ["normal", "Normal"],
+              ["large", "Large, to work with it"],
+            ]}
+            choose={(to) => setHow({ ...how, quality: to as How["quality"] })}
+          />{" "}
+          <label>
+            Codec{" "}
+            <select
+              data-do="export.how"
+              value={how.codec}
+              onChange={({ target }) => setHow({ ...how, codec: target.value as Wanted })}
+            >
+              <option value="any">The first that works</option>
+              {NAMES.map((codec) => {
+                const one = film && pick(video, short.video);
+                const why = one ? whyNot(one.size, film.fps, { quality, codec }) : "";
+                return (
+                  <option key={codec} value={codec} disabled={why !== ""}>
+                    {why ? `${codec}: ${why}` : codec}
+                  </option>
+                );
+              })}
+            </select>
+          </label>{" "}
           <Do name="export.video">Make the video</Do>
           {differ && (
             <Sizes

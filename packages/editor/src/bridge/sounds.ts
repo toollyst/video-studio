@@ -1,5 +1,6 @@
 // All sounds of a film as one file. The engine says once what is heard when. Then a worker of its
 // own mixes them, so that nobody waits for it.
+import type { Quality } from "./codec.ts";
 import type { Says, Work } from "./jobs.ts";
 import type { Mixed, Reader } from "./pictures.ts";
 
@@ -14,13 +15,14 @@ type Mixer = Pick<Reader, "ask" | "close">;
 /** Mixes the sounds of a film, ten seconds after ten seconds. */
 export class Mixing {
   #of: SoundsOf;
-  #packed: boolean;
+  #quality: Quality | undefined;
   #reader: Mixer;
   /** What the next piece needs. */
   #last: Mixed | undefined;
 
-  constructor(of: SoundsOf, reader: Mixer, packed: boolean) {
-    [this.#of, this.#reader, this.#packed] = [of, reader, packed];
+  /** With a `quality` they become packets for a video. */
+  constructor(of: SoundsOf, reader: Mixer, quality?: Quality) {
+    [this.#of, this.#reader, this.#quality] = [of, reader, quality];
   }
 
   /** How many pieces are left, and after the last one what is in them. Nobody knows at first. */
@@ -41,7 +43,7 @@ export class Mixing {
 
   async #asks() {
     const { list, files } = this.#of;
-    if (!this.#last) return { list, packed: this.#packed };
+    if (!this.#last) return { list, quality: this.#quality };
     const { needed } = this.#last;
     const give = needed.map(async (hash): Promise<[string, Blob | undefined]> => {
       return [hash, await files.get(hash)];
@@ -61,7 +63,7 @@ export class SoundWork implements Work {
 
   constructor(of: SoundsOf, says: Says, read: () => Mixer) {
     this.#says = says;
-    this.#open = () => new Mixing(of, read(), false);
+    this.#open = () => new Mixing(of, read());
   }
 
   async step(): Promise<"more" | "done"> {

@@ -142,6 +142,17 @@ impl Args {
         self.value(name, read, why, &all[0].0.to_string())
     }
 
+    /// A word that `read` knows.
+    pub fn word<T>(
+        &self,
+        name: &str,
+        read: impl Fn(&str) -> Option<T>,
+        why: &str,
+        example: &str,
+    ) -> Result<Option<T>, Stop> {
+        self.value(name, read, why, example)
+    }
+
     fn value<T>(
         &self,
         name: &str,

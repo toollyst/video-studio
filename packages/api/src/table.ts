@@ -550,6 +550,16 @@ export const TABLE = [
     example: "{\"entity\":\"en_…\"}",
   },
   {
+    name: "export.how", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "비디오 파일 종류", en: "Choose the kind of video file" },
+    args: [
+      { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
+      { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
+    ],
+    when: [],
+    example: "{}",
+  },
+  {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "내보내기 열기", en: "Show or hide the export" },
     args: [],
@@ -611,6 +621,8 @@ export const TABLE = [
     title: { ko: "비디오로 내보내기", en: "Export a video" },
     args: [
       { name: "short", is: "\"film\" or \"720\" or \"1080\"", needed: false },
+      { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
+      { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
       { name: "shots", is: "a list, each sh_…", needed: false },
       { name: "from", is: "a time in flicks", needed: false },
       { name: "to", is: "a time in flicks", needed: false },

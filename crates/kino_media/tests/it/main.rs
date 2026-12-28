@@ -35,7 +35,7 @@ fn film(
     color: impl Fn(u64, u32, u32) -> [u8; 3],
 ) -> PathBuf {
     let [width, height] = size;
-    let mut encoder = Av1::default();
+    let mut encoder = Av1::new(60);
     encoder.start(width, height, rate).unwrap();
     let mut mp4 = Mp4Writer::new(Cursor::new(Vec::new()), track(size, rate), frames).unwrap();
     for n in 0..frames {

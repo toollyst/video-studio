@@ -597,6 +597,7 @@ const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue"
 function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | undefined {
   if (!("width" in ask)) return addSounds(engine, ask);
   const { id, title, film, width, height, as, shots, from, to } = ask;
+  const { how = { quality: "normal", codec: "any" } } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
     const what = as === "video" ? "a video" : "the pictures";
@@ -640,8 +641,8 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     await initMedia({ module_or_path: await needMedia() });
     return new Video(name, level, width, height, rate, frames, sounds?.list, tape, called);
   };
-  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), true));
-  add((says) => new VideoWork(about, source, says, open, mix));
+  const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), how.quality));
+  add((says) => new VideoWork(about, source, says, how, open, mix));
 }
 
 /** What is heard in a film or a part of it as it is now, and the files for that. */

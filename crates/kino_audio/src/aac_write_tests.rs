@@ -1,11 +1,20 @@
 use proptest::prelude::*;
 
 use crate::aac::Aac;
-use crate::{AacWriter, PACKET, aac_description};
+use crate::{AacWriter, PACKET, Quality, aac_description};
 
 /// Writes a sound in pieces of this length and reads it again.
 fn again(rate: u32, sound: &[[f32; 2]], piece: usize) -> (Vec<Vec<u8>>, Vec<[f32; 2]>) {
-    let mut to = AacWriter::new(rate).unwrap();
+    again_as(rate, sound, piece, Quality::Normal)
+}
+
+fn again_as(
+    rate: u32,
+    sound: &[[f32; 2]],
+    piece: usize,
+    quality: Quality,
+) -> (Vec<Vec<u8>>, Vec<[f32; 2]>) {
+    let mut to = AacWriter::new(rate, quality).unwrap();
     let mut packets = Vec::new();
     for some in sound.chunks(piece) {
         packets.extend(to.add(some));
@@ -44,6 +53,29 @@ fn ratio(was: &[[f32; 2]], is: &[[f32; 2]]) -> f64 {
 }
 
 #[test]
+fn a_larger_file_is_nearer_to_the_sound() {
+    let mut last = 1_u32;
+    let sound: Vec<[f32; 2]> = (0..48_000)
+        .map(|at| {
+            last = last.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = f64::from(last >> 16) / 65_536.0 - 0.5;
+            let tones = [440.0, 3000.0].map(|hertz| tone(48_000, hertz, at) * 0.3);
+            tones.map(|tone| (tone + noise * 0.05) as f32)
+        })
+        .collect();
+    let all = ["small", "normal", "large"].map(|name| {
+        let quality = Quality::named(name).unwrap();
+        let (packets, is) = again_as(48_000, &sound, 4800, quality);
+        let bytes: usize = packets.iter().map(Vec::len).sum();
+        (bytes, ratio(&sound, &is))
+    });
+    for (less, more) in all.iter().zip(&all[1..]) {
+        assert!(more.0 > less.0 * 6 / 5 && more.1 > less.1 + 3.0, "{all:?}");
+    }
+    assert!(Quality::named("huge").is_none() && Quality::default() == Quality::Normal);
+}
+
+#[test]
 fn what_is_written_is_heard_when_it_was() {
     for (rate, description) in [
         (48_000, [0x11, 0x90]),
@@ -64,7 +96,7 @@ fn what_is_written_is_heard_when_it_was() {
         // One sample later or earlier it is something else.
         assert!(ratio(&sound[1..], &is) < far - 4.0 && ratio(&sound, &is[1..]) < far - 4.0);
     }
-    assert!(AacWriter::new(44_000).is_none() && aac_description(1).is_none());
+    assert!(AacWriter::new(44_000, Quality::Normal).is_none() && aac_description(1).is_none());
 }
 
 #[test]
