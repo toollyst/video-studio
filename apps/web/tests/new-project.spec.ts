@@ -208,7 +208,8 @@ test("photos and text begin with one color and no word of a camera", async ({ pa
       );
       const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
       context?.drawImage(image, 0, 0);
-      const data = context?.getImageData(0, 0, image.width, image.height).data ?? [];
+      // The last points can lie half beside the picture.
+      const data = context?.getImageData(0, 0, image.width - 1, image.height - 1).data ?? [];
       const all = [255, 255, 255, 0, 0, 0];
       data.forEach((x, at) => {
         const i = at % 4;

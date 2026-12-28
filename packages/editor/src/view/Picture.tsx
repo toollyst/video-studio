@@ -69,6 +69,8 @@ export type Shared = {
   filming: string | undefined;
   /** A camera that is not spoken of. */
   quiet: string | undefined;
+  /** Begins to turn a camera whose sight a hand holds in the plan. */
+  turnSight: (camera: string, at: Point, from: globalThis.PointerEvent) => void;
   /** What says what is where in a plan. It comes later than the page. */
   Marks: typeof MarksOf | undefined;
 };
@@ -339,6 +341,7 @@ export function Picture(props: Props) {
             {...{ id, engine, outline, plan, size, all }}
             filming={props.filming}
             quiet={props.quiet}
+            turnSight={props.turnSight}
           />
         )}
         {lines}

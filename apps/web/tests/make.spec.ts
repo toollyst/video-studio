@@ -109,7 +109,7 @@ test("a scene made by hand is the project and the picture the commands make", as
   await press(page, "Shoot");
   await page.getByRole("button", { name: "Place a camera here" }).dblclick();
   await expect(page.getByRole("combobox", { name: "Camera" })).toHaveValue(/^pl_/);
-  await expect(standing(page)).toHaveText(["Camera 1 (camera)", "Sun 1", "문"]);
+  await expect(standing(page)).toHaveText(["Camera A (camera)", "Sun 1", "문"]);
   await expect(async () => {
     const picture = await shot(page);
     expect(picture).toMatchSnapshot("by-hand.png", { threshold: 0.004, maxDiffPixels: 100 });
@@ -388,11 +388,12 @@ test("looking around changes nothing, and what is seen can become a camera", asy
   await expect(shots).toHaveCount(2);
   const old = await shots.allTextContents();
   await press(page, "Place a camera here");
-  await expect(page.getByRole("combobox", { name: "Camera" })).toHaveValue(/^pl_/);
+  // The film is seen by it, and still taken with the old one.
+  await expect(page.locator("[data-seeing]")).toContainText("Preview of Camera C");
   await expect(page.getByText("Free view")).toHaveCount(0);
   await shows(page, free);
   const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
-  await expect(cameras).toHaveText(["1 Camera A", "2 Camera B", "3 Camera 1"]);
+  await expect(cameras).toHaveText(["1 Camera A", "2 Camera B", "3 Camera C"]);
   expect(await shots.allTextContents()).toEqual(old);
   await expect(history(page)).toHaveCount(2);
 });
@@ -400,17 +401,17 @@ test("looking around changes nothing, and what is seen can become a camera", asy
 test("cameras of one name can be told apart", async ({ page }) => {
   await start(page);
   await make(page, "Camera");
-  await put(page, "Camera 1");
-  await put(page, "Camera 1");
+  await put(page, "Camera A");
+  await put(page, "Camera A");
   await enter(page, "x", "1");
   await press(page, "Shoot");
   const choice = page.getByRole("combobox", { name: "Camera" });
-  const names = ["1 Camera 1 (1)", "2 Camera 1 (2)"];
+  const names = ["1 Camera A (1)", "2 Camera A (2)"];
   await expect(choice.getByRole("option")).toHaveText(names);
   const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
   await expect(cameras).toHaveText(names);
   await cameras.nth(1).click();
-  await expect(choice.getByRole("option", { selected: true })).toHaveText("2 Camera 1 (2)");
+  await expect(choice.getByRole("option", { selected: true })).toHaveText("2 Camera A (2)");
   await expect(cameras.nth(1)).toHaveAttribute("aria-pressed", "true");
 });
 

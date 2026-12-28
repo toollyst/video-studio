@@ -25,10 +25,13 @@ class One extends Value<Small | undefined> {
   }
 }
 
-const idOf = (of: SmallOf) => ("shot" in of ? of.shot : of.entity);
+function idOf(of: SmallOf): string {
+  if ("camera" in of) return `${of.camera} ${of.t} ${of.shot ?? ""}`;
+  return "shot" in of ? of.shot : of.entity;
+}
 
 /**
- * The small pictures of shots and entities. This only knows who sees one and which of them may be
+ * The small pictures of shots, entities and cameras. This only knows who sees one and which of them may be
  * old. The engine draws them when it has time, and knows by itself which of them look different.
  */
 export class SmallPictures {

@@ -214,3 +214,13 @@ test("a new thing gets the first free number, and cameras can be told apart", ()
   const names = cameraNames(outline, outline.placements).map(([, name]) => name);
   expect(names).toEqual(["A (1)", "B", "A (2)"]);
 });
+
+test("new cameras are called as on a set, and no two the same", () => {
+  const names = ["Camera B"];
+  for (let n = 0; n < 30; n++) names.push(nextName("Camera", names));
+  expect(new Set(names).size).toBe(31);
+  expect(names.slice(1, 4)).toEqual(["Camera A", "Camera C", "Camera D"]);
+  expect(names.slice(-6)).toEqual(
+    ["Z", "AA", "AB", "AC", "AD", "AE"].map((one) => `Camera ${one}`),
+  );
+});

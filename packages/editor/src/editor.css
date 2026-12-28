@@ -217,6 +217,15 @@ main [data-panel="all"] pre {
   overflow-wrap: anywhere;
 }
 
+main .seeing {
+  margin: 0;
+  padding: 0 4px;
+  /* Always one line, so that another text does not make the picture smaller. */
+  height: 21px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 /* Up and down a finger scrolls the list, and to the side it takes something out of it. */
 main [data-panel="library"] li [data-do="view.choose"] {
   touch-action: pan-y;

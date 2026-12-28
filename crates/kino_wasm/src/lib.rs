@@ -238,14 +238,20 @@ impl Engine {
         Ok(self.engine.show_scene(scene, through, time))
     }
 
-    /// Shows the frame `n` of a film. Gives what that is, see `kino_engine::Engine::show_film`.
+    /// Shows the frame `n` of a film, as another camera sees it when there is one. Gives what that is, see `kino_engine::Engine::show_film`.
     ///
     /// # Errors
     /// When a text is not an id.
     #[wasm_bindgen(js_name = showFilm)]
-    pub fn show_film(&mut self, film: &str, n: f64) -> Result<String, JsError> {
+    pub fn show_film(
+        &mut self,
+        film: &str,
+        n: f64,
+        camera: Option<String>,
+    ) -> Result<String, JsError> {
         let film = FilmId::parse(film).ok_or_else(|| wrong(film))?;
-        Ok(self.engine.show_film(film, n as i64))
+        let camera = camera.map(|id| PlacementId::parse(&id).ok_or_else(|| wrong(&id)));
+        Ok(self.engine.show_film(film, n as i64, camera.transpose()?))
     }
 
     /// See `kino_engine::Engine::play`.

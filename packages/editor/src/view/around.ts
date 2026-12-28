@@ -31,6 +31,15 @@ export function floorIn({ p, q }: Eye): { place: Point; far: number } | undefine
 /** Only what makes a view, and nothing that follows from it. */
 export const eyeOf = ({ p, q, lens, sensor }: Eye) => ({ p, q, lens, sensor });
 
+/** So high over what is there a new camera stands that was put into the plan, in meters. */
+const EYES = 1.6;
+
+/** The same look from a place on the ground: level, and as high as somebody's eyes. */
+export const standing = (eye: Eye, [x, y, z]: Point): Eye => {
+  const q = turnOf([0, anglesOf(eye.q)[1], 0]);
+  return { ...eye, p: [tidy(x), tidy(y + EYES), tidy(z)], q };
+};
+
 /** From here on it goes around what is in the middle now. */
 export function around(eye: Eye): Around {
   const floor = floorIn(eye);

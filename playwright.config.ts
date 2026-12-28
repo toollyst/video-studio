@@ -81,6 +81,7 @@ export default defineConfig({
         "edges",
         "rows",
         "which",
+        "preview",
         "picture",
         "plan",
         "play",
