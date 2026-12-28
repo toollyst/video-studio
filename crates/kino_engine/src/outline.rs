@@ -152,6 +152,8 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
         ("name", text(&entity.name)),
         ("kind", text(&entity.kind)),
         ("category", text(&entity.category)),
+        ("cruise", entity.cruise.write()),
+        ("speed", entity.speed().write()),
         ("body", body(&entity.body)),
         (
             "color",

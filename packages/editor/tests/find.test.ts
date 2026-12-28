@@ -29,6 +29,7 @@ test("everything is found by its titles and its name", () => {
 test("the words of other programs lead to ours", () => {
   const words = {
     "motion.setPointAt": "keyframe 키프레임",
+    "motion.drawPath": "spline waypoint 스플라인",
     "view.quality": "viewport 뷰포트",
     "entity.create": "object 오브젝트 actor",
     "placement.drop": "instance 인스턴스",
@@ -50,7 +51,7 @@ test("the words of other programs lead to ours", () => {
   const each = Object.entries(words).flatMap(([name, all]) =>
     all.split(" ").map((word) => [name, word] as const),
   );
-  expect(each).toHaveLength(31);
+  expect(each).toHaveLength(34);
   for (const [name, word] of each) expect(names(word), word).toContain(name);
   for (const ours of Object.values(synonyms).flat()) expect(names(ours), ours).not.toEqual([]);
 });

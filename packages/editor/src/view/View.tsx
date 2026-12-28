@@ -30,6 +30,8 @@ type Props = {
   free: boolean;
   /** Whether a hand carries something that it can put there. */
   carrying: boolean;
+  /** The way that is being drawn. */
+  drawing: ReactNode;
   /** What the mouse is over. */
   hit: ReturnType<typeof useBelow>["hit"];
 };
@@ -98,6 +100,7 @@ export function View(props: Props) {
         {props.carrying && (
           <p>Let go where it should be. Alt: in the air · Shift: one more · Esc: put it back</p>
         )}
+        {props.drawing}
         <Surfaces engine={engine} />
         {outline &&
           (film || scene) &&

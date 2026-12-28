@@ -14,6 +14,7 @@ import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
+import { Numbers } from "./Numbers.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
 import { Precisely } from "./Precisely.tsx";
@@ -128,6 +129,19 @@ export function Values(props: ValuesProps) {
               }
             />
           </p>
+          <Numbers
+            as="speed"
+            labels={["Usual speed"]}
+            values={[entity.speed]}
+            min={0}
+            does="entity.setCruise"
+            args={([speed]) => ({ entity: entity.id, speed })}
+          />{" "}
+          {entity.cruise !== null && (
+            <Do name="entity.setCruise" given={{ entity: entity.id }}>
+              As its category
+            </Do>
+          )}
           <ValueRows kind="entity" of={{ id: entity.id, entity }} />
           <BodyOf key={`${entity.id} body`} {...{ engine, entity, run }} />
           <ValueRows

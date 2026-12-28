@@ -7,6 +7,7 @@ mod camera;
 mod clock;
 mod cut;
 mod data;
+mod draw;
 pub(crate) mod early;
 mod entity;
 pub(crate) mod facing;
@@ -48,7 +49,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent ground motion facing turning keys layer merge rig follow clock pace points whole shot cut audio data batch value
+    film project entity camera scene set placement parent ground motion facing turning keys layer merge rig follow clock pace points draw whole shot cut audio data batch value
 }
 
 const _: () = all_different(ABOUT);

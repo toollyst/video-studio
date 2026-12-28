@@ -12,7 +12,7 @@ use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_FRAMES,
     FILM_SOUNDS, FOLLOW, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, MESH, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
-    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
+    PROJECTS, REFUSED, RIG, SIGHT, SLEEPING, STEP, STEPS, SURFACE, TIME_READ, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -300,6 +300,40 @@ define! {
         size: Option<f64>,
         /// With the same number it is turned and sized in the same way.
         seed: Option<i64>,
+    }
+
+    /// Where something that is there comes to be when it goes to a point of the picture, and how
+    /// long that takes. It stands on what is seen there, turned as it is now, and beside a wall.
+    /// Where nothing is, it stays as high as before.
+    Question "view.step" -> Either(&[STEP, REFUSED]), See, Quick,
+        ["갈 자리", "Where something would go"],
+    StepOf {
+        /// What goes there.
+        placement: PlacementId => ["\"pl_…\""],
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// From (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.7778"],
+        /// Which of the surfaces there, one behind the other, the first being 0. After the last
+        /// one comes the first again.
+        nth: Option<i64> => ["1"],
+        /// From where it goes there, as `p` has it in the answer to this. Without it from where it
+        /// is.
+        from: Option<[f64; 3]>,
     }
 
     /// The place on which something stands. `null` when it hangs in the air.
@@ -770,6 +804,31 @@ define! {
         /// Without it the other way round.
         all: Option<bool>,
     }
+
+    /// Lets the way that is being drawn go on to a point of the picture.
+    App "path.to" -> NOTHING, Edit, Quick, ["다음 자리로", "Go on to a point"] when ["drawing"],
+    PathTo {
+        /// The point of what is filmed, from (0, 0) at the top left to (1, 1).
+        point: [f64; 2] => ["[0.5,0.5]"],
+        /// Which of the surfaces there, one behind the other, the first being 0.
+        nth: Option<i64> => ["1"],
+        /// So many meters higher than that.
+        higher: Option<f64> => ["2"],
+        /// So many meters to the right the middle of the way there is bent, below 0 to the left.
+        aside: Option<f64> => ["1"],
+    }
+
+    /// Takes the last place of the way that is being drawn back. When there is none it is over.
+    App "path.back" -> NOTHING, Edit, Quick, ["마지막 자리 빼기", "Take the last place back"] when ["drawing"],
+    PathBack {}
+
+    /// Ends the way that is being drawn. It is one step.
+    App "path.finish" -> NOTHING, Edit, Quick, ["그리기 끝내기", "Finish the way"] when ["drawing"],
+    PathFinish {}
+
+    /// Gives up the way that is being drawn, as if nothing had been.
+    App "path.cancel" -> NOTHING, Edit, Quick, ["그리기 그만두기", "Give up the way"] when ["drawing"],
+    PathCancel {}
 
     /// Shows how what is chosen stands some frames before and after, faintly over the picture and
     /// the plan, or how all that moves does when nothing is chosen. While the film plays it is
