@@ -3,7 +3,7 @@
 //! A shot counts its pictures from its own beginning. So whatever happens to the shots before
 //! it, its pictures stay the same.
 
-use kino_document::{Body, FilmId, Place, Project, SceneId, Shot, ShotId};
+use kino_document::{Body, FilmId, Place, PlacementId, Project, SceneId, Shot, ShotId};
 use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
@@ -197,6 +197,30 @@ impl Kept {
         self.evaluate_shot(project, *shot, frames.rate, k, shutter)
     }
 
+    /// The same frame as another camera of its scene sees it, with all that is only in this shot.
+    /// Without one, or when it is no camera of that scene, the shot has its own.
+    #[must_use]
+    pub fn evaluate_film_by(
+        &mut self,
+        project: &Project,
+        frames: &FilmFrames,
+        n: i64,
+        shutter: f64,
+        camera: Option<PlacementId>,
+    ) -> Option<FilmMoment> {
+        let mut is = self.evaluate_film(project, frames, n, shutter)?;
+        let (_, shot) = project.shots.get(&is.shot)?;
+        if let (Some(camera), Some(scene)) = (camera, scene_of(project, shot))
+            && is_camera_in(project, scene, camera).is_ok()
+        {
+            let finish = is.at.moment.finish;
+            is.at = self.evaluate_in_shot(project, Some(is.shot), (scene, is.t), Some(camera));
+            is.at.moment.finish = finish;
+            (is.scene, is.nothing) = (Some(scene), None);
+        }
+        Some(is)
+    }
+
     /// See [`evaluate_shot`].
     #[must_use]
     pub fn evaluate_shot(
@@ -258,17 +282,23 @@ fn shows(
         return Err("this shot has no scene".into());
     }
     let scene = scene_of(project, shot).ok_or("the scene of this shot is not there")?;
+    is_camera_in(project, scene, camera)?;
+    let at = kept.evaluate_in_shot(project, Some(shot.id), (scene, t), Some(camera));
+    Ok((Some(scene), at))
+}
+
+/// Whether this is a camera of the scene, or why it is none.
+fn is_camera_in(project: &Project, scene: SceneId, camera: PlacementId) -> Result<(), &str> {
     let placement = project.placements.get(&camera);
     let (stands_in, placement) = placement.ok_or("the camera of this shot is not there")?;
     if *stands_in != scene {
-        return Err("the camera of this shot is in another scene".into());
+        return Err("the camera of this shot is in another scene");
     }
     let entity = project.entities.get(&placement.entity);
     if !entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
-        return Err("the camera of this shot is not a camera".into());
+        return Err("the camera of this shot is not a camera");
     }
-    let at = kept.evaluate_in_shot(project, Some(shot.id), (scene, t), Some(camera));
-    Ok((Some(scene), at))
+    Ok(())
 }
 
 /// One colour and nothing else.

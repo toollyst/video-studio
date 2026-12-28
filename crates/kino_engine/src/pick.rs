@@ -48,12 +48,15 @@ impl Which {
 
     fn seen(self, project: &Project, kept: &mut Kept) -> Result<Seen, Refusal> {
         let none = (None, None);
-        if let ((Some(film), Some(n)), scene, None, None | Some(Through::View(_))) =
-            (self.film, self.scene, self.shot, &self.through)
+        if let ((Some(film), Some(n)), scene, None) = (self.film, self.scene, self.shot)
             && scene == none
         {
             let (_, frames) = frames_of(project, film)?;
-            let is = kept.evaluate_film(project, &frames, n, 0.0);
+            let camera = match self.through {
+                Some(Through::Camera(camera)) => camera,
+                _ => None,
+            };
+            let is = kept.evaluate_film_by(project, &frames, n, 0.0, camera);
             let mut is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
             if let Some(Through::View(view)) = self.through
                 && !is.at.see_from(view)

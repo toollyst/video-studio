@@ -78,7 +78,7 @@ pub fn draw_frame(
     film: FilmId,
     n: i64,
 ) -> (Option<Picture>, String) {
-    let said = engine.show_film(film, n);
+    let said = engine.show_film(film, n, None);
     let frames = frames_of(files, film);
     let drawn = engine.picture_of_film(&frames, n, None, 960, 540);
     let drawn = pollster::block_on(drawn).unwrap();
@@ -178,6 +178,61 @@ fn a_frame_can_be_seen_by_another_camera_and_in_another_size() {
         let drawn = engine.picture_of_scene(scene, camera, time, 320, 180);
         assert!(pollster::block_on(drawn).unwrap().0 == picture);
     }
+}
+
+/// Through another camera a frame is what it would be if the shot were taken with that: on screen,
+/// for a hand, in small and in a file. The film stays as it is.
+#[test]
+fn a_preview_is_the_same_moment_seen_by_another_camera() {
+    let Some(mut engine) = engine() else { return };
+    let mut files = two_shots();
+    // In this shot alone the other camera stands somewhere else.
+    let layer = format!(
+        r#""kind":"live","changes":[{{"id":"ch_{0:026}","on":{{"placement":"{OTHER_CAMERA}"}},"how":"layer","value":{{"id":"ly_{0:026}","from":"shot","mode":"add","position":{{"path":{{"points":[{{"id":"pt_{0:026}","p":[1,2,1],"t":0}}]}}}}}}}}],"#,
+        1
+    );
+    let shots = files.get_mut(&format!("films/{FILM}/shots.jsonl")).unwrap();
+    let with = (str::from_utf8(shots).unwrap()).replacen(r#""kind":"live","#, &layer, 1);
+    *shots = with.into();
+    engine.open(&files).unwrap();
+    let (film, other) = (FilmId::parse(FILM), PlacementId::parse(OTHER_CAMERA));
+    let (film, shot) = (film.unwrap(), "sh_01kdvdna0pe00800000000000p");
+    let (own, seen) = [None, other]
+        .map(|camera| engine.show_film(film, 30, camera))
+        .into();
+    let pick = |engine: &mut Engine, through: &str| {
+        engine.ask(&format!(
+            r#"{{"name":"view.pick","args":{{"film":"{FILM}","n":30,"point":[0.5,0.6],"aspect":1.6{through}}}}}"#
+        ))
+    };
+    let through = format!(r#","camera":"{OTHER_CAMERA}""#);
+    let picked = pick(&mut engine, &through);
+    assert!(own != seen && picked != pick(&mut engine, ""));
+    let small = |engine: &mut Engine, of: &str| {
+        let small = engine.small_picture(Small::read(of).unwrap(), None);
+        pollster::block_on(small).unwrap().unwrap()
+    };
+    let t = 30 * FLICKS_PER_SECOND / 24;
+    let of = format!(r#"{{"camera":"{OTHER_CAMERA}","t":{t},"shot":"{shot}"}}"#);
+    let little = small(&mut engine, &of);
+    let alone = format!(r#"{{"camera":"{OTHER_CAMERA}","t":{t}}}"#);
+    assert!(small(&mut engine, &alone) != little);
+
+    // One that is no camera of the scene is as none.
+    for no in [
+        "pl_01kdvdna0be00800000000000b",
+        "pl_00000000000000000000000009",
+    ] {
+        assert_eq!(engine.show_film(film, 30, PlacementId::parse(no)), own);
+    }
+    let said = engine.run(&format!(
+        r#"{{"name":"shot.setCamera","by":"pe_me","args":{{"shot":"{shot}","camera":"{OTHER_CAMERA}"}}}}"#
+    ));
+    assert!(said.contains(r#""changed":[{"#), "{said}");
+    assert_eq!(engine.show_film(film, 30, None), seen);
+    assert_eq!(pick(&mut engine, ""), picked);
+    // The middle of the shot is its small picture.
+    assert!(small(&mut engine, &format!(r#"{{"shot":"{shot}"}}"#)) == little);
 }
 
 #[test]

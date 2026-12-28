@@ -21,6 +21,8 @@ type Props = {
   filming: string | undefined;
   /** A camera that is not spoken of. */
   quiet: string | undefined;
+  /** Begins to turn a camera at the end of what it sees. */
+  turnSight: (camera: string, at: Point, from: PointerEvent) => void;
 };
 
 /** In points of the screen, as everything here. */
@@ -31,6 +33,8 @@ const DOT = 4;
 const CHOSEN = "#fa0";
 /** How far what a camera sees is drawn, beside the width of the picture. */
 const SEES = 1 / 8;
+/** With more cameras than this only what the chosen ones see can be taken hold of. */
+const HELD = 40;
 /** How long the arrow of the sun is, and how far from the corner. */
 const SUN = 24;
 
@@ -101,14 +105,20 @@ export function Marks({ id, engine, outline, size, all, filming, quiet, ...props
     const sees = ends.map(([x, y, z]) =>
       seen(sight, [p[0] + x * far, p[1] + y * far, p[2] + z * far]),
     );
-    return at ? [{ id: placement, at, sees }] : [];
+    return at ? [{ id: placement, p, at, sees }] : [];
   });
   const isCamera = new Set(cameras.map(({ id }) => id));
   const dots = names.filter(({ id, dot }) => dot && !isCamera.has(id));
   const colorOf = (id: string) => (all.includes(id) ? CHOSEN : "#fff");
   const ruler = grid && (grid.step / plan.across) * wide;
   return (
-    <svg ref={ref} data-marks="" aria-hidden="true" stroke="#000" style={{ font: FONT }}>
+    <svg
+      ref={ref}
+      data-marks=""
+      aria-hidden="true"
+      stroke="#000"
+      style={{ font: FONT, userSelect: "none" }}
+    >
       <path data-grid={grid?.lines.length} d={lines(false)} strokeOpacity={0.12} fill="none" />
       <path d={lines(true)} strokeOpacity={0.35} fill="none" />
       {cameras.map(({ id, at, sees }) => (
@@ -120,6 +130,31 @@ export function Marks({ id, engine, outline, size, all, filming, quiet, ...props
           fillOpacity={0.35}
         />
       ))}
+      {cameras
+        .filter(({ id }) => cameras.length <= HELD || all.includes(id))
+        .flatMap(({ id, p, sees }) =>
+          sees.map(
+            (end, n) =>
+              end && (
+                <circle
+                  // biome-ignore lint/suspicious/noArrayIndexKey: these are always the same corners
+                  key={`${id} ${n}`}
+                  data-turns={id}
+                  data-do="placement.turnBy"
+                  cx={end[0]}
+                  cy={end[1]}
+                  r={DOT}
+                  fill={all.includes(id) ? CHOSEN : "#ccc"}
+                  style={{ pointerEvents: "all", cursor: "grab" }}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.stopPropagation();
+                    props.turnSight(id, p, event.nativeEvent);
+                  }}
+                />
+              ),
+          ),
+        )}
       {[...dots, ...cameras].map(({ id, at }) => (
         <circle key={id} data-dot-of={id} cx={at[0]} cy={at[1]} r={DOT} fill={colorOf(id)} />
       ))}

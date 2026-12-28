@@ -8,9 +8,7 @@ import { Channel, line, named } from "./line.ts";
 const wanted = (asks: Ask[]) =>
   asks.map((ask) => {
     if (ask.do !== "wantSmall") return ask.do;
-    return ask.all
-      .map(({ of, known }) => `${"shot" in of ? of.shot : of.entity}${known ?? ""}`)
-      .join();
+    return ask.all.map(({ of, known }) => `${Object.values(of)[0]}${known ?? ""}`).join();
   });
 const done = { ok: true as const, value: '{"changed":[],"undo":true,"redo":false}' };
 const nothing = { ok: true as const, value: "" };

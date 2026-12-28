@@ -88,7 +88,7 @@ fn a_film_that_plays_shows_the_same_as_each_frame_alone() {
     assert_eq!(state(&mut engine), is(239, false, 0));
     assert_eq!(shown.len(), 240);
     for n in (0..240).rev() {
-        let alone = other.film_moment(film(), n as i64).unwrap();
+        let alone = other.film_moment(film(), n as i64, None).unwrap();
         assert!(shown[n] == text(&alone), "frame {n}");
         assert!(n == 0 || shown[n] != shown[n - 1], "frame {n}");
     }
@@ -99,7 +99,7 @@ fn a_film_begins_with_what_is_on_the_screen_already() {
     let Some(mut engine) = engine() else { return };
     let mut begins = |shows: &[i64], change: bool| {
         for n in shows {
-            engine.show_film(film(), *n);
+            engine.show_film(film(), *n, None);
         }
         if change {
             let red = r#"{"kind":"color","color":{"space":"srgb","v":[1,0,0]}}"#;
@@ -110,7 +110,7 @@ fn a_film_begins_with_what_is_on_the_screen_already() {
         let stands = engine.stands();
         // Only the first frame can be there already, and then the clock begins with it.
         assert!(engine.next_moment(thousandths(0), 0).is_some());
-        engine.show_film(film(), 0);
+        engine.show_film(film(), 0, None);
         assert!(!engine.stands());
         play(&mut engine, "play.seek", r#","t":0"#);
         play(&mut engine, "play.toggle", "");

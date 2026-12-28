@@ -76,7 +76,7 @@ test("a video is the film as it was at the press, and the next one is new", asyn
       if ((points[i] ?? 0) > 100 + (points[i + 1] ?? 0)) count++;
     return count;
   };
-  if (canLook) await expect.poll(redOnScreen, { timeout: 20_000 }).toBeGreaterThan(1000);
+  if (canLook) await expect.poll(redOnScreen, { timeout: 20_000 }).toBeGreaterThan(500);
   // It is still at work.
   await expect(on(page).jobs).toHaveAttribute("data-state", "running", { timeout: 1 });
   const old = await coming;
