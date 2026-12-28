@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use kino_document::{
     Body, CameFrom, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR,
     Place, PlacementId, Project, Property, Step, Value, range,
@@ -292,6 +294,11 @@ fn set_cruise(work: &mut Work, args: SetCruise) -> Done {
 }
 
 fn duplicate(work: &mut Work, args: Duplicate) -> Done {
+    copied(work, args).map(|_| ())
+}
+
+/// Says also which id of the old one is which of the new one.
+pub(super) fn copied(work: &mut Work, args: Duplicate) -> Done<BTreeMap<String, String>> {
     let Duplicate {
         id,
         entity: old,
@@ -329,7 +336,7 @@ fn duplicate(work: &mut Work, args: Duplicate) -> Done {
     for code in codes {
         work.change(code)?;
     }
-    Ok(())
+    Ok(ids)
 }
 
 /// "Box 2" after "Box" and after "Box 1", or the first number above that which is still free.

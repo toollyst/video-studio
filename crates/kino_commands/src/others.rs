@@ -886,6 +886,15 @@ define! {
         across: f64 => ["20"],
     }
 
+    /// Says which shots change, when something is about a camera that several are taken with.
+    App "camera.decide" -> NOTHING, Edit, Quick,
+        ["어느 샷이 바뀌나", "Say which shots change with their camera"] when ["asked"],
+    Decide {
+        /// Only the one on screen, which gets a camera of its own for it, or all of them. For all
+        /// it counts until another shot is on screen. `none` leaves it as it is.
+        shots: String where ["thisShot", "all", "none"],
+    }
+
     /// Shows all of the scene in the plan, or all of what is chosen.
     App "plan.fit" -> NOTHING, See, Quick, ["평면도에 담기", "Fit the plan"] when ["plan"],
     FitPlan {

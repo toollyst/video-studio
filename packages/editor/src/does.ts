@@ -68,6 +68,7 @@ export const WHY: Record<When, string> = {
   job: "There is no job in the list",
   dragging: "Only while something is dragged",
   drawing: "Nobody draws a way now",
+  asked: "Nobody asks which shots change",
   list: "The list of all commands is closed",
   later: "Not here yet",
 };
