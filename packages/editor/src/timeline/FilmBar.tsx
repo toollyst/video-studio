@@ -138,7 +138,7 @@ function Goes({ n, frames, rate, part, again }: FilmBarProps) {
       </Do>{" "}
       <Do name="play.toEnd">Last frame</Do>{" "}
       <Do name="play.shuttle" given={{ rate: faster(rate, -1) }}>
-        Play back
+        Rewind
       </Do>{" "}
       <Do name="play.shuttle" given={{ rate: faster(rate, 1) }}>
         Faster
