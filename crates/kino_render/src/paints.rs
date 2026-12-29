@@ -45,6 +45,8 @@ pub(crate) struct Ready {
     pub(crate) bare: wgpu::RenderPipeline,
     /// Without holes and with them.
     pub(crate) pictured: [Option<wgpu::RenderPipeline>; 2],
+    /// The same three where nothing throws a shadow, which is a good deal less to calculate.
+    open: [Option<wgpu::RenderPipeline>; 3],
 }
 
 /// What has to be known of a thing to draw where it is and nothing else.
@@ -185,7 +187,7 @@ impl Paints {
                 gpu,
                 &bare,
                 Some(("kino_point", Some(format))),
-                &shader(gpu, "fixed", whole),
+                (&shader(gpu, "fixed", whole), true),
             )
         };
         let paints = Self(Rc::new(Shared {
@@ -238,7 +240,7 @@ impl Paints {
         let alone = shader(gpu, name, programs.alone.clone());
         let whole = shader(gpu, name, programs.whole.clone());
         let point = Some((point(paint.cuts()), Some(self.0.format)));
-        let pipeline = pipeline(gpu, &self.0.bare, point, &whole);
+        let pipeline = pipeline(gpu, &self.0.bare, point, (&whole, true));
         let failed = scope.pop();
         State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
     }
@@ -257,6 +259,7 @@ impl Paints {
                     Poll::Ready(None) => State::Ready(Ready {
                         bare: pipeline.clone(),
                         pictured: [None, None],
+                        open: [None, None, None],
                     }),
                     Poll::Ready(Some(wrong)) => State::Wrong(wrong),
                 };
@@ -286,7 +289,8 @@ impl Paints {
 
     /// One that was never put here is wrong too. `pictured` is whether pictures are on some of the
     /// surfaces that have it: on those that have no holes, and on those that can have some.
-    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, pictured: [bool; 2]) -> Now {
+    /// `shaded` is whether there are shadows.
+    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, pictured: [bool; 2], shaded: bool) -> Now {
         let All { names, made } = &mut *self.0.all.borrow_mut();
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
@@ -296,14 +300,29 @@ impl Paints {
             let why = "there is no such paint".into();
             return wrong(&key.0.to_string(), Wrong { line: 1, why });
         };
-        let (text, state, _) = &mut made[*at];
+        let (text, state, [_, cuts]) = &mut made[*at];
         match state {
             State::Ready(ready) => {
-                for (at, is_needed) in pictured.into_iter().enumerate() {
-                    if is_needed && ready.pictured[at].is_none() {
-                        ready.pictured[at] = Some(self.pictured(gpu, name, text, at == 1));
+                let [without, with] = pictured;
+                let more = |there: &mut Option<_>, is_needed: bool, kind| {
+                    if is_needed && there.is_none() {
+                        *there = Some(self.more(gpu, (name, text), kind, shaded));
                     }
+                };
+                if !shaded {
+                    let [bare, plain, holes] = &mut ready.open;
+                    more(bare, true, (*cuts, false));
+                    more(plain, without, (false, true));
+                    more(holes, with, (true, true));
+                    return Now::Ready(Ready {
+                        bare: bare.clone().unwrap_or_else(|| ready.bare.clone()),
+                        pictured: [plain.clone(), holes.clone()],
+                        open: [None, None, None],
+                    });
                 }
+                let [plain, holes] = &mut ready.pictured;
+                more(plain, without, (false, true));
+                more(holes, with, (true, true));
                 Now::Ready(ready.clone())
             }
             State::Waiting(..) => Now::Waiting(self.0.plain.clone()),
@@ -312,14 +331,24 @@ impl Paints {
     }
 
     /// For a paint that the card found good. Then this is good as well, so nobody waits for it.
-    fn pictured(&self, gpu: &Gpu, name: &str, text: &str, holes: bool) -> wgpu::RenderPipeline {
+    fn more(
+        &self,
+        gpu: &Gpu,
+        (name, text): (&str, &str),
+        (holes, pictured): (bool, bool),
+        shaded: bool,
+    ) -> wgpu::RenderPipeline {
         let (name, text) = (name.into(), text.into());
         let paint = Paint { name, text };
-        let programs = paint.programs(LIGHT, &REST, true);
+        let programs = paint.programs(LIGHT, &REST, pictured);
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
         let shader = shader(gpu, &paint.name, whole);
         let point = Some((point(holes), Some(self.0.format)));
-        pipeline(gpu, &self.0.pictured, point, &shader)
+        let layout = match pictured {
+            true => &self.0.pictured,
+            false => &self.0.bare,
+        };
+        pipeline(gpu, layout, point, (&shader, shaded))
     }
 
     /// What draws exactly the points that [`Paints::now`] draws of something with this paint, but
@@ -356,7 +385,8 @@ impl Paints {
             true => &self.0.pictured,
             false => &self.0.bare,
         };
-        let pipeline = pipeline(gpu, layout, point, &shader(gpu, "places", whole));
+        let shader = shader(gpu, "places", whole);
+        let pipeline = pipeline(gpu, layout, point, (&shader, true));
         places.push((which, pipeline.clone()));
         (pipeline, is_pictured)
     }
@@ -494,8 +524,9 @@ fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
     point: Option<(&str, Option<wgpu::TextureFormat>)>,
-    shader: &wgpu::ShaderModule,
+    (shader, shaded): (&wgpu::ShaderModule, bool),
 ) -> wgpu::RenderPipeline {
+    let constants = [("kino_has_shadows", 0.0)];
     let target = point.and_then(|(_, format)| format);
     let target = target.map(wgpu::ColorTargetState::from);
     let buffers = [
@@ -531,7 +562,10 @@ fn pipeline(
         fragment: point.map(|(name, _)| wgpu::FragmentState {
             module: shader,
             entry_point: Some(name),
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: if shaded { &[] } else { &constants },
+                ..Default::default()
+            },
             // Without a format there is none.
             targets: match target.is_some() {
                 true => std::slice::from_ref(&target),

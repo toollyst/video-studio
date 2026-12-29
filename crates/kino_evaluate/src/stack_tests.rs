@@ -120,7 +120,9 @@ fn one_layer_is_what_it_always_was() {
                 ", across: None, cut: None",
             ]
             .iter()
-            .fold(is, |is, new| is.replace(new, ""));
+            .fold(is, |is, new| is.replace(new, ""))
+            // These three threw one when the number was made.
+            .replace(", shadow: false", ", shadow: true");
             // How a shape is written down is nothing to a layer.
             let (first, rest) = is.split_once("shapes: {").unwrap();
             let rest = &rest[rest.find("pictures: ").unwrap()..];

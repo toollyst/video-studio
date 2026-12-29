@@ -281,6 +281,10 @@ fn kino_from_lamp(slice: kino_Slice, here: vec3f, faces: vec3f) -> kino_Look {
     );
 }
 
+// Without any, what draws knows it from the start. Even to find out at each point would cost as
+// much as all of the light does where there is no graphics card.
+override kino_has_shadows = true;
+
 // How much of a light is seen from a place, where that matters.
 //
 // All of it stands in one loop. What draws without a graphics card only leaves out what is in a
@@ -347,7 +351,7 @@ fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
             let way = kino_way(lamp, here);
             if way.w > 0.0 {
                 var sent = kino_from(is, way.xyz) * lamp.color.rgb * way.w;
-                if lamp.shadow.y > 0.0 && dot(sent, vec3f(1.0)) != 0.0 {
+                if kino_has_shadows && lamp.shadow.y > 0.0 && dot(sent, vec3f(1.0)) != 0.0 {
                     sent *= kino_shadow(lamp, here, faces, turn);
                 }
                 all += sent;
