@@ -12,11 +12,12 @@ ball = entity.create {"name":"Ball","kind":"shape","body":{"shape":"ball","param
 a = entity.create {"name":"Camera A","kind":"camera"}
 b = entity.create {"name":"Camera B","kind":"camera","body":{"lens":50}}
 
-placement.drop {"scene":"$set","entity":"$floor"}
+ground = placement.drop {"scene":"$set","entity":"$floor"}
 moving = placement.drop {"scene":"$set","entity":"$box","p":[-10,0.7,0]}
-placement.drop {"scene":"$set","entity":"$ball","p":[3,1,-4]}
+round = placement.drop {"scene":"$set","entity":"$ball","p":[3,1,-4]}
 wide = placement.drop {"scene":"$set","entity":"$a","p":[0,2.2,14]}
 side = placement.drop {"scene":"$set","entity":"$b","p":[12,2,7],"q":[0,0.5,0,0.8660254037844386]}
+placement.setShow {"placements":["$ground","$moving","$round"],"shadow":false}
 
 motion.setPointAt {"placement":"$moving","t":1411200000,"p":[0,0.7,2]}
 motion.setPointAt {"placement":"$moving","t":2822400000,"p":[10,0.7,-2]}

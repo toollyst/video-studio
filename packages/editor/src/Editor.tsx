@@ -129,9 +129,10 @@ import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { GUIDES } from "./view/guiding.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
+import { chooseQuality, chosenQuality, QUALITIES, type Quality } from "./view/quality.ts";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
-import { type Quality, View } from "./view/View.tsx";
+import { View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], overlays: [], camera: null, where: {} };
 
@@ -189,8 +190,6 @@ async function example() {
     throw new Error(`The example could not be loaded: ${why}`);
   }
 }
-
-const QUALITIES: Record<Quality, number> = { full: 1, half: 0.5, quarter: 0.25 };
 
 /** An engine that stops again so soon is not started again by itself, in milliseconds. */
 const SOON = 10_000;
@@ -254,7 +253,11 @@ export function Editor() {
   /** In which rooms the other picture is the big one. */
   const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
-  const [quality, setQuality] = useState<Quality>("full");
+  const [ownQuality, setOwnQuality] = useState(chosenQuality);
+  const setQuality = (quality: Quality) => {
+    chooseQuality(quality);
+    setOwnQuality(quality);
+  };
   const [allPaths, setAllPaths] = useState(false);
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   const [guides, setGuides] = useState(GUIDES);
@@ -396,6 +399,9 @@ export function Editor() {
   const adding = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
+  // Without a real card a quarter of the points is what still moves.
+  const isSlow = useWatch(engine, "engine.card")?.software;
+  const quality = ownQuality ?? (isSlow ? "half" : "full");
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
   const layered = theirs.find((id) => id === wanted?.placement) ?? theirs[0];
   const its = { placement: layered, t: 0 };

@@ -222,13 +222,14 @@ impl ScenePass {
             ..Default::default()
         });
         if self.begins(&mut pass) {
+            let shaded = self.plan.has_shadows();
             let mut first = 0;
             for painted in ready.chunk_by(|a, b| a.paint == b.paint) {
                 let any = [false, true].map(|holes| {
                     let mut all = painted.iter();
                     all.any(|one| one.holes == holes && !one.pictures().is_empty())
                 });
-                let (bare, with) = match self.paints.now(gpu, painted[0].paint, any) {
+                let (bare, with) = match self.paints.now(gpu, painted[0].paint, any, shaded) {
                     Now::Ready(ready) => (ready.bare, ready.pictured),
                     Now::Waiting(plain) => {
                         skipped.waiting += 1;
