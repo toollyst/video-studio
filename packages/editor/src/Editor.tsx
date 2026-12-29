@@ -3144,6 +3144,7 @@ export function Editor() {
             setOpen={setListed}
             engine={engine}
             tell={tell}
+            onScreen={onScreen}
             settled={idle}
             app={app}
             here={{

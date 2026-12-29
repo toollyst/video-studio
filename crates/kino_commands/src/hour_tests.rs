@@ -90,6 +90,15 @@ fn what_no_sky_can_be_is_refused() {
         assert!(hour(&mut world, "scene.setHour", args).is_err(), "{args}");
         assert!(world.project.to_files() == before);
     }
+    // It is called what it is called there, with all that says how much it is.
+    let id = scene(&world);
+    let mut why = |args: &str| {
+        let args = format!(r#"{{"scene":"{id}"{args}}}"#);
+        world.run("scene.setHour", &args).unwrap_err().say
+    };
+    assert_eq!(why(r#","clouds":1.5"#), "\"clouds\" goes from 0 to 1");
+    let time = why(r#","time":-1"#);
+    assert!(time.ends_with("seconds, or 876600 hours"), "{time}");
 }
 
 #[test]

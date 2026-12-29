@@ -328,7 +328,17 @@ pub fn daylight(is: f64) -> Vec<Limit> {
 /// When it is in a scene, in seconds after midnight. After a day comes the next one.
 #[must_use]
 pub fn hour(is: f64) -> Vec<Limit> {
-    between("sky.time", "", "time", &[is], [0.0, 3_155_760_000.0])
+    let range = "from 0 to 3155760000 seconds, or 876600 hours";
+    let bad = those(&[is], &|x| !(0.0..=3_155_760_000.0).contains(&x));
+    let fix = format!("write a number {range}");
+    limit(
+        "sky.time",
+        "",
+        0,
+        bad,
+        &format!("\"time\" goes {range}"),
+        &fix,
+    )
 }
 
 /// How much floats in the air.
@@ -340,7 +350,7 @@ pub fn haze(is: f64) -> Vec<Limit> {
 /// How much of the sky the clouds cover.
 #[must_use]
 pub fn cover(is: f64) -> Vec<Limit> {
-    between("sky.cover", "", "cover", &[is], [0.0, 1.0])
+    between("sky.cover", "", "clouds", &[is], [0.0, 1.0])
 }
 
 /// How far the photo of a sky is turned, in degrees.
@@ -373,10 +383,24 @@ pub fn date(is: &str) -> Vec<Limit> {
 /// Where on earth something is, in degrees to the north and to the east.
 #[must_use]
 pub fn latlong([lat, long]: [f64; 2]) -> Vec<Limit> {
-    let mut all = between("earth.lat", "", "latlong", &[lat], [-90.0, 90.0]);
-    let more = between("earth.long", "", "latlong", &[long], [-180.0, 180.0]);
-    all.extend(more);
-    all
+    let mut out = Vec::new();
+    for (name, is, most, at, says) in [
+        ("earth.lat", lat, 90.0, "first", "north of the equator"),
+        ("earth.long", long, 180.0, "second", "east of Greenwich"),
+    ] {
+        let bad = those(&[is], &|x| !(-most..=most).contains(&x));
+        let range = format!("from -{most} to {most}");
+        let say = format!("the {at} number of \"latlong\", {says}, goes {range}");
+        out.extend(limit(
+            name,
+            "",
+            0,
+            bad,
+            &say,
+            &format!("write a number {range}"),
+        ));
+    }
+    out
 }
 
 /// Where north is, in degrees.

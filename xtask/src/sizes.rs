@@ -239,7 +239,7 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // The light of that sky from every side, on what is matte and in what mirrors, took 6 of the engine.
 // Photos of skies took 111: 103 of what reads pictures and sounds, with the many ways a photo of
 // more than eight bits is packed, and 8 of the engine and the page.
-const EVERYTHING_KB: usize = 2184;
+const EVERYTHING_KB: usize = 2185;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

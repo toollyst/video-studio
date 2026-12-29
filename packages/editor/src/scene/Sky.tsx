@@ -95,7 +95,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
         />
       )}
       {scene.sky === "photo" && scene.skyPhoto && (
-        <Photo key={scene.id} {...{ engine, scene, choosePhoto }} is={scene.skyPhoto} />
+        <Photo key={scene.id} {...{ engine, outline, scene, choosePhoto }} is={scene.skyPhoto} />
       )}
       {why && <span role="alert">{why}</span>}
       {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
@@ -103,13 +103,31 @@ export function Sky({ engine, outline, scene, now }: Props) {
   );
 }
 
-type PhotoProps = Pick<Props, "engine" | "scene"> & {
+/** Says that a sun of the scene comes before that of its sky, and takes it out. */
+function OwnSun({ outline, scene }: { outline: Outline; scene: string }) {
+  const suns = outline.placements.filter(({ entity, ...is }) => {
+    const body = byId(outline.entities, entity)?.body;
+    return is.scene === scene && body && "shape" in body && body.shape === "sun";
+  });
+  return (
+    <>
+      A sun stands in the scene, and that one says where it is.{" "}
+      {suns.map(({ id, entity }) => (
+        <Do key={id} name="placement.delete" given={{ placement: id }}>
+          Take out {byId(outline.entities, entity)?.name}
+        </Do>
+      ))}
+    </>
+  );
+}
+
+type PhotoProps = Pick<Props, "engine" | "outline" | "scene"> & {
   is: NonNullable<Props["scene"]["skyPhoto"]>;
   choosePhoto: () => void;
 };
 
 /** The photo that is around a scene, and what of its light. */
-function Photo({ engine, scene, is, choosePhoto }: PhotoProps) {
+function Photo({ engine, outline, scene, is, choosePhoto }: PhotoProps) {
   const cells = use(CellsContext);
   const said = useWatch(engine, "scene.sky", { scene: scene.id, t: 0 });
   const found = said && !("refused" in said) ? said.photo : null;
@@ -179,6 +197,7 @@ function Photo({ engine, scene, is, choosePhoto }: PhotoProps) {
             : "No sun was found in it."}
         </span>
       )}
+      {is.sun && said && "own" in said && said.own && <OwnSun outline={outline} scene={scene.id} />}
       {found?.why && <span role="alert">{found.why}</span>}
     </p>
   );
@@ -211,11 +230,17 @@ function Hour({ engine, outline, scene, now }: Props) {
           max={24}
           about={now.about}
           labels={["Hour", "Minute"]}
-          values={[Math.floor(minutes / 60), time / 60 - Math.floor(minutes / 60) * 60]}
-          show={(x) => brief(x, 2)}
+          values={[time / 3600, time / 60 - Math.floor(minutes / 60) * 60]}
+          shows={(x, at) => (at ? brief(x, 2) : String(Math.floor(x + 1e-9)))}
           does={does}
           seen={seen}
-          args={([hour = 0, minute = 0]) => its({ time: hour * 3600 + minute * 60 })}
+          args={([hour = 0, minute = 0], { at, hand }) => {
+            // Half an hour that is typed or dragged says all, and the minutes that were there go.
+            const isAll = at === 0 && (hand || !Number.isInteger(hour));
+            return its({
+              time: (isAll ? hour : Math.floor(hour + 1e-9)) * 3600 + (isAll ? 0 : minute * 60),
+            });
+          }}
         />{" "}
         <label>
           Date{" "}
@@ -298,7 +323,7 @@ function Hour({ engine, outline, scene, now }: Props) {
       )}
       <p data-sun>
         {sun && `${sayWhere(sun)}. `}
-        {own && "A sun stands in the scene, and that one says where it is."}
+        {own && <OwnSun outline={outline} scene={scene.id} />}
       </p>
       {place && (
         <p>

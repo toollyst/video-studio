@@ -116,4 +116,51 @@ test("a sun that stands in the scene says where it is", async ({ page }) => {
   await types(page, "Hour", "20");
   await expect(field(page, "Hour")).toHaveValue("20");
   await expect(sun).toHaveText(said);
+  const before = await another(page, "");
+  await press(page, "Take out Sun");
+  await expect(sun).not.toContainText("A sun stands in the scene");
+  await expect(sun).not.toHaveText(said);
+  await another(page, before);
+});
+
+test("half an hour can be typed, and stands for all of it", async ({ page }) => {
+  await open(page);
+  await behind(page).selectOption("hour");
+  await types(page, "Minute", "30");
+  await expect(field(page, "Minute")).toHaveValue("30");
+  // A whole one leaves the minutes as they are.
+  for (const [typed, hour, minute] of [
+    ["7", "7", "30"],
+    ["0.5", "0", "30"],
+    ["6.25", "6", "15"],
+    ["+1", "7", "15"],
+  ] as const) {
+    await types(page, "Hour", typed);
+    await expect(field(page, "Hour")).toHaveValue(hour);
+    await expect(field(page, "Minute")).toHaveValue(minute);
+  }
+  await types(page, "Hour", "-1");
+  await expect(page.getByRole("alert").filter({ hasText: "876600 hours" })).toBeVisible();
+  await expect(field(page, "Hour")).toHaveValue("7");
+});
+
+test("a moment of the film can be written as the shot on screen shows it", async ({ page }) => {
+  await open(page);
+  await press(page, "All commands");
+  await field(page, "Command").selectOption("scene.setHour");
+  const scene = "sc_01kdvdna02e008000000000002";
+  const second = "sh_01kdvdna0qe00800000000000q";
+  const answer = page.getByRole("status", { name: "Answer" });
+  const says = async (args: object) => {
+    await field(page, "Arguments").fill(JSON.stringify(args));
+    await press(page, "Do");
+    await expect(answer).toHaveText("Done: 1 changed");
+  };
+  await says({ scene, time: 36000, T: 705_600_000 });
+  // Whoever means another shot says so.
+  await says({ scene, time: 72000, T: 3 * 705_600_000, seenShot: second });
+  await behind(page).selectOption("hour");
+  await expect(hours(page).filter({ hasText: "10:00" })).toHaveCount(1);
+  await expect(hours(page).filter({ hasText: "20:00" })).toHaveCount(1);
+  await expect(hours(page).last()).toContainText("20:00");
 });

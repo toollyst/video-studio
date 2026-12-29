@@ -22,6 +22,8 @@ type Props = {
   engine: Engine | undefined;
   /** Runs a command the way every button does. Nothing when there was nobody to do it. */
   tell: (command: Command) => Promise<Done | Refused | undefined>;
+  /** The shot on screen. What says a moment of the film means it as this one shows it. */
+  onScreen: () => string | undefined;
   /** Is over when what was typed or done by hand before is. */
   settled: () => Promise<void>;
   app: Omit<App, Mine>;
@@ -35,7 +37,18 @@ type Props = {
 const fresh = () => Array.from({ length: 8 }, () => newId(""));
 
 /** Everything that can be done, by name. What has no button yet can be done here. */
-export function All({ ref, open, setOpen, engine, tell, settled, app, here, ready }: Props) {
+export function All({
+  ref,
+  open,
+  setOpen,
+  engine,
+  tell,
+  onScreen,
+  settled,
+  app,
+  here,
+  ready,
+}: Props) {
   const [name, setName] = useState<Name>("batch");
   /** What somebody made of the example. Until then it is about what is chosen by now. */
   const [text, setText] = useState<string>();
@@ -71,7 +84,12 @@ export function All({ ref, open, setOpen, engine, tell, settled, app, here, read
   function call(args: unknown): unknown {
     if (is?.kind === "question")
       return settled().then(() => engine?.ask(name as QuestionName, args as object));
-    if (is?.kind !== "app") return tell({ name, args } as Command);
+    if (is?.kind !== "app") {
+      // It is no argument, but whoever writes a moment is asked for it.
+      const { seenShot, ...given } = args as { seenShot?: string };
+      const seen = seenShot ?? (/"T":/.test(JSON.stringify(given)) ? onScreen() : undefined);
+      return tell({ name, args: given, ...(seen && { seenShot: seen }) } as Command);
+    }
     // What was typed is looked at here, so from here on it is right.
     return wrong(is, args) ?? all[name as keyof App](args as never);
   }

@@ -110,6 +110,8 @@ type NumbersProps = {
   args: (values: number[], how: How) => object | undefined | Promise<object | undefined>;
   /** The command as it has to be by now, when only the engine knows. */
   now?: () => Promise<Name>;
+  /** How each is shown, when that is not the same for all of them. */
+  shows?: ((x: number, at: number) => string) | undefined;
   /** The shot on screen, when it is about the moment there. */
   seen?: string | undefined;
   /** What the change is over with. */
@@ -124,7 +126,7 @@ type NumbersProps = {
 
 /** Numbers of a command. Any of them can be typed with a unit, calculated and dragged. */
 export function Numbers(props: NumbersProps) {
-  const { as, inFilm, does, args, now, seen, after, show, ...more } = props;
+  const { as, inFilm, does, args, now, seen, after, show, shows, ...more } = props;
   const cells = use(CellsContext);
   const { drag, count = countOf() } = cells ?? {};
   const time = as in TIMES ? TIMES[as as Timed] : undefined;
@@ -147,7 +149,7 @@ export function Numbers(props: NumbersProps) {
     <NumberCells
       title={TITLE}
       {...kind}
-      show={says ?? kind.show}
+      show={shows ?? says ?? kind.show}
       {...(time === "shift" && { title: LATER })}
       {...more}
       does={does}
