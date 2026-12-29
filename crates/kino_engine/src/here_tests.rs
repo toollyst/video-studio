@@ -171,7 +171,7 @@ impl World {
             remarks: &[],
             lines: &crate::problems::Lines::default(),
             wrong: &|_| Vec::new(),
-            card: &|| (String::new(), 1),
+            card: &|| (String::new(), 1, false),
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),
             picture: &|_| crate::engine::pictures::State::default(),
