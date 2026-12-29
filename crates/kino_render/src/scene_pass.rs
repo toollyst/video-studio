@@ -8,7 +8,7 @@ use kino_shade::Paint;
 
 use crate::lamps::{self, lamps};
 use crate::marks::Marks;
-use crate::paints::{Now, Paints, Way};
+use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, faint, prepare};
 use crate::shadows::{self, Plan};
@@ -261,7 +261,8 @@ impl ScenePass {
                             };
                             pass.set_pipeline(&pipeline);
                         }
-                        meshes.draw(&mut pass, like(run).mesh, run.all.clone());
+                        let alone = way.sides != Sides::Both;
+                        meshes.draw(&mut pass, like(run).mesh, run.all.clone(), alone);
                     }
                 }
             }

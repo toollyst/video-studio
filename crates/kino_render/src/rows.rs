@@ -14,6 +14,7 @@ use kino_frame::{Camera, Maps, MeshKey, PaintKey, PictureKey, Place, Repeat, Slo
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, length, sqrt, subtract};
 
+use crate::meshes::Back;
 use crate::paints::{Looks, Paints, Sides};
 use crate::pictures::Pictures;
 use crate::scene_pass::{Axes, seen_from};
@@ -514,6 +515,7 @@ impl List {
         let open = near.map(|(which, _)| which).filter(|which| {
             let one = self.which(*which);
             let mesh = meshes.get(one.mesh).flatten();
+            let mesh = mesh.filter(|mesh| mesh.back == Back::Inside);
             mesh.is_some_and(|mesh| one.is_open_to(&mesh.ends, eye))
         });
         open.collect()
@@ -526,7 +528,8 @@ impl List {
         let like = self.get(run.like);
         let mesh = meshes.get(like.mesh).flatten();
         let [pushes, _] = paints.does(like.paint);
-        if like.holes || pushes || !mesh.is_some_and(|mesh| mesh.closed) {
+        let back = mesh.map_or(Back::Seen, |mesh| mesh.back);
+        if like.holes || pushes || back == Back::Seen {
             return Sides::Both;
         }
         let Range { start, end } = run.all;
