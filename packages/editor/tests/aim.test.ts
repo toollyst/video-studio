@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   type Aimed,
   around,
+  dollied,
   leaned,
   nearer,
   nudged,
@@ -170,5 +171,25 @@ describe("aiming", () => {
       "1.55 m high · 3° down · 2.4 m to the middle · 35 mm",
     );
     expect(saidOf({ ...AT, e: [0, 0, 5] })).toBe("1.6 m high · level ahead · 35 mm · leans 5°");
+  });
+
+  test("what is in the middle stays as large with every lens", () => {
+    const any = dice(71);
+    for (let i = 0; i < 1000; i++) {
+      const e: Point = [any() * 160 - 80, any() * 360, any() * 20 - 10];
+      const is: Aimed = { p: [any(), any(), any()], e, lens: 24 };
+      const forward = forwardOf(turnOf(e));
+      const far = 0.5 + any() * 50;
+      const hit = is.p.map((x, at) => x + far * (forward[at] ?? 0)) as Point;
+      const begun = start(is, [any(), any()], hit);
+      const to = dollied(begun, (any() - 0.5) * 4000);
+      const now = Math.hypot(...to.p.map((x, at) => x - (hit[at] ?? 0)));
+      expect(Math.abs((to.lens * far) / (24 * now) - 1)).toBeLessThan(1e-4);
+      expect(to.e).toEqual(e);
+      expect(now).toBeGreaterThanOrEqual(STOPS - 1e-5);
+      // It is behind the hand and never on the other side.
+      const way = hit.reduce((sum, x, at) => sum + (x - (to.p[at] ?? 0)) * (forward[at] ?? 0), 0);
+      expect(way).toBeGreaterThan(0);
+    }
   });
 });

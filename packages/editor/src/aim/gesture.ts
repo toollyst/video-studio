@@ -26,7 +26,10 @@ export type Gesture = {
 };
 
 const TURNS: Kind[] = ["turn", "lean", "around"];
-const GOES: Kind[] = ["shift", "nearer", "around"];
+const GOES: Kind[] = ["shift", "nearer", "around", "dolly"];
+const LENS: Kind[] = ["lens", "dolly"];
+/** They are about what is in the middle, wherever the hand is. */
+const ABOUT_MIDDLE: Kind[] = ["around", "dolly"];
 const MIDDLE: Spot = [0.5, 0.5];
 
 /**
@@ -46,7 +49,7 @@ export function begin(hands: Hands, kind: Kind, spot: Spot, aspect: number): Ges
 
   const start = async (): Promise<[Start, Drag, boolean] | undefined> => {
     await turn.before;
-    const point = kind === "around" ? MIDDLE : spot;
+    const point = ABOUT_MIDDLE.includes(kind) ? MIDDLE : spot;
     const picked = await engine.ask("view.pick", { ...now.ask, point, aspect, pinned: true });
     if ("refused" in picked || !picked.camera) return undefined;
     const { camera: sight, hits, t } = picked;
@@ -84,7 +87,7 @@ export function begin(hands: Hands, kind: Kind, spot: Spot, aspect: number): Ges
         ...ids,
         ...(GOES.includes(kind) && { p: to.p }),
         ...(turns && { q: turnOfAimed(to) }),
-        ...(kind === "lens" && { lens: to.lens }),
+        ...(LENS.includes(kind) && { lens: to.lens }),
       });
     };
     send();

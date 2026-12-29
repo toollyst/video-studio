@@ -1,10 +1,10 @@
 use kino_document::{Body, Field, Is, LayerId, PlacementId, PointId, TakeId, View};
-use kino_evaluate::Kept;
+use kino_evaluate::{Kept, layer_of};
 use kino_math::{Quat, Time, add, length, subtract};
 
 use super::entity::{SetBody, set_body};
-use super::keys::{Ids, has_keys, say_value};
-use super::motion::When;
+use super::keys::{Ids, has_keys, keep_value, say_value};
+use super::motion::{When, has_path};
 use super::spin::{Now, TurnBy, turn_by};
 use crate::about::define;
 use crate::envelope::Refusal;
@@ -21,7 +21,9 @@ define! {
         p: Option<[f64; 3]> => ["[0,1.6,5]"],
         /// How it is turned in the world then. With `[0,0,0,1]` it looks along -z.
         q: Option<[f64; 4]> => ["[0,0,0,1]"],
-        /// How long its lens is, in mm. It is the same at all times, unless keys say it.
+        /// How long its lens is, in mm. It is the same at all times, unless keys say it. With `p`
+        /// too, when the camera has a path, it is this long only at this moment, as it is only
+        /// there then: so what it looks at stays as large while everything behind it changes.
         lens: Option<f64>,
         /// Whether one that looks where its path goes, or at something else, is turned by hand
         /// from now on. It begins as it is turned at this moment.
@@ -58,7 +60,9 @@ fn aim(work: &mut Work, args: Aim) -> Done {
         start: args.start,
     };
     let now = Now::of(work, id, args.t, args.film_t)?;
-    if let Some(lens) = args.lens {
+    // What a lens sees does not say where it stands, so either can come first.
+    let along = args.p.is_some() && has_path(work, now.scene, id, true);
+    if let Some(lens) = args.lens.filter(|_| !along) {
         set_lens(work, &now, lens, ids)?;
     }
     if let Some(q) = args.q {
@@ -93,8 +97,32 @@ fn aim(work: &mut Work, args: Aim) -> Done {
             Now::of(work, id, args.t, args.film_t)?.go(work, &|p| add(p, way), false, ids)?;
         }
     }
-    Ok(())
+    match args.lens.filter(|_| along) {
+        Some(lens) => set_lens_along(work, &now, lens, ids),
+        None => Ok(()),
+    }
 }
+
+/// The same lens as before where the path comes from and where it goes next, and this one now.
+fn set_lens_along(work: &mut Work, now: &Now, lens: f64, ids: Ids) -> Done {
+    let when = When::own(work, now.id, Some(now.t), None)?;
+    let motion = work.project.motions.get(&(now.scene, now.id));
+    let path = motion.and_then(|motion| {
+        let layer = layer_of(motion, ids.into)?;
+        layer.position.as_ref()?.path.as_ref()
+    });
+    let points = path.map_or(&[][..], |path| &path.points);
+    let times = points.iter().filter_map(|point| point.t);
+    let (before, after): (Vec<_>, Vec<_>) =
+        times.filter(|t| !when.is(*t)).partition(|t| *t < when.t);
+    let beside = [before.into_iter().max(), after.into_iter().min()];
+    for t in beside.into_iter().flatten() {
+        keep_value(work, now.id, LENS, &When::at(None, t), ids)?;
+    }
+    say_value(work, now.id, LENS, &when, &lens.write(), ids)
+}
+
+const LENS: &str = "body.lens";
 
 /// From where the camera sees at that moment, in the shot on screen.
 fn sees(work: &Work, now: &Now) -> Done<View> {
@@ -121,7 +149,6 @@ fn way_of(turn: Quat) -> ([f64; 3], f64) {
 }
 
 fn set_lens(work: &mut Work, now: &Now, lens: f64, ids: Ids) -> Done {
-    const LENS: &str = "body.lens";
     if has_keys(work, now.id, LENS, ids.into)? {
         let when = When::own(work, now.id, Some(now.t), None)?;
         return say_value(work, now.id, LENS, &when, &lens.write(), ids);

@@ -985,6 +985,19 @@ pub(crate) const AMOUNT: Shape = Either(&[
     REFUSED,
 ]);
 
+pub(crate) const LENS: Shape = Either(&[
+    named!["LensAngles":
+        /// How long it is, in mm.
+        lens: Number,
+        /// How wide and how high the part of the sensor is that the picture is taken with, in mm.
+        used: PAIR,
+        /// How much is seen from left to right, from top to bottom, and from corner to corner, in
+        /// degrees.
+        angles: THREE,
+    ],
+    REFUSED,
+]);
+
 pub(crate) const PROJECTS: Shape = Either(&[
     named!["Projects":
         /// The projects that are kept in this browser, the newest first.

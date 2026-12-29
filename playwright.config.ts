@@ -64,6 +64,7 @@ export default defineConfig({
         "layers",
         "leave",
         "library",
+        "lens",
         "list",
         "make",
         "mesh",

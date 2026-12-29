@@ -29,7 +29,7 @@ const fn first(name: &'static str, title: [&'static str; 2]) -> Way {
 }
 
 /// All of them, in the order of the file. One that is new here needs a new number of `project`.
-pub const WAYS: [Way; 6] = [
+pub const WAYS: [Way; 7] = [
     first("path", ["길의 모양", "The shape of a path"]),
     Way {
         // A second one that nobody gets, to test how one is changed.
@@ -56,6 +56,13 @@ pub const WAYS: [Way; 6] = [
     first("layers", ["층을 더하는 법", "How layers add up"]),
     first("evalOrder", ["계산하는 차례", "The order of calculating"]),
     first("expr", ["식", "Expressions"]),
+    Way {
+        // 2 cuts the picture out of the middle of the sensor, whatever the ratio of both is. 1
+        // always sees all of the width.
+        new: 2,
+        knows: &[1, 2],
+        ..first("lens", ["렌즈와 센서", "Lenses and sensors"])
+    },
 ];
 
 /// Which number of each formula a project is made with. All of them are always written, because

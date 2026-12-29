@@ -191,8 +191,8 @@ impl SceneMoment {
     }
 
     /// Sees all of it from `view` instead, when there is such a camera.
-    pub fn see_from(&mut self, view: View) -> bool {
-        let Some(mut camera) = camera_of(&view) else {
+    pub fn see_from(&mut self, project: &Project, view: View) -> bool {
+        let Some(mut camera) = camera_of(project, &view) else {
             return false;
         };
         self.fit(&mut camera);

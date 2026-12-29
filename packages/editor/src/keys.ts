@@ -32,6 +32,7 @@ export const KEYS = {
   "shot.split": "Ctrl+B",
   "view.aim": "C",
   "view.full": "Ctrl+Shift+F",
+  "view.nextLens": "[ ]",
   "view.setSnap": "N",
   "view.swap": "V",
   "view.tool": "B",
@@ -126,6 +127,9 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     return alone ? { does: "view.tool" } : undefined;
   }
   if (is("c") && alone) return { does: "view.aim" };
+  // Letters are at these places on some keyboards, and no sign there means a letter.
+  if (alone && (code === "BracketLeft" || code === "BracketRight") && !latin)
+    return { does: "view.nextLens", ...(code === "BracketLeft" ? BACK : ON) };
   if (is("d") && alone) return { does: "placement.toGround" };
   if (is("f") && alone) return { does: "plan.fit" };
   if (is("g") && alone) return { does: "placement.pin" };

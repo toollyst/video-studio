@@ -15,6 +15,7 @@ import { Clock } from "./Clock.tsx";
 import { Direction } from "./Facing.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
+import { Lens } from "./Lens.tsx";
 import { Numbers } from "./Numbers.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
@@ -92,6 +93,12 @@ export function Values(props: ValuesProps) {
   const overTime = ({ id, scene }: Outline["placements"][number]) => (
     <OverTime {...{ engine, scene, now, run }} placement={id} rows={rows} />
   );
+  const lens = (placement: Outline["placements"][number]) => {
+    const value = rows.find(({ field }) => field === "body.lens")?.value;
+    return (
+      <Lens key={`${placement.id} lens`} {...{ engine, outline, placement, value, now, run }} />
+    );
+  };
   const undo = <Do name="history.undoThis">Undo only this</Do>;
   return (
     <Panel is="values" label="Values">
@@ -110,6 +117,7 @@ export function Values(props: ValuesProps) {
         <fieldset>
           <legend>Shot</legend>
           <ShotValues key={shot.id} outline={outline} shot={shot} run={run} />
+          {filming && lens(filming)}
           {filming && overTime(filming)}
           {undo}
         </fieldset>
@@ -174,6 +182,7 @@ export function Values(props: ValuesProps) {
           {placement && (
             <div key={placement.id} data-placement={placement.id}>
               <Stands placement={placement} outline={outline} />
+              {entity.kind === "camera" && lens(placement)}
               {now.scene === placement.scene && <Arrange count={props.many} />}
               <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, entity, placement, layer, now, rows, run }} />

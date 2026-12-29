@@ -10,7 +10,7 @@ fn two_shots() -> Project {
 }
 
 fn seen(view: &View, p: [f64; 3], aspect: f64) -> Option<[f64; 2]> {
-    camera_of(view)?.point(p, aspect)
+    camera_of(&Project::default(), view)?.point(p, aspect)
 }
 
 #[test]

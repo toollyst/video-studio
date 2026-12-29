@@ -145,7 +145,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       camera: "The camera in the scene.",
       p: "The place in the world from which it sees then, in meters. Without it, it stays there.",
       q: "How it is turned in the world then. With `[0,0,0,1]` it looks along -z.",
-      lens: "How long its lens is, in mm. It is the same at all times, unless keys say it.",
+      lens: "How long its lens is, in mm. It is the same at all times, unless keys say it. With `p` too, when the camera has a path, it is this long only at this moment, as it is only there then: so what it looks at stays as large while everything behind it changes.",
       byHand: "Whether one that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment.",
       t: "The moment of the scene. Needed when it moves or is turned over time.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
@@ -218,6 +218,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       shot: "The shot.",
       seed: "All ids of what is new come from this.",
+    },
+  },
+  "camera.lens": {
+    help: "How much a lens sees with this sensor in a picture of this ratio, or which lens sees just so much. The picture is the largest one with that ratio out of the middle of the sensor.",
+    args: {
+      sensor: "How wide and how high it is, in mm.",
+      aspect: "The width of the picture divided by its height.",
+      lens: "How long the lens is, in mm.",
+      angle: "Instead of `lens` how much is to be seen, in degrees.",
+      side: "Of what that is the angle: from left to right when nothing is said, from top to bottom, or from corner to corner.",
     },
   },
   "camera.setRig": {
@@ -1737,7 +1747,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "view.aim": {
-    help: "Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. The arrow keys go one step.",
+    help: "Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while everything behind it changes. The arrow keys go one step.",
     args: {
       with: "What a drag without any key does. Without it this begins, or ends.",
     },
@@ -1835,6 +1845,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       nearer: "How far the wheel goes. Less than 0 is nearer.",
     },
   },
+  "view.nextLens": {
+    help: "Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm.",
+    args: {
+      back: "Takes the next one that is shorter instead.",
+    },
+  },
   "view.onlyInShot": {
     help: "Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound.",
     args: {
@@ -1893,6 +1909,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves it exactly so with them. Without them there is only the arrow for its height.",
     args: {
       on: "Without it the other way round.",
+    },
+  },
+  "view.setGuides": {
+    help: "Shows lines over what a camera sees that help to place things. They are in no film.",
+    args: {
+      on: "Without it the other way round, or on when something else is given.",
+      thirds: "Lines that divide it into three parts each way. At first they are there.",
+      middle: "A cross in its middle.",
+      safe: "Up to where every screen shows it, and up to where letters are safe.",
+      frames: "What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most.",
     },
   },
   "view.setOnion": {

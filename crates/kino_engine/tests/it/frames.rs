@@ -60,6 +60,48 @@ fn one_metre_ten_metres_away_is_as_wide_as_the_lens_says() {
     assert!((lit - 93.3).abs() <= 1.0, "{lit}");
 }
 
+/// However the picture is cut out of the sensor, a plate that is measured in it is as wide as it is.
+#[test]
+fn every_sensor_and_ratio_shows_what_the_lens_sees() {
+    let Some(mut engine) = engine() else { return };
+    let sensors = [[36.0, 24.0], [36.0, 20.25], [27.99, 19.22], [36.7, 25.54]];
+    let sizes = [[1920, 1080], [1920, 804], [1080, 1080], [1080, 1920]];
+    for (n, (sensor_mm, lens)) in sensors
+        .into_iter()
+        .zip([18.0, 35.0, 85.0, 50.0])
+        .enumerate()
+    {
+        for (m, [wide, high]) in sizes.into_iter().enumerate() {
+            let aspect = f64::from(wide) / f64::from(high);
+            let used = f64::min(sensor_mm[0], sensor_mm[1] * aspect);
+            // It takes nine tenths of the width, ten metres ahead.
+            let plate = 0.9 * 10.0 * used / lens;
+            let key = MeshKey(100 + (n * 4 + m) as u64);
+            engine.put_mesh(key, &plane([plate as f32, 1.0]));
+            let upright = turned([1.0, 0.0, 0.0], PI / 2.0);
+            let camera = Camera {
+                sensor_mm,
+                focal_mm: lens,
+                ..Camera::default()
+            };
+            let moment = Moment {
+                camera,
+                things: vec![thing(key.0, [0.0, 0.0, -10.0], upright, [1.0; 3])],
+                lights: around(100_000.0),
+                ..Moment::default()
+            };
+            let (picture, _) = draw(&mut engine, &moment, wide, high);
+            let lit = (0..wide).filter(|x| color(&picture, *x, high / 2) != [0, 0, 0]);
+            let part = lit.count() as f64 / f64::from(wide);
+            let half = |x: f64| kino_math::atan(x).to_degrees();
+            let is = 2.0 * half(plate / part / 20.0);
+            let formula = camera.angles(aspect)[0].to_degrees();
+            assert!((formula - 2.0 * half(used / lens / 2.0)).abs() < 1e-9);
+            assert!((is - formula).abs() < 0.05, "{n} {m}: {is}, not {formula}");
+        }
+    }
+}
+
 #[test]
 fn light_is_as_bright_as_calculated() {
     let Some(mut engine) = engine() else { return };

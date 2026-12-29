@@ -302,6 +302,19 @@ export const TABLE = [
     example: "{\"shot\":\"sh_…\",\"seed\":\"sd_…\"}",
   },
   {
+    name: "camera.lens", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "화각 묻기", en: "How much a lens sees" },
+    args: [
+      { name: "sensor", is: "a list of 2, each a number", needed: true },
+      { name: "aspect", is: "a number", needed: true },
+      { name: "lens", is: "a number", needed: false },
+      { name: "angle", is: "a number", needed: false },
+      { name: "side", is: "\"across\" or \"up\" or \"corner\"", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"sensor\":[36,24],\"aspect\":1.85,\"lens\":35}",
+  },
+  {
     name: "camera.setRig", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "카메라 층 고치기", en: "What a camera stands on" },
     args: [
@@ -2110,7 +2123,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/16\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/17\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2427,7 +2440,7 @@ export const TABLE = [
     name: "view.aim", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "구도 잡기", en: "Aim the camera" },
     args: [
-      { name: "with", is: "\"turn\" or \"shift\" or \"nearer\" or \"lean\"", needed: false },
+      { name: "with", is: "\"turn\" or \"shift\" or \"nearer\" or \"lean\" or \"dolly\"", needed: false },
     ],
     when: ["aimed"],
     example: "{}",
@@ -2559,6 +2572,15 @@ export const TABLE = [
     example: "{\"x\":40}",
   },
   {
+    name: "view.nextLens", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "다음 렌즈", en: "Take the next lens" },
+    args: [
+      { name: "back", is: "true or false", needed: false },
+    ],
+    when: ["aimed"],
+    example: "{}",
+  },
+  {
     name: "view.onlyInShot", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "이 샷에 나오는 것만", en: "List only what this shot shows" },
     args: [
@@ -2638,6 +2660,19 @@ export const TABLE = [
     ],
     when: [],
     example: "{}",
+  },
+  {
+    name: "view.setGuides", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "안내선", en: "Show guide lines" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "thirds", is: "true or false", needed: false },
+      { name: "middle", is: "true or false", needed: false },
+      { name: "safe", is: "true or false", needed: false },
+      { name: "frames", is: "a list, each a text", needed: false },
+    ],
+    when: [],
+    example: "{\"frames\":[\"9:16\"]}",
   },
   {
     name: "view.setOnion", kind: "app", permission: "see", cost: "quick", cancel: false,

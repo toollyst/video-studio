@@ -587,6 +587,7 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         focal_mm: focal,
         sensor_mm: [w, h],
         near,
+        all_across: _,
         focus_m,
         flat: None,
     } = is.camera

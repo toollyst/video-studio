@@ -8,7 +8,9 @@ use kino_commands::{Args, Refusal};
 use kino_document::{
     EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
 };
-use kino_evaluate::{DOWN, Kept, Marks, SceneMoment, above, camera_of, evaluate_entity, unseen};
+use kino_evaluate::{
+    DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, unseen,
+};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
@@ -112,7 +114,7 @@ struct One<S> {
     drawn: i64,
     say: Option<String>,
     /// What is written and drawn over it, when it shows a plan.
-    marks: Option<Marks>,
+    marks: Option<(Marks, f64)>,
 }
 
 /// All views. What `S` is only matters to whoever draws.
@@ -231,7 +233,13 @@ impl<S> Views<S> {
                 ("stamp", one.stamp.write()),
                 ("drawn", one.drawn.write()),
                 ("say", or_nothing(one.say.as_ref())),
-                ("plan", one.marks.as_ref().map(over_plan).write()),
+                (
+                    "plan",
+                    one.marks
+                        .as_ref()
+                        .map(|(marks, film)| over_plan(marks, *film))
+                        .write(),
+                ),
             ])
         });
         let seen = self.all.iter().filter(|one| !one.view.hidden);
@@ -317,8 +325,8 @@ impl Views<OnScreen> {
     }
 }
 
-/// What is written and drawn over a plan, as JSON.
-fn over_plan(marks: &Marks) -> Json {
+/// What is written and drawn over a plan, as JSON. `film` is the ratio of what its cameras take.
+fn over_plan(marks: &Marks, film: f64) -> Json {
     let names = marks.names.iter().map(|is| {
         object([
             ("placement", text(is.placement)),
@@ -328,7 +336,7 @@ fn over_plan(marks: &Marks) -> Json {
     });
     let cameras = marks.unseen.iter().filter_map(|is| {
         // What it sees from left to right, a metre ahead.
-        let [right, _, back] = is.camera?.sides(1.0)?;
+        let [right, _, back] = is.camera?.sides(film)?;
         let ends = [-1.0, 1.0].map(|way| [0, 1, 2].map(|i| right[i] * way - back[i]));
         Some(object([
             ("placement", text(is.placement)),
@@ -379,7 +387,7 @@ fn shows(
     let from = match (&view.from, scene) {
         (From::Usual, Some((scene, _))) if view.what == What::Above => {
             let all = above(kept, project, scene, DOWN, aspect);
-            camera_of(&all).ok_or("it is too large".into())
+            camera_of(project, &all).ok_or("it is too large".into())
         }
         (From::Usual, _) => return (shows, say),
         (From::Camera(id), Some((scene, time))) => {
@@ -387,7 +395,9 @@ fn shows(
             kept.camera_at(project, scene, *id, time)
         }
         (From::Camera(_), None) => Err("there is no scene now".into()),
-        (From::Eye(eye), _) => camera_of(eye).ok_or("it has no direction, or no lens".into()),
+        (From::Eye(eye), _) => {
+            camera_of(project, eye).ok_or("it has no direction, or no lens".into())
+        }
     };
     match (from, shows) {
         (Err(why), shows) => (shows, Some(why)),
@@ -529,7 +539,8 @@ impl Engine {
                     (Shows::Plan(plan), Some(when)) => {
                         let (kept, project) = kept.in_shot(project, shot);
                         let (unseen, seen) = (unseen(kept, project, when), &plan.camera);
-                        Some(is.marks(project, unseen, &numbers, (seen, aspect)))
+                        let film = aspect_of(project, shot);
+                        Some((is.marks(project, unseen, &numbers, (seen, aspect)), film))
                     }
                     _ => None,
                 };
@@ -639,7 +650,7 @@ mod tests {
                     unseen: vec![one],
                     ..Marks::default()
                 };
-                let is = crate::answer::line(&over_plan(&marks));
+                let is = crate::answer::line(&over_plan(&marks, 16.0 / 9.0));
                 let ends = is.split("\"ends\":").nth(1).unwrap();
                 let ends = ends.split(']').take(2).flat_map(|end| {
                     let numbers = end.trim_matches([',', '[']).split(',');

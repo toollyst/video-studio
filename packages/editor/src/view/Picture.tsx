@@ -78,6 +78,8 @@ export type Shared = {
   quiet: string | undefined;
   /** Begins to turn a camera whose sight a hand holds in the plan. */
   turnSight: (camera: string, at: Point, from: globalThis.PointerEvent) => void;
+  /** The lines that help to place things in it. */
+  guides: ReactNode;
   /** What lies over what is filmed while somebody aims the camera. */
   aiming: ReactNode;
   /** What says what is where in a plan. It comes later than the page. */
@@ -354,6 +356,7 @@ export function Picture(props: Props) {
           />
         )}
         {lines}
+        {what === "filmed" && sight && props.guides}
         {what === "filmed" && sight && props.aiming}
       </Canvas>
     </div>

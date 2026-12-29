@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FilmAt, FilmWhere,
-    FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn,
+    FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, LensOf, MaterialNotDrawn,
     MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead,
     TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing,
 };
@@ -29,6 +29,7 @@ use crate::follow::follow_of;
 use crate::keys::{explain, gimbal, over_time};
 use crate::landing::{answer_landing, answer_snap, answer_step};
 use crate::legs::legs;
+use crate::lens::answer_lens;
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
 use crate::outline::{object, or_nothing, outline, text};
@@ -132,6 +133,9 @@ pub struct Around<'a> {
 ///
 /// {"name":"amount.read", "args":{"text":"3.2+50cm", "as":"length"}}
 /// {"value":3.7}
+///
+/// {"name":"camera.lens", "args":{"sensor":[36,24], "aspect":1.7777777777777777, "lens":35}}
+/// {"lens":35, "used":[36,20.25], "angles":[54.432, 32.269, 61.462]}
 ///
 /// {"name":"value.fields", "args":{"of":"pl_…/motion", "path":["takes",0]}}
 /// {"fields":[{"name":"stars", "is":null, "usual":true, "asleep":true}]}
@@ -246,6 +250,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
+        "camera.lens" => answer_lens(project, LensOf::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {
             args.end()?;
@@ -327,7 +332,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.at, film.where, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.at, film.where, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

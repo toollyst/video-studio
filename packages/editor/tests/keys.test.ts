@@ -29,6 +29,10 @@ test("a key means the same on every keyboard", () => {
     ["Ctrl+KeyP p", "Linux", undefined],
     ["KeyN n", "Linux", "view.setSnap"],
     ["KeyG g", "Linux", "placement.pin"],
+    ["BracketRight ]", "Linux", "view.nextLens"],
+    ["BracketLeft ü", "Linux", "view.nextLens"],
+    ["BracketLeft x", "Linux", undefined],
+    ["Ctrl+BracketLeft [", "Linux", undefined],
     ["Shift+KeyG G", "Linux", "placement.pinOthers"],
     ["Digit2 é", "Win32", "shot.cutTo2"],
     ["Alt+Digit9 9", "Linux", "shot.setCamera9"],
@@ -70,6 +74,7 @@ test("every key that is told is one that is heard, and the other way round", () 
       .replace("1–9", "Digit7 7")
       .replace("←", "ArrowLeft ArrowLeft")
       .replace("↑", "ArrowUp ArrowUp")
+      .replace("[", "BracketLeft [")
       .replace(/\b[A-Z]$/, (key) => `Key${key} ${key}`)
       .replace("Space", "Space  ")
       .replace(/^(Delete|F1|Home|End)$/, "$1 $1");

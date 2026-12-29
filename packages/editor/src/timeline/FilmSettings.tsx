@@ -3,6 +3,7 @@ import { memo } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, leftOut, timecode } from "../bridge/time.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
+import { ratioOf } from "../view/Guides.tsx";
 
 type Pair = [number, number];
 type Options = [id: string, name: string][];
@@ -13,6 +14,7 @@ export const SIZES: Pair[] = [
   [3840, 2160],
 ];
 export const ASPECTS: [name: string, Pair][] = [
+  ["1.43", [143, 100]],
   ["16:9", [16, 9]],
   ["1.85", [37, 20]],
   ["2.39", [239, 100]],
@@ -35,6 +37,9 @@ export const RATES: Pair[] = [
 ];
 
 export const rate = ([frames, seconds]: Pair) => `${Math.round((frames / seconds) * 1000) / 1000}`;
+
+/** Two whole numbers with this ratio, or as near to it as four digits are. */
+const sidesOf = (ratio: number): Pair => [Math.round(ratio * 10_000), 10_000];
 
 /** The name of the ratio a size has. Its sides are even, so they can be one point off. */
 export function aspectOf([width, height]: Pair): string {
@@ -107,6 +112,16 @@ export const FilmSettings = memo(function FilmSettings(props: Props) {
           ASPECTS.map(([name]) => [name, name]),
         )}
         choose={(name) => set({ aspect: ASPECTS.find((one) => one[0] === name)?.[1] })}
+      />{" "}
+      <Texts
+        key={`${film.id} ${aspect}`}
+        labels={["Ratio of the sides"]}
+        values={[aspect]}
+        does={does}
+        enter={([text = ""]) => {
+          const ratio = ratioOf(text);
+          return ratio ? set({ aspect: sidesOf(ratio) }) : Promise.resolve(false);
+        }}
       />{" "}
       <Choice
         label="Frames per second"

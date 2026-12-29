@@ -38,6 +38,9 @@ function fits(is: string, value: unknown): boolean {
   if (long) {
     return Array.isArray(value) && value.length === Number(long) && value.every(Number.isFinite);
   }
+  if (is === "a list, each a text") {
+    return Array.isArray(value) && value.every((one) => typeof one === "string");
+  }
   if (is.startsWith("a whole number")) return Number.isSafeInteger(value);
   if (is === "a number" || is === "a time in flicks") return Number.isFinite(value);
   return typeof value === (is === "true or false" ? "boolean" : "string");

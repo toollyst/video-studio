@@ -3,7 +3,7 @@ import type { Point, Sight, Turn } from "../bridge/messages.ts";
 import { meets, type Spot } from "../move/plane.ts";
 
 /** What a hand does with a camera when it drags the picture and holds no key. */
-export type Tool = "turn" | "shift" | "nearer" | "lean";
+export type Tool = "turn" | "shift" | "nearer" | "lean" | "dolly";
 export type Kind = Tool | "around" | "lens";
 
 /** Where a camera is and how it looks: how far up, to the side and over it leans, in degrees. */
@@ -111,6 +111,22 @@ export function zoomed({ is }: Start, by: number): Aimed {
   return { ...is, lens: Math.round(lens * 10) / 10 || is.lens };
 }
 
+/**
+ * Takes a longer lens and goes back just as much, or the other way round. What is in the middle
+ * stays as large, and everything behind it comes nearer. `by` below 0 is longer.
+ */
+export function dollied(start: Start, by: number): Aimed {
+  const { is, sight, hit } = start;
+  const forward = forwardOf(sight.q);
+  const far = hit
+    ? hit.reduce((sum, x, i) => sum + (x - (is.p[i] ?? 0)) * (forward[i] ?? 0), 0)
+    : NOTHING;
+  const to = zoomed(start, by).lens;
+  // It cannot come nearer than it can see.
+  const lens = Math.max(to, Math.min(is.lens, (is.lens * STOPS) / far));
+  return { ...is, lens, p: ahead(is, forward, far * (1 - lens / is.lens)) };
+}
+
 /** One press of an arrow key, ten times as far with Shift. */
 export function nudged(start: Start, tool: Tool, right: number, up: number, much = 1): Aimed {
   const { is, sight } = start;
@@ -120,6 +136,7 @@ export function nudged(start: Start, tool: Tool, right: number, up: number, much
   }
   if (tool === "lean") return { ...is, e: [high, side, lean - (right || up) * much] };
   if (tool === "nearer") return nearer(start, -(up || right) * 100 * much);
+  if (tool === "dolly") return dollied(start, -(up || right) * 100 * much);
   const step = 0.1 * much;
   const unit = (way: Point) => way.map((x) => x / Math.hypot(...way)) as Point;
   const [r, u] = [unit(sight.right), unit(sight.up)];

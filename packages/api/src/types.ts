@@ -128,6 +128,7 @@ export type DragName =
 export type QuestionName =
   | "amount.read"
   | "camera.explain"
+  | "camera.lens"
   | "clock.of"
   | "color.convert"
   | "engine.card"
@@ -251,11 +252,13 @@ export type AppName =
   | "view.full"
   | "view.hide"
   | "view.look"
+  | "view.nextLens"
   | "view.onlyInShot"
   | "view.paths"
   | "view.quality"
   | "view.scene"
   | "view.setArrows"
+  | "view.setGuides"
   | "view.setOnion"
   | "view.setSnap"
   | "view.setTogether"
@@ -450,7 +453,7 @@ export type Args = {
     p?: [number, number, number] | null | undefined;
     /** How it is turned in the world then. With `[0,0,0,1]` it looks along -z. */
     q?: [number, number, number, number] | null | undefined;
-    /** How long its lens is, in mm. It is the same at all times, unless keys say it. */
+    /** How long its lens is, in mm. It is the same at all times, unless keys say it. With `p` too, when the camera has a path, it is this long only at this moment, as it is only there then: so what it looks at stays as large while everything behind it changes. */
     lens?: number | null | undefined;
     /** Whether one that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment. */
     byHand?: boolean | null | undefined;
@@ -567,6 +570,19 @@ export type Args = {
     shot: string;
     /** All ids of what is new come from this. */
     seed: string;
+  };
+  /** How much a lens sees with this sensor in a picture of this ratio, or which lens sees just so much. The picture is the largest one with that ratio out of the middle of the sensor. */
+  "camera.lens": {
+    /** How wide and how high it is, in mm. */
+    sensor: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+    /** How long the lens is, in mm. */
+    lens?: number | null | undefined;
+    /** Instead of `lens` how much is to be seen, in degrees. */
+    angle?: number | null | undefined;
+    /** Of what that is the angle: from left to right when nothing is said, from top to bottom, or from corner to corner. */
+    side?: "across" | "up" | "corner" | null | undefined;
   };
   /** Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so. */
   "camera.setRig": {
@@ -2246,10 +2262,10 @@ export type Args = {
     /** As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole. */
     to?: unknown;
   };
-  /** Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. The arrow keys go one step. */
+  /** Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while everything behind it changes. The arrow keys go one step. */
   "view.aim": {
     /** What a drag without any key does. Without it this begins, or ends. */
-    with?: "turn" | "shift" | "nearer" | "lean" | null | undefined;
+    with?: "turn" | "shift" | "nearer" | "lean" | "dolly" | null | undefined;
   };
   /** Goes back to what was seen before somebody looked around. */
   "view.back": Record<string, never>;
@@ -2388,6 +2404,11 @@ export type Args = {
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
   };
+  /** Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm. */
+  "view.nextLens": {
+    /** Takes the next one that is shorter instead. */
+    back?: boolean | null | undefined;
+  };
   /** Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound. */
   "view.onlyInShot": {
     /** Without it the other way round. */
@@ -2471,6 +2492,19 @@ export type Args = {
   "view.setArrows": {
     /** Without it the other way round. */
     on?: boolean | null | undefined;
+  };
+  /** Shows lines over what a camera sees that help to place things. They are in no film. */
+  "view.setGuides": {
+    /** Without it the other way round, or on when something else is given. */
+    on?: boolean | null | undefined;
+    /** Lines that divide it into three parts each way. At first they are there. */
+    thirds?: boolean | null | undefined;
+    /** A cross in its middle. */
+    middle?: boolean | null | undefined;
+    /** Up to where every screen shows it, and up to where letters are safe. */
+    safe?: boolean | null | undefined;
+    /** What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most. */
+    frames?: string[] | null | undefined;
   };
   /** Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there. */
   "view.setOnion": {
@@ -2642,6 +2676,7 @@ export type Answers = {
   "camera.explain": Rig | Refused;
   "camera.follow": Done | Refused;
   "camera.forkForShot": Done | Refused;
+  "camera.lens": LensAngles | Refused;
   "camera.setRig": Done | Refused;
   "camera.setShake": Done | Refused;
   "clock.hold": Done | Refused;
@@ -2887,6 +2922,7 @@ export type Answers = {
   } | Refused;
   "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
+  "view.nextLens": Record<string, never> | Refused;
   "view.onlyInShot": Record<string, never> | Refused;
   "view.paths": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
@@ -2894,6 +2930,7 @@ export type Answers = {
   "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
   "view.setArrows": Record<string, never> | Refused;
+  "view.setGuides": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
   "view.setSnap": Record<string, never> | Refused;
   "view.setTogether": Record<string, never> | Refused;
@@ -3468,6 +3505,15 @@ export type Legs = {
     /** The same in kilometers per hour. */
     kmh: number;
   }[];
+};
+
+export type LensAngles = {
+  /** How long it is, in mm. */
+  lens: number;
+  /** How wide and how high the part of the sensor is that the picture is taken with, in mm. */
+  used: [number, number];
+  /** How much is seen from left to right, from top to bottom, and from corner to corner, in degrees. */
+  angles: [number, number, number];
 };
 
 export type Less = {

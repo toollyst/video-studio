@@ -109,6 +109,7 @@ fn one_layer_is_what_it_always_was() {
             let is = [
                 ", focus_m: None",
                 ", flat: None",
+                ", all_across: false",
                 ", across: None, cut: None",
             ]
             .iter()
