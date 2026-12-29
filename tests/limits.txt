@@ -1,6 +1,17 @@
 power | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"sun","params":{"power":-1}}} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
 power | entity.setBody {"entity":"$sun","body":{"shape":"sun","params":{"power":-1}}} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
 power | motion.setValueKey {"of":"$shining","field":"body.params.power","t":0,"v":-1} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
+size.lamp | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"size":-1}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"size":-1}}}
+size.lamp | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"size":-1}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"size":-1}}}
+unit | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"unit":"watt"}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"unit":"watt"}}}
+unit | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"unit":"watt"}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"unit":"watt"}}}
+temperature | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"temperature":999}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"temperature":999}}}
+temperature | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"temperature":999}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"temperature":999}}}
+cone | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"cone":181}}}
+cone | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"cone":181}}}
+soft | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"soft":1.5}}}
+soft | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"soft":1.5}}}
+temperature | motion.setValueKey {"of":"$shining","field":"body.params.temperature","t":0,"v":20001} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"temperature":20001}}}
 size.box | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.box | entity.setBody {"entity":"$box","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.plane | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"plane","params":{"size":[-2,1]}}} | {"of":"$floor","path":["body"],"to":{"shape":"plane","params":{"size":[-2,1]}}}
@@ -160,6 +171,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applySet | what is in the set is looked at like everything else
+- | scene.setDaylight | any number is one, and less than nothing is nothing
 - | scene.setExposure | any number is one, and what is out of all bounds is the nearest that shows something
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"

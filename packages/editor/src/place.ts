@@ -5,13 +5,21 @@ import { floorIn } from "./view/around.ts";
 /**
  * Where something goes that is put into a scene: on the floor in the middle of what is seen
  * now, or at the origin. A camera goes to where one looks from, and a sun shines from the side.
+ * A lamp hangs above it, and a spotlight shines onto it from there.
  */
 export function placeOf(entity: Outline["entities"][number], now: Eye | null) {
   const { kind, body } = entity;
   if (kind === "camera") return { p: now?.p, q: now?.q };
-  if (kind === "light") return { p: [0, 0, 0] as Point, q: turnOf([-45, 40, 0]) as Turn };
+  const shape = body && "shape" in body ? body.shape : undefined;
+  const isLamp = shape === "point" || shape === "spot";
+  if (kind === "light" && !isLamp)
+    return { p: [0, 0, 0] as Point, q: turnOf([-45, 40, 0]) as Turn };
   const [x, , z] = (now && floorIn(now)?.place) ?? [0, 0, 0];
   const round = (x: number) => Math.round(x * 100) / 100 + 0;
+  if (shape === "point") return { p: [round(x), 2.5, round(z)] as Point };
+  // It goes down as far as it goes back.
+  if (shape === "spot")
+    return { p: [round(x), 3, round(z + 3)] as Point, q: turnOf([-45, 0, 0]) as Turn };
   return { p: [round(x), standing(body), round(z)] as Point };
 }
 

@@ -74,4 +74,4 @@ pub use scene_records::{
     Raw, Release, Rig, RigPart, Row, RowId, Show, Sky, Stepped, StoryAt, StoryScene, Surface,
     Target, Weather, Wind, Words,
 };
-pub use value::{Color, Formula, FromRule, Handle, Key, Keys, Value};
+pub use value::{Color, Formula, FromRule, Handle, Key, Keys, Tone, Value};

@@ -179,7 +179,8 @@ pub struct Thing {
     pub seen: bool,
 }
 
-/// Something that lights a scene. `lux` is how much of it falls on a surface that faces it.
+/// Something that lights a scene. `lux` is how much of it falls on a surface that faces it. Where
+/// nothing is said about a colour, it is how much of each part of the light there is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Light {
     /// From one direction, the same everywhere.
@@ -198,4 +199,78 @@ pub enum Light {
         /// Its colour.
         color: [f32; 3],
     },
+    /// From one place, and less with the square of the distance.
+    Lamp(Lamp),
+}
+
+/// A bulb, or one that shines only one way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    /// Where it is.
+    pub at: [f64; 3],
+    /// How bright, in the middle when it does not shine all around.
+    pub candela: f32,
+    /// Its colour.
+    pub color: [f32; 3],
+    /// The radius of what shines. It is no brighter inside of that.
+    pub size: f32,
+    /// Beyond this it lights nothing. Without one that is where nobody sees it any more.
+    pub reach: Option<f32>,
+    /// Where it shines when that is not all around.
+    pub cone: Option<Cone>,
+}
+
+/// Part of all directions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cone {
+    /// The way it shines.
+    pub toward: [f32; 3],
+    /// The cosines of the angles between the middle and where it begins to get darker, and between
+    /// the middle and where it ends.
+    pub cos: [f32; 2],
+}
+
+impl Cone {
+    /// One that is `angle` degrees wide in all, of which the part `soft` gets darker and darker.
+    #[must_use]
+    pub fn new(toward: [f32; 3], angle: f64, soft: f64) -> Self {
+        let half = angle.clamp(0.1, 360.0) / 2.0;
+        let cos = [half * (1.0 - soft.clamp(0.0, 1.0)), half];
+        let cos = cos.map(|x| kino_math::cos(x * std::f64::consts::PI / 180.0) as f32);
+        Self { toward, cos }
+    }
+
+    /// How bright its middle is for each lumen that it sends in all.
+    #[must_use]
+    pub fn candela(&self) -> f64 {
+        let [inside, outside] = self.cos.map(f64::from);
+        // The edge gets darker with the square of the cosine, of which the mean is a third.
+        let all = (1.0 - inside) + (inside - outside) / 3.0;
+        1.0 / (2.0 * std::f64::consts::PI * all.max(1e-9))
+    }
+}
+
+#[cfg(test)]
+mod light_tests {
+    use super::*;
+
+    /// All the light of a cone, added up in rings, is what goes into it.
+    #[test]
+    fn a_cone_sends_all_of_its_light() {
+        for angle in [1.0, 20.0, 45.0, 90.0, 180.0] {
+            for soft in [0.0, 0.3, 1.0] {
+                let cone = Cone::new([0.0, 0.0, -1.0], angle, soft);
+                let [inside, outside] = cone.cos.map(f64::from);
+                let rings = 100_000;
+                let wide = (1.0 - outside) / f64::from(rings);
+                let sum = (0..rings).map(|ring| {
+                    let cos = outside + (f64::from(ring) + 0.5) * wide;
+                    let edge = (cos - outside) / (inside - outside);
+                    edge.min(1.0) * edge.min(1.0) * 2.0 * std::f64::consts::PI * wide
+                });
+                let all = sum.sum::<f64>() * cone.candela();
+                assert!((all - 1.0).abs() < 1e-3, "{angle} {soft}: {all}");
+            }
+        }
+    }
 }

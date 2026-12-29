@@ -89,7 +89,21 @@ export function Scene(props: Props) {
             does="scene.setExposure"
             args={([ev]) => ({ scene: now.id, ev })}
           />{" "}
-          15 in the sun, 6 in a room, 2 in a street at night
+          15 in the sun, 6 in a room, 2 in a street at night{" "}
+          <Numbers
+            key={`daylight ${now.id}`}
+            as="number"
+            unit="of the day"
+            step={0.05}
+            min={0}
+            max={1}
+            labels={["Daylight"]}
+            values={[now.daylight]}
+            show={(x) => short(x, 4)}
+            does="scene.setDaylight"
+            args={([daylight]) => ({ scene: now.id, daylight })}
+          />{" "}
+          0 in a room without windows, where only lamps shine
         </p>
       )}
       <h2>Scenes</h2>

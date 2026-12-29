@@ -28,7 +28,7 @@ fn kino_pictured(own: Surface, takes: vec2u, place: vec3f, uv: vec2f) -> Surface
 ";
 
 /// Calculates the light as well as this version can. Like [`PLAIN`] and [`CHECKS`] it is a
-/// function `kino_light`.
+/// function `kino_ready`, with all that is the same for every light, and `kino_from` for one.
 pub const LIGHT: &str = wgsl!("light.wgsl");
 /// Calculates it as simply as possible, for as long as the shader of a paint is not ready.
 pub const PLAIN: &str = wgsl!("plain.wgsl");

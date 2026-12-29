@@ -94,6 +94,7 @@ export type CommandName =
   | "project.setShotNumbers"
   | "scene.applySet"
   | "scene.create"
+  | "scene.setDaylight"
   | "scene.setExposure"
   | "scene.setNumber"
   | "scene.setSky"
@@ -803,7 +804,7 @@ export type Args = {
     name: string;
     /** What sort of thing it is. */
     kind: "shape" | "point" | "camera" | "light";
-    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. */
+    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point" | null | undefined;
@@ -1807,7 +1808,7 @@ export type Args = {
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
   };
-  /** Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen. */
+  /** Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen. A light that is not seen is off. */
   "placement.setShow": {
     /** What is seen or not. */
     placements: string[];
@@ -2071,6 +2072,13 @@ export type Args = {
     locationName?: string | null | undefined;
     /** What is behind everything. */
     sky?: unknown;
+  };
+  /** Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before. */
+  "scene.setDaylight": {
+    /** The scene. */
+    scene: string;
+    /** 1 is all of it, 0.5 half of it and 0 none. Without it it is all. */
+    daylight?: number | null | undefined;
   };
   /** Says how bright a scene is for all cameras that keep to it: with which exposure value, at ISO 100, its pictures are as they should be. A sunny day has 15, a room about 6 and a night in a street about 2. */
   "scene.setExposure": {
@@ -2961,6 +2969,7 @@ export type Answers = {
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
+  "scene.setDaylight": Done | Refused;
   "scene.setExposure": Done | Refused;
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
@@ -3111,6 +3120,33 @@ export type Body = {
   shape: "sun";
   /** In lux. */
   power: number | null;
+  /** In kelvins. */
+  temperature: number | null;
+  /** What gets through something in front of it. */
+  color: Color | null;
+} | {
+  shape: "point";
+  /** In what `unit` says. */
+  power: number | null;
+  unit: "lumen" | "candela";
+  temperature: number | null;
+  color: Color | null;
+  /** The radius of what shines, in meters. */
+  size: number | null;
+  /** Beyond this many meters it lights nothing. `null` when nobody said. */
+  reach: number | null;
+} | {
+  shape: "spot";
+  power: number | null;
+  unit: "lumen" | "candela";
+  temperature: number | null;
+  color: Color | null;
+  size: number | null;
+  reach: number | null;
+  /** How many degrees wide it shines in all. */
+  cone: number | null;
+  /** Which part of that gets darker towards the edge. */
+  soft: number | null;
 } | {
   /** In millimeters. */
   lens: number | null;
@@ -4040,6 +4076,7 @@ export type SceneRow = {
   skyColor: Color | null;
   /** With which exposure value its pictures are as bright as they should be. */
   exposure: number;
+  daylight: number;
 };
 
 export type Settings = {

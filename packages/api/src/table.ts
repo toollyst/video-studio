@@ -2154,7 +2154,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/18\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/19\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2169,6 +2169,16 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
+  },
+  {
+    name: "scene.setDaylight", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬에 드는 낮의 빛 바꾸기", en: "Change the daylight of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "daylight", is: "a number", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"daylight\":0}",
   },
   {
     name: "scene.setExposure", kind: "command", permission: "edit", cost: "quick", cancel: false,

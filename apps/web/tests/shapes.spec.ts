@@ -71,7 +71,7 @@ test("points are seen over the picture, as large wherever they are", async ({ pa
   cpSync("tests/projects/two-shots", folder, { recursive: true });
   const forms = ["cross", "arrow", "ball"];
   const lines = Array.from({ length: 21 }, (_, n) => {
-    const entity = { format: "entity/5", id: `en_${id(n)}`, name: `P${n}`, order: `b${n + 10}` };
+    const entity = { format: "entity/6", id: `en_${id(n)}`, name: `P${n}`, order: `b${n + 10}` };
     const body = { form: forms[n % 3], ...(n === 1 && { color: { space: "srgb", v: [0, 1, 0] } }) };
     const rest = { kind: "point", category: "point", body };
     writeFileSync(

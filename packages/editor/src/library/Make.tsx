@@ -5,9 +5,12 @@ import { Do, DoingContext } from "../Do.tsx";
 import { nextName } from "../names.ts";
 import { CATEGORIES, KINDS, type Kind, madeOf } from "./kinds.ts";
 
-/** These are made of a shape, and the last two are what they are. */
-const FIRST = [...CATEGORIES.filter(({ as }) => as), "Sun", "Camera"] as const;
-const SHAPES = (Object.keys(KINDS) as Kind[]).filter((kind) => !/Sun|Camera/.test(kind));
+const LIGHTS = ["Lamp", "Spotlight", "Sun"] as const;
+/** These are made of a shape, and the last ones are what they are. */
+const FIRST = [...CATEGORIES.filter(({ as }) => as), ...LIGHTS, "Camera"] as const;
+const SHAPES = (Object.keys(KINDS) as Kind[]).filter(
+  (kind) => !(FIRST as readonly unknown[]).includes(kind),
+);
 
 const focus = (input: HTMLInputElement | null) => input?.focus();
 

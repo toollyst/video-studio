@@ -1,20 +1,18 @@
-use std::f64::consts::PI;
 use std::sync::Arc;
 
-use kino_frame::{
-    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing,
-};
+use kino_frame::{Behind, Camera, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing};
 use kino_gpu::{Gpu, wgpu};
-use kino_math::{dot, subtract, unit};
+use kino_math::{dot, subtract};
 use kino_shade::Paint;
 
+use crate::lamps::{self, lamps};
 use crate::marks::Marks;
 use crate::paints::{Now, Paints};
 use crate::pictures::{Pictures, TAKE_BYTES};
 use crate::{Meshes, WrongPaint};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
-const BRIGHTEST: f64 = 1e18;
+pub(crate) const BRIGHTEST: f64 = 1e18;
 
 pub(crate) const POINT: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 10 => Float32x2];
@@ -37,7 +35,7 @@ pub struct Skipped {
     pub no_size: u32,
     /// Things whose shape was never put on the card.
     pub no_mesh: u32,
-    /// Lights with an unusable value, and every sun and every light from around but the first.
+    /// Lights with an unusable value, and every light from around but the first.
     pub lights: u32,
     /// The camera cannot take a picture. There is only the background then, and nothing else
     /// is counted.
@@ -56,6 +54,10 @@ pub struct ScenePass {
     pub(crate) input: wgpu::Buffer,
     /// Where the things are, what they are like and what they take out of pictures.
     things: Option<[wgpu::Buffer; 3]>,
+    /// The lights, and which of them are in which part of the picture.
+    lamps: [wgpu::Buffer; 2],
+    /// Whether every point only looks at the lights that reach it.
+    pub(crate) in_cells: bool,
     /// What the shaders see of that.
     bindings: Option<wgpu::BindGroup>,
     pub(crate) depth: Option<wgpu::Texture>,
@@ -101,7 +103,7 @@ impl ScenePass {
     fn with(gpu: &Gpu, paints: Paints, marks: Marks) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
-            size: size_of::<[[f32; 4]; 5]>() as u64,
+            size: size_of::<[[f32; 4]; 4]>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -109,6 +111,8 @@ impl ScenePass {
             paints,
             input,
             things: None,
+            lamps: [48, 4].map(|size| storage(gpu, "lamps", size)),
+            in_cells: true,
             bindings: None,
             depth: None,
             marks,
@@ -256,7 +260,7 @@ impl ScenePass {
 
     /// What of `moment` can be drawn in a picture of this size, in the order in which it is.
     pub(crate) fn ready(
-        &self,
+        &mut self,
         gpu: &Gpu,
         size: wgpu::Extent3d,
         moment: &Moment,
@@ -267,10 +271,21 @@ impl ScenePass {
         let mut ready = Vec::new();
         if let Some((lens, deep, axes)) = lens(&moment.camera, aspect) {
             let white = moment.camera.white();
-            let lit = lights(&moment.lights, &axes, white, skipped);
-            let [toward_sun, sun, around] = lit.map(|[x, y, z]| [x, y, z, 0.0]);
+            let seen = lamps::Seen {
+                axes: &axes,
+                from: moment.camera.place.at,
+                lens: (self.in_cells && moment.camera.flat.is_none()).then_some(lens),
+                size: [size.width, size.height],
+                white,
+            };
+            let (lit, left_out) = lamps(&moment.lights, &seen);
+            skipped.lights += left_out;
+            let [r, g, b] = lit.around;
+            let around = [r, g, b, lit.words as f32];
             let lens = [lens[0], lens[1], lens[2], white as f32];
-            let input = [lens, deep, toward_sun, sun, around];
+            let input = [lens, deep, around, lit.cells];
+            let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
+            self.write_lamps(gpu, [bytes(lit.rows.as_flattened()), bits]);
             gpu.queue
                 .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
             for thing in moment.all() {
@@ -290,6 +305,19 @@ impl ScenePass {
             skipped.camera = true;
         }
         ready
+    }
+
+    /// Gets the lights onto the card. The buffers only ever grow.
+    fn write_lamps(&mut self, gpu: &Gpu, all: [Vec<u8>; 2]) {
+        for (there, bytes) in self.lamps.iter_mut().zip(all) {
+            let size = bytes.len() as u64;
+            if there.size() < size {
+                let rows = size.div_ceil(48).next_power_of_two();
+                *there = storage(gpu, "lamps", rows * 48);
+                self.bindings = None;
+            }
+            gpu.queue.write_buffer(there, 0, &bytes);
+        }
     }
 
     /// Gets the things onto the card. The buffers only ever grow.
@@ -338,9 +366,21 @@ impl ScenePass {
         for (buffer, bytes) in there.iter().zip(&all) {
             gpu.queue.write_buffer(buffer, 0, bytes);
         }
-        let bind = || self.paints.bind(gpu, &self.input, &there[1], &there[2]);
+        let [lamps, cells] = &self.lamps;
+        let rows = [&there[1], &there[2], lamps, cells];
+        let bind = || self.paints.bind(gpu, &self.input, rows);
         self.bindings.get_or_insert_with(bind);
     }
+}
+
+/// What shaders read numbers from.
+fn storage(gpu: &Gpu, label: &str, size: u64) -> wgpu::Buffer {
+    gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 impl Drop for ScenePass {
@@ -394,7 +434,7 @@ fn forget(texture: &mut Option<wgpu::Texture>) {
     }
 }
 
-type Axes = [[f64; 3]; 3];
+pub(crate) type Axes = [[f64; 3]; 3];
 
 /// The lens as the shader wants it, how deep something is in a flat picture, and the camera's
 /// axes. `None` when it takes no picture.
@@ -415,43 +455,8 @@ fn lens(camera: &Camera, aspect: f64) -> Option<([f32; 3], [f32; 4], Axes)> {
 }
 
 /// `v` as the camera sees it: how far to its right, up and back.
-fn seen_from(axes: &Axes, v: [f64; 3]) -> [f32; 3] {
+pub(crate) fn seen_from(axes: &Axes, v: [f64; 3]) -> [f32; 3] {
     axes.map(|axis| dot(v, axis) as f32)
-}
-
-/// Where the sun is, and what a white surface sends to the camera of its light and of that
-/// from around.
-fn lights(lights: &[Light], axes: &Axes, white: f64, skipped: &mut Skipped) -> [[f32; 3]; 3] {
-    let (mut sun, mut around) = (None, None);
-    for light in lights {
-        let used = match *light {
-            Light::Sun { toward, lux, color } if sun.is_none() => {
-                sun = unit(toward.map(f64::from))
-                    .map(|toward| seen_from(axes, toward))
-                    .zip(sent(lux, color, white));
-                sun.is_some()
-            }
-            Light::Around { lux, color } if around.is_none() => {
-                around = sent(lux, color, white);
-                around.is_some()
-            }
-            _ => false,
-        };
-        skipped.lights += u32::from(!used);
-    }
-    let (toward_sun, sun) = sun.unwrap_or_default();
-    [toward_sun, sun, around.unwrap_or_default()]
-}
-
-/// What a white surface that faces the light sends to the camera, where 1 is white.
-fn sent(lux: f32, color: [f32; 3], white: f64) -> Option<[f32; 3]> {
-    let fine = lux.is_finite() && color.iter().all(|x| x.is_finite());
-    fine.then(|| {
-        color.map(|x| {
-            let sent = f64::from(lux) * f64::from(x) / PI / white;
-            sent.clamp(-BRIGHTEST, BRIGHTEST) as f32
-        })
-    })
 }
 
 /// Which count of [`Skipped`] goes up.

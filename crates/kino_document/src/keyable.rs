@@ -132,18 +132,22 @@ impl<'a> Own<'a> {
         self.entity.body.origin().is_some()
     }
 
-    /// Nobody sees a camera or a light itself, and they have no size.
-    fn is_seen(&self) -> bool {
-        !["camera", "light"].contains(&self.entity.kind.as_str())
+    /// Whether this field of the placement does something. Nobody sees a camera or a light itself,
+    /// and they have no size, but a light that is not to be seen is off.
+    fn has(&self, path: &str) -> bool {
+        match self.entity.kind.as_str() {
+            "camera" => false,
+            "light" => path == "show.picture",
+            _ => true,
+        }
     }
 
     /// Every field that keys can change, by the way to it, and what sort of value it is.
     #[must_use]
     pub fn keyable(&self) -> Vec<(String, Keyed)> {
         let mut all = Vec::new();
-        if self.is_seen() {
-            walk(&mut self.placement.clone().into_owned(), "", &mut all);
-        }
+        walk(&mut self.placement.clone().into_owned(), "", &mut all);
+        all.retain(|(path, _)| self.has(path));
         if !matches!(self.entity.body, Body::Drawing(_) | Body::Other(_)) {
             walk(&mut self.body.clone().into_owned(), "body", &mut all);
         }
@@ -167,7 +171,7 @@ impl<'a> Own<'a> {
         }
         let is_body = path.starts_with("body.");
         let plain = matches!(self.entity.body, Body::Drawing(_) | Body::Other(_));
-        let is_none = if is_body { plain } else { !self.is_seen() };
+        let is_none = if is_body { plain } else { !self.has(path) };
         if is_none {
             return None;
         }
@@ -418,10 +422,18 @@ mod tests {
                 "body.exposure.brighter number",
             ]
         );
-        assert_eq!(
-            list("light", r#"{"shape":"sun"}"#),
-            ["body.params.power number"]
-        );
+        let light = |shape: &str, more: &[&str]| {
+            let is = list("light", &format!(r#"{{"shape":"{shape}"}}"#));
+            let own = ["power number", "temperature number", "color color"];
+            let own = own.iter().chain(more);
+            let own = own.map(|one| format!("body.params.{one}"));
+            assert_eq!(is[0], here[1]);
+            assert_eq!(is[1..], own.collect::<Vec<_>>());
+        };
+        light("sun", &[]);
+        light("point", &["size number", "reach number"]);
+        let all = ["size number", "reach number", "cone number", "soft number"];
+        light("spot", &all);
         // What only a newer version knows takes everything, and so nothing.
         assert_eq!(list("shape", r#"{"shape":"torus","size":1}"#), here);
     }

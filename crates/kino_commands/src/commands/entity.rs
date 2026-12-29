@@ -31,7 +31,11 @@ define! {
         /// what of it is where it is put: its `middle`, or the `floor` that it stands on, which
         /// is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something
         /// else. The `length` of a capsule is the straight part between its two round ends. A
-        /// point is only seen while a film is made, and is in no picture.
+        /// point is only seen while a film is made, and is in no picture. A light is a `sun` of so
+        /// many lux, a `point` that shines all around, or a `spot` with a `cone` of so many
+        /// degrees, of which the part `soft` gets darker towards the edge. The `power` of those
+        /// two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have
+        /// a `temperature` in kelvins and the `color` of something in front of it.
         body: Option<Json> => [
             r#"{"shape":"box","origin":"floor","params":{"size":[1,2,3],"round":0.05}}"#,
             r#"{"shape":"ball","params":{"radius":0.5}}"#,
@@ -44,6 +48,8 @@ define! {
             r#"{"form":"arrow","color":{"space":"srgb","v":[0,0.6,1]}}"#,
             r#"{"lens":50}"#,
             r#"{"shape":"sun","params":{"power":50000}}"#,
+            r#"{"shape":"point","params":{"power":800,"temperature":2700}}"#,
+            r#"{"shape":"spot","params":{"power":3000,"cone":30,"soft":0.2}}"#,
         ],
         /// Where it is found in the library. Without one, what its kind says.
         category: Option<String> where [
@@ -400,7 +406,21 @@ pub fn set_body(
     known(&entity.kind, Is::Object(alone).into())?;
 
     if new.is_some() && new != old {
-        body.retain(|(name, _)| name != "params");
+        let to = new.as_ref().and_then(|(_, shape)| shape.is.text());
+        let from = old.as_ref().and_then(|(_, shape)| shape.is.text());
+        // Another sort of light keeps what it has as well.
+        let stays = match (from, to) {
+            _ if entity.kind != "light" => &[][..],
+            (Some("sun"), _) | (_, Some("sun")) => &["temperature", "color"],
+            _ => &["temperature", "color", "power", "unit", "size", "reach"],
+        };
+        body.retain_mut(|(name, is)| {
+            if let (Is::Object(all), "params") = (&mut is.is, &**name) {
+                all.retain(|(name, _)| stays.contains(&&**name));
+                return !all.is_empty();
+            }
+            true
+        });
     }
     put_over(&mut body, given);
     let body: Json = Is::Object(body).into();
@@ -676,7 +696,9 @@ fn known(kind: &str, json: Json) -> Done<Body> {
     if matches!(body, Body::Drawing(_) | Body::Other(_)) {
         let why = "there is no such \"shape\" in the body";
         let all = Body::SHAPES.join(", ");
-        return Err(Refusal::bad(why).fix(format!("the shapes are {all}, and sun for a light")));
+        let lights = Body::LIGHTS.join(", ");
+        let fix = format!("the shapes are {all}, and for a light {lights}");
+        return Err(Refusal::bad(why).fix(fix));
     }
     if let Some(name) = body.stranger() {
         let why = format!("\"{name}\" is not known in this body");

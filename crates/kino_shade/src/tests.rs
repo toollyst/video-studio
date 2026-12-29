@@ -104,7 +104,8 @@ fn read(paint: &str) -> Result<(), Wrong> {
         @fragment fn kino_point() -> @location(0) vec4f {
             let s = surface(Point(), Surface());
             let n = kino_sun.xyz + push(Point());
-            return vec4f(kino_light(s, n, n, n, n, n, n.xy), max(1.0, kino_rows[0].x));
+            let is = kino_ready(s, n, n, n, n.xy);
+            return vec4f(is.rest + kino_from(is, n), max(1.0, kino_rows[0].x));
         }";
     let paint = Paint {
         name: "Test".into(),
@@ -224,12 +225,15 @@ fn the_light_does_nothing_twice() {
         const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();";
     let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole;
     let module = naga::front::wgsl::parse_str(&program).unwrap();
-    let named = |(_, one): &(_, &naga::Function)| one.name.as_deref() == Some("kino_light");
-    let (_, light) = module.functions.iter().find(named).unwrap();
-    let [does, reads] = work(&module, light);
-    println!("{does} expressions, {reads} readings of the table");
+    let [[once, reads], [each, again]] = ["kino_ready", "kino_from"].map(|name| {
+        let named = |(_, one): &(_, &naga::Function)| one.name.as_deref() == Some(name);
+        let (_, light) = module.functions.iter().find(named).unwrap();
+        work(&module, light)
+    });
+    println!("{once} and {each} expressions, {reads} readings of the table");
     // The table is read in four places at once: for the roughness below and that of the coat,
     // each also as the least that the sun can have, and for what the coat throws down again.
     assert_eq!(reads, 5 * 4);
-    assert!(does < 900, "{does}");
+    assert_eq!(again, 0);
+    assert!(once + each < 1000 && each < 300, "{once} {each}");
 }

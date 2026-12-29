@@ -14,6 +14,13 @@ pub fn ev_of(scene: &Scene) -> f64 {
     is.copied().map_or(Camera::SUNNY, possible)
 }
 
+/// How much of the light of the day comes into a scene. 1 is all of it.
+#[must_use]
+pub fn daylight_of(scene: &Scene) -> f64 {
+    let is = scene.daylight.as_ref().and_then(|is| is.fixed());
+    is.copied().map_or(1.0, |is| possible(is).max(0.0))
+}
+
 pub(crate) fn scene_ev(project: &Project, scene: SceneId) -> f64 {
     project.scenes.get(&scene).map_or(Camera::SUNNY, ev_of)
 }

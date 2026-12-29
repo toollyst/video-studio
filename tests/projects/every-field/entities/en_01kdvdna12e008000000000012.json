@@ -1,9 +1,16 @@
 {
-  "format": "entity/5",
+  "format": "entity/6",
   "id": "en_01kdvdna12e008000000000012",
   "name": "Sun",
   "order": "a5",
   "kind": "light",
   "category": "light",
-  "body": {"shape":"sun","params":{"power":50000}}
+  "body": {
+    "shape": "sun",
+    "params": {
+      "power": 50000,
+      "temperature": 5600,
+      "color": {"space":"srgb","v":[1,0.9,0.8]}
+    }
+  }
 }
