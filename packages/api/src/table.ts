@@ -2186,6 +2186,7 @@ export const TABLE = [
     args: [
       { name: "scene", is: "sc_…", needed: true },
       { name: "daylight", is: "a number", needed: false },
+      { name: "shadows", is: "true or false", needed: false },
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"daylight\":0}",

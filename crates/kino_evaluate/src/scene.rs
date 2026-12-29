@@ -14,7 +14,7 @@ use kino_frame::{
 use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
-use crate::exposed::{daylight_of, exposed, scene_ev};
+use crate::exposed::{Daylight, exposed, scene_ev};
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
@@ -33,8 +33,8 @@ pub struct SceneMoment {
     /// The one color behind everything, as a screen shows it, when the scene has that instead of
     /// a sky.
     pub sky: Option<[f32; 3]>,
-    /// How much of the light of the day comes in, when it is not all of it, which is 1.
-    pub daylight: Option<f64>,
+    /// The light of the day that comes in, when it is not the usual one.
+    pub daylight: Option<Daylight>,
     /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
     /// other ones stand there it is the same `Arc`.
     pub numbers: Arc<Vec<PlacementId>>,
@@ -444,7 +444,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     let sky = sky.filter(|sky| sky.kind.as_deref() == Some("color"));
     let mut all = SceneMoment {
         sky: sky.map(|sky| shown_color(sky.color.as_ref()).unwrap_or_else(|_| grey())),
-        daylight: of.map(daylight_of).filter(|is| *is != 1.0),
+        daylight: of.map(Daylight::of).filter(|is| *is != Daylight::default()),
         numbers: Arc::clone(&stills.numbers),
         still: Arc::clone(&stills.needs),
         ..SceneMoment::default()

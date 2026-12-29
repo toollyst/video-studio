@@ -1,5 +1,5 @@
 {
-  "format": "scene/3",
+  "format": "scene/4",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Scene 1",
   "number": "001",
@@ -20,6 +20,7 @@
   },
   "exposure": 12,
   "daylight": 0.8,
+  "sunShadows": false,
   "weather": [
     {"t":0,"kind":"rain","over":705600000}
   ],

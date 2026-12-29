@@ -361,6 +361,8 @@ const SCENE: Shape = named!["SceneRow":
     /// With which exposure value its pictures are as bright as they should be.
     exposure: Number,
     daylight: Number,
+    /// Whether things throw shadows in the sun that it has as long as none stands there.
+    sunShadows: Yes,
 ];
 
 const FILM: Shape = named!["FilmRow":

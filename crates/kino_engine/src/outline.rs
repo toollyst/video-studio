@@ -23,7 +23,7 @@ use crate::problems::count;
 ///  "locations":[{"id":"", "order":"", "name":""}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"color",
 ///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "exposure":15,
-///             "daylight":1}],
+///             "daylight":1,"sunShadows":true}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
 ///            "startTimecode":"00:00:00:00", "output":{"transform":"aces2","version":1},
 ///            "grade":{"bright":0, "contrast":1, "temperature":6500, "tint":0,
@@ -246,6 +246,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("skyColor", as_written(color.as_ref())),
         ("exposure", ev_of(scene).write()),
         ("daylight", daylight_of(scene).write()),
+        ("sunShadows", scene.sun_shadows.write()),
     ])
 }
 
