@@ -5,6 +5,7 @@ import type { Command, Outline, ValueOverTime } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { byId } from "../names.ts";
+import { Covered } from "./Covered.tsx";
 import { FIXED, KEYED, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { hasKeysNow, numbersNow } from "./value.ts";
@@ -30,7 +31,8 @@ export function PerAxis({ engine, placement, layer, rows, now, run }: Props) {
   const has = all.some(({ keys }) => keys !== null);
   /** Another axis can have been typed just before. */
   const placeNow = () => byId(engine?.watch("project.outline").value?.placements ?? [], id)?.p ?? p;
-  const axes = all.map(({ field, value, keys }, at) => {
+  const axes = all.map((is, at) => {
+    const { field, value, keys } = is;
     const axis = field.at(-1) ?? "";
     const begin = () => {
       const args = { of: id, ...when, field, take: newId("tk"), layer: newId("ly") };
@@ -56,7 +58,8 @@ export function PerAxis({ engine, placement, layer, rows, now, run }: Props) {
               ? { of: id, ...when, field, v, ...ids }
               : { placement: id, p: placeNow().with(at, v) }
           }
-        />
+        />{" "}
+        <Covered {...{ engine, is }} placement={id} t={now.t} />
         {!keys && (
           <Do name="motion.setValueKey" aria-label={`Place ${axis} over time`} onClick={begin}>
             Over time

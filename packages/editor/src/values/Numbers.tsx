@@ -18,12 +18,18 @@ const KMH = 3.6;
 /** With so many places behind the point at most, and never -0. */
 export const short = (x: number, places = 3) => String(Number(x.toFixed(places)) + 0);
 
-/** `0.5` is `[1, 2]`. */
+/** `0.5` is `[1, 2]`. It is the simplest one that nobody can tell from the number. */
 export function fraction(speed: number): [number, number] {
-  const [of, all] = [Math.round(speed * 10_000), 10_000];
-  const most = (a: number, b: number): number => (b ? most(b, a % b) : a);
-  const by = Math.abs(most(all, of)) || 1;
-  return [of / by, all / by];
+  const far = Math.abs(speed);
+  let [above, below, before, under] = [Math.floor(far), 1, 1, 0];
+  let rest = far - above;
+  // Each step is the best of all with numbers of that size.
+  while (Math.abs(far - above / below) > far * 1e-9 && rest > 0) {
+    const next = Math.floor(1 / rest);
+    rest = 1 / rest - next;
+    [above, below, before, under] = [next * above + before, next * below + under, above, below];
+  }
+  return [Math.sign(speed) * above, below];
 }
 
 /** How each is shown, and how much of it one pixel is. All are in the units of the commands. */

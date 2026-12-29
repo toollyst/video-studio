@@ -12,10 +12,12 @@ const SIDES: [&str; 3] = ["across", "up", "corner"];
 
 /// The answer to `camera.lens`.
 pub fn answer_lens(project: &Project, args: LensOf) -> Result<Json, Refusal> {
-    let most = 1e6;
-    let long = |name: &str, x: f64| match x > 0.0 && x < most {
+    let long = |name: &str, x: f64| match (0.001..=1e6).contains(&x) {
         true => Ok(x),
-        false => Err(Refusal::range(format!("\"{name}\" has to be more than 0"))),
+        false => {
+            let why = format!("\"{name}\" goes from 0.001 to 1000000");
+            Err(Refusal::range(why))
+        }
     };
     let aspect = long("aspect", args.aspect)?;
     for side in args.sensor {

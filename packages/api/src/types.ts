@@ -403,11 +403,11 @@ export type Args = {
     /** And the one of the whole film. */
     newMaster: string;
   };
-  /** Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is. */
+  /** Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is, and at least a millisecond has to be left. */
   "audio.trimClip": {
     /** The sound. */
     clip: string;
-    /** How much goes away at its beginning. Below 0 that comes back. */
+    /** How much goes away at its beginning. Below 0 that comes back, as far as there is any. */
     start?: number | null | undefined;
     /** How long it is then. */
     len?: number | null | undefined;
@@ -531,6 +531,8 @@ export type Args = {
     film?: string | null | undefined;
     /** The moment of the film. */
     T?: number | null | undefined;
+    /** The layer that is meant. When it is not there, the one that counts. */
+    into?: string | null | undefined;
   };
   /** What a camera is set to at a moment, with the filter that it has then, and which exposure value that is. */
   "camera.exposure": {
@@ -1155,7 +1157,7 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** How long it takes until then, or from then on. */
+    /** How long it takes until then, or from then on. It does not begin before the scene does. */
     len: number;
     /** Whether it does nothing after the moment, or before it. Without it `after`. */
     side?: "after" | "before" | null | undefined;
@@ -1301,6 +1303,8 @@ export type Args = {
   "motion.facing": {
     /** What looks there. */
     placement: string;
+    /** The moment of the scene at which another layer can decide. Without it nothing is said about other layers. */
+    t?: number | null | undefined;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
@@ -1366,7 +1370,7 @@ export type Args = {
     placement: string;
     /** The points. */
     points: string[];
-    /** How far they go, in meters. */
+    /** How far they go, in meters. Of a layer that adds it is how far the thing itself goes at that moment, however much of the layer counts. */
     by: [number, number, number];
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
@@ -2076,7 +2080,7 @@ export type Args = {
     /** What is behind everything. */
     sky?: unknown;
   };
-  /** The last moment at which anything in a scene is said to happen, or that a shot shows. */
+  /** The last moment at which anything in a scene is said to happen, or that a shot shows. The last shot of a film goes on for 3 seconds after that as long as it gets longer by itself. */
   "scene.end": {
     /** The scene. */
     scene: string;
@@ -2185,7 +2189,7 @@ export type Args = {
     /** The shot before them. `null` is the beginning of the film. */
     after: string | null;
   };
-  /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. */
+  /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. Of both at least one frame has to be left. */
   "shot.roll": {
     /** The shot before the cut. */
     front: string;
@@ -2251,7 +2255,7 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits. */
+  /** Lets a shot begin or end earlier or later. The shots after it move up. At least one frame has to be left, and it can begin before the scene does: then everything waits. */
   "shot.trim": {
     /** The shot. */
     shot: string;
@@ -3366,6 +3370,10 @@ export type Facing = {
   } | null;
   /** Whether that is not in the scene any more. Then it looks where it was last. */
   targetGone: boolean;
+  /** The layer that decides at that moment which way it looks. `null` when it looks as it was placed. */
+  decides: string | null;
+  /** The layer that covers what this one says about it at that moment. */
+  coveredBy: string | null;
 };
 
 export type Fields = {
@@ -3690,8 +3698,8 @@ export type LensAngles = {
 export type Less = {
   /** The point that it comes to or leaves. */
   point: string;
-  /** `speed` is the average from there to the next point. */
-  what: "arrive" | "leave" | "speed";
+  /** Which of its two sides it is. */
+  what: "arrive" | "leave";
   /** In meters per second. */
   asked: number;
   /** What it is instead. */
@@ -4009,8 +4017,10 @@ export type Rig = {
   placement: string;
   /** The moment of the scene. */
   t: number;
-  /** The layer that says so. Without one the camera stands on nothing. */
+  /** The layer whose levels these are. Without one the camera stands on nothing. */
   layer: string | null;
+  /** The layer that counts at this moment. When it is another one, these levels are not seen. */
+  decides: string | null;
   /** How long the lens is, in millimeters. */
   lens: number;
   /** How many meters from the camera all is sharp, when anybody says that. */
@@ -4308,6 +4318,10 @@ export type ValueOverTime = {
   keyed: boolean;
   /** Why this is not what is seen, or not all of it. */
   say: string | null;
+  /** What the keys of the layer that is meant say by themselves, or `null` without any. */
+  its: unknown;
+  /** The layer that covers these keys, so that nothing of them is seen. */
+  coveredBy: string | null;
 };
 
 export type ValuePicture = {

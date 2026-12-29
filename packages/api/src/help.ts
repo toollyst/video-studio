@@ -102,10 +102,10 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "audio.trimClip": {
-    help: "Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is.",
+    help: "Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is, and at least a millisecond has to be left.",
     args: {
       clip: "The sound.",
-      start: "How much goes away at its beginning. Below 0 that comes back.",
+      start: "How much goes away at its beginning. Below 0 that comes back, as far as there is any.",
       len: "How long it is then.",
     },
   },
@@ -188,6 +188,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene.",
       film: "Or the film.",
       T: "The moment of the film.",
+      into: "The layer that is meant. When it is not there, the one that counts.",
     },
   },
   "camera.exposure": {
@@ -726,7 +727,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       layer: "The layer.",
       t: "The moment of the scene from which on, or up to which, it does nothing.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
-      len: "How long it takes until then, or from then on.",
+      len: "How long it takes until then, or from then on. It does not begin before the scene does.",
       side: "Whether it does nothing after the moment, or before it. Without it `after`.",
     },
   },
@@ -842,6 +843,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "What decides which way something looks.",
     args: {
       placement: "What looks there.",
+      t: "The moment of the scene at which another layer can decide. Without it nothing is said about other layers.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
@@ -899,7 +901,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       placement: "What moves along the path.",
       points: "The points.",
-      by: "How far they go, in meters.",
+      by: "How far they go, in meters. Of a layer that adds it is how far the thing itself goes at that moment, however much of the layer counts.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
@@ -1560,7 +1562,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "scene.end": {
-    help: "The last moment at which anything in a scene is said to happen, or that a shot shows.",
+    help: "The last moment at which anything in a scene is said to happen, or that a shot shows. The last shot of a film goes on for 3 seconds after that as long as it gets longer by itself.",
     args: {
       scene: "The scene.",
     },
@@ -1660,7 +1662,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "shot.roll": {
-    help: "Moves the cut between two shots. The film stays as long as it is, and nothing else moves.",
+    help: "Moves the cut between two shots. The film stays as long as it is, and nothing else moves. Of both at least one frame has to be left.",
     args: {
       front: "The shot before the cut.",
       back: "The one right after it.",
@@ -1721,7 +1723,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "shot.trim": {
-    help: "Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits.",
+    help: "Lets a shot begin or end earlier or later. The shots after it move up. At least one frame has to be left, and it can begin before the scene does: then everything waits.",
     args: {
       shot: "The shot.",
       edge: "Which end of it.",

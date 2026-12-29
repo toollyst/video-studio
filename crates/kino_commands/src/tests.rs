@@ -239,7 +239,7 @@ entity.setBody {"entity":"$box","body":{"shape":"torus"}} | badValue | there is 
 entity.create {"name":"a","kind":"shape","body":{"shape":"box","params":{"size":[1,0,1]}}} | outOfRange | "size" has to be more than 0
 entity.create {"name":"a","kind":"light","body":{"shape":"sun","params":{"power":-1}}} | outOfRange | "power" cannot be below 0
 entity.setBody {"entity":"$ball","body":{"params":{"radius":-1}}} | outOfRange | "radius" has to be more than 0
-entity.setBody {"entity":"$b","body":{"lens":0}} | outOfRange | "lens" has to be more than 0
+entity.setBody {"entity":"$b","body":{"lens":0}} | outOfRange | "lens" goes from 0.001 to 1000000
 entity.setMaterial {"entity":"$b","values":{}} | badValue | a "camera" of this sort has no surface
 entity.resetMaterial {"entity":"$b"} | badValue | a "camera" of this sort has no surface
 entity.resetMaterial {"entity":"en_00000000000000000000000000"} | unknownId | there is no entity en_00000000000000000000000000
@@ -274,8 +274,8 @@ camera.createFromView {"scene":"sc_00000000000000000000000000","name":"a","view"
 camera.createFromView {"scene":"$set","name":"a","view":{"q":[0,0,0,1]}} | badValue | "p" is missing
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"zoom":1}} | badValue | "zoom" is not known in "view"
 camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"q":[0,0,0,0]}} | outOfRange | "q" needs a length to be a direction
-camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"lens":0}} | outOfRange | "lens" has to be more than 0
-camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"sensor":[0,1]}} | outOfRange | "sensor" has to be more than 0
+camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"lens":0}} | outOfRange | "lens" goes from 0.001 to 1000000
+camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"sensor":[0,1]}} | outOfRange | "sensor" goes from 0.001 to 1000000
 scene.setSky {"scene":"$set"} | badValue | "sky" is missing
 scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,2]}}} | outOfRange | each number of "color" goes from 0 to 1
 scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,1],"nits":0}}} | badValue | "nits" in "color" is how bright a color on the screen is, and more than 0

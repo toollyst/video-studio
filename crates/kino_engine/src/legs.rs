@@ -11,16 +11,16 @@ use crate::outline::{object, or_nothing, text};
 
 type Both = (Way, Legs);
 
-fn both(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Both, String> {
-    let way = way_of(project, id, into)?;
+fn both(project: &Project, id: PlacementId, into: Option<LayerId>) -> Both {
+    let way = way_of(project, id, into);
     let legs = legs_of(&project.settings.calc, &way.points);
-    Ok((way, legs))
+    (way, legs)
 }
 
 /// The answer to `motion.legs`.
 pub fn legs(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Json, String> {
     let clock = clock_of(project, id).map_err(|refusal| refusal.say)?;
-    let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into)?;
+    let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into);
     let ids: Vec<_> = points.iter().map(|point| text(point.id)).collect();
     let points = points.iter().zip(&is).map(|(point, is)| {
         object([
@@ -62,9 +62,7 @@ pub fn legs(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result
 type Slower = BTreeMap<(PointId, &'static str), [f64; 2]>;
 
 fn slower(project: &Project, id: PlacementId, into: Option<LayerId>) -> Slower {
-    let Ok((Way { points, .. }, Legs { points: is, legs })) = both(project, id, into) else {
-        return Slower::new();
-    };
+    let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into);
     let ends = legs.iter().flat_map(|Leg { from, to, .. }| {
         let (leaves, comes) = ((*from, 1, "leave"), (*to, 0, "arrive"));
         let said = [&points[*from].leave, &points[*to].arrive];
@@ -84,34 +82,29 @@ pub struct Paced {
     placement: PlacementId,
     into: Option<LayerId>,
     before: Slower,
-    /// The number that it says itself, and about what.
-    says: Option<((PointId, &'static str), f64)>,
 }
 
 impl Paced {
     pub fn of(project: &Project, command: &Envelope) -> Option<Self> {
-        let (point, number, what) = match command.name.as_str() {
-            "motion.setSpeed" => ("from", "speed", "speed"),
-            "motion.setArrive" => ("point", "to", "arrive"),
-            "motion.setLeave" => ("point", "to", "leave"),
-            "motion.setPointTime"
-            | "motion.clearPointTime"
-            | "motion.evenSpeed"
-            | "motion.setStay" => ("", "", ""),
-            _ => return None,
-        };
+        let paces = [
+            "motion.setSpeed",
+            "motion.setArrive",
+            "motion.setLeave",
+            "motion.setPointTime",
+            "motion.clearPointTime",
+            "motion.evenSpeed",
+            "motion.setStay",
+        ];
+        if !paces.contains(&command.name.as_str()) {
+            return None;
+        }
         let id = |name| command.args.get(name)?.is.text();
         let placement = PlacementId::parse(id("placement")?)?;
         let into = id("into").and_then(LayerId::parse);
-        let mut asked = 0.0;
-        let number = command.args.get(number).cloned();
-        let is_one = number.is_some_and(|json| asked.read(json, &mut Vec::new()).is_ok());
-        let point = id(point).and_then(PointId::parse).filter(|_| is_one);
         Some(Self {
             placement,
             into,
             before: slower(project, placement, into),
-            says: point.map(|point| ((point, what), asked)),
         })
     }
 
@@ -119,21 +112,6 @@ impl Paced {
     pub fn less(self, project: &Project) -> Option<Json> {
         let mut now = slower(project, self.placement, self.into);
         now.retain(|at, is| self.before.get(at) != Some(is));
-        match self.says {
-            // Nothing takes less than a millisecond, and this would.
-            Some((at, asked)) if at.1 == "speed" => {
-                let (way, legs) = both(project, self.placement, self.into).ok()?;
-                let mut legs = legs.legs.iter();
-                let leg = legs.find(|leg| way.points[leg.from].id == at.0)?;
-                if leg.meters < asked / 1000.0 {
-                    now.insert(at, [asked, leg.speed()]);
-                }
-            }
-            Some((at, asked)) if asked < 0.0 => {
-                now.insert(at, [asked, 0.0]);
-            }
-            _ => {}
-        }
         let rows = now.into_iter().map(|((point, what), [asked, is])| {
             object([
                 ("point", text(point)),

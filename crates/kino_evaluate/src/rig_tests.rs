@@ -443,7 +443,9 @@ fn nothing_jumps_where_a_camera_begins_something_else() {
     let mut kept = Kept::default();
     for n in 0..3000 {
         let time = at(f64::from(n) * 0.1);
-        let is = kept.rig_now(&smooth.0, smooth.id(CAMERA), time).unwrap();
+        let is = kept
+            .rig_now(&smooth.0, (smooth.id(CAMERA), None), time)
+            .unwrap();
         let [.., roll] = is.levels[4].turn;
         assert!(roll.abs() < 1e-9, "{n} {roll}");
     }

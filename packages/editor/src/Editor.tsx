@@ -1130,7 +1130,7 @@ export function Editor() {
     const its = outline?.shots.filter((shot) => shot.film === film) ?? [];
     return its.findIndex((shot) => shot.id === id) + 1;
   });
-  const cells: Cells = useSame({ run, ...ways, count, numberOf });
+  const cells: Cells = useSame({ run, understood, ...ways, count, numberOf });
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
@@ -2143,7 +2143,7 @@ export function Editor() {
         return refused("outOfRange", "it is turned by 0 to 180 degrees to either side");
       }
       if (!(now.size >= 0 && now.size <= 0.9)) {
-        return refused("outOfRange", "it is larger or smaller by 0 to 0.9 of its size");
+        return refused("outOfRange", "it is larger or smaller by 0 to 90% (0.9) of its size");
       }
       if (typeof turn === "number") differs({ turn });
       if (typeof size === "number") differs({ size });
@@ -2609,9 +2609,14 @@ export function Editor() {
     ),
     Marks: later?.Marks,
   };
+  const varies = (what: Partial<Vary>) => {
+    const no = app["placement.vary"](what);
+    understood(no);
+    return !no;
+  };
   const library = outline && (
     <Library {...{ engine, outline, quiet, chosen, carry }} disabled={putting}>
-      {later && <later.Vary vary={vary} change={differs} read={readAmount} />}
+      {later && <later.Vary vary={vary} change={varies} read={readAmount} />}
     </Library>
   );
   const whole = lengthOf(outline?.shots.filter(({ film }) => film === settings?.id) ?? []);
@@ -2783,6 +2788,7 @@ export function Editor() {
                 frames={counted?.frames ?? 0}
                 now={seen.film && seen.film.id === settings?.id ? seen.n : undefined}
                 read={read}
+                understood={understood}
                 disabled={!ready}
               />
             </Safe>

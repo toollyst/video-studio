@@ -91,7 +91,7 @@ export function Clock({ engine, outline, placement, now, run }: Props) {
         as="number"
         labels={["Speed of time"]}
         values={[speed]}
-        show={(x) => short(x, 4)}
+        show={(x) => (Math.abs(x) < 0.01 ? String(Number(x.toPrecision(4))) : short(x, 4))}
         unit="×"
         does="clock.set"
         args={([speed = 1]) => ({ placement, rate: fraction(speed) })}

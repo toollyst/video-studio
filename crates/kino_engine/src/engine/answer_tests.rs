@@ -252,7 +252,7 @@ fn every_answer_looks_as_described() {
         let bent = bent.into_iter().chain(layers).chain(turned);
         let paced = [
             ("setPointTime", r#""point":"PT","t":1000000000"#),
-            ("setSpeed", r#""from":"PT","speed":1e9"#),
+            ("setSpeed", r#""from":"PT","speed":5"#),
             ("setStay", r#""point":"PT","stay":9000000"#),
             ("setArrive", r#""point":"PT","to":900"#),
             ("setLeave", r#""point":"PT","to":"slow""#),

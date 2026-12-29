@@ -3,10 +3,11 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Args, Command, Legs, Less, Path } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
-import { type Chosen, into } from "../move/layer.ts";
+import { type Chosen, goesInto, into, layersIn } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
+import { useStillTime } from "./Covered.tsx";
 import { useFilmTime } from "./film.ts";
 import { Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
@@ -42,6 +43,9 @@ export function Points(props: Props) {
   const said = useWatch(engine, "motion.legs", into("motion.legs", { placement }, layer));
   const all = said && "points" in said ? said : undefined;
   const clock = useClock(engine, placement);
+  const t = useStillTime(now.t);
+  const layers = useWatch(t === undefined ? undefined : engine, "motion.layers", { placement, t });
+  const adds = goesInto(layersIn(layers), layer)?.mode === "add";
   const rows = path?.points.map(({ id }) => all?.points.find((row) => row.id === id)) ?? [];
   // One that only bends the path is passed at some moment too.
   const moments = path?.points.map(({ t }, at) => t ?? rows[at]?.passes ?? 0) ?? [];
@@ -52,6 +56,7 @@ export function Points(props: Props) {
     <>
       <p>Enter moves the rest along. Alt+Enter changes only this.</p>
       {clock?.usual === false && <p>{IN_ITS_OWN}</p>}
+      {adds && <p>How far and how fast is only what this layer adds</p>}
       <ol aria-label="Points">
         {path?.points.map(({ id, name, t, shape }, at) => {
           const row = rows[at];
@@ -172,6 +177,7 @@ function Passes({ placement, row, legs, run }: PassesProps) {
       as="speed"
       labels={[label]}
       values={[speed]}
+      min={0}
       does={does}
       args={([to]) => ({ placement, point, to })}
     />

@@ -47,6 +47,15 @@ filter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exp
 filter | entity.setBody {"entity":"$lens","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
 filter | camera.setExposure {"camera":"$looking","filter":-1} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
 filter | motion.setValueKey {"of":"$looking","field":"body.exposure.filter","t":0,"v":-1} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+brighter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"brighter":61}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"brighter":61}}}
+brighter | entity.setBody {"entity":"$lens","body":{"exposure":{"brighter":61}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"brighter":61}}}
+brighter | camera.setExposure {"camera":"$looking","brighter":-61} | {"of":"$lens","path":["body"],"to":{"exposure":{"brighter":61}}}
+brighter | motion.setValueKey {"of":"$looking","field":"body.exposure.brighter","t":0,"v":61} | {"of":"$lens","path":["body"],"to":{"exposure":{"brighter":61}}}
+ev | scene.setExposure {"scene":"$scene","ev":61} | {"of":"$scene","path":["exposure"],"to":61}
+daylight | scene.setDaylight {"scene":"$scene","daylight":-1} | {"of":"$scene","path":["daylight"],"to":-1}
+loud | audio.addClip {"id":"$new_au","film":"$film","track":"$track","asset":"$asset","at":0,"gain":101} | {"of":"$sound","path":["gain"],"to":101}
+loud | audio.setClip {"clip":"$sound","gain":101} | {"of":"$sound","path":["gain"],"to":101}
+fade | audio.setClip {"clip":"$sound","fadeIn":-1} | {"of":"$sound","path":["fadeIn"],"to":-1}
 sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0]}}}
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
@@ -102,13 +111,11 @@ item | data.swap {"data":"$data","swaps":[{"index":2,"to":{"hash":"$asset","byte
 hold.len | clock.set {"placement":"$moving","hold":[{"at":0,"len":-5}]} | {"of":"$moving","path":["clock","hold"],"to":[{"at":0,"len":-5}]}
 hold.len | clock.hold {"placement":"$moving","t":0,"len":0} | {"of":"$moving","path":["clock","hold"],"to":[{"at":0,"len":0}]}
 step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$moving","path":["clock","step"],"to":[{"every":0}]}
-- | audio.addClip | how loud it is can be any number, and one that is too long ends with its file
 - | audio.addTrack | V-01 looks at the bus
 - | audio.deleteClip | it only takes a record away
 - | audio.deleteTrack | it only takes records away
-- | audio.setClip | less than no time to come or to go is none
 - | audio.setTrack | V-01 looks at the bus
-- | audio.trimClip | V-17 looks at the track, and nothing begins before its file
+- | audio.trimClip | V-17 looks at the track, and what it writes comes from the sound that was there
 - | batch | what is in it is looked at like everything else
 - | camera.aim | a lens as for entity.setBody, and places and angles as for the hand
 - | camera.addSpan | as for camera.setRig
@@ -174,8 +181,6 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applySet | what is in the set is looked at like everything else
-- | scene.setDaylight | any number is one, and less than nothing is nothing
-- | scene.setExposure | any number is one, and what is out of all bounds is the nearest that shows something
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"
 - | shot.again | V-08 looks at the camera
@@ -194,6 +199,8 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.split | "T" is not written
 - | shot.trim | what it writes comes from the shot that was there
 - | value.set | it is the other way that is tried in every line above
+@ commands/audio.rs | 2 | how long a sound is, and where its file begins
+@ commands/trim.rs | 1 | how many frames of a shot can go away
 @ commands/again.rs | 1 | a shot so slow that nobody can count its length
 @ commands/aim.rs | 1 | how it is turned without a length, which is no direction
 @ commands/clock.rs | 1 | how long it holds still altogether
@@ -204,7 +211,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/layer.rs | 2 | a weight without an end, and how long it takes to go away
 @ commands/draw.rs | 1 | how long it takes to go somewhere
 @ commands/motion.rs | 2 | how fast it goes along a path in something much smaller, and a place among the layers
-@ commands/pace.rs | 3 | moments of all points of a path
+@ commands/pace.rs | 5 | moments of all points of a path, and how fast it goes there
 @ commands/parent.rs | 2 | what it goes along with has no size in some direction, also for a place in it
 @ commands/copy.rs | 1 | how often
 @ commands/placement.rs | 2 | V-06 looks at directions and sizes

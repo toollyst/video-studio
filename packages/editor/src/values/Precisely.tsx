@@ -8,6 +8,7 @@ import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { byId } from "../names.ts";
 import { useWatch } from "../use.ts";
+import { Covered } from "./Covered.tsx";
 import { FIXED, KEYED, Numbers, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { PerAxis } from "./PerAxis.tsx";
@@ -82,7 +83,8 @@ function Turning({ engine, placement, layer, rows, now, run }: Props) {
             const only = moves && axis !== "y" ? { alone: true } : {};
             return { placement: id, e: anglesNow().with(at, v), ...only };
           }}
-        />
+        />{" "}
+        {row && <Covered {...{ engine, placement: id, is: row }} t={now.t} />}
         {!has && (
           <Do name="motion.setValueKey" aria-label={`Turn ${axis} over time`} onClick={begin}>
             Over time

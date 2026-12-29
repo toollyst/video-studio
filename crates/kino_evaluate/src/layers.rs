@@ -2,7 +2,7 @@
 
 use kino_document::{
     ANGLES, Channel, Entity, Field, Json, Key, Keyed, Layer, LayerId, Motion, Own, PLACES, Place,
-    Placement, PlacementId, Project, SceneId, Turn,
+    Placement, PlacementId, Project, Rule, SceneId, Turn,
 };
 use kino_math::{AxisOrder, Quat, Time};
 
@@ -12,10 +12,11 @@ use crate::facing::read_on_path;
 use crate::fit::angles_at;
 use crate::follow::follows;
 use crate::kept::Kept;
-use crate::keys::numbers_of;
+use crate::keys::{keys_at, numbers_of};
+use crate::place::places_at;
 use crate::stack::{
-    Laid, Now, adds, angle_hidden, is_alone, order_of, places, plain, row, stack, that_count,
-    that_lean, value,
+    Laid, Now, adds, angle_hidden, covered, is_alone, order_of, places, plain, row, stack,
+    that_count, that_lean, value,
 };
 use crate::way::{goes_somewhere, layer_of};
 
@@ -121,6 +122,10 @@ pub struct Said {
     /// value without them.
     pub channel: Option<Channel>,
     without: Option<Json>,
+    /// What the keys of that layer say by themselves.
+    pub its: Option<Json>,
+    /// The layer above it that covers all of that.
+    pub covered_by: Option<LayerId>,
     /// Whether that layer alone moves it: see [`is_alone`].
     pub alone: bool,
     /// Whether any layer that is on has keys for it.
@@ -145,6 +150,7 @@ impl Said {
     pub fn without_keys(&self) -> Self {
         let mut other = self.clone();
         (other.all[TIME], other.channel) = (other.without.take(), None);
+        (other.its, other.covered_by) = (None, None);
         other
     }
 }
@@ -183,7 +189,7 @@ pub fn said(
     solo: bool,
 ) -> Option<Said> {
     if let Some(axis) = ANGLES.iter().position(|name| *name == field) {
-        return said_angle(project, id, axis, own_time, into);
+        return said_angle(project, id, axis, own_time, (into, solo));
     }
     if let Some(axis) = PLACES.iter().position(|name| *name == field) {
         return said_place(project, id, axis, own_time, (into, solo));
@@ -198,6 +204,10 @@ pub fn said(
     let laid = |stack: &[Laid]| value(project, of, stack, (field, keyed), own_time, &below, None);
     let layer = motion.and_then(|motion| layer_of(motion, into));
     let channel = layer.and_then(|layer| row(layer, id, field)).cloned();
+    let sorted = !project.breaks(Place::Motion(*scene, id), Rule::Times);
+    let its = channel.as_ref();
+    let its = its.and_then(|channel| keys_at(&channel.keys, keyed, own_time, sorted));
+    let covered_by = covering(project, (id, field), layer, &channel, (own_time, solo));
     // Keys can lead beyond what a picture can use, and nothing else can without being told.
     let mut say = None;
     let mut drawn = |is: Json| {
@@ -220,6 +230,8 @@ pub fn said(
         keyed,
         all,
         usual: own.usual(field)?,
+        its,
+        covered_by,
         channel,
         without: laid(&stack).map(|is| as_drawn(field, &is)),
         alone: motion
@@ -229,6 +241,18 @@ pub fn said(
             .is_some_and(|motion| that_count(motion).any(|one| row(one, id, field).is_some())),
         say,
     })
+}
+
+/// The layer that covers what this one says, when it has any keys for that.
+fn covering(
+    project: &Project,
+    (id, field): (PlacementId, &str),
+    layer: Option<&Layer>,
+    channel: &Option<Channel>,
+    (own_time, solo): (Time, bool),
+) -> Option<LayerId> {
+    let layer = layer.filter(|_| channel.is_some())?;
+    covered(project, id, layer.id, field, own_time, solo).map(|above| above.id)
 }
 
 /// The three angles of something as it stands, and their order. When nobody wrote them down and
@@ -261,7 +285,7 @@ fn said_angle(
     id: PlacementId,
     axis: usize,
     time: Time,
-    into: Option<LayerId>,
+    (into, solo): (Option<LayerId>, bool),
 ) -> Option<Said> {
     let motion = motion_of(project, (project.placements.get(&id)?.0, id)).0;
     let layer = motion.and_then(|motion| layer_of(motion, into));
@@ -281,15 +305,18 @@ fn said_angle(
         let axes = layer.turning();
         axes.is_some_and(|axes| !axes.all()[axis].keys.is_empty())
     };
+    let channel = keys.map(|(_, axis_keys)| Channel {
+        field: ANGLES[axis].into(),
+        keys: axis_keys.keys.write().to().unwrap_or_default(),
+        ..Channel::default()
+    });
     Some(Said {
         keyed: Keyed::Number,
+        its: all[TIME].clone(),
         all,
         usual: 0.0.write(),
-        channel: keys.map(|(_, axis_keys)| Channel {
-            field: ANGLES[axis].into(),
-            keys: axis_keys.keys.write().to().unwrap_or_default(),
-            ..Channel::default()
-        }),
+        covered_by: covering(project, (id, ANGLES[axis]), layer, &channel, (time, solo)),
+        channel,
         without: None,
         alone: motion
             .zip(layer)
@@ -334,15 +361,21 @@ fn said_place(
             .going()
             .is_some_and(|axes| !axes.all()[axis].keys.is_empty())
     };
+    let sorted = !project.breaks(Place::Motion(*scene, id), Rule::Times);
+    let its = layer.and_then(Layer::going).filter(|_| keys.is_some());
+    let its = its.map(|axes| places_at(axes, [0.0; 3], time, sorted)[axis].write());
+    let channel = keys.map(|keys| Channel {
+        field: PLACES[axis].into(),
+        keys,
+        ..Channel::default()
+    });
     Some(Said {
         keyed: Keyed::Number,
         all,
         usual: 0.0.write(),
-        channel: keys.map(|keys| Channel {
-            field: PLACES[axis].into(),
-            keys,
-            ..Channel::default()
-        }),
+        its,
+        covered_by: covering(project, (id, PLACES[axis]), layer, &channel, (time, solo)),
+        channel,
         without: laid(&stack),
         alone: motion
             .zip(layer)

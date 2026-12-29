@@ -6,10 +6,12 @@ use kino_document::{
     ANGLES, Clock, Field, Is, Json, Layer, Own, PLACES, Project, Property, Turn, TurnAxes,
 };
 use kino_evaluate::{
-    LAYERS, Said, TIME, Turning, angles_of, apart_at_most, fit, layer_of, said, stays,
+    LAYERS, Picture, Said, TIME, Turning, angles_of, apart_at_most, fit, layer_of, maps_not_drawn,
+    said, stays,
 };
 use kino_math::Quat;
 
+use crate::ask::Around;
 use crate::clock::{clock_of, seen};
 use crate::outline::{object, or_nothing, text};
 
@@ -112,9 +114,9 @@ pub fn gimbal(project: &Project, args: Gimbal) -> Result<Json, Refusal> {
 ///
 /// ```json
 /// {"all":[{"field":"body.lens", "kind":"number", "unit":"mm", "value":35, "from":"entity",
-///          "keys":null, "off":null, "keyed":false, "say":null}]}
+///          "keys":null, "off":null, "keyed":false, "say":null, "its":null, "coveredBy":null}]}
 /// ```
-pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
+pub fn over_time(project: &Project, around: &Around, args: OverTime) -> Result<Json, Refusal> {
     let OverTime { of: id, t, into } = args;
     let clock = clock_of(project, id)?;
     let own = clock.own(t);
@@ -122,6 +124,16 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
     let entity = project.entities.get(&placement.entity);
     let fields = entity.map_or(Vec::new(), |entity| Own::of(placement, entity).keyable());
     let fields = fields.into_iter().map(|(field, _)| field);
+    let beyond = entity.map_or(Vec::new(), maps_not_drawn);
+    // A picture that is there says it for every point of the surface.
+    let is_pictured = |field: &str| {
+        let name = field.strip_prefix("materials.main.base.")?;
+        let map = entity?.materials.get("main")?.maps.get(name)?;
+        let file = Picture::of(name, map)?;
+        let is_drawn = !beyond.iter().any(|(_, one, _)| *one == name);
+        let is_bad = matches!((around.picture)(&file).end, Some(Err(_)));
+        (is_drawn && !is_bad).then_some("the picture is in its place")
+    };
     let fields = fields
         .chain(PLACES.map(String::from))
         .chain(ANGLES.map(String::from));
@@ -149,7 +161,12 @@ pub fn over_time(project: &Project, args: OverTime) -> Result<Json, Refusal> {
             ("keys", keys(&said, clock)),
             ("off", off.unwrap_or_else(|| Is::Nothing.into())),
             ("keyed", Is::Bool(said.has_keys).into()),
-            ("say", or_nothing(said.say.as_ref())),
+            (
+                "say",
+                or_nothing(is_pictured(&field).or(said.say.as_deref())),
+            ),
+            ("its", said.its.unwrap_or_else(|| Is::Nothing.into())),
+            ("coveredBy", or_nothing(said.covered_by)),
             ("field", text(field)),
         ]))
     });

@@ -249,13 +249,32 @@ fn it_is_as_fast_as_somebody_says() {
         point(1, [44.0, 0.0, 0.0], Some(SECOND * 32 / 10)),
     ];
     moving.put(&points);
-    for (speed, wanted) in [(50.0 / 3.6, 2_235_340_800), (1e9, MOMENT)] {
+    for (speed, wanted) in [(50.0 / 3.6, 2_235_340_800), (40_000.0, 776_160)] {
         moving.did(&format!(
             r#"setSpeed "from":"{}","speed":{speed}"#,
             points[0].id
         ));
         let is = t(&moving.points()[1]);
         assert!((is - wanted).abs() <= 1, "{is}");
+    }
+    // Two moments are a millisecond apart at least.
+    let args = format!(
+        r#"{{"placement":"{}","from":"{}","speed":1e9}}"#,
+        moving.id, points[0].id
+    );
+    let why = moving.world.run("motion.setSpeed", &args).unwrap_err();
+    assert_eq!(why.code.as_str(), "outOfRange");
+    for name in ["setArrive", "setLeave"] {
+        let point = points[usize::from(name == "setArrive")].id;
+        let args = format!(
+            r#"{{"placement":"{}","point":"{point}","to":-1}}"#,
+            moving.id
+        );
+        let why = moving
+            .world
+            .run(&format!("motion.{name}"), &args)
+            .unwrap_err();
+        assert_eq!(why.code.as_str(), "outOfRange");
     }
 }
 

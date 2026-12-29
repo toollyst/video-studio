@@ -404,7 +404,7 @@ fn nothing_gets_an_empty_name() {
     let mut world = World::new();
     let before = world.project.to_files();
     let location = *world.project.locations.keys().next().unwrap();
-    for name in ["", "   "] {
+    for name in ["", "   ", "\u{200b}", "\u{2060}\u{feff} ", "\u{3164}"] {
         for (command, rest) in [
             ("project.rename", String::new()),
             (

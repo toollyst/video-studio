@@ -105,6 +105,9 @@ define! {
     FacingOf {
         /// What looks there.
         placement: PlacementId,
+        /// The moment of the scene at which another layer can decide. Without it nothing is said
+        /// about other layers.
+        t: Option<Time>,
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
         into: Option<LayerId>,
     }
@@ -196,6 +199,8 @@ define! {
         film: Option<FilmId>,
         /// The moment of the film.
         film_t as "T": Option<Time>,
+        /// The layer that is meant. When it is not there, the one that counts.
+        into: Option<LayerId>,
     }
 
     /// What is seen at a point of the picture: of frame `n` of a film, or of a scene at `t`.
@@ -473,7 +478,8 @@ define! {
         moments: Vec<Time> => ["[705600000]"],
     }
 
-    /// The last moment at which anything in a scene is said to happen, or that a shot shows.
+    /// The last moment at which anything in a scene is said to happen, or that a shot shows. The
+    /// last shot of a film goes on for 3 seconds after that as long as it gets longer by itself.
     Question "scene.end" -> Either(&[SCENE_END, REFUSED]), See, Quick,
         ["씬이 끝나는 순간", "When a scene ends"],
     SceneEnd {

@@ -15,8 +15,8 @@ use kino_document::{
     Remark, SceneId, ShotId, Value, WAYS,
 };
 use kino_evaluate::{
-    Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, differs, layer_of,
-    layers_now,
+    Differs, Frame, Kept, Looks, Picture, SceneMoment, Through, Where, covered, differs, layer_of,
+    layers_now, that_faces,
 };
 use kino_math::{Time, color::Space};
 use kino_session::Play;
@@ -220,10 +220,11 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "motion.facing" => {
             let FacingOf {
                 placement: id,
+                t,
                 into,
             } = FacingOf::read(args)?;
-            there(project, id)?;
-            Ok(facing(project, id, into))
+            let clock = clock_of(project, id)?;
+            Ok(facing(project, id, t.map(|t| clock.own(t)), into))
         }
         "motion.follow" => follow_of(project, around.kept, FollowOf::read(args)?),
         "motion.layers" => {
@@ -236,7 +237,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "placement.turning" => kino_commands::turning(project, TurningOf::read(args)?),
         "motion.tryAs" => kino_commands::try_as(project, TryAs::read(args)?),
         "value.explain" => explain(project, Explain::read(args)?),
-        "value.overTime" => over_time(project, OverTime::read(args)?),
+        "value.overTime" => over_time(project, around, OverTime::read(args)?),
         "view.pick" => answer_pick(project, around.kept, Pick::read(args)?),
         "view.plan" => answer_plan(project, around.kept, PlanOf::read(args)?),
         "view.landing" => answer_landing(project, around.kept, LandingOf::read(args)?),
@@ -362,10 +363,14 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
 }
 
 /// What decides which way this one looks.
-fn facing(project: &Project, id: PlacementId, into: Option<LayerId>) -> Json {
+fn facing(project: &Project, id: PlacementId, own: Option<Time>, into: Option<LayerId>) -> Json {
     let scene = project.placements[&id].0;
     let motion = project.motions.get(&(scene, id));
     let layer = motion.and_then(|motion| layer_of(motion, into));
+    let decides = own.and_then(|own| that_faces(project, id, own));
+    let covers = own.zip(layer);
+    let covers =
+        covers.and_then(|(own, layer)| covered(project, id, layer.id, "facing", own, true));
     let (mut along, mut at, mut gone) = (Is::Nothing.into(), Is::Nothing.into(), false);
     let kind = match layer.map_or(Looks::Still, Looks::of) {
         Looks::Still | Looks::Turned(_) => "stand",
@@ -396,6 +401,8 @@ fn facing(project: &Project, id: PlacementId, into: Option<LayerId>) -> Json {
         ("along", along),
         ("at", at),
         ("targetGone", gone.write()),
+        ("decides", or_nothing(decides.map(|layer| layer.id))),
+        ("coveredBy", or_nothing(covers.map(|layer| layer.id))),
     ])
 }
 
@@ -591,7 +598,7 @@ fn path(
     id: PlacementId,
     into: Option<LayerId>,
 ) -> Result<Json, String> {
-    let trace = kept.trace(project, id, into)?;
+    let trace = kept.trace(project, id, into);
     let clock = clock_of(project, id).map_err(|refusal| refusal.say)?;
     let points = (0..).zip(trace.way.points.iter().zip(&trace.way.handles));
     let points = points.map(|(index, (point, [into, out]))| {

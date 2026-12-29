@@ -102,7 +102,7 @@ define! {
         t: Option<Time> => ["705600000"],
         /// Instead of `t` the moment of the film, as the shot on screen shows it.
         film_t as "T": Option<Time>,
-        /// How long it takes until then, or from then on.
+        /// How long it takes until then, or from then on. It does not begin before the scene does.
         len: Time => ["352800000"],
         /// Whether it does nothing after the moment, or before it. Without it `after`.
         side: Option<String> where ["after", "before"],

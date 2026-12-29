@@ -86,48 +86,107 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
     look_as_before(work, &looks, t)
 }
 
-/// Something that sees or shines, in what it stands, and where it looks.
-type Looks = (PlacementId, Axes, [f64; 3]);
+/// Something that sees or shines, as it is before what it goes along with is another one.
+struct Looks {
+    id: PlacementId,
+    /// In what it stands, and where it looks. Not needed of what is attached itself.
+    within: Option<(Axes, [f64; 3])>,
+    /// What goes along with it stands in there.
+    frame: Option<Frame>,
+}
 
-/// All that see or shine and go along with these. What is made uneven by two sizes can have been
-/// turned in many ways, and only these show which one it is.
+/// These, and all that go along with them, as far as they see or shine. What is made uneven by two
+/// sizes can have been turned in many ways, and only these show which one it is.
 fn looking(project: &Project, scene: SceneId, these: &[PlacementId], t: Time) -> Vec<Looks> {
     let mut kept = Kept::default();
-    let all = moved_with(project, scene, these).into_iter().filter(|id| {
-        let is = &project.placements[id].1;
-        let entity = project.entities.get(&is.entity);
-        is.parent.is_some() && entity.is_some_and(has_no_size)
+    let along = moved_with(project, scene, these);
+    let all = these.iter().copied().chain(along).filter(|id| {
+        let is = project.placements.get(id);
+        let entity = is.and_then(|(_, is)| project.entities.get(&is.entity));
+        entity.is_some_and(has_no_size)
     });
-    let looks = all.filter_map(|id| {
-        let is = kept.whereabouts(project, id, t).ok()?;
-        Some((id, is.within?.turn, is.facing))
+    let looks = all.map(|id| {
+        let mut within = || {
+            let is = kept.whereabouts(project, id, t).ok()?;
+            Some((is.within?.turn, is.facing))
+        };
+        let within = if is_in(these, id) { None } else { within() };
+        let frame = along_with(project, id).next().is_some();
+        let frame = frame.then(|| kept.frame_at(project, id, t).ok()).flatten();
+        Looks { id, within, frame }
     });
     looks.collect()
 }
 
-/// Lets them look where they did, although what they stand in is said to be turned otherwise.
+/// What goes along with this one, and with nothing between them.
+fn along_with(project: &Project, id: PlacementId) -> impl Iterator<Item = PlacementId> {
+    let all = project.placements.iter();
+    let goes = move |one: &Placement| one.parent.as_ref().is_some_and(|p| p.placement == id);
+    all.filter(move |(_, (_, one))| goes(one))
+        .map(|(id, _)| *id)
+}
+
+/// Lets them look where they did, although what they stand in is said to be turned otherwise. What
+/// goes along with them stays where it is. They are not slanted themselves, but that is.
 fn look_as_before(work: &mut Work, all: &[Looks], t: Time) -> Done {
-    for (id, was, facing) in all {
-        let within = |work: &Work| {
-            let is = Kept::default().whereabouts(work.project, *id, t).ok()?;
-            Some((is.within?.turn, is.facing))
-        };
-        let Some((is, _)) = within(work) else {
-            continue;
-        };
-        let other = |i: usize| length(subtract(is[i], was[i])) > 1e-9;
-        if !(0..3).any(other) {
-            continue;
+    for Looks { id, within, frame } in all {
+        if let Some((was, facing)) = within {
+            look_there(work, *id, (was, *facing), t);
         }
-        let by = Quat::from_axes(times(&swapped(&is), was));
-        if by.is_none_or(|by| turn_inside(work, *id, by).is_err())
-            || within(work).is_none_or(|(_, now)| length(subtract(now, *facing)) > 1e-4)
-        {
-            let why = "it looks elsewhere now, because uneven sizes slant what it goes along with";
-            work.left(*id, "turn", why);
+        if let Some(frame) = frame {
+            stay_with(work, *id, *frame, t)?;
         }
     }
     Ok(())
+}
+
+fn differ(is: &Axes, was: &Axes) -> bool {
+    (0..3).any(|i| length(subtract(is[i], was[i])) > 1e-9)
+}
+
+fn look_there(work: &mut Work, id: PlacementId, (was, facing): (&Axes, [f64; 3]), t: Time) {
+    let within = |work: &Work| {
+        let is = Kept::default().whereabouts(work.project, id, t).ok()?;
+        Some((is.within?.turn, is.facing))
+    };
+    let Some((is, _)) = within(work).filter(|(is, _)| differ(is, was)) else {
+        return;
+    };
+    let by = Quat::from_axes(times(&swapped(&is), was));
+    if by.is_none_or(|by| turn_inside(work, id, by).is_err())
+        || within(work).is_none_or(|(_, now)| length(subtract(now, facing)) > 1e-4)
+    {
+        let why = "it looks elsewhere now, because uneven sizes slant what it goes along with";
+        work.left(id, "turn", why);
+    }
+}
+
+/// Lets all that go along with something stay where they are at `t`. They stood in `was`.
+fn stay_with(work: &mut Work, id: PlacementId, was: Frame, t: Time) -> Done {
+    let Ok(is) = Kept::default().frame_at(work.project, id, t) else {
+        return Ok(());
+    };
+    if !differ(&is.axes(), &was.axes()) && length(subtract(is.p, was.p)) <= 1e-9 {
+        return Ok(());
+    }
+    let all: Vec<_> = along_with(work.project, id).collect();
+    let mut held = others(work, work.placement(id)?.0, &all, t);
+    for id in all {
+        let (scene, one) = work.placement(id)?;
+        let (at, parent) = (Place::Placement(*scene, id), one.parent.clone());
+        let frames = [Some(was), Some(is)];
+        let seen = seen_from(work, (*scene, one), frames, parent.as_ref(), t, None);
+        let done = seen.and_then(|(seen, follows)| {
+            put(work, at, seen, parent)?;
+            held.push((id, follows));
+            Ok(())
+        });
+        if done.is_err() {
+            let why = "it is elsewhere now, because uneven sizes slant what it goes along with";
+            work.left(id, "place", why);
+        }
+    }
+    hold(work, &held, t)
 }
 
 /// Turns it at every moment, as seen from what it stands in.
@@ -638,10 +697,8 @@ pub fn let_go(
     t: Option<Time>,
     film: Option<Time>,
 ) -> Done {
-    let all = work.project.placements.iter();
-    let all = all.filter(|(id, _)| !is_in(gone, **id));
-    let along = all.filter(|(_, (_, one))| one.parent.as_ref().is_some_and(|p| p.placement == id));
-    let along: Vec<_> = along.map(|(id, _)| *id).collect();
+    let along = along_with(work.project, id).filter(|id| !is_in(gone, *id));
+    let along: Vec<_> = along.collect();
     if along.is_empty() {
         return Ok(());
     }

@@ -2,6 +2,7 @@ import { Texts } from "@kopfkino/ui";
 import { use } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { useWatch } from "../use.ts";
+import { Covered } from "./Covered.tsx";
 import { CellsContext } from "./cells.ts";
 import { CALCULATED, FIXED, KEYED, Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
@@ -98,7 +99,8 @@ function Keyed({ row, is, placement, now, engine }: KeyedProps) {
           const v = withNumbers(value, one ? all.map(() => values[0] ?? 0) : values);
           return { of: placement, field, ...when, v, ...ids };
         }}
-      />
+      />{" "}
+      <Covered {...{ engine, placement, is }} t={now?.t} />
     </p>
   );
 }

@@ -473,6 +473,65 @@ pub(crate) fn value(
     now
 }
 
+/// The layer that covers all that `layer` says about something: `position`, `facing`, `rig`, or a
+/// field that keys can change. It is the uppermost that does, among those that count now. `None`
+/// when what is said there is seen, at least in part, or would be if it counted. `solo` is as for
+/// [`said`](crate::said): what is written does not depend on which ones are seen alone.
+#[must_use]
+pub fn covered<'a>(
+    project: &'a Project,
+    id: PlacementId,
+    layer: LayerId,
+    what: &str,
+    own_time: Time,
+    solo: bool,
+) -> Option<&'a Layer> {
+    let (scene, placement) = project.placements.get(&id)?;
+    let motion = motion_of(project, (*scene, id)).0?;
+    let stack = stack(motion, own_time, solo, &mut Vec::new());
+    let at = stack.iter().position(|laid| laid.layer.id == layer)?;
+    let of_axis = [("place.", "position"), ("turn.", "facing")];
+    let of_axis = of_axis.iter().find(|(begin, _)| what.starts_with(begin));
+    let what = of_axis.map_or(what, |(_, whole)| whole);
+    let is_switch = || {
+        let entity = project.entities.get(&placement.entity);
+        let own = entity.map(|entity| Own::of(placement, entity));
+        own.and_then(|own| own.keyed(what)) == Some(Keyed::Switch)
+    };
+    let covers = |laid: &&Laid| match what {
+        "position" => laid.is_all() && says_where(laid.layer),
+        "facing" => laid.is_all() && asks(laid.layer) != Looks::Still,
+        // One camera stands on one rig.
+        "rig" => laid.layer.rig.is_some(),
+        field if row(laid.layer, id, field).is_some() => {
+            laid.is_all() || laid.w >= 0.5 && is_switch()
+        }
+        _ => false,
+    };
+    let above = stack[at + 1..].iter().rev().find(covers);
+    above.map(|laid| laid.layer)
+}
+
+/// Whether a layer that covers says where something is.
+fn says_where(layer: &Layer) -> bool {
+    let goes = || {
+        let mut points = points_of(layer).iter();
+        points.any(|point| point.t.is_some()) || layer.going().is_some() || follows(layer)
+    };
+    tells(layer, "position") && goes()
+}
+
+/// The layer that decides in the end which way something looks, whatever is above it adds to that.
+/// `None` when nobody says that, and it looks as it was placed.
+#[must_use]
+pub fn that_faces(project: &Project, id: PlacementId, own_time: Time) -> Option<&Layer> {
+    let motion = motion_of(project, (project.placements.get(&id)?.0, id)).0?;
+    let stack = stack(motion, own_time, true, &mut Vec::new());
+    let mut all = stack.iter().rev().filter(|laid| !adds(laid.layer));
+    let found = all.find(|laid| asks(laid.layer) != Looks::Still);
+    found.map(|laid| laid.layer)
+}
+
 /// How much a layer moves what is seen, and what is seen when it says nothing: whatever that is,
 /// it is `none + much * x` for every number `x` of the layer.
 fn undo(v: f64, none: f64, all: f64) -> Option<f64> {
@@ -539,6 +598,10 @@ pub fn value_for(
     let (stack, n) = with(project.motions.get(&of)?, into, own_time)?;
     if !tells(stack[n].layer, field) {
         return None;
+    }
+    // Nothing that it says is seen. So nobody can mean what is seen.
+    if covered(project, id, into, field, own_time, false).is_some() {
+        return Some(v.clone());
     }
     let above = stack[n + 1..].iter();
     let is_last = above
