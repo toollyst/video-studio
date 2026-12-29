@@ -43,7 +43,12 @@ impl Files {
             let key = PictureKey(u64::from_str_radix(&is("key"), 16).unwrap());
             let shape = self.shapes[&is("asset")];
             let guessed = false;
-            let line = kino_assets::Found { shape, guessed }.line();
+            let line = kino_assets::Found {
+                shape,
+                guessed,
+                sun: None,
+            }
+            .line();
             let Some([from, to]) = engine.picture_starts(key, &line) else {
                 continue;
             };

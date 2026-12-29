@@ -23,7 +23,7 @@ pub use exposure::{Exposure, possible, white_at};
 pub use finish::{Finish, Transform};
 use kino_math::{Mat3, pow};
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
-pub use sky::Sky;
+pub use sky::{Photo, Sky};
 pub use sound::{Heard, Joined, Sounding};
 pub use surface::{PaintKey, Surface};
 
@@ -143,6 +143,9 @@ pub enum Behind {
     Screen([f32; 3]),
     /// A sky, and how much of its light there is.
     Sky(Arc<Sky>, f32),
+    /// A photo of all that is around. As long as that is not there it is one grey that gives as
+    /// much light.
+    Photo(Photo),
 }
 
 impl Default for Behind {
@@ -219,6 +222,9 @@ pub enum Light {
         /// Its colour.
         color: [f32; 3],
     },
+    /// From all around, as a photo says it. As long as that is not there it is the same as from
+    /// all around in white.
+    Photo(Photo),
     /// From one place, and less with the square of the distance.
     Lamp(Lamp),
 }

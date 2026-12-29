@@ -155,6 +155,12 @@ const goesOn = async (page: Page) => {
   await page.keyboard.press("Enter");
 };
 const atHour = picks("Behind everything", "hour");
+const inPhoto = async (page: Page) => {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("combobox", { name: "Behind everything" }).selectOption("photo");
+  await (await chooser).setFiles("tests/pictures/small/lossless.webp");
+  await expect(field(page, "Turned")).toBeVisible();
+};
 const runsOver = (page: Page) => field(page, "The hour changes over time").click();
 const box = presses("Box (prop)");
 const ball = (page: Page) => row(page, "Ball").click();
@@ -292,6 +298,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
   "scene.setSky": [null, picks("Behind everything", "hour"), ["The sky at an hour"]],
   "scene.setHour": [atHour, types("Hour", "18"), ["18"]],
+  "scene.setSkyPhoto": [inPhoto, types("Turned", "90"), ["90"]],
   "scene.deleteHour": [both(atHour, runsOver), clicks('button[data-do="scene.deleteHour"]'), ["0"]],
   "location.setEarth": [atHour, types("North of the equator", "50"), ["50 0"]],
   "scene.setExposure": [null, types("Exposure of the scene", "12"), ["12"]],

@@ -2,15 +2,53 @@
 
 use kino_commands::Refusal;
 use kino_commands::others::SkyOf;
-use kino_document::{Field, Is, Json, Project, Value};
-use kino_evaluate::{SkyAt, evaluate_scene, hour_at};
+use kino_document::{Field, Is, Json, Project, Sky, Value};
+use kino_evaluate::{PhotoSky, SkyAt, evaluate_scene, hour_at};
 use kino_frame::Light;
 use kino_math::atan2;
 
-use crate::outline::object;
+use crate::ask::Around;
+use crate::material::grouped;
+use crate::outline::{object, text};
+
+/// How many degrees around from the far side to the right this way is, and how high.
+fn angles([x, y, z]: [f64; 3]) -> [f64; 2] {
+    let flat = kino_math::sqrt(x * x + z * z);
+    [atan2(x, -z).to_degrees(), atan2(y, flat).to_degrees()]
+}
+
+/// What is known of the photo that a sky is. It is read for that.
+fn photo_of(around: &Around, sky: &Sky) -> Option<Json> {
+    let is = PhotoSky::of(sky)?;
+    let whole = is.seen.as_ref().unwrap_or(&is.light);
+    let [state, light] = [whole, &is.light].map(|file| (around.picture)(file));
+    let [width, height] = state.found.map_or([0; 2], |found| found.shape.size);
+    let sun = light.found.and_then(|found| found.sun);
+    let sun = sun.map(|sun| {
+        let [turn, high] = angles(sun.toward.map(f64::from));
+        [(turn + is.turn + 180.0).rem_euclid(360.0) - 180.0, high]
+    });
+    let end = [&state, &light].map(|state| state.end.as_ref());
+    let bad = end
+        .iter()
+        .find_map(|end| end.and_then(|end| end.as_ref().err()));
+    let word = match end {
+        _ if bad.is_some() => "wrong",
+        [Some(_), Some(_)] => "ready",
+        _ => "waiting",
+    };
+    let mut all = vec![
+        ("width", i64::from(width).write()),
+        ("height", i64::from(height).write()),
+        ("state", text(word)),
+        ("sun", sun.write()),
+    ];
+    all.extend(bad.map(|why| ("why", text(why))));
+    Some(grouped(all))
+}
 
 /// The answer to `scene.sky`.
-pub fn answer_sky(project: &Project, args: &SkyOf) -> Result<Json, Refusal> {
+pub fn answer_sky(project: &Project, around: &Around, args: &SkyOf) -> Result<Json, Refusal> {
     let SkyOf { scene: id, t } = *args;
     let scene = project.scenes.get(&id);
     let scene = scene.ok_or_else(|| Refusal::unknown(format!("there is no scene {id}")))?;
@@ -23,10 +61,9 @@ pub fn answer_sky(project: &Project, args: &SkyOf) -> Result<Json, Refusal> {
     let sun = sun.map(|hour| hour.heaven.sun);
     let north = project.locations.get(&scene.location);
     let north = north.map_or(0.0, |location| location.north);
-    let toward = sun.map(|[x, y, z]| {
-        let flat = kino_math::sqrt(x * x + z * z);
-        let around = atan2(x, -z).to_degrees() - north;
-        [around.rem_euclid(360.0), atan2(y, flat).to_degrees()]
+    let toward = sun.map(|way| {
+        let [turn, high] = angles(way);
+        [(turn - north).rem_euclid(360.0), high]
     });
     let cover = sky.clouds.as_ref().map(|clouds| &clouds.cover);
     let all = [Some(&sky.time), Some(&sky.haze), cover];
@@ -55,6 +92,7 @@ pub fn answer_sky(project: &Project, args: &SkyOf) -> Result<Json, Refusal> {
         ("clouds", now.cover.write()),
         ("sun", toward.write()),
         ("own", own.write()),
+        ("photo", photo_of(around, sky).write()),
         ("keys", keys),
     ]))
 }

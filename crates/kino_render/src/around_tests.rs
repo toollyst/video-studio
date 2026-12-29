@@ -89,6 +89,13 @@ fn light(sky: &Sky, [x, y, z]: [f64; 3]) -> f64 {
 
 /// Something in front of the camera that faces it, in the light of that sky alone.
 fn plate(sky: &Arc<Sky>, faces: [f64; 3], surface: Surface) -> Moment {
+    let mut moment = plate_alone(faces, surface);
+    moment.background = Behind::Sky(Arc::clone(sky), 1.0);
+    moment
+}
+
+/// The same without any light.
+pub(crate) fn plate_alone(faces: [f64; 3], surface: Surface) -> Moment {
     let mut moment = boxes();
     let other = if faces[1].abs() > 0.9 {
         [0.0, 0.0, 1.0]
@@ -107,12 +114,11 @@ fn plate(sky: &Arc<Sky>, faces: [f64; 3], surface: Surface) -> Moment {
         turn,
     };
     moment.lights.clear();
-    moment.background = Behind::Sky(Arc::clone(sky), 1.0);
     moment
 }
 
 /// What is sent to the camera from the middle of the picture, in cd/m².
-fn sent(scene: &mut Scene, moment: &mut Moment, about: f64) -> f64 {
+pub(crate) fn sent(scene: &mut Scene, moment: &mut Moment, about: f64) -> f64 {
     moment.camera.ev = log2(about / 0.4 / 1.2);
     let (picture, skipped) = scene.draw_at(SIZE, moment);
     assert_eq!(skipped, Skipped::default());
@@ -120,7 +126,7 @@ fn sent(scene: &mut Scene, moment: &mut Moment, about: f64) -> f64 {
     f64::from(picture[middle][0]) / 255.0 * moment.camera.white()
 }
 
-fn matte() -> Surface {
+pub(crate) fn matte() -> Surface {
     Surface {
         base_color: [1.0; 3],
         specular_weight: 0.0,
@@ -129,7 +135,7 @@ fn matte() -> Surface {
     }
 }
 
-fn metal(roughness: f32) -> Surface {
+pub(crate) fn metal(roughness: f32) -> Surface {
     Surface {
         base_color: [1.0; 3],
         metalness: 1.0,
@@ -139,7 +145,7 @@ fn metal(roughness: f32) -> Surface {
 }
 
 /// Ways spread evenly over everything.
-fn ways(count: u32) -> impl Iterator<Item = [f64; 3]> {
+pub(crate) fn ways(count: u32) -> impl Iterator<Item = [f64; 3]> {
     (0..count).map(move |n| {
         let y = (f64::from(n) + 0.5) / f64::from(count) * 2.0 - 1.0;
         let (flat, turn) = (sqrt(1.0 - y * y), f64::from(n) * 2.399_963_229_728_653);
@@ -149,7 +155,11 @@ fn ways(count: u32) -> impl Iterator<Item = [f64; 3]> {
 
 /// The mean of what comes from the ways that `spread` finds for two numbers from 0 to 1, each
 /// with how much it counts. They are around `n`, with their first number along it.
-fn mean(sky: &Sky, n: [f64; 3], spread: impl Fn(f64) -> (f64, f64)) -> f64 {
+pub(crate) fn mean(
+    light: impl Fn([f64; 3]) -> f64,
+    n: [f64; 3],
+    spread: impl Fn(f64) -> (f64, f64),
+) -> f64 {
     let other = if n[1].abs() > 0.9 {
         [1.0, 0.0, 0.0]
     } else {
@@ -167,7 +177,7 @@ fn mean(sky: &Sky, n: [f64; 3], spread: impl Fn(f64) -> (f64, f64)) -> f64 {
         for k in 0..200 {
             let turn = (f64::from(k) + 0.5) / 200.0 * 2.0 * PI;
             let side = add(scale(x, flat * cos(turn)), scale(y, flat * sin(turn)));
-            all += weight * light(sky, add(side, scale(n, along)));
+            all += weight * light(add(side, scale(n, along)));
             weights += weight;
         }
     }
@@ -190,7 +200,7 @@ fn under_a_white_sky_everything_white_is_white() {
 
 /// By how much each is next to what it should be, at most: as a part of that, and as a part of
 /// what the brightest one should be.
-fn off(all: &[[f64; 2]]) -> [f64; 2] {
+pub(crate) fn off(all: &[[f64; 2]]) -> [f64; 2] {
     let most = |of: &dyn Fn(&[f64; 2]) -> f64| all.iter().map(of).fold(0.0, f64::max);
     let brightest = most(&|[_, wanted]| *wanted);
     [
@@ -205,10 +215,10 @@ fn what_is_matte_adds_up_all_ways() {
     let Some(mut scene) = Scene::new() else {
         return;
     };
-    for (sky, allowed) in skies().into_iter().zip([0.02, 0.05, 0.02]) {
+    for (sky, allowed) in skies().into_iter().zip([0.02; 3]) {
         let sky = Arc::new(sky);
         let all = ways(20).map(|n| {
-            let wanted = mean(&sky, n, |part| (sqrt(1.0 - part), 1.0));
+            let wanted = mean(|way| light(&sky, way), n, |part| (sqrt(1.0 - part), 1.0));
             [
                 sent(&mut scene, &mut plate(&sky, n, matte()), wanted),
                 wanted,
@@ -239,12 +249,16 @@ fn a_rough_mirror_blurs_the_sky() {
             };
             let all = ways(12).map(|n| {
                 // Straight on, with GGX and what one side of a surface hides of the other.
-                let wanted = mean(&sky, n, |part| {
-                    let two = (1.0 - part) / (1.0 + (a * a - 1.0) * part);
-                    let nl = 2.0 * two - 1.0;
-                    let hidden = nl + sqrt(a * a + (1.0 - a * a) * nl * nl);
-                    (nl, if nl > 0.0 { nl / hidden } else { 0.0 })
-                });
+                let wanted = mean(
+                    |way| light(&sky, way),
+                    n,
+                    |part| {
+                        let two = (1.0 - part) / (1.0 + (a * a - 1.0) * part);
+                        let nl = 2.0 * two - 1.0;
+                        let hidden = nl + sqrt(a * a + (1.0 - a * a) * nl * nl);
+                        (nl, if nl > 0.0 { nl / hidden } else { 0.0 })
+                    },
+                );
                 let surface = metal(roughness as f32);
                 [
                     sent(&mut scene, &mut plate(&sky, n, surface), wanted),

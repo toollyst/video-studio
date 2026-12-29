@@ -20,7 +20,7 @@ use crate::kept::Kept;
 use crate::keys::value_at;
 use crate::lit::{Lit, lit};
 use crate::shape::Shape;
-use crate::sky::{Hour, hour_of};
+use crate::sky::{Hour, PhotoSky, hour_of};
 use crate::stand::{Standing, Stands};
 use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
@@ -36,6 +36,8 @@ pub struct SceneMoment {
     pub sky: Option<[f32; 3]>,
     /// The sky it has at this moment, when that depends on the hour.
     pub hour: Option<Hour>,
+    /// The photo of everything around that it has instead of a sky.
+    pub photo: Option<PhotoSky>,
     /// The light of the day that comes in, when it is not the usual one.
     pub daylight: Option<Daylight>,
     /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
@@ -117,6 +119,7 @@ impl fmt::Debug for SceneMoment {
             moment,
             sky,
             hour,
+            photo,
             daylight,
             numbers,
             shapes: _,
@@ -133,6 +136,7 @@ impl fmt::Debug for SceneMoment {
             .field("moment", moment)
             .field("sky", sky)
             .field("hour", hour)
+            .field("photo", photo)
             .field("daylight", daylight)
             .field("numbers", numbers)
             .field("shapes", &kino_math::map(self.all_shapes()))
@@ -150,6 +154,7 @@ impl PartialEq for SceneMoment {
             moment,
             sky,
             hour,
+            photo,
             daylight,
             numbers,
             shapes: _,
@@ -164,6 +169,7 @@ impl PartialEq for SceneMoment {
         *moment == other.moment
             && *sky == other.sky
             && *hour == other.hour
+            && *photo == other.photo
             && *daylight == other.daylight
             && *numbers == other.numbers
             && kino_math::map(self.all_shapes()) == kino_math::map(other.all_shapes())
@@ -447,8 +453,12 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         Through::View(view) => (None, Some(view)),
     };
     let of = project.scenes.get(&scene);
+    let photo = of.and_then(|scene| PhotoSky::of(&scene.sky));
     let sky = of.map(|scene| &scene.sky);
-    let sky = sky.filter(|sky| sky.kind.as_deref() == Some("color"));
+    let sky = sky.filter(|sky| match &photo {
+        Some(photo) => photo.seen.is_none(),
+        None => sky.kind.as_deref() == Some("color"),
+    });
     let mut all = SceneMoment {
         sky: sky.map(|sky| shown_color(sky.color.as_ref()).unwrap_or_else(|_| grey())),
         hour: of.and_then(|scene| hour_of(project, scene, standing.time())),
@@ -474,6 +484,12 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     }
     all.moment.things = seen.things;
     (all.shapes, all.pictures) = (seen.needs.shapes, seen.needs.pictures);
+    if let Some(photo) = &photo {
+        let files = photo.seen.iter().chain([&photo.light]);
+        let files = files.map(|file| (file.key(), file.clone()));
+        all.pictures.extend(files);
+    }
+    all.photo = photo;
     (all.left_out, all.boxes) = (seen.left_out, seen.boxes);
 
     // By their ids, no matter which of them stand still.

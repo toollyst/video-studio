@@ -587,6 +587,7 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
                 toward, lux, color, ..
             } => (*toward, lux, color),
             Light::Around { lux, color } => ([0.0; 3], lux, color),
+            Light::Photo(photo) => ([photo.turn as f32; 3], &photo.lux, &[1.0; 3]),
             Light::Lamp(lamp) => {
                 all("the place of a lamp", &lamp.at)?;
                 let cone = lamp.cone.map(|cone| cone.toward);
@@ -617,6 +618,7 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
     all("the focus", focus_m.as_slice())?;
     match &is.background {
         Behind::Light(color) | Behind::Screen(color) => all("the background", color)?,
+        Behind::Photo(photo) => all("the photo of the sky", &[photo.lux, photo.turn as f32])?,
         Behind::Sky(sky, much) => {
             all("the sky", sky.table.as_flattened())?;
             all("the sun of the sky", &sky.sun)?;

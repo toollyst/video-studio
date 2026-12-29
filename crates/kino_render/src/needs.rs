@@ -2,8 +2,11 @@
 //! is in it and from where it is seen, and on nothing that was drawn before.
 
 use std::collections::BTreeMap;
+use std::f64::consts::FRAC_1_PI;
 
-use kino_frame::{Camera, Maps, Moment, PaintKey, PictureKey, PictureShape, Slot, Thing};
+use kino_frame::{
+    Behind, Camera, Light, Maps, Moment, PaintKey, PictureKey, PictureShape, Slot, Thing,
+};
 use kino_math::{cross, dot, length, log2, sqrt, subtract, unit};
 use kino_mesh::Mesh;
 
@@ -119,6 +122,27 @@ impl Needs {
                 self.thing(thing, maps, &eye, meshes);
             }
         }
+        // All around once is from one edge of a photo to the other, and half of that from above
+        // to below.
+        let around = [[FRAC_1_PI as f32 / 2.0, 0.0], [0.0, FRAC_1_PI as f32]];
+        if let Behind::Photo(photo) = &moment.background {
+            self.lies(photo.picture, around, eye.step * eye.edge);
+        }
+        for light in &moment.lights {
+            if let Light::Photo(photo) = light {
+                // It is made for that, and all of it counts.
+                self.lies(photo.picture, around, 0.0);
+            }
+        }
+    }
+
+    /// One goes at least so far on something to the next point of a picture that lies there so.
+    fn lies(&mut self, key: PictureKey, how: [[f32; 2]; 2], far: f64) {
+        let all = self.0.entry(key).or_default();
+        match all.iter_mut().find(|(there, _)| *there == how) {
+            Some((_, least)) => *least = least.min(far),
+            None => all.push((how, far)),
+        }
     }
 
     fn thing(&mut self, thing: &Thing, maps: &Maps, eye: &Eye<'_>, meshes: &Meshes) {
@@ -140,11 +164,7 @@ impl Needs {
                 false => f64::from(mesh.tightest),
             };
             let turn = take.from.map(|[a, b, _]| [a, b]);
-            let all = self.0.entry(*key).or_default();
-            match all.iter_mut().find(|(there, _)| *there == turn) {
-                Some((_, least)) => *least = least.min(tight * step),
-                None => all.push((turn, tight * step)),
-            }
+            self.lies(*key, turn, tight * step);
         }
     }
 

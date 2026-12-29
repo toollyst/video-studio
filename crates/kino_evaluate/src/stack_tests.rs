@@ -110,6 +110,7 @@ fn one_layer_is_what_it_always_was() {
                 ", focus_m: None",
                 ", daylight: None",
                 ", hour: None",
+                ", photo: None",
                 ", exposure: Exposure { aperture: 2.8, shutter: 180.0, iso: 800.0, \
                  filter: 9.44418384493836, brighter: 0.0, keep: true }, ev: 15.0",
                 ", exposure: Exposure { aperture: 2.8, shutter: 180.0, iso: 800.0, \

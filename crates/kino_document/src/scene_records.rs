@@ -58,7 +58,8 @@ record! {
 
     /// What is behind everything: `{"kind":"day"}`, or one color,
     /// `{"kind":"color","color":{"space":"srgb","v":[0.1,0.1,0.12]}}`, or the sky as it is at an
-    /// hour, `{"kind":"hour"}`. Anything else is a day. `time` is in seconds after midnight of the
+    /// hour, `{"kind":"hour"}`, or a `photo` of all that is around, `{"kind":"photo"}`. Anything
+    /// else is a day. `time` is in seconds after midnight of the
     /// `date`, by the clocks of the place. With a `haze` of 1 it is a clear day, and with 0 nothing
     /// floats in the air.
     Sky {
@@ -66,7 +67,15 @@ record! {
         time: Value<f64> = Value::Fixed(43_200.0), date: String = "2026-06-21".into(),
         haze: Value<f64> = Value::Fixed(1.0),
         sun: Option<PlacementId> = None => asleep, moon: Option<PlacementId> = None => asleep,
-        clouds: Option<Clouds> = None,
+        clouds: Option<Clouds> = None, photo: Option<SkyPhoto> = None,
+    }
+    /// A photo of everything that is around: its middle is ahead, and its left and right edges are
+    /// behind. It is turned to the right by `turn` degrees. All of its light is `lux` on a level
+    /// floor. `shown` is whether it is seen behind everything, where the `color` of the sky is
+    /// otherwise, and `sun` whether the sun in it is a light of its own that throws shadows.
+    SkyPhoto {
+        asset: String, name: String = String::new(), turn: f64 = 0.0, lux: f64 = 10_000.0,
+        shown: bool = true, sun: bool = true,
     }
     /// How much of the sky they cover, up to 1, and how many meters up.
     Clouds {

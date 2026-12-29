@@ -367,8 +367,17 @@ const SCENE: Shape = named!["SceneRow":
     number: Text,
     location: Text,
     /// `null` when the scene does not say, or only a newer version knows it.
-    sky: OrNull(&Word(&["day", "hour", "color"])),
+    sky: OrNull(&Word(&["day", "hour", "photo", "color"])),
     skyColor: OrNull(&COLOR),
+    /// The photo that is its sky, or was. See `scene.setSkyPhoto`.
+    skyPhoto: OrNull(&Group(group![
+        asset: Text,
+        name: Text,
+        turn: Number,
+        lux: Number,
+        shown: Yes,
+        sun: Yes,
+    ])),
     /// With which exposure value its pictures are as bright as they should be.
     exposure: Number,
     daylight: Number,
@@ -1097,6 +1106,18 @@ pub(crate) const SKY_AT: Shape = named!["SkyNow":
     sun: OrNull(&PAIR),
     /// Whether that is because a sun stands in the scene, which says itself where it is.
     own: Yes,
+    /// The photo that it is instead, when it is one.
+    photo: OrNull(&Group(group![
+        /// In points, and 0 until the file is read.
+        width: Whole,
+        height: Whole,
+        state: Word(&["ready", "waiting", "wrong"]),
+        /// Where the sun stands in it: how many degrees to the right of ahead, and how high.
+        /// `null` when none was found.
+        sun: OrNull(&PAIR),
+        /// Why it cannot be used.
+        why: Text => maybe,
+    ])),
     /// The moments of the scene for which something is said, and what.
     keys: List(&Group(group![
         t: Whole,

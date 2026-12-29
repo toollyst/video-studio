@@ -7,6 +7,10 @@
 mod av1;
 mod codec;
 mod encoder;
+mod exr;
+mod hdr;
+#[cfg(test)]
+mod light_tests;
 mod mp4;
 mod orientation;
 mod parts;

@@ -128,7 +128,7 @@ fn row(known: &Property, is: Option<&Value<Json>>, map: Option<Json>) -> Json {
     grouped(all)
 }
 
-fn grouped(all: Vec<(&str, Json)>) -> Json {
+pub(crate) fn grouped(all: Vec<(&str, Json)>) -> Json {
     let all = all.into_iter().map(|(name, json)| (name.into(), json));
     Is::Object(all.collect()).into()
 }

@@ -1626,7 +1626,20 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Changes what is behind everything in a scene. What shines there stays.",
     args: {
       scene: "The scene.",
-      sky: "A day, the sky at an hour, or one color. `scene.setHour` says which hour.",
+      sky: "A day, the sky at an hour, one color, or the photo that the scene had. `scene.setHour` says which hour, and `scene.setSkyPhoto` which photo.",
+    },
+  },
+  "scene.setSkyPhoto": {
+    help: "Puts a photo of everything that is around a place behind a scene, and lights the scene with it. Only what is given changes. The scene gets the photo that it had if it has another sky.",
+    args: {
+      scene: "The scene.",
+      asset: "The file, as `picture.add` answers. All around is from its left edge to its right one, and from straight up to straight down.",
+      name: "What the file was called. It changes nothing.",
+      turn: "By how many degrees it is turned to the right.",
+      lux: "How much light a level floor gets from all of it, in lux. Files do not agree on how bright they are. Said for the first time, it is as much as the scene is exposed for.",
+      shown: "Whether it is seen behind everything. Otherwise `color` is there.",
+      sun: "Whether the sun in it, when there is one, is a light of its own with shadows. Without that it is only a bright point of the sky.",
+      color: "What is behind everything when the photo is not shown.",
     },
   },
   "scene.sky": {

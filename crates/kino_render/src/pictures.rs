@@ -88,6 +88,7 @@ impl Pictures {
                 PictureKind::Curved8 => wgpu::TextureFormat::Rgba8UnormSrgb,
                 PictureKind::Flat8 => wgpu::TextureFormat::Rgba8Unorm,
                 PictureKind::Light16f => wgpu::TextureFormat::Rgba16Float,
+                PictureKind::Light9e5 => wgpu::TextureFormat::Rgb9e5Ufloat,
             },
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
@@ -256,6 +257,27 @@ impl Pictures {
         groups.retain(|list, _| list.iter().all(|(one, ..)| *one != key));
     }
 
+    /// One of them as it is drawn now, and from which of its levels on. `None` as long as there is
+    /// nothing to see of it.
+    pub(crate) fn alone(&self, key: PictureKey) -> Option<(u32, wgpu::TextureView)> {
+        let level = self.level(key)?;
+        let Some(OnCard::Here(is)) = self.all.get(&key) else {
+            return None;
+        };
+        let view = is.texture.create_view(&wgpu::TextureViewDescriptor {
+            base_mip_level: level - is.base,
+            ..Default::default()
+        });
+        Some((level, view))
+    }
+
+    /// From which of its levels on it is drawn now.
+    fn level(&self, key: PictureKey) -> Option<u32> {
+        let first = self.first(key)?;
+        let seen = self.seen.borrow();
+        Some(seen.get(&key).map_or(first, |level| first.max(*level)))
+    }
+
     /// The pictures of a surface as the shaders see them.
     pub(crate) fn group(
         &self,
@@ -263,14 +285,9 @@ impl Pictures {
         blank: &Blank,
         list: &[(PictureKey, Repeat)],
     ) -> wgpu::BindGroup {
-        let seen = self.seen.borrow();
-        let level = |key| {
-            let first = self.first(key).unwrap_or(0);
-            seen.get(&key).map_or(first, |level| first.max(*level))
-        };
         let list: List = list
             .iter()
-            .map(|(key, repeat)| (*key, *repeat, level(*key)))
+            .map(|(key, repeat)| (*key, *repeat, self.level(*key).unwrap_or(0)))
             .collect();
         if let Some(group) = self.groups.borrow().get(&list) {
             return group.clone();

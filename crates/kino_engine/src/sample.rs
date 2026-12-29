@@ -2,8 +2,11 @@
 
 use std::f64::consts::PI;
 
-use kino_evaluate::{Daylight, Shines};
-use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
+use kino_assets::Sun;
+use kino_evaluate::{Daylight, PhotoSky, Shines};
+use kino_frame::{
+    Behind, Camera, Light, MeshKey, Moment, PaintKey, Photo, PictureKey, Place, Surface, Thing,
+};
 use kino_math::color::Space;
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, pow, sin, subtract, unit};
 use kino_mesh::{Mesh, ball, block, plane};
@@ -65,13 +68,22 @@ pub fn sample(time: Time) -> Moment {
         },
         ..Moment::default()
     };
-    daylight(&mut moment, Daylight::default(), None);
+    daylight(&mut moment, Daylight::default(), SkyIs::Day);
     moment
 }
 
+/// Which sky a scene has.
+pub enum SkyIs<'a> {
+    /// That of a sunny day.
+    Day,
+    /// That of an hour.
+    Hour(Shines),
+    /// A photo, and the sun that was found in it.
+    Photo(&'a PhotoSky, Option<Sun>),
+}
+
 /// The sky and something behind everything, and a sun when there is none, as much as comes in.
-/// They are those of a sky at an hour when there is one.
-pub fn daylight(moment: &mut Moment, is: Daylight, shines: Option<Shines>) {
+pub fn daylight(moment: &mut Moment, is: Daylight, sky: SkyIs<'_>) {
     let much = is.much as f32;
     let sun = |light: &Light| matches!(light, Light::Sun { .. });
     if much <= 0.0 {
@@ -79,7 +91,28 @@ pub fn daylight(moment: &mut Moment, is: Daylight, shines: Option<Shines>) {
         return;
     }
     let has_sun = moment.lights.iter().any(sun);
-    if let Some(Shines { sky, sun, around }) = shines {
+    if let SkyIs::Photo(photo, sun) = sky {
+        let one = |picture: PictureKey| Photo {
+            picture,
+            turn: photo.turn,
+            lux: photo.lux as f32 * much,
+        };
+        let light = one(photo.light.key());
+        if let Some(sun) = sun.filter(|_| photo.sun && !has_sun) {
+            let (bright, color) = sun.split();
+            moment.lights.push(Light::Sun {
+                toward: light.in_world(sun.toward.map(f64::from)).map(|x| x as f32),
+                lux: bright * light.lux,
+                color,
+                shadows: is.shadows,
+            });
+        }
+        moment.lights.push(Light::Photo(light));
+        let seen = photo.seen.as_ref().unwrap_or(&photo.light);
+        moment.background = Behind::Photo(one(seen.key()));
+        return;
+    }
+    if let SkyIs::Hour(Shines { sky, sun, around }) = sky {
         let (lux, color) = sun;
         if !has_sun && lux > 0.0 {
             moment.lights.push(Light::Sun {

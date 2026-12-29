@@ -1,19 +1,20 @@
 use std::cell::RefCell;
+use std::f64::consts::FRAC_1_PI;
 use std::rc::Rc;
 
-use kino_frame::{Behind, Camera, Moment, PaintKey};
+use kino_frame::{Behind, Camera, Light, Moment, PaintKey, Photo, PictureShape};
 use kino_gpu::{Gpu, wgpu};
-use kino_math::dot;
+use kino_math::{cos, dot, sin};
 use kino_shade::Paint;
 
-use crate::around::{self, Around};
+use crate::around::{self, Around, Shines};
 use crate::lamps::{self, lamps};
 use crate::marks::Marks;
 use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, faint, prepare};
 use crate::shadows::{self, Plan};
-use crate::{Meshes, WrongPaint, sky};
+use crate::{Meshes, WrongPaint, photo, sky};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
@@ -49,7 +50,7 @@ pub struct Skipped {
 }
 
 /// How many bytes the input of the shaders has.
-pub(crate) const INPUT: u64 = 7 * 16;
+pub(crate) const INPUT: u64 = 8 * 16;
 
 /// Draws the light of moments onto pictures of one format, which has to hold more than white.
 /// Where nothing is but a colour of the screen, the opacity is 0. Pictures
@@ -76,6 +77,7 @@ pub struct ScenePass {
     pub(crate) depth: Option<wgpu::Texture>,
     pub(crate) marks: Marks,
     sky: sky::Drawn,
+    photo: photo::Drawn,
     /// The light of the skies, which is there once for all, and that of the last picture.
     skies: Rc<RefCell<around::Kept>>,
     around: Option<Around>,
@@ -106,7 +108,7 @@ impl ScenePass {
             Marks::default(),
             shadows::Maps::default(),
             Rc::default(),
-            sky::Drawn::default(),
+            (sky::Drawn::default(), photo::Drawn::default()),
             Rc::default(),
         )
     }
@@ -121,7 +123,7 @@ impl ScenePass {
             self.marks.another(),
             self.shadows.maps.clone(),
             Rc::clone(&self.stills),
-            self.sky.another(),
+            (self.sky.another(), self.photo.another()),
             Rc::clone(&self.skies),
         )
     }
@@ -132,7 +134,7 @@ impl ScenePass {
         marks: Marks,
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
-        sky: sky::Drawn,
+        (sky, photo): (sky::Drawn, photo::Drawn),
         skies: Rc<RefCell<around::Kept>>,
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -157,6 +159,7 @@ impl ScenePass {
             depth: None,
             marks,
             sky,
+            photo,
             skies,
             around: None,
         }
@@ -207,7 +210,7 @@ impl ScenePass {
         let is_marked = !marked.is_empty() || !self.list.faint().is_empty();
         let is_marked = self.marks.put_strokes(gpu, &moment.camera) || is_marked;
         let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
-        let sky = self.sky(gpu, view, moment);
+        let sky = self.sky(gpu, view, moment, pictures);
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -310,22 +313,41 @@ impl ScenePass {
     }
 
     /// What to multiply the light of the sky with, when there is one. Then it is on the card.
-    fn light_around(&mut self, gpu: &Gpu, moment: &Moment, is_picture: bool) -> Option<[f32; 3]> {
-        let new = match &moment.background {
-            Behind::Sky(sky, much) if is_picture => {
-                Some((self.skies.borrow_mut().of(gpu, sky), *much))
+    /// And by how many degrees it is turned to the right.
+    fn light_around(
+        &mut self,
+        gpu: &Gpu,
+        moment: &Moment,
+        pictures: Option<&Pictures>,
+    ) -> Option<([f32; 3], f64)> {
+        let mut skies = self.skies.borrow_mut();
+        let photo = |light: &Light| match light {
+            Light::Photo(photo) => Some(*photo),
+            _ => None,
+        };
+        let photo = moment.lights.iter().find_map(photo);
+        let new = match (photo, &moment.background, pictures) {
+            (Some(photo), _, Some(pictures)) => {
+                pictures.alone(photo.picture).map(|(level, view)| {
+                    let from = Shines::Photo(photo.picture, level, &view);
+                    (skies.of(gpu, &from), photo.lux, photo.turn)
+                })
+            }
+            (None, Behind::Sky(sky, much), Some(_)) => {
+                Some((skies.of(gpu, &Shines::Sky(sky)), *much, 0.0))
             }
             _ => None,
         };
+        drop(skies);
         let place = |is: &Around| is.place;
-        if self.around.as_ref().map(place) != new.as_ref().map(|(is, _)| place(is)) {
+        if self.around.as_ref().map(place) != new.as_ref().map(|(is, ..)| place(is)) {
             self.bindings = None;
         }
-        let more = new.as_ref().map(|(is, much)| {
+        let more = new.as_ref().map(|(is, much, turn)| {
             let more = f64::from(*much) * f64::from(is.scale) / moment.camera.white();
-            [more.min(BRIGHTEST) as f32; 3]
+            ([more.min(BRIGHTEST) as f32; 3], *turn)
         });
-        self.around = new.map(|(is, _)| is);
+        self.around = new.map(|(is, ..)| is);
         more
     }
 
@@ -335,13 +357,21 @@ impl ScenePass {
         gpu: &Gpu,
         view: &wgpu::TextureView,
         moment: &Moment,
+        pictures: &Pictures,
     ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
-        let Behind::Sky(is, much) = &moment.background else {
-            return None;
-        };
         let texture = view.texture();
         let aspect = f64::from(texture.width()) / f64::from(texture.height());
         let ([wide, high, _], _, axes) = lens(&moment.camera, aspect)?;
+        if let Behind::Photo(photo) = &moment.background {
+            let (_, picture) = pictures.alone(photo.picture)?;
+            let more = f64::from(photo.lux * PictureShape::SKY) / moment.camera.white();
+            let more = more.min(BRIGHTEST) as f32;
+            let how = (&photo::within(photo, &axes), [wide, high], more);
+            return Some(self.photo.ready(gpu, texture.format(), &picture, how));
+        }
+        let Behind::Sky(is, much) = &moment.background else {
+            return None;
+        };
         let point = 2.0 / (high * texture.height() as f32);
         let more = (f64::from(*much) / moment.camera.white()) as f32;
         let how = (&axes, [wide, high], Some(point), more);
@@ -425,13 +455,14 @@ impl ScenePass {
             };
             let (lit, left_out) = lamps(&moment.lights, &seen);
             skipped.lights += left_out;
-            let [r, g, b] = self
-                .light_around(gpu, moment, is_picture)
-                .unwrap_or(lit.around);
+            let around = self.light_around(gpu, moment, is_picture.then_some(pictures));
+            let ([r, g, b], turn) = around.unwrap_or((lit.around, 0.0));
+            let turn = turn.to_radians();
+            let turn = [cos(turn) as f32, sin(turn) as f32, 0.0, 0.0];
             let around = [r, g, b, lit.words as f32];
             let lens = [lens[0], lens[1], lens[2], white as f32];
             let [right, up, back] = axes.map(|[x, y, z]| [x as f32, y as f32, z as f32, 0.0]);
-            let input = [lens, deep, around, lit.cells, right, up, back];
+            let input = [lens, deep, around, lit.cells, right, up, back, turn];
             let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
             let rows = bytes(lit.rows.as_flattened());
             self.write_lamps(gpu, [rows, bits]);
@@ -589,6 +620,12 @@ fn behind(moment: &Moment) -> wgpu::Color {
         Behind::Light(color) if color.iter().all(|x| x.is_finite()) => color,
         // It is drawn over this.
         Behind::Sky(..) => return wgpu::Color::BLACK,
+        // This stands for it until it is there.
+        Behind::Photo(Photo { lux, .. }) => {
+            let light = f64::from(lux) * FRAC_1_PI / moment.camera.white();
+            let [r, g, b] = [light.clamp(0.0, MOST); 3];
+            return wgpu::Color { r, g, b, a: 1.0 };
+        }
         _ => return wgpu::Color::TRANSPARENT,
     };
     let more = moment.brighter();

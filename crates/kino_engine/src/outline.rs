@@ -22,7 +22,7 @@ use crate::problems::count;
 ///               "color":{"space":"srgb","v":[0.8,0.2,0.1]}}],
 ///  "locations":[{"id":"", "order":"", "name":"", "latlong":[37.5,127], "north":0, "zone":9}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "location":"", "sky":"color",
-///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "exposure":15,
+///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "skyPhoto":null, "exposure":15,
 ///             "daylight":1,"sunShadows":true}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
 ///            "startTimecode":"00:00:00:00", "output":{"transform":"aces2","version":1},
@@ -236,10 +236,22 @@ fn location(id: LocationId, location: &Location) -> Json {
 }
 
 fn scene(id: SceneId, scene: &Scene) -> Json {
-    let Sky { kind, color, .. } = &scene.sky;
+    let Sky {
+        kind, color, photo, ..
+    } = &scene.sky;
+    let photo = photo.as_ref().map(|is| {
+        object([
+            ("asset", text(&is.asset)),
+            ("name", text(&is.name)),
+            ("turn", is.turn.write()),
+            ("lux", is.lux.write()),
+            ("shown", is.shown.write()),
+            ("sun", is.sun.write()),
+        ])
+    });
     let sky = kind
         .as_ref()
-        .filter(|kind| ["day", "hour", "color"].contains(&kind.as_str()));
+        .filter(|kind| ["day", "hour", "photo", "color"].contains(&kind.as_str()));
     object([
         ("id", text(id)),
         ("order", text(scene.order.as_str())),
@@ -248,6 +260,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("location", text(scene.location)),
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
+        ("skyPhoto", photo.write()),
         ("exposure", ev_of(scene).write()),
         ("daylight", daylight_of(scene).write()),
         ("sunShadows", scene.sun_shadows.write()),

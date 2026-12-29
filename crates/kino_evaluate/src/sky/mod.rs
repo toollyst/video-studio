@@ -2,6 +2,7 @@
 
 mod air;
 mod hour;
+mod photo;
 mod sun;
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,7 @@ use kino_math::{cos, sqrt};
 use air::{Air, RADIUS, Rgb, smooth};
 pub(crate) use hour::hour_of;
 pub use hour::{SOMEWHERE, SkyAt, earth_of, hour_at};
+pub use photo::PhotoSky;
 pub use sun::{Earth, Heaven};
 
 /// The light of the sun outside of the air, in lux.

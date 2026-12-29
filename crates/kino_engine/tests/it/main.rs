@@ -18,4 +18,5 @@ mod same_everywhere;
 mod scenes;
 mod shapes;
 mod sky;
+mod sky_photo;
 mod surfaces;

@@ -457,7 +457,7 @@ fn a_scene_ends_when_the_last_one_has_come() {
 /// Every number to its last bit, with what is kept and with nothing.
 #[test]
 fn what_is_kept_is_what_a_clock_shows_anew() {
-    let (mut world, mut dice, mut kept) = (world(), Dice(500), Kept::default());
+    let (mut world, mut dice, mut kept) = (world(), Dice(501), Kept::default());
     let (scene, mut clocks) = (world.project.placements[&world.id(BOX)].0, 0);
     let same = |world: &World, kept: &mut Kept, t: i64| {
         let (t, camera) = (

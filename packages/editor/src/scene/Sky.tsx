@@ -1,6 +1,6 @@
 import { Choice } from "@kopfkino/ui";
-import { use } from "react";
-import type { Engine } from "../bridge/engine.ts";
+import { use, useState } from "react";
+import { chooseFile, type Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
@@ -17,11 +17,13 @@ type Props = {
   now: Now;
 };
 
+const BLACK: Color = { space: "srgb", v: [0, 0, 0] };
 /** What a day looks like behind everything. */
 export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
 export const SKIES: [string, string][] = [
   ["day", "A plain day"],
   ["hour", "The sky at an hour"],
+  ["photo", "A photo of all around"],
   ["color", "One color"],
 ];
 /** What `scene.setSky` takes for one of them. */
@@ -53,6 +55,21 @@ export function sayWhere([around = 0, high = 0]: number[]): string {
 /** What is behind everything in a scene, and the light of its day. */
 export function Sky({ engine, outline, scene, now }: Props) {
   const cells = use(CellsContext);
+  const [why, setWhy] = useState("");
+  // A photo of a sky is only there once somebody chose its file.
+  const choosePhoto = async () => {
+    const file = await chooseFile("picture");
+    if (!file || !engine) return;
+    setWhy("");
+    try {
+      const is = await engine.addPicture(file);
+      if ("refused" in is) return setWhy(is.refused.say);
+      const { asset, name } = is;
+      await cells?.run({ name: "scene.setSkyPhoto", args: { scene: scene.id, asset, name } });
+    } catch (error) {
+      setWhy(error instanceof Error ? error.message : String(error));
+    }
+  };
   return (
     <div data-sky>
       <Choice
@@ -62,6 +79,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
         value={scene.sky ?? "day"}
         options={SKIES}
         choose={(kind) => {
+          if (kind === "photo" && !scene.skyPhoto) return void choosePhoto();
           const sky = skyOf(kind, scene.skyColor);
           void cells?.run({ name: "scene.setSky", args: { scene: scene.id, sky } });
         }}
@@ -76,8 +94,93 @@ export function Sky({ engine, outline, scene, now }: Props) {
           args={(color) => ({ scene: scene.id, sky: skyOf("color", color) })}
         />
       )}
+      {scene.sky === "photo" && scene.skyPhoto && (
+        <Photo key={scene.id} {...{ engine, scene, choosePhoto }} is={scene.skyPhoto} />
+      )}
+      {why && <span role="alert">{why}</span>}
       {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
     </div>
+  );
+}
+
+type PhotoProps = Pick<Props, "engine" | "scene"> & {
+  is: NonNullable<Props["scene"]["skyPhoto"]>;
+  choosePhoto: () => void;
+};
+
+/** The photo that is around a scene, and what of its light. */
+function Photo({ engine, scene, is, choosePhoto }: PhotoProps) {
+  const cells = use(CellsContext);
+  const said = useWatch(engine, "scene.sky", { scene: scene.id, t: 0 });
+  const found = said && !("refused" in said) ? said.photo : null;
+  const does = "scene.setSkyPhoto";
+  const its = (to: object) => ({ scene: scene.id, ...to });
+  const check = (name: "shown" | "sun", says: string) => (
+    <label>
+      <input
+        type="checkbox"
+        data-do={does}
+        checked={is[name]}
+        onChange={({ target }) =>
+          void cells?.run({ name: does, args: its({ [name]: target.checked }) } as Command)
+        }
+      />
+      {says}
+    </label>
+  );
+  const [turn = 0, high = 0] = found?.sun ?? [];
+  const side = turn < 0 ? "left" : "right";
+  return (
+    <p data-sky-photo>
+      {is.name || "A photo"} {found && found.width > 0 && `${found.width} × ${found.height} `}
+      {found?.state === "waiting" && "is read… "}
+      <Do name="picture.add" onClick={choosePhoto} aria-label="Another photo of all around">
+        Another…
+      </Do>{" "}
+      <Numbers
+        as="number"
+        unit="° to the right"
+        step={0.5}
+        min={-360}
+        max={360}
+        labels={["Turned"]}
+        values={[is.turn]}
+        show={(x) => brief(x, 2)}
+        does={does}
+        args={([turn]) => its({ turn })}
+      />{" "}
+      <Numbers
+        as="number"
+        unit="lux"
+        step={Math.max(is.lux / 200, 0.01)}
+        min={0}
+        max={1e6}
+        labels={["Light on the floor"]}
+        values={[is.lux]}
+        show={(x) => brief(x, 2)}
+        does={does}
+        args={([lux]) => its({ lux })}
+      />{" "}
+      {check("shown", "Show it behind everything")}{" "}
+      {!is.shown && (
+        <ColorField
+          engine={engine}
+          label="Color behind everything"
+          does={does}
+          color={scene.skyColor ?? BLACK}
+          args={(color) => its({ color })}
+        />
+      )}{" "}
+      {check("sun", "Its sun throws shadows")}{" "}
+      {found?.state === "ready" && (
+        <span data-sun>
+          {found.sun
+            ? `It is ${short(high, 1)}° high and ${short(Math.abs(turn), 1)}° to the ${side}.`
+            : "No sun was found in it."}
+        </span>
+      )}
+      {found?.why && <span role="alert">{found.why}</span>}
+    </p>
   );
 }
 

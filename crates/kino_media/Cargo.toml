@@ -16,6 +16,7 @@ workspace = true
 av1 = ["dep:rav1e"]
 
 [dependencies]
+exr.workspace = true
 image-webp.workspace = true
 png.workspace = true
 rav1e = { workspace = true, optional = true }

@@ -36,6 +36,7 @@ mod scene;
 pub(crate) mod set;
 mod shot;
 mod shot_number;
+mod sky_photo;
 pub(crate) mod spin;
 mod trim;
 pub(crate) mod turning;
@@ -59,7 +60,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera aim expose hour scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
+    film project entity camera aim expose hour sky_photo scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
 }
 
 const _: () = all_different(ABOUT);

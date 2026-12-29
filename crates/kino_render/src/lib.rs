@@ -15,6 +15,9 @@ mod needs;
 #[cfg(test)]
 mod needs_tests;
 mod paints;
+mod photo;
+#[cfg(test)]
+mod photo_tests;
 mod pictures;
 mod rows;
 #[cfg(test)]

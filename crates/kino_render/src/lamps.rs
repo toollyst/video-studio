@@ -7,7 +7,7 @@
 
 use std::f64::consts::PI;
 
-use kino_frame::{Lamp, Light};
+use kino_frame::{Lamp, Light, Photo};
 use kino_math::{dot, log2, pow, sqrt, subtract, unit};
 
 use crate::scene_pass::{Axes, BRIGHTEST, seen_from};
@@ -66,13 +66,21 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     let faint = faint(lights);
     for (at, light) in lights.iter().enumerate() {
         let number = all.rows.len();
-        let row = match *light {
+        let light = match *light {
+            // Whoever has the photo says better how much comes from where.
+            Light::Photo(Photo { lux, .. }) => Light::Around {
+                lux,
+                color: [1.0; 3],
+            },
+            light => light,
+        };
+        let row = match light {
             Light::Around { lux, color } if around.is_none() => {
                 around = sent(lux, color, seen.white);
                 left_out += u32::from(around.is_none());
                 continue;
             }
-            Light::Around { .. } => None,
+            Light::Around { .. } | Light::Photo(_) => None,
             Light::Sun {
                 toward, lux, color, ..
             } => {

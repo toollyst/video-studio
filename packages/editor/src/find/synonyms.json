@@ -56,6 +56,9 @@
   "sunrise sunset dusk dawn golden hour time of day stars clouds 해돋이 노을 새벽 저녁 아침 별 구름": [
     "scene.setHour"
   ],
+  "hdri hdr exr environment map ibl panorama skybox 환경맵 파노라마 배경 사진": [
+    "scene.setSkyPhoto"
+  ],
   "latitude longitude compass 위도 경도 방위": ["location.setEarth"],
   "dark night indoors window sun 어둡게 밤 실내 창문 햇빛": ["scene.setDaylight"],
   "iso aperture shutter 조리개 셔터 감도": ["camera.setExposure"],

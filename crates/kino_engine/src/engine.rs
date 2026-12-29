@@ -22,7 +22,7 @@ use crate::answer::{answer, files_as_text, line, refused};
 use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
 use crate::problems::Lines;
-use crate::sample::daylight;
+use crate::sample::{SkyIs, daylight};
 
 #[cfg(test)]
 pub(crate) mod answer_tests;
@@ -742,7 +742,16 @@ impl Engine {
         if is_scene {
             let shines = all.hour.as_ref().map(|hour| self.skies.at(hour));
             let is = all.daylight.unwrap_or_default();
-            daylight(&mut all.moment, is, shines);
+            let sky = match (shines, &all.photo) {
+                (Some(shines), _) => SkyIs::Hour(shines),
+                (None, Some(photo)) => {
+                    let album = self.album.get_mut();
+                    let found = album.look(&self.gpu, &photo.light).found;
+                    SkyIs::Photo(photo, found.and_then(|found| found.sun))
+                }
+                (None, None) => SkyIs::Day,
+            };
+            daylight(&mut all.moment, is, sky);
             // The light stays, so that what is put in front of a color is not black.
             if let Some(sky) = all.sky {
                 all.moment.background = Behind::Screen(sky);

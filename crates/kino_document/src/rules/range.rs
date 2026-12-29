@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 60] = [
+pub const LIMITS: [&str; 62] = [
     "power",
     "size.box",
     "size.plane",
@@ -70,6 +70,8 @@ pub const LIMITS: [&str; 60] = [
     "sky.date",
     "sky.haze",
     "sky.cover",
+    "sky.turn",
+    "sky.lux",
     "earth.lat",
     "earth.long",
     "earth.north",
@@ -339,6 +341,18 @@ pub fn haze(is: f64) -> Vec<Limit> {
 #[must_use]
 pub fn cover(is: f64) -> Vec<Limit> {
     between("sky.cover", "", "cover", &[is], [0.0, 1.0])
+}
+
+/// How far the photo of a sky is turned, in degrees.
+#[must_use]
+pub fn sky_turn(is: f64) -> Vec<Limit> {
+    between("sky.turn", "", "turn", &[is], [-360.0, 360.0])
+}
+
+/// How much light such a photo gives. The sun straight above is about 120 000.
+#[must_use]
+pub fn sky_lux(is: f64) -> Vec<Limit> {
+    between("sky.lux", "", "lux", &[is], [0.0, 1_000_000.0])
 }
 
 /// The day of a scene.
@@ -707,6 +721,11 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 each(&to, &clouds.cover, cover);
             }
             say(&[field("sky"), field("date")], date(&sky.date));
+            if let Some(photo) = &sky.photo {
+                let to = |name| [field("sky"), field("photo"), field(name)];
+                say(&to("turn"), sky_turn(photo.turn));
+                say(&to("lux"), sky_lux(photo.lux));
+            }
         }
         Place::Location(id) if let Some(location) = project.locations.get(&id) => {
             say(&[field("north")], north(location.north));

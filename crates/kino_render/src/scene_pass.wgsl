@@ -20,6 +20,8 @@ struct kino_Input {
     right: vec4f,
     up: vec4f,
     back: vec4f,
+    // The cosine and the sine of how far to the right the light from all around is turned.
+    around_turn: vec4f,
 }
 
 // One light.
@@ -364,9 +366,11 @@ fn kino_shadow(lamp: kino_Lamp, here: vec3f, faces: vec3f, turn: vec2f) -> f32 {
     return light;
 }
 
-// A way in the world, of one that the camera sees.
-fn kino_in_world(v: vec3f) -> vec3f {
-    return v.x * kino_input.right.xyz + v.y * kino_input.up.xyz + v.z * kino_input.back.xyz;
+// A way that the camera sees, as one in the light from all around.
+fn kino_in_sky(v: vec3f) -> vec3f {
+    let way = v.x * kino_input.right.xyz + v.y * kino_input.up.xyz + v.z * kino_input.back.xyz;
+    let turn = kino_input.around_turn.xy;
+    return vec3f(dot(way.xz, turn), way.y, dot(way.zx, vec2f(turn.x, -turn.y)));
 }
 
 // How much more of the light from all around something matte gets that faces `n`.
@@ -374,7 +378,7 @@ fn kino_evenly_lit(n: vec3f) -> vec3f {
     if !kino_has_sky {
         return vec3f(1.0);
     }
-    return textureSampleLevel(kino_mattes, kino_evenly, kino_in_world(n), 0.0).rgb;
+    return textureSampleLevel(kino_mattes, kino_evenly, kino_in_sky(n), 0.0).rgb;
 }
 
 // The same for a mirror that is as rough as `r`.
@@ -391,7 +395,7 @@ fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f {
     let first = min(floor(r * 4.0), 3.0);
     let part = (r * r * 16.0 - first * first) / (2.0 * first + 1.0);
     let level = first + select(part, part * part, first == 0.0);
-    let light = textureSampleLevel(kino_mirrors, kino_evenly, kino_in_world(way), level).rgb;
+    let light = textureSampleLevel(kino_mirrors, kino_evenly, kino_in_sky(way), level).rgb;
     // Nothing comes through the thing itself.
     let open = saturate(1.0 + dot(normalize(way), kino_faces));
     return light * open * open;

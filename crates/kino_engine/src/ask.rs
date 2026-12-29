@@ -271,7 +271,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "camera.lens" => answer_lens(project, LensOf::read(args)?),
-        "scene.sky" => answer_sky(project, &SkyOf::read(args)?),
+        "scene.sky" => answer_sky(project, around, &SkyOf::read(args)?),
         "camera.exposure" => answer_exposure(project, &ExposureOf::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {

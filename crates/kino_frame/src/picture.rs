@@ -13,6 +13,8 @@ pub enum PictureKind {
     Flat8,
     /// A float of 16 bits each.
     Light16f,
+    /// Light without how opaque it is: 9 bits each, and 5 for one exponent of all three.
+    Light9e5,
 }
 
 /// How large a picture is and what its numbers mean. Its levels follow from that: the largest
@@ -28,6 +30,10 @@ pub struct PictureShape {
 }
 
 impl PictureShape {
+    /// What the numbers of a picture of a whole sky are to be multiplied with. Then it gives a
+    /// level floor one lux. The sun in it would be too bright without that.
+    pub const SKY: f32 = 16.0;
+
     /// How many levels there are.
     #[must_use]
     pub fn levels(&self) -> u32 {

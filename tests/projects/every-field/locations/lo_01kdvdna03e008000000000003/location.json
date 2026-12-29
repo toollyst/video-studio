@@ -1,5 +1,5 @@
 {
-  "format": "location/2",
+  "format": "location/3",
   "id": "lo_01kdvdna03e008000000000003",
   "name": "Stage",
   "order": "a0",
@@ -11,7 +11,8 @@
     "haze": 2,
     "sun": "pl_01kdvdna0be00800000000000b",
     "moon": "pl_01kdvdna0ae00800000000000a",
-    "clouds": {"cover":0.4,"height":1500}
+    "clouds": {"cover":0.4,"height":1500},
+    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false}
   },
   "north": 30,
   "latlong": [52.5,13.4],

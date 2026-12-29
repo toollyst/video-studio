@@ -59,7 +59,15 @@ impl Drawn {
         let disc = point.map_or([0.0; 3], |_| sky.disc);
         let alone = self.alone;
         let pipeline = self.pipelines.borrow_mut()[usize::from(has_stars)]
-            .get_or_insert_with(|| pipeline(gpu, format, has_stars, alone))
+            .get_or_insert_with(|| {
+                let shader = wgpu::include_wgsl!("sky.wgsl");
+                let constants = [
+                    ("kino_has_stars", f64::from(u8::from(has_stars))),
+                    ("kino_above", Sky::ABOVE as f64),
+                    ("kino_dip", Sky::DIP),
+                ];
+                pipeline(gpu, shader, &layout(gpu), (format, alone, &constants))
+            })
             .clone();
         let (input, texture, group) = self.on_card.get_or_insert_with(|| {
             let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -165,28 +173,24 @@ fn layout(gpu: &Gpu) -> wgpu::BindGroupLayout {
         })
 }
 
-fn pipeline(
+/// What draws all that is around over a whole picture, or only where nothing stands before it when
+/// it is not `alone`.
+pub(crate) fn pipeline(
     gpu: &Gpu,
-    format: wgpu::TextureFormat,
-    has_stars: bool,
-    alone: bool,
+    shader: wgpu::ShaderModuleDescriptor<'_>,
+    layout: &wgpu::BindGroupLayout,
+    (format, alone, constants): (wgpu::TextureFormat, bool, &[(&str, f64)]),
 ) -> wgpu::RenderPipeline {
-    let shader = wgpu::include_wgsl!("sky.wgsl");
     let shader = gpu.device.create_shader_module(shader);
     let layout = gpu
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("sky"),
-            bind_group_layouts: &[Some(&layout(gpu))],
+            bind_group_layouts: &[Some(layout)],
             immediate_size: 0,
         });
-    let constants = [
-        ("kino_has_stars", f64::from(u8::from(has_stars))),
-        ("kino_above", Sky::ABOVE as f64),
-        ("kino_dip", Sky::DIP),
-    ];
     let options = wgpu::PipelineCompilationOptions {
-        constants: &constants,
+        constants,
         ..Default::default()
     };
     gpu.device

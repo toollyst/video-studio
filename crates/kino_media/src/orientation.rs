@@ -88,16 +88,25 @@ fn said(exif: &[u8]) -> Option<u8> {
 #[must_use]
 pub fn upright(points: Points, size: [u32; 2], orientation: u8) -> Points {
     match points {
-        Points::Eight(points) => Points::Eight(turned(points, size, orientation)),
-        Points::Sixteen(points) => Points::Sixteen(turned(points, size, orientation)),
+        Points::Eight(points) => Points::Eight(in_fours(points, size, orientation)),
+        Points::Sixteen(points) => Points::Sixteen(in_fours(points, size, orientation)),
+        Points::Light(mut points) => {
+            let new = turned(&mut points, size, orientation);
+            Points::Light(new.unwrap_or(points))
+        }
     }
 }
 
-fn turned<T: Copy + Default>(mut points: Vec<T>, size: [u32; 2], orientation: u8) -> Vec<T> {
+fn in_fours<T: Copy + Default>(mut points: Vec<T>, size: [u32; 2], orientation: u8) -> Vec<T> {
+    let new = turned(points.as_chunks_mut::<4>().0, size, orientation);
+    new.map_or(points, Vec::into_flattened)
+}
+
+/// Turns them where they are, or gives new ones.
+fn turned<P: Copy + Default>(from: &mut [P], size: [u32; 2], orientation: u8) -> Option<Vec<P>> {
     /// A large picture is moved in squares, because each step down in it is far in memory.
     const SQUARE: usize = 64;
     let [width, height] = size.map(|x| x as usize);
-    let from = points.as_chunks_mut::<4>().0;
     match orientation {
         2 => from.chunks_mut(width).for_each(<[_]>::reverse),
         3 => from.reverse(),
@@ -108,8 +117,7 @@ fn turned<T: Copy + Default>(mut points: Vec<T>, size: [u32; 2], orientation: u8
             }
         }
         5..=8 => {
-            let mut new = vec![T::default(); points.len()];
-            let (from, to) = (points.as_chunks::<4>().0, new.as_chunks_mut::<4>().0);
+            let mut to = vec![P::default(); from.len()];
             let (from_right, from_below) = (orientation >= 7, matches!(orientation, 6 | 7));
             for top in (0..width).step_by(SQUARE) {
                 for left in (0..height).step_by(SQUARE) {
@@ -122,11 +130,11 @@ fn turned<T: Copy + Default>(mut points: Vec<T>, size: [u32; 2], orientation: u8
                     }
                 }
             }
-            return new;
+            return Some(to);
         }
         _ => {}
     }
-    points
+    None
 }
 
 #[cfg(test)]

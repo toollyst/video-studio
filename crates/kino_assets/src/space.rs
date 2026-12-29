@@ -55,6 +55,7 @@ fn simple(marks: &Marks) -> Option<Space> {
     if marks.srgb {
         return Some(Space::Srgb);
     }
+    // Light that comes from colors of its own is taken for the nearest that is known here.
     let same = |all: [u32; 8]| all.iter().zip(REC709).all(|(a, b)| a.abs_diff(b) <= 100);
     match marks.gamma {
         _ if !marks.primaries.is_none_or(same) => None,

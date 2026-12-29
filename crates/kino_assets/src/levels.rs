@@ -38,6 +38,24 @@ pub struct Levels {
 }
 
 impl Levels {
+    /// Those of light that is written by [`shared`] already.
+    pub(crate) fn of_light(shape: PictureShape, bytes: Vec<u8>) -> Self {
+        Self {
+            shape,
+            normals: false,
+            level: 0,
+            next: Some(bytes),
+        }
+    }
+
+    /// The same picture from its second level on.
+    pub(crate) fn without_first(mut self) -> Self {
+        self.next();
+        self.shape.size = self.shape.level(1);
+        self.level = 0;
+        self
+    }
+
     /// `curved` is whether the numbers go along the curve of sRGB.
     pub(crate) fn new(shape: PictureShape, points: Points, curved: bool, normals: bool) -> Self {
         let mut levels = Self {
@@ -80,6 +98,20 @@ impl Levels {
                     }
                 }
                 bytes
+            }
+            Points::Light(points) => {
+                let one = |point: [f32; 3]| {
+                    let [r, g, b] = if self.normals {
+                        facing(point.map(|x| 2.0 * x - 1.0), false)[..3]
+                            .try_into()
+                            .unwrap_or(point)
+                    } else {
+                        point
+                    };
+                    let a = if self.normals { 0.0 } else { 1.0 };
+                    [r, g, b, a].map(half)
+                };
+                points.into_iter().flat_map(one).flatten().collect()
             }
             Points::Sixteen(numbers) => {
                 let lights: Vec<f32> = (0..=65535)
@@ -141,6 +173,8 @@ impl Levels {
             PictureKind::Curved8 if i < 3 => CURVE.0[usize::from(point[i])],
             PictureKind::Curved8 | PictureKind::Flat8 => f32::from(point[i]) / 255.0,
             PictureKind::Light16f => whole([point[2 * i], point[2 * i + 1]]),
+            PictureKind::Light9e5 if i < 3 => apart([point[0], point[1], point[2], point[3]])[i],
+            PictureKind::Light9e5 => 1.0,
         });
         if !self.normals {
             return is;
@@ -166,6 +200,7 @@ impl Levels {
             }
             PictureKind::Flat8 => to.extend(is.map(byte)),
             PictureKind::Light16f => to.extend(is.map(half).as_flattened()),
+            PictureKind::Light9e5 => to.extend(shared([is[0], is[1], is[2]])),
         }
     }
 }
@@ -213,9 +248,38 @@ fn parts(from: u32, to: u32) -> Vec<(usize, [f32; 3])> {
     (0..to).map(one).collect()
 }
 
-/// A number from 0 to 1 in 16 bits. The nearest one, and of two the even one.
+/// Light with 9 bits each and one exponent for all three, as a graphics card reads it.
+pub(crate) fn shared(c: [f32; 3]) -> [u8; 4] {
+    let c = c.map(|x| x.clamp(0.0, 65_408.0));
+    let most = c[0].max(c[1]).max(c[2]);
+    // The exponent of the largest, and at least the smallest there is.
+    let two = ((most.to_bits() >> 23) as i32 - 127).max(-16);
+    let by = |two: i32| f32::from_bits(((8 - two + 127) as u32) << 23);
+    // Rounded up it can need one more.
+    let two = two + i32::from((most * by(two)).round() >= 512.0);
+    let [r, g, b] = c.map(|x| (x * by(two)).round() as u32);
+    (r | g << 9 | b << 18 | ((two + 16) as u32) << 27).to_le_bytes()
+}
+
+fn apart(bytes: [u8; 4]) -> [f32; 3] {
+    let is = u32::from_le_bytes(bytes);
+    let by = f32::from_bits(((is >> 27) + 127 - 24) << 23);
+    [is, is >> 9, is >> 18].map(|x| (x & 0x1ff) as f32 * by)
+}
+
+/// A number in 16 bits. The nearest one, and of two the even one. What is too large for that is the
+/// largest there is.
 fn half(x: f32) -> [u8; 2] {
-    let bits = x.to_bits();
+    if x < 0.0 {
+        let [low, high] = half(-x);
+        return [low, high | 0x80];
+    }
+    let bits = if x.is_nan() {
+        0
+    } else {
+        x.min(65_504.0).to_bits()
+    };
+    let x = f32::from_bits(bits);
     let exponent = (bits >> 23) as i32 - 112;
     if exponent <= 0 {
         return ((x * 16_777_216.0).round_ties_even() as u16).to_le_bytes();
@@ -230,8 +294,9 @@ fn half(x: f32) -> [u8; 2] {
 
 fn whole(bytes: [u8; 2]) -> f32 {
     let is = u32::from(u16::from_le_bytes(bytes));
-    match (is >> 10, is & 0x3ff) {
+    let light = match (is >> 10 & 31, is & 0x3ff) {
         (0, part) => part as f32 / 16_777_216.0,
         (exponent, part) => f32::from_bits((exponent + 112) << 23 | part << 13),
-    }
+    };
+    if is >> 15 == 1 { -light } else { light }
 }

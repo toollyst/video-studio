@@ -44,7 +44,8 @@ define! {
     SetSky {
         /// The scene.
         scene: SceneId,
-        /// A day, the sky at an hour, or one color. `scene.setHour` says which hour.
+        /// A day, the sky at an hour, one color, or the photo that the scene had. `scene.setHour`
+        /// says which hour, and `scene.setSkyPhoto` which photo.
         sky: Json => [
             r#"{"kind":"color","color":{"space":"srgb","v":[0,0,0.2]}}"#,
             r#"{"kind":"day"}"#,
@@ -87,7 +88,13 @@ fn create(work: &mut Work, args: Create) -> Done {
         order: at_the_end(all.map(|scene| &scene.order))?,
         location,
         sky: match args.sky {
-            Some(sky) => known_sky(sky)?,
+            Some(sky) => match known_sky(sky)? {
+                Sky { kind, .. } if kind.as_deref() == Some("photo") => {
+                    let why = "a new scene has no photo of a sky yet";
+                    return Err(Refusal::bad(why).fix("scene.setSkyPhoto gives it one"));
+                }
+                sky => sky,
+            },
             None => Sky::default(),
         },
         ..Scene::default()
@@ -107,6 +114,10 @@ fn set_number(work: &mut Work, SetNumber { scene: id, number }: SetNumber) -> Do
 fn set_sky(work: &mut Work, SetSky { scene: id, sky }: SetSky) -> Done {
     let Sky { kind, color, .. } = known_sky(sky)?;
     let old = work.scene(id)?.sky.clone();
+    if kind.as_deref() == Some("photo") && old.photo.is_none() {
+        let why = "this scene has no photo of a sky yet";
+        return Err(Refusal::bad(why).fix("scene.setSkyPhoto says which one"));
+    }
     let sky = Sky { kind, color, ..old };
     work.set(Place::Scene(id), &[Step::Field("sky")], &sky)
 }
@@ -117,11 +128,11 @@ fn known_sky(sky: Json) -> Done<Sky> {
         return Err(Refusal::bad("\"sky\" should be a group in { }"));
     };
     let has_color = match sky.get("kind").and_then(|kind| kind.is.text()) {
-        Some("day" | "hour") => false,
+        Some("day" | "hour" | "photo") => false,
         Some("color") => true,
         _ => {
             let why = "\"sky\" should say its \"kind\"";
-            return Err(Refusal::bad(why).fix("the kinds are day, hour and color"));
+            return Err(Refusal::bad(why).fix("the kinds are day, hour, photo and color"));
         }
     };
     if all.len() != 1 + usize::from(has_color) {

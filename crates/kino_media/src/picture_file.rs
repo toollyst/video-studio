@@ -7,12 +7,15 @@ use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
+use crate::exr::{self, is_exr};
+use crate::hdr::{self, is_hdr};
 use crate::orientation::{exif_of_jpeg, exif_of_png, marks as marks_of, orientation};
 
 /// The longest side of a picture that is read.
 pub const LONGEST_SIDE: u32 = 16384;
 /// So many bytes can its points have, with 4 numbers each.
 const MOST_BYTES: u64 = 1 << 30;
+const MOST_LIGHT: u64 = 16384 * 8192 * 12;
 /// Enough for the profile of a printer, which is the longest thing in front of the points.
 const MOST_ABOUT: usize = 8 << 20;
 
@@ -23,6 +26,10 @@ pub enum PictureFormat {
     Png,
     Jpeg,
     Webp,
+    /// Light with 8 bits and an exponent, as Radiance writes it.
+    Hdr,
+    /// Light in floats: OpenEXR.
+    Exr,
 }
 
 impl PictureFormat {
@@ -33,6 +40,8 @@ impl PictureFormat {
             Self::Png => "png",
             Self::Jpeg => "jpg",
             Self::Webp => "webp",
+            Self::Hdr => "hdr",
+            Self::Exr => "exr",
         }
     }
 }
@@ -61,7 +70,7 @@ pub struct AboutPicture {
     pub size: [u32; 2],
     /// How it has to be turned to stand upright: 1 to 8 as in EXIF, where 1 is not at all.
     pub orientation: u8,
-    /// How many bits each number is read with: 8 or 16.
+    /// How many bits each number is read with: 8 or 16, and 32 where it is light.
     pub bits: u32,
     /// What it says about its colors.
     pub marks: Marks,
@@ -81,12 +90,14 @@ impl AboutPicture {
 }
 
 /// The points of a picture from the top left on: red, green, blue and opacity.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Points {
     /// With 8 bits.
     Eight(Vec<u8>),
     /// With 16 bits.
     Sixteen(Vec<u16>),
+    /// Light without a limit: only red, green and blue.
+    Light(Vec<[f32; 3]>),
 }
 
 /// Why a file cannot be used as a picture.
@@ -107,9 +118,9 @@ impl NoPicture {
     }
 }
 
-type Done<T> = Result<T, NoPicture>;
+pub(crate) type Done<T> = Result<T, NoPicture>;
 
-fn bad(why: impl ToString) -> NoPicture {
+pub(crate) fn bad(why: impl ToString) -> NoPicture {
     NoPicture::Bad(why.to_string())
 }
 
@@ -151,6 +162,9 @@ pub fn about_picture(bytes: &[u8]) -> Done<AboutPicture> {
             marks,
         });
     }
+    if let Some((about, _)) = light(bytes)? {
+        return Ok(about);
+    }
     let (format, size, orientation, icc) = if bytes.starts_with(&[0xff, 0xd8]) {
         let (jpeg, size) = open_jpeg(bytes)?;
         let turned = exif_of_jpeg(bytes).map_or(1, orientation);
@@ -167,7 +181,7 @@ pub fn about_picture(bytes: &[u8]) -> Done<AboutPicture> {
         }
         (PictureFormat::Webp, size, orientation(exif), icc)
     } else {
-        return Err(bad("this is no PNG, JPEG or WebP"));
+        return Err(bad("this is no PNG, JPEG, WebP, HDR or EXR"));
     };
     let marks = Marks {
         icc,
@@ -189,6 +203,16 @@ pub fn about_picture(bytes: &[u8]) -> Done<AboutPicture> {
 pub fn read_picture(bytes: &[u8]) -> Done<Points> {
     if bytes.starts_with(b"\x89PNG") {
         return points_of_png(bytes);
+    }
+    if let Some((about, read)) = light(bytes)? {
+        let [width, height] = about.size.map(|side| side as usize);
+        let mut points = Vec::new();
+        // It is much, and a browser can have less than that.
+        let room = points.try_reserve_exact(width * height);
+        room.map_err(|_| NoPicture::Large("there is not enough memory for it".into()))?;
+        points.resize(width * height, [0.0; 3]);
+        read(bytes, width, &mut points)?;
+        return Ok(Points::Light(points));
     }
     if bytes.starts_with(&[0xff, 0xd8]) {
         let (mut jpeg, [width, height]) = open_jpeg(bytes)?;
@@ -213,6 +237,51 @@ pub fn read_picture(bytes: &[u8]) -> Done<Points> {
     Ok(Points::Eight(points))
 }
 
+/// Reads all points of a picture that is so wide, into as many as it has.
+type ReadLight = fn(&[u8], usize, &mut [[f32; 3]]) -> Done<()>;
+
+/// What there is to know of a file with light, and how it is read. `None` when it is none.
+fn light(bytes: &[u8]) -> Done<Option<(AboutPicture, ReadLight)>> {
+    let (format, size, orientation, primaries, read): (_, _, _, _, ReadLight) = if is_hdr(bytes) {
+        let head = hdr::head(bytes)?;
+        let (turned, primaries) = (head.orientation, head.primaries);
+        (
+            PictureFormat::Hdr,
+            head.size,
+            turned,
+            primaries,
+            hdr::points,
+        )
+    } else if is_exr(bytes) {
+        let head = exr::head(bytes)?;
+        (
+            PictureFormat::Exr,
+            head.size,
+            1,
+            head.primaries,
+            exr::points,
+        )
+    } else {
+        return Ok(None);
+    };
+    let marks = Marks {
+        gamma: Some(100_000),
+        primaries: primaries.map(|is| {
+            let [rx, ry, gx, gy, bx, by, wx, wy] = is.map(|x| (x * 1e5).round() as u32);
+            [wx, wy, rx, ry, gx, gy, bx, by]
+        }),
+        ..Marks::default()
+    };
+    let about = AboutPicture {
+        format,
+        size: fits(size, 32)?,
+        orientation,
+        bits: 32,
+        marks,
+    };
+    Ok(Some((about, read)))
+}
+
 fn fits(size: [u32; 2], bits: u32) -> Done<[u32; 2]> {
     let [width, height] = size;
     if size.contains(&0) {
@@ -224,11 +293,16 @@ fn fits(size: [u32; 2], bits: u32) -> Done<[u32; 2]> {
             "it has {width} × {height} points, and {most}"
         )));
     }
-    let needs = u64::from(width) * u64::from(height) * u64::from(bits / 2);
-    if needs > MOST_BYTES {
+    // Light has three floats for each point, and can have more: a sky is twice as wide as high.
+    let (each, most) = match bits {
+        32 => (12, MOST_LIGHT),
+        _ => (bits / 2, MOST_BYTES),
+    };
+    let needs = u64::from(width) * u64::from(height) * u64::from(each);
+    if needs > most {
         let why = format!("its {width} × {height} points with {bits} bits need {needs} bytes");
         return Err(NoPicture::Large(format!(
-            "{why}, and up to {MOST_BYTES} can be read"
+            "{why}, and up to {most} can be read"
         )));
     }
     Ok(size)

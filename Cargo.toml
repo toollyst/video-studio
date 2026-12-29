@@ -28,6 +28,7 @@ kino_session = { path = "crates/kino_session" }
 kino_shade = { path = "crates/kino_shade" }
 kino_store = { path = "crates/kino_store" }
 
+exr = { version = "1.74.3", default-features = false }
 flate2 = "1.1"
 image-webp = "0.2.5"
 libm = "0.2.16"
@@ -88,6 +89,9 @@ opt-level = 3
 # And through those of a shape.
 [profile.dev.package.kino_mesh]
 opt-level = 2
+[profile.dev.package.exr]
+debug = false
+opt-level = 3
 [profile.dev.package.zune-jpeg]
 debug = false
 opt-level = 3

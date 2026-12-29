@@ -2176,7 +2176,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/22\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/23\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2267,6 +2267,22 @@ export const TABLE = [
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"sky\":{\"kind\":\"color\",\"color\":{\"space\":\"srgb\",\"v\":[0,0,0.2]}}}",
+  },
+  {
+    name: "scene.setSkyPhoto", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "하늘 사진 바꾸기", en: "Change the photo of a sky" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "asset", is: "a text", needed: false },
+      { name: "name", is: "a text", needed: false },
+      { name: "turn", is: "a number", needed: false },
+      { name: "lux", is: "a number", needed: false },
+      { name: "shown", is: "true or false", needed: false },
+      { name: "sun", is: "true or false", needed: false },
+      { name: "color", is: "as in the example", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"asset\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"name\":\"field.hdr\",\"turn\":90,\"lux\":20000,\"shown\":false,\"sun\":false,\"color\":{\"space\":\"srgb\",\"v\":[0,0,0.2]}}",
   },
   {
     name: "scene.sky", kind: "question", permission: "see", cost: "quick", cancel: false,

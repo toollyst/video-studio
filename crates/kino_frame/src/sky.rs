@@ -3,6 +3,41 @@ use std::fmt;
 
 use kino_math::{Mat3, cos, sin};
 
+use crate::PictureKey;
+
+/// A photo of all that is around. In it, what is ahead is in the middle, what is behind is at its
+/// left and right edges, and what is above is at the upper one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Photo {
+    /// One that gives a level floor one lux, see [`crate::PictureShape::SKY`].
+    pub picture: PictureKey,
+    /// By how many degrees it is turned to the right.
+    pub turn: f64,
+    /// How many times as much light there is.
+    pub lux: f32,
+}
+
+impl Photo {
+    /// A way in the photo as one in the world.
+    #[must_use]
+    pub fn in_world(&self, way: [f64; 3]) -> [f64; 3] {
+        turned(way, self.turn)
+    }
+
+    /// The other way around.
+    #[must_use]
+    pub fn from_world(&self, way: [f64; 3]) -> [f64; 3] {
+        turned(way, -self.turn)
+    }
+}
+
+/// So many degrees to the right, for somebody who stands upright.
+fn turned([x, y, z]: [f64; 3], by: f64) -> [f64; 3] {
+    let by = by.to_radians();
+    let (s, c) = (sin(by), cos(by));
+    [x * c - z * s, y, z * c + x * s]
+}
+
 /// What is seen behind everything where there is a sky. All light is in cd/m² and in the
 /// primaries that everything is calculated in.
 #[derive(Clone, PartialEq)]

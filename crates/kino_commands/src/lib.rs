@@ -88,6 +88,8 @@ mod shot_tests;
 #[cfg(test)]
 mod silent_tests;
 #[cfg(test)]
+mod sky_photo_tests;
+#[cfg(test)]
 mod span_tests;
 #[cfg(test)]
 mod spin_tests;

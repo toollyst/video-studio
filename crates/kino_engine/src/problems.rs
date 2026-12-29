@@ -194,8 +194,9 @@ pub fn check(
             "the picture \"{}\" is not there: {place} is missing",
             on.called()
         );
-        let fix = "put the file back, or take the picture out of the material";
-        let is = Broken::new(Rule::There, Place::Project, Vec::new(), say, fix);
+        let whose = on.whose();
+        let fix = format!("put the file back, or take the picture out of the {whose}");
+        let is = Broken::new(Rule::There, Place::Project, Vec::new(), say, &fix);
         broken.push(on.broken(is));
     }
     for (home, row) in project.rows.values() {

@@ -25,7 +25,7 @@ const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1598;
+const FIRST_KB: usize = 1606;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -237,7 +237,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // A sky at an hour, with the sun, the air and the stars, took 22: 20 of the engine and 2 of the
 // page.
 // The light of that sky from every side, on what is matte and in what mirrors, took 6 of the engine.
-const EVERYTHING_KB: usize = 2073;
+// Photos of skies took 111: 103 of what reads pictures and sounds, with the many ways a photo of
+// more than eight bits is packed, and 8 of the engine and the page.
+const EVERYTHING_KB: usize = 2184;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
@@ -254,7 +256,7 @@ const SHAPES: &str = "crates/kino_document/src/shapes";
 const NO_RECORDS: [&str; 4] = ["Body", "Calc", "Set", "Value"];
 
 /// What reads pictures. It is in the part that comes later, and in no other.
-const READERS: [&str; 4] = ["zune_jpeg", "image_webp", "png", "fdeflate"];
+const READERS: [&str; 5] = ["zune_jpeg", "image_webp", "png", "fdeflate", "exr"];
 /// So many crates have a line of their own.
 const LINES: usize = 15;
 /// What was counted for each commit, to compare the next ones with.

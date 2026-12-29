@@ -225,6 +225,9 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const label = "Hour of the day: 18.5 is half past six";
     return [{ arg: "time", label, type: "number", as }];
   },
+  "scene.setSkyPhoto": () => [
+    { arg: "turn", label: "How far it is turned to the right, in degrees", type: "number" },
+  ],
   "scene.deleteHour": () => [inTime("t", "At which moment of the scene")],
   "location.setEarth": () => [
     {

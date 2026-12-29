@@ -7,19 +7,31 @@ use kino_math::color::Space;
 /// Changes with the way a picture is made ready.
 const FORMAT: &str = "kino-picture/1";
 
-const KINDS: [(&str, PictureKind); 3] = [
+const KINDS: [(&str, PictureKind); 4] = [
     ("curved8", PictureKind::Curved8),
     ("flat8", PictureKind::Flat8),
     ("light16f", PictureKind::Light16f),
+    ("light9e5", PictureKind::Light9e5),
 ];
 
+/// The sun in a picture of the sky.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sun {
+    /// From where it comes, when the middle of the picture is ahead, which is against z.
+    pub toward: [f32; 3],
+    /// How much of its light is on what faces it, for one lux on a level floor.
+    pub light: [f32; 3],
+}
+
 /// What a picture is once it is ready.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Found {
     /// How large it is and what its numbers mean.
     pub shape: PictureShape,
     /// Whether nothing in the file says what its colors are.
     pub guessed: bool,
+    /// The sun, when it is a picture of the sky with one.
+    pub sun: Option<Sun>,
 }
 
 impl Found {
@@ -33,15 +45,37 @@ impl Found {
         let space = space.map_or("data", |(name, _)| name);
         let guessed = if self.guessed { "guessed" } else { "said" };
         let [width, height] = size;
-        format!("{FORMAT} {width} {height} {kind} {space} {guessed}\n")
+        let mut line = format!("{FORMAT} {width} {height} {kind} {space} {guessed}");
+        for x in self
+            .sun
+            .iter()
+            .flat_map(|sun| [sun.toward, sun.light])
+            .flatten()
+        {
+            line += &format!(" {:x}", x.to_bits());
+        }
+        line + "\n"
     }
 
     /// Reads such a line. `None` when another version made it.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
         let all: Vec<_> = line.trim_end().split(' ').collect();
-        let [FORMAT, width, height, kind, space, guessed] = all[..] else {
+        let (is, sun) = all.split_at_checked(6)?;
+        let [FORMAT, width, height, kind, space, guessed] = *is else {
             return None;
+        };
+        let sun: Option<Vec<_>> = sun
+            .iter()
+            .map(|x| Some(f32::from_bits(u32::from_str_radix(x, 16).ok()?)))
+            .collect();
+        let sun = match sun?[..] {
+            [] => None,
+            [x, y, z, r, g, b] => Some(Sun {
+                toward: [x, y, z],
+                light: [r, g, b],
+            }),
+            _ => return None,
         };
         let shape = PictureShape {
             size: [width.parse().ok()?, height.parse().ok()?],
@@ -54,6 +88,7 @@ impl Found {
         (!shape.size.contains(&0)).then_some(Self {
             shape,
             guessed: guessed == "guessed",
+            sun,
         })
     }
 }

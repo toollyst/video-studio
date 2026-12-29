@@ -33,6 +33,7 @@ kino_cli: kino_engine kino_media
 # Crates of others that only these of ours may name.
 only wgpu: kino_gpu
 only png: kino_media
+only exr: kino_media
 only rav1e: kino_media
 only zune-jpeg: kino_media
 only image-webp: kino_media

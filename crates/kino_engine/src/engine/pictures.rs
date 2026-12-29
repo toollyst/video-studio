@@ -6,8 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
 use kino_assets::{Found, Levels as Made, cached, paths_of, prepare};
-use kino_document::{Broken, EntityId, Field, Is, Json, Place, Project, Step, wrong_asset};
-use kino_evaluate::{Picture as File, SceneMoment};
+use kino_document::{
+    Broken, EntityId, Field, Is, Json, Place, Project, SceneId, Step, wrong_asset,
+};
+use kino_evaluate::{PhotoSky, Picture as File, SceneMoment};
 use kino_frame::{Moment, PictureKey, PictureShape};
 use kino_gpu::Gpu;
 use kino_render::{Levels, Meshes, Needs, Pictures};
@@ -418,9 +420,14 @@ pub(crate) fn said_smaller(state: &State) -> Option<String> {
 pub(crate) struct On<'a> {
     pub file: File,
     name: &'a str,
-    entity: EntityId,
-    material: &'a str,
-    value: &'a str,
+    says: Says<'a>,
+}
+
+#[derive(Clone, Copy)]
+enum Says<'a> {
+    /// A material of an entity, for one of its values.
+    Surface(EntityId, &'a str, &'a str),
+    Sky(SceneId),
 }
 
 impl On<'_> {
@@ -435,16 +442,30 @@ impl On<'_> {
         }
     }
 
+    /// What it is taken out of when it is not needed.
+    pub fn whose(&self) -> &'static str {
+        match self.says {
+            Says::Surface(..) => "material",
+            Says::Sky(_) => "scene",
+        }
+    }
+
     /// This is wrong with it.
     pub fn broken(&self, is: Broken) -> Broken {
-        let name = |name: &str| Step::Name(name.into());
-        let path = vec![
-            Step::Field("materials"),
-            name(self.material),
-            Step::Field("maps"),
-            name(self.value),
-        ];
-        let at = Place::Entity(self.entity);
+        let field = Step::Field;
+        let (at, path) = match self.says {
+            Says::Surface(entity, material, value) => {
+                let name = |name: &str| Step::Name(name.into());
+                let path = vec![
+                    field("materials"),
+                    name(material),
+                    field("maps"),
+                    name(value),
+                ];
+                (Place::Entity(entity), path)
+            }
+            Says::Sky(scene) => (Place::Scene(scene), vec![field("sky"), field("photo")]),
+        };
         Broken { at, path, ..is }
     }
 }
@@ -458,13 +479,21 @@ pub(crate) fn on(project: &Project) -> Vec<On<'_>> {
                 Some(On {
                     file: File::of(value, map)?,
                     name: &map.name,
-                    entity: entity.id,
-                    material,
-                    value,
+                    says: Says::Surface(entity.id, material, value),
                 })
             });
             all.extend(maps);
         }
+    }
+    for scene in project.scenes.values() {
+        let Some((is, photo)) = PhotoSky::of(&scene.sky).zip(scene.sky.photo.as_ref()) else {
+            continue;
+        };
+        all.extend(is.seen.into_iter().chain([is.light]).map(|file| On {
+            file,
+            name: &photo.name,
+            says: Says::Sky(scene.id),
+        }));
     }
     all
 }

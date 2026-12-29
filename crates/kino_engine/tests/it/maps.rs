@@ -35,14 +35,14 @@ pub fn all_in(folder: &str) -> Files {
 }
 
 /// An empty folder for a project.
-fn folder(name: &str) -> (PathBuf, Folder) {
+pub fn folder(name: &str) -> (PathBuf, Folder) {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     _ = fs::remove_dir_all(&root);
     (root.clone(), Folder::new(&root))
 }
 
 /// Keeps a picture in the folder and says what it is called.
-fn add(folder: &Folder, bytes: &[u8]) -> String {
+pub fn add(folder: &Folder, bytes: &[u8]) -> String {
     let (path, said) = picture_file("a", bytes).unwrap();
     folder.put_asset(&path, bytes).unwrap();
     let said = Json::read(&said, 1).unwrap();
@@ -644,8 +644,8 @@ fn a_photo_in_an_older_set_is_not_turned_again() {
     let from = Shown::files(BOX, WHITE, &format!(r#""emission_color":{on}"#));
     let before = shown.draw_files(&from, 256);
     let set = set_of(&from, "Scene 1").unwrap().text;
-    assert!(set.contains("\"set/22\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
-    let set = set.replace("\"set/22\"", "\"set/3\"").replace('\n', " ");
+    assert!(set.contains("\"set/23\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
+    let set = set.replace("\"set/23\"", "\"set/3\"").replace('\n', " ");
     let lines = format!(
         r#"
 set = scene.create {{"name":"Scene 1"}}

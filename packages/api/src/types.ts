@@ -101,6 +101,7 @@ export type CommandName =
   | "scene.setHour"
   | "scene.setNumber"
   | "scene.setSky"
+  | "scene.setSkyPhoto"
   | "shot.add"
   | "shot.again"
   | "shot.cutTo"
@@ -2156,8 +2157,27 @@ export type Args = {
   "scene.setSky": {
     /** The scene. */
     scene: string;
-    /** A day, the sky at an hour, or one color. `scene.setHour` says which hour. */
+    /** A day, the sky at an hour, one color, or the photo that the scene had. `scene.setHour` says which hour, and `scene.setSkyPhoto` which photo. */
     sky: unknown;
+  };
+  /** Puts a photo of everything that is around a place behind a scene, and lights the scene with it. Only what is given changes. The scene gets the photo that it had if it has another sky. */
+  "scene.setSkyPhoto": {
+    /** The scene. */
+    scene: string;
+    /** The file, as `picture.add` answers. All around is from its left edge to its right one, and from straight up to straight down. */
+    asset?: string | null | undefined;
+    /** What the file was called. It changes nothing. */
+    name?: string | null | undefined;
+    /** By how many degrees it is turned to the right. */
+    turn?: number | null | undefined;
+    /** How much light a level floor gets from all of it, in lux. Files do not agree on how bright they are. Said for the first time, it is as much as the scene is exposed for. */
+    lux?: number | null | undefined;
+    /** Whether it is seen behind everything. Otherwise `color` is there. */
+    shown?: boolean | null | undefined;
+    /** Whether the sun in it, when there is one, is a light of its own with shadows. Without that it is only a bright point of the sky. */
+    sun?: boolean | null | undefined;
+    /** What is behind everything when the photo is not shown. */
+    color?: unknown;
   };
   /** Which hour a scene has at a moment, where the sun stands then, and what is said about it. */
   "scene.sky": {
@@ -3045,6 +3065,7 @@ export type Answers = {
   "scene.setHour": Done | Refused;
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
+  "scene.setSkyPhoto": Done | Refused;
   "scene.sky": SkyNow | Refused;
   "shot.add": Done | Refused;
   "shot.again": Done | Refused;
@@ -4175,8 +4196,17 @@ export type SceneRow = {
   number: string;
   location: string;
   /** `null` when the scene does not say, or only a newer version knows it. */
-  sky: "day" | "hour" | "color" | null;
+  sky: "day" | "hour" | "photo" | "color" | null;
   skyColor: Color | null;
+  /** The photo that is its sky, or was. See `scene.setSkyPhoto`. */
+  skyPhoto: {
+    asset: string;
+    name: string;
+    turn: number;
+    lux: number;
+    shown: boolean;
+    sun: boolean;
+  } | null;
   /** With which exposure value its pictures are as bright as they should be. */
   exposure: number;
   daylight: number;
@@ -4235,6 +4265,17 @@ export type SkyNow = {
   sun: [number, number] | null;
   /** Whether that is because a sun stands in the scene, which says itself where it is. */
   own: boolean;
+  /** The photo that it is instead, when it is one. */
+  photo: {
+    /** In points, and 0 until the file is read. */
+    width: number;
+    height: number;
+    state: "ready" | "waiting" | "wrong";
+    /** Where the sun stands in it: how many degrees to the right of ahead, and how high. `null` when none was found. */
+    sun: [number, number] | null;
+    /** Why it cannot be used. */
+    why?: string;
+  } | null;
   /** The moments of the scene for which something is said, and what. */
   keys: {
     t: number;

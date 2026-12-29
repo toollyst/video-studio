@@ -121,7 +121,7 @@ pub use scene::{
     evaluate_scene, shapes_in, whereabouts,
 };
 pub use shape::{Form, Shape};
-pub use sky::{Earth, Heaven, Hour, SOMEWHERE, Shines, Skies, SkyAt, earth_of, hour_at};
+pub use sky::{Earth, Heaven, Hour, PhotoSky, SOMEWHERE, Shines, Skies, SkyAt, earth_of, hour_at};
 pub use snap::{Met, SnapTo, Snapped};
 pub use sounds::{FilmSound, begins, heard_of, sample_at, sounds_of};
 pub use stack::{
