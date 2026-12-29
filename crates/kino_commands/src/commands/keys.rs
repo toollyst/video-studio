@@ -3,8 +3,8 @@ use kino_document::{
     PLACES, Place, PlacementId, PointId, Position, SceneId, Step, TakeId, Value, range,
 };
 use kino_evaluate::{
-    Looks, Now, TIME, as_drawn, follows, handles_as_now, is_alone, keys_at, laid_at, layers_now,
-    looks, numbers_of, order_of, path_in, place_for, places_at, said, stays, value_for,
+    Looks, Now, TIME, as_drawn, covered, follows, handles_as_now, is_alone, keys_at, laid_at,
+    layers_now, looks, numbers_of, order_of, path_in, place_for, places_at, said, stays, value_for,
 };
 use kino_math::{AxisOrder, Time};
 
@@ -316,7 +316,10 @@ impl Row {
     fn now(&self, work: &Work, t: Time) -> Option<Json> {
         // Layers lay whole directions on each other, so an angle is what this one says.
         let into = self.axis.and(self.layer).map(|(layer, _)| layer);
-        said(work.project, self.id, &self.field, t, into, false).map(|said| said.value().1)
+        let said = said(work.project, self.id, &self.field, t, into, false)?;
+        // Of a layer that is covered it is what that says by itself.
+        let its = said.covered_by.and_then(|_| said.its.clone());
+        Some(its.unwrap_or_else(|| said.value().1))
     }
 
     /// What the layer has to say so that it is seen like this.
@@ -324,6 +327,9 @@ impl Row {
         let Some((layer, _)) = self.layer.filter(|_| self.axis.is_none()) else {
             return Ok(v.clone());
         };
+        if covered(work.project, self.id, layer, &self.field, t, false).is_some() {
+            return Ok(v.clone());
+        }
         if let Some(axis) = self.place {
             let (_, is) = work.placement(self.id)?;
             let now = Now::by(&is.clock, t);

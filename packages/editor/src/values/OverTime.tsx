@@ -2,7 +2,7 @@ import { Choice, useSame, useSteady } from "@kopfkino/ui";
 import { memo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
-import type { Color, Command, Name, ValueKey, ValueOverTime } from "../bridge/messages.ts";
+import type { Color, Command, Name, ValueKey } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
@@ -10,8 +10,19 @@ import type { Moment } from "../move/hand.ts";
 import { type Chosen, into } from "../move/layer.ts";
 import { useWatch, useWatchEach } from "../use.ts";
 import { useClock } from "./Clock.tsx";
+import { Covered, isOn, say } from "./Covered.tsx";
 import { type As, Numbers, short } from "./Numbers.tsx";
-import { BELOW, isColor, isEven, numbersIn, numbersNow, timeNow, withNumbers } from "./value.ts";
+import {
+  BELOW,
+  isColor,
+  isEven,
+  itsOwn,
+  numbersIn,
+  numbersNow,
+  type Row,
+  timeNow,
+  withNumbers,
+} from "./value.ts";
 
 /** The moment that is on screen, and how to go to another one. */
 export type Now = {
@@ -29,7 +40,6 @@ export type Now = {
   toSeconds: (seconds: number) => void;
 };
 type Run = (command: Command) => Promise<boolean>;
-type Row = ValueOverTime;
 
 const NOTHING: Row[] = [];
 
@@ -49,13 +59,11 @@ export function useOverTime(
   );
   // What somebody types in stays there until the new numbers have come.
   const key = ids.join();
-  const [last, setLast] = useState({ key, said });
+  const rowsOf = () => said.map((one) => (one && "all" in one ? one.all.map(itsOwn) : NOTHING));
+  const [last, setLast] = useState(() => ({ key, said, rows: rowsOf() }));
   if (said !== last.said && said.length === ids.length && said.every((one) => one))
-    setLast({ key, said });
-  return ids.map((_, at) => {
-    const one = last.key === key ? last.said[at] : undefined;
-    return one && "all" in one ? one.all : NOTHING;
-  });
+    setLast({ key, said, rows: rowsOf() });
+  return ids.map((_, at) => (last.key === key && last.rows[at]) || NOTHING);
 }
 
 const LABELS: Record<string, string> = {
@@ -105,15 +113,6 @@ const FROM: Record<Row["from"], string> = {
   usual: "usual",
 };
 const SHAPES = { auto: "Auto", line: "Straight", step: "Step", jump: "Jump", free: "By hand" };
-
-const isOn = (value: unknown) => value === true || value === 1;
-function say({ kind }: Row, value: unknown): string {
-  if (kind === "switch") return isOn(value) ? "yes" : "no";
-  const all = numbersIn(value)
-    .map((x) => short(x))
-    .join(", ");
-  return all ? `${isColor(value) ? `${value.space} ` : ""}${all}` : "is not known";
-}
 
 /** The key at this moment of its own time, the one it goes on from, and the one after that. */
 function around(keys: ValueKey[], own: number, near: number) {
@@ -291,7 +290,8 @@ const Value = memo(function Value(props: ValueProps) {
           off: {say(is, off)}
         </>
       )}{" "}
-      <span data-from={is.from}>● {FROM[is.from]}</span> {keys && is.say}
+      <span data-from={is.from}>● {FROM[is.from]}</span> {is.say}{" "}
+      <Covered {...{ engine, is }} placement={of} t={now.t} />
       {kind !== "switch" && from?.shape === "free" && (
         <Handles
           {...{ label, from, seenShot, about }}

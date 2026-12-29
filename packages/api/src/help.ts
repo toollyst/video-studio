@@ -188,6 +188,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene.",
       film: "Or the film.",
       T: "The moment of the film.",
+      into: "The layer that is meant. When it is not there, the one that counts.",
     },
   },
   "camera.exposure": {
@@ -842,6 +843,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "What decides which way something looks.",
     args: {
       placement: "What looks there.",
+      t: "The moment of the scene at which another layer can decide. Without it nothing is said about other layers.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
     },
   },
@@ -899,7 +901,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       placement: "What moves along the path.",
       points: "The points.",
-      by: "How far they go, in meters.",
+      by: "How far they go, in meters. Of a layer that adds it is how far the thing itself goes at that moment, however much of the layer counts.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },

@@ -39,7 +39,7 @@ const WAY: [([f64; 3], Option<f64>); 4] = [
 /// How far the middle is from the line at the most, at a hundred moments of its way.
 fn off(world: &World) -> f64 {
     let (project, id) = (&world.0, world.id(BOX));
-    let trace = Kept::default().trace(project, id, None).unwrap();
+    let trace = Kept::default().trace(project, id, None);
     let (way, line) = (&trace.way, trace.line.clone());
     let bare = way.line();
     let track = Track::of(&way.points);
@@ -104,10 +104,8 @@ fn the_line_goes_through_the_middle_of_what_stands_on_its_feet() {
 #[test]
 fn what_has_its_middle_on_the_path_has_the_line_it_had() {
     let world = goes(&WAY, LEANS, r#"{"shape":"box","params":{"size":[1,2,1]}}"#);
-    let trace = Kept::default()
-        .trace(&world.0, world.id(BOX), None)
-        .unwrap();
-    let way = way_of(&world.0, world.id(BOX), None).unwrap();
+    let trace = Kept::default().trace(&world.0, world.id(BOX), None);
+    let way = way_of(&world.0, world.id(BOX), None);
     assert_eq!(trace.line.clone(), way.line());
     let points: Vec<_> = (0..4).map(|n| trace.point(n)).collect();
     assert_eq!(points, way.points.iter().map(|is| is.p).collect::<Vec<_>>());
@@ -118,13 +116,13 @@ fn a_path_without_a_moment_goes_through_the_middle_too() {
     let way = WAY.map(|(p, _)| (p, None));
     let world = goes(&way, "", FLOOR);
     let mut kept = Kept::default();
-    let trace = kept.trace(&world.0, world.id(BOX), None).unwrap();
+    let trace = kept.trace(&world.0, world.id(BOX), None);
     for (point, n) in way.iter().zip(0..) {
         let above = subtract(trace.point(n), point.0);
         assert!(length(subtract(above, [0.0, 1.0, 0.0])) < 1e-9, "{above:?}");
     }
     // Nobody calculates it again before something changes.
-    let same = kept.trace(&world.0, world.id(BOX), None).unwrap();
+    let same = kept.trace(&world.0, world.id(BOX), None);
     assert!(Rc::ptr_eq(&trace, &same));
 }
 
@@ -142,7 +140,7 @@ fn a_long_path_is_there_at_once_and_so_are_many() {
     let mut kept = Kept::default();
     for what in ["first", "again"] {
         let begin = Instant::now();
-        kept.trace(&world.0, world.id(BOX), None).unwrap();
+        kept.trace(&world.0, world.id(BOX), None);
         println!("{what}: {:?}", begin.elapsed());
     }
     let mut world = goes(&WAY, LEANS, FLOOR);
@@ -162,7 +160,7 @@ fn a_long_path_is_there_at_once_and_so_are_many() {
     for what in ["first", "again"] {
         let begin = Instant::now();
         for id in &ids {
-            kept.trace(&world.0, *id, None).unwrap();
+            kept.trace(&world.0, *id, None);
         }
         println!("{what}, 2000 of them: {:?}", begin.elapsed());
     }

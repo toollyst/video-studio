@@ -515,7 +515,7 @@ mod tests {
         let body = kino_document::Body::of("shape", Json::read(body, 1).unwrap()).unwrap();
         project.entities.get_mut(&entity).unwrap().body = body;
         let points = points_of(&mut project).clone();
-        let line = kino_evaluate::way_of(&project, id, None).unwrap().curves;
+        let line = kino_evaluate::way_of(&project, id, None).curves;
         let view = View {
             p: [0.0, 3.0, 14.0],
             ..View::default()
@@ -576,7 +576,7 @@ mod tests {
         points[3].shape = "free".into();
         points[3].out = Some([0.008, 0.0, 0.0]);
         let points = points.clone();
-        let line = kino_evaluate::way_of(&project, id, None).unwrap().curves;
+        let line = kino_evaluate::way_of(&project, id, None).curves;
         let far = |view: &View, aspect: f64, open: Option<PointId>, point: [f64; 2]| {
             let args = Pick {
                 film: None,

@@ -19,7 +19,8 @@ use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
 use crate::scene::{What, Whereabouts, all_across, fixed, measured, now, what};
 use crate::stack::{
-    Angles, Laid, Now, On, adds, back, laid_at, looks, on_top, places, stack, tells, that_weigh,
+    Angles, Laid, Now, On, adds, back, covered, laid_at, looks, on_top, places, stack, tells,
+    that_weigh,
 };
 use crate::still::{Part, Slot, Stills};
 
@@ -247,14 +248,14 @@ impl Kept {
     }
 
     /// What a camera stands on at `time`, and what each level of that does. The levels are those
-    /// of the layer that counts, or else of the one that would be changed.
+    /// of the layer `into`, or else of the one that counts, or of the one that would be changed.
     ///
     /// # Errors
     /// When it is no camera, or nobody can say where it is. The text says why.
     pub fn rig_now(
         &mut self,
         project: &Project,
-        id: PlacementId,
+        (id, into): (PlacementId, Option<LayerId>),
         time: Time,
     ) -> Result<RigNow, String> {
         let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
@@ -263,6 +264,8 @@ impl Kept {
         let part = Part::all(&order);
         let motion = project.motions.get(&(*scene, id));
         let shown = motion.and_then(|motion| rig_shown(motion, None));
+        let asked = motion.filter(|_| into.is_some());
+        let asked = asked.and_then(|motion| rig_shown(motion, into));
         let mut now = None;
         for level in 0..Rig::LEVELS.len() {
             let mut found = |one: usize| {
@@ -283,13 +286,21 @@ impl Kept {
                 let counts = laid
                     .map(|laid| laid.layer)
                     .find(|layer| layer.rig.is_some());
-                let layer = counts.or(shown).cloned();
-                let held = counts.is_none().then_some("its layer does nothing now");
+                let layer = asked.or(counts).or(shown).cloned();
+                let decides = counts.map(|layer| layer.id);
+                let is = layer.as_ref().map(|layer| layer.id);
+                let covers = |is| covered(project, id, is, "rig", all.all[number].time, true);
+                let held = match is.filter(|_| is != decides) {
+                    None => None,
+                    Some(is) if covers(is).is_some() => Some("a layer above says it"),
+                    Some(_) => Some("its layer does nothing now"),
+                };
                 let rig = layer.as_ref().and_then(|layer| layer.rig.as_ref());
                 let own = all.all[number].time;
                 let levels = rig::levels_now(rig.unwrap_or(&Rig::default()), own, held);
                 RigNow {
                     layer,
+                    decides,
                     camera,
                     levels,
                 }
@@ -314,8 +325,10 @@ pub struct Rests {
 /// What a camera stands on at a moment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RigNow {
-    /// The layer that says so. Without one it stands on nothing.
+    /// The layer whose levels these are. Without one it stands on nothing.
     pub layer: Option<Layer>,
+    /// The layer that counts now, which can be another one.
+    pub decides: Option<LayerId>,
     /// Its lens, and how far away it is sharp.
     pub camera: Camera,
     /// See [`Rig::LEVELS`].

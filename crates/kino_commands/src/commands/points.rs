@@ -3,10 +3,13 @@
 use std::ops::Range;
 
 use kino_document::{Calc, LayerId, Place, PlacementId, Point, PointId, Step, range};
-use kino_evaluate::{corner_of, curves_of, handles_of, passes_at, rests};
+use kino_evaluate::{
+    Now, adds, corner_of, curves_of, handles_of, laid_at, passes_at, place_for, rests,
+};
 use kino_math::{Time, add, split, subtract};
 
-use super::motion::{BRIEF, New, Spot};
+use super::motion::{BRIEF, New, Spot, no_use};
+use super::placement::not_fixed;
 use crate::about::define;
 use crate::args::within;
 use crate::envelope::Refusal;
@@ -21,7 +24,8 @@ define! {
         placement: PlacementId,
         /// The points.
         points: Vec<PointId>,
-        /// How far they go, in meters.
+        /// How far they go, in meters. Of a layer that adds it is how far the thing itself goes at
+        /// that moment, however much of the layer counts.
         by: [f64; 3],
         /// The layer that says so. Without it the uppermost that was made by hand.
         into: Option<LayerId>,
@@ -117,6 +121,29 @@ impl Line {
         }
     }
 
+    /// How far a point goes in its layer, so that the thing goes so far when it is there. The
+    /// points of a layer that covers are places themselves, and go there.
+    fn by(&self, work: &Work, id: PlacementId, index: usize, by: [f64; 3]) -> Done<[f64; 3]> {
+        let (scene, placement) = work.placement(id)?;
+        let motion = work.project.motions.get(&(*scene, id));
+        let layer = motion.and_then(|motion| Some((motion, self.spot.is(motion)?)));
+        let Some((motion, layer)) = layer.filter(|(_, layer)| adds(layer)) else {
+            return Ok(by);
+        };
+        let calc = &work.project.settings.calc;
+        let t = self.points[index].t;
+        let t = t.or_else(|| passes_at(calc, &self.points, index));
+        let now = Now::by(&placement.clock, t.unwrap_or_default());
+        let still = placement.at.p.fixed().copied();
+        let seen = laid_at(work.project, id, motion, still, now).or(still);
+        let seen = seen.ok_or_else(not_fixed)?;
+        let to = |p| place_for(work.project, id, layer.id, now, p);
+        let (from, to) = to(seen)
+            .zip(to(add(seen, by)))
+            .ok_or_else(|| no_use("its place"))?;
+        Ok(subtract(to, from))
+    }
+
     /// Writes them, or only that one, which is less to do as long as a hand moves it.
     pub fn done(self, work: &mut Work, one: Option<usize>) -> Done {
         self.points.iter().map(range::far).try_for_each(within)?;
@@ -132,9 +159,13 @@ impl Line {
 fn move_points(work: &mut Work, args: MovePoints) -> Done {
     let mut line = Line::of(work, args.placement, args.into)?;
     let all = kino_math::set(line.find_all(&args.points)?);
-    for index in &all {
-        let p = &mut line.points[*index].p;
-        *p = tidy(add(*p, args.by));
+    let moved = all.iter().map(|index| {
+        let p = line.points[*index].p;
+        let by = line.by(work, args.placement, *index, args.by)?;
+        Ok((*index, tidy(add(p, by))))
+    });
+    for (index, p) in moved.collect::<Done<Vec<_>>>()? {
+        line.points[index].p = p;
     }
     line.done(work, all.first().copied().filter(|_| all.len() == 1))
 }
@@ -188,15 +219,13 @@ fn insert_point(work: &mut Work, args: InsertPoint) -> Done {
     let behind = next..corner_of(&line.points, next).end;
     line.free(before, [handles[after][0], subtract(ab, a)]);
     line.free(behind, [subtract(cd, d), handles[next][1]]);
-    let p = match args.by {
-        Some(by) => tidy(add(middle, by)),
-        // Rounded it would not be at the same place, and nothing would stand still there.
-        None if rests(&line.points, after, next) => a,
-        None => tidy(middle),
-    };
     let new = Point {
         id,
-        p,
+        // Rounded it would not be at the same place, and nothing would stand still there.
+        p: match rests(&line.points, after, next) {
+            true => a,
+            false => tidy(middle),
+        },
         ..Point::default()
     };
     line.points.insert(next, new);
@@ -204,6 +233,10 @@ fn insert_point(work: &mut Work, args: InsertPoint) -> Done {
         next..next + 1,
         [subtract(abc, middle), subtract(bcd, middle)],
     );
+    if let Some(by) = args.by {
+        let by = line.by(work, args.placement, next, by)?;
+        line.points[next].p = tidy(add(middle, by));
+    }
     line.done(work, None)
 }
 

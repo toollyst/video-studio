@@ -1,9 +1,16 @@
 import type { Engine } from "../bridge/engine.ts";
-import type { Color } from "../bridge/messages.ts";
+import type { Color, ValueOverTime } from "../bridge/messages.ts";
 import { into } from "../move/layer.ts";
 import type { Now } from "./OverTime.tsx";
 
 export const BELOW = "changes with time, see below";
+
+/** One whose value is what the chosen layer says, and what is `seen` when another covers that. */
+export type Row = ValueOverTime & { seen?: unknown };
+
+/** What a field shows: what the chosen layer says, also when nothing of that is seen. */
+export const itsOwn = (row: ValueOverTime): Row =>
+  row.coveredBy === null || row.its === null ? row : { ...row, value: row.its, seen: row.value };
 
 // A file can say anything, and what nobody can read has no numbers.
 export const isColor = (value: unknown): value is Color =>
@@ -40,7 +47,7 @@ export async function numbersNow(
   const asked = into("value.overTime", { of, t }, now?.layer);
   const said = await engine?.ask("value.overTime", asked);
   const is = said && "all" in said && said.all.find((one) => one.field === field);
-  return is ? numbersIn(is.value) : undefined;
+  return is ? numbersIn(itsOwn(is).value) : undefined;
 }
 
 /**

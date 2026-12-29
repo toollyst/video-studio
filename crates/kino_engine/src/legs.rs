@@ -11,16 +11,16 @@ use crate::outline::{object, or_nothing, text};
 
 type Both = (Way, Legs);
 
-fn both(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Both, String> {
-    let way = way_of(project, id, into)?;
+fn both(project: &Project, id: PlacementId, into: Option<LayerId>) -> Both {
+    let way = way_of(project, id, into);
     let legs = legs_of(&project.settings.calc, &way.points);
-    Ok((way, legs))
+    (way, legs)
 }
 
 /// The answer to `motion.legs`.
 pub fn legs(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Json, String> {
     let clock = clock_of(project, id).map_err(|refusal| refusal.say)?;
-    let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into)?;
+    let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into);
     let ids: Vec<_> = points.iter().map(|point| text(point.id)).collect();
     let points = points.iter().zip(&is).map(|(point, is)| {
         object([
@@ -62,9 +62,7 @@ pub fn legs(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result
 type Slower = BTreeMap<(PointId, &'static str), [f64; 2]>;
 
 fn slower(project: &Project, id: PlacementId, into: Option<LayerId>) -> Slower {
-    let Ok((Way { points, .. }, Legs { points: is, legs })) = both(project, id, into) else {
-        return Slower::new();
-    };
+    let (Way { points, .. }, Legs { points: is, legs }) = both(project, id, into);
     let ends = legs.iter().flat_map(|Leg { from, to, .. }| {
         let (leaves, comes) = ((*from, 1, "leave"), (*to, 0, "arrive"));
         let said = [&points[*from].leave, &points[*to].arrive];
