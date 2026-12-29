@@ -1546,13 +1546,35 @@ export function Editor() {
       return;
     }
     setHere(undefined);
+    putHere(touched);
+  }
+
+  /** What is chosen has to be where this was touched. */
+  async function putHere(touched: Touched) {
     const [first] = touched.where;
     if (!first || "refused" in first) return refuse(first?.refused.say ?? "it is not there");
     const { goes, by } = hold(touched, "here", touched.foot ?? first.p);
-    const way = by(touched.spot);
+    const way = (await wayOnto(touched, first.p)) ?? by(touched.spot);
     const name = `Be here at ${touched.moment.says}`;
     if (!way) return refuse("It is behind the camera, so nothing says how far away it has to be");
     run({ name: "batch", args: together(name, goes, way), seenShot: touched.moment.shot });
+  }
+
+  /**
+   * How far the first of these goes to stand on what is seen there. Nothing when nothing is, and
+   * for what has no body and floats anyway.
+   */
+  async function wayOnto({ moment, sight, spot, placements }: Touched, from: Point) {
+    const [first] = placements;
+    const kind = first && chosenIn(outline, first.id).entity?.kind;
+    if (!first || kind === "camera" || kind === "light") return undefined;
+    const aspect = Math.hypot(...sight.right) / Math.hypot(...sight.up);
+    const ask = { ...moment.ask, placement: first.id, point: spot, aspect };
+    const said = await running.current?.ask("view.step", ask);
+    // Those that go along with it are no place for it.
+    if (!said || "refused" in said || !said.on) return undefined;
+    if (placements.some(({ id }) => id === said.on)) return undefined;
+    return said.at.map((x, i) => Math.round((x - (from[i] ?? 0)) * 1e6) / 1e6) as Point;
   }
 
   /** Chooses all that is in a part of the picture and not pinned. */

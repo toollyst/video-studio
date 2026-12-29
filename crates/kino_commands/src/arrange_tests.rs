@@ -80,12 +80,12 @@ fn several_are_hidden_in_one_step_but_nothing_that_is_pinned() {
         ([true; 2], before.clone())
     );
     // Whether they throw a shadow is asked for alone, and at least one of the two has to be.
-    let off = format!(r#"{{"placements":["{b}"],"shadow":false}}"#);
-    world.run("placement.setShow", &off).unwrap();
+    let on = format!(r#"{{"placements":["{b}"],"shadow":true}}"#);
+    world.run("placement.setShow", &on).unwrap();
     let show = &world.project.placements[&b].1.show;
-    assert!(show.picture && !show.shadow);
+    assert!(show.picture && show.shadow);
     world
-        .run("placement.setShow", &off.replace("false", "true"))
+        .run("placement.setShow", &on.replace("true", "false"))
         .unwrap();
     assert_eq!(world.project.to_files(), before);
     let nothing = format!(r#"{{"placements":["{b}"]}}"#);

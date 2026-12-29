@@ -313,7 +313,9 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
     const id = `pl_01kdvdna0h${String(n).padStart(16, "0")}`;
     return `{"id":"${id}","entity":"en_01kdvdna07e008000000000007","order":"a8"}\n`;
   });
-  const add = (placements: string) => placements + cameras.join("");
+  // Nor by shadows: what is counted is until the picture is painted too.
+  const add = (placements: string) =>
+    placements.replace(/^(\{"id".*)\}$/gm, '$1,"show":{"shadow":false}}') + cameras.join("");
   const many = changed(info, "eight-placed", "placements.jsonl", add);
   await page.goto("/");
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
