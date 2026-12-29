@@ -20,7 +20,8 @@ use kino_math::{cross, dot, length, log2, pow, sqrt, subtract, unit};
 
 use crate::lamps::{self, faint};
 use crate::paints::{Draws, Looks, Paints};
-use crate::scene_pass::{Axes, Ready, THING_BYTES, bytes, seen_from};
+use crate::rows::{List, Ready};
+use crate::scene_pass::{Axes, bytes, seen_from};
 use crate::{Meshes, Pictures};
 
 /// The last part of a slice, where it goes over into the next one.
@@ -56,7 +57,7 @@ const SUN: f64 = 0.004_625;
 pub(crate) struct Slice {
     /// What the shader needs to draw it, like the first of its inputs.
     input: [f32; 16],
-    /// From the space of the camera to that of the light: three rows and how far to move.
+    /// The axes of the light in the world, and how far to move each place along them.
     turn: [[f32; 4]; 3],
     /// What the shader needs to look it up.
     pub(crate) rows: [[f32; 16]; 2],
@@ -153,9 +154,10 @@ fn within(corners: &Corners, planes: &[[f64; 4]]) -> Option<[f64; 2]> {
 }
 
 /// The box around a thing, as the camera sees it.
-fn corners(one: &Ready, meshes: &Meshes, pushes: bool) -> Option<Corners> {
+fn corners(one: &Ready, seen: &Seen<'_>, meshes: &Meshes, pushes: bool) -> Option<Corners> {
     let [least, most] = meshes.get(one.mesh)??.ends.map(|end| end.map(f64::from));
-    let [at, x, y, z] = [0, 1, 2, 3].map(|row: usize| one.values[row].map(f64::from));
+    let [at, x, y, z] = one.seen(seen.camera.place.at, seen.axes);
+    let [at, x, y, z] = [at, x, y, z].map(|row| row.map(f64::from));
     // Nobody knows how far a paint pushes a surface.
     let more = match pushes {
         true => sqrt([0, 1, 2].map(|i| (most[i] - least[i]).powi(2)).iter().sum()) / 4.0,
@@ -184,7 +186,7 @@ fn axes_of(toward: [f32; 3]) -> Option<Axes> {
 
 /// What of all things matters for shadows.
 struct Things<'a> {
-    ready: &'a [Ready],
+    ready: &'a List,
     boxes: Vec<Option<Corners>>,
     /// Those that the camera sees, and how far away the nearest and the farthest of each is.
     seen: Vec<(usize, [f64; 2])>,
@@ -194,7 +196,7 @@ struct Things<'a> {
 pub(crate) fn plan(
     lights: &[Light],
     seen: &Seen<'_>,
-    ready: &[Ready],
+    ready: &List,
     meshes: &Meshes,
     paints: &Paints,
 ) -> Plan {
@@ -241,7 +243,7 @@ pub(crate) fn plan(
             _ => paints.does(one.paint)[0],
         };
         pushing = Some((one.paint, pushes));
-        corners(one, meshes, pushes)
+        corners(one, seen, meshes, pushes)
     });
     let boxes: Vec<Option<Corners>> = boxes.collect();
     let there = boxes.iter().enumerate().filter_map(|(at, corners)| {
@@ -303,7 +305,7 @@ fn add_suns(plan: &mut Plan, suns: &[(usize, Axes)], seen: &Seen<'_>, things: &T
         plan.of[*light] = [plan.slices.len(), used.len()];
         let turn = axes.map(|axis| seen_from(seen.axes, axis).map(f64::from));
         let casters = things.boxes.iter().enumerate();
-        let casters = casters.filter(|(at, _)| things.ready[*at].shadow);
+        let casters = casters.filter(|(at, _)| things.ready.get(*at).shadow);
         let casters = casters.filter_map(|(at, corners)| {
             let corners = corners.as_ref()?;
             let turned = corners.map(|at| turn.map(|row| dot(row, at)));
@@ -381,7 +383,7 @@ fn add_suns(plan: &mut Plan, suns: &[(usize, Axes)], seen: &Seen<'_>, things: &T
                     [0.0; 4],
                     [0.0; 4],
                 ]),
-                turn: [0, 1, 2].map(|i| row(turn[i], 1.0, -middle[i])),
+                turn: [0, 1, 2].map(|i| row(axes[i], 1.0, -middle[i])),
                 rows: [flat(looked_up), flat([ends, [0.0; 4], [0.0; 4], [0.0; 4]])],
                 tile,
                 casters: within_it,
@@ -397,7 +399,8 @@ fn row(turn: [f64; 3], by: f64, more: f64) -> [f32; 4] {
 
 /// One way in which a lamp looks, before it is known where that is drawn.
 struct Look {
-    /// Its axes as the camera sees them, and where the lamp is.
+    /// Its axes, the same as the camera sees them, and where that sees the lamp.
+    axes: Axes,
     turn: [[f64; 3]; 3],
     at: [f64; 3],
     /// The tangent of the angle from the middle to the edge of what it looks at.
@@ -449,7 +452,7 @@ fn add_lamps(
         if lit.is_empty() {
             continue;
         }
-        let casters = (0..things.ready.len()).filter(|at| things.ready[*at].shadow);
+        let casters = (0..things.ready.len()).filter(|at| things.ready.get(*at).shadow);
         let casters: Vec<_> = casters.filter_map(close).collect();
 
         // One picture as wide as the cone, or six when that is too wide for one.
@@ -520,6 +523,7 @@ fn add_lamps(
             }
             let radius = f64::from(lamp.size).clamp(1e-3, 1e6);
             looks.push(Look {
+                axes,
                 turn,
                 at,
                 half: wide,
@@ -609,8 +613,9 @@ fn add_lamps(
     for (look, tile) in looks.into_iter().zip(tiles) {
         let scale = f64::from(look.size) / 2.0 / look.half;
         let least = LEAST * (f64::from(look.size) / look.wanted).max(1.0);
-        let turn = look.turn.map(|axis| row(axis, 1.0, -dot(axis, look.at)));
-        let [x, y, z] = turn;
+        let there = look.turn.map(|axis| -dot(axis, look.at));
+        let turn = [0, 1, 2].map(|i| row(look.axes[i], 1.0, there[i]));
+        let [x, y, z] = [0, 1, 2].map(|i| row(look.turn[i], 1.0, there[i]));
         let ends = [look.near, scale, look.radius, least].map(|x| x as f32);
         let lens = (1.0 / look.half) as f32;
         plan.slices.push(Slice {
@@ -729,36 +734,37 @@ impl OnCard {
         }
     }
 
-    /// Draws all slices. `rows` is what the shaders look up things in, of which only the first
-    /// row is used. Gives whether the pictures are others than before.
+    /// Draws all slices. `rows` is what the shaders look up things in. Gives whether the pictures
+    /// are others than before, and how many bytes went to the card.
     pub(crate) fn draw(
         &mut self,
         gpu: &Gpu,
         plan: &Plan,
-        ready: &[Ready],
+        ready: &List,
         (meshes, pictures, paints): (&Meshes, &Pictures, &Paints),
-        rows: [&wgpu::Buffer; 4],
-    ) -> bool {
+        rows: [&wgpu::Buffer; 5],
+    ) -> (bool, u64) {
         if plan.layers == 0 {
-            return self.texture.take().is_some();
+            return (self.texture.take().is_some(), 0);
         }
         let texture = self.maps.of(gpu, plan.size, plan.layers as u32);
         let is_new = self.texture.as_ref() != Some(&texture);
         self.texture = Some(texture.clone());
 
-        let (mut inputs, mut things) = (Vec::new(), Vec::new());
+        let (mut inputs, mut things) = (Vec::new(), Vec::<u8>::new());
         let mut runs: Vec<Vec<(Looks, MeshKey, Range<u32>)>> = Vec::new();
         for slice in &plan.slices {
             inputs.extend(bytes(&slice.input));
+            inputs.extend(bytes(slice.turn.as_flattened()));
             inputs.resize(inputs.len().next_multiple_of(APART as usize), 0);
             let mut all = slice.casters.clone();
             // They are sorted by their paints and pictures already, and those without holes that
             // no paint pushes are all alike.
             let differs = |one: &Ready| one.holes || paints.does(one.paint)[0];
-            let differs: Vec<bool> = all.iter().map(|at| differs(&ready[*at])).collect();
+            let differs: Vec<bool> = all.iter().map(|at| differs(ready.get(*at))).collect();
             let alike = all.iter().zip(&differs).filter(|(_, differs)| !**differs);
             let mut alike: Vec<usize> = alike.map(|(at, _)| *at).collect();
-            let key = |at: &usize| (ready[*at].mesh, ready[*at].number);
+            let key = |at: &usize| (ready.get(*at).mesh, ready.get(*at).number);
             kino_math::sort_by(&mut alike, |a, b| key(a).cmp(&key(b)));
             let count = alike.len();
             let mut others = differs.iter();
@@ -766,8 +772,8 @@ impl OnCard {
             alike.extend(all);
             let mut own: Vec<(Looks, MeshKey, Range<u32>)> = Vec::new();
             for (n, row) in alike.into_iter().enumerate() {
-                let one = &ready[row];
-                let at = (things.len() as u64 / THING_BYTES) as u32;
+                let one = ready.get(row);
+                let at = things.len() as u32 / 4;
                 let looks = if n < count {
                     Looks::default()
                 } else {
@@ -779,28 +785,12 @@ impl OnCard {
                     }
                     _ => own.push((looks, one.mesh, at..at + 1)),
                 }
-                let [place, x, y, z, ..] = one.values;
-                let turned = |v: [f32; 3], more: f32| {
-                    slice.turn.map(|[a, b, c, d]| {
-                        a * v[0] + b * v[1] + c * v[2] + if more > 0.0 { d } else { 0.0 }
-                    })
-                };
-                let values = [
-                    turned(place, 1.0),
-                    turned(x, 0.0),
-                    turned(y, 0.0),
-                    turned(z, 0.0),
-                ];
-                things.extend(bytes(values.as_flattened()));
-                things.resize(things.len() + THING_BYTES as usize - 60, 0);
-                let [first, takes] = one.hole_takes;
-                let numbers = [row as u32, first, takes];
-                things.extend(numbers.map(u32::to_le_bytes).as_flattened());
+                things.extend(one.row.to_le_bytes());
             }
             runs.push(own);
         }
         // Something has to be there.
-        things.resize(things.len().max(THING_BYTES as usize), 0);
+        things.resize(things.len().max(4), 0);
         let enough = |there: &[wgpu::Buffer; 2]| {
             there[0].size() >= inputs.len() as u64 && there[1].size() >= things.len() as u64
         };
@@ -821,6 +811,7 @@ impl OnCard {
         let [input, casters] = self.buffers.insert(there);
         gpu.queue.write_buffer(input, 0, &inputs);
         gpu.queue.write_buffer(casters, 0, &things);
+        let sent = (inputs.len() + things.len()) as u64;
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut there: Vec<usize> = (0..plan.slices.len()).collect();
@@ -866,6 +857,6 @@ impl OnCard {
             }
         }
         gpu.queue.submit([work.finish()]);
-        is_new
+        (is_new, sent)
     }
 }

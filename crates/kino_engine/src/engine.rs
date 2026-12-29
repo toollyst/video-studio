@@ -367,6 +367,12 @@ impl Engine {
         store.map_or_else(Vec::new, |store| store.disk().take_writes())
     }
 
+    /// What it took to draw the last picture that is not on screen, as JSON, or `null`.
+    pub fn cost(&self) -> String {
+        let is = self.away.as_ref().map(|away| away.scene.report());
+        is.map_or_else(|| "null".into(), |is| line(&views::costs(is)))
+    }
+
     /// Answers a question about the open project as it looks now, which stays as it is. Both
     /// are JSON: see `ask.rs`.
     pub fn ask(&mut self, question: &str) -> String {
