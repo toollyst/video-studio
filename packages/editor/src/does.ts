@@ -69,6 +69,7 @@ export const WHY: Record<When, string> = {
   dragging: "Only while something is dragged",
   drawing: "Nobody draws a way now",
   asked: "Nobody asks which shots change",
+  aimed: "Nobody looks through a camera now",
   list: "The list of all commands is closed",
   later: "Not here yet",
 };
@@ -129,6 +130,9 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
   const all: Partial<Record<string, { id: string }>> = meant(here);
   // The camera on screen is the one to change, whatever is chosen.
   if (name === "shot.setCamera") all.shot = here.shot;
+  const isAim = name === "camera.aim" || name === "camera.setExposure";
+  const camera = isAim && here.now["view.camera"];
+  if (camera) all.camera = { id: camera };
   if (name.startsWith("audio.")) {
     const clip = here.sounds?.sounds.find(({ sound }) => sound === here.sound);
     if (clip) Object.assign(all, { clip: { id: clip.sound }, track: { id: clip.track } });

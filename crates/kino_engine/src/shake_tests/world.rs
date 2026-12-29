@@ -587,8 +587,11 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         focal_mm: focal,
         sensor_mm: [w, h],
         near,
+        all_across: _,
         focus_m,
         flat: None,
+        exposure: _,
+        ev: _,
     } = is.camera
     else {
         return Err("a camera of a scene that is flat".into());

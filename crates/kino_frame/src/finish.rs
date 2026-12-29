@@ -13,6 +13,9 @@ pub struct Finish {
     pub tint: f64,
     /// Whether colours that are too strong for any screen are pulled in.
     pub compress: bool,
+    /// Whether there are stripes where all is white and nothing can be seen any more. Only for
+    /// whoever makes the picture.
+    pub stripes: bool,
 }
 
 /// The ways from light to colours.
@@ -35,6 +38,7 @@ impl Default for Finish {
             temperature: 6500.0,
             tint: 0.0,
             compress: false,
+            stripes: false,
         }
     }
 }

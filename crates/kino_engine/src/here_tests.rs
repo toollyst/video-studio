@@ -125,7 +125,7 @@ impl World {
         self.run_in(Some(1), name, args)
     }
     /// With this shot on screen.
-    fn run_in(&mut self, shot: Option<usize>, name: &str, args: &str) -> Json {
+    pub fn run_in(&mut self, shot: Option<usize>, name: &str, args: &str) -> Json {
         let shot = shot.and_then(|at| self.project.shots.keys().nth(at));
         let seen = shot.map_or(String::new(), |shot| format!(r#","seenShot":"{shot}""#));
         let text = format!(r#"{{"name":"{name}","args":{args},"by":"pe_me"{seen}}}"#);

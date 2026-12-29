@@ -3,8 +3,9 @@
 use std::f64::consts::PI;
 
 use kino_engine::{
-    Behind, Camera, Engine, FLICKS_PER_SECOND, Light, Mat3, Mesh, MeshKey, Moment, PaintKey,
-    Picture, Place, Quat, Skipped, Surface, Thing, Time, ball, block, plane, sample, sample_meshes,
+    Behind, Camera, Engine, Exposure, FLICKS_PER_SECOND, Light, Mat3, Mesh, MeshKey, Moment,
+    PaintKey, Picture, Place, Quat, Skipped, Surface, Thing, Time, ball, block, plane, sample,
+    sample_meshes,
 };
 use kino_math::{add, color::Space, dot, subtract, unit};
 
@@ -58,6 +59,124 @@ fn one_metre_ten_metres_away_is_as_wide_as_the_lens_says() {
     let lit = (0..960).filter(|x| color(&picture, *x, 270) != [0, 0, 0]);
     let lit = lit.count() as f64;
     assert!((lit - 93.3).abs() <= 1.0, "{lit}");
+}
+
+/// A grey plate that takes back 18 % of the light, in just the light for an exposure value, is the
+/// grey in the middle, by day and by night. One stop more is twice the light.
+#[test]
+fn a_grey_plate_is_as_grey_as_the_exposure_says() {
+    let Some(mut engine) = engine() else { return };
+    engine.put_mesh(MeshKey(1), &plane([40.0, 40.0]));
+    let upright = turned([1.0, 0.0, 0.0], PI / 2.0);
+    let grey = |engine: &mut Engine, lux_at: f64, camera: Camera| {
+        // What is white sends 1.2 cd/m² for the value 0, and a plate a part of the light by π.
+        let lux = PI * 1.2 * lux_at.exp2();
+        let moment = Moment {
+            things: vec![thing(1, [0.0, 0.0, -10.0], upright, [0.18; 3])],
+            lights: around(lux as f32),
+            camera,
+            ..Moment::default()
+        };
+        color(&draw(engine, &moment, 64, 36).0, 32, 18)
+    };
+    for ev in [-3.0, 2.0, 6.5, 10.0, 15.0, 18.0] {
+        let scene = Camera::default().exposed(ev, 24.0);
+        assert_near(grey(&mut engine, ev, scene), [118; 3], "as its scene says");
+    }
+    // Each of these takes twice the light or half of it, and the plate in that light stays grey.
+    let own = Exposure {
+        aperture: 2.0,
+        shutter: 180.0,
+        iso: 100.0,
+        keep: false,
+        ..Exposure::default()
+    };
+    let base = own.ev100(24.0);
+    let root = std::f64::consts::SQRT_2;
+    for (exposure, stops) in [
+        (own, 0.0),
+        (
+            Exposure {
+                aperture: 2.0 * root,
+                ..own
+            },
+            1.0,
+        ),
+        (
+            Exposure {
+                shutter: 90.0,
+                ..own
+            },
+            1.0,
+        ),
+        (
+            Exposure {
+                shutter: 360.0,
+                ..own
+            },
+            -1.0,
+        ),
+        (Exposure { iso: 200.0, ..own }, -1.0),
+        (Exposure { filter: 3.0, ..own }, 3.0),
+        (
+            Exposure {
+                brighter: 2.0,
+                ..own
+            },
+            -2.0,
+        ),
+    ] {
+        let camera = Camera {
+            exposure,
+            ..Camera::default()
+        };
+        let camera = camera.exposed(15.0, 24.0);
+        assert!((camera.ev - base - stops).abs() < 1e-9, "{exposure:?}");
+        let is = grey(&mut engine, base + stops, camera);
+        assert_near(is, [118; 3], &format!("{exposure:?}"));
+    }
+}
+
+/// However the picture is cut out of the sensor, a plate that is measured in it is as wide as it is.
+#[test]
+fn every_sensor_and_ratio_shows_what_the_lens_sees() {
+    let Some(mut engine) = engine() else { return };
+    let sensors = [[36.0, 24.0], [36.0, 20.25], [27.99, 19.22], [36.7, 25.54]];
+    let sizes = [[1920, 1080], [1920, 804], [1080, 1080], [1080, 1920]];
+    for (n, (sensor_mm, lens)) in sensors
+        .into_iter()
+        .zip([18.0, 35.0, 85.0, 50.0])
+        .enumerate()
+    {
+        for (m, [wide, high]) in sizes.into_iter().enumerate() {
+            let aspect = f64::from(wide) / f64::from(high);
+            let used = f64::min(sensor_mm[0], sensor_mm[1] * aspect);
+            // It takes nine tenths of the width, ten metres ahead.
+            let plate = 0.9 * 10.0 * used / lens;
+            let key = MeshKey(100 + (n * 4 + m) as u64);
+            engine.put_mesh(key, &plane([plate as f32, 1.0]));
+            let upright = turned([1.0, 0.0, 0.0], PI / 2.0);
+            let camera = Camera {
+                sensor_mm,
+                focal_mm: lens,
+                ..Camera::default()
+            };
+            let moment = Moment {
+                camera,
+                things: vec![thing(key.0, [0.0, 0.0, -10.0], upright, [1.0; 3])],
+                lights: around(100_000.0),
+                ..Moment::default()
+            };
+            let (picture, _) = draw(&mut engine, &moment, wide, high);
+            let lit = (0..wide).filter(|x| color(&picture, *x, high / 2) != [0, 0, 0]);
+            let part = lit.count() as f64 / f64::from(wide);
+            let half = |x: f64| kino_math::atan(x).to_degrees();
+            let is = 2.0 * half(plate / part / 20.0);
+            let formula = camera.angles(aspect)[0].to_degrees();
+            assert!((formula - 2.0 * half(used / lens / 2.0)).abs() < 1e-9);
+            assert!((is - formula).abs() < 0.05, "{n} {m}: {is}, not {formula}");
+        }
+    }
 }
 
 #[test]

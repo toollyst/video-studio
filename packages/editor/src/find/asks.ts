@@ -105,7 +105,9 @@ const aValue = (here: Here): Step[] => {
   const surface = ["base_color", "specular_roughness", "base_metalness", "emission_luminance"];
   const isShape = measuresOf(entity) !== undefined;
   const all: Options = [
-    ...(entity?.kind === "camera" ? [["body.lens", "Lens"] as const] : []),
+    ...(entity?.kind === "camera"
+      ? [["body.lens", "Lens"] as const, ["body.exposure.aperture", "Aperture"] as const]
+      : []),
     ...(entity?.kind === "light" ? [["body.params.power", "Brightness"] as const] : []),
     ...(isShape ? [["at.s", "Size"] as const, ["show.picture", "Seen"] as const] : []),
     ...(isShape ? surface.map((name) => [`materials.main.base.${name}`, name] as const) : []),
@@ -174,6 +176,17 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     pick("on", "Whether it does anything", YES_NO, undefined, (said: string) => said === "true"),
   ],
   "camera.addSpan": () => [aLevel(), inTime("t", "From when on")],
+  "camera.aim": (here) => [
+    ...(here.now["view.camera"] ? [] : camera("camera", here, here.scene)),
+    { arg: "lens", label: "How long the lens is, in mm", type: "number" },
+  ],
+  "camera.setExposure": (here) => [
+    ...(here.now["view.camera"] ? [] : camera("camera", here, here.scene)),
+    { arg: "brighter", label: "How many stops brighter, or -1 for darker", type: "number" },
+  ],
+  "scene.setExposure": () => [
+    { arg: "ev", label: "Exposure value: 15 in the sun, 6 in a room", type: "number" },
+  ],
   "camera.follow": (here) => [
     pick("target", "What it follows", targetsOf(here.outline, meant(here).placement)),
     inTime("t", "When it stays where it is"),

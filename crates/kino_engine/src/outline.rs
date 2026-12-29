@@ -7,7 +7,7 @@ use kino_document::{
 };
 
 use kino_evaluate::{
-    angles_of, finish_of, goes_somewhere, only_follows, rig_shown, speed_of, written,
+    angles_of, ev_of, finish_of, goes_somewhere, only_follows, rig_shown, speed_of, written,
 };
 
 use crate::problems::count;
@@ -21,7 +21,7 @@ use crate::problems::count;
 ///               "color":{"space":"srgb","v":[0.8,0.2,0.1]}}],
 ///  "locations":[{"id":"", "order":"", "name":""}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"color",
-///             "skyColor":{"space":"p3","v":[0,0,0.2]}}],
+///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "exposure":15}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
 ///            "startTimecode":"00:00:00:00", "output":{"transform":"aces2","version":1},
 ///            "grade":{"bright":0, "contrast":1, "temperature":6500, "tint":0,
@@ -32,7 +32,7 @@ use crate::problems::count;
 ///                 "q":[0,0,0,1], "turn":{"e":[0,0,0],"order":"YXZ"}, "turns":false, "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
 ///                 "pinned":false, "shown":true}],
 ///  "notices":[{"file":"", "line":1, "say":""}], "problems":0,
-///  "raised":[{"from":"project/1", "to":"project/2", "files":1}], "raisedHere":false,
+///  "raised":[{"from":"project/1", "to":"project/3", "files":1}], "raisedHere":false,
 ///  "readOnly":null}
 /// ```
 ///
@@ -44,8 +44,8 @@ use crate::problems::count;
 ///
 /// `body` has all its measures, also the usual ones that stand in no file. The others are
 /// `{"shape":"ball","radius":0.5}`, `{"shape":"plane","size":[1,1]}`,
-/// `{"shape":"sun","power":100000}` and for a camera `{"lens":35,"sensor":[36,20.25]}`. What
-/// changes with time is `null`, and so is all of a body that is not known. The colors are as
+/// `{"shape":"sun","power":100000}` and for a camera `{"lens":35, "aperture":2.8, "shutter":180,
+/// "iso":800, "filter":0, "brighter":0, "sensor":[36,20.25], "keep":true}`. What changes with time is `null`, and so is all of a body that is not known. The colors are as
 /// somebody wrote them, or `null` when there is none that can be read. `compress` is what is
 /// really done, also when the film does not say.
 pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
@@ -185,7 +185,10 @@ fn body(body: &Body) -> Json {
     let origin = body.origin().map(|origin| ("origin".into(), text(origin)));
     all.extend(origin);
     match body {
-        Body::Camera(body) => all.push(("sensor".into(), body.sensor.write())),
+        Body::Camera(body) => all.extend([
+            ("sensor".into(), body.sensor.write()),
+            ("keep".into(), body.exposure.keep.write()),
+        ]),
         Body::Point(body) => all.extend([
             ("form".into(), text(&body.form)),
             ("color".into(), as_written(body.color.as_ref())),
@@ -220,6 +223,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("number", text(&scene.number)),
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
+        ("exposure", ev_of(scene).write()),
     ])
 }
 

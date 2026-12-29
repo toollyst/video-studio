@@ -9,6 +9,7 @@ import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
+import type { Guiding } from "./guiding.ts";
 
 export type Quality = Args["view.quality"]["quality"];
 
@@ -22,11 +23,16 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline | undefined;
   seen: Seen;
+  /** Whether a hand on it moves the camera. */
+  aims: boolean;
   /** Whether the paths of everything are seen in it, and not only of what is chosen. */
   allPaths: boolean;
   /** Whether what is before and after is seen in it, how often and how far apart. */
   onion: Onion & { on: boolean };
   setOnion: (to: Partial<Onion>) => void;
+  /** Whether lines over it help to place things, and what chooses which. */
+  guides: Guiding;
+  guideChoices: ReactNode;
   /** Whether arrows along all three axes are at what is chosen. */
   precise: boolean;
   /** Whether several are turned around their middle, when there are several. */
@@ -67,6 +73,9 @@ export function View(props: Props) {
           ]}
           choose={(quality) => setQuality(quality as Quality)}
         />{" "}
+        <Do name="view.aim" aria-pressed={props.aims}>
+          Aim
+        </Do>{" "}
         <Do name="view.paths" aria-pressed={props.allPaths}>
           All paths
         </Do>{" "}
@@ -74,6 +83,10 @@ export function View(props: Props) {
           Before and after
         </Do>{" "}
         {props.onion.on && <Onions {...props.onion} change={props.setOnion} />}
+        <Do name="view.setGuides" aria-pressed={props.guides.on}>
+          Guides
+        </Do>{" "}
+        {props.guides.on && props.guideChoices}
         <Do name="view.setArrows" aria-pressed={props.precise}>
           Arrows
         </Do>{" "}

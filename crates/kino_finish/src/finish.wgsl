@@ -23,6 +23,7 @@ struct Input {
 // What is known before anything is drawn, so that no point pays for what it does not need.
 override strong: bool;
 override contrasts: bool;
+override stripes: bool;
 
 @group(0) @binding(0) var<uniform> input: Input;
 @group(0) @binding(1) var light: texture_2d<f32>;
@@ -37,13 +38,21 @@ fn corner(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
 @fragment
 fn plain(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let is = textureLoad(light, vec2u(at.xy), 0);
-    return shown(graded(is.rgb) * input.to_screen, is.a);
+    return shown(at, graded(is.rgb) * input.to_screen, is.a);
 }
 
 @fragment
 fn agx(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let is = textureLoad(light, vec2u(at.xy), 0);
-    return shown(agx_of(graded(is.rgb)), is.a);
+    return shown(at, agx_of(graded(is.rgb)), is.a);
+}
+
+// How much light there is, as eyes see it, before anything is done to it.
+@fragment
+fn meter(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    let is = textureLoad(light, vec2u(at.xy), 0);
+    let y = dot(is.rgb, vec3f(0.2722287, 0.6740818, 0.0536895));
+    return vec4f(select(-1.0, max(y, 0.0), is.a > 0.0));
 }
 
 fn graded(light: vec3f) -> vec3f {
@@ -61,8 +70,11 @@ fn graded(light: vec3f) -> vec3f {
 }
 
 // `c` in front of what is behind everything.
-fn shown(c: vec3f, opacity: f32) -> vec4f {
-    let front = on_screen(clamp(c, vec3f(0.0), vec3f(1.0)));
+fn shown(at: vec4f, c: vec3f, opacity: f32) -> vec4f {
+    var front = on_screen(clamp(c, vec3f(0.0), vec3f(1.0)));
+    if stripes && min(front.r, min(front.g, front.b)) * 255.0 >= 253.5 {
+        front *= step(4.0, (at.x + at.y) % 8.0);
+    }
     return vec4f(front * opacity + input.behind.rgb * (1.0 - opacity), 1.0);
 }
 

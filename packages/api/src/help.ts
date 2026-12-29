@@ -139,6 +139,23 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       layer: "Needed when nobody moved it by hand yet.",
     },
   },
+  "camera.aim": {
+    help: "Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, only this moment of its path and of its angles is another one then.",
+    args: {
+      camera: "The camera in the scene.",
+      p: "The place in the world from which it sees then, in meters. Without it, it stays there.",
+      q: "How it is turned in the world then. With `[0,0,0,1]` it looks along -z.",
+      lens: "How long its lens is, in mm. It is the same at all times, unless keys say it. With `p` too, when the camera has a path, it is this long only at this moment, as it is only there then: so what it looks at stays as large while everything behind it changes.",
+      byHand: "Whether one that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment.",
+      t: "The moment of the scene. Needed when it moves or is turned over time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      point: "Needed when it goes to another place and there is no point at this moment yet.",
+      start: "Needed when the path begins earlier with this.",
+    },
+  },
   "camera.createFromView": {
     help: "Makes a camera that sees what is seen now, and puts it there.",
     args: {
@@ -173,6 +190,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "The moment of the film.",
     },
   },
+  "camera.exposure": {
+    help: "What a camera is set to at a moment, with the filter that it has then, and which exposure value that is.",
+    args: {
+      camera: "The camera in a scene.",
+      t: "The moment of the scene.",
+      shot: "The shot that films it. Its film says how long a frame is. Without it the first film.",
+    },
+  },
   "camera.follow": {
     help: "Lets something go where something else goes, or stay in the world from a moment on. Only what is said changes. Without a side, a distance and an offset it is where it was at that moment, and goes along from there.",
     args: {
@@ -201,6 +226,33 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       shot: "The shot.",
       seed: "All ids of what is new come from this.",
+    },
+  },
+  "camera.lens": {
+    help: "How much a lens sees with this sensor in a picture of this ratio, or which lens sees just so much. The picture is the largest one with that ratio out of the middle of the sensor.",
+    args: {
+      sensor: "How wide and how high it is, in mm.",
+      aspect: "The width of the picture divided by its height.",
+      lens: "How long the lens is, in mm.",
+      angle: "Instead of `lens` how much is to be seen, in degrees.",
+      side: "Of what that is the angle: from left to right when nothing is said, from top to bottom, or from corner to corner.",
+    },
+  },
+  "camera.setExposure": {
+    help: "Changes what a camera is set to, as on a real one. Only what is given changes. As long as it is to `keep` how bright its scene says it is, none of the first three makes the picture brighter or darker: a filter in front takes as much light as it has to.",
+    args: {
+      camera: "The camera in the scene.",
+      aperture: "The f-number: how long the lens is, divided by how wide it is open.",
+      shutter: "How long light comes in, in degrees of a turn that takes as long as a frame: 180 is half of it.",
+      iso: "How little light the sensor needs. Twice of it is twice as bright.",
+      filter: "How many times the filter halves the light. Whoever says it decides how bright the picture is, so nothing is kept any more.",
+      brighter: "So many stops brighter than all of that says. Below 0 it is darker.",
+      keep: "Whether it is always as bright as its scene says. Without that it keeps the filter that it has at this moment.",
+      t: "The moment of the scene. Needed when a value has keys.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
     },
   },
   "camera.setRig": {
@@ -1506,6 +1558,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       sky: "What is behind everything.",
     },
   },
+  "scene.setExposure": {
+    help: "Says how bright a scene is for all cameras that keep to it: with which exposure value, at ISO 100, its pictures are as they should be. A sunny day has 15, a room about 6 and a night in a street about 2.",
+    args: {
+      scene: "The scene.",
+      ev: "The exposure value. One less is twice as bright. Without it it is that of a sunny day.",
+    },
+  },
   "scene.setNumber": {
     help: "Gives a scene another number. Its shots keep theirs.",
     args: {
@@ -1719,6 +1778,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       to: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole.",
     },
   },
+  "view.aim": {
+    help: "Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while everything behind it changes. The arrow keys go one step.",
+    args: {
+      with: "What a drag without any key does. Without it this begins, or ends.",
+    },
+  },
   "view.back": {
     help: "Goes back to what was seen before somebody looked around.",
     args: {},
@@ -1812,6 +1877,26 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       nearer: "How far the wheel goes. Less than 0 is nearer.",
     },
   },
+  "view.meter": {
+    help: "How bright a part of a picture is, measured in the picture as it is drawn. A color that somebody chose for what is behind everything is no light, so it does not count.",
+    args: {
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      box: "Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. Without it all of the picture.",
+      size: "How many points the picture has.",
+    },
+  },
+  "view.nextLens": {
+    help: "Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm.",
+    args: {
+      back: "Takes the next one that is shorter instead.",
+    },
+  },
   "view.onlyInShot": {
     help: "Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound.",
     args: {
@@ -1872,6 +1957,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       on: "Without it the other way round.",
     },
   },
+  "view.setGuides": {
+    help: "Shows lines over what a camera sees that help to place things. They are in no film.",
+    args: {
+      on: "Without it the other way round, or on when something else is given.",
+      thirds: "Lines that divide it into three parts each way. At first they are there.",
+      middle: "A cross in its middle.",
+      safe: "Up to where every screen shows it, and up to where letters are safe.",
+      frames: "What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most.",
+    },
+  },
   "view.setOnion": {
     help: "Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there.",
     args: {
@@ -1887,6 +1982,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       grid: "So many meters are a step, up to 100, or 0 for no steps. At first 0.",
       things: "Sides and middles go to those of others. At first they do.",
       onto: "It goes onto what is under the hand, when it is only one. At first it does not.",
+    },
+  },
+  "view.setStripes": {
+    help: "Puts stripes where so much light comes that all is white and nothing can be seen any more. They are in no film.",
+    args: {
+      on: "Without it the other way round.",
     },
   },
   "view.setTogether": {

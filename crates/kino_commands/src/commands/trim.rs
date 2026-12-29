@@ -1,8 +1,8 @@
 //! Where a shot begins and ends. The scene stays where it is: every picture that is seen before
 //! and after shows the same moment of it, and what is heard with it goes along.
 
-use kino_document::{FilmId, Place, Shot, ShotId, Step};
-use kino_evaluate::{longer, moves_until, spans};
+use kino_document::{FilmId, Is, Json, Place, Shot, ShotId, Step};
+use kino_evaluate::{longer, moves_until, scene_time, spans};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
 use crate::about::define;
@@ -13,6 +13,8 @@ use crate::work::{Done, Work};
 
 /// How long the last shot of a film goes on after the last thing that moves.
 const REST: i64 = 3 * FLICKS_PER_SECOND;
+/// Two moments that are no further apart are the same one, reckoned in two ways.
+const ROUNDED: i64 = 1000;
 
 define! {
     /// Lets a shot begin or end earlier or later. The shots after it move up. At least one frame
@@ -126,6 +128,45 @@ fn set_auto(work: &mut Work, SetAuto { film, on }: SetAuto) -> Done {
     work.set(Place::Film(film), &[Step::Field("lastShotAuto")], &on)
 }
 
+/// Whether the last shot of a film is still the one that gets longer by itself: the one that was
+/// the last before, what goes on up to where that ended, or one that is new. Any other one ends
+/// where somebody let it end, and only came last because others went away or it was moved.
+fn goes_on(work: &Work, film: FilmId, now: &Shot) -> bool {
+    let is_shot = |at: &Place| matches!(at, Place::Shot(is, _) if *is == film);
+    let mut changed = work.before().iter();
+    let of_film = changed.clone().find(|(at, _)| *at == Place::Film(film));
+    let was_on = |before: &Option<Json>| {
+        let on = before.as_ref().and_then(|film| film.get("lastShotAuto"));
+        on.is_some_and(|on| on.is == Is::Bool(true))
+    };
+    // Somebody has just asked for it.
+    if of_film.is_some_and(|(_, before)| !was_on(before))
+        || !changed.any(|(at, _)| is_shot(at))
+        || work.fresh.contains(&now.id)
+    {
+        return true;
+    }
+    let new = |at: Place| work.before().iter().all(|(is, _)| *is != at);
+    let stayed = work.project.shots.iter();
+    let stayed = stayed.filter(|(id, (is, _))| *is == film && new(Place::Shot(film, **id)));
+    let stayed = stayed.map(|(_, (_, shot))| shot.clone());
+    let others = work.before().iter().filter(|(at, _)| is_shot(at));
+    let others = others.filter_map(|(_, before)| before.clone()?.to::<Shot>().ok());
+    let was = stayed.chain(others).filter(|shot| !shot.off);
+    let was = was.reduce(|a, b| {
+        if (&a.order, a.id) < (&b.order, b.id) {
+            b
+        } else {
+            a
+        }
+    });
+    let ends = |shot: &Shot| scene_time(shot, shot.length).flicks();
+    was.is_none_or(|was| {
+        let same = was.scene == now.scene && (ends(&was) - ends(now)).abs() < ROUNDED;
+        was.id == now.id || same
+    })
+}
+
 /// What comes after every command: the last shot of a film that says so goes on until all has
 /// moved. It never gets shorter by itself, so that nothing goes away that was seen before.
 pub fn last_shots(work: &mut Work) -> Done {
@@ -142,7 +183,7 @@ pub fn last_shots(work: &mut Work) -> Done {
             continue;
         };
         let shot = work.project.shots[&id].1.clone();
-        if work.ends_elsewhere(film, &shot) {
+        if work.ends_elsewhere(film, &shot) || !goes_on(work, film, &shot) {
             set_auto(work, SetAuto { film, on: false })?;
             continue;
         }

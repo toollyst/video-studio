@@ -8,7 +8,9 @@ use kino_commands::{Args, Refusal};
 use kino_document::{
     EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
 };
-use kino_evaluate::{DOWN, Kept, Marks, SceneMoment, above, camera_of, evaluate_entity, unseen};
+use kino_evaluate::{
+    DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, exposed, unseen,
+};
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
@@ -47,6 +49,8 @@ pub struct View {
     size: [u32; 2],
     quality: f64,
     hidden: bool,
+    /// Whether there are stripes where all is white.
+    stripes: bool,
 }
 
 impl View {
@@ -59,6 +63,7 @@ impl View {
             size: args.take("size")?,
             quality: 1.0,
             hidden: false,
+            stripes: false,
         };
         if !(1..=64).contains(&view.id.chars().count()) {
             return Err(Refusal::range("an \"id\" has 1 to 64 letters"));
@@ -91,6 +96,7 @@ impl View {
         self.size = args.maybe("size")?.unwrap_or(self.size);
         self.quality = args.maybe("quality")?.unwrap_or(self.quality);
         self.hidden = args.maybe("hidden")?.unwrap_or(self.hidden);
+        self.stripes = args.maybe("stripes")?.unwrap_or(self.stripes);
         if !(self.quality > 0.0 && self.quality <= 1.0) {
             return Err(Refusal::range("\"quality\" goes from above 0 to 1"));
         }
@@ -112,7 +118,7 @@ struct One<S> {
     drawn: i64,
     say: Option<String>,
     /// What is written and drawn over it, when it shows a plan.
-    marks: Option<Marks>,
+    marks: Option<(Marks, f64)>,
 }
 
 /// All views. What `S` is only matters to whoever draws.
@@ -231,7 +237,13 @@ impl<S> Views<S> {
                 ("stamp", one.stamp.write()),
                 ("drawn", one.drawn.write()),
                 ("say", or_nothing(one.say.as_ref())),
-                ("plan", one.marks.as_ref().map(over_plan).write()),
+                (
+                    "plan",
+                    one.marks
+                        .as_ref()
+                        .map(|(marks, film)| over_plan(marks, *film))
+                        .write(),
+                ),
             ])
         });
         let seen = self.all.iter().filter(|one| !one.view.hidden);
@@ -317,8 +329,8 @@ impl Views<OnScreen> {
     }
 }
 
-/// What is written and drawn over a plan, as JSON.
-fn over_plan(marks: &Marks) -> Json {
+/// What is written and drawn over a plan, as JSON. `film` is the ratio of what its cameras take.
+fn over_plan(marks: &Marks, film: f64) -> Json {
     let names = marks.names.iter().map(|is| {
         object([
             ("placement", text(is.placement)),
@@ -328,7 +340,7 @@ fn over_plan(marks: &Marks) -> Json {
     });
     let cameras = marks.unseen.iter().filter_map(|is| {
         // What it sees from left to right, a metre ahead.
-        let [right, _, back] = is.camera?.sides(1.0)?;
+        let [right, _, back] = is.camera?.sides(film)?;
         let ends = [-1.0, 1.0].map(|way| [0, 1, 2].map(|i| right[i] * way - back[i]));
         Some(object([
             ("placement", text(is.placement)),
@@ -349,7 +361,7 @@ fn over_plan(marks: &Marks) -> Json {
 /// What one view shows of a moment.
 enum Shows {
     AsItIs,
-    Through(Camera),
+    Through(Box<Camera>),
     /// Everything in it is somewhere else on the card then, but not on the way there.
     Plan(Box<Moment>),
     /// Something of its own.
@@ -379,15 +391,23 @@ fn shows(
     let from = match (&view.from, scene) {
         (From::Usual, Some((scene, _))) if view.what == What::Above => {
             let all = above(kept, project, scene, DOWN, aspect);
-            camera_of(&all).ok_or("it is too large".into())
+            camera_of(project, &all).ok_or("it is too large".into())
         }
         (From::Usual, _) => return (shows, say),
         (From::Camera(id), Some((scene, time))) => {
+            let whole = project;
             let (kept, project) = kept.in_shot(project, shot);
-            kept.camera_at(project, scene, *id, time)
+            let camera = kept.camera_at(project, scene, *id, time);
+            camera.map(|camera| exposed(whole, (scene, shot), camera))
         }
         (From::Camera(_), None) => Err("there is no scene now".into()),
-        (From::Eye(eye), _) => camera_of(eye).ok_or("it has no direction, or no lens".into()),
+        (From::Eye(eye), _) => {
+            let camera = camera_of(project, eye).map(|camera| Camera {
+                ev: is.moment.ev,
+                ..camera
+            });
+            camera.ok_or("it has no direction, or no lens".into())
+        }
     };
     match (from, shows) {
         (Err(why), shows) => (shows, Some(why)),
@@ -400,7 +420,7 @@ fn shows(
             let is_plan = view.what == What::Above && scene.is_some();
             let shows = match is_plan {
                 true => Shows::Plan(Box::new(is.plain(project, camera))),
-                false => Shows::Through(camera),
+                false => Shows::Through(Box::new(camera)),
             };
             (shows, say)
         }
@@ -529,7 +549,8 @@ impl Engine {
                     (Shows::Plan(plan), Some(when)) => {
                         let (kept, project) = kept.in_shot(project, shot);
                         let (unseen, seen) = (unseen(kept, project, when), &plan.camera);
-                        Some(is.marks(project, unseen, &numbers, (seen, aspect)))
+                        let film = aspect_of(project, shot);
+                        Some((is.marks(project, unseen, &numbers, (seen, aspect)), film))
                     }
                     _ => None,
                 };
@@ -550,10 +571,11 @@ impl Engine {
             let (shows, why, marks) = all.next().unwrap_or((Shows::AsItIs, None, None));
             (one.say, one.marks) = (why, marks);
             at.camera = usual;
+            at.finish.stripes = one.view.stripes;
             let moment = match &shows {
                 Shows::AsItIs => &*at,
                 Shows::Through(camera) => {
-                    at.camera = *camera;
+                    at.camera = **camera;
                     &*at
                 }
                 Shows::Plan(plan) => plan,
@@ -571,6 +593,7 @@ impl Engine {
             (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)
         });
         at.camera = usual;
+        at.finish.stripes = false;
     }
 }
 
@@ -639,7 +662,7 @@ mod tests {
                     unseen: vec![one],
                     ..Marks::default()
                 };
-                let is = crate::answer::line(&over_plan(&marks));
+                let is = crate::answer::line(&over_plan(&marks, 16.0 / 9.0));
                 let ends = is.split("\"ends\":").nth(1).unwrap();
                 let ends = ends.split(']').take(2).flat_map(|end| {
                     let numbers = end.trim_matches([',', '[']).split(',');

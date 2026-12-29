@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Tool } from "./aim/aim.ts";
+import type { Hands } from "./aim/gesture.ts";
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
@@ -125,6 +127,7 @@ import { type Around, around, eyeOf, nearer, START, standing, turned } from "./v
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
+import { GUIDES } from "./view/guiding.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
@@ -254,8 +257,11 @@ export function Editor() {
   const [quality, setQuality] = useState<Quality>("full");
   const [allPaths, setAllPaths] = useState(false);
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
+  const [guides, setGuides] = useState(GUIDES);
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
+  /** Whether there are stripes in the picture where all is white. */
+  const [stripes, setStripes] = useState(false);
   /** What was made once more last, and of what. */
   const copied = useRef<{ from: string[]; made: string[] } | undefined>(undefined);
   /** What is being made once more right now. */
@@ -290,6 +296,8 @@ export function Editor() {
   const went = useRef<number>(undefined);
   /** Whether K is held down, and whether J or L goes slowly meanwhile. */
   const slowly = useRef({ k: false, goes: false });
+  /** The lens that was asked for last, for which camera, and until when the screen may not know. */
+  const lensAsked = useRef({ lens: 0, camera: "", until: 0 });
   /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
   const going = useRef(0);
   /** Whether the engine stopped before it said what became of the last thing that was done. */
@@ -302,6 +310,8 @@ export function Editor() {
   const [trouble, setTrouble] = useState<Trouble>();
   /** The camera through which somebody only looks at the film, which is taken with another one. */
   const [preview, setPreview] = useState("");
+  /** What a hand does with the camera that is on screen, when that is what it moves. */
+  const [aims, setAims] = useState<Tool>();
   /** What waits until somebody says which shots change with their camera. */
   const [waits, setWaits] = useState<Waits>();
   /** The cameras that change for all of their shots, until another one is on screen. */
@@ -549,6 +559,10 @@ export function Editor() {
     const seen = found?.shot === shot.id ? found.seen : NONE_SEEN;
     return { seen, camera: shot.camera };
   }, [onlyInShot, found, shot]);
+  /** The camera that the picture is seen by. */
+  const through = isFree ? undefined : film ? (previewed ?? shot?.camera ?? undefined) : cameraId;
+  // Whoever looks from anywhere else is done with it.
+  if (aims && (isFree || !(through || look === NOTHING))) setAims(undefined);
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
@@ -895,11 +909,13 @@ export function Editor() {
       name === "placement.align" ||
       name === "placement.distribute" ||
       name === "placement.duplicate";
-    if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
+    const isAim = name === "camera.aim" || name === "camera.setExposure";
+    if (!isOne && !isSome && !isAim && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
-    const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
+    const one = isOne ? args.placement : isAim ? args.camera : undefined;
+    const id = isSome ? args.placements[0] : (one ?? (args as { entity?: string }).entity);
     const isSeen = chosenIn(outline, id ?? "").placements.some(({ scene }) => scene === inView);
-    const its = isTurn ? inLayer(command) : command;
+    const its = isTurn || isAim ? inLayer(command) : command;
     if (!now || !isSeen || "t" in args || "T" in args) return its;
     return { ...its, args: { ...its.args, ...now.when }, seenShot: now.shot } as Command;
   });
@@ -1197,6 +1213,28 @@ export function Editor() {
     });
     return { turn, touched };
   }
+
+  /** A hand that takes hold of the camera which is on screen. */
+  const aimHands: Hands = {
+    now: useSteady(() => moment(atOnce())),
+    begin: useSteady(() => {
+      const [now, engine] = [moment(atOnce()), running.current];
+      if (!now || !engine || !through) return undefined;
+      if (placementsOf(outline, [through])[0]?.pinned) {
+        refuse("It is pinned");
+        return undefined;
+      }
+      standStill(now);
+      return { camera: through, now, engine, turn: newTurn() };
+    }),
+    drag: useSteady((shot, turn) => startDrag("camera.aim", shot, turn)),
+    ask: useSteady((why, { camera, now: { when, shot } }) => {
+      const ids = { take: newId("tk"), layer: newId("ly"), point: newId("pt"), start: newId("pt") };
+      choose(camera);
+      const args = { placement: camera, ...when, by: 0, axis: "y" as const, byHand: true, ...ids };
+      setByHand({ why, args, shot });
+    }),
+  };
 
   /** What plays stops at the moment in which a hand took something. */
   function standStill({ when }: Moment) {
@@ -1757,6 +1795,7 @@ export function Editor() {
     }
     if (does === "shot.delete" && on) return act("motion.deletePoints");
     if (does === "plan.fit") return act(does, { what: "chosen" });
+    if (does === "view.nextLens") return act(does, { back: way < 0 });
     if (does === "shot.delete" && joint) return act("shot.join");
     if (does === "shot.delete" && sound) return act("audio.deleteClip", { clip: sound });
     if (!camera) return act(does);
@@ -2020,6 +2059,7 @@ export function Editor() {
       chooseShow({ show: id, camera: "" });
     },
     "camera.decide": decide,
+    "view.aim": ({ with: tool }) => setAims(tool ?? (aims ? undefined : "turn")),
     "film.choose": ({ id }) => (filmAt(id) < 0 ? unknownId(id) : chooseFilm(id)),
     "view.camera": ({ id }) => {
       if (id && !(outline && camerasIn(outline, inView).some((one) => one.id === id))) {
@@ -2075,6 +2115,43 @@ export function Editor() {
         every: every ?? is.every,
       }));
     },
+    "view.setGuides": ({ on, thirds, middle, safe, frames }) => {
+      const wrong = frames?.find((one) => !later?.ratioOf(one));
+      if (wrong !== undefined || (frames?.length ?? 0) > 2)
+        return refused("badValue", `there can be two ratios like 16:9 or 2.39, not ${frames}`);
+      const isMore = [thirds, middle, safe, frames].some(
+        (one) => one !== undefined && one !== null,
+      );
+      setGuides((is) => ({
+        on: on ?? (isMore || !is.on),
+        thirds: thirds ?? is.thirds,
+        middle: middle ?? is.middle,
+        safe: safe ?? is.safe,
+        frames: frames ?? is.frames,
+      }));
+    },
+    "view.nextLens": ({ back }) => {
+      const now = moment(atOnce());
+      if (!now || !through) return refused("badValue", "nobody looks through a camera now");
+      // Whoever presses it twice means the one after that, whatever is on the screen by then.
+      const { lens: before, camera, until } = lensAsked.current;
+      const isAsked = camera === through && performance.now() < until;
+      const is = isAsked ? before : look.camera?.lens;
+      const lens = is && later?.nextLens(is, back ? -1 : 1);
+      if (!lens) return;
+      const asked = { lens, camera: through, until: Number.POSITIVE_INFINITY };
+      lensAsked.current = asked;
+      standStill(now);
+      const ids = { take: newId("tk"), layer: newId("ly") };
+      const args = { camera: through, ...now.when, lens, ...ids };
+      const said = run({ name: "camera.aim", args, seenShot: now.shot } as Command);
+      // The picture that shows it comes a moment after the answer.
+      said.then((is) => {
+        asked.until = is ? performance.now() + 300 : 0;
+      });
+      return said;
+    },
+    "view.setStripes": ({ on }) => setStripes((is) => on ?? !is),
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
     "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
     "view.setSnap": ({ on, grid, things, onto }) => {
@@ -2224,6 +2301,7 @@ export function Editor() {
     dragging,
     drawing: drawing !== undefined,
     asked: waits !== undefined,
+    aimed: through !== undefined && look.camera !== null,
     list: listed,
     later: false,
   };
@@ -2448,6 +2526,19 @@ export function Editor() {
     filming: shot?.camera ?? cameraId,
     quiet: silent?.id,
     turnSight,
+    stripes,
+    guides: guides.on && later && <later.Guides guides={guides} size={shapeOf(settings?.size)} />,
+    aiming: aims && through && look.camera && later && !(here || drawing || carrying) && (
+      <later.Aiming
+        engine={engine}
+        camera={through}
+        sight={look.camera}
+        tool={aims}
+        hands={aimHands}
+        run={run}
+        end={() => setAims(undefined)}
+      />
+    ),
     Marks: later?.Marks,
   };
   const library = outline && (
@@ -2704,8 +2795,18 @@ export function Editor() {
                 />
               )
             }
+            aims={aims !== undefined}
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
+            guides={guides}
+            guideChoices={
+              later && (
+                <later.GuideChoices
+                  {...guides}
+                  change={(to) => setGuides((is) => ({ ...is, ...to }))}
+                />
+              )
+            }
             {...{ precise, snapping }}
             together={every.length > 1 ? asOne : undefined}
             asks={
@@ -2787,6 +2888,7 @@ export function Editor() {
                 where={where}
                 paths={paths}
                 on={on}
+                stripes={stripes}
                 layer={layer}
                 chooseLayer={setWanted}
                 less={less}

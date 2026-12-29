@@ -1,12 +1,13 @@
-use kino_math::{add, atan, cross, dot, subtract, unit};
+use kino_math::{add, atan, cross, dot, sqrt, subtract, tan, unit};
 
-use crate::Place;
+use crate::{Exposure, Place, white_at};
 
 /// Where a picture is taken from and with which lens. The only place that knows how a lens
 /// turns directions into points of a picture.
 ///
-/// `aspect` is always the width of the picture divided by its height. The lens fits the
-/// width; the height follows. Points go from (0, 0), top left, to (1, 1).
+/// `aspect` is always the width of the picture divided by its height. The picture is the largest
+/// one with that ratio out of the middle of the sensor. Points go from (0, 0), top left, to
+/// (1, 1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     /// Where it stands. Of `turn` only the direction counts, so a size does not bend the lens.
@@ -15,10 +16,16 @@ pub struct Camera {
     pub focal_mm: f64,
     /// Width and height of the sensor.
     pub sensor_mm: [f64; 2],
+    /// Whether all of the width of the sensor is seen, whatever the ratio of the picture is.
+    pub all_across: bool,
     /// Nothing nearer than this many metres is seen.
     pub near: f64,
     /// How many metres from its sensor all is sharp, when somebody said that.
     pub focus_m: Option<f64>,
+    /// What it is set to.
+    pub exposure: Exposure,
+    /// The exposure value of the picture, at ISO 100. See [`Exposure::ev`].
+    pub ev: f64,
     /// What is farther away is not smaller then, as in a plan. The lens and `near` mean nothing.
     pub flat: Option<Flat>,
 }
@@ -52,21 +59,67 @@ impl Default for Camera {
             place: Place::default(),
             focal_mm: 35.0,
             sensor_mm: [36.0, 20.25],
+            all_across: false,
             near: 0.1,
             focus_m: None,
+            exposure: Exposure::default(),
+            ev: Self::SUNNY,
             flat: None,
         }
     }
 }
 
 impl Camera {
-    /// How wide it sees from left to right, as an angle.
+    /// The exposure value for a sunny day, at ISO 100.
+    pub const SUNNY: f64 = 15.0;
+
+    /// The light in cd/m² that is white in its picture.
     #[must_use]
-    pub fn across(&self) -> f64 {
-        2.0 * atan(self.sensor_mm[0] / (2.0 * self.focal_mm))
+    pub fn white(&self) -> f64 {
+        white_at(self.ev)
     }
 
-    /// How far it has to turn until what was in the middle is this part of the width beside it.
+    /// The same in a scene that has this exposure value, for so many frames a second.
+    #[must_use]
+    pub fn exposed(self, scene: f64, fps: f64) -> Self {
+        let exposure = self.exposure.some();
+        Self {
+            exposure: exposure.filtered(scene, fps),
+            ev: exposure.ev(scene, fps),
+            ..self
+        }
+    }
+
+    /// How wide and how high the part of the sensor is that a picture is taken with.
+    #[must_use]
+    pub fn used_mm(&self, aspect: f64) -> [f64; 2] {
+        let [wide, high] = self.sensor_mm;
+        // So much less is only rounded off, and it stays exactly as wide as it is.
+        let cut = !self.all_across && high * aspect < wide * (1.0 - 1e-9);
+        let wide = if cut { high * aspect } else { wide };
+        [wide, wide / aspect]
+    }
+
+    /// What it sees from left to right, from top to bottom, and from corner to corner, as angles.
+    #[must_use]
+    pub fn angles(&self, aspect: f64) -> [f64; 3] {
+        self.sides_mm(aspect)
+            .map(|side| 2.0 * atan(side / (2.0 * self.focal_mm)))
+    }
+
+    /// How long a lens is that sees `angle` along one of those three.
+    #[must_use]
+    pub fn lens_for(&self, aspect: f64, along: usize, angle: f64) -> f64 {
+        self.sides_mm(aspect)[along] / (2.0 * tan(angle / 2.0))
+    }
+
+    fn sides_mm(&self, aspect: f64) -> [f64; 3] {
+        let [wide, high] = self.used_mm(aspect);
+        [wide, high, sqrt(wide * wide + high * high)]
+    }
+
+    /// How far it has to turn until what was in the middle is this part of the width of the
+    /// sensor beside it. That is the same whatever is cut out of it.
     #[must_use]
     pub fn turn_of(&self, part: f64) -> f64 {
         atan(part * self.sensor_mm[0] / self.focal_mm)
@@ -78,7 +131,7 @@ impl Camera {
     pub fn scale(&self, aspect: f64) -> [f64; 2] {
         let sideways = match self.flat {
             Some(flat) => 2.0 / flat.across,
-            None => 2.0 * self.focal_mm / self.sensor_mm[0],
+            None => 2.0 * self.focal_mm / self.used_mm(aspect)[0],
         };
         [sideways, sideways * aspect]
     }
@@ -196,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_35_mm_lens_sees_54_degrees() {
-        let across = Camera::default().across().to_degrees();
+        let across = Camera::default().angles(1.8)[0].to_degrees();
         assert!((across - 54.432).abs() < 0.01, "{across}");
     }
 

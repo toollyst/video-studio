@@ -62,21 +62,24 @@ function write(page: Page, folder: string, files: Record<string, string>): Promi
 test("a project of an older version says so until it is saved", async ({ page }, info) => {
   await open(page, "format-1");
   await expect(note(page)).toHaveText(
-    "Made with an older format (entity/1 and 4 more). What is saved here is a copy in entity/4 " +
+    "Made with an older format (entity/1 and 4 more). What is saved here is a copy in entity/5 " +
       "and 4 more, which older versions may not open. The files it was opened from stay as they are.",
   );
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const saved = Object.values(await filesIn(page, "kino"));
-  expect(saved.filter((text) => text.includes('"format": "project/2"'))).toHaveLength(1);
+  expect(saved.filter((text) => text.includes('"format": "project/3"'))).toHaveLength(1);
   expect(saved.filter((text) => text.includes('"format": "project/1"'))).toHaveLength(0);
 
   await page.getByText("Ways of calculating").click();
   const ways = page.getByRole("table", { name: "Ways of calculating" }).getByRole("row");
-  await expect(ways).toHaveCount(6);
+  await expect(ways).toHaveCount(7);
   // The ones that are only for tests are not here.
   await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(5);
   const newer = ways.filter({ has: page.getByRole("button", { name: /^Use the new way/ }) });
-  await expect(newer).toHaveText(/^Where it looks.*Use the new way \(5\)$/);
+  await expect(newer).toHaveText([
+    /^Where it looks.*Use the new way \(5\)$/,
+    /Use the new way \(2\)$/,
+  ]);
   await page.screenshot({ path: info.outputPath("older.png"), fullPage: true });
   await page.getByRole("button", { name: "Box (prop)", exact: true }).click();
   const leans = 'Turn x and z show only in the new way of "Where it looks" (Ways of calculating)';
@@ -106,7 +109,7 @@ test("one that is saved where it was says what its first change does", async ({ 
     `Made with an older format (${from}). Your first change saves it as ${to}. ` +
     "Older versions may not open it then.";
   await expect(note(page)).toHaveText(
-    `${says("entity/1 and 4 more", "entity/4 and 4 more")} The old files stay in .history/old in the folder films.`,
+    `${says("entity/1 and 4 more", "entity/5 and 4 more")} The old files stay in .history/old in the folder films.`,
   );
   expect(await filesIn(page, "films")).toEqual(old);
   await page.getByText("Inside the project").click();
@@ -114,17 +117,17 @@ test("one that is saved where it was says what its first change does", async ({ 
   await expect(note(page)).toHaveCount(0);
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const now = await filesIn(page, "films");
-  expect(now["project.json"]).toContain('"project/2"');
+  expect(now["project.json"]).toContain('"project/3"');
   expect(now[".history/old/project-1/project.json"]).toBe(old["project.json"]);
 
   // In the browser there is no folder to look for the old files in.
   await open(page, "format-1");
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const kept = Object.entries(await filesIn(page, "kino"));
-  const [path] = kept.find(([, text]) => text.includes('"format": "project/2"')) ?? [""];
+  const [path] = kept.find(([, text]) => text.includes('"format": "project/3"')) ?? [""];
   await write(page, "kino", { [path]: old["project.json"] ?? "" });
   await page.reload();
-  await expect(note(page)).toHaveText(says("project/1", "project/2"));
+  await expect(note(page)).toHaveText(says("project/1", "project/3"));
 });
 
 test("a project of a newer version can only be looked at", async ({ page }, info) => {

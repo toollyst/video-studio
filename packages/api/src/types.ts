@@ -10,10 +10,12 @@ export type CommandName =
   | "audio.trimClip"
   | "batch"
   | "camera.addSpan"
+  | "camera.aim"
   | "camera.createFromView"
   | "camera.deleteSpan"
   | "camera.follow"
   | "camera.forkForShot"
+  | "camera.setExposure"
   | "camera.setRig"
   | "camera.setShake"
   | "clock.hold"
@@ -92,6 +94,7 @@ export type CommandName =
   | "project.setShotNumbers"
   | "scene.applySet"
   | "scene.create"
+  | "scene.setExposure"
   | "scene.setNumber"
   | "scene.setSky"
   | "shot.add"
@@ -127,6 +130,8 @@ export type DragName =
 export type QuestionName =
   | "amount.read"
   | "camera.explain"
+  | "camera.exposure"
+  | "camera.lens"
   | "clock.of"
   | "color.convert"
   | "engine.card"
@@ -164,6 +169,7 @@ export type QuestionName =
   | "value.overTime"
   | "view.inBox"
   | "view.landing"
+  | "view.meter"
   | "view.pick"
   | "view.plan"
   | "view.snap"
@@ -240,6 +246,7 @@ export type AppName =
   | "room.enter"
   | "sound.add"
   | "sound.listen"
+  | "view.aim"
   | "view.back"
   | "view.camera"
   | "view.choose"
@@ -249,13 +256,16 @@ export type AppName =
   | "view.full"
   | "view.hide"
   | "view.look"
+  | "view.nextLens"
   | "view.onlyInShot"
   | "view.paths"
   | "view.quality"
   | "view.scene"
   | "view.setArrows"
+  | "view.setGuides"
   | "view.setOnion"
   | "view.setSnap"
+  | "view.setStripes"
   | "view.setTogether"
   | "view.small"
   | "view.swap"
@@ -440,6 +450,33 @@ export type Args = {
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
   };
+  /** Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, only this moment of its path and of its angles is another one then. */
+  "camera.aim": {
+    /** The camera in the scene. */
+    camera: string;
+    /** The place in the world from which it sees then, in meters. Without it, it stays there. */
+    p?: [number, number, number] | null | undefined;
+    /** How it is turned in the world then. With `[0,0,0,1]` it looks along -z. */
+    q?: [number, number, number, number] | null | undefined;
+    /** How long its lens is, in mm. It is the same at all times, unless keys say it. With `p` too, when the camera has a path, it is this long only at this moment, as it is only there then: so what it looks at stays as large while everything behind it changes. */
+    lens?: number | null | undefined;
+    /** Whether one that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment. */
+    byHand?: boolean | null | undefined;
+    /** The moment of the scene. Needed when it moves or is turned over time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+    /** Needed when it goes to another place and there is no point at this moment yet. */
+    point?: string | null | undefined;
+    /** Needed when the path begins earlier with this. */
+    start?: string | null | undefined;
+  };
   /** Makes a camera that sees what is seen now, and puts it there. */
   "camera.createFromView": {
     /** The camera in the scene. */
@@ -493,6 +530,15 @@ export type Args = {
     /** The moment of the film. */
     T?: number | null | undefined;
   };
+  /** What a camera is set to at a moment, with the filter that it has then, and which exposure value that is. */
+  "camera.exposure": {
+    /** The camera in a scene. */
+    camera: string;
+    /** The moment of the scene. */
+    t: number;
+    /** The shot that films it. Its film says how long a frame is. Without it the first film. */
+    shot?: string | null | undefined;
+  };
   /** Lets something go where something else goes, or stay in the world from a moment on. Only what is said changes. Without a side, a distance and an offset it is where it was at that moment, and goes along from there. */
   "camera.follow": {
     /** What follows: a camera, or anything else. */
@@ -538,6 +584,46 @@ export type Args = {
     shot: string;
     /** All ids of what is new come from this. */
     seed: string;
+  };
+  /** How much a lens sees with this sensor in a picture of this ratio, or which lens sees just so much. The picture is the largest one with that ratio out of the middle of the sensor. */
+  "camera.lens": {
+    /** How wide and how high it is, in mm. */
+    sensor: [number, number];
+    /** The width of the picture divided by its height. */
+    aspect: number;
+    /** How long the lens is, in mm. */
+    lens?: number | null | undefined;
+    /** Instead of `lens` how much is to be seen, in degrees. */
+    angle?: number | null | undefined;
+    /** Of what that is the angle: from left to right when nothing is said, from top to bottom, or from corner to corner. */
+    side?: "across" | "up" | "corner" | null | undefined;
+  };
+  /** Changes what a camera is set to, as on a real one. Only what is given changes. As long as it is to `keep` how bright its scene says it is, none of the first three makes the picture brighter or darker: a filter in front takes as much light as it has to. */
+  "camera.setExposure": {
+    /** The camera in the scene. */
+    camera: string;
+    /** The f-number: how long the lens is, divided by how wide it is open. */
+    aperture?: number | null | undefined;
+    /** How long light comes in, in degrees of a turn that takes as long as a frame: 180 is half of it. */
+    shutter?: number | null | undefined;
+    /** How little light the sensor needs. Twice of it is twice as bright. */
+    iso?: number | null | undefined;
+    /** How many times the filter halves the light. Whoever says it decides how bright the picture is, so nothing is kept any more. */
+    filter?: number | null | undefined;
+    /** So many stops brighter than all of that says. Below 0 it is darker. */
+    brighter?: number | null | undefined;
+    /** Whether it is always as bright as its scene says. Without that it keeps the filter that it has at this moment. */
+    keep?: boolean | null | undefined;
+    /** The moment of the scene. Needed when a value has keys. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
   };
   /** Says what one level under a camera does, or turns that level on and off. Only what is said changes. A level with nothing yet gets a part that is always so. */
   "camera.setRig": {
@@ -1986,6 +2072,13 @@ export type Args = {
     /** What is behind everything. */
     sky?: unknown;
   };
+  /** Says how bright a scene is for all cameras that keep to it: with which exposure value, at ISO 100, its pictures are as they should be. A sunny day has 15, a room about 6 and a night in a street about 2. */
+  "scene.setExposure": {
+    /** The scene. */
+    scene: string;
+    /** The exposure value. One less is twice as bright. Without it it is that of a sunny day. */
+    ev?: number | null | undefined;
+  };
   /** Gives a scene another number. Its shots keep theirs. */
   "scene.setNumber": {
     /** The scene. */
@@ -2217,6 +2310,11 @@ export type Args = {
     /** As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole. */
     to?: unknown;
   };
+  /** Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while everything behind it changes. The arrow keys go one step. */
+  "view.aim": {
+    /** What a drag without any key does. Without it this begins, or ends. */
+    with?: "turn" | "shift" | "nearer" | "lean" | "dolly" | null | undefined;
+  };
   /** Goes back to what was seen before somebody looked around. */
   "view.back": Record<string, never>;
   /** Looks through a camera of the scene. */
@@ -2354,6 +2452,45 @@ export type Args = {
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
   };
+  /** How bright a part of a picture is, measured in the picture as it is drawn. A color that somebody chose for what is behind everything is no light, so it does not count. */
+  "view.meter": {
+    /** The film. */
+    film?: string | null | undefined;
+    /** The number of its frame. The first one is 0. */
+    n?: number | null | undefined;
+    /** Or the scene. */
+    scene?: string | null | undefined;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** The shot in which that is, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** The camera in the scene that it is seen through. */
+    camera?: string | null | undefined;
+    /** Or from where it is seen. */
+    view?: {
+      /** In meters. */
+      p: [number, number, number];
+      /** The direction, turned as a camera is. */
+      q?: [number, number, number, number] | undefined;
+      /** In millimeters. */
+      lens?: number | undefined;
+      /** In millimeters. */
+      sensor?: [number, number] | undefined;
+      /** So many meters from left to right, wherever something is, as in a plan. Without it what is farther away is smaller. */
+      across?: number | undefined;
+      /** What is higher than this is not seen in a plan. */
+      cut?: number | undefined;
+    } | null | undefined;
+    /** Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. Without it all of the picture. */
+    box?: [number, number, number, number] | null | undefined;
+    /** How many points the picture has. */
+    size: [number, number];
+  };
+  /** Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm. */
+  "view.nextLens": {
+    /** Takes the next one that is shorter instead. */
+    back?: boolean | null | undefined;
+  };
   /** Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound. */
   "view.onlyInShot": {
     /** Without it the other way round. */
@@ -2438,6 +2575,19 @@ export type Args = {
     /** Without it the other way round. */
     on?: boolean | null | undefined;
   };
+  /** Shows lines over what a camera sees that help to place things. They are in no film. */
+  "view.setGuides": {
+    /** Without it the other way round, or on when something else is given. */
+    on?: boolean | null | undefined;
+    /** Lines that divide it into three parts each way. At first they are there. */
+    thirds?: boolean | null | undefined;
+    /** A cross in its middle. */
+    middle?: boolean | null | undefined;
+    /** Up to where every screen shows it, and up to where letters are safe. */
+    safe?: boolean | null | undefined;
+    /** What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most. */
+    frames?: string[] | null | undefined;
+  };
   /** Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there. */
   "view.setOnion": {
     /** Without it the other way round, or on when one of the numbers is given. */
@@ -2457,6 +2607,11 @@ export type Args = {
     things?: boolean | null | undefined;
     /** It goes onto what is under the hand, when it is only one. At first it does not. */
     onto?: boolean | null | undefined;
+  };
+  /** Puts stripes where so much light comes that all is white and nothing can be seen any more. They are in no film. */
+  "view.setStripes": {
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
   };
   /** Whether several things are turned and sized together around their middle, or each around its own. */
   "view.setTogether": {
@@ -2601,12 +2756,16 @@ export type Answers = {
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
   "camera.addSpan": Done | Refused;
+  "camera.aim": Done | Refused;
   "camera.createFromView": Done | Refused;
   "camera.decide": Record<string, never> | Refused;
   "camera.deleteSpan": Done | Refused;
   "camera.explain": Rig | Refused;
+  "camera.exposure": Exposed | Refused;
   "camera.follow": Done | Refused;
   "camera.forkForShot": Done | Refused;
+  "camera.lens": LensAngles | Refused;
+  "camera.setExposure": Done | Refused;
   "camera.setRig": Done | Refused;
   "camera.setShake": Done | Refused;
   "clock.hold": Done | Refused;
@@ -2802,6 +2961,7 @@ export type Answers = {
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
+  "scene.setExposure": Done | Refused;
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
   "shot.add": Done | Refused;
@@ -2838,6 +2998,7 @@ export type Answers = {
   "value.fields": Fields | Refused;
   "value.overTime": ValuesOverTime | Refused;
   "value.set": Done | Refused;
+  "view.aim": Record<string, never> | Refused;
   "view.back": Record<string, never> | Refused;
   "view.camera": Record<string, never> | Refused;
   "view.choose": Record<string, never> | Refused;
@@ -2851,6 +3012,8 @@ export type Answers = {
   } | Refused;
   "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
+  "view.meter": Metered | Refused;
+  "view.nextLens": Record<string, never> | Refused;
   "view.onlyInShot": Record<string, never> | Refused;
   "view.paths": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
@@ -2858,8 +3021,10 @@ export type Answers = {
   "view.quality": Record<string, never> | Refused;
   "view.scene": Record<string, never> | Refused;
   "view.setArrows": Record<string, never> | Refused;
+  "view.setGuides": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
   "view.setSnap": Record<string, never> | Refused;
+  "view.setStripes": Record<string, never> | Refused;
   "view.setTogether": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
   "view.snap": SnapAnswer | Refused;
@@ -2951,6 +3116,14 @@ export type Body = {
   lens: number | null;
   /** In millimeters. */
   sensor: [number, number];
+  aperture: number | null;
+  /** In degrees. */
+  shutter: number | null;
+  iso: number | null;
+  /** In stops. */
+  filter: number | null;
+  brighter: number | null;
+  keep: boolean;
 };
 
 export type Calc = {
@@ -3099,6 +3272,24 @@ export type Explained = {
   keys: ValueKey[] | null;
   /** Why this is not what is seen, or not all of it. */
   say: string | null;
+};
+
+export type Exposed = {
+  aperture: number;
+  /** In degrees. */
+  shutter: number;
+  iso: number;
+  /** How many times it halves the light. Below 0 so much light is missing, and no filter gives that. The picture is as bright as it should be all the same. */
+  filter: number;
+  /** In stops. */
+  brighter: number;
+  keep: boolean;
+  /** The exposure value at ISO 100 without the filter. */
+  ev100: number;
+  /** That of the scene. */
+  scene: number;
+  /** That of the picture, with everything. */
+  ev: number;
 };
 
 export type Facing = {
@@ -3434,6 +3625,15 @@ export type Legs = {
   }[];
 };
 
+export type LensAngles = {
+  /** How long it is, in mm. */
+  lens: number;
+  /** How wide and how high the part of the sensor is that the picture is taken with, in mm. */
+  used: [number, number];
+  /** How much is seen from left to right, from top to bottom, and from corner to corner, in degrees. */
+  angles: [number, number, number];
+};
+
 export type Less = {
   /** The point that it comes to or leaves. */
   point: string;
@@ -3462,6 +3662,17 @@ export type MeshCounts = {
   uvs: number;
   /** Width, height and depth in metres. */
   size: Point;
+};
+
+export type Metered = {
+  /** How much light comes on average from what is there, where 1 is white. */
+  average: number | null;
+  /** How many stops that is above middle grey, which is 0.18. */
+  stops: number | null;
+  /** Which part of the points is white without anything to be seen in it. */
+  over: number;
+  /** Which part of the points has light, and not only a color behind everything. */
+  lit: number;
 };
 
 export type Missing = {
@@ -3827,6 +4038,8 @@ export type SceneRow = {
   /** `null` when the scene does not say, or only a newer version knows it. */
   sky: "day" | "color" | null;
   skyColor: Color | null;
+  /** With which exposure value its pictures are as bright as they should be. */
+  exposure: number;
 };
 
 export type Settings = {

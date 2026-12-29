@@ -53,11 +53,13 @@ test("the words of other programs lead to ours", () => {
     "room.enter": "workspace",
     "shot.cutTo": "multicam",
     "picture.save": "screenshot",
+    "view.nextLens": "focal 화각",
+    "view.setGuides": "thirds letterbox",
   };
   const each = Object.entries(words).flatMap(([name, all]) =>
     all.split(" ").map((word) => [name, word] as const),
   );
-  expect(each).toHaveLength(50);
+  expect(each).toHaveLength(54);
   for (const [name, word] of each) expect(names(word), word).toContain(name);
   for (const ours of Object.values(synonyms).flat()) expect(names(ours), ours).not.toEqual([]);
 });

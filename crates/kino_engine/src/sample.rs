@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::color::Space;
-use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, sin, subtract, unit};
+use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, pow, sin, subtract, unit};
 use kino_mesh::{Mesh, ball, block, plane};
 
 /// How long the camera takes for one round.
@@ -81,7 +81,9 @@ pub fn daylight(moment: &mut Moment) {
         lux: 15_000.0,
         color: light([0.8, 0.9, 1.0]),
     });
-    moment.background = Behind::Light(light([0.25, 0.4, 0.6]));
+    // It is a sunny day, whatever the cameras are set to.
+    let bright = pow(2.0, Camera::SUNNY - moment.ev) as f32;
+    moment.background = Behind::Light(light([0.25, 0.4, 0.6]).map(|x| x * bright));
 }
 
 /// From the primaries of sRGB to those that everything is calculated in.

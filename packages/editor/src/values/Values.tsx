@@ -1,5 +1,5 @@
 import { Choice } from "@kopfkino/ui";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Baked, Command, Left, Less, Look, Outline, Path } from "../bridge/messages.ts";
@@ -12,9 +12,11 @@ import { Panel } from "../Panel.tsx";
 import { Arrange } from "./Arrange.tsx";
 import { BodyOf } from "./BodyOf.tsx";
 import { Clock } from "./Clock.tsx";
+import { Exposure } from "./Exposure.tsx";
 import { Direction } from "./Facing.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
+import { Lens } from "./Lens.tsx";
 import { Numbers } from "./Numbers.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Points } from "./Points.tsx";
@@ -54,6 +56,8 @@ type ValuesProps = Does & {
   left: Left[] | undefined;
   /** The moment that is on screen. */
   now: Moment;
+  /** Whether it is shown in the picture where all is white. */
+  stripes: boolean;
   /** How many things in the scene on screen are chosen. */
   many: number;
   children: ReactNode;
@@ -92,6 +96,15 @@ export function Values(props: ValuesProps) {
   const overTime = ({ id, scene }: Outline["placements"][number]) => (
     <OverTime {...{ engine, scene, now, run }} placement={id} rows={rows} />
   );
+  const lens = (placement: Outline["placements"][number]) => {
+    const value = rows.find(({ field }) => field === "body.lens")?.value;
+    return (
+      <Fragment key={`${placement.id} lens`}>
+        <Lens {...{ engine, outline, placement, value, now, run }} />
+        <Exposure {...{ engine, outline, placement, now, stripes: props.stripes, run }} />
+      </Fragment>
+    );
+  };
   const undo = <Do name="history.undoThis">Undo only this</Do>;
   return (
     <Panel is="values" label="Values">
@@ -110,6 +123,7 @@ export function Values(props: ValuesProps) {
         <fieldset>
           <legend>Shot</legend>
           <ShotValues key={shot.id} outline={outline} shot={shot} run={run} />
+          {filming && lens(filming)}
           {filming && overTime(filming)}
           {undo}
         </fieldset>
@@ -174,6 +188,7 @@ export function Values(props: ValuesProps) {
           {placement && (
             <div key={placement.id} data-placement={placement.id}>
               <Stands placement={placement} outline={outline} />
+              {entity.kind === "camera" && lens(placement)}
               {now.scene === placement.scene && <Arrange count={props.many} />}
               <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, entity, placement, layer, now, rows, run }} />

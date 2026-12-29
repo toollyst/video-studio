@@ -174,7 +174,10 @@ fn boxes() -> Moment {
         seen: true,
     };
     Moment {
-        camera: Camera::default(),
+        camera: Camera {
+            sensor_mm: [36.0; 2],
+            ..Camera::default()
+        },
         background: Behind::Light([0.0, 0.0, 1.0]),
         things: [0, 1, 2].map(thing).into(),
         lights: vec![

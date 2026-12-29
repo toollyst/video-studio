@@ -59,7 +59,7 @@ impl Which {
             let is = kept.evaluate_film_by(project, &frames, n, 0.0, camera);
             let mut is = is.ok_or_else(|| Refusal::bad(format!("the film has no frame {n}")))?;
             if let Some(Through::View(view)) = self.through
-                && !is.at.see_from(view)
+                && !is.at.see_from(project, view)
             {
                 return Err(Refusal::bad("this \"view\" has no direction, or no lens"));
             }
@@ -169,7 +169,7 @@ pub fn answer_plan(project: &Project, kept: &RefCell<Kept>, args: PlanOf) -> Res
             above_these(kept, project, (scene, t, &is), &these, q, aspect)
         }
     };
-    let camera = camera_of(&view);
+    let camera = camera_of(project, &view);
     let camera = camera.ok_or_else(|| Refusal::bad("\"q\" is no direction"))?;
     Ok(sight(&view, &camera, aspect))
 }

@@ -87,10 +87,10 @@ define! {
 }
 
 /// Something at a moment: where, and what it goes along with.
-struct Now {
-    scene: SceneId,
-    id: PlacementId,
-    t: Time,
+pub struct Now {
+    pub scene: SceneId,
+    pub id: PlacementId,
+    pub t: Time,
     p: [f64; 3],
     within: Option<Frame>,
     /// How it is turned as seen from there.
@@ -98,7 +98,7 @@ struct Now {
 }
 
 impl Now {
-    fn of(work: &Work, id: PlacementId, t: Option<Time>, film: Option<Time>) -> Done<Self> {
+    pub fn of(work: &Work, id: PlacementId, t: Option<Time>, film: Option<Time>) -> Done<Self> {
         Self::at(work.project, id, work.seen, moment(work, t, film)?)
     }
 
@@ -145,7 +145,7 @@ impl Now {
 
     /// Goes where `to` says that this place of the world is then: at this moment, or with all of
     /// its path.
-    fn go(
+    pub fn go(
         &self,
         work: &mut Work,
         to: &dyn Fn([f64; 3]) -> [f64; 3],
@@ -222,7 +222,7 @@ type Angles = ([f64; 3], AxisOrder);
 
 const FIELDS: [&str; 3] = ["turn.x", "turn.y", "turn.z"];
 
-fn turn_by(work: &mut Work, args: TurnBy) -> Done {
+pub fn turn_by(work: &mut Work, args: TurnBy) -> Done {
     let id = args.placement;
     let axis = match (args.axis.as_deref(), args.around) {
         (Some(name), None) => {
@@ -304,14 +304,21 @@ fn turn_by(work: &mut Work, args: TurnBy) -> Done {
         return Err(too_far());
     }
     if !keyed {
-        let args = Rotate {
+        let turned = Rotate {
             placement: id,
             q: None,
             e: Some(to),
             order: Some(order.name().into()),
             alone: Some(!whole),
         };
-        return rotate(work, args);
+        rotate(work, turned)?;
+        if !whole || args.about.is_some() {
+            return Ok(());
+        }
+        // The path has turned around where it begins, and this moment of it is where it was.
+        let is = Now::of(work, id, args.t, args.film_t)?;
+        let back = subtract(now.p, is.p);
+        return is.go(work, &|p| add(p, back), true, ids);
     }
 
     let when = When::own(work, id, Some(now.t), None)?;
@@ -340,7 +347,10 @@ fn turned(order: AxisOrder, e: [f64; 3], way: [f64; 3], by: f64) -> Done<[f64; 3
         .iter()
         .position(|one| order.name().starts_with(one));
     let outer = outer.unwrap_or(1);
-    if (way[outer].abs() - 1.0).abs() < NOTHING {
+    // How far it is from that axis. The length along it says much less of that.
+    let mut beside = way;
+    beside[outer] = 0.0;
+    if length(beside) < NOTHING {
         let mut to = e;
         to[outer] = tidy(e[outer] + by * way[outer].signum());
         return Ok(to);

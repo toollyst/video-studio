@@ -9,11 +9,11 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_AT,
-    FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING,
-    LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES,
-    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN, SIGHT, SLEEPING, SNAP,
-    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS,
+    FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX,
+    LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN,
+    SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -257,6 +257,32 @@ define! {
         covered: Option<bool>,
         /// Whether what is pinned is in there. Without it it is.
         pinned: Option<bool>,
+    }
+
+    /// How bright a part of a picture is, measured in the picture as it is drawn. A color
+    /// that somebody chose for what is behind everything is no light, so it does not count.
+    Question "view.meter" -> Either(&[METER, REFUSED]), See, Quick,
+        ["밝기 재기", "Measure how bright a picture is"],
+    Meter {
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y.
+        /// Without it all of the picture.
+        r#box as "box": Option<[f64; 4]> => ["[0.2,0.2,0.6,0.5]"],
+        /// How many points the picture has.
+        size: [u32; 2] => ["[960,540]"],
     }
 
     /// From where a plan shows all of a scene, or all of some things: from above, and nothing gets
@@ -510,6 +536,36 @@ define! {
         now: Option<f64>,
         /// The film whose frames are counted in `12f`.
         film: Option<FilmId>,
+    }
+
+    /// How much a lens sees with this sensor in a picture of this ratio, or which lens sees just
+    /// so much. The picture is the largest one with that ratio out of the middle of the sensor.
+    Question "camera.lens" -> LENS, See, Quick, ["화각 묻기", "How much a lens sees"],
+    LensOf {
+        /// How wide and how high it is, in mm.
+        sensor: [f64; 2] => ["[36,24]"],
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.85"],
+        /// How long the lens is, in mm.
+        lens: Option<f64> => ["35"],
+        /// Instead of `lens` how much is to be seen, in degrees.
+        angle: Option<f64>,
+        /// Of what that is the angle: from left to right when nothing is said, from top to bottom,
+        /// or from corner to corner.
+        side: Option<String> where ["across", "up", "corner"],
+    }
+
+    /// What a camera is set to at a moment, with the filter that it has then, and which exposure
+    /// value that is.
+    Question "camera.exposure" -> Either(&[EXPOSED, REFUSED]), See, Quick,
+        ["카메라의 노출", "The exposure of a camera"],
+    ExposureOf {
+        /// The camera in a scene.
+        camera: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+        /// The shot that films it. Its film says how long a frame is. Without it the first film.
+        shot: Option<ShotId>,
     }
 
     /// What was done, the oldest step first.
@@ -886,6 +942,39 @@ define! {
         across: f64 => ["20"],
     }
 
+    /// Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns
+    /// it, with Shift it goes to the side and up and down, and with Alt around what is in the
+    /// middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another
+    /// lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while
+    /// everything behind it changes. The arrow keys go one step.
+    App "view.aim" -> NOTHING, See, Quick, ["구도 잡기", "Aim the camera"] when ["aimed"],
+    AimByHand {
+        /// What a drag without any key does. Without it this begins, or ends.
+        with: Option<String> where ["turn", "shift", "nearer", "lean", "dolly"],
+    }
+
+    /// Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm.
+    App "view.nextLens" -> NOTHING, Edit, Quick, ["다음 렌즈", "Take the next lens"] when ["aimed"],
+    NextLens {
+        /// Takes the next one that is shorter instead.
+        back: Option<bool>,
+    }
+
+    /// Shows lines over what a camera sees that help to place things. They are in no film.
+    App "view.setGuides" -> NOTHING, See, Quick, ["안내선", "Show guide lines"],
+    SetGuides {
+        /// Without it the other way round, or on when something else is given.
+        on: Option<bool>,
+        /// Lines that divide it into three parts each way. At first they are there.
+        thirds: Option<bool>,
+        /// A cross in its middle.
+        middle: Option<bool>,
+        /// Up to where every screen shows it, and up to where letters are safe.
+        safe: Option<bool>,
+        /// What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most.
+        frames: Option<Vec<String>> => ["[\"9:16\"]"],
+    }
+
     /// Says which shots change, when something is about a camera that several are taken with.
     App "camera.decide" -> NOTHING, Edit, Quick,
         ["어느 샷이 바뀌나", "Say which shots change with their camera"] when ["asked"],
@@ -969,6 +1058,14 @@ define! {
         count: Option<i64> => ["3"],
         /// How many frames from one to the next, from 1 to 240. At first 6.
         every: Option<i64> => ["6"],
+    }
+
+    /// Puts stripes where so much light comes that all is white and nothing can be seen any more.
+    /// They are in no film.
+    App "view.setStripes" -> NOTHING, See, Quick, ["넘친 곳 보기", "Show what is too bright"],
+    SetStripes {
+        /// Without it the other way round.
+        on: Option<bool>,
     }
 
     /// Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves

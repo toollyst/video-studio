@@ -3,10 +3,10 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    AmountRead, ClockOf, Convert, Explain, ExplainRig, FacingOf, FieldsOf, FilmAt, FilmWhere,
-    FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, MaterialNotDrawn,
-    MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf, StepOf, TimeRead,
-    TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing,
+    AmountRead, ClockOf, Convert, Explain, ExplainRig, ExposureOf, FacingOf, FieldsOf, FilmAt,
+    FilmWhere, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, LensOf,
+    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf,
+    StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -29,6 +29,7 @@ use crate::follow::follow_of;
 use crate::keys::{explain, gimbal, over_time};
 use crate::landing::{answer_landing, answer_snap, answer_step};
 use crate::legs::legs;
+use crate::lens::{answer_exposure, answer_lens};
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::answer_mesh;
 use crate::outline::{object, or_nothing, outline, text};
@@ -133,6 +134,16 @@ pub struct Around<'a> {
 /// {"name":"amount.read", "args":{"text":"3.2+50cm", "as":"length"}}
 /// {"value":3.7}
 ///
+/// {"name":"camera.lens", "args":{"sensor":[36,24], "aspect":1.7777777777777777, "lens":35}}
+/// {"lens":35, "used":[36,20.25], "angles":[54.432, 32.269, 61.462]}
+///
+/// {"name":"camera.exposure", "args":{"camera":"pl_…", "t":0}}
+/// {"aperture":2.8, "shutter":180, "iso":800, "filter":9.444, "brighter":0, "keep":true,
+///  "ev100":5.556, "scene":15, "ev":15}
+///
+/// {"name":"view.meter", "args":{"film":"fi_…", "n":0, "size":[480,270]}}
+/// {"average":0.171, "stops":-0.074, "over":0, "lit":0.62}
+///
 /// {"name":"value.fields", "args":{"of":"pl_…/motion", "path":["takes",0]}}
 /// {"fields":[{"name":"stars", "is":null, "usual":true, "asleep":true}]}
 ///
@@ -169,7 +180,7 @@ pub struct Around<'a> {
 /// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
 /// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. Of the `paths` it says what a
 /// hand would take there: a handle of the point `open`, or a point, or the line. `view.inBox` is
-/// answered by `Engine::ask_drawn`, as `shot.seen` is: of all that is `covered` it knows only when that is asked for.
+/// answered by `Engine::ask_drawn`, as `shot.seen` and `view.meter` are: of all that is `covered` it knows only when that is asked for.
 /// `under` is about
 /// the place on which something stands, and has `null` when it hangs in the air.
 ///
@@ -228,7 +239,9 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "view.step" => answer_step(project, around.kept, StepOf::read(args)?),
         "view.snap" => answer_snap(project, around.kept, SnapOf::read(args)?),
         // They take pictures that have to be drawn first, see `Engine::ask_drawn`.
-        "view.inBox" | "shot.seen" => Err(Refusal::bad("the answer to that has to be waited for")),
+        "view.inBox" | "shot.seen" | "view.meter" => {
+            Err(Refusal::bad("the answer to that has to be waited for"))
+        }
         "under" => {
             let Under { placement: id, t } = Under::read(args)?;
             there(project, id)?;
@@ -246,6 +259,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
+        "camera.lens" => answer_lens(project, LensOf::read(args)?),
+        "camera.exposure" => answer_exposure(project, &ExposureOf::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {
             args.end()?;
@@ -327,7 +342,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, shot.seen, under, film.frames, film.at, film.where, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -777,7 +792,7 @@ mod tests {
         let outline = ask(r#"{"name":"project.outline"}"#);
         for part in [
             r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background","cruise":null,"speed":1,"body":{"shape":"plane","size":[40,40],"origin":"middle"},"color":null},"#,
-            r#""category":"camera","cruise":null,"speed":1,"body":{"lens":50,"sensor":[36,20.25]},"color":null}],"#,
+            r#""category":"camera","cruise":null,"speed":1,"body":{"lens":50,"aperture":2.8,"shutter":180,"iso":800,"filter":0,"brighter":0,"sensor":[36,20.25],"keep":true},"color":null}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"rate":[1,1],"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false,"shown":true},"#,

@@ -217,6 +217,7 @@ fn the_grade_does_what_it_says() {
                     temperature,
                     tint,
                     compress: true,
+                    stripes: false,
                 };
                 let ours = light.iter().map(|one| finish(*one, &how));
                 assert!(ours.flatten().all(|x| (0.0..=1.0).contains(&x)), "{how:?}");

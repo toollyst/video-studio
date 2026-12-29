@@ -491,6 +491,12 @@ pub fn say_value(
     set_key(work, &row, when, Some(v.clone()), (ids.take, ids.layer))
 }
 
+/// Keeps a value what it is at a moment, whatever is said about others.
+pub fn keep_value(work: &mut Work, id: PlacementId, field: &str, when: &When, ids: Ids) -> Done {
+    let row = Row::of(work, id, field.into(), ids.into)?;
+    set_key(work, &row, when, None, (ids.take, ids.layer))
+}
+
 fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let row = Row::of(work, args.of, args.field, args.into)?;
     no_path(work, &row)?;

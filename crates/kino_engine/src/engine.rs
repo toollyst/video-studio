@@ -33,6 +33,8 @@ mod choose;
 mod choose_tests;
 pub mod export;
 #[cfg(test)]
+mod exposure_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod landing_tests;
@@ -550,7 +552,7 @@ impl Engine {
                 let (kept, project) = kept.in_shot(&self.project, Some(is.shot));
                 let aspect = f64::from(width) / f64::from(height);
                 let view = view.unwrap_or_else(|| above(kept, project, scene, DOWN, aspect));
-                if is.at.see_from(view) {
+                if is.at.see_from(project, view) {
                     moment = is.at.plain(project, is.at.moment.camera);
                 }
             }

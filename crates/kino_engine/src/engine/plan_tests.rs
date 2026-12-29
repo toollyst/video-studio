@@ -163,7 +163,11 @@ fn the_most_important_names_are_in_a_plan() {
         let turned = [dice.roll(0.0, 89.0), dice.roll(-180.0, 180.0)];
         let across = kino_math::pow(10.0, dice.roll(0.0, 3.0));
         let cut = (round % 2 == 0).then(|| dice.roll(-50.0, 50.0));
-        let mut camera = camera_of(&read(&eye([0.0; 3], across, turned, cut))).unwrap();
+        let mut camera = camera_of(
+            &Project::default(),
+            &read(&eye([0.0; 3], across, turned, cut)),
+        )
+        .unwrap();
         is.fit(&mut camera);
         // One whose middle is in the picture is chosen.
         let edge = 0.01 + 2.0 / across;
@@ -231,7 +235,9 @@ fn a_camera_is_taken_in_a_plan() {
         ] {
             let [x, y, z] = one.p;
             let view = eye([x + 1.0, y, z], 20.0, turned, cut);
-            let spot = camera_of(&read(&view)).unwrap().point(one.p, ASPECT);
+            let spot = camera_of(&Project::default(), &read(&view))
+                .unwrap()
+                .point(one.p, ASPECT);
             let [x, y] = spot.unwrap();
             // Next to the middle of its dot.
             let first = hits(&mut engine, scene, &view, [x + 0.005, y]);
@@ -258,7 +264,7 @@ fn a_plan_of_ten_thousand_is_ready_quickly() {
         let begun = std::time::Instant::now();
         let kept = &mut *engine.kept.borrow_mut();
         let view = above(kept, &engine.project, scene, DOWN, 1.5);
-        let mut camera = camera_of(&view).unwrap();
+        let mut camera = camera_of(&Project::default(), &view).unwrap();
         is.fit(&mut camera);
         assert_eq!(is.plain(&engine.project, camera).all().count(), 10_000);
         took[0][n] = begun.elapsed().as_secs_f64() * 1000.0;

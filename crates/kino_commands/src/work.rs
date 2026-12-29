@@ -41,6 +41,8 @@ pub struct Work<'a> {
     /// What was broken before.
     broken: Breaks,
     left: Vec<Left>,
+    /// The shots that begin with it, and are no part or copy of another one.
+    pub fresh: Vec<ShotId>,
 }
 
 /// What became of the work of one command.
@@ -71,6 +73,7 @@ impl<'a> Work<'a> {
             in_parts: BTreeSet::new(),
             broken,
             left: Vec::new(),
+            fresh: Vec::new(),
         }
     }
 
@@ -119,6 +122,7 @@ impl<'a> Work<'a> {
         (self.in_parts, self.left) = (BTreeSet::new(), Vec::new());
         self.cameras.iter_mut().for_each(Vec::clear);
         self.baked.clear();
+        self.fresh.clear();
     }
 
     /// The records that are different now, each as it was before.

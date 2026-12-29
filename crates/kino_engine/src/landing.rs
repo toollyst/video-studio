@@ -103,6 +103,9 @@ pub fn answer_step(project: &Project, kept: &RefCell<Kept>, args: StepOf) -> Res
         None => to.p,
     };
     let meters = length(subtract(to.p, to.from));
+    if !(meters.is_finite() && p.iter().all(|x| x.is_finite())) {
+        return Err(Refusal::bad("that is too far away"));
+    }
     let speed = project
         .entities
         .get(&entity)

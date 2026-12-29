@@ -150,7 +150,8 @@ main .canvas {
 }
 /* Its own number of points follows from this, and never the other way round. */
 main .canvas canvas,
-main .canvas > svg {
+main .canvas > svg,
+main .canvas > .aiming {
   grid-area: 1 / 1;
   --wide: min(100cqw, 100cqh * var(--width) / var(--height));
   --high: calc(var(--wide) * var(--height) / var(--width));
@@ -171,6 +172,23 @@ main .canvas p {
   inset: 0;
   margin: 0;
   background: gray;
+}
+/* Seen all the time, because everything a hand does there changes the camera. */
+main .canvas > .aiming {
+  position: relative;
+  z-index: 2;
+  outline: 2px solid orange;
+  outline-offset: -2px;
+  cursor: move;
+  touch-action: none;
+}
+main .canvas > .aiming p {
+  inset: auto 2px 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: default;
+  background: rgb(0 0 0 / 60%);
+  color: white;
 }
 /* It lies over the big one. */
 main [data-panel="small"] {

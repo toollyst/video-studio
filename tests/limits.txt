@@ -24,6 +24,18 @@ lens | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"lens"
 lens | entity.setBody {"entity":"$lens","body":{"lens":0}} | {"of":"$lens","path":["body"],"to":{"lens":0}}
 lens | camera.createFromView {"id":"$new_pl","newEntity":"$new_en","scene":"$scene","name":"New","view":{"p":[0,1,2],"lens":-50}} | {"of":"$lens","path":["body"],"to":{"lens":-50}}
 lens | motion.setValueKey {"of":"$looking","field":"body.lens","t":0,"v":0} | {"of":"$lens","path":["body"],"to":{"lens":-50}}
+exposure | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"aperture":0}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"aperture":0}}}
+exposure | entity.setBody {"entity":"$lens","body":{"exposure":{"iso":-100}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"iso":-100}}}
+exposure | camera.setExposure {"camera":"$looking","aperture":0} | {"of":"$lens","path":["body"],"to":{"exposure":{"aperture":0}}}
+exposure | motion.setValueKey {"of":"$looking","field":"body.exposure.aperture","t":0,"v":0} | {"of":"$lens","path":["body"],"to":{"exposure":{"aperture":0}}}
+shutter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"shutter":361}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+shutter | entity.setBody {"entity":"$lens","body":{"exposure":{"shutter":361}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+shutter | camera.setExposure {"camera":"$looking","shutter":361} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+shutter | motion.setValueKey {"of":"$looking","field":"body.exposure.shutter","t":0,"v":361} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+filter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+filter | entity.setBody {"entity":"$lens","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+filter | camera.setExposure {"camera":"$looking","filter":-1} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+filter | motion.setValueKey {"of":"$looking","field":"body.exposure.filter","t":0,"v":-1} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
 sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0]}}}
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
@@ -84,6 +96,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | audio.setTrack | V-01 looks at the bus
 - | audio.trimClip | V-17 looks at the track, and nothing begins before its file
 - | batch | what is in it is looked at like everything else
+- | camera.aim | a lens as for entity.setBody, and places and angles as for the hand
 - | camera.addSpan | as for camera.setRig
 - | camera.deleteSpan | it only takes a part away
 - | camera.forkForShot | the new one is what the old one is
@@ -147,6 +160,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applySet | what is in the set is looked at like everything else
+- | scene.setExposure | any number is one, and what is out of all bounds is the nearest that shows something
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"
 - | shot.again | V-08 looks at the camera
@@ -166,6 +180,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.trim | what it writes comes from the shot that was there
 - | value.set | it is the other way that is tried in every line above
 @ commands/again.rs | 1 | a shot so slow that nobody can count its length
+@ commands/aim.rs | 1 | how it is turned without a length, which is no direction
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large

@@ -36,7 +36,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 39] = [
+pub const LIMITS: [&str; 42] = [
     "power",
     "size.box",
     "size.plane",
@@ -48,6 +48,9 @@ pub const LIMITS: [&str; 39] = [
     "count",
     "sensor",
     "lens",
+    "exposure",
+    "shutter",
+    "filter",
     "sky.color",
     "sky.nits",
     "sky.least",
@@ -161,9 +164,17 @@ pub fn body(body: &Body) -> Vec<Limit> {
             "params.length" => ("length", true),
             "params.round" => ("round", true),
             "params.power" => ("power", true),
+            "exposure.aperture" | "exposure.iso" => ("exposure", false),
+            "exposure.filter" => ("filter", true),
+            // This one has an end too, and darker is less than nothing.
+            "exposure.shutter" | "exposure.brighter" => continue,
             _ => ("lens", false),
         };
         length(name, path, all, from_0);
+    }
+    if let Body::Camera(is) = body {
+        let all = is.exposure.shutter.fixed().copied();
+        out.extend(shutter("exposure.shutter", all.as_slice()));
     }
     for (path, is, [least, most]) in body.counts().into_iter().flatten() {
         let bad = Vec::from_iter((is < least || is > most).then(|| is.to_string()));
@@ -183,6 +194,13 @@ pub fn body(body: &Body) -> Vec<Limit> {
         }));
     }
     out
+}
+
+/// How far a shutter is open.
+fn shutter(path: &'static str, all: &[f64]) -> Vec<Limit> {
+    let bad = those(all, &|x| x <= 0.0 || x > 360.0);
+    let say = "\"shutter\" is more than 0 and at most 360 degrees";
+    limit("shutter", path, 0, bad, say, "write 180 for the usual one")
 }
 
 /// The value of a key in `field`. It is as for a fixed one, only that what grows can begin with
@@ -211,6 +229,9 @@ pub fn key(field: &str, json: &Json) -> Vec<Limit> {
     match field {
         "body.sensor" => above_0("sensor"),
         "body.lens" => above_0("lens"),
+        "body.exposure.aperture" | "body.exposure.iso" => above_0("exposure"),
+        "body.exposure.filter" => from_0("filter", "\"filter\" cannot be below 0"),
+        "body.exposure.shutter" => shutter("", &all),
         "body.params.power" => from_0("power", "\"power\" cannot be below 0"),
         _ if field.starts_with("body.params.") => {
             from_0("size.keys", &format!("\"{field}\" has to be 0 or more"))

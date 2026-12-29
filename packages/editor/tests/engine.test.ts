@@ -115,7 +115,7 @@ const canvas = (width: number, height: number) =>
 test("what is new about views goes with the next picture, all of it at once", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
-  const usual = { what: "filmed", from: null, quality: 1, hidden: false };
+  const usual = { what: "filmed", from: null, quality: 1, hidden: false, stripes: false };
   const main = engine.addView("main", canvas(100, 50));
   const small = engine.addView("small", canvas(0, 0), { what: "above" });
   engine.setView("small", { size: [20, 10] });

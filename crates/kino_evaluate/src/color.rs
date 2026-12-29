@@ -1,7 +1,7 @@
 //! From a color as it is written down to how much light that is.
 
 use kino_document::range::RANGES;
-use kino_document::{Color, Film, FilmId, Json, Output, Project};
+use kino_document::{Color, Film, FilmId, Json, Output, Project, ShotId};
 use kino_frame::{Finish, Transform};
 use kino_math::color::Space;
 
@@ -37,6 +37,21 @@ pub fn grey() -> [f32; 3] {
 pub fn first_film(project: &Project) -> Option<FilmId> {
     let films = project.films.iter();
     films.min_by_key(|(_, film)| &film.order).map(|(id, _)| *id)
+}
+
+/// The width of a picture divided by its height, in the film of this shot. Without one as in the
+/// first film.
+#[must_use]
+pub fn aspect_of(project: &Project, shot: Option<ShotId>) -> f64 {
+    let [wide, high] = film_of(project, shot).map_or([16, 9], |film| film.size);
+    f64::from(wide) / f64::from(high.max(1))
+}
+
+/// The film of this shot. Without one it is the first film.
+pub(crate) fn film_of(project: &Project, shot: Option<ShotId>) -> Option<&Film> {
+    let film = shot.and_then(|shot| project.shots.get(&shot));
+    let film = film.map(|(film, _)| *film).or_else(|| first_film(project));
+    project.films.get(&film?)
 }
 
 /// How the light of a scene becomes a picture for whoever has this film chosen: as in that film,
@@ -77,6 +92,7 @@ pub fn finish_of(film: Option<&Film>) -> Finish {
         temperature,
         tint,
         compress: compress && transform != Transform::Plain,
+        stripes: false,
     }
 }
 

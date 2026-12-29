@@ -344,6 +344,7 @@ test("two layers become one, and nothing looks different", async ({ page }, info
   const merge = page.locator('[data-do="layer.mergeDown"]');
   await expect(merge).toBeDisabled();
   await expect(merge).toHaveAttribute("title", /There is no layer below it/);
+  await expect.poll(async () => (await place(page))[0]).toBeGreaterThan(-9);
   const below = await place(page);
   await press(page, "New layer");
   await expect(goesInto(page)).toHaveText("Changes go into: Layer 2");

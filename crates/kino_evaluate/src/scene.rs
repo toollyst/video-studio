@@ -8,11 +8,13 @@ use kino_document::{
     Body, Entity, Field, Material, Names, PlacementId, Project, SceneId, Value, View,
 };
 use kino_frame::{
-    Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
+    Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
+    Thing,
 };
 use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
+use crate::exposed::{exposed, scene_ev};
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
@@ -337,6 +339,26 @@ impl Kept {
             _ => Err("it is not a camera".into()),
         }
     }
+
+    /// The same as a view: from where it sees, how it is turned, and its lens.
+    ///
+    /// # Errors
+    /// See [`camera_at`].
+    pub fn view_at(
+        &mut self,
+        project: &Project,
+        scene: SceneId,
+        id: PlacementId,
+        time: Time,
+    ) -> Result<View, String> {
+        let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
+        there.ok_or("this camera is not in the scene")?;
+        let stands = self.stands(project, id, time)?;
+        match stands.what {
+            What::Camera(lens) => Ok(seen_by(lens, &stands).1),
+            _ => Err("it is not a camera".into()),
+        }
+    }
 }
 
 /// The last two steps, for one of those that a part calculates.
@@ -374,7 +396,7 @@ pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
         }
         What::Camera(lens) => {
             let (camera, view) = seen_by(lens, &stands);
-            Shows::Camera(camera, view)
+            Shows::Camera(camera, Some(view))
         }
         What::Sun(lux) => Shows::Sun(Light::Sun {
             toward: stands.whereabouts.facing.map(|x| -x as f32),
@@ -417,6 +439,8 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
     all.moment.still = Arc::clone(&stills.things);
+    all.moment.ev = scene_ev(project, scene);
+    all.moment.camera.ev = all.moment.ev;
     // A camera never counts as standing still.
     let mut seen_from = None;
     let mut seen = Seen::default();
@@ -448,6 +472,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
     if let Some(Shows::Camera(camera, view)) = seen_from {
+        let camera = exposed(project, (scene, None), camera);
         (all.moment.camera, all.camera) = (camera, view);
     } else if let Some(id) = camera
         && !all.left_out.iter().any(|(left, _)| *left == id)
@@ -455,7 +480,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         all.left_out
             .push((id, "it is not a camera in this scene".into()));
     }
-    if view.is_some_and(|view| !all.see_from(view)) {
+    if view.is_some_and(|view| !all.see_from(project, view)) {
         let why = "this view has no direction, or no lens";
         all.left_out.push((PlacementId::default(), why.into()));
     }
@@ -493,7 +518,7 @@ impl SceneMoment {
 }
 
 /// A camera where it stands, and the same as a view.
-fn seen_by(lens: Camera, stands: &Stands) -> (Camera, Option<View>) {
+fn seen_by(lens: Camera, stands: &Stands) -> (Camera, View) {
     let place = stands.place;
     let view = View {
         p: place.at,
@@ -502,7 +527,7 @@ fn seen_by(lens: Camera, stands: &Stands) -> (Camera, Option<View>) {
         sensor: lens.sensor_mm,
         ..View::default()
     };
-    (Camera { place, ..lens }, Some(view))
+    (Camera { place, ..lens }, view)
 }
 
 /// A camera of `scene` at `time`, without the rest of the scene.
@@ -518,10 +543,17 @@ pub fn camera_at(
     Kept::default().camera_at(project, scene, id, time)
 }
 
-/// The camera that sees what this view does. `None` when it has no direction or no lens. A flat
-/// one still has to be told what there is, see [`SceneMoment::fit`].
+/// Whether the cameras of a project see all of the width of their sensors in any picture, as they
+/// did before one was cut out of the middle of it.
 #[must_use]
-pub fn camera_of(view: &View) -> Option<Camera> {
+pub fn all_across(project: &Project) -> bool {
+    project.settings.calc.way("lens") < 2
+}
+
+/// The camera that sees what this view does in a project. `None` when it has no direction or no
+/// lens. A flat one still has to be told what there is, see [`SceneMoment::fit`].
+#[must_use]
+pub fn camera_of(project: &Project, view: &View) -> Option<Camera> {
     let place = Place {
         at: view.p,
         turn: Quat(view.q).to_mat3()?,
@@ -530,6 +562,7 @@ pub fn camera_of(view: &View) -> Option<Camera> {
         place,
         focal_mm: view.lens,
         sensor_mm: view.sensor,
+        all_across: all_across(project),
         ..Camera::default()
     };
     let [.., back] = camera.axes()?;
@@ -630,6 +663,7 @@ pub(crate) fn what(
         Body::Camera(body) => What::Camera(Camera {
             focal_mm: now(&body.lens, "lens", time)?,
             sensor_mm: body.sensor,
+            exposure: exposure(&body.exposure, time)?,
             ..Camera::default()
         }),
         Body::Sun(body) => What::Sun(now(&body.params.power, "brightness", time)?),
@@ -649,6 +683,18 @@ pub(crate) fn what(
                 Some((why, true)),
             )
         }
+    })
+}
+
+/// What a camera is set to at `time`.
+fn exposure(is: &kino_document::Exposure, time: Time) -> Result<Exposure, String> {
+    Ok(Exposure {
+        aperture: now(&is.aperture, "aperture", time)?,
+        shutter: now(&is.shutter, "shutter", time)?,
+        iso: now(&is.iso, "iso", time)?,
+        filter: now(&is.filter, "filter", time)?,
+        brighter: now(&is.brighter, "brighter", time)?,
+        keep: is.keep,
     })
 }
 

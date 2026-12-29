@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use kino_document::{PlacementId, Project, SceneId, View};
-use kino_frame::{Behind, Camera, Finish, Light, Moment, PaintKey, Place, Surface, Thing, WHITE};
+use kino_frame::{
+    Behind, Camera, Finish, Light, Moment, PaintKey, Place, Surface, Thing, white_at,
+};
 use kino_math::color::{Space, light};
 use kino_math::{Quat, Time, add, dot, sqrt, unit};
 
@@ -145,9 +147,6 @@ fn as_light(color: [f64; 3]) -> [f32; 3] {
     color.map(|x| x as f32)
 }
 
-/// This much light makes a white surface as bright as the screen can be.
-const FULL: f64 = std::f64::consts::PI * WHITE;
-
 impl SceneMoment {
     /// The same, in which every kind of thing has one color, and light from where it is seen.
     #[must_use]
@@ -170,32 +169,40 @@ impl SceneMoment {
         let all = |things: &[Thing]| things.iter().map(plain).collect::<Vec<_>>();
         let [right, up, back] = camera.axes().unwrap_or_default();
         let toward = [0, 1, 2].map(|i| (back[i] + 0.35 * up[i] - 0.25 * right[i]) as f32);
+        // This much light makes a white surface as bright as the screen can be.
+        let full = std::f64::consts::PI * white_at(Camera::SUNNY);
+        let camera = Camera {
+            ev: Camera::SUNNY,
+            ..camera
+        };
         Moment {
             things: all(&self.moment.things),
             still: Arc::new(all(&self.moment.still)),
             lights: vec![
                 Light::Sun {
                     toward,
-                    lux: (0.7 * FULL) as f32,
+                    lux: (0.7 * full) as f32,
                     color: [1.0; 3],
                 },
                 Light::Around {
-                    lux: (0.35 * FULL) as f32,
+                    lux: (0.35 * full) as f32,
                     color: [1.0; 3],
                 },
             ],
             camera,
             background: Behind::Screen([0.03; 3]),
+            ev: Camera::SUNNY,
             finish: Finish::default(),
         }
     }
 
     /// Sees all of it from `view` instead, when there is such a camera.
-    pub fn see_from(&mut self, view: View) -> bool {
-        let Some(mut camera) = camera_of(&view) else {
+    pub fn see_from(&mut self, project: &Project, view: View) -> bool {
+        let Some(mut camera) = camera_of(project, &view) else {
             return false;
         };
         self.fit(&mut camera);
+        camera.ev = self.moment.ev;
         (self.moment.camera, self.camera) = (camera, Some(view));
         true
     }

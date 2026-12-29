@@ -12,6 +12,7 @@ mod bake;
 mod color;
 mod differs;
 mod drawn;
+mod exposed;
 mod facing;
 #[cfg(test)]
 mod facing_tests;
@@ -86,9 +87,10 @@ pub use bake::{
     About, Fit, Four, Sight, Which, bake_axes, bake_keys, bake_path, bake_turn, just_within,
     mapped, mapped_axes, mapped_path, new_point, path_in,
 };
-pub use color::{chosen_finish, finish_of, first_film};
+pub use color::{aspect_of, chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of, marks_of, moments_of, says_a_moment};
 pub use drawn::as_drawn;
+pub use exposed::{ev_of, exposed, exposed_at};
 pub use facing::{Axes, Looks, apply, looks_back, turned_aside};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, pictures_at, scene_of,
@@ -113,8 +115,8 @@ pub use plan::{DOWN, Marks, Named, Unseen, above, above_these, unseen};
 pub use rig::{LevelNow, RIG_KINDS, RigKind};
 pub use same::{Off, Times, reach};
 pub use scene::{
-    Overlay, SceneMoment, StillNeeds, Through, Whereabouts, camera_at, camera_of, evaluate_scene,
-    shapes_in, whereabouts,
+    Overlay, SceneMoment, StillNeeds, Through, Whereabouts, all_across, camera_at, camera_of,
+    evaluate_scene, shapes_in, whereabouts,
 };
 pub use shape::{Form, Shape};
 pub use snap::{Met, SnapTo, Snapped};

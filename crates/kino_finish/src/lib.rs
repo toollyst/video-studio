@@ -45,9 +45,13 @@ pub fn finish(light: [f64; 3], how: &Finish) -> [f64; 3] {
     light.map(|x| on_screen(x.clamp(0.0, 1.0)))
 }
 
-/// The format of the picture, the transform, whether strong colours are pulled in, and whether
-/// the contrast changes.
-type Way = (wgpu::TextureFormat, Transform, bool, bool);
+/// What a picture is drawn in that says how much light there is at each point, and less than
+/// nothing where only the colour behind everything is. 1 is white.
+pub const METER: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+
+/// The format of the picture, the transform, whether strong colours are pulled in, whether the
+/// contrast changes, and whether there are stripes.
+type Way = (wgpu::TextureFormat, Transform, bool, bool, bool);
 
 type Pipelines = Vec<(Way, wgpu::RenderPipeline)>;
 
@@ -137,7 +141,7 @@ impl Finishing {
     }
 
     fn pipeline(&self, gpu: &Gpu, way: Way) -> wgpu::RenderPipeline {
-        let (format, transform, strong, contrasts) = way;
+        let (format, transform, strong, contrasts, stripes) = way;
         let layout = gpu
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -148,6 +152,7 @@ impl Finishing {
         // Whoever does not use ACES 2.0 does not wait until its shader is read.
         let aces2 = || shader(gpu, &[CODE, kino_shade::wgsl!("aces2.wgsl")].concat());
         let (shader, point) = match transform {
+            _ if format == METER => (&self.shader, "meter"),
             Transform::Plain => (&self.shader, "plain"),
             Transform::Aces2 => (&aces2(), "aces2"),
             Transform::Agx => (&self.shader, "agx"),
@@ -155,6 +160,7 @@ impl Finishing {
         let constants = [
             ("strong", f64::from(u8::from(strong))),
             ("contrasts", f64::from(u8::from(contrasts))),
+            ("stripes", f64::from(u8::from(stripes))),
         ];
         gpu.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -194,7 +200,8 @@ impl Finishing {
     ) -> T {
         let how = &moment.finish;
         let format = view.texture().format();
-        let way = (format, how.transform, how.compress, how.contrast != 1.0);
+        let contrasts = how.contrast != 1.0;
+        let way = (format, how.transform, how.compress, contrasts, how.stripes);
         let pipeline = self.ready(gpu, way);
         let input = bytes(&numbers(moment));
         gpu.queue.write_buffer(&self.input, 0, &input);
@@ -281,7 +288,8 @@ fn numbers(moment: &Moment) -> Vec<f32> {
     all.extend(agx::curve().map(|x| x as f32));
     let color = match moment.background {
         Behind::Screen(color) if color.iter().all(|x| x.is_finite()) => {
-            color.map(|x| on_screen(f64::from(x).clamp(0.0, 1.0)))
+            let more = moment.brighter();
+            color.map(|x| on_screen((f64::from(x) * more).clamp(0.0, 1.0)))
         }
         _ => [0.0; 3],
     };

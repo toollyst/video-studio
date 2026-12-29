@@ -23,6 +23,9 @@ mod landing;
 mod legs;
 #[cfg(test)]
 mod legs_tests;
+mod lens;
+#[cfg(test)]
+mod lens_tests;
 #[cfg(test)]
 mod limit_tests;
 mod material;
@@ -72,8 +75,8 @@ pub use kino_document::{
 };
 pub use kino_evaluate::{FilmFrames, FilmMoment, Parts, Through, first_film};
 pub use kino_frame::{
-    Behind, Camera, Finish, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
-    Thing, Transform,
+    Behind, Camera, Exposure, Finish, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place,
+    Surface, Thing, Transform,
 };
 pub use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time, Timecode};

@@ -6,6 +6,7 @@
  * come with it too.
  */
 export { HELP } from "@kopfkino/api/help";
+export { Aiming } from "./aim/Aiming.tsx";
 export { All } from "./all/All.tsx";
 export { Cameras } from "./cameras/Cameras.tsx";
 export { intoPlan, turnCamera } from "./cameras/turn.ts";
@@ -38,4 +39,6 @@ export { Rows } from "./timeline/Rows.tsx";
 export { Export } from "./top/Export.tsx";
 export { Projects } from "./top/Projects.tsx";
 export { CutTo } from "./values/CutTo.tsx";
+export { nextLens } from "./values/Lens.tsx";
 export { Values } from "./values/Values.tsx";
+export { GuideChoices, Guides, ratioOf } from "./view/Guides.tsx";

@@ -376,7 +376,7 @@ fn delete(work: &mut Work, args: Remove) -> Done {
     work.delete(Place::Entity(id))
 }
 
-fn set_body(
+pub fn set_body(
     work: &mut Work,
     SetBody {
         entity: id,
@@ -646,7 +646,7 @@ fn put_over(all: &mut Group, given: Group) {
                     is: Is::Object(new),
                     ..
                 },
-            ) if name == "params" => put_over(old, new),
+            ) if ["params", "exposure"].contains(&name.as_str()) => put_over(old, new),
             (Some((_, old)), new) => *old = new,
             (None, new) => all.push((name, new)),
         }
