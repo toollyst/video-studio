@@ -81,7 +81,8 @@ kino <command>
         <which> are shots by their numbers or ids, with commas in between: 001-0010,001-0030.
         Then there is nothing of the others. The pictures keep the numbers they have in the film.
 
-        --report adds a line of JSON: the graphics card, how many pictures, how many seconds.
+        --report adds a line of JSON: the graphics card, how many pictures, how many seconds,
+        and what it took to draw the last one.
 
   video <project folder> [--shots <which>] [--from <number>] [--to <number>]
         [--size <width>x<height>] [--quality small|normal|large] [--sound aac|flac]
