@@ -13,6 +13,7 @@ use kino_render::Marked;
 
 use super::onion::rate;
 use super::paths::Paths;
+use super::room::Who;
 use super::{Drawn, Engine, fitting};
 use crate::answer::{line, refused};
 use crate::ask::read;
@@ -124,7 +125,7 @@ impl Engine {
             strokes: paths.over(&all.moment.camera, [width, height], self.all_paths),
             ghosts: self.ghosts(&all, (scene, time), None),
         };
-        self.picture_with(&all.moment, marked, width, height)
+        self.picture_with(&Who::Away, &all.moment, marked, [width, height])
     }
 
     /// Answers `view.inBox`, for which a picture has to be drawn that nobody sees: the question

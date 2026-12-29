@@ -1114,6 +1114,19 @@ pub(crate) const VIEWS: Shape = named!["Views":
     evaluated: Whole,
     /// The shapes on the graphics card. All views share them.
     shapes: Group(group![count: Whole, bytes: Whole]),
+    /// How many bytes everything has on the graphics card.
+    card: Group(group![
+        /// The points of shapes.
+        shapes: Whole,
+        /// The pictures on surfaces. Each is only as fine as it is needed.
+        pictures: Whole,
+        /// The pictures that lights see.
+        shadows: Whole,
+        /// What the views and other pictures are drawn into, and what they are drawn with.
+        views: Whole,
+        /// So much there can be in all. Pictures get coarser when that is not enough.
+        limit: Whole,
+    ]),
     /// The views whose place on screen is gone since this was said last.
     gone: List(&Text),
     views: List(&Group(group![

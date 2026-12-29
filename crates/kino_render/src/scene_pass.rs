@@ -146,6 +146,19 @@ impl ScenePass {
         }
     }
 
+    /// How many bytes the shadows have on the card, which are there once for all that were made
+    /// from one, and how many everything has that only this one draws with.
+    #[must_use]
+    pub fn bytes(&self) -> [u64; 2] {
+        let depth = self.depth.as_ref();
+        let depth = depth.map_or(0, |is| u64::from(is.width()) * u64::from(is.height()) * 4);
+        let lamps = self.lamps.iter().map(wgpu::Buffer::size).sum::<u64>();
+        [
+            self.shadows.maps.bytes(),
+            depth + lamps + self.table.bytes(),
+        ]
+    }
+
     /// Gives the card a paint, for this one and all that were made from it. Does nothing and
     /// gives `false` when the key is taken: a paint that changed needs a new one. Until the card
     /// has read it, what has this paint is drawn in a simple way.

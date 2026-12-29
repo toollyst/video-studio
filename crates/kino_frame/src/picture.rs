@@ -55,8 +55,14 @@ impl PictureShape {
     /// How many bytes all levels have together.
     #[must_use]
     pub fn bytes(&self) -> usize {
-        let level = |level| self.row(level) * self.level(level)[1] as usize;
-        (0..self.levels()).map(level).sum()
+        self.bytes_from(0) as usize
+    }
+
+    /// How many bytes all of them have together from this one on.
+    #[must_use]
+    pub fn bytes_from(&self, level: u32) -> u64 {
+        let of = |level| self.row(level) as u64 * u64::from(self.level(level)[1]);
+        (level..self.levels()).map(of).sum()
     }
 }
 

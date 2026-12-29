@@ -14,8 +14,9 @@ use kino_evaluate::{
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Marked, Meshes, Pictures, Report, Skipped, TestCard, WrongPaint};
+use kino_render::{Marked, Meshes, Needs, Pictures, Report, Skipped, TestCard, WrongPaint};
 
+use super::room::{Ledger, Who};
 use super::{Drawing, Engine, fitting, line_at};
 use crate::outline::{object, or_nothing, text};
 
@@ -222,6 +223,7 @@ impl<S> Views<S> {
     /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
     ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null,
     ///            "cost":{"uploaded":244,"draws":5,"triangles":1200,"moving":1,"still":4}}],
+    ///  "card":{"shapes":91234,"pictures":0,"shadows":0,"views":9331200,"limit":1500000000},
     ///  "waiting":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
     ///  "badPictures":[{"name":"brick.jpg","why":"…"}]}
     /// ```
@@ -229,6 +231,7 @@ impl<S> Views<S> {
         &self,
         is: fn(&S) -> ([u32; 2], &Skipped, Report),
         shapes: (usize, u64),
+        ledger: Ledger,
         pictures: [(&'static str, Json); 2],
     ) -> Json {
         let views = self.all.iter().map(|one| {
@@ -268,6 +271,7 @@ impl<S> Views<S> {
             ("stamp", self.stamp.write()),
             ("evaluated", self.evaluated.write()),
             ("shapes", shapes),
+            ("card", ledger.write()),
             ("gone", self.gone.take().write()),
             ("views", Is::List(views.collect()).into()),
             ("waiting", waiting.write()),
@@ -316,6 +320,15 @@ impl Views<OnScreen> {
     /// What draws one of them.
     pub(super) fn any(&self) -> Option<&Drawing> {
         self.all.first().map(|one| &one.on.drawing)
+    }
+
+    /// How many bytes all of them have on the card, with the three pictures that a screen has.
+    pub(super) fn bytes(&self) -> u64 {
+        let of = |one: &One<OnScreen>| {
+            let [width, height] = one.on.size().map(u64::from);
+            one.on.drawing.bytes()[1] + width * height * 4 * 3
+        };
+        self.all.iter().map(of).sum()
     }
 
     /// Whether the same moment would give the same pictures a little later.
@@ -528,9 +541,11 @@ impl Engine {
     /// Shows `moment` as it is in every view.
     pub fn show_frame(&mut self, moment: &Moment) {
         self.still = None;
-        let pictures = &self.album.borrow().on_card;
+        let album = self.album.borrow();
+        let (pictures, mut needs) = (&album.on_card, Needs::default());
         self.views.show(|one| {
             let bare = (moment, Marked::default());
+            album.shows(&mut needs, moment, one.on.size(), &self.meshes);
             one.on.draw(&self.gpu, bare, &self.meshes, pictures)
         });
     }
@@ -584,7 +599,8 @@ impl Engine {
             }
         }
         let (usual, mut all) = (at.camera, shown.into_iter());
-        let pictures = &self.album.borrow().on_card;
+        let album = self.album.borrow();
+        let (pictures, mut needs) = (&album.on_card, Needs::default());
         self.views.show(|one| {
             let (shows, why, marks) = all.next().unwrap_or((Shows::AsItIs, None, None));
             (one.say, one.marks) = (why, marks);
@@ -599,9 +615,11 @@ impl Engine {
                 Shows::Plan(plan) => plan,
                 Shows::Alone(alone) => {
                     let alone = (&alone.moment, Marked::default());
+                    album.shows(&mut needs, alone.0, one.on.size(), &self.meshes);
                     return one.on.draw(&self.gpu, alone, &self.meshes, pictures);
                 }
             };
+            album.shows(&mut needs, moment, one.on.size(), &self.meshes);
             let all = self.all_paths || matches!(shows, Shows::Plan(_));
             let mut strokes = paths.over(&moment.camera, one.on.size(), all);
             if all || around(&one.view) {
@@ -614,8 +632,13 @@ impl Engine {
             };
             (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)
         });
+        drop(album);
         at.camera = usual;
         at.finish.stripes = false;
+        // What is not as fine as that comes later, and then all of this is shown again.
+        let others = self.ledger().others();
+        let album = self.album.get_mut();
+        album.need(&self.gpu, &Who::Screen, needs, others);
     }
 }
 
@@ -648,7 +671,12 @@ mod tests {
             wrong: Vec::new(),
         };
         let none = ["pictures", "badPictures"].map(|name| (name, 0_i64.write()));
-        let is = views.answer(|()| ([1, 1], &NOTHING, Report::default()), (0, 0), none);
+        let is = views.answer(
+            |()| ([1, 1], &NOTHING, Report::default()),
+            (0, 0),
+            Ledger::default(),
+            none,
+        );
         let Some(Is::List(all)) = is.get("views").map(|all| &all.is) else {
             panic!()
         };

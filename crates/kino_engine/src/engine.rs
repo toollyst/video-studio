@@ -14,7 +14,7 @@ use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::Mesh;
-use kino_render::{Marked, Meshes, Pictures, ScenePass, Skipped, TestCard};
+use kino_render::{Levels, Marked, Meshes, Needs, Pictures, ScenePass, Skipped, TestCard};
 use kino_session::{Clock, Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
@@ -55,9 +55,14 @@ pub(crate) mod pictures;
 #[cfg(test)]
 mod plan_tests;
 pub mod play;
+mod room;
+#[cfg(test)]
+mod room_tests;
 pub mod views;
 
 use pictures::Album;
+pub use room::Ledger;
+use room::Who;
 use views::{OnScreen, Views};
 
 /// How long the line on the test card takes from left to right.
@@ -125,6 +130,12 @@ impl Drawing {
         }
     }
 
+    /// The bytes of the shadows, which all share, and those of what only this one has.
+    fn bytes(&self) -> [u64; 2] {
+        let [shadows, own] = self.scene.bytes();
+        [shadows, own + self.finishing.bytes()]
+    }
+
     /// What is marked gets its lines over all that a picture is.
     fn draw(
         &mut self,
@@ -140,6 +151,21 @@ impl Drawing {
         });
         self.scene.draw_marks(gpu, view);
         skipped
+    }
+}
+
+fn ledger(
+    views: &Views<OnScreen>,
+    away: Option<&Drawing>,
+    meshes: &Meshes,
+    album: &Album,
+) -> Ledger {
+    Ledger {
+        shapes: meshes.size().1,
+        pictures: album.on_card.bytes(),
+        shadows: views.any().or(away).map_or(0, |any| any.bytes()[0]),
+        views: views.bytes() + away.map_or(0, |away| away.bytes()[1]),
+        limit: album.room.limit(),
     }
 }
 
@@ -367,6 +393,17 @@ impl Engine {
         store.map_or_else(Vec::new, |store| store.disk().take_writes())
     }
 
+    /// How much of the graphics card is taken.
+    #[must_use]
+    pub fn ledger(&self) -> Ledger {
+        ledger(
+            &self.views,
+            self.away.as_ref(),
+            &self.meshes,
+            &self.album.borrow(),
+        )
+    }
+
     /// What it took to draw the last picture that is not on screen, as JSON, or `null`.
     pub fn cost(&self) -> String {
         let is = self.away.as_ref().map(|away| away.scene.report());
@@ -388,8 +425,14 @@ impl Engine {
             play: &self.play,
             views: &|project| {
                 let pictures = self.album.borrow().answer(project);
+                let ledger = ledger(
+                    &self.views,
+                    self.away.as_ref(),
+                    &self.meshes,
+                    &self.album.borrow(),
+                );
                 self.views
-                    .answer(OnScreen::is, self.meshes.size(), pictures)
+                    .answer(OnScreen::is, self.meshes.size(), ledger, pictures)
             },
             picture: &|file| self.album.borrow_mut().look(&self.gpu, file).clone(),
             kept: &self.kept,
@@ -539,7 +582,7 @@ impl Engine {
                 let mut kept = self.kept.borrow_mut();
                 kept.evaluate_film_by(project, frames, n, 0.0, camera)
             });
-        self.picture_of_moment(is, width, height)
+        self.picture_of_moment(&Who::Away, is, width, height)
     }
 
     /// The scene of that frame as a plan: all of it from above, or from `view`. Every kind of
@@ -580,13 +623,16 @@ impl Engine {
 
     fn picture_of_moment(
         &mut self,
+        who: &Who,
         is: Option<FilmMoment>,
         width: u32,
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
         let coming = is.map(|mut is| {
             self.ready(&mut is.at, is.scene.is_some());
-            (self.picture_of(&is.at.moment, width, height), is)
+            let marked = Marked::default();
+            let coming = self.picture_with(who, &is.at.moment, marked, [width, height]);
+            (coming, is)
         });
         async move {
             let Some((coming, is)) = coming else {
@@ -654,7 +700,9 @@ impl Engine {
         let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
         let size = fitting([SMALL, height], self.gpu.largest_side()).unwrap_or([1, 1]);
         // It is asked for again when they are there.
-        if !self.ready(&mut at, is_scene) {
+        self.ready(&mut at, is_scene);
+        self.pictures_for(&Who::Away, &at.moment, size)?;
+        if !self.has_pictures(at.all_pictures()) {
             return None;
         }
         // The moment is the same whether its pictures can be drawn or not.
@@ -674,19 +722,18 @@ impl Engine {
     }
 
     /// Gets what a moment needs onto the card, and puts the daylight into a scene. Takes away
-    /// shapes that nothing needs any more. Gives whether all of its pictures are there.
-    fn ready(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
+    /// shapes that nothing needs any more. Asks for its pictures.
+    fn ready(&mut self, all: &mut SceneMoment, is_scene: bool) {
         self.meshes.turn();
-        let has_pictures = self.ready_too(all, is_scene);
+        self.ready_too(all, is_scene);
         if self.meshes.is_time_to_clear() {
             let there = shapes_in(&self.project);
             self.meshes.clear(|key| there.contains(&key));
         }
-        has_pictures
     }
 
     /// The same for one that is drawn together with the one before.
-    fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) -> bool {
+    fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) {
         for (key, shape) in all.all_shapes() {
             self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
         }
@@ -697,7 +744,9 @@ impl Engine {
                 all.moment.background = Behind::Screen(sky);
             }
         }
-        self.has_pictures(all.all_pictures())
+        // Whoever knows better says so right before drawing.
+        self.album.get_mut().on_card.see(Levels::new());
+        self.has_pictures(all.all_pictures());
     }
 
     /// Gets a shape onto the card, for all moments that name its key. Does nothing and gives
@@ -729,17 +778,24 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
-        self.picture_with(moment, Marked::default(), width, height)
+        self.picture_with(&Who::Away, moment, Marked::default(), [width, height])
     }
 
-    /// The same with a line around what has these numbers.
+    /// The same for somebody, with a line around what has these numbers.
     fn picture_with(
         &mut self,
+        who: &Who,
         moment: &Moment,
         marked: Marked,
-        width: u32,
-        height: u32,
+        [width, height]: [u32; 2],
     ) -> impl Future<Output = Drawn> + use<> {
+        let is_there = self.pictures_for(who, moment, [width, height]);
+        let mut album = self.album.borrow_mut();
+        let levels = is_there.or_else(|| album.room.gets(who).cloned());
+        album.on_card.see(levels.unwrap_or_default());
+        // It has them once the card has the work.
+        album.room.ask(who, Needs::default(), 0);
+        drop(album);
         // Most of what the screen is drawn with is good for this too. To get it ready once more
         // would hold up a film that begins to play.
         let away = self.away.take().unwrap_or_else(|| self.drawing());

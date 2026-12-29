@@ -264,10 +264,20 @@ function Costs({ engine }: { engine: Engine | undefined }) {
       const things = `${count(still)} standing still, ${count(moving)} that may move`;
       return `${size.join(" × ")}: ${drawn} · ${things} · ${count(uploaded)} bytes sent`;
     });
+    const card = views?.value?.card;
+    if (card) {
+      const { shapes, pictures, shadows, views, limit } = card;
+      const parts = Object.entries({ pictures, shadows, shapes, views });
+      const all = parts.map(([name, bytes]) => `${name} ${megabytes(bytes)}`).join(", ");
+      const sum = shapes + pictures + shadows + views;
+      lines.push(`On the card: ${megabytes(sum)} of ${megabytes(limit)} MB (${all})`);
+    }
     return lines.join("\n");
   });
   return <p style={{ whiteSpace: "pre-line" }}>{said || "Nothing yet"}</p>;
 }
+
+const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);
 
 const count = (of: number) => of.toLocaleString("en");
 
