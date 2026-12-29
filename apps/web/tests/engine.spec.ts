@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { again } from "./again.ts";
 import { call } from "./kept.ts";
+import { looksLike } from "./looks.ts";
 
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -32,7 +33,7 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
   await page.getByRole("slider", { name: "Time" }).fill("3");
   await expect(async () => {
     const picture = await canvas.screenshot();
-    expect(picture).toMatchSnapshot("sample.png", { threshold: 0.004, maxDiffPixels: 100 });
+    looksLike(picture, "sample.png");
   }).toPass({ timeout: 10_000 });
 
   expect(errors).toEqual([]);

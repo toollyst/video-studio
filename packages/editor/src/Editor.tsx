@@ -2709,6 +2709,9 @@ export function Editor() {
         }
       >
         <SecondButtons open={second !== undefined} />
+        <a href="speed.html" target="_blank" rel="noreferrer">
+          Measure the speed
+        </a>
         {!(later && has("values")) && <Undo />}
       </Top>
       <div className="middle">

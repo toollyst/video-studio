@@ -28,9 +28,9 @@ const BESIDE: f64 = 1e-3;
 pub(crate) struct Lamps {
     /// What a white surface sends of the light from all around.
     pub(crate) around: [f32; 3],
-    /// Three times four numbers for each, and behind them two such rows for each slice that a sun
+    /// Four times four numbers for each, and behind them two such rows for each slice that a light
     /// looks at.
-    pub(crate) rows: Vec<[f32; 12]>,
+    pub(crate) rows: Vec<[f32; 16]>,
     /// What to do with a place to find its cell.
     pub(crate) cells: [f32; 4],
     /// The bits of all cells, and how many numbers each has.
@@ -63,8 +63,7 @@ pub(crate) struct Seen<'a> {
 pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     let (mut all, mut around, mut left_out) = (Lamps::default(), None, 0);
     let (mut suns, mut balls) = (Vec::new(), Vec::new());
-    let endless = |light: &&Light| matches!(light, Light::Lamp(lamp) if lamp.reach.is_none());
-    let faint = FAINT / lights.iter().filter(endless).count().max(1) as f64;
+    let faint = faint(lights);
     for (at, light) in lights.iter().enumerate() {
         let number = all.rows.len();
         let row = match *light {
@@ -81,8 +80,7 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
                 let row = way.zip(sent(lux, color, seen.white));
                 row.map(|([x, y, z], [r, g, b])| {
                     suns.push(number);
-                    let [first, count, wide] = seen.shadows.row_of(at);
-                    [x, y, z, -1.0, r, g, b, 0.0, first, count, wide, first]
+                    [x, y, z, -1.0, r, g, b, 0.0, 0.0, 0.0, 0.0, 0.0]
                 })
             }
             Light::Lamp(lamp) => row(&lamp, seen, faint).map(|(row, middle, radius)| {
@@ -95,16 +93,21 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
             }),
         };
         match row {
-            Some(row) => all.rows.push(row),
+            Some(row) => {
+                // Where its slices are is counted from behind the last light.
+                let mut whole = [0.0; 16];
+                whole[..12].copy_from_slice(&row);
+                whole[12..].copy_from_slice(&seen.shadows.row_of(at));
+                all.rows.push(whole);
+            }
             None => left_out += 1,
         }
     }
     all.around = around.unwrap_or_default();
     all.words = all.rows.len().div_ceil(32);
     let count = all.rows.len();
-    for number in &suns {
-        // Where its slices are.
-        all.rows[*number][8] = (count as f32) + 2.0 * all.rows[*number][8];
+    for row in &mut all.rows {
+        row[12] = (count as f32) + 2.0 * row[12];
     }
     let slices = seen.shadows.slices.iter().flat_map(|slice| slice.rows);
     all.rows.extend(slices);
@@ -138,19 +141,30 @@ fn sent(lux: f32, color: [f32; 3], white: f64) -> Option<[f32; 3]> {
     })
 }
 
+/// Where a lamp among these ends that has no end of its own.
+pub(crate) fn faint(lights: &[Light]) -> f64 {
+    let endless = |light: &&Light| matches!(light, Light::Lamp(lamp) if lamp.reach.is_none());
+    FAINT / lights.iter().filter(endless).count().max(1) as f64
+}
+
+/// What a white surface one metre away sends of the light of a lamp, at most, where 1 is white,
+/// and how far it reaches.
+pub(crate) fn reach(lamp: &Lamp, white: f64, faint: f64) -> Option<(f64, f64)> {
+    let color = sent(lamp.candela, lamp.color, white)?;
+    let most = color
+        .iter()
+        .fold(0.0, |most: f64, x| most.max(f64::from(*x)));
+    let reach = lamp.reach.map_or(sqrt(most / faint), f64::from);
+    Some((most, reach.clamp(1e-3, 1e12)))
+}
+
 /// A lamp as the shader wants it, and a ball around what it lights.
 fn row(lamp: &Lamp, seen: &Seen<'_>, faint: f64) -> Option<([f32; 12], [f64; 3], f64)> {
     let color = sent(lamp.candela, lamp.color, seen.white)?;
     let away = subtract(lamp.at, seen.from);
     let at = seen_from(seen.axes, away);
     let size = f64::from(lamp.size).clamp(1e-3, 1e6);
-    let most = color
-        .iter()
-        .fold(0.0, |most: f64, x| most.max(f64::from(*x)));
-    let reach = lamp
-        .reach
-        .map_or(sqrt(most / faint), f64::from)
-        .clamp(1e-3, 1e12);
+    let (_, reach) = reach(lamp, seen.white, faint)?;
     let (mut cone, mut middle, mut radius) = ([0.0, 0.0, 0.0, 1.0], away, reach);
     if let Some(is) = lamp.cone {
         let toward = unit(is.toward.map(f64::from))?;
@@ -284,6 +298,7 @@ mod tests {
                     size: 0.05,
                     reach: Some((far(&mut dice) / 10.0) as f32),
                     cone: None,
+                    shadows: false,
                 })
             });
             let lights: Vec<_> = lights.collect();
@@ -339,6 +354,7 @@ mod tests {
                 size: 0.05,
                 reach: Some(3.0),
                 cone: None,
+                shadows: false,
             })
         });
         let lights: Vec<_> = lights.collect();

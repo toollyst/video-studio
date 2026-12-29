@@ -27,6 +27,7 @@
   "resolution 해상도": ["영화크기", "export.size"],
   "render 렌더": ["export.video", "export.pictures"],
   "material 머티리얼": ["entity.setMaterial"],
+  "cutout alpha mask opacity 투명 불투명 오려내기 마스크": ["entity.setMaterial"],
   "translate": ["placement.move"],
   "rotate 회전": ["placement.rotate", "placement.turnBy"],
   "scale": ["placement.scale", "placement.growBy"],

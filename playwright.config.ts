@@ -98,6 +98,7 @@ export default defineConfig({
         "shapes",
         "shell",
         "sound",
+        "speed",
         "strip",
         "surface",
         "timecode",

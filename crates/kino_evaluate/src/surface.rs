@@ -158,6 +158,7 @@ fn worked_out(material: &Material, time: Time) -> (Surface, bool, Option<Picture
             "coat_ior" => all.coat_ior = slows(x),
             "coat_darkening" => all.coat_darkening = x as f32,
             "emission_luminance" => luminance = x,
+            "geometry_opacity" => all.opacity = x as f32,
             _ => {}
         }
     }
@@ -192,6 +193,7 @@ fn slot(name: &str) -> Option<Slot> {
         "emission_luminance" => Slot::Luminance,
         "emission_color" => Slot::EmissionColor,
         "geometry_normal" => Slot::Normal,
+        "geometry_opacity" => Slot::Opacity,
         _ => return None,
     })
 }
@@ -238,6 +240,8 @@ fn pictured(material: &Material, mut instead: impl FnMut(Slot) -> [f32; 3]) -> O
                 ("g", _) => 1,
                 ("b", _) => 2,
                 ("a", _) => 3,
+                // Where a picture has nothing, there is nothing.
+                ("", _) if slot == Slot::Opacity => 3,
                 _ => 0,
             },
             sides: map.lay == "sides" || map.uv != 0,

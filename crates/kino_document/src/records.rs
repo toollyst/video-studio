@@ -117,7 +117,7 @@ record! {
         power: Value<f64> = Value::Fixed(800.0), unit: String = "lumen".into(),
         temperature: Value<f64> = Value::Fixed(6500.0),
         color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.05),
-        reach: Option<Value<f64>> = None, shadows: bool = true => asleep,
+        reach: Option<Value<f64>> = None, shadows: bool = true,
     }
     BulbLight { shape: String, params: BulbBody = BulbBody::default(), }
     /// The same along its own -z. What it lights is `cone` degrees wide in all, and the part
@@ -127,7 +127,7 @@ record! {
         temperature: Value<f64> = Value::Fixed(6500.0),
         color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.05),
         reach: Option<Value<f64>> = None, cone: Value<f64> = Value::Fixed(45.0),
-        soft: Value<f64> = Value::Fixed(0.3), shadows: bool = true => asleep,
+        soft: Value<f64> = Value::Fixed(0.3), shadows: bool = true,
     }
     SpotLight { shape: String, params: SpotBody = SpotBody::default(), }
 

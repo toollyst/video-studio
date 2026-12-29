@@ -36,8 +36,9 @@ async function call(page: Page, name: string, change?: (example: object) => obje
 /** Everything on the page that can be pressed or dragged: what it is, its name, how it is found. */
 const pressed = (page: Page) =>
   page.evaluate(() => {
+    // What opens another page does nothing in this one.
     const plain =
-      "button, input, select, textarea, summary, a[href], [role=menuitem], [role=option], [role=treeitem]";
+      "button, input, select, textarea, summary, a[href]:not([target=_blank]), [role=menuitem], [role=option], [role=treeitem]";
     const handler = /^on(Click|Change|Input|Pointer|Mouse|Key|Drag|Drop|Wheel|DoubleClick)/;
     return [...document.querySelectorAll<HTMLElement>("body *")].flatMap((one) => {
       // What React keeps on an element. When it calls this something else, nothing is found.
@@ -186,7 +187,7 @@ test("only a film that is seen plays, and the page goes where it goes", async ({
 
 test("every name does something or says why not", async ({ page }) => {
   // There are more than two hundred of them.
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await open(page);
   await page.locator('[data-do="all.show"]').click();
   page.on("dialog", (dialog) => dialog.accept());
@@ -205,7 +206,8 @@ test("every name does something or says why not", async ({ page }) => {
       const one = <T extends HTMLElement>(css: string) => document.querySelector<T>(css);
       const answer = () => one("[aria-label=Answer]")?.textContent;
       const until = async (is: () => boolean) => {
-        for (const end = performance.now() + 5000; !is(); ) {
+        // Without a graphics card a picture of the whole page takes a second.
+        for (const end = performance.now() + 15_000; !is(); ) {
           if (performance.now() > end) return;
           await new Promise((later) => setTimeout(later));
         }

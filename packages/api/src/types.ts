@@ -804,7 +804,7 @@ export type Args = {
     name: string;
     /** What sort of thing it is. */
     kind: "shape" | "point" | "camera" | "light";
-    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` the light of a sun goes through everything. */
+    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point" | null | undefined;
@@ -3139,6 +3139,7 @@ export type Body = {
   size: number | null;
   /** Beyond this many meters it lights nothing. `null` when nobody said. */
   reach: number | null;
+  shadows: boolean;
 } | {
   shape: "spot";
   power: number | null;
@@ -3151,6 +3152,7 @@ export type Body = {
   cone: number | null;
   /** Which part of that gets darker towards the edge. */
   soft: number | null;
+  shadows: boolean;
 } | {
   /** In millimeters. */
   lens: number | null;

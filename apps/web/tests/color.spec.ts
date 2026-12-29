@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
+import { looksLike } from "./looks.ts";
 import { settled } from "./saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
@@ -34,8 +35,7 @@ const field = (page: Page, name: string) => page.getByLabel(name, { exact: true 
 async function matches(page: Page, transform: string) {
   await expect(async () => {
     const picture = await canvas(page).screenshot();
-    const how = { threshold: 0.004, maxDiffPixels: 100 };
-    expect(picture).toMatchSnapshot(["colors", `${transform}.png`], how);
+    looksLike(picture, ["colors", `${transform}.png`]);
   }).toPass({ timeout: 10_000, intervals: [50] });
 }
 

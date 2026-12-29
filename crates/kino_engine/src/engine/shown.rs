@@ -99,7 +99,13 @@ impl Engine {
                 self.ready(at, true);
                 let away = self.away.take().unwrap_or_else(|| self.drawing());
                 let scene = &mut self.away.insert(away).scene;
-                pictures.push(scene.numbers(&self.gpu, looked.size, &at.moment, &self.meshes));
+                pictures.push(scene.numbers(
+                    &self.gpu,
+                    looked.size,
+                    &at.moment,
+                    &self.meshes,
+                    &self.album.borrow().on_card,
+                ));
             }
             (looked, pictures)
         });

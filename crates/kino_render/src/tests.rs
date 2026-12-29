@@ -222,7 +222,7 @@ impl Scene {
         PaintKey(key)
     }
 
-    fn draw(&mut self, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
+    pub(crate) fn draw(&mut self, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
         self.draw_at(SIZE, moment)
     }
 
@@ -530,9 +530,9 @@ fn far_from(numbers: &[u32]) -> Vec<f64> {
 }
 
 impl Scene {
-    fn numbers(&mut self, moment: &Moment) -> Vec<u32> {
-        let Self(gpu, meshes, scene, _) = self;
-        let picture = scene.numbers(gpu, [SIZE, SIZE], moment, meshes);
+    pub(crate) fn numbers(&mut self, moment: &Moment) -> Vec<u32> {
+        let Self(gpu, meshes, scene, pictures) = self;
+        let picture = scene.numbers(gpu, [SIZE, SIZE], moment, meshes, pictures);
         let picture = pollster::block_on(picture).unwrap();
         let points = picture.rgba.as_chunks::<4>().0.iter();
         points.map(|point| u32::from_le_bytes(*point)).collect()
@@ -866,6 +866,7 @@ const LAMP: Lamp = Lamp {
     size: 0.05,
     reach: None,
     cone: None,
+    shadows: true,
 };
 
 /// A white plate 4 m in front of the camera, 0.05 thick, and what is in the middle of it.

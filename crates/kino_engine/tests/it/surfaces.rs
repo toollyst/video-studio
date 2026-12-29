@@ -115,18 +115,20 @@ fn what_is_said_to_be_drawn_is_drawn() {
         let values = match known.name {
             "coat_weight" => r#"{"coat_weight":0.3,"emission_luminance":5000}"#.into(),
             "emission_luminance" => r#"{"coat_weight":1,"emission_luminance":9000}"#.into(),
+            // Only what is more than half gone is not there.
+            "geometry_opacity" => format!("{shiny},\"geometry_opacity\":0.4}}"),
             name => format!("{shiny},\"{name}\":{value}}}"),
         };
         let changed = drawn(&mut engine, &values) != before;
         assert_eq!(changed, known.drawn, "{}", known.name);
         seen += u32::from(changed);
     }
-    assert_eq!(seen, 13);
+    assert_eq!(seen, 14);
 }
 
 /// What is only kept so far. The table of the project has no say here.
 const NOT_YET: &str = "coat_color coat_roughness_anisotropy fuzz_color fuzz_roughness fuzz_weight \
-    geometry_coat_normal geometry_coat_tangent geometry_normal geometry_opacity geometry_tangent \
+    geometry_coat_normal geometry_coat_tangent geometry_normal geometry_tangent \
     geometry_thin_walled specular_color specular_roughness_anisotropy subsurface_color \
     subsurface_radius subsurface_radius_scale subsurface_scatter_anisotropy subsurface_weight \
     thin_film_ior thin_film_thickness thin_film_weight transmission_color transmission_depth \
@@ -158,7 +160,7 @@ fn what_is_written_and_not_drawn_is_said() {
         .split_whitespace()
         .map(|name| (name, "notYet"))
         .collect();
-    assert_eq!(wanted.len(), 28);
+    assert_eq!(wanted.len(), 27);
     // One of them has keys, which are calculated, and one is an expression.
     wanted.push(("specular_roughness", "changes"));
     wanted.extend([("base_colour", "unknown"), ("coat_ior", "badValue")]);
