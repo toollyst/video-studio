@@ -108,17 +108,50 @@ describe("aiming", () => {
     }
   });
 
-  test("a turn takes what is seen along with the hand", () => {
-    const from = start(AT, [0.5, 0.5]);
-    const hit: Point = [0, 1.6, -5];
-    const [x = 0, y = 0] = spotOf(sightOf(turned(from, [0.6, 0.55])), hit) ?? [];
-    expect(x).toBeCloseTo(0.6, 2);
-    expect(y).toBeCloseTo(0.55, 2);
-    // Also when it leans.
-    const leaning: Aimed = { ...AT, e: [0, 0, 30] };
-    const [a = 0, b = 0] = spotOf(sightOf(turned(start(leaning), [0.55, 0.45])), hit) ?? [];
-    expect(a).toBeCloseTo(0.55, 2);
-    expect(b).toBeCloseTo(0.45, 2);
+  test("what is pressed stays under the hand when the camera turns", () => {
+    const any = dice(12);
+    const near = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const cases = Array.from({ length: 2000 }, (): [Point, number, Spot, Spot] => {
+      const e: Point = [any() * 70 - 35, any() * 360 - 180, any() < 0.5 ? 0 : any() * 60 - 30];
+      return [e, 24 + any() * 100, [any(), any()], [any(), any()]];
+    });
+    // The two of the report.
+    cases.push([[5, -8, 0], 35, [0.3, 0.7], [0.3 - 90 / 487, 0.7 + 40 / 274]]);
+    cases.push([[5, -8, 0], 35, [0.5, 0.6], [0.5 + 130 / 487, 0.6 - 50 / 274]]);
+    for (const [e, lens, spot, to] of cases) {
+      const from = start({ p: [1, 2, 8], e, lens }, spot);
+      const { sight } = from;
+      const plane = { through: from.is.p.map((x, i) => x - 4 * (sight.back[i] ?? 0)) as Point };
+      const pressed = meets(sight, { ...plane, normal: sight.back }, spot) as Point;
+      const is = turned(from, to);
+      expect(near(spotOf(sightOf(is), pressed) as Spot, to)).toBeLessThan(1e-6);
+      expect(is.e[2]).toBe(e[2]);
+      // The shorter way around.
+      expect(Math.abs(is.e[1] - e[1])).toBeLessThanOrEqual(180);
+    }
+    // Where nothing was dragged nothing changes.
+    const { e } = turned(start(AT, [0.2, 0.9]), [0.2, 0.9]);
+    expect(Math.hypot(...e)).toBeLessThan(1e-9);
+  });
+
+  test("near to straight up and down a small step of the hand is a small turn", () => {
+    const any = dice(5);
+    for (let i = 0; i < 300; i++) {
+      const up = (any() < 0.5 ? -1 : 1) * (60 + any() * 30);
+      const is: Aimed = { ...AT, e: [up, any() * 360 - 180, 0], lens: 24 };
+      const spot: Spot = [any(), any()];
+      const from = start(is, spot);
+      const way: Spot = [any() * 1.2 - 0.1 - spot[0], any() * 1.2 - 0.1 - spot[1]];
+      let last = is;
+      for (let step = 1; step <= 400; step++) {
+        const to: Spot = [spot[0] + (way[0] * step) / 400, spot[1] + (way[1] * step) / 400];
+        const now = turned(from, to);
+        const [a, b] = [forwardOf(turnOfAimed(now)), forwardOf(turnOfAimed(last))];
+        expect(Math.hypot(...a.map((x, i) => x - (b[i] ?? 0)))).toBeLessThan(0.02);
+        expect(Math.abs(now.e[0])).toBeLessThanOrEqual(90);
+        last = now;
+      }
+    }
   });
 
   test("a thousand turns of the wheel do not go into a wall", () => {

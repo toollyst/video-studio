@@ -34,7 +34,7 @@ use crate::problems::count;
 ///                 "q":[0,0,0,1], "turn":{"e":[0,0,0],"order":"YXZ"}, "turns":false, "s":[1,1,1], "k":[0,0,0], "parent":null, "moves":false,
 ///                 "pinned":false, "shown":true}],
 ///  "notices":[{"file":"", "line":1, "say":""}], "problems":0,
-///  "raised":[{"from":"project/1", "to":"project/3", "files":1}], "raisedHere":false,
+///  "raised":[{"from":"project/1", "to":"project/4", "files":1}], "raisedHere":false,
 ///  "readOnly":null}
 /// ```
 ///
@@ -72,7 +72,7 @@ pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
         ])
     });
     object([
-        ("name", text(&project.settings.name)),
+        ("name", called(&project.settings.name)),
         ("shotNumbers", text(&project.settings.shot_numbers)),
         ("entities", in_order(entities.collect())),
         ("locations", in_order(locations.collect())),
@@ -115,7 +115,7 @@ pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option
         | Place::Data(_) => return None,
         Place::Project => {
             let settings = object([
-                ("name", text(&project.settings.name)),
+                ("name", called(&project.settings.name)),
                 ("shotNumbers", text(&project.settings.shot_numbers)),
             ]);
             ("project", String::new(), Some(settings))
@@ -153,7 +153,7 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
     object([
         ("id", text(id)),
         ("order", text(entity.order.as_str())),
-        ("name", text(&entity.name)),
+        ("name", called(&entity.name)),
         ("kind", text(&entity.kind)),
         ("category", text(&entity.category)),
         ("cruise", entity.cruise.write()),
@@ -228,7 +228,7 @@ fn location(id: LocationId, location: &Location) -> Json {
     object([
         ("id", text(id)),
         ("order", text(location.order.as_str())),
-        ("name", text(&location.name)),
+        ("name", called(&location.name)),
     ])
 }
 
@@ -240,7 +240,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
     object([
         ("id", text(id)),
         ("order", text(scene.order.as_str())),
-        ("name", text(&scene.name)),
+        ("name", called(&scene.name)),
         ("number", text(&scene.number)),
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
@@ -255,7 +255,7 @@ fn film(id: FilmId, film: &Film) -> Json {
     object([
         ("id", text(id)),
         ("order", text(film.order.as_str())),
-        ("name", text(&film.name)),
+        ("name", called(&film.name)),
         ("size", film.size.write()),
         ("fps", film.fps.write()),
         ("startTimecode", text(&film.start_timecode)),
@@ -339,6 +339,11 @@ fn in_order(mut all: Vec<(&Order, Json)>) -> Json {
 
 pub fn object<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Is::Object(fields.map(|(name, value)| (name.into(), value)).into()).into()
+}
+
+/// What has no name in its file can be found and called something all the same.
+fn called(name: &str) -> Json {
+    text(if name.is_empty() { "(no name)" } else { name })
 }
 
 pub fn text(text: impl ToString) -> Json {

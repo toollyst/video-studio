@@ -849,6 +849,11 @@ pub(crate) const FILM_AT: Shape = named!["FilmAt":
     t: OrNull(&Whole),
 ];
 
+pub(crate) const SCENE_END: Shape = named!["SceneEnds":
+    /// 0 when nothing happens in it.
+    t: Whole,
+];
+
 pub(crate) const FILM_WHERE: Shape = named!["FilmWhere":
     /// One for each moment, in the same order.
     moments: List(&Group(group![
@@ -1114,6 +1119,19 @@ pub(crate) const VIEWS: Shape = named!["Views":
     evaluated: Whole,
     /// The shapes on the graphics card. All views share them.
     shapes: Group(group![count: Whole, bytes: Whole]),
+    /// How many bytes everything has on the graphics card.
+    card: Group(group![
+        /// The points of shapes.
+        shapes: Whole,
+        /// The pictures on surfaces. Each is only as fine as it is needed.
+        pictures: Whole,
+        /// The pictures that lights see.
+        shadows: Whole,
+        /// What the views and other pictures are drawn into, and what they are drawn with.
+        views: Whole,
+        /// So much there can be in all. Pictures get coarser when that is not enough.
+        limit: Whole,
+    ]),
     /// The views whose place on screen is gone since this was said last.
     gone: List(&Text),
     views: List(&Group(group![
@@ -1124,6 +1142,17 @@ pub(crate) const VIEWS: Shape = named!["Views":
         stamp: Whole,
         /// How often it was drawn.
         drawn: Whole,
+        /// What it took to draw it for the last time.
+        cost: Group(group![
+            /// How many bytes went to the graphics card.
+            uploaded: Whole,
+            /// How often something was drawn, however many times it stands there.
+            draws: Whole,
+            triangles: Whole,
+            /// How many things may move, and how many stand still in the whole scene.
+            moving: Whole,
+            still: Whole,
+        ]),
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),
         /// What is written and drawn over it when it shows a plan.

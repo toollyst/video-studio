@@ -38,10 +38,10 @@ fn a_number_never_changes_and_never_comes_twice() {
         let (mut world, mut dice) = (World::new(), Dice(seed));
         for _ in 0..2 {
             let (id, place) = (dice.id("sc"), dice.id("lo"));
-            let scene = format!(r#"scene.create "id":{id},"name":"","newLocation":{place}"#);
+            let scene = format!(r#"scene.create "id":{id},"name":"Again","newLocation":{place}"#);
             does(&mut world, &scene);
         }
-        let film = format!(r#"film.create "id":{},"name":"""#, dice.id("fi"));
+        let film = format!(r#"film.create "id":{},"name":"Again""#, dice.id("fi"));
         does(&mut world, &film);
         let films: Vec<FilmId> = world.project.films.keys().copied().collect();
         let scenes: Vec<SceneId> = world.project.scenes.keys().copied().collect();

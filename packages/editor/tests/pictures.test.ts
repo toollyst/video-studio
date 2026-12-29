@@ -25,23 +25,32 @@ const IS = {
 };
 
 /** A picture whose files are these, and all that came to the engine. */
-function read(files: Record<string, Blob>, says: { why?: string; sum?: string } = {}, is = IS) {
+function read(
+  files: Record<string, Blob>,
+  says: { why?: string; sum?: string } = {},
+  is = IS,
+  wants: () => [number, number] | undefined = () => [0, LEVELS.length],
+) {
   const told: (string | undefined)[] = [];
   const got = LEVELS.map(({ length }) => new Uint8Array(length));
   const kept: Record<string, Blob> = {};
   const wrong: string[] = [];
+  /** The levels that came, one after the other. */
+  const levels: number[] = [];
   let [next, open, largest] = [0, 0, 0];
   const how: Between = {
     file: async (path) => files[path],
     keep: (path, bytes) => {
       kept[path] = bytes;
     },
-    starts: (_, line) => line.startsWith("kino-picture/1"),
+    starts: (_, line) => (line.startsWith("kino-picture/1") ? wants() : undefined),
     rows: (_, level, first, bytes) => {
+      if (levels.at(-1) !== level) levels.push(level);
       largest = Math.max(largest, bytes.length);
       got[level]?.set(bytes, first * (levelsOf(LINE)[level]?.row ?? 0));
     },
     ends: (_, why) => told.push(why ?? "good"),
+    stops: () => told.push("stopped"),
     wrong: (_, path, sum) => {
       wrong.push(`${path} is ${sum}`);
       return "it is not what it was";
@@ -63,7 +72,7 @@ function read(files: Record<string, Blob>, says: { why?: string; sum?: string } 
   const all = async () => {
     while ((await work.step()) === "more");
   };
-  return { work, all, told, got, kept, wrong, open: () => open, largest: () => largest };
+  return { work, all, told, got, kept, wrong, levels, open: () => open, largest: () => largest };
 }
 
 const isWhole = (got: Uint8Array[]) =>
@@ -137,7 +146,34 @@ test("a picture that is not there, is damaged or is cancelled says so once", asy
   for (let n = 0; n < 4; n++) await gone.work.step();
   gone.work.free();
   await gone.all();
-  expect([gone.told, gone.open(), gone.kept]).toEqual([["it was cancelled"], 0, {}]);
+  expect([gone.told, gone.open(), gone.kept]).toEqual([["stopped"], 0, {}]);
+});
+
+test("only the levels that are needed come, the coarse ones first", async () => {
+  // Its file gives all of them, and all of them are kept.
+  const first = read({ [ORIGINAL]: new Blob(["x"]) }, {}, IS, () => [3, 9]);
+  await first.all();
+  const { k = new Blob() } = first.kept;
+  expect([first.told, first.levels]).toEqual([["good"], [3, 4, 5, 6, 7, 8]]);
+  let from = 0;
+  class Seen extends Blob {
+    override slice(...of: [number?, number?]): Blob {
+      if (of[0]) from ||= of[0];
+      return super.slice(...of);
+    }
+  }
+  const again = read({ k: new Seen([k]) }, {}, IS, () => [3, 9]);
+  await again.all();
+  expect([again.told, again.levels]).toEqual([["good"], [8, 7, 6, 5, 4, 3]]);
+  // Nothing of the largest ones is even read.
+  expect(from).toBeGreaterThan(LEVELS.slice(0, 8).reduce((sum, { length }) => sum + length, 0));
+  // Nobody waits for it any more, so its file is not read either.
+  for (const files of [{ k }, { [ORIGINAL]: new Blob(["x"]) }]) {
+    const none = read(files, {}, IS, () => undefined);
+    await none.all();
+    none.work.free();
+    expect([none.told, none.levels, none.open()]).toEqual([[], [], 0]);
+  }
 });
 
 test("a file that is not what it was is only used when no other is right", async () => {
@@ -190,9 +226,10 @@ test("one that is cancelled in the middle of a reading lets the next job begin",
     const how: Between = {
       file: async (path) => (path === ORIGINAL ? new Blob(["x"]) : undefined),
       keep: () => {},
-      starts: () => true,
+      starts: () => [0, LEVELS.length],
       rows: () => {},
       ends: (_, why) => ends.push(why),
+      stops: () => ends.push("stopped"),
       wrong: () => undefined,
       read: () => new Reader(code),
     };
@@ -204,7 +241,7 @@ test("one that is cancelled in the middle of a reading lets the next job begin",
     expect(next).not.toHaveBeenCalled();
     jobs.drop("a");
     await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
-    expect([ends, gone]).toEqual([["it was cancelled"], true]);
+    expect([ends, gone]).toEqual([["stopped"], true]);
   }
 });
 

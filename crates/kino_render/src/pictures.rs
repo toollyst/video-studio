@@ -5,44 +5,83 @@ use kino_frame::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take
 use kino_gpu::{Gpu, wgpu};
 use kino_math::color::Space;
 
-type List = Vec<(PictureKey, Repeat)>;
+use crate::Levels;
 
-/// The pictures that are on the card, or on their way there.
+/// Which pictures, and from which of their levels on.
+type List = Vec<(PictureKey, Repeat, u32)>;
+
+/// The pictures that are on the card, or on their way there. Each has all of its levels from
+/// some size on: the larger ones only come when something needs them.
 #[derive(Default)]
 pub struct Pictures {
     all: BTreeMap<PictureKey, OnCard>,
     /// What the shaders see of several together. They change when one of them does.
     groups: RefCell<BTreeMap<List, wgpu::BindGroup>>,
+    /// What is drawn now looks up nothing finer than this, so that it does not matter what else
+    /// is there.
+    seen: RefCell<Levels>,
+    /// Goes up when something changes about one of them, but not with every level.
+    version: u64,
 }
 
 enum OnCard {
-    Waiting(Texture),
-    Ready(Texture),
+    Here(Texture),
     Wrong,
 }
 
 struct Texture {
     shape: PictureShape,
     texture: wgpu::Texture,
-    /// So many of its largest levels are too large for the card.
-    left_out: u32,
+    /// Its largest level.
+    base: u32,
+    /// Which of its levels are whole, one bit for each.
+    whole: u32,
 }
 
-/// How many bytes a row of the table has that `kino_takes` is.
-pub(crate) const TAKE_BYTES: u64 = 48;
+impl Texture {
+    /// Where this level begins.
+    fn at(&self, level: u32) -> wgpu::TexelCopyTextureInfo<'_> {
+        wgpu::TexelCopyTextureInfo {
+            mip_level: level - self.base,
+            ..self.texture.as_image_copy()
+        }
+    }
+
+    /// The first level from which on all of them are there.
+    fn first(&self) -> Option<u32> {
+        let levels = self.shape.levels();
+        let there = (0..levels)
+            .rev()
+            .take_while(|level| self.whole >> level & 1 == 1);
+        there.last()
+    }
+}
 
 impl Pictures {
-    /// Makes room for a picture. Gives how large it is there: one that is too large for the card
-    /// begins with the first level that is not. Whatever had this key is gone.
-    pub fn start(&mut self, gpu: &Gpu, key: PictureKey, shape: PictureShape) -> [u32; 2] {
+    /// The first level of a picture that this card can have.
+    #[must_use]
+    pub fn largest(gpu: &Gpu, shape: &PictureShape) -> u32 {
         let most = gpu.device.limits().max_texture_dimension_2d;
         let fits = |level: &u32| shape.level(*level).iter().all(|side| *side <= most);
-        let left_out = (0..shape.levels()).find(fits).unwrap_or(0);
-        let [width, height] = shape.level(left_out);
+        (0..shape.levels()).find(fits).unwrap_or(0)
+    }
+
+    /// Makes room for all levels of a picture from `level` on, which has to be one that the card
+    /// can have. When it is there already it only gets larger or smaller, and keeps what it has.
+    pub fn start(&mut self, gpu: &Gpu, key: PictureKey, shape: PictureShape, level: u32) {
+        let base = level.min(shape.levels() - 1);
+        let old = match self.all.remove(&key) {
+            Some(OnCard::Here(old)) if old.shape == shape => Some(old),
+            _ => None,
+        };
+        if old.as_ref().is_some_and(|old| old.base == base) {
+            self.all.extend(old.map(|old| (key, OnCard::Here(old))));
+            return;
+        }
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
-            size: extent([width, height]),
-            mip_level_count: shape.levels() - left_out,
+            size: extent(shape.level(base)),
+            mip_level_count: shape.levels() - base,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: match shape.kind {
@@ -50,21 +89,44 @@ impl Pictures {
                 PictureKind::Flat8 => wgpu::TextureFormat::Rgba8Unorm,
                 PictureKind::Light16f => wgpu::TextureFormat::Rgba16Float,
             },
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        let texture = Texture {
+        let mut new = Texture {
             shape,
             texture,
-            left_out,
+            base,
+            whole: 0,
         };
-        self.change(key, Some(OnCard::Waiting(texture)));
-        [width, height]
+        let was_ready = old.as_ref().is_some_and(|old| old.first().is_some());
+        if let Some(old) = old {
+            let mut work = gpu.device.create_command_encoder(&Default::default());
+            for level in base.max(old.base)..shape.levels() {
+                if old.whole >> level & 1 == 0 {
+                    continue;
+                }
+                work.copy_texture_to_texture(
+                    old.at(level),
+                    new.at(level),
+                    extent(shape.level(level)),
+                );
+                new.whole |= 1 << level;
+            }
+            gpu.queue.submit([work.finish()]);
+            // A browser keeps what is only dropped until it clears away.
+            old.texture.destroy();
+        }
+        self.version += u64::from(!was_ready || new.first().is_none());
+        self.forget_groups(key);
+        self.all.insert(key, OnCard::Here(new));
     }
 
-    /// Whole rows of one of its levels. Gives `false` when they are none of a picture that is on
-    /// its way.
+    /// Whole rows of one of its levels, one piece after the other from the top on. Gives `false`
+    /// when they are none of a picture that is on its way. Those of a level that is too large for
+    /// the room it has are not needed.
     pub fn rows(
         &mut self,
         gpu: &Gpu,
@@ -73,49 +135,87 @@ impl Pictures {
         first: u32,
         bytes: &[u8],
     ) -> bool {
-        let Some(OnCard::Waiting(to)) = self.all.get(&key) else {
+        let Some(OnCard::Here(to)) = self.all.get_mut(&key) else {
             return false;
         };
         let ([width, height], row) = (to.shape.level(level), to.shape.row(level));
         let rows = (bytes.len() / row) as u32;
-        let fits = first.checked_add(rows).is_some_and(|end| end <= height);
-        if !fits || level >= to.shape.levels() || !bytes.len().is_multiple_of(row) {
+        let end = first.checked_add(rows).filter(|end| *end <= height);
+        let fits = end.is_some() && level < to.shape.levels();
+        if !fits || !bytes.len().is_multiple_of(row) {
             return false;
         }
-        if level >= to.left_out && rows > 0 {
-            let to = wgpu::TexelCopyTextureInfo {
-                texture: &to.texture,
-                mip_level: level - to.left_out,
-                origin: wgpu::Origin3d {
-                    x: 0,
-                    y: first,
-                    z: 0,
-                },
-                aspect: wgpu::TextureAspect::All,
-            };
-            let layout = wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(row as u32),
-                rows_per_image: None,
-            };
-            gpu.queue
-                .write_texture(to, bytes, layout, extent([width, rows]));
-            // Otherwise it keeps all of them until something is drawn.
-            gpu.queue.submit([]);
+        if level < to.base || rows == 0 {
+            return true;
+        }
+        let texture = wgpu::TexelCopyTextureInfo {
+            origin: wgpu::Origin3d {
+                x: 0,
+                y: first,
+                z: 0,
+            },
+            ..to.at(level)
+        };
+        let layout = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row as u32),
+            rows_per_image: None,
+        };
+        gpu.queue
+            .write_texture(texture, bytes, layout, extent([width, rows]));
+        // Otherwise it keeps all of them until something is drawn.
+        gpu.queue.submit([]);
+        if end == Some(height) {
+            let was_ready = to.first().is_some();
+            to.whole |= 1 << level;
+            if !was_ready && to.first().is_some() {
+                self.version += 1;
+                self.forget_groups(key);
+            }
         }
         true
     }
 
-    /// From now on the picture is there, or it cannot be used.
-    pub fn end(&mut self, key: PictureKey, fine: bool) {
-        let there = self.change(key, None);
-        let is = match there {
-            Some(OnCard::Waiting(texture) | OnCard::Ready(texture)) if fine => {
-                OnCard::Ready(texture)
-            }
-            _ => OnCard::Wrong,
+    /// This one cannot be used.
+    pub fn is_wrong(&mut self, key: PictureKey) {
+        self.take_away(key);
+        self.version += 1;
+        self.all.insert(key, OnCard::Wrong);
+    }
+
+    /// The first level from which on all of them are there. `None` as long as there is nothing to
+    /// see of it.
+    #[must_use]
+    pub fn first(&self, key: PictureKey) -> Option<u32> {
+        match self.all.get(&key)? {
+            OnCard::Here(is) => is.first(),
+            OnCard::Wrong => None,
+        }
+    }
+
+    /// The level from which on there is room for it.
+    #[must_use]
+    pub fn room(&self, key: PictureKey) -> Option<u32> {
+        match self.all.get(&key)? {
+            OnCard::Here(is) => Some(is.base),
+            OnCard::Wrong => None,
+        }
+    }
+
+    /// How many bytes all of them have on the card.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        let of = |one: &OnCard| match one {
+            OnCard::Here(is) => is.shape.bytes_from(is.base),
+            OnCard::Wrong => 0,
         };
-        self.change(key, Some(is));
+        self.all.values().map(of).sum()
+    }
+
+    /// What is drawn from now on looks up nothing finer than these levels. One that is not named
+    /// is seen as fine as it is there.
+    pub fn see(&self, levels: Levels) {
+        *self.seen.borrow_mut() = levels;
     }
 
     /// Takes all others off the card.
@@ -127,28 +227,33 @@ impl Pictures {
             .filter(|key| !wanted(*key))
             .collect();
         for key in others {
-            if let Some(OnCard::Waiting(is) | OnCard::Ready(is)) = self.change(key, None) {
-                // A browser keeps what is only dropped until it clears away.
-                is.texture.destroy();
-            }
+            self.take_away(key);
         }
     }
 
-    /// How many are ready.
+    /// How many can be seen.
     #[must_use]
     pub fn ready(&self) -> usize {
-        let ready = |one: &&OnCard| matches!(one, OnCard::Ready(_));
+        let ready = |one: &&OnCard| matches!(one, OnCard::Here(is) if is.first().is_some());
         self.all.values().filter(ready).count()
     }
 
-    fn change(&mut self, key: PictureKey, to: Option<OnCard>) -> Option<OnCard> {
-        self.groups
-            .borrow_mut()
-            .retain(|list, _| list.iter().all(|(one, _)| *one != key));
-        match to {
-            Some(to) => self.all.insert(key, to),
-            None => self.all.remove(&key),
+    pub(crate) fn version(&self) -> u64 {
+        self.version
+    }
+
+    fn take_away(&mut self, key: PictureKey) {
+        self.version += 1;
+        self.forget_groups(key);
+        if let Some(OnCard::Here(is)) = self.all.remove(&key) {
+            // A browser keeps what is only dropped until it clears away.
+            is.texture.destroy();
         }
+    }
+
+    fn forget_groups(&self, key: PictureKey) {
+        let mut groups = self.groups.borrow_mut();
+        groups.retain(|list, _| list.iter().all(|(one, ..)| *one != key));
     }
 
     /// The pictures of a surface as the shaders see them.
@@ -158,17 +263,33 @@ impl Pictures {
         blank: &Blank,
         list: &[(PictureKey, Repeat)],
     ) -> wgpu::BindGroup {
-        if let Some(group) = self.groups.borrow().get(list) {
+        let seen = self.seen.borrow();
+        let level = |key| {
+            let first = self.first(key).unwrap_or(0);
+            seen.get(&key).map_or(first, |level| first.max(*level))
+        };
+        let list: List = list
+            .iter()
+            .map(|(key, repeat)| (*key, *repeat, level(*key)))
+            .collect();
+        if let Some(group) = self.groups.borrow().get(&list) {
             return group.clone();
         }
-        let view = |at: usize| match list.get(at).and_then(|(key, _)| self.all.get(key)) {
-            Some(OnCard::Ready(is)) => is.texture.create_view(&Default::default()),
+        let view = |at: usize| match list.get(at).and_then(|(key, ..)| self.all.get(key)) {
+            Some(OnCard::Here(is)) if is.first().is_some() => {
+                is.texture.create_view(&wgpu::TextureViewDescriptor {
+                    base_mip_level: list[at].2 - is.base,
+                    ..Default::default()
+                })
+            }
             _ => blank.view.clone(),
         };
         let views: [_; Maps::MOST] = std::array::from_fn(view);
         let textures = views.iter().map(wgpu::BindingResource::TextureView);
         let samplers = (0..Maps::MOST).map(|at| {
-            let repeat = list.get(at).map_or(Repeat::Repeat, |(_, repeat)| *repeat);
+            let repeat = list
+                .get(at)
+                .map_or(Repeat::Repeat, |(_, repeat, _)| *repeat);
             wgpu::BindingResource::Sampler(&blank.samplers[repeat as usize])
         });
         let entries: Vec<_> = (0..)
@@ -181,7 +302,7 @@ impl Pictures {
             entries: &entries,
         });
         let mut groups = self.groups.borrow_mut();
-        groups.insert(list.to_vec(), group.clone());
+        groups.insert(list, group.clone());
         group
     }
 
@@ -191,7 +312,7 @@ impl Pictures {
         let (key, repeat) = maps.pictures.get(take.picture)?;
         let color = matches!(take.slot, Slot::BaseColor | Slot::EmissionColor);
         let (is, space) = match self.all.get(key) {
-            Some(OnCard::Ready(is)) => (0, is.shape.space),
+            Some(OnCard::Here(is)) if is.first().is_some() => (0, is.shape.space),
             Some(OnCard::Wrong) if color => (2, None),
             _ if color || matches!(take.slot, Slot::BaseWeight | Slot::Luminance) => (1, None),
             _ => return None,

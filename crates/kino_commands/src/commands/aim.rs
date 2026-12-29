@@ -5,14 +5,15 @@ use kino_math::{Quat, Time, add, length, subtract};
 use super::entity::{SetBody, set_body};
 use super::keys::{Ids, has_keys, keep_value, say_value};
 use super::motion::{When, has_path};
-use super::spin::{Now, TurnBy, turn_by};
+use super::spin::{Now, TurnBy, turned_by};
 use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
 define! {
     /// Puts and turns a camera so that it sees this from there at a moment, whatever carries it.
-    /// When it moves, only this moment of its path and of its angles is another one then.
+    /// When it moves, its path and its angles get a point at this moment: those that are there
+    /// already stay, and after the last one it goes on looking the way it looks here.
     Command "camera.aim" => aim, Edit, Quick, ["구도 잡기", "Aim a camera"] when ["aimed"],
     Aim {
         /// The camera in the scene.
@@ -87,7 +88,7 @@ fn aim(work: &mut Work, args: Aim) -> Done {
                 point: args.point,
                 start: args.start,
             };
-            turn_by(work, args)?;
+            turned_by(work, args, true)?;
         }
     }
     if let Some(p) = args.p {

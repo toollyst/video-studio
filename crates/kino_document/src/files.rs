@@ -63,12 +63,13 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 20,
+        "set" => 21,
         "motion" => 11,
-        "placements" => 5,
-        "entity" => 7,
-        "audio" | "project" => 3,
-        "scene" | "shots" => 2,
+        "entity" => 8,
+        "placements" => 6,
+        "project" => 4,
+        "audio" | "scene" => 3,
+        "film" | "shots" => 2,
         _ => 1,
     }
 }
@@ -288,6 +289,8 @@ impl Project {
         for (held, twin) in project.held.iter_mut().zip(twins) {
             held.twin = twin;
         }
+        let old = project.formats.raised.keys().cloned();
+        project.say_in(&kino_math::set(old));
         let remarks = first(remarks.into_iter().map(|one| (one.say.clone(), one)));
         let remarks = remarks.map(|(one, more)| one.and(more));
         Ok((project, remarks.collect()))

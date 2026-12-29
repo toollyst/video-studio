@@ -343,3 +343,66 @@ test("a page that is left asks when something typed is not sent", async ({ page 
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   expect(asked).toBe(2);
 });
+
+/** The page asks before it is left until what was typed is kept, however soon somebody goes. */
+test("nobody leaves without a question while something is on its way", async ({ page }) => {
+  for (const x of ["1.5", "2.5", "3.5"]) {
+    await entity(page, "Box").click();
+    await expect(field(page, "x")).toBeVisible();
+    await expect(page.locator("[data-saved]")).toContainText("Saved");
+    const again = page.waitForEvent("load");
+    await page.evaluate((x) => {
+      const asks = () => {
+        const leaving = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(leaving);
+        return leaving.defaultPrevented;
+      };
+      const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ?? {};
+      const field = document.querySelector<HTMLElement>('[data-panel=values] [aria-label="x"]');
+      field?.focus();
+      set?.call(field, x);
+      field?.dispatchEvent(new Event("input", { bubbles: true }));
+      // Something else is chosen. The field is gone, and what was typed is not even read yet.
+      const buttons = [...document.querySelectorAll<HTMLElement>("button")];
+      buttons.find(({ textContent }) => textContent?.startsWith("Ball"))?.click();
+      const leave = () => (asks() ? setTimeout(leave) : location.reload());
+      leave();
+    }, x);
+    await again;
+    await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+    await entity(page, "Box").click();
+    await expect(field(page, "x")).toHaveValue(x);
+  }
+});
+
+/** A fault in one part is said there. All the others go on, and also what takes something back. */
+test("a part that fails fails alone", async ({ page }) => {
+  await entity(page, "Box").click();
+  await expect(page.locator("[data-layer]").first()).toBeVisible();
+  await page.evaluate(() => {
+    const { toReversed } = Array.prototype;
+    const isLayer = (one: unknown) => typeof one === "object" && one !== null && "addBy" in one;
+    const broken = (all: unknown[]) => all.some(isLayer) && !("mended" in window);
+    Array.prototype.toReversed = function (this: unknown[]) {
+      if (broken(this)) throw new Error("broken on purpose");
+      return toReversed.call(this);
+    };
+  });
+  const x = field(page, "x");
+  const was = await x.inputValue();
+  await x.fill("1.5");
+  await x.press("Enter");
+  const alone = page.getByText("The values cannot be shown: broken on purpose.");
+  await expect(alone).toBeVisible();
+  await expect(x).toHaveCount(0);
+  // The rest is there: the picture, the scene, the shots, and what was done can be taken back.
+  for (const is of ["view", "scene", "timeline", "top"]) {
+    await expect(page.locator(`[data-panel=${is}]`)).toBeVisible();
+  }
+  const undo = page.locator('[data-do="history.undo"]').first();
+  await expect(undo).toBeEnabled();
+  await page.evaluate(() => Object.assign(window, { mended: true }));
+  await undo.click();
+  await expect(alone).toHaveCount(0);
+  await expect(x).toHaveValue(was);
+});

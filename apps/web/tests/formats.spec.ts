@@ -62,12 +62,12 @@ function write(page: Page, folder: string, files: Record<string, string>): Promi
 test("a project of an older version says so until it is saved", async ({ page }, info) => {
   await open(page, "format-1");
   await expect(note(page)).toHaveText(
-    "Made with an older format (entity/1 and 5 more). What is saved here is a copy in entity/7 " +
-      "and 5 more, which older versions may not open. The files it was opened from stay as they are.",
+    "Made with an older format (entity/1 and 6 more). What is saved here is a copy in entity/8 " +
+      "and 6 more, which older versions may not open. The files it was opened from stay as they are.",
   );
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const saved = Object.values(await filesIn(page, "kino"));
-  expect(saved.filter((text) => text.includes('"format": "project/3"'))).toHaveLength(1);
+  expect(saved.filter((text) => text.includes('"format": "project/4"'))).toHaveLength(1);
   expect(saved.filter((text) => text.includes('"format": "project/1"'))).toHaveLength(0);
 
   await page.getByText("Ways of calculating").click();
@@ -109,7 +109,7 @@ test("one that is saved where it was says what its first change does", async ({ 
     `Made with an older format (${from}). Your first change saves it as ${to}. ` +
     "Older versions may not open it then.";
   await expect(note(page)).toHaveText(
-    `${says("entity/1 and 5 more", "entity/7 and 5 more")} The old files stay in .history/old in the folder films.`,
+    `${says("entity/1 and 6 more", "entity/8 and 6 more")} The old files stay in .history/old in the folder films.`,
   );
   expect(await filesIn(page, "films")).toEqual(old);
   await page.getByText("Inside the project").click();
@@ -117,17 +117,17 @@ test("one that is saved where it was says what its first change does", async ({ 
   await expect(note(page)).toHaveCount(0);
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const now = await filesIn(page, "films");
-  expect(now["project.json"]).toContain('"project/3"');
+  expect(now["project.json"]).toContain('"project/4"');
   expect(now[".history/old/project-1/project.json"]).toBe(old["project.json"]);
 
   // In the browser there is no folder to look for the old files in.
   await open(page, "format-1");
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const kept = Object.entries(await filesIn(page, "kino"));
-  const [path] = kept.find(([, text]) => text.includes('"format": "project/3"')) ?? [""];
+  const [path] = kept.find(([, text]) => text.includes('"format": "project/4"')) ?? [""];
   await write(page, "kino", { [path]: old["project.json"] ?? "" });
   await page.reload();
-  await expect(note(page)).toHaveText(says("project/1", "project/3"));
+  await expect(note(page)).toHaveText(says("project/1", "project/4"));
 });
 
 test("a project of a newer version can only be looked at", async ({ page }, info) => {

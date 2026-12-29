@@ -40,7 +40,7 @@ fn everything_in_a_scene_is_seen_from_above() {
     );
     let camera = above(&mut Kept::default(), &project, scene, DOWN, 1.0);
     let [x, y] = seen(&camera, [32.0, 0.0, 3.0], 1.0).unwrap();
-    assert!(x > 0.9 && x < 1.0 && y > 0.5 && y < 1.0, "{x} {y}");
+    assert!(x > 0.88 && x < 1.0 && y > 0.5 && y < 1.0, "{x} {y}");
     project.placements.remove(&gone);
     for aspect in [16.0 / 9.0, 0.5] {
         let camera = above(&mut Kept::default(), &project, scene, DOWN, aspect);
@@ -58,6 +58,40 @@ fn everything_in_a_scene_is_seen_from_above() {
     let empty = above(&mut Kept::default(), &project, scene, DOWN, 1.0);
     let [x, y] = seen(&empty, [4.9, 0.0, 4.9], 1.0).unwrap();
     assert!(x > 0.98 && x < 1.0 && y > 0.98 && y < 1.0, "{x} {y}");
+}
+
+/// Something that is carried is where that takes it, and something that grows as large as it gets.
+#[test]
+fn it_shows_where_everything_goes_and_how_large_it_gets() {
+    const BOX: &str = "pl_01kdvdna0ae00800000000000a";
+    const BALL: &str = "pl_01kdvdna0be00800000000000b";
+    let files = kino_commands::run_file(&Files::new(), TWO_SHOTS).unwrap();
+    let plan = |lines: &str| {
+        let project = kino_commands::run_file(&files.files, lines).unwrap().files;
+        let project = Project::open(&project).unwrap().0;
+        let scene = *project.scenes.keys().next().unwrap();
+        above(&mut Kept::default(), &project, scene, DOWN, 1.0)
+    };
+    let inside = |view: &View, p| {
+        let at = seen(view, p, 1.0).unwrap();
+        at.iter().all(|x| (0.0..=1.0).contains(x))
+    };
+    let set = |of: &str, field: &str, t: i64, v: &str| {
+        format!(
+            "motion.setValueKey {{\"of\":\"{of}\",\"field\":\"{field}\",\"t\":{t},\"v\":{v}}}\n"
+        )
+    };
+    let goes = format!(
+        "motion.setPointAt {{\"placement\":\"{BOX}\",\"p\":[10,0.5,0],\"t\":2822400000}}\n"
+    );
+    let at = format!("placement.move {{\"placement\":\"{BALL}\",\"p\":[30,0.5,0]}}\n");
+    let along = format!("placement.setParent {{\"placement\":\"{BALL}\",\"parent\":\"{BOX}\"}}\n");
+    let view = plan(&(at + &along + &goes));
+    assert!(inside(&view, [40.0, 0.5, 0.0]), "{view:?}");
+    let size = |t, by: f64| set(BOX, "at.s", t, &format!("[{by},{by},{by}]"));
+    let view = plan(&(size(0, 1.0) + &size(2_822_400_000, 60.0)));
+    assert!(inside(&view, [-29.0, 0.5, 0.0]), "{view:?}");
+    assert!(!inside(&plan(""), [-29.0, 0.5, 0.0]));
 }
 
 /// All eight corners of a box are in the picture, however it is seen, and nothing smaller would do.

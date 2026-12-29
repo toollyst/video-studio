@@ -10,12 +10,13 @@ use kino_frame::{
 use kino_math::color::{Space, light};
 use kino_math::{Quat, Time, add, dot, sqrt, unit};
 
+use crate::film_time::{goes_until, moments_in};
 use crate::follow::all_of;
 use crate::hit::{bounds_of, reach};
 use crate::kept::Kept;
 use crate::order::moved_with;
 use crate::place::places_at;
-use crate::scene::{Overlay, SceneMoment, camera_of};
+use crate::scene::{Overlay, SceneMoment, Through, camera_of};
 use crate::stack::that_count;
 use crate::stand::Standing;
 use crate::way::points_of;
@@ -28,9 +29,8 @@ pub const DOWN: [f64; 4] = [
     std::f64::consts::FRAC_1_SQRT_2,
 ];
 
-/// A plan of everything that has a fixed place in `scene`, and of the points of its paths. What
-/// goes along with something is where that has it at the beginning. It does not depend on the
-/// time, so it stands still while a film plays. `q` says from where, and the picture is as wide as
+/// A plan of everything in `scene`, wherever it is seen while that goes on, and of the points of
+/// its paths. It does not depend on the time, so it stands still while a film plays. `q` says from where, and the picture is as wide as
 /// `aspect` times its height.
 #[must_use]
 pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], aspect: f64) -> View {
@@ -68,7 +68,48 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], as
             }
         }
     }
+    all_the_time(kept, project, scene, &mut places);
     all_of_these(&places, q, aspect, 10.0)
+}
+
+/// The corners of everything that is seen in `scene`, at many moments of it. Of a background
+/// there are none: a floor or a sky is as large as it likes, and all the others would be dots.
+fn all_the_time(kept: &mut Kept, project: &Project, scene: SceneId, places: &mut Vec<[f64; 3]>) {
+    let back = |is: &SceneMoment, thing: &Thing| {
+        let one = project.placements.get(&is.numbers[thing.number as usize]);
+        let entity = one.and_then(|(_, one)| project.entities.get(&one.entity));
+        entity.is_none_or(|is| &*is.category == "background")
+    };
+    let mut put = |is: &SceneMoment, things: &[Thing]| {
+        for thing in things.iter().filter(|thing| thing.seen && !back(is, thing)) {
+            places.extend(corners(is, thing));
+        }
+    };
+    let first = kept.evaluate_scene(project, scene, Through::Camera(None), Time::default());
+    put(&first, &first.moment.still);
+    put(&first, &first.moment.things);
+    // The more of them move, the fewer moments there are, so that it takes no longer.
+    let most = (MANY / first.moment.things.len().max(1)).clamp(1, 32);
+    let mut times = moments_in(project, scene);
+    if times.len() > most {
+        times.clear();
+    }
+    let end = goes_until(project, scene).flicks();
+    let part = |n: usize| Time::from_flicks((i128::from(end) * n as i128 / most as i128) as i64);
+    times.extend((1..=most).map(part));
+    for t in times {
+        let is = kept.evaluate_scene(project, scene, Through::Camera(None), t);
+        put(&is, &is.moment.things);
+    }
+}
+
+/// No more things than this are looked at to find how large a plan has to be.
+const MANY: usize = 8_000;
+
+/// The corners of the box around a thing.
+fn corners(is: &SceneMoment, thing: &Thing) -> impl Iterator<Item = [f64; 3]> {
+    let ends = bounds_of(thing, is.shape(thing.mesh));
+    (0..8).map(move |n| [0, 1, 2].map(|axis| f64::from(ends[n >> axis & 1][axis])))
 }
 
 /// The same of some things as they are now, with all that goes along with them.
@@ -90,9 +131,7 @@ pub fn above_these(
             .binary_search(&is.numbers[thing.number as usize])
             .is_ok()
         {
-            let ends = bounds_of(thing, is.shape(thing.mesh));
-            let corner = |n: usize| [0, 1, 2].map(|axis| f64::from(ends[n >> axis & 1][axis]));
-            places.extend((0..8).map(corner));
+            places.extend(corners(is, thing));
         }
     }
     // What has no shape is somewhere too.

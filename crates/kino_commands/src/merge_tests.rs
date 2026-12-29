@@ -1005,7 +1005,7 @@ fn what_cannot_be_one_layer_says_why() {
         keys.replace(is, &format!(r#""out":{{"t":9000000,"v":{v}}},{is}"#))
     };
     // No number is within a millimeter of what comes of these, however many keys there are.
-    let away = |z: f64| [-3.602_879_701_896_396e17, -15.7, z];
+    let away = |z: f64| [-9.9e15, -15.7, z];
     let slow = path(&[(0.0, away(-1.3)), (1.0, away(2.6)), (47.0, away(-4.2))]);
     let much = r#""mode":"over","weight":{"keys":[{"t":0,"v":-9007199254740992},{"t":33163200000,"v":1}]}"#;
     let huge = format!("{much},{slow}");

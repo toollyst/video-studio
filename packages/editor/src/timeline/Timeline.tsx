@@ -24,6 +24,8 @@ type Props = {
   seen: Seen;
   look: Look | FilmLook;
   seconds: number;
+  /** When all has happened in the scene that is seen alone, in its own flicks. */
+  until: number;
   go: (to: Partial<Time>) => void;
   read: ReadTime;
   playing: boolean;
@@ -36,7 +38,7 @@ type Props = {
   };
 
 export function Timeline(props: Props) {
-  const { outline, seen, look, seconds, go, playing, missed, disabled } = props;
+  const { outline, seen, look, seconds, until, go, playing, missed, disabled } = props;
   const { film, frames, n, waiting } = seen;
   const names = outline.films.map(({ name }) => name);
   const name = names.length === 0 ? "Film" : nextName("Film", ["Film 1", ...names]);
@@ -72,17 +74,17 @@ export function Timeline(props: Props) {
           {props.strip}
         </FilmBar>
       )}
-      {!frames && !waiting && <InScene {...{ seconds, go, disabled }} read={props.read} />}
+      {!frames && !waiting && <InScene {...{ seconds, until, go, disabled }} read={props.read} />}
       {!frames && props.strip}
       {props.children}
     </Panel>
   );
 }
 
-type InSceneProps = Pick<Props, "seconds" | "go" | "read" | "disabled">;
+type InSceneProps = Pick<Props, "seconds" | "until" | "go" | "read" | "disabled">;
 
 /** The time of a scene alone, which begins at 0. */
-function InScene({ seconds, go, read, disabled }: InSceneProps) {
+function InScene({ seconds, until, go, read, disabled }: InSceneProps) {
   const { count = countOf() } = use(CellsContext) ?? {};
   const now = flicks(seconds);
   const { text, between, exact } = called(now, count);
@@ -93,7 +95,7 @@ function InScene({ seconds, go, read, disabled }: InSceneProps) {
         aria-label="Time"
         data-do="view.time"
         min={0}
-        max={10}
+        max={Math.max(10, until / FLICKS_PER_SECOND)}
         step={0.01}
         value={seconds}
         onChange={({ target }) => go({ seconds: target.valueAsNumber })}

@@ -79,6 +79,7 @@ impl<'a> Work<'a> {
 
     /// Work that failed, or that broke a rule, is taken back right here.
     pub fn end(mut self, done: Done) -> Done<Worked> {
+        let done = done.and_then(|()| self.say_files());
         if let Err(refusal) = done.and_then(|()| self.check()) {
             self.take_back();
             return Err(refusal);
@@ -87,13 +88,21 @@ impl<'a> Work<'a> {
     }
 
     /// The same for what only leads to where the project was before, which is always fine.
-    pub fn end_anyway(self, done: Done) -> Done<Worked> {
-        if let Err(refusal) = done {
+    pub fn end_anyway(mut self, done: Done) -> Done<Worked> {
+        if let Err(refusal) = done.and_then(|()| self.say_files()) {
             self.take_back();
             return Err(refusal);
         }
         self.project.check_changed(&self.changed, &self.in_parts);
         Ok(self.worked())
+    }
+
+    /// Lets the records say which files belong to them now.
+    fn say_files(&mut self) -> Done {
+        let changed = self.changed.iter().map(|(at, was)| (*at, was.is_some()));
+        let changed: Vec<_> = changed.collect();
+        let mut say = self.project.say_files(&changed).into_iter();
+        say.try_for_each(|change| self.change(change))
     }
 
     fn worked(self) -> Worked {

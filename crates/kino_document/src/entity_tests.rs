@@ -147,7 +147,7 @@ fn the_text_of_a_program_stays_as_it_is() {
 #[test]
 fn what_stands_in_a_group_stays_there() {
     let mut files = with(r#""releases":[]"#);
-    let mut lines = "{\"format\":\"placements/5\"}\n".to_string();
+    let mut lines = "{\"format\":\"placements/6\"}\n".to_string();
     for n in 1..6 {
         let color = format!(
             r#"{{"id":"ch_{n:026}","field":"color","value":{{"space":"srgb","v":[0.{n},0,1]}}}}"#
@@ -206,6 +206,35 @@ fn what_an_edit_was_about_can_be_gone() {
     let loose = project.loose(&project.pointing());
     let loose: Vec<String> = loose.iter().map(|(_, to)| to.id()).collect();
     assert_eq!(loose, [format!("en_{nobody}")]);
+}
+
+/// A film that was finished without shadows looks the same when it is made once more.
+#[test]
+fn a_light_from_before_shines_through_everything() {
+    let shadows = |version: u32, body: &str| {
+        let mut files = with("\"locked\":false");
+        let text = str::from_utf8(&files[JSON]).unwrap();
+        let text = text.replace("entity/1", &format!("entity/{version}"));
+        let text = text.replace("\"group\"", "\"light\"");
+        let text = text.replace("\"body\":{}", &format!("\"body\":{body}"));
+        files.insert(JSON.into(), text.into());
+        let (project, _) = open(&files);
+        match &project.entities.values().next().unwrap().body {
+            Body::Sun(is) => is.params.shadows,
+            Body::Bulb(is) => is.params.shadows,
+            Body::Spot(is) => is.params.shadows,
+            other => panic!("{other:?}"),
+        }
+    };
+    for body in [
+        r#"{"shape":"sun"}"#,
+        r#"{"shape":"sun","params":{"power":5}}"#,
+        r#"{"shape":"point","params":{"power":5}}"#,
+        r#"{"shape":"spot","params":{"cone":30}}"#,
+    ] {
+        let all = [1, 5, 6, 7].map(|version| shadows(version, body));
+        assert_eq!(all, [false, false, false, true], "{body}");
+    }
 }
 
 #[test]

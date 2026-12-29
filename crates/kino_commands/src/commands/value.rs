@@ -61,6 +61,10 @@ fn may_change(at: Place, path: &[Step]) -> Done {
             let why = format!("\"{name}\" cannot change here");
             Err(Refusal::bad(why).fix("shot.setNumber changes the number of a shot"))
         }
+        (_, [Step::Field(name @ ("has" | "moves"))]) => {
+            let why = format!("\"{name}\" cannot change here, because it only says what is there");
+            Err(Refusal::bad(why))
+        }
         (Place::Project, [Step::Field("calc"), ..]) => {
             let why = "\"calc\" cannot change here, because things would be somewhere else";
             Err(Refusal::bad(why).fix("project.setCalc changes it"))

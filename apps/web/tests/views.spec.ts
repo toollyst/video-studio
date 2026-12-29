@@ -252,6 +252,23 @@ test("four views always show the same moment, which is worked out once", async (
   expect(said.map((views) => views?.stamp)).toEqual(said.map((_, n) => n + 2));
 });
 
+test("it says what is drawn, and what stands still is ready", async ({ page }) => {
+  const said = page.getByText(/^\d+ × \d+: [\d,]+ triangles in \d+ draws/);
+  await expect(said).toHaveCount(0);
+  await page.getByText("What is drawn", { exact: true }).click();
+  // The floor and the ball, and the box that drives.
+  await expect(said.first()).toContainText("2 standing still, 1 that may move");
+  await expect(said.first()).toContainText(
+    /On the card: [\d.]+ of 1500\.0 MB \(pictures 0\.0, shadows [\d.]+, shapes [\d.]+, views [\d.]+\)/,
+  );
+  const sent = async () => Number((await said.first().innerText()).match(/(\d+) bytes sent/)?.[1]);
+  await page.getByLabel("Frame", { exact: true }).fill("7");
+  await page.getByLabel("Frame", { exact: true }).press("Enter");
+  // A row has 176 bytes, and the box has one. The other two would have two more.
+  await expect.poll(sent).toBeLessThan(500);
+  expect(await sent()).toBeGreaterThan(176);
+});
+
 test("a view can get any size at any time", async ({ page }) => {
   test.setTimeout(SIZES * 1000);
   const { add, ask, canvas } = await own(page);

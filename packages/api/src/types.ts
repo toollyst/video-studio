@@ -161,6 +161,7 @@ export type QuestionName =
   | "project.problems"
   | "project.sleeping"
   | "project.tryCalc"
+  | "scene.end"
   | "shot.seen"
   | "time.read"
   | "timeline.rows"
@@ -451,7 +452,7 @@ export type Args = {
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
   };
-  /** Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, only this moment of its path and of its angles is another one then. */
+  /** Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, its path and its angles get a point at this moment: those that are there already stay, and after the last one it goes on looking the way it looks here. */
   "camera.aim": {
     /** The camera in the scene. */
     camera: string;
@@ -1793,7 +1794,7 @@ export type Args = {
     /** What it is called from now on. With nothing in it, it is called as before. */
     label: string;
   };
-  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. */
+  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says it of a camera or a light that so looks elsewhere. */
   "placement.setParent": {
     /** What goes along. */
     placement: string;
@@ -2074,6 +2075,11 @@ export type Args = {
     locationName?: string | null | undefined;
     /** What is behind everything. */
     sky?: unknown;
+  };
+  /** The last moment at which anything in a scene is said to happen, or that a shot shows. */
+  "scene.end": {
+    /** The scene. */
+    scene: string;
   };
   /** Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before. */
   "scene.setDaylight": {
@@ -2973,6 +2979,7 @@ export type Answers = {
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
+  "scene.end": SceneEnds | Refused;
   "scene.setDaylight": Done | Refused;
   "scene.setExposure": Done | Refused;
   "scene.setNumber": Done | Refused;
@@ -4074,6 +4081,11 @@ export type Rows = {
   }[];
 };
 
+export type SceneEnds = {
+  /** 0 when nothing happens in it. */
+  t: number;
+};
+
 export type SceneRow = {
   id: string;
   order: string;
@@ -4323,6 +4335,19 @@ export type Views = {
     count: number;
     bytes: number;
   };
+  /** How many bytes everything has on the graphics card. */
+  card: {
+    /** The points of shapes. */
+    shapes: number;
+    /** The pictures on surfaces. Each is only as fine as it is needed. */
+    pictures: number;
+    /** The pictures that lights see. */
+    shadows: number;
+    /** What the views and other pictures are drawn into, and what they are drawn with. */
+    views: number;
+    /** So much there can be in all. Pictures get coarser when that is not enough. */
+    limit: number;
+  };
   /** The views whose place on screen is gone since this was said last. */
   gone: string[];
   views: {
@@ -4333,6 +4358,17 @@ export type Views = {
     stamp: number;
     /** How often it was drawn. */
     drawn: number;
+    /** What it took to draw it for the last time. */
+    cost: {
+      /** How many bytes went to the graphics card. */
+      uploaded: number;
+      /** How often something was drawn, however many times it stands there. */
+      draws: number;
+      triangles: number;
+      /** How many things may move, and how many stand still in the whole scene. */
+      moving: number;
+      still: number;
+    };
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;
     /** What is written and drawn over it when it shows a plan. */

@@ -622,7 +622,7 @@ fn what_is_usual_is_not_written() {
 const REFUSED: &str = r#"
 scene.json       | "1",             | "1"              | 6 | expected `,` or `}`
 scene.json       | "1"              | NaN              | 5 | expected value
-scene.json       | scene/2          | film/1           | 2 | this should be "scene/2", not "film/1"
+scene.json       | scene/3          | film/1           | 2 | this should be "scene/3", not "film/1"
 scene.json       | "format"         | "form"           | 1 | "format" is missing
 scene.json       | "number"         | "name"           | 5 | "name" is there twice
 scene.json       | "sc_000          | "sc_001          | 3 | the id in the file and the name of the file are different
@@ -1598,4 +1598,73 @@ fn only_what_has_an_end_can_have_no_beginning() {
         assert_eq!(again.trim(), text);
     }
     assert!(read("[null,9]").unwrap().never_begins() && read("[null,null]").is_err());
+}
+
+/// A project in which there is some of everything, as commands would leave it.
+fn all_said(seed: u64) -> Project {
+    let (mut project, _) = Project::open(&some_project(seed, false).to_files()).unwrap();
+    let all = [Place::Project].into_iter().chain(project.pointing());
+    let all: Vec<_> = all.collect();
+    for at in &all {
+        for name in ["has", "moves"] {
+            let path = vec![Step::Field(name)];
+            // The others have no such field.
+            _ = project.change(&Change::Set {
+                at: *at,
+                path,
+                to: None,
+            });
+        }
+    }
+    let all: Vec<_> = all.into_iter().map(|at| (at, true)).collect();
+    for change in project.say_files(&all) {
+        project.change(&change).unwrap();
+    }
+    assert_eq!(project.say_files(&all), []);
+    project
+}
+
+#[test]
+fn a_file_that_got_lost_is_missed() {
+    let mut kinds = std::collections::BTreeSet::new();
+    for seed in 0..30 {
+        let files = all_said(seed).to_files();
+        let said = |files: &Files| {
+            let (project, _) = Project::open(files).unwrap();
+            let all = project.broken().iter().map(|one| one.say.clone());
+            all.filter(|say| say.contains("is not there: "))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(said(&files), [""; 0]);
+        for path in files.keys() {
+            // Such a file is all there is of a record. Without it there is none, as after
+            // somebody deleted it.
+            let whole = path.ends_with(".json") && !path.contains("/motion/");
+            // Of these the record is missing that would say it.
+            let alone = path
+                .split('/')
+                .find(|part| part.contains('_'))
+                .is_some_and(|id| {
+                    let owner = path.split('/').next().unwrap();
+                    let at = files.keys().any(|is| {
+                        is.starts_with(&format!("{owner}/{id}"))
+                            && is.ends_with(".json")
+                            && !is.contains("/motion/")
+                    });
+                    !at
+                });
+            if whole || alone || path.ends_with(".wgsl") {
+                continue;
+            }
+            let mut lost = files.clone();
+            lost.remove(path);
+            let now = said(&lost);
+            assert!(
+                now.len() == 1 && now[0].contains(path.as_str()),
+                "{path}\n{now:?}"
+            );
+            kinds.insert(kind_at(path).to_string());
+        }
+    }
+    assert!(kinds.len() > 12, "{kinds:?}");
 }

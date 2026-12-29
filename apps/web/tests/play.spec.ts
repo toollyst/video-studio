@@ -97,6 +97,8 @@ test("the number of a frame can be typed while the film goes on", async ({ page 
   await button.click();
   await frame.dblclick();
   await page.waitForTimeout(300);
+  // On a slow machine the number can change between the two clicks, and then none is chosen.
+  await page.keyboard.press("Control+a");
   await page.keyboard.type("50", { delay: 250 });
   expect(await went()).toEqual(["5", "50"]);
   await expect(frame).toHaveValue("50");

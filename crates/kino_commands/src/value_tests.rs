@@ -219,6 +219,11 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
             ("en_", "kind"),
             ("pl_", "placement"),
             ("project", "calc"),
+            ("project", "has"),
+            ("en_", "has"),
+            ("fi_", "has"),
+            ("sc_", "has"),
+            ("pl_", "moves"),
         ];
         let fixed = path.len() == 1
             && fixed.iter().any(|(kind, name)| {

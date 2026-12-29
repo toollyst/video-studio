@@ -1,5 +1,5 @@
 {
-  "format": "scene/2",
+  "format": "scene/3",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Scene 1",
   "number": "001",
@@ -40,5 +40,6 @@
       "how": "put",
       "value": [0,0,1]
     }
-  ]
+  ],
+  "has": ["beats","contacts","crowds","events","hits","placements"]
 }

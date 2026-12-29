@@ -27,7 +27,8 @@ define! {
     /// Lets something go along with something else in its scene, or by itself again. At the
     /// moment this is done nothing looks different: its place, its direction and its size, and
     /// its path, are said anew as seen from there. Only what looks where its path goes can be
-    /// turned otherwise then, when it goes along with something that leans.
+    /// turned otherwise then, when it goes along with something that leans. The answer says it
+    /// of a camera or a light that so looks elsewhere.
     Command "placement.setParent" => set_parent, Edit, Quick, ["붙이기", "Attach"],
     SetParent {
         /// What goes along.
@@ -78,9 +79,85 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
     ];
     let (seen, held) = seen_from(work, (*scene, is), frames, Some(&parent), t, None)?;
     let mut all = others(work, *scene, &[id], t);
+    let looks = looking(work.project, *scene, &[id], t);
     all.push((id, held));
     put(work, at, seen, Some(parent))?;
-    hold(work, &all, t)
+    hold(work, &all, t)?;
+    look_as_before(work, &looks, t)
+}
+
+/// Something that sees or shines, in what it stands, and where it looks.
+type Looks = (PlacementId, Axes, [f64; 3]);
+
+/// All that see or shine and go along with these. What is made uneven by two sizes can have been
+/// turned in many ways, and only these show which one it is.
+fn looking(project: &Project, scene: SceneId, these: &[PlacementId], t: Time) -> Vec<Looks> {
+    let mut kept = Kept::default();
+    let all = moved_with(project, scene, these).into_iter().filter(|id| {
+        let is = &project.placements[id].1;
+        let entity = project.entities.get(&is.entity);
+        is.parent.is_some() && entity.is_some_and(has_no_size)
+    });
+    let looks = all.filter_map(|id| {
+        let is = kept.whereabouts(project, id, t).ok()?;
+        Some((id, is.within?.turn, is.facing))
+    });
+    looks.collect()
+}
+
+/// Lets them look where they did, although what they stand in is said to be turned otherwise.
+fn look_as_before(work: &mut Work, all: &[Looks], t: Time) -> Done {
+    for (id, was, facing) in all {
+        let within = |work: &Work| {
+            let is = Kept::default().whereabouts(work.project, *id, t).ok()?;
+            Some((is.within?.turn, is.facing))
+        };
+        let Some((is, _)) = within(work) else {
+            continue;
+        };
+        let other = |i: usize| length(subtract(is[i], was[i])) > 1e-9;
+        if !(0..3).any(other) {
+            continue;
+        }
+        let by = Quat::from_axes(times(&swapped(&is), was));
+        if by.is_none_or(|by| turn_inside(work, *id, by).is_err())
+            || within(work).is_none_or(|(_, now)| length(subtract(now, *facing)) > 1e-4)
+        {
+            let why = "it looks elsewhere now, because uneven sizes slant what it goes along with";
+            work.left(*id, "turn", why);
+        }
+    }
+    Ok(())
+}
+
+/// Turns it at every moment, as seen from what it stands in.
+fn turn_inside(work: &mut Work, id: PlacementId, by: Quat) -> Done {
+    let (scene, is) = work.placement(id)?;
+    let (at, scene) = (Place::Placement(*scene, id), *scene);
+    let written = *is.at.q.fixed().ok_or_else(not_fixed)?;
+    let new = written.changed_to(by * Quat(written.q()));
+    let motion = work.project.motions.get(&(scene, id));
+    let mut takes = motion.map_or_else(Vec::new, |motion| motion.takes.clone());
+    let to = |q: Quat| by * q;
+    let mut turns = false;
+    for axes in angles_in(&mut takes) {
+        let was = Turning {
+            axes,
+            still: &written,
+        };
+        *axes = fit(was, axes.order, &new, &to).ok_or_else(too_far)?;
+        turns = true;
+    }
+    work.set(
+        at,
+        &[Step::Field("at"), Step::Field("q")],
+        &Value::Fixed(new),
+    )?;
+    if turns {
+        let motion = Place::Motion(scene, id);
+        work.set(motion, &[Step::Field("takes")], &takes)?;
+    }
+    Ok(())
 }
 
 /// Which moment of the scene is meant. Without any it is the beginning.
@@ -539,6 +616,7 @@ fn by_themselves(work: &mut Work, all: &[PlacementId], from: Option<Frame>, t: T
     // Only when all of them do is it known how late one of them comes after another.
     let scene = all.first().and_then(|id| work.placement(*id).ok());
     let mut held = scene.map_or_else(Vec::new, |(scene, _)| others(work, *scene, all, t));
+    let looks = scene.map_or_else(Vec::new, |(scene, _)| looking(work.project, *scene, all, t));
     for (id, at, seen) in stay {
         let Some((seen, follows)) = seen else {
             work.clear(at, "parent")?;
@@ -547,7 +625,8 @@ fn by_themselves(work: &mut Work, all: &[PlacementId], from: Option<Frame>, t: T
         put(work, at, seen, None)?;
         held.push((id, follows));
     }
-    hold(work, &held, t)
+    hold(work, &held, t)?;
+    look_as_before(work, &looks, t)
 }
 
 /// Before this one goes away: whatever goes along with it goes by itself, but for `gone`, which

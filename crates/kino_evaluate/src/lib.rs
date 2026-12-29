@@ -97,7 +97,7 @@ pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, pictures_at, scene_of,
     time_in_shot,
 };
-pub use film_time::{Beside, Shown, Shows, seen_at, seen_by};
+pub use film_time::{Beside, Shown, Shows, goes_until, seen_at, seen_by};
 pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
 pub use frame::{Frame, apart, leaning, swapped, times, undone, volume};

@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -16,6 +17,10 @@ pub struct Meshes {
     turn: u64,
     /// The turn from which on something new is there that can have become useless.
     since: Option<u64>,
+    /// Goes up with every new shape.
+    version: u64,
+    /// How often something was drawn, and how many triangles that were.
+    drawn: Cell<[u64; 2]>,
 }
 
 struct Kept {
@@ -32,6 +37,8 @@ pub(crate) struct OnCard {
     pub(crate) count: u32,
     /// Whether it has coordinates. They are all 0 when not.
     pub(crate) uvs: bool,
+    /// How far its coordinates go in a metre, at least. See `needs.rs`.
+    pub(crate) tightest: f32,
     /// The least and the most of all its places along each axis.
     pub(crate) ends: [[f32; 3]; 2],
 }
@@ -44,6 +51,7 @@ impl Meshes {
         }
         let (on_card, used) = (on_card(gpu, mesh), None);
         self.all.insert(key, Kept { on_card, used });
+        self.version += 1;
         true
     }
 
@@ -53,6 +61,7 @@ impl Meshes {
         let turn = self.turn;
         let kept = self.all.entry(key).or_insert_with(|| {
             self.since.get_or_insert(turn);
+            self.version += 1;
             let (on_card, used) = (on_card(gpu, &mesh()), Some(turn));
             Kept { on_card, used }
         });
@@ -96,6 +105,15 @@ impl Meshes {
         self.since = later.then_some(turn);
     }
 
+    pub(crate) fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// How often something was drawn so far, and how many triangles that were.
+    pub(crate) fn drawn(&self) -> [u64; 2] {
+        self.drawn.get()
+    }
+
     /// How many shapes there are, and how many bytes they have on the card.
     #[must_use]
     pub fn size(&self) -> (usize, u64) {
@@ -109,6 +127,9 @@ impl Meshes {
         if let Some(Some(mesh)) = self.get(key) {
             pass.set_vertex_buffer(0, mesh.points.slice(..));
             pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
+            let [draws, triangles] = self.drawn.get();
+            let more = u64::from(mesh.count / 3) * rows.len() as u64;
+            self.drawn.set([draws + 1, triangles + more]);
             pass.draw_indexed(0..mesh.count, 0, rows);
         }
     }
@@ -142,6 +163,7 @@ fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
         corners: upload(gpu, wgpu::BufferUsages::INDEX, &each.collect::<Vec<_>>()),
         count: corners.len() as u32,
         uvs: !mesh.uvs.is_empty(),
+        tightest: crate::needs::tightest(mesh),
         ends,
     })
 }

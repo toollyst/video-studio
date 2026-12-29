@@ -486,6 +486,33 @@ test.describe("what comes when it is needed", () => {
     await expect.poll(() => strip(page)).toEqual(small);
   });
 
+  test("pictures that only lack a photo because of that are not given out", async ({
+    page,
+  }, info) => {
+    await start(page, info, 58_800_000, 58_800_000);
+    const folder = info.outputPath("project");
+    wears(folder, "en_01kdvdna05e008000000000005", "bricks.png", readFileSync(BRICKS));
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.route(PART, (route) => route.abort());
+    await page.getByLabel("Open a project folder").setInputFiles(folder);
+    await expect(alert(page)).toContainText(FAILED);
+    let files = 0;
+    page.on("download", () => files++);
+    const asked = count(page);
+    const { pictures, jobs } = on(page);
+    await pictures.click();
+    const retry = page.getByRole("button", { name: "Retry", exact: true });
+    await expect(jobs.filter({ has: retry })).toContainText(`bricks.png: ${FAILED}`);
+    // It was asked for once more.
+    expect(asked).toHaveLength(1);
+    expect(files).toBe(0);
+    await page.unroute(PART);
+    await retry.click();
+    await made(info, "Two shots-pictures.zip", "whole.zip");
+    await expect(jobs.filter({ hasText: "4 frames, 0.167 s" })).toHaveCount(1);
+    await expect(page.getByText("Not shown")).toHaveCount(0);
+  });
+
   test("it also comes for a picture that had no turn yet when it did not", async ({
     page,
   }, info) => {

@@ -31,9 +31,9 @@ motion.setValueKey: value.color value.nits value.least value.most value.number v
 film.setGrade: grade.bright grade.contrast grade.temperature grade.tint
 film.setFormat: timecode
 motion.setFacing: reach
-camera.follow: follow
+camera.follow: follow far
 motion.movePoints motion.insertPoint motion.setPointShape: far
-placement.move placement.rotate: far
+placement.move placement.rotate entity.create entity.setBody: far
 motion.setStay: stay.least stay.most
 data.create: word item
 data.swap: item
@@ -109,8 +109,8 @@ fn every_command_and_every_limit_is_in_the_table() {
 fn far_away() -> World {
     let mut world = world(&every_field());
     for (path, to) in [
-        (r#"0,"p""#, "[1.5e308,0,1.5e308]"),
-        (r#"2,"in""#, "[1.5e308,0,0]"),
+        (r#"0,"p""#, "[9e15,0,9e15]"),
+        (r#"2,"in""#, "[9e15,0,0]"),
         (r#"2,"shape""#, r#""free""#),
     ] {
         let args = format!(

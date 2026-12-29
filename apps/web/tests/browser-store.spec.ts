@@ -586,10 +586,10 @@ test("of two tabs, the one that saved last opens again, and the other says so", 
   // The same when it is the first one that is gone.
   other = await another();
   await page.close();
-  await makeNew(other);
+  await makeNew(other, "Untitled 3");
   await expect(left(other)).toHaveText(others);
   other = await comeBack(other);
-  await expect(other.getByRole("status")).toHaveText("Untitled 1");
+  await expect(other.getByRole("status")).toHaveText("Untitled 3");
   await expect(left(other)).toHaveCount(0);
 });
 

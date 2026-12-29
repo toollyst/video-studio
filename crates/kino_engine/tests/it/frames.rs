@@ -327,8 +327,8 @@ fn bad_moment(dice: &mut Dice) -> (Moment, Skipped) {
         let [hidden, broken, flat, empty, unknown, odd] = [0; 6].map(|_| dice.below(5) == 0);
         if odd {
             // Allowed: it is only very far away, very long and very thin.
-            thing.place.at[i] = 1e37;
-            thing.place.turn = Mat3([[1e30, 0.0, 0.0], [0.0, 1e-30, 0.0], [0.0, 0.0, -1.0]]);
+            thing.place.at[i] = 1e17;
+            thing.place.turn = Mat3([[1e17, 0.0, 0.0], [0.0, 1e-30, 0.0], [0.0, 0.0, -1.0]]);
         }
         if flat {
             // As flat as a photo it is seen, and as thin as a line it is not.

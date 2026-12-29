@@ -212,6 +212,8 @@ fn what_leans_further_than_half_a_turn_gets_its_path_later() {
     for lean in [200.0, 100.0, -170.0, 360.0] {
         let mut moving = Moving::new();
         moving.world.project.motions.clear();
+        let placements = moving.world.project.placements.values_mut();
+        placements.for_each(|(_, placement)| placement.moves = false);
         moving.did(&format!(r#"placement.rotate "e":[{lean},{side},0]"#));
         moving.did(&format!(r#"setFacing "kind":"along",{NEW}"#));
         for point in &points {

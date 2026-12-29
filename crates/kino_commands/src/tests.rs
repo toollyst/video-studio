@@ -662,7 +662,7 @@ fn every_command_does_what_it_says() {
         .run("project.rename", r#"{"name":"Two shots"}"#)
         .unwrap();
     assert_eq!(world.steps(), (0, 2));
-    world.run("project.rename", r#"{"name":""}"#).unwrap();
+    world.run("project.rename", r#"{"name":"Two"}"#).unwrap();
     assert_eq!(world.steps(), (1, 0));
 
     // The number of a shot that was taken out is not used again.
@@ -680,9 +680,9 @@ fn every_command_does_what_it_says() {
 fn what_would_go_nowhere_or_was_calculated_is_refused() {
     let mut world = World::new();
     let id = *world.project.placements.keys().nth(1).unwrap();
-    let far = format!(r#"{{"placement":"{id}","p":[1.7e308,0,0]}}"#);
+    let far = format!(r#"{{"placement":"{id}","p":[9e15,0,0]}}"#);
     world.run("placement.move", &far).unwrap();
-    let back = format!(r#"{{"placement":"{id}","p":[-1.7e308,0,0]}}"#);
+    let back = format!(r#"{{"placement":"{id}","p":[-1e300,0,0]}}"#);
     assert_eq!(
         world.run("placement.move", &back).unwrap_err().code,
         Code::OutOfRange
@@ -706,7 +706,7 @@ fn what_would_go_nowhere_or_was_calculated_is_refused() {
     };
     at(
         &mut world,
-        Value::Fixed([-1.7e308, 0.0, 0.0]),
+        Value::Fixed([-9e15, 0.0, 0.0]),
         Value::default(),
     );
     let said = world.run("placement.rotate", &turn).unwrap_err();

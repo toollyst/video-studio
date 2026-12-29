@@ -30,10 +30,20 @@ use kino_math::Time;
 use crate::change::{Place, Step};
 use crate::field::Field;
 use crate::files::{Files, Project};
+use crate::has::owner;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId};
 use crate::json::{Is, Json, read};
 use crate::records::{Layer, Motion, Placement};
 use crate::scene_records::{Home, Rig, RigPart, Row};
+
+/// No length goes further than this, in metres: as far as light comes in a year, and with room for
+/// everything around a sun. Beyond the thousandfold of it a graphics card cannot square it.
+pub const FAR: f64 = 1e16;
+
+/// Whether a length is beyond that.
+pub(crate) fn is_beyond(x: f64) -> bool {
+    x.is_nan() || x.abs() > FAR
+}
 
 /// A rule, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -263,7 +273,7 @@ impl Project {
     /// Looks at everything, and keeps what is broken for [`Project::broken`].
     pub fn check(&mut self) {
         let mut out = Vec::new();
-        for at in self.pointing() {
+        for at in [Place::Project].into_iter().chain(self.pointing()) {
             alone(self, at, true, &mut out);
         }
         for id in self.locations.keys() {
@@ -312,7 +322,9 @@ impl Project {
     /// entities `in_parts` every change [is in a part](Change::is_in_a_part). Gives back what
     /// must not have changed.
     pub fn check_changed(&mut self, changed: &[Was], in_parts: &BTreeSet<Place>) -> Vec<Broken> {
-        let near = near(self, changed);
+        let mut near = near(self, changed);
+        // Whoever has the file that they are in misses it, or does not any more.
+        near.extend(changed.iter().filter_map(|(at, _)| Some(owner(*at)?.0)));
         let mut fine = in_parts.clone();
         fine.retain(|at| self.broken.iter().all(|one| one.at != *at));
         let mut all = self.broken.all.clone();

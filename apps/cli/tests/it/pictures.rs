@@ -163,7 +163,7 @@ fn it_says_how_much_there_is() {
         answer
     };
     let text = "name: Two shots
-format: project/3
+format: project/4
 calculated with: path 1, progress 1, facing 5, layers 1, evalOrder 1, expr 1, lens 2
 entities: 5
 scenes: 1
@@ -172,7 +172,7 @@ shots: 2
 film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
 ";
     assert_eq!(info("info {}"), text);
-    let json = r#"{"name":"Two shots","format":"project/3","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"calc":{"path":1,"progress":1,"facing":5,"layers":1,"evalOrder":1,"expr":1,"lens":2},"raised":[],"readOnly":null,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
+    let json = r#"{"name":"Two shots","format":"project/4","entities":5,"scenes":1,"placements":5,"cameras":2,"shots":2,"calc":{"path":1,"progress":1,"facing":5,"layers":1,"evalOrder":1,"expr":1,"lens":2},"raised":[],"readOnly":null,"films":[{"id":"fi_01kdvdna01e008000000000001","name":"Film","frames":96,"length":2822400000,"fps":[24,1],"size":[1920,1080]}]}"#;
     assert_eq!(info("info --json {}").trim_end(), json);
     // The page is checked against the same file.
     let eight = root().join("tests/projects/eight-placed");
@@ -459,7 +459,7 @@ fn a_picture_that_is_there_is_not_drawn_again() {
     // With nothing to draw it needs no card.
     let words = format!("{words} --report");
     let (number, line, _) = said(without_card(&mut kino(&folder, &words)));
-    let report = "{\"card\":null,\"drawn\":0,\"kept\":5,\"seconds\":0.000}\n";
+    let report = "{\"card\":null,\"drawn\":0,\"kept\":5,\"seconds\":0.000,\"last\":null}\n";
     assert!(number == 0 && line.starts_with("drawn: 0, ") && line.ends_with(report));
 
     let line = answer(&folder, &format!("{words} --again"));
@@ -467,7 +467,9 @@ fn a_picture_that_is_there_is_not_drawn_again() {
     let report = line.strip_prefix("drawn: 5, already there: 0\n{\"card\":\"");
     let (card, rest) = report.unwrap().split_once("\",\"drawn\":5,").unwrap();
     let seconds = rest.strip_prefix("\"kept\":0,\"seconds\":").unwrap();
-    let seconds: f64 = seconds.strip_suffix("}\n").unwrap().parse().unwrap();
+    let (seconds, last) = seconds.split_once(",\"last\":{\"uploaded\":").unwrap();
+    let seconds: f64 = seconds.parse().unwrap();
+    assert!(last.contains("\"still\":"), "{line}");
     assert!(!card.is_empty() && seconds > 0.0, "{line}");
 }
 

@@ -489,6 +489,7 @@ pub(crate) fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem>
         (Place::Entity(_), Some(Step::Field("kind"))) => Err(wrong("cannot change").named("kind")),
         (Place::Entity(_), Some(Step::Field(name @ "body")))
         | (Place::Film(_), Some(Step::Field(name @ "retiredNumbers")))
+        | (_, Some(Step::Field(name @ "has")))
             if !alone =>
         {
             Err(wrong("can only be set as a whole").named(name))

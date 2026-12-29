@@ -1,9 +1,10 @@
 {
-  "format": "scene/2",
+  "format": "scene/3",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Day",
   "number": "001",
   "order": "a0",
   "location": "lo_01kdvdna00e08881040g208104",
-  "sky": {"kind":"day"}
+  "sky": {"kind":"day"},
+  "has": ["placements"]
 }

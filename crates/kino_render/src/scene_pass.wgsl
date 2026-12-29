@@ -15,6 +15,11 @@ struct kino_Input {
     // How many cells there are for a point of the picture, across and down, and by how much to
     // multiply the logarithm of a distance and what to add for how many there are up to there.
     cells: vec4f,
+    // The axes of the camera in the world, and how far to move each place along them. Whatever
+    // else is seen from has these three as well.
+    right: vec4f,
+    up: vec4f,
+    back: vec4f,
 }
 
 // One light.
@@ -58,8 +63,28 @@ struct kino_Row {
     glow: vec4f,
 }
 
+// A thing in the world. It stands so far from the middle of its zone, and the next three are its
+// axes. Of what it takes out of pictures there is the first and, in the lowest four bits, how
+// many, and the same for what makes holes in it.
+struct kino_Thing {
+    at: vec3f,
+    zone: u32,
+    x: vec3f,
+    takes: u32,
+    y: vec3f,
+    holes: u32,
+    z: vec3f,
+    number: u32,
+    normal_x: vec3f,
+    normal_y: vec3f,
+    normal_z: vec3f,
+    row: kino_Row,
+}
+
 @group(0) @binding(0) var<uniform> kino_input: kino_Input;
-@group(0) @binding(1) var<storage, read> kino_rows: array<kino_Row>;
+@group(0) @binding(1) var<storage, read> kino_things: array<kino_Thing>;
+// How far each zone is from the camera, along the axes of the world.
+@group(0) @binding(8) var<storage, read> kino_zones: array<vec3f>;
 
 @group(0) @binding(4) var<storage, read> kino_lamps: array<kino_Lamp>;
 // For each cell one bit for every light: whether it can be seen there.
@@ -86,8 +111,8 @@ struct kino_Corner {
     @location(8) @interpolate(flat) coat: vec4f,
     @location(9) @interpolate(flat) glow: vec4f,
     @location(10) uv: vec2f,
-    // The first of what it takes out of pictures, and how many.
-    @location(11) @interpolate(flat) takes: vec2u,
+    // What it takes out of pictures, what of that makes holes, and its number.
+    @location(11) @interpolate(flat) takes: vec3u,
 }
 
 // Where in the picture a place is, and how deep. That is `near / distance`: 1 at the nearest, 0
@@ -100,28 +125,28 @@ fn kino_position(here: vec3f) -> vec4f {
     return vec4f(kino_input.lens.xy * here.xy, kino_input.lens.z, -here.z);
 }
 
+// A way in the world as it is seen.
+fn kino_turned(way: vec3f) -> vec3f {
+    return vec3f(
+        dot(kino_input.right.xyz, way), dot(kino_input.up.xyz, way), dot(kino_input.back.xyz, way),
+    );
+}
+
 @vertex
 fn kino_corner(
     @location(0) point: vec3f,
     @location(1) normal: vec3f,
-    @location(2) at: vec3f,
-    @location(3) turn_x: vec3f,
-    @location(4) turn_y: vec3f,
-    @location(5) turn_z: vec3f,
-    @location(6) normal_x: vec3f,
-    @location(7) normal_y: vec3f,
-    @location(8) normal_z: vec3f,
-    @location(9) row: u32,
+    @location(2) which: u32,
     @location(10) uv: vec2f,
-    @location(11) takes: vec2u,
 ) -> kino_Corner {
+    let is = kino_things[which];
     let place = point + push(Point(point, normal));
-    let here = turn_x * place.x + turn_y * place.y + turn_z * place.z + at;
-    let position = kino_position(here);
-    let is = kino_rows[row];
+    let far = (is.x * place.x + is.y * place.y + is.z * place.z + is.at) + kino_zones[is.zone];
+    let here = kino_turned(far) + vec3f(kino_input.right.w, kino_input.up.w, kino_input.back.w);
     return kino_Corner(
-        position, here, place, normal, normal_x, normal_y, normal_z, is.base, is.below, is.coat,
-        is.glow, uv, takes,
+        kino_position(here), here, place, normal, kino_turned(is.normal_x),
+        kino_turned(is.normal_y), kino_turned(is.normal_z), is.row.base, is.row.below, is.row.coat,
+        is.row.glow, uv, vec3u(is.takes, is.holes, is.number),
     );
 }
 
@@ -308,13 +333,11 @@ fn kino_shadow(lamp: kino_Lamp, here: vec3f, faces: vec3f, turn: vec2f) -> f32 {
         } else if lamp.shadow.y == 6.0 {
             // Which of the six ways: along x, y or z of the world, there or back.
             let way = lamp.at.xyz - here;
-            let along = vec3f(
-                dot(way, kino_lamps[at].cone.xyz), dot(way, kino_lamps[at + 4u].cone.xyz),
-                dot(way, kino_lamps[at + 8u].cone.xyz),
-            );
+            let along = way.x * kino_input.right.xyz + way.y * kino_input.up.xyz
+                + way.z * kino_input.back.xyz;
             let far = abs(along);
             let axis = select(select(2u, 1u, far.y >= far.z), 0u, far.x >= max(far.y, far.z));
-            at += 4u * axis + select(0u, 2u, along[axis] < 0.0);
+            at += 4u * axis + select(0u, 2u, along[axis] > 0.0);
         }
         let slice = kino_slice(at);
         var look: kino_Look;
@@ -362,20 +385,21 @@ fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
 }
 
 // What the surface is like at a point.
-fn kino_surface(in: kino_Corner, takes: vec2u) -> Surface {
+fn kino_surface(in: kino_Corner, which: u32) -> Surface {
+    let takes = vec2u(which >> 4u, which & 15u);
     let own = kino_own(kino_Row(in.base, in.below, in.coat, in.glow), normalize(in.normal));
     return surface(Point(in.place, own.normal), kino_pictured(own, takes, in.place, in.uv));
 }
 
 @fragment
 fn kino_point(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    return kino_colored(in, front, kino_surface(in, in.takes));
+    return kino_colored(in, front, kino_surface(in, in.takes.x));
 }
 
 // The same for what can have holes. A card draws all others faster without any `discard`.
 @fragment
 fn kino_point_or_hole(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    let is = kino_surface(in, in.takes);
+    let is = kino_surface(in, in.takes.x);
     if is.opacity < 0.5 {
         discard;
     }
@@ -402,26 +426,25 @@ fn kino_colored(in: kino_Corner, front: bool, is_there: Surface) -> vec4f {
     return vec4f(min(light, vec3f(65504.0)), 1.0);
 }
 
-// Which thing is seen at a point. Its number is where otherwise its first take is.
+// Which thing is seen at a point.
 @fragment
 fn kino_number(in: kino_Corner) -> @location(0) u32 {
-    return in.takes.x;
+    return in.takes.z;
 }
 
-// The same for what can have holes. The other number is the first of its takes and, in the lowest
-// four bits, how many.
+// The same for what can have holes.
 @fragment
 fn kino_number_or_hole(in: kino_Corner) -> @location(0) u32 {
-    if kino_surface(in, vec2u(in.takes.y >> 4u, in.takes.y & 15u)).opacity < 0.5 {
+    if kino_surface(in, in.takes.y).opacity < 0.5 {
         discard;
     }
-    return in.takes.x;
+    return in.takes.z;
 }
 
 // And when only the depth counts.
 @fragment
 fn kino_nothing_or_hole(in: kino_Corner) {
-    if kino_surface(in, vec2u(in.takes.y >> 4u, in.takes.y & 15u)).opacity < 0.5 {
+    if kino_surface(in, in.takes.y).opacity < 0.5 {
         discard;
     }
 }

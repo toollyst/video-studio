@@ -149,7 +149,7 @@ fn what_nobody_knows_is_a_grey_box_in_its_place() {
     let files = run_file(&Files::new(), "scene.create {\"name\":\"a\"}").unwrap();
     let scene = scene_of(&files.files);
     let mut files = files.files;
-    let mut lines = String::from("{\"format\":\"placements/5\"}\n");
+    let mut lines = String::from("{\"format\":\"placements/6\"}\n");
     let at = |n: usize| {
         [
             (n % 10) as f64 * 2.0 - 9.0,
@@ -159,7 +159,7 @@ fn what_nobody_knows_is_a_grey_box_in_its_place() {
     };
     for n in 0..100 {
         let entity = format!(
-            "{{\n  \"format\": \"entity/7\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
+            "{{\n  \"format\": \"entity/8\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         lines += &format!(
@@ -224,7 +224,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
         _ => dice.between(usual[0], usual[1]),
     };
     let mut files = files.files;
-    let mut lines = String::from("{\"format\":\"placements/5\"}\n");
+    let mut lines = String::from("{\"format\":\"placements/6\"}\n");
     for n in 0..1000 {
         let [a, b, c] = [(); 3].map(|()| odd([0.1, 3.0]));
         let (shape, params) = match n % 3 {
@@ -233,7 +233,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
             _ => ("plane", format!(r#""size":[{a:?},{b:?}]"#)),
         };
         let entity = format!(
-            r#"{{"format":"entity/7","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
+            r#"{{"format":"entity/8","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         let [p, s] = [[-9.0, 9.0], [-2.0, 2.0]].map(|usual| [(); 3].map(|()| odd(usual)));
@@ -251,7 +251,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
     let is = evaluate_scene(&project, scene, None, Time::default());
     assert_eq!(is.left_out, left_out);
     assert_eq!(is.moment.all().count() + left_out.len(), 1000);
-    for why in ["no size", "too large", "too far"] {
+    for why in ["no size", "too large to be drawn", "larger than anything"] {
         let named = left_out.iter().filter(|(_, say)| say.contains(why));
         assert!(named.count() > 20, "{why}");
     }
