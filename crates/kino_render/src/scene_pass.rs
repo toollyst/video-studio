@@ -16,6 +16,8 @@ use crate::{Meshes, WrongPaint};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
+/// As much as a picture of 16 bit floats can hold. Real cards make more than that endless.
+const MOST: f64 = 65504.0;
 
 pub(crate) const POINT: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 10 => Float32x2];
@@ -524,7 +526,7 @@ fn behind(moment: &Moment) -> wgpu::Color {
         return wgpu::Color::TRANSPARENT;
     }
     let more = moment.brighter();
-    let [r, g, b] = color.map(|x| (f64::from(x) * more).clamp(-BRIGHTEST, BRIGHTEST));
+    let [r, g, b] = color.map(|x| (f64::from(x) * more).clamp(-MOST, MOST));
     wgpu::Color { r, g, b, a: 1.0 }
 }
 

@@ -54,8 +54,10 @@ pub fn engine() -> Option<Engine> {
 }
 
 /// Whether the picture is the one in `tests/images`. Cards cut the edges of things along
-/// slightly different points, so `other_points` may differ in a picture that has edges.
+/// slightly different points, so `other_points` may differ in a picture that has edges. Of round
+/// things that throw shadows onto themselves Macs have more of them.
 pub fn compare(name: &str, picture: &Picture, other_points: usize) {
+    let other_points = other_points * if cfg!(target_os = "macos") { 4 } else { 1 };
     compare_by(name, picture, |expected| {
         let other = different_points(expected, picture);
         (other > other_points)

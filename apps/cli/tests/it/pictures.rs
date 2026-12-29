@@ -257,7 +257,10 @@ fn is_nearly(is: &Path, expected: &Path, size: (u32, u32)) {
     assert_eq!(((width, height), is.len()), (size, expected.len()));
     let far = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1);
     let points = is.chunks(4).zip(expected.chunks(4)).filter(far);
-    assert!(points.count() <= 100);
+    // Where shadows begin on something round each card has its own points.
+    let allowed = if cfg!(target_os = "macos") { 400 } else { 100 };
+    let points = points.count();
+    assert!(points <= allowed, "{points} points are different");
 }
 
 /// The films that the browser makes are checked against the same pictures.
