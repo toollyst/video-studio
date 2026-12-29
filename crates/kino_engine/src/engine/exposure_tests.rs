@@ -209,13 +209,12 @@ fn a_scene_is_as_bright_as_somebody_says() {
     }
 }
 
-/// Stripes are only for whoever makes it, and where all is white.
 /// Whoever chooses a color gets that color, however bright the light in front of it is.
 #[test]
 fn a_color_behind_everything_stays_as_it_was_chosen() {
     let Some(mut stage) = stage() else { return };
     let scene = *stage.engine.project.scenes.keys().next().unwrap();
-    let color = r#"{"kind":"color","color":{"space":"srgb","v":[0.05,0.1,0.9]}}"#;
+    let color = r#"{"kind":"color","color":{"space":"srgb","v":[0.05,0.2,0.8]}}"#;
     stage.run(
         "scene.setSky",
         &format!(r#""scene":"{scene}","sky":{color}"#),
@@ -224,7 +223,7 @@ fn a_color_behind_everything_stays_as_it_was_chosen() {
     for brighter in [0, 2, -2] {
         stage.set(&format!(r#""brighter":{brighter}"#));
         let picture = stage.picture(0);
-        assert_eq!(picture.rgba[..3], [13, 26, 230], "{brighter}");
+        assert_eq!(picture.rgba[..3], [13, 51, 204], "{brighter}");
         lit.push(
             picture
                 .rgba
@@ -237,6 +236,7 @@ fn a_color_behind_everything_stays_as_it_was_chosen() {
     assert!(lit[1] > lit[0] && lit[2] < lit[0], "{lit:?}");
 }
 
+/// Stripes are only for whoever makes it, and where all is white.
 #[test]
 fn what_is_too_bright_has_stripes_only_where_somebody_wants_them() {
     let Some(mut stage) = stage() else { return };

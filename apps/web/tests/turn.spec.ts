@@ -102,13 +102,24 @@ test("a small square sizes something, and with Alt only in one direction", async
   const [x, y, z] = (await placement(page, BALL)).s as Point;
   expect(x).toBeGreaterThan(1.1);
   expect([y, z]).toEqual([x, x]);
+  let there = await spin(big(page), "size y").boundingBox();
+  await expect
+    .poll(async () => {
+      const last = there;
+      there = await spin(big(page), "size y").boundingBox();
+      return JSON.stringify(last) === JSON.stringify(there);
+    })
+    .toBe(true);
   // Far below the middle it is small, and never gone.
   await pull(-900);
   await expect(history(page)).toHaveCount(steps + 2);
   expect((await placement(page, BALL)).s[0]).toBeCloseTo(x * 0.01, 9);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await placement(page, BALL)).s[0]).toBe(x);
+  // The square is only where it was once the picture is drawn again.
+  await expect.poll(async () => spin(big(page), "size y").boundingBox()).toEqual(there);
   await pull(40, "Alt");
+  await expect(history(page)).toHaveCount(steps + 2);
   const only = (await placement(page, BALL)).s as Point;
   expect(only[1]).toBeGreaterThan(y);
   expect([only[0], only[2]]).toEqual([x, z]);
