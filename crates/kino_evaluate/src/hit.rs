@@ -49,6 +49,11 @@ fn with_thickness(turn: Mat3) -> Axes {
     }
 }
 
+/// Whether there is anything of it to press. In a plan everything has its color.
+fn can_be_pressed(is: &SceneMoment, thing: &Thing) -> bool {
+    thing.seen && (is.moment.camera.flat.is_some() || !thing.is_clear())
+}
+
 /// How far a thing reaches from its origin at the most, squared.
 pub(crate) fn reach(thing: &Thing, shape: &Shape) -> f64 {
     let far = add(shape.size.map(|x| x / 2.0), shape.middle());
@@ -95,7 +100,7 @@ impl Kept {
     pub fn hits(&mut self, is: &SceneMoment, ray: Ray, near: f64) -> Vec<Hit> {
         let (from, way) = ray;
         let mut all = Vec::new();
-        for thing in is.moment.all().filter(|thing| thing.seen) {
+        for thing in is.moment.all().filter(|thing| can_be_pressed(is, thing)) {
             let Some(shape) = is.shape(thing.mesh) else {
                 continue;
             };
@@ -127,7 +132,7 @@ impl Kept {
     /// is there once, in the order of the scene.
     pub fn within(&mut self, is: &SceneMoment, sides: &[Side]) -> Vec<PlacementId> {
         let mut all = Vec::new();
-        for thing in is.moment.all().filter(|thing| thing.seen) {
+        for thing in is.moment.all().filter(|thing| can_be_pressed(is, thing)) {
             let Some(shape) = is.shape(thing.mesh) else {
                 continue;
             };

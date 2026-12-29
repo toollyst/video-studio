@@ -14,6 +14,17 @@ pub const LETTERS: usize = 200;
 /// whatever keyboard or file system it came from.
 pub struct Called(pub String);
 
+impl Called {
+    /// The name of something that is called nothing else, so that it has to have one.
+    pub fn some(self) -> Done<String> {
+        if self.0.is_empty() {
+            let why = "a name has at least one letter";
+            return Err(Refusal::bad(why).fix("write what it is called"));
+        }
+        Ok(self.0)
+    }
+}
+
 impl Shaped for Called {
     const SHAPE: Shape = Shape::Text;
     fn read(args: &mut Args, name: &str) -> Done<Option<Self>> {

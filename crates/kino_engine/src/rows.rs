@@ -1,10 +1,11 @@
 //! Everything in the time of a film: which moment of a scene is seen when, and when what moves.
 
-use kino_commands::others::{FilmAt, FilmWhere, TimelineRows};
+use kino_commands::others::{FilmAt, FilmWhere, SceneEnd, TimelineRows};
 use kino_commands::{Envelope, Refusal};
 use kino_document::{Field, Is, Json, Project, SceneId, ShotId};
 use kino_evaluate::{
-    Beside, FilmFrames, Shown, Shows, marks_of, says_a_moment, scene_of, seen_at, seen_by,
+    Beside, FilmFrames, Shown, Shows, goes_until, marks_of, says_a_moment, scene_of, seen_at,
+    seen_by,
 };
 use kino_math::Time;
 
@@ -82,6 +83,12 @@ pub fn answer_where(project: &Project, args: &FilmWhere) -> Result<Json, Refusal
 fn there(project: &Project, scene: SceneId) -> Result<SceneId, Refusal> {
     let is_there = project.scenes.contains_key(&scene).then_some(scene);
     is_there.ok_or_else(|| Refusal::unknown(format!("there is no scene {scene}")))
+}
+
+/// The answer to `scene.end`.
+pub fn answer_end(project: &Project, args: &SceneEnd) -> Result<Json, Refusal> {
+    let last = goes_until(project, there(project, args.scene)?);
+    Ok(object([("t", last.write())]))
 }
 
 /// The answer to `timeline.rows`.

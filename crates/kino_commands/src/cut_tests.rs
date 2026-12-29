@@ -268,7 +268,7 @@ fn a_cut_is_one_step_and_changes_what_it_says() {
     let shot = |name: &str| ShotId::parse(word(name)).unwrap();
     let (scene, camera) = (dice.id("sc"), word("elsewhere"));
     let other = format!(
-        r#"{{"id":{scene},"name":"","newLocation":{}}}"#,
+        r#"{{"id":{scene},"name":"Elsewhere","newLocation":{}}}"#,
         dice.id("lo")
     );
     world.run("scene.create", &other).unwrap();

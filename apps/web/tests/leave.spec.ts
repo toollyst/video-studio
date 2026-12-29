@@ -343,3 +343,84 @@ test("a page that is left asks when something typed is not sent", async ({ page 
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   expect(asked).toBe(2);
 });
+
+/** From when something was sent until it is known to be saved the page asks before it is left. */
+test("nobody leaves without a question while something is on its way", async ({ page }) => {
+  const asks = () =>
+    page.evaluate(() => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    });
+  await entity(page, "Box").click();
+  await expect(field(page, "x")).toBeVisible();
+  await expect(page.locator("[data-saved]")).toContainText("Saved");
+  await expect.poll(asks).toBe(false);
+  for (const x of ["1.5", "2.5", "3.5"]) {
+    // What is typed goes away with the field, and the engine takes its time to answer.
+    const were = await page.evaluate(async (x) => {
+      const all: boolean[] = [];
+      const ask = () => {
+        const leaving = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(leaving);
+        all.push(leaving.defaultPrevented);
+      };
+      const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ?? {};
+      const field = document.querySelector<HTMLElement>('[data-panel=values] [aria-label="x"]');
+      field?.focus();
+      set?.call(field, x);
+      field?.dispatchEvent(new Event("input", { bubbles: true }));
+      ask();
+      // Something else is chosen, and its field is gone.
+      const buttons = [...document.querySelectorAll<HTMLElement>("button")];
+      buttons.find(({ textContent }) => textContent?.startsWith("Ball"))?.click();
+      const saved = () => document.querySelector("[data-saved]")?.textContent ?? "";
+      const until = performance.now() + 20_000;
+      let was = false;
+      while (performance.now() < until) {
+        ask();
+        if (!/Saved/.test(saved())) was = true;
+        else if (was) break;
+        await new Promise((next) => setTimeout(next));
+      }
+      return { all: all.slice(0, -1), was };
+    }, x);
+    expect(were.was).toBe(true);
+    expect(were.all.every(Boolean), JSON.stringify(were.all)).toBe(true);
+    await expect.poll(asks).toBe(false);
+    await entity(page, "Box").click();
+    await expect(field(page, "x")).toHaveValue(x);
+  }
+});
+
+/** A fault in one part is said there. All the others go on, and also what takes something back. */
+test("a part that fails fails alone", async ({ page }) => {
+  await entity(page, "Box").click();
+  await expect(page.locator("[data-layer]").first()).toBeVisible();
+  await page.evaluate(() => {
+    const { toReversed } = Array.prototype;
+    const isLayer = (one: unknown) => typeof one === "object" && one !== null && "addBy" in one;
+    const broken = (all: unknown[]) => all.some(isLayer) && !("mended" in window);
+    Array.prototype.toReversed = function (this: unknown[]) {
+      if (broken(this)) throw new Error("broken on purpose");
+      return toReversed.call(this);
+    };
+  });
+  const x = field(page, "x");
+  const was = await x.inputValue();
+  await x.fill("1.5");
+  await x.press("Enter");
+  const alone = page.getByText("The values cannot be shown: broken on purpose.");
+  await expect(alone).toBeVisible();
+  await expect(x).toHaveCount(0);
+  // The rest is there: the picture, the scene, the shots, and what was done can be taken back.
+  for (const is of ["view", "scene", "timeline", "top"]) {
+    await expect(page.locator(`[data-panel=${is}]`)).toBeVisible();
+  }
+  const undo = page.locator('[data-do="history.undo"]').first();
+  await expect(undo).toBeEnabled();
+  await page.evaluate(() => Object.assign(window, { mended: true }));
+  await undo.click();
+  await expect(alone).toHaveCount(0);
+  await expect(x).toHaveValue(was);
+});

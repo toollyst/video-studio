@@ -76,7 +76,7 @@ define! {
 }
 
 fn rename_project(work: &mut Work, RenameProject { name }: RenameProject) -> Done {
-    work.set(Place::Project, &[Step::Field("name")], &name.0)
+    work.set(Place::Project, &[Step::Field("name")], &name.some()?)
 }
 
 fn set_shot_numbers(work: &mut Work, SetShotNumbers { style }: SetShotNumbers) -> Done {
@@ -90,7 +90,7 @@ fn set_shot_numbers(work: &mut Work, SetShotNumbers { style }: SetShotNumbers) -
 fn create(work: &mut Work, Create { id, name }: Create) -> Done {
     let film = Film {
         id,
-        name: name.0,
+        name: name.some()?,
         order: at_the_end(work.project.films.values().map(|film| &film.order))?,
         output: Output::newest("aces2"),
         ..Film::default()

@@ -156,6 +156,13 @@ fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
         q: Value::Fixed(Turn::Quat(placement::direction(view.q)?.0)),
         ..At::default()
     };
-    entity::add(work, new, name.0, "camera".into(), "camera".into(), body)?;
+    entity::add(
+        work,
+        new,
+        name.some()?,
+        "camera".into(),
+        "camera".into(),
+        body,
+    )?;
     placement::put(work, id, scene, new, at)
 }

@@ -223,6 +223,12 @@ type Angles = ([f64; 3], AxisOrder);
 const FIELDS: [&str; 3] = ["turn.x", "turn.y", "turn.z"];
 
 pub fn turn_by(work: &mut Work, args: TurnBy) -> Done {
+    turned_by(work, args, false)
+}
+
+/// With `every`, an angle that stays as it is gets a key at this moment too when others do, so
+/// that all of the picture is held then.
+pub fn turned_by(work: &mut Work, args: TurnBy, every: bool) -> Done {
     let id = args.placement;
     let axis = match (args.axis.as_deref(), args.around) {
         (Some(name), None) => {
@@ -328,7 +334,7 @@ pub fn turn_by(work: &mut Work, args: TurnBy) -> Done {
         return work.set(Place::Placement(now.scene, id), &DIRECTION, &new);
     }
     for (axis, field) in FIELDS.iter().enumerate() {
-        if (to[axis] - said.0[axis]).abs() < NOTHING {
+        if !every && (to[axis] - said.0[axis]).abs() < NOTHING {
             continue;
         }
         let fresh = !has_keys(work, id, field, args.into)?;

@@ -1256,7 +1256,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "placement.setParent": {
-    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans.",
+    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says it of a camera or a light that so looks elsewhere.",
     args: {
       placement: "What goes along.",
       parent: "With what. `null`, or nothing at all, lets it go by itself.",
@@ -1557,6 +1557,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       newLocation: "A location that is made with it.",
       locationName: "What the new location is called. Without it like the scene.",
       sky: "What is behind everything.",
+    },
+  },
+  "scene.end": {
+    help: "The last moment at which anything in a scene is said to happen, or that a shot shows.",
+    args: {
+      scene: "The scene.",
     },
   },
   "scene.setDaylight": {

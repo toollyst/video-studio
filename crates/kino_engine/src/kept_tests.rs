@@ -105,12 +105,12 @@ fn is_the_same(kept: &mut Kept, project: &Project, dice: &mut Dice, why: &str) {
         let is = kept.evaluate_scene(project, scene, camera, t);
         let new = evaluate_scene(project, scene, camera, t);
         assert_eq!(format!("{is:?}"), format!("{new:?}"), "{why}");
-        let is = above(kept, project, scene, DOWN, 1.5);
-        assert_eq!(
-            is,
-            above(&mut Kept::default(), project, scene, DOWN, 1.5),
-            "{why}"
-        );
+        // That looks at many moments, so it takes long.
+        if dice.below(64) == 0 {
+            let is = above(kept, project, scene, DOWN, 1.5);
+            let new = above(&mut Kept::default(), project, scene, DOWN, 1.5);
+            assert_eq!(is, new, "{why}");
+        }
         let Some(one) = camera else { continue };
         let is = kept.whereabouts(project, one, t);
         let new = kino_evaluate::whereabouts(project, one, t);

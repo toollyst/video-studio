@@ -1,7 +1,7 @@
 //! V-06: directions have length 1, nothing has the size 0 in two directions for good, and no
-//! number is endless.
+//! length goes further than any can.
 
-use super::{Broken, Rule, layers, motion, placed, rigged, way};
+use super::{Broken, Rule, is_beyond, layers, motion, placed, rigged, way};
 use crate::change::{Place, Step};
 use crate::field::Field;
 use crate::files::Project;
@@ -42,7 +42,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             for (i, key) in axis.keys.iter().enumerate() {
                 let handles = [&key.r#in, &key.out].into_iter().flatten();
                 let mut ends = handles.map(|handle| key.v + handle.v).chain([key.v]);
-                if ends.any(|x| !x.is_finite()) {
+                if ends.any(is_beyond) {
                     say(way(&to, name, &[i]), too_large());
                 }
             }
@@ -50,6 +50,12 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         let at = layer.facing.as_ref().and_then(|is| is.at.as_ref());
         if let Some(wrong) = at.and_then(|at| value("p", &at.target.p.write())) {
             say(way(&to, "facing.at.target.p", &[]), wrong);
+        }
+        for (n, focus) in layer.focus.iter().enumerate() {
+            let far = focus.distance.as_ref().map(Field::write);
+            if let Some(wrong) = far.and_then(|far| value("distance", &far)) {
+                say(way(&to, "focus.#.distance", &[n]), wrong);
+            }
         }
         for (level, n, part) in rigged(layer) {
             let to = way(&way(&to, "rig", &[]), level, &[]);
@@ -73,6 +79,14 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         }
     }
     match at {
+        Place::Entity(id) if let Some(is) = project.entities.get(&id) => {
+            let pivot = is.pivot.into_iter().any(is_beyond);
+            for (name, wrong) in [("pivot", pivot), ("scale", is_beyond(is.scale))] {
+                if wrong {
+                    say(way(&[], name, &[]), too_large());
+                }
+            }
+        }
         Place::Placement(..) | Place::Within(..) => {
             if let Some(is) = placed(project, at) {
                 stands(is, &mut say);
@@ -105,6 +119,16 @@ fn stands(is: &Placement, say: &mut dyn FnMut(Vec<Step>, Wrong)) {
             say(at("at.q", i), wrong);
         }
     });
+    for (name, all) in [("at.p", &is.at.p), ("at.s", &is.at.s)] {
+        each(all, &mut |i, numbers| {
+            if numbers.iter().any(|x| is_beyond(*x)) {
+                say(at(name, i), too_large());
+            }
+        });
+    }
+    if is.at.k.iter().any(|x| is_beyond(*x)) {
+        say(at("at.k", None), too_large());
+    }
     // What grows or goes away has no size for a moment.
     if let Some(wrong) = is.at.s.fixed().and_then(|s| size(*s)) {
         say(at("at.s", None), wrong);
@@ -130,8 +154,9 @@ fn beyond() -> Wrong {
 }
 
 fn too_large() -> Wrong {
-    let say = "a number is too large: that".into();
-    (say, "write one below 1.8e308", true)
+    let say = "a number is larger than anything can be: that".into();
+    let fix = "write one from -10000000000000000 to 10000000000000000, which is a year of light";
+    (say, fix, true)
 }
 
 fn turn(is: Turn) -> Option<Wrong> {
@@ -160,15 +185,16 @@ fn size(s: [f64; 3]) -> Option<Wrong> {
 }
 
 fn value(name: &str, value: &Json) -> Option<Wrong> {
-    fn endless(json: &Json) -> bool {
+    fn is_large(json: &Json) -> bool {
         match &json.is {
-            Is::Number(text) => text.parse().is_ok_and(|x: f64| !x.is_finite()),
-            Is::List(all) => all.iter().any(endless),
-            Is::Object(all) => all.iter().any(|(_, one)| endless(one)),
+            Is::Number(text) => text.parse().is_ok_and(is_beyond),
+            Is::List(all) => all.iter().any(is_large),
+            Is::Object(all) => all.iter().any(|(_, one)| is_large(one)),
             _ => false,
         }
     }
-    if endless(value) {
+    // How bright a light is has no end.
+    if name != "body.params.power" && is_large(value) {
         return Some(too_large());
     }
     match name {

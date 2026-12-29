@@ -125,12 +125,17 @@ pub(crate) fn prepare(thing: &Thing, meshes: &Meshes, paints: &Paints) -> Result
     }
     let Place { at, turn } = thing.place;
     let surface = thing.surface.numbers();
-    let places = at.into_iter().chain(turn.columns().into_iter().flatten());
-    let fits = |x: f64| (x as f32).is_finite();
+    let mesh = meshes.get(thing.mesh);
+    let columns = turn.columns();
+    let ends = mesh.flatten().map_or([[0.0; 3]; 2], |mesh| mesh.ends);
+    let far = ends.map(|end| [0, 1, 2].map(|i| columns[i].map(|x| x * f64::from(end[i]))));
+    let places = at.into_iter().chain(columns.into_iter().flatten());
+    let places = places.chain(far.into_iter().flatten().flatten());
+    // The card has to square them, and some take many seconds for what they cannot.
+    let fits = |x: f64| x.abs() < 1e18;
     if !places.into_iter().all(fits) || !surface.iter().all(|x| x.is_finite()) {
         return Err(|skipped| &mut skipped.not_a_number);
     }
-    let mesh = meshes.get(thing.mesh);
     // As flat as a photo it is seen, and as thin as a line it is not.
     if largest(&turn.cofactors()) == 0.0 || matches!(mesh, Some(None)) {
         return Err(|skipped| &mut skipped.no_size);

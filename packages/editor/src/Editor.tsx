@@ -106,6 +106,7 @@ import { placeOf } from "./place.ts";
 import { LEAST, LOWEST, MOST, moved, zoomed } from "./plan/plan.ts";
 import { usePlan } from "./plan/usePlan.ts";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
+import { Safe } from "./Safe.tsx";
 import { saveAs } from "./save-as.ts";
 import { Scene } from "./scene/Scene.tsx";
 import type { SetFile } from "./scene/SetPicker.tsx";
@@ -569,6 +570,8 @@ export function Editor() {
   const through = isFree ? undefined : film ? (previewed ?? shot?.camera ?? undefined) : cameraId;
   // Whoever looks from anywhere else is done with it.
   if (aims && (isFree || !(through || look === NOTHING))) setAims(undefined);
+  const ends = useWatch(sceneId ? engine : undefined, "scene.end", { scene: sceneId });
+  const until = ends && "t" in ends ? ends.t : 0;
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
@@ -841,7 +844,11 @@ export function Editor() {
   }
 
   async function startNew(kind: "3d" | "flat", color?: number[]) {
-    const name = untitled(names.current);
+    // Those in the browser count too. When nobody can read them, or it takes long, they do not.
+    const read = running.current?.keeps ? store.list().catch(() => []) : [];
+    const soon = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000));
+    const kept = (await Promise.race([read, soon])).map(({ name }) => name);
+    const name = untitled([...names.current, ...kept]);
     const make = async (engine: Engine) => engine.create(kind, name, color);
     return open(async (engine, lose) => engine.open(await make(engine), lose));
   }
@@ -932,11 +939,15 @@ export function Editor() {
 
   const onScreen = useSteady(() => moment(atOnce())?.shot);
 
+  /** So many commands were sent and not answered, and so many turns of a hand go on. Nobody can
+   * save what they do yet. */
+  const onWay = useRef(0);
   /** What the last command changed that made something once more. */
   const changed = useRef<Done["changed"]>([]);
   /** Everything that changes the project goes through here. */
   const tell = useCallback(
     async (command: Command, inTurn = false): Promise<Done | Refused | undefined> => {
+      onWay.current++;
       try {
         // What was typed or done by hand comes before what is pressed right after it.
         if (!inTurn && !command.name.startsWith("drag.")) await idle();
@@ -985,6 +996,8 @@ export function Editor() {
         return said;
       } catch (error) {
         refuse(error);
+      } finally {
+        onWay.current--;
       }
     },
     [refuse, atThisMoment, onScreen, idle],
@@ -1125,6 +1138,9 @@ export function Editor() {
     const { promise, resolve } = Promise.withResolvers<void>();
     turns.current = before.then(() => promise);
     const film = settings?.id;
+    // What was typed is read first, and the field can be gone by then.
+    onWay.current++;
+    promise.then(() => onWay.current--);
     return {
       before,
       done: resolve,
@@ -1542,9 +1558,13 @@ export function Editor() {
       // The first of two already chose something.
       if (twice) return;
       const ids = [...new Set(touched.hits.map(({ placement }) => placement))];
-      // Another press at the same place takes what is behind, and after the last the first.
-      const before = again && !more && taken.current ? ids.indexOf(taken.current) : -1;
-      const id = ids[(before + 1) % ids.length];
+      // Another press at the same place takes what is behind, and after the last the first. When
+      // something else is in front by now it is a first press again.
+      const { current: last } = taken;
+      const before = again && !more && last ? ids.indexOf(last) : -1;
+      const isSame = ids.slice(0, before + 1).join() === over.current;
+      const id = ids[((isSame ? before : -1) + 1) % ids.length];
+      over.current = ids.slice(0, id ? ids.indexOf(id) + 1 : 0).join();
       taken.current = id;
       if (id || !more) choose(id ?? "", more);
       return;
@@ -1863,7 +1883,7 @@ export function Editor() {
     [document, second?.window.document].some((page) => page?.querySelector(UNSENT));
   const leave = useEffectEvent((event: BeforeUnloadEvent) => {
     const is = store.saving.value?.state;
-    const saves = is === "saving" || is === "failed";
+    const saves = is === "saving" || is === "failed" || onWay.current > 0;
     const gone = is === "none";
     // What is made for somebody, or brought in, is nowhere else yet. The rest comes by itself.
     const makes = list.value.some(
@@ -1908,7 +1928,15 @@ export function Editor() {
 
   const every = placementsOf(outline, all);
   /** What a hand on the picture moves: a path in another scene has nothing to do with this one. */
+  // Whoever sees all fields sees those of what is chosen, wherever that was done.
+  useEffect(() => {
+    if (!chosen) return;
+    const isIt = (is: { of: string }) => is.of.split("/")[0] === chosen;
+    setGroup((was) => (was && !isIt(was) ? { of: chosen, path: [] } : was));
+  }, [chosen]);
   const picked = every.filter(({ scene }) => scene === inView);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another one whenever these are
+  const tries = useMemo(() => ({}), [outline, all, group]);
   /** Those that are still pinned of the ones that were pinned at once, around what is chosen now. */
   const isSet = setOf?.free === String(picked.map(({ id }) => id));
   const stillSet = (isSet ? (setOf?.ids ?? []) : []).filter(
@@ -1931,6 +1959,8 @@ export function Editor() {
   const newest = useRef({ picked, on, bent, snaps: snapping.on });
   /** What the last press on the picture took. */
   const taken = useRef<string>(undefined);
+  /** What was in front of that then, and itself. */
+  const over = useRef("");
   useLayoutEffect(() => {
     newest.current = { picked, on, bent, snaps: snapping.on };
   });
@@ -2593,6 +2623,7 @@ export function Editor() {
       seen={seen}
       look={look}
       seconds={time.seconds}
+      until={until}
       go={go}
       read={read}
       playing={playing}
@@ -2604,85 +2635,97 @@ export function Editor() {
       disabled={!ready}
       strip={
         settings && (
-          <Strip
-            key={settings.id}
-            engine={engine}
-            outline={outline}
-            film={settings}
-            frames={counted}
-            seen={seen}
-            look={look}
-            playing={playing}
-            chosen={all}
-            choose={choose}
-            joint={joint}
-            chooseJoint={(joint) => {
-              chooseAll([]);
-              setJoint(joint);
-            }}
-            tool={tool}
-            cut={cut}
-            go={goInFilm}
-            run={run}
-            disabled={!ready}
-          />
+          <Safe part="The shots" again={tries}>
+            <Strip
+              key={settings.id}
+              engine={engine}
+              outline={outline}
+              film={settings}
+              frames={counted}
+              seen={seen}
+              look={look}
+              playing={playing}
+              chosen={all}
+              choose={choose}
+              joint={joint}
+              chooseJoint={(joint) => {
+                chooseAll([]);
+                setJoint(joint);
+              }}
+              tool={tool}
+              cut={cut}
+              go={goInFilm}
+              run={run}
+              disabled={!ready}
+            />
+          </Safe>
         )
       }
     >
       {settings && later && room === "sound" && (
-        <later.Lanes
-          engine={engine}
-          film={settings.id}
-          whole={whole}
-          chosen={sound}
-          choose={chooseSound}
-          run={run}
-          at={seen.film?.id === settings.id && whole ? startOf(n, settings.fps) / whole : undefined}
-        />
+        <Safe part="The sounds" again={tries}>
+          <later.Lanes
+            engine={engine}
+            film={settings.id}
+            whole={whole}
+            chosen={sound}
+            choose={chooseSound}
+            run={run}
+            at={
+              seen.film?.id === settings.id && whole ? startOf(n, settings.fps) / whole : undefined
+            }
+          />
+        </Safe>
       )}
       {settings && later && (seen.film?.id === settings.id || seen.scene) && (
-        <later.Rows
-          key={`${settings.id} ${seen.scene?.id ?? ""}`}
-          engine={engine}
-          outline={outline}
-          film={settings}
-          scene={seen.scene?.id}
-          whole={whole}
-          chosen={every}
-          on={on}
-          at={seen.film ? startOf(n, settings.fps) : flicks(time.seconds)}
-          choose={(placement, point) => {
-            choose(placement);
-            setPoints(point ? { placement, points: [point] } : undefined);
-          }}
-          go={(t) => {
-            if (seen.film) goInFilm(nearestFrame(t, settings.fps));
-            else go({ seconds: t / FLICKS_PER_SECOND });
-          }}
-        />
+        <Safe part="The rows" again={tries}>
+          <later.Rows
+            key={`${settings.id} ${seen.scene?.id ?? ""}`}
+            engine={engine}
+            outline={outline}
+            film={settings}
+            scene={seen.scene?.id}
+            whole={whole}
+            chosen={every}
+            on={on}
+            at={seen.film ? startOf(n, settings.fps) : flicks(time.seconds)}
+            choose={(placement, point) => {
+              choose(placement);
+              setPoints(point ? { placement, points: [point] } : undefined);
+            }}
+            go={(t) => {
+              if (seen.film) goInFilm(nearestFrame(t, settings.fps));
+              else go({ seconds: t / FLICKS_PER_SECOND });
+            }}
+          />
+        </Safe>
       )}
       {settings && later ? (
-        <later.FilmSettings
-          film={settings}
-          shots={outline.shots}
-          frames={counted}
-          recount={recount}
-          run={run}
-          read={read}
-        />
+        <Safe part="The film" again={tries}>
+          <later.FilmSettings
+            film={settings}
+            shots={outline.shots}
+            frames={counted}
+            recount={recount}
+            run={run}
+            read={read}
+          />
+        </Safe>
       ) : (
         settings && soon
       )}
     </Timeline>
   );
   const finder = finding && later && (
-    <later.Find
-      key={finding.turn}
-      first={finding.first}
-      close={() => setFinding(undefined)}
-      here={now}
-      {...{ engine, ...doing }}
-    />
+    <Safe part="The search" again={tries}>
+      <later.Find
+        key={finding.turn}
+        first={finding.first}
+        close={() => setFinding(undefined)}
+        here={now}
+        {...{ engine, ...doing }}
+      />
+    </Safe>
   );
   const page = (
     <main data-state={state}>
@@ -2695,12 +2738,14 @@ export function Editor() {
         files={files}
         projects={
           later ? (
-            <later.Projects
-              store={store}
-              title={outline?.name}
-              open={kept}
-              close={() => setKept(false)}
-            />
+            <Safe part="The list of projects" again={tries}>
+              <later.Projects
+                store={store}
+                title={outline?.name}
+                open={kept}
+                close={() => setKept(false)}
+              />
+            </Safe>
           ) : (
             <Do name="project.list">Projects</Do>
           )
@@ -2708,7 +2753,9 @@ export function Editor() {
         jobs={
           <>
             {later ? (
-              <later.Jobs open={jobs} list={list} app={app} />
+              <Safe part="The jobs" again={tries}>
+                <later.Jobs open={jobs} list={list} app={app} />
+              </Safe>
             ) : (
               <Do name="jobs.show">Jobs</Do>
             )}
@@ -2724,17 +2771,19 @@ export function Editor() {
         trouble={trouble?.refused ? undefined : trouble}
         end={
           later ? (
-            <later.Export
-              ref={exporter}
-              engine={engine}
-              film={settings}
-              shots={outline?.shots}
-              chosen={all}
-              frames={counted?.frames ?? 0}
-              now={seen.film && seen.film.id === settings?.id ? seen.n : undefined}
-              read={read}
-              disabled={!ready}
-            />
+            <Safe part="The export" again={tries}>
+              <later.Export
+                ref={exporter}
+                engine={engine}
+                film={settings}
+                shots={outline?.shots}
+                chosen={all}
+                frames={counted?.frames ?? 0}
+                now={seen.film && seen.film.id === settings?.id ? seen.n : undefined}
+                read={read}
+                disabled={!ready}
+              />
+            </Safe>
           ) : (
             <Do name="export.open">Export</Do>
           )
@@ -2751,62 +2800,74 @@ export function Editor() {
           <aside style={{ width: `max(180px, min(${sizes.left}px, 100% - 572px))` }}>
             {has("library") && library}
             {outline && has("scene") && (
-              <Scene
-                engine={engine}
-                outline={outline}
-                scene={shot && film ? (shot.scene ?? "") : sceneId}
-                quiet={quiet}
-                run={run}
-                all={all}
-                choose={chooseAll}
-                folded={closed}
-                fold={setClosed}
-                inShot={listedOnly}
-                looking={
-                  listedOnly &&
-                  shot &&
-                  later && (
-                    <later.InShot
-                      engine={engine}
-                      shot={shot}
-                      busy={playing || dragging}
-                      found={(seen) => setFound({ shot: shot.id, seen })}
-                    />
-                  )
-                }
-                problems={
-                  later && (
-                    <later.Problems
-                      engine={engine}
-                      open={problem}
-                      close={() => setProblem(undefined)}
-                    />
-                  )
-                }
-              >
-                {later ? (
-                  <>
-                    {inView && ready && (
-                      <later.SetPicker
-                        outline={outline}
-                        scene={inView}
-                        refuse={refuse}
-                        disabled={putting}
-                      />
-                    )}
-                    <later.History engine={engine} outline={outline} last={steps} />
-                    <later.Inside
-                      engine={engine}
-                      outline={outline}
-                      scene={inView}
-                      within={group}
-                      look={setGroup}
-                    />
-                  </>
-                ) : (
-                  soon
-                )}
-              </Scene>
+              <Safe part="The scene" again={tries}>
+                <Scene
+                  engine={engine}
+                  outline={outline}
+                  scene={shot && film ? (shot.scene ?? "") : sceneId}
+                  quiet={quiet}
+                  run={run}
+                  all={all}
+                  choose={chooseAll}
+                  folded={closed}
+                  fold={setClosed}
+                  inShot={listedOnly}
+                  looking={
+                    listedOnly &&
+                    shot &&
+                    later && (
+                      <Safe part="What is in the shot" again={tries}>
+                        <later.InShot
+                          engine={engine}
+                          shot={shot}
+                          busy={playing || dragging}
+                          found={(seen) => setFound({ shot: shot.id, seen })}
+                        />
+                      </Safe>
+                    )
+                  }
+                  problems={
+                    later && (
+                      <Safe part="The list of problems" again={tries}>
+                        <later.Problems
+                          engine={engine}
+                          open={problem}
+                          close={() => setProblem(undefined)}
+                        />
+                      </Safe>
+                    )
+                  }
+                >
+                  {later ? (
+                    <>
+                      {inView && ready && (
+                        <Safe part="The sets" again={tries}>
+                          <later.SetPicker
+                            outline={outline}
+                            scene={inView}
+                            refuse={refuse}
+                            disabled={putting}
+                          />
+                        </Safe>
+                      )}
+                      <Safe part="The history" again={tries}>
+                        <later.History engine={engine} outline={outline} last={steps} />
+                      </Safe>
+                      <Safe part="What is in the scene" again={tries}>
+                        <later.Inside
+                          engine={engine}
+                          outline={outline}
+                          scene={inView}
+                          within={group}
+                          look={setGroup}
+                        />
+                      </Safe>
+                    </>
+                  ) : (
+                    soon
+                  )}
+                </Scene>
+              </Safe>
             )}
             {outline && has("cameras") && later && (
               <later.Cameras
@@ -2840,10 +2901,12 @@ export function Editor() {
             guides={guides}
             guideChoices={
               later && (
-                <later.GuideChoices
-                  {...guides}
-                  change={(to) => setGuides((is) => ({ ...is, ...to }))}
-                />
+                <Safe part="The guides" again={tries}>
+                  <later.GuideChoices
+                    {...guides}
+                    change={(to) => setGuides((is) => ({ ...is, ...to }))}
+                  />
+                </Safe>
               )
             }
             {...{ precise, snapping }}
@@ -2900,70 +2963,85 @@ export function Editor() {
           >
             {!later && soon}
             {outline && has("values") && film && shot && later && (
-              <later.CutTo outline={outline} shot={shot} />
+              <Safe part="The cut" again={tries}>
+                <later.CutTo outline={outline} shot={shot} />
+              </Safe>
             )}
             {has("plan") && later && (
-              <later.Plan plan={plan} read={readAmount} swapped={swapped}>
-                <Picture id="plan" what={little} {...shared} />
-              </later.Plan>
+              <Safe part="The plan" again={tries}>
+                <later.Plan plan={plan} read={readAmount} swapped={swapped}>
+                  <Picture id="plan" what={little} {...shared} />
+                </later.Plan>
+              </Safe>
             )}
             {outline && has("grade") && later && (
-              <later.Grade film={settings} run={run} drag={startDrag} />
+              <Safe part="The color" again={tries}>
+                <later.Grade film={settings} run={run} drag={startDrag} />
+              </Safe>
             )}
             {has("sounds") && later && (
-              <later.Sounds
-                {...{ engine, run }}
-                film={settings}
-                chosen={sound}
-                added={added}
-                jobs={list}
-              />
+              <Safe part="The sounds" again={tries}>
+                <later.Sounds
+                  {...{ engine, run }}
+                  film={settings}
+                  chosen={sound}
+                  added={added}
+                  jobs={list}
+                />
+              </Safe>
             )}
             {outline && has("values") && later && (
-              <later.Values
-                engine={engine}
-                outline={outline}
-                chosen={chosen}
-                where={where}
-                paths={paths}
-                on={on}
-                stripes={stripes}
-                layer={layer}
-                chooseLayer={setWanted}
-                less={less}
-                baked={baked}
-                gone={gone}
-                left={leftOut}
-                many={picked.length}
-                now={overTime}
-                drag={startDrag}
-                run={run}
-              >
-                <Undo />{" "}
-                <Do name="motion.setPointAt" aria-pressed={here !== undefined}>
-                  Be here at {says}
-                </Do>{" "}
-                <Do name="motion.drawPath" aria-pressed={drawing !== undefined}>
-                  Go there
-                </Do>{" "}
-                {every.some(({ pinned }) => pinned) ? (
-                  <Do name="placement.unpin">Pinned: let go</Do>
-                ) : (
-                  <Do name="placement.pin">Pin this</Do>
-                )}{" "}
-                <Do name="placement.pinOthers" aria-pressed={stillSet.length > 0}>
-                  Pin all others
-                </Do>
-                {drawing && <later.Places count={drawing.count} path={paths[drawing.placement]} />}
-                {group && (
-                  <later.AllFields
-                    key={JSON.stringify(group)}
-                    engine={engine}
-                    within={group}
-                    run={run}
-                  />
-                )}
-              </later.Values>
+              <Safe part="The values" again={tries} rest={<Undo />}>
+                <later.Values
+                  engine={engine}
+                  outline={outline}
+                  chosen={chosen}
+                  where={where}
+                  paths={paths}
+                  on={on}
+                  stripes={stripes}
+                  layer={layer}
+                  chooseLayer={setWanted}
+                  less={less}
+                  baked={baked}
+                  gone={gone}
+                  left={leftOut}
+                  many={picked.length}
+                  now={overTime}
+                  drag={startDrag}
+                  run={run}
+                >
+                  <Undo />{" "}
+                  <Do name="motion.setPointAt" aria-pressed={here !== undefined}>
+                    Be here at {says}
+                  </Do>{" "}
+                  <Do name="motion.drawPath" aria-pressed={drawing !== undefined}>
+                    Go there
+                  </Do>{" "}
+                  {every.some(({ pinned }) => pinned) ? (
+                    <Do name="placement.unpin">Pinned: let go</Do>
+                  ) : (
+                    <Do name="placement.pin">Pin this</Do>
+                  )}{" "}
+                  <Do name="placement.pinOthers" aria-pressed={stillSet.length > 0}>
+                    Pin all others
+                  </Do>
+                  {drawing && (
+                    <later.Places count={drawing.count} path={paths[drawing.placement]} />
+                  )}
+                  {group && (
+                    <Safe part="The list of all fields" again={tries}>
+                      <later.AllFields
+                        key={JSON.stringify(group)}
+                        engine={engine}
+                        outline={outline}
+                        within={group}
+                        run={run}
+                      />
+                    </Safe>
+                  )}
+                </later.Values>
+              </Safe>
             )}
           </aside>
         )}
@@ -3010,32 +3088,36 @@ export function Editor() {
         </p>
       )}
       {later ? (
-        <later.All
-          ref={commands}
-          open={listed}
-          setOpen={setListed}
-          engine={engine}
-          tell={tell}
-          settled={idle}
-          app={app}
-          here={{
-            en: chosenIn(outline, chosen).entity?.id,
-            pl: on?.placement ?? chosenIn(outline, chosen).placements[0]?.id,
-            pt: on?.points[0],
-            ly: goesInto,
-            sc: inView,
-            fi: settings?.id,
-            sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,
-          }}
-          ready={ready}
-        />
+        <Safe part="The list of all commands" again={tries}>
+          <later.All
+            ref={commands}
+            open={listed}
+            setOpen={setListed}
+            engine={engine}
+            tell={tell}
+            settled={idle}
+            app={app}
+            here={{
+              en: chosenIn(outline, chosen).entity?.id,
+              pl: on?.placement ?? chosenIn(outline, chosen).placements[0]?.id,
+              pt: on?.points[0],
+              ly: goesInto,
+              sc: inView,
+              fi: settings?.id,
+              sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,
+            }}
+            ready={ready}
+          />
+        </Safe>
       ) : (
         <Panel is="all" label="All commands">
           <Do name="all.show">All commands</Do>
         </Panel>
       )}
       {explained && later && (
-        <later.Help name={explained} facts={facts} close={() => setExplained(undefined)} />
+        <Safe part="The help" again={tries}>
+          <later.Help name={explained} facts={facts} close={() => setExplained(undefined)} />
+        </Safe>
       )}
       {finding?.page === document && finder}
     </main>

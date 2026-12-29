@@ -39,23 +39,51 @@ export const aimedOf = ({ p, q, lens }: Sight): Aimed => ({ p, e: anglesOf(q), l
 /** Just how it is turned. */
 export const turnOfAimed = ({ e }: Aimed): Turn => turnOf(e);
 
+/** So far up or down something in the picture can be turned to without a leap, in degrees. */
+const STEEPEST = 75;
+const [LAST, STEEP] = [Math.sin(STEEPEST / DEGREES), Math.cos(STEEPEST / DEGREES)];
+
+/** Turned by an angle, from the first number to the second. */
+const wheel = (a: number, b: number, by: number): Spot => {
+  const [c, s] = [Math.cos(by / DEGREES), Math.sin(by / DEGREES)];
+  return [a * c - b * s, a * s + b * c];
+};
+
 /**
- * Turns the head. What was under the hand goes along with it, so to the right means that the
- * camera looks further to the left. Straight up and down is the end, and nothing turns over.
+ * Turns the head. What was under the hand stays under it, so to the right means that the camera
+ * looks further to the left. Straight up and down is the end, and nothing turns over.
  */
-export function turned({ sight, is, spot }: Start, [x, y]: Spot): Aimed {
+export function turned({ sight, is, spot }: Start, to: Spot): Aimed {
   const [up, side, lean] = is.e;
-  const across = (x - spot[0]) * 2 * Math.hypot(...sight.right) * DEGREES;
-  const down = (y - spot[1]) * 2 * Math.hypot(...sight.up) * DEGREES;
-  const [c, s] = [Math.cos(lean / DEGREES), Math.sin(lean / DEGREES)];
-  // Looking up or down, the same way in the picture is a longer one around the upright axis.
-  const steep = Math.max(Math.cos(up / DEGREES), 0.2);
-  const e: Point = [
-    clamp(up + down * c - across * s, -90, 90),
-    side + (across * c + down * s) / steep,
-    lean,
-  ];
-  return { ...is, e };
+  const [wide, high] = [Math.hypot(...sight.right), Math.hypot(...sight.up)];
+  /** Which way a place in the picture is, as if the camera only leant. */
+  const way = ([x, y]: Spot): Point => {
+    const [a, b] = wheel((2 * x - 1) * wide, (1 - 2 * y) * high, lean);
+    const far = Math.hypot(a, b, 1);
+    return [a / far, b / far, -1 / far];
+  };
+  const from = way(spot);
+  const [above, back] = wheel(from[1], from[2], up);
+  const [a, b, c] = way(to);
+  if (Math.abs(up + Math.atan2(from[1], -from[2]) * DEGREES) > STEEPEST) {
+    // Around what is nearly straight above or below, a bit to the side would be all around it.
+    const [x, y] = [(to[0] - spot[0]) * 2 * wide, (to[1] - spot[1]) * 2 * high];
+    const [across, down] = wheel(x, y, -lean);
+    const steep = Math.max(Math.cos(up / DEGREES), 0.2);
+    return {
+      ...is,
+      e: [clamp(up + down * DEGREES, -90, 90), side + (across * DEGREES) / steep, lean],
+    };
+  }
+  // First as far up as it has to be to come to that height, and then to the side. Where that is
+  // hardly possible any more a step of the hand would be a leap, so there it only comes near.
+  const height = above / Math.hypot(b, c);
+  const over = Math.max(Math.abs(height) - LAST, 0) / STEEP;
+  const most = Math.min(Math.asin(Math.min(Math.abs(height), LAST)) + over, Math.PI / 2);
+  const now = clamp((Math.sign(height) * most - Math.atan2(b, -c)) * DEGREES, -90, 90);
+  const [, behind] = wheel(b, c, now);
+  const turns = (Math.atan2(from[0], back) - Math.atan2(a, behind)) * DEGREES;
+  return { ...is, e: [now, side + ((turns + 540) % 360) - 180, lean] };
 }
 
 /** Goes to the side and up and down, as far as what was under the hand is to go with it. */
