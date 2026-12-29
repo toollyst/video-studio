@@ -254,7 +254,7 @@ export function Editor() {
   /** In which rooms the other picture is the big one. */
   const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
-  const [quality, setQuality] = useState<Quality>("full");
+  const [chosenQuality, setQuality] = useState<Quality>();
   const [allPaths, setAllPaths] = useState(false);
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   const [guides, setGuides] = useState(GUIDES);
@@ -396,6 +396,9 @@ export function Editor() {
   const adding = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
+  // Without a real card a quarter of the points is what still moves.
+  const isSlow = useWatch(engine, "engine.card")?.software;
+  const quality = chosenQuality ?? (isSlow ? "half" : "full");
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
   const layered = theirs.find((id) => id === wanted?.placement) ?? theirs[0];
   const its = { placement: layered, t: 0 };

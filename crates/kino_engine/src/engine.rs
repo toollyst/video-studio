@@ -375,7 +375,10 @@ impl Engine {
             remarks: &self.remarks,
             lines: &self.lines,
             wrong: &|project| self.album.borrow().wrong(project),
-            card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
+            card: &|| {
+                let gpu = &self.gpu;
+                (gpu.card_name(), gpu.largest_side(), gpu.is_software())
+            },
             play: &self.play,
             views: &|project| {
                 let pictures = self.album.borrow().answer(project);

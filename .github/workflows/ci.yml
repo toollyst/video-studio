@@ -206,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -246,7 +246,7 @@ jobs:
             sudo timeout -k 5 120 apt-get $QUICK install -yqq --no-install-recommends ffmpeg && exit
           done
           exit 1
-      - run: pnpm run browser --shard=${{ matrix.part }}/3
+      - run: pnpm run browser --shard=${{ matrix.part }}/5
         env:
           # How often a page is killed while it saves.
           KINO_KILLS: ${{ github.event_name == 'schedule' && 200 || 20 }}
