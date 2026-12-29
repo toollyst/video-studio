@@ -849,6 +849,11 @@ pub(crate) const FILM_AT: Shape = named!["FilmAt":
     t: OrNull(&Whole),
 ];
 
+pub(crate) const SCENE_END: Shape = named!["SceneEnds":
+    /// 0 when nothing happens in it.
+    t: Whole,
+];
+
 pub(crate) const FILM_WHERE: Shape = named!["FilmWhere":
     /// One for each moment, in the same order.
     moments: List(&Group(group![

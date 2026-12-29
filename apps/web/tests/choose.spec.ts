@@ -103,6 +103,26 @@ test("another press at the same place takes what is behind", async ({ page }) =>
   await expect(chosen(page)).toHaveCount(0);
 });
 
+test("what came in front since is the first one again", async ({ page }) => {
+  await open(page);
+  const { entities, placements } = JSON.parse(await call(page, "project.outline"));
+  const { id: entity } = entities.find(({ name }: { name: string }) => name === "Box");
+  const box = placements.find((one: { entity: string }) => one.entity === entity).id;
+  await press(page, THREE);
+  await expect(chosen(page)).toHaveText([/Box/]);
+  await call(page, "placement.delete", { placement: box });
+  await expect(chosen(page)).toHaveCount(0);
+  await page.waitForTimeout(450);
+  await press(page, THREE);
+  await expect(chosen(page)).toHaveText([/Ball/]);
+  // The box is back in front of it, and behind the ball there is only the floor.
+  await call(page, "history.undo");
+  await expect(rows(page).filter({ hasText: "Box" })).toHaveCount(1);
+  await page.waitForTimeout(450);
+  await press(page, THREE);
+  await expect(chosen(page)).toHaveText([/Box/]);
+});
+
 test("a box chooses what is in it, and the button on the right looks around", async ({
   page,
 }, info) => {

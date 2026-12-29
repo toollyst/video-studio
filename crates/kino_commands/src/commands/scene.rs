@@ -53,7 +53,8 @@ define! {
 }
 
 fn create(work: &mut Work, args: Create) -> Done {
-    let (id, name) = (args.id, args.name.0);
+    let (id, name) = (args.id, args.name.some()?);
+    let place = args.location_name.map(Called::some).transpose()?;
     let location = match (args.location, args.new_location) {
         (Some(old), None) => {
             there(work.project.locations.get(&old), "location", old)?;
@@ -63,7 +64,7 @@ fn create(work: &mut Work, args: Create) -> Done {
             let all = work.project.locations.values();
             let location = Location {
                 id,
-                name: args.location_name.map_or_else(|| name.clone(), |is| is.0),
+                name: place.unwrap_or_else(|| name.clone()),
                 order: at_the_end(all.map(|location| &location.order))?,
                 ..Location::default()
             };

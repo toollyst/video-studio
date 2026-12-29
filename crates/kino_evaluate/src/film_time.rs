@@ -6,6 +6,7 @@
 use kino_document::{Project, SceneId, Shot, ShotId};
 use kino_math::Time;
 
+use crate::differs::{end_of, marks_of, moments_of};
 use crate::film::{FilmFrames, ShotFrames, scene_of};
 use crate::longer::MOST;
 use crate::time_map::{scene_time, spans};
@@ -214,6 +215,28 @@ impl<'a> Shows<'a> {
         let all = self.parts.iter();
         all.map(|part| (part.is.shot, part.ends.map(Time::from_flicks)))
     }
+}
+
+/// All moments at which anything is said to happen in a scene.
+pub(crate) fn moments_in(project: &Project, scene: SceneId) -> Vec<Time> {
+    let said = moments_of(project, scene, |motion| {
+        marks_of(motion).into_iter().map(|(t, _)| t)
+    });
+    said.collect()
+}
+
+/// Until when there is anything to see in a scene: until it ends, anything is said to happen, or a
+/// shot shows it.
+#[must_use]
+pub fn goes_until(project: &Project, scene: SceneId) -> Time {
+    let last = moments_in(project, scene)
+        .into_iter()
+        .fold(end_of(project, scene), Time::max);
+    let shots = project.shots.values().map(|(_, shot)| shot);
+    let shots = shots.filter(|shot| scene_of(project, shot) == Some(scene));
+    let pieces = shots.flat_map(|shot| pieces(shot, [0, shot.length.flicks()]));
+    let ends = pieces.flat_map(|piece| piece.is).map(Time::from_flicks);
+    ends.fold(last, Time::max)
 }
 
 /// A shot in pieces, from one flick of it up to but not including another.

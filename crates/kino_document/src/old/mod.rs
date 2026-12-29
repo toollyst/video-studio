@@ -14,6 +14,7 @@ mod entity_5;
 mod entity_6;
 mod entity_7;
 mod film_1;
+mod lights;
 mod motion_1;
 mod motion_10;
 mod motion_2;
@@ -155,6 +156,9 @@ pub fn raise(kind: &str, from: u32, line: bool, json: &mut Json) -> Result<(), P
         let mut now = json.clone();
         change(&mut now).map_err(|problem| wrong(&problem.to_string()))?;
         *json = now;
+    }
+    if kind == "entity" && from <= 6 && !line {
+        lights::go_on(json)?;
     }
     Ok(())
 }

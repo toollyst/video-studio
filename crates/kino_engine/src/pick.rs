@@ -372,6 +372,30 @@ mod tests {
     use crate::here_tests::{Dice, between, points_of};
 
     #[test]
+    fn what_is_too_clear_to_be_seen_is_not_picked() {
+        let text = include_str!("../../../tests/commands/two-shots.txt");
+        let files = kino_commands::run_file(&Files::new(), text).unwrap().files;
+        let project = Project::open(&files).unwrap().0;
+        let scene = *project.scenes.keys().next().unwrap();
+        let camera = Through::Camera(project.placements.keys().nth(3).copied());
+        let mut is = evaluate_scene(&project, scene, camera, Time::default());
+        let mut kept = Kept::default();
+        let whole = Part::new([0.0, 0.0, 1.0, 1.0]);
+        for (opacity, seen) in [(0.0, false), (0.49, false), (0.5, true), (1.0, true)] {
+            let still = Arc::make_mut(&mut is.moment.still);
+            let things = still.iter_mut().chain(&mut is.moment.things);
+            things.for_each(|thing| thing.surface.opacity = opacity);
+            let any = (0..81).any(|n| {
+                let point = [n % 9, n / 9].map(|x| f64::from(x) / 8.0);
+                !hits(&mut kept, &is, point, 1.5).is_empty()
+            });
+            assert_eq!(any, seen, "{opacity}");
+            let within = whole.covered(&mut kept, &is, 1.5);
+            assert_eq!(!within.is_empty(), seen, "{opacity}");
+        }
+    }
+
+    #[test]
     fn what_is_seen_is_what_is_picked() {
         let text = include_str!("../../../tests/commands/two-shots.txt");
         let files = kino_commands::run_file(&Files::new(), text).unwrap().files;

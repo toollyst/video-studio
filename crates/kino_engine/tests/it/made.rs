@@ -251,7 +251,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
     let is = evaluate_scene(&project, scene, None, Time::default());
     assert_eq!(is.left_out, left_out);
     assert_eq!(is.moment.all().count() + left_out.len(), 1000);
-    for why in ["no size", "too large", "too far"] {
+    for why in ["no size", "too large to be drawn", "larger than anything"] {
         let named = left_out.iter().filter(|(_, say)| say.contains(why));
         assert!(named.count() > 20, "{why}");
     }

@@ -52,7 +52,7 @@ fn create(work: &mut Work, args: Create) -> Done {
     let usual = Data::default();
     let data = Data {
         id: args.id,
-        name: args.name.0,
+        name: args.name.some()?,
         mime: args.mime.unwrap_or(usual.mime),
         item: args.item.unwrap_or(usual.item),
         word: args.word.unwrap_or(usual.word),

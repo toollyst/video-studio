@@ -57,6 +57,12 @@ test("what is wrong is listed, found and corrected", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("refused.png") });
   await expect(heading).toHaveText("Problems (2)");
 
+  // Whoever chooses something else sees the fields of that.
+  await page.getByRole("button", { name: "Ball (prop)" }).click();
+  await expect(page.getByRole("group", { name: "All fields of Ball" })).toBeVisible();
+  await expect(field("number")).toHaveCount(0);
+  await expect(field("name")).toHaveValue('"Ball"');
+
   page.on("dialog", (dialog) => dialog.accept());
   await open(page, "tests/projects/two-shots");
   await expect(heading).toHaveCount(0);

@@ -5,8 +5,9 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, ExposureOf, FacingOf, FieldsOf, FilmAt,
     FilmWhere, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, LensOf,
-    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SnapOf, SoundsOf,
-    StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing,
+    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SceneEnd, SnapOf,
+    SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
+    WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -123,6 +124,9 @@ pub struct Around<'a> {
 /// {"name":"film.where", "args":{"film":"fi_…", "scene":"sc_…", "moments":[0,2822400000]}}
 /// {"moments":[{"seen":[{"shot":"sh_…", "from":0, "to":0, "frame":0}], "beside":null},
 ///             {"seen":[], "beside":{"shot":"sh_…", "by":1058400001, "T":3528000000}}]}
+///
+/// {"name":"scene.end", "args":{"scene":"sc_…"}}
+/// {"t":2822400000}
 ///
 /// {"name":"timeline.rows", "args":{"film":"fi_…"}}
 /// {"rows":[{"placement":"pl_…", "scene":"sc_…", "bars":[[0,1763999999]],
@@ -254,6 +258,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "film.frames" => film::answer_frames(project, FramesOf::read(args)?.film),
         "film.at" => rows::answer_at(project, &FilmAt::read(args)?),
         "film.where" => rows::answer_where(project, &FilmWhere::read(args)?),
+        "scene.end" => rows::answer_end(project, &SceneEnd::read(args)?),
         "timeline.rows" => rows::answer_rows(project, TimelineRows::read(args)?),
         "film.framesAt" => film::answer_frames_at(project, &FramesAt::read(args)?),
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
@@ -347,7 +352,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

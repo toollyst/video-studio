@@ -208,6 +208,35 @@ fn what_an_edit_was_about_can_be_gone() {
     assert_eq!(loose, [format!("en_{nobody}")]);
 }
 
+/// A film that was finished without shadows looks the same when it is made once more.
+#[test]
+fn a_light_from_before_shines_through_everything() {
+    let shadows = |version: u32, body: &str| {
+        let mut files = with("\"locked\":false");
+        let text = str::from_utf8(&files[JSON]).unwrap();
+        let text = text.replace("entity/1", &format!("entity/{version}"));
+        let text = text.replace("\"group\"", "\"light\"");
+        let text = text.replace("\"body\":{}", &format!("\"body\":{body}"));
+        files.insert(JSON.into(), text.into());
+        let (project, _) = open(&files);
+        match &project.entities.values().next().unwrap().body {
+            Body::Sun(is) => is.params.shadows,
+            Body::Bulb(is) => is.params.shadows,
+            Body::Spot(is) => is.params.shadows,
+            other => panic!("{other:?}"),
+        }
+    };
+    for body in [
+        r#"{"shape":"sun"}"#,
+        r#"{"shape":"sun","params":{"power":5}}"#,
+        r#"{"shape":"point","params":{"power":5}}"#,
+        r#"{"shape":"spot","params":{"cone":30}}"#,
+    ] {
+        let all = [1, 5, 6, 7].map(|version| shadows(version, body));
+        assert_eq!(all, [false, false, false, true], "{body}");
+    }
+}
+
 #[test]
 fn every_value_of_a_material_has_one_name() {
     let names: BTreeSet<&str> = OPENPBR.iter().map(|one| one.name).collect();

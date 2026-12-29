@@ -316,9 +316,12 @@ fn names_are_one_line_and_composed() {
         ("a\\r\\nb", "a b"),
         ("  문  짝 ", "문  짝"),
         ("한　칸", "한　칸"),
-        ("", ""),
     ] {
         assert_eq!(named(given).unwrap(), is);
+    }
+    for given in ["", "  ", "\\n\\t"] {
+        let why = named(given).unwrap_err();
+        assert_eq!(why.say, "a name has at least one letter");
     }
     let long = "문".repeat(200);
     assert_eq!(named(&long).unwrap(), long);
@@ -393,4 +396,31 @@ fn thousands_are_deleted_at_once() {
     assert!(world.project.to_files() == before);
     println!("10,000 deleted in {took:?}");
     assert!(took.as_secs() < 5, "{took:?}");
+}
+
+/// Nobody finds what has no name in a list.
+#[test]
+fn nothing_gets_an_empty_name() {
+    let mut world = World::new();
+    let before = world.project.to_files();
+    let location = *world.project.locations.keys().next().unwrap();
+    for name in ["", "   "] {
+        for (command, rest) in [
+            ("project.rename", String::new()),
+            (
+                "film.create",
+                r#","id":"fi_00000000000000000000000001""#.into(),
+            ),
+            (
+                "scene.create",
+                format!(r#","id":"sc_00000000000000000000000001","location":"{location}""#),
+            ),
+            ("entity.rename", format!(r#","entity":"{BOX}""#)),
+        ] {
+            let args = format!(r#"{{"name":"{name}"{rest}}}"#);
+            let why = world.run(command, &args).unwrap_err();
+            assert_eq!(why.say, "a name has at least one letter", "{command}");
+        }
+    }
+    assert!(world.project.to_files() == before);
 }

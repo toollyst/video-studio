@@ -36,6 +36,15 @@ use crate::json::{Is, Json, read};
 use crate::records::{Layer, Motion, Placement};
 use crate::scene_records::{Home, Rig, RigPart, Row};
 
+/// No length goes further than this, in metres: as far as light comes in a year, and with room for
+/// everything around a sun. Beyond the thousandfold of it a graphics card cannot square it.
+pub const FAR: f64 = 1e16;
+
+/// Whether a length is beyond that.
+pub(crate) fn is_beyond(x: f64) -> bool {
+    x.is_nan() || x.abs() > FAR
+}
+
 /// A rule, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[allow(missing_docs)]

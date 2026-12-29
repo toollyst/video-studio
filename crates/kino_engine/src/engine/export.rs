@@ -153,6 +153,11 @@ impl Engine {
         if is_ready {
             let album = self.album.borrow();
             let mut not_shown = export.not_shown.borrow_mut();
+            // The file is made all the same: somebody may want to see how long everything is.
+            if let (Some(why), Some((_, shot))) = (&is.nothing, export.project.shots.get(&is.shot))
+            {
+                not_shown.insert((format!("shot {}", shot.number), why.clone()));
+            }
             not_shown.extend(album.missing(&export.project, &is.at));
             not_shown.extend(album.coarser(&export.project, &who));
         }
