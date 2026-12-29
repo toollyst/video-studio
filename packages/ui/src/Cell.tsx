@@ -3,7 +3,6 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   memo,
-  type RefObject,
   useLayoutEffect,
   useRef,
 } from "react";
@@ -48,11 +47,9 @@ export function useRow<T, Its extends Turn = Turn>(row: Row<T, Its>) {
     if (now.current.about === row.about) Object.assign(now.current, row);
     else now.current = row;
   });
-  const going = useRef(0);
   const last = useRef<Promise<unknown>>(Promise.resolve());
   /** One after another, or the second would bring back what was there before the first. */
   const send = useSteady((at: number, text: string, alone: boolean) => {
-    going.current++;
     const its = now.current;
     const turn = its.turn?.();
     const mine = async () => {
@@ -68,10 +65,10 @@ export function useRow<T, Its extends Turn = Turn>(row: Row<T, Its>) {
       return done;
     };
     const sent = last.current.then(mine).finally(turn?.done);
-    last.current = sent.catch(() => {}).finally(() => going.current--);
+    last.current = sent.catch(() => {});
     return sent;
   });
-  return { now, going, last, send };
+  return { now, last, send };
 }
 
 type CellProps = {
@@ -86,7 +83,6 @@ type CellProps = {
   whole?: boolean | undefined;
   /** Whether nothing can be typed. */
   off?: boolean;
-  going: RefObject<number>;
   send: (at: number, text: string, alone: boolean) => Promise<boolean>;
   /** When a hand can drag it: what the page calls that, and how it begins. */
   pulls?: string | undefined;
@@ -95,7 +91,7 @@ type CellProps = {
 
 /** A field with its name. It is only drawn again when it is another text itself. */
 export const Cell = memo(function Cell(props: CellProps) {
-  const { label, at, is, does, list, hint, title, whole, off, going, send, pulls, begin } = props;
+  const { label, at, is, does, list, hint, title, whole, off, send, pulls, begin } = props;
   const box = useRef<HTMLSpanElement>(null);
   const input = () => box.current?.querySelector("input");
   const isIn = () => input()?.ownerDocument.activeElement === input();
@@ -152,7 +148,6 @@ export const Cell = memo(function Cell(props: CellProps) {
         aria-label={label}
         is={is}
         send={(text, alone) => send(at, text, alone)}
-        beside={going}
         list={list}
         placeholder={hint}
         title={title}
@@ -167,14 +162,13 @@ export const Cell = memo(function Cell(props: CellProps) {
 type FieldProps = {
   is: string;
   send: Typed["send"];
-  beside: RefObject<number>;
   does: string;
   /** What comes after each time that it is drawn. */
   again?: (() => void) | undefined;
 } & ComponentProps<"input">;
 
-function Field({ is, send, beside, does, again, ...about }: FieldProps) {
-  const typed = useTyped(is, send, false, beside);
+function Field({ is, send, does, again, ...about }: FieldProps) {
+  const typed = useTyped(is, send);
   useLayoutEffect(() => again?.());
   return <input {...about} {...typed} data-do={does} />;
 }

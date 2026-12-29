@@ -33,6 +33,8 @@ pub struct Mesh {
     pub uvs: Vec<[f32; 2]>,
     /// Three points each, counterclockwise when seen from outside.
     pub triangles: Vec<[u32; 3]>,
+    /// Whether it has an inside that nobody sees from outside, see [`Model::is_closed`].
+    pub closed: bool,
 }
 
 /// The box of [`Model::block`] as it is drawn.
@@ -109,6 +111,43 @@ mod tests {
         assert_eq!(ball(1.0, 0, 0), ball(1.0, 3, 2));
         assert_eq!(ball(1.0, 5000, 3), ball(1.0, 1024, 3));
         volume(&ball(1.0, 3, 2));
+    }
+
+    #[test]
+    fn it_is_known_what_has_an_inside() {
+        let long = [2.0, 1.0, 4.0];
+        let mut all = vec![
+            Model::block([1.0, 2.0, 3.0]),
+            Model::rounded(long, 0.2, 4),
+            Model::stairs(long, 7),
+            Model::ramp(long),
+        ];
+        for (around, up) in [(3, 2), (4, 3), (64, 32)] {
+            all.push(Model::ball(0.5, around, up));
+            all.push(Model::cylinder(0.5, 1.0, around));
+            all.push(Model::cone(0.5, 1.0, around));
+            all.push(Model::capsule(0.5, 1.0, around, up));
+        }
+        for (at, mut model) in all.into_iter().enumerate() {
+            assert!(model.is_closed(), "{at}");
+            assert!(model.draw(0).mesh.closed, "{at}");
+            // Inside out it has none.
+            let mut begin = 0;
+            let corners = model.corners.clone();
+            for size in &model.sizes {
+                let end = begin + *size as usize;
+                model.corners[begin..end].reverse();
+                begin = end;
+            }
+            assert!(!model.is_closed(), "{at}");
+            model.corners = corners;
+            // One face is missing.
+            let last = model.sizes.pop().unwrap() as usize;
+            model.corners.truncate(model.corners.len() - last);
+            assert!(!model.is_closed(), "{at}");
+        }
+        assert!(!plane([4.0, 2.0]).closed);
+        assert!(!Model::default().is_closed());
     }
 
     #[test]

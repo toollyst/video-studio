@@ -51,6 +51,17 @@ test("a thing throws a shadow, unless it or the sun does not", async ({ page }, 
   await page.keyboard.press("Control+z");
   await expect(field(page, "Shadow over time")).not.toBeChecked();
 
+  // Nothing throws one in the sun that every scene has.
+  const day = field(page, "Shadows of the sun, as long as none stands in the scene");
+  await expect(day).toBeChecked();
+  await day.click();
+  await expect(day).not.toBeChecked();
+  const bare = await another(page, was);
+  await page.screenshot({ path: info.outputPath("bare.png") });
+  await page.keyboard.press("Control+z");
+  await expect(day).toBeChecked();
+  await expect.poll(() => looks(page)).toBe(was);
+
   // A sun of their own instead of the one that every scene has.
   await press(page, "+ Make");
   await press(page, "Sun");
@@ -62,6 +73,6 @@ test("a thing throws a shadow, unless it or the sun does not", async ({ page }, 
   await field(page, "Shadows").click();
   await expect(field(page, "Shadows")).not.toBeChecked();
   const all = await another(page, lit);
-  expect(new Set([was, without, lit, all]).size).toBe(4);
+  expect(new Set([was, without, bare, lit, all]).size).toBe(5);
   await page.screenshot({ path: info.outputPath("no-shadow.png") });
 });

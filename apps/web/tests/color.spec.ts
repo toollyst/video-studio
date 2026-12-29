@@ -72,20 +72,22 @@ async function shows(page: Page, picture: Buffer, wanted = true) {
 test("every transform makes the picture it makes outside of the browser", async ({ page }) => {
   const shots = page.locator("[data-shot] canvas:not([data-drawn='0'])");
   const strip = () => shots.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
-  const strips = new Set<string>();
+  await expect(shots).toBeVisible();
+  const first = await strip();
   for (const [id, name] of [
     ["agx", "AgX"],
     ["plain", "As it is"],
     ["aces2", "ACES 2.0"],
   ] as const) {
+    const before = await strip();
     await room(page, "color");
     await page.getByRole("combobox", { name: "Color transform" }).selectOption(name);
     await room(page, "place");
     await matches(page, id);
-    // The small pictures are other ones as well.
-    await expect.poll(async () => strips.has(await strip())).toBe(false);
-    strips.add(await strip());
+    // The small pictures are other ones as well, only maybe a little later.
+    await expect.poll(async () => (await strip()) === before).toBe(false);
   }
+  expect(await strip()).toBe(first);
 });
 
 test("a hand sees what it does to the light, and takes it back in one step", async ({

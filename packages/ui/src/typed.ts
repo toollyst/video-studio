@@ -1,7 +1,6 @@
 import {
   type ChangeEvent,
   type KeyboardEvent,
-  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -40,15 +39,11 @@ const isThere = ({ text, over }: Typed, is: string) => is === text || !over.incl
 /**
  * What is typed in a field until it is sent, to what it was typed for. That happens once: with
  * Enter, when something else is pressed, or when the field is left or goes away. Escape drops
- * it. When it is refused, or changes in another way, the field shows what is there, and with
- * `keeps` what was refused stays. `beside` counts what is on its way from here and beside it.
+ * it. When it is refused the field shows what is there, and with `keeps` what was refused stays.
+ * What is there can change while somebody types, like with every picture of a film that plays.
+ * Then what is typed stays.
  */
-export function useTyped(
-  is: string,
-  send: Typed["send"],
-  keeps = false,
-  beside?: RefObject<number>,
-) {
+export function useTyped(is: string, send: Typed["send"], keeps = false) {
   const [typed, setTyped] = useState<Typed>();
   /** The same, as long as it is not sent. React does not tell a field that goes away of its end. */
   const held = useRef<Typed>(undefined);
@@ -69,10 +64,9 @@ export function useTyped(
     if (done.current && isThere(done.current, is)) drop(done.current);
     const mine = held.current;
     if (!mine || mine.over.includes(is)) return;
-    // What is taken beside it can change this one as well, and a hand is still typing here.
-    held.current = beside?.current ? { ...mine, over: [going.current, is] } : undefined;
+    held.current = { ...mine, over: [going.current, is] };
     setTyped(held.current);
-  }, [is, beside, drop]);
+  }, [is, drop]);
   const go = useCallback(
     async (alone = false) => {
       const mine = held.current;

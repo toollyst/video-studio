@@ -2087,6 +2087,8 @@ export type Args = {
     scene: string;
     /** 1 is all of it, 0.5 half of it and 0 none. Without it it is all. */
     daylight?: number | null | undefined;
+    /** Whether things throw shadows in the sun that the scene has as long as none stands there. Without it that stays as it is. */
+    shadows?: boolean | null | undefined;
   };
   /** Says how bright a scene is for all cameras that keep to it: with which exposure value, at ISO 100, its pictures are as they should be. A sunny day has 15, a room about 6 and a night in a street about 2. */
   "scene.setExposure": {
@@ -4097,6 +4099,8 @@ export type SceneRow = {
   /** With which exposure value its pictures are as bright as they should be. */
   exposure: number;
   daylight: number;
+  /** Whether things throw shadows in the sun that it has as long as none stands there. */
+  sunShadows: boolean;
 };
 
 export type Settings = {

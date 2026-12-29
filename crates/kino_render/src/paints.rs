@@ -38,11 +38,29 @@ enum State {
     Wrong(Wrong),
 }
 
-/// What draws surfaces with a paint: those without pictures, those with, and those with pictures
-/// and holes. The first three are for where nothing throws a shadow, which is a good deal less to
-/// calculate. Each is only made once somebody needs it, because a card can take a second for it.
-#[derive(Clone, Default)]
-struct Ready([[Option<wgpu::RenderPipeline>; 3]; 2]);
+/// Which faces of something are drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sides {
+    Both,
+    Front,
+    /// The front of what is mirrored, whose faces go around the other way.
+    Mirrored,
+}
+
+/// How surfaces with one paint are drawn, one after another for each kind.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Way {
+    /// Whether something throws a shadow. Without that it is a good deal less to calculate.
+    pub(crate) shaded: bool,
+    pub(crate) sides: Sides,
+    pub(crate) pictured: bool,
+    /// Whether there can be holes in it.
+    pub(crate) holes: bool,
+}
+
+/// What draws surfaces with a paint. Each is only made once somebody needs it, because a card can
+/// take a second for it.
+type Ready = Vec<(Way, wgpu::RenderPipeline)>;
 
 /// What has to be known of a thing to draw where it is and nothing else.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -115,8 +133,7 @@ impl Wake for Bell {
 
 /// What a paint is drawn with now.
 pub(crate) enum Now {
-    /// Without pictures, and with them: without holes and with them.
-    Ready(wgpu::RenderPipeline, [Option<wgpu::RenderPipeline>; 2]),
+    Ready(wgpu::RenderPipeline),
     Waiting(wgpu::RenderPipeline),
     Wrong(wgpu::RenderPipeline, WrongPaint),
 }
@@ -226,7 +243,8 @@ impl Paints {
         let alone = shader(gpu, name, programs.alone.clone());
         let whole = shader(gpu, name, programs.whole.clone());
         let point = Some((point(paint.cuts()), Some(self.0.format)));
-        let pipeline = pipeline(gpu, &self.0.bare, point, (&whole, false));
+        let sides = first([paint.pushes(), paint.cuts()]);
+        let pipeline = pipeline(gpu, &self.0.bare, point, (&whole, false, sides));
         let failed = scope.pop();
         State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
     }
@@ -235,7 +253,7 @@ impl Paints {
     /// none, nobody has to wait any more.
     pub(crate) fn look(&self) -> usize {
         let (mut waiting, waker) = (0, Waker::from(self.0.bell.clone()));
-        for (_, state, _) in &mut self.0.all.borrow_mut().made {
+        for (_, state, does) in &mut self.0.all.borrow_mut().made {
             if let State::Waiting(answer, pipeline) = state {
                 *state = match answer.as_mut().poll(&mut Context::from_waker(&waker)) {
                     Poll::Pending => {
@@ -243,8 +261,13 @@ impl Paints {
                         continue;
                     }
                     Poll::Ready(None) => {
-                        let bare = Some(pipeline.clone());
-                        State::Ready(Ready([[bare, None, None], [None, None, None]]))
+                        let way = Way {
+                            shaded: false,
+                            sides: first(*does),
+                            pictured: false,
+                            holes: does[1],
+                        };
+                        State::Ready(vec![(way, pipeline.clone())])
                     }
                     Poll::Ready(Some(wrong)) => State::Wrong(wrong),
                 };
@@ -272,11 +295,10 @@ impl Paints {
         })
     }
 
-    /// One that was never put here is wrong too. `pictured` is whether pictures are on some of the
-    /// surfaces that have it: on those that have no holes, and on those that can have some.
-    /// `shaded` is whether there are shadows.
-    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, pictured: [bool; 2], shaded: bool) -> Now {
+    /// One that was never put here is wrong too.
+    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, way: Way) -> Now {
         let All { names, made } = &mut *self.0.all.borrow_mut();
+        let shaded = way.shaded;
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
             Now::Wrong(
@@ -288,20 +310,15 @@ impl Paints {
             let why = "there is no such paint".into();
             return wrong(&key.0.to_string(), Wrong { line: 1, why });
         };
-        let (text, state, [_, cuts]) = &mut made[*at];
+        let (text, state, _) = &mut made[*at];
         match state {
-            State::Ready(Ready(ready)) => {
-                let [bare, plain, holes] = &mut ready[usize::from(shaded)];
-                let get = |there: &mut Option<_>, kind| {
-                    let make = || self.more(gpu, (name, text), kind, shaded);
-                    there.get_or_insert_with(make).clone()
-                };
-                let [without, with] = pictured;
-                let pictured = [
-                    without.then(|| get(plain, (false, true))),
-                    with.then(|| get(holes, (true, true))),
-                ];
-                Now::Ready(get(bare, (*cuts, false)), pictured)
+            State::Ready(ready) => {
+                if let Some((_, there)) = ready.iter().find(|(is, _)| *is == way) {
+                    return Now::Ready(there.clone());
+                }
+                let new = self.more(gpu, (name, text), way);
+                ready.push((way, new.clone()));
+                Now::Ready(new)
             }
             State::Waiting(..) => Now::Waiting(self.fixed(gpu, false, shaded)),
             State::Wrong(why) => wrong(name, why.clone()),
@@ -317,30 +334,24 @@ impl Paints {
             let whole = programs.map(|programs| programs.whole).unwrap_or_default();
             let point = Some((point(false), Some(self.0.format)));
             let shader = shader(gpu, "fixed", whole);
-            pipeline(gpu, &self.0.bare, point, (&shader, shaded))
+            pipeline(gpu, &self.0.bare, point, (&shader, shaded, Sides::Both))
         };
         there.get_or_insert_with(make).clone()
     }
 
     /// For a paint that the card found good. Then this is good as well, so nobody waits for it.
-    fn more(
-        &self,
-        gpu: &Gpu,
-        (name, text): (&str, &str),
-        (holes, pictured): (bool, bool),
-        shaded: bool,
-    ) -> wgpu::RenderPipeline {
+    fn more(&self, gpu: &Gpu, (name, text): (&str, &str), way: Way) -> wgpu::RenderPipeline {
         let (name, text) = (name.into(), text.into());
         let paint = Paint { name, text };
-        let programs = paint.programs(LIGHT, &REST, pictured);
+        let programs = paint.programs(LIGHT, &REST, way.pictured);
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
         let shader = shader(gpu, &paint.name, whole);
-        let point = Some((point(holes), Some(self.0.format)));
-        let layout = match pictured {
+        let point = Some((point(way.holes), Some(self.0.format)));
+        let layout = match way.pictured {
             true => &self.0.pictured,
             false => &self.0.bare,
         };
-        pipeline(gpu, layout, point, (&shader, shaded))
+        pipeline(gpu, layout, point, (&shader, way.shaded, way.sides))
     }
 
     /// What draws exactly the points that [`Paints::now`] draws of something with this paint, but
@@ -378,7 +389,7 @@ impl Paints {
             false => &self.0.bare,
         };
         let shader = shader(gpu, "places", whole);
-        let pipeline = pipeline(gpu, layout, point, (&shader, true));
+        let pipeline = pipeline(gpu, layout, point, (&shader, true, Sides::Both));
         places.push((which, pipeline.clone()));
         (pipeline, is_pictured)
     }
@@ -455,7 +466,7 @@ impl Paints {
     #[cfg(test)]
     pub(crate) fn made(&self) -> usize {
         let both = |state: &State| match state {
-            State::Ready(Ready(ready)) => ready.iter().flatten().flatten().count(),
+            State::Ready(ready) => ready.len(),
             _ => 1,
         };
         let all = self.0.all.borrow();
@@ -509,6 +520,14 @@ pub(crate) fn shader(gpu: &Gpu, name: &str, program: String) -> wgpu::ShaderModu
     gpu.device.create_shader_module(shader)
 }
 
+/// The sides that most things show whose paint pushes them, or makes holes in them, or not.
+fn first([pushes, cuts]: [bool; 2]) -> Sides {
+    match pushes || cuts {
+        true => Sides::Both,
+        false => Sides::Front,
+    }
+}
+
 /// What draws the colours of what can have holes, or has none.
 fn point(holes: bool) -> &'static str {
     match holes {
@@ -522,7 +541,7 @@ fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
     point: Option<(&str, Option<wgpu::TextureFormat>)>,
-    (shader, shaded): (&wgpu::ShaderModule, bool),
+    (shader, shaded, sides): (&wgpu::ShaderModule, bool, Sides),
 ) -> wgpu::RenderPipeline {
     let constants = [("kino_has_shadows", 0.0)];
     let target = point.and_then(|(_, format)| format);
@@ -548,7 +567,14 @@ fn pipeline(
             compilation_options: Default::default(),
             buffers: &buffers,
         },
-        primitive: Default::default(),
+        primitive: wgpu::PrimitiveState {
+            cull_mode: match sides {
+                Sides::Both => None,
+                Sides::Front => Some(wgpu::Face::Back),
+                Sides::Mirrored => Some(wgpu::Face::Front),
+            },
+            ..Default::default()
+        },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
             depth_write_enabled: Some(true),

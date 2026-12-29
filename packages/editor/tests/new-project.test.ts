@@ -123,6 +123,7 @@ function newProject(sky: "day" | "color"): Outline {
         skyColor: null,
         exposure: 15,
         daylight: 1,
+        sunShadows: true,
       },
     ],
     films: [

@@ -41,6 +41,8 @@ pub(crate) struct OnCard {
     pub(crate) tightest: f32,
     /// The least and the most of all its places along each axis.
     pub(crate) ends: [[f32; 3]; 2],
+    /// Whether nobody sees one of its faces from behind, except from inside.
+    pub(crate) closed: bool,
 }
 
 impl Meshes {
@@ -165,6 +167,7 @@ fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
         uvs: !mesh.uvs.is_empty(),
         tightest: crate::needs::tightest(mesh),
         ends,
+        closed: mesh.closed,
     })
 }
 

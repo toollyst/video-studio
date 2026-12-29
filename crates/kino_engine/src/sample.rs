@@ -2,6 +2,7 @@
 
 use std::f64::consts::PI;
 
+use kino_evaluate::Daylight;
 use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::color::Space;
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, pow, sin, subtract, unit};
@@ -64,13 +65,13 @@ pub fn sample(time: Time) -> Moment {
         },
         ..Moment::default()
     };
-    daylight(&mut moment, 1.0);
+    daylight(&mut moment, Daylight::default());
     moment
 }
 
-/// The sky and something behind everything, and a sun when there is none. Of all of that `much`
-/// comes in: 1 is as on a day outside, and 0 is nothing.
-pub fn daylight(moment: &mut Moment, much: f32) {
+/// The sky and something behind everything, and a sun when there is none, as much as comes in.
+pub fn daylight(moment: &mut Moment, is: Daylight) {
+    let much = is.much as f32;
     let sun = |light: &Light| matches!(light, Light::Sun { .. });
     if much <= 0.0 {
         moment.background = Behind::Light([0.0; 3]);
@@ -81,7 +82,7 @@ pub fn daylight(moment: &mut Moment, much: f32) {
             toward: [0.5, 0.8, 0.6],
             lux: 100_000.0 * much,
             color: [1.0, 1.0, 1.0],
-            shadows: true,
+            shadows: is.shadows,
         });
     }
     moment.lights.push(Light::Around {
