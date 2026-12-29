@@ -738,7 +738,7 @@ impl Engine {
             self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
         }
         if is_scene {
-            daylight(&mut all.moment, all.daylight.unwrap_or(1.0) as f32);
+            daylight(&mut all.moment, all.daylight.unwrap_or_default());
             // The light stays, so that what is put in front of a color is not black.
             if let Some(sky) = all.sky {
                 all.moment.background = Behind::Screen(sky);

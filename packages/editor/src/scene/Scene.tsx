@@ -103,7 +103,21 @@ export function Scene(props: Props) {
             does="scene.setDaylight"
             args={([daylight]) => ({ scene: now.id, daylight })}
           />{" "}
-          0 in a room without windows, where only lamps shine
+          0 in a room without windows, where only lamps shine{" "}
+          <label>
+            <input
+              type="checkbox"
+              data-do="scene.setDaylight"
+              checked={now.sunShadows}
+              onChange={({ target }) =>
+                run({
+                  name: "scene.setDaylight",
+                  args: { scene: now.id, daylight: now.daylight, shadows: target.checked },
+                })
+              }
+            />
+            Shadows of the sun, as long as none stands in the scene
+          </label>
         </p>
       )}
       <h2>Scenes</h2>

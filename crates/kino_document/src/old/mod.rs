@@ -35,6 +35,7 @@ mod project_2;
 mod project_3;
 mod scene_1;
 mod scene_2;
+mod scene_3;
 mod set_1;
 mod set_10;
 mod set_11;
@@ -76,7 +77,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 51] = [
+const ALL: [Raise; 52] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -128,6 +129,7 @@ const ALL: [Raise; 51] = [
     placements_5::RAISE,
     project_3::RAISE,
     scene_2::RAISE,
+    scene_3::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {
@@ -157,9 +159,11 @@ pub fn raise(kind: &str, from: u32, line: bool, json: &mut Json) -> Result<(), P
         change(&mut now).map_err(|problem| wrong(&problem.to_string()))?;
         *json = now;
     }
-    if kind == "entity" && from <= 6 && !line {
-        lights::go_on(json)?;
-    }
+    match kind {
+        "entity" if from <= 6 && !line => lights::go_on(json),
+        "scene" if from <= 2 && !line => put(json, "sunShadows", Json::read("false", json.line)?),
+        _ => Ok(()),
+    }?;
     Ok(())
 }
 

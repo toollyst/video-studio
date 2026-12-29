@@ -817,8 +817,9 @@ export function Editor() {
   async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | InTheWay>) {
     setTrouble(undefined);
     stop();
+    const engine = running.current;
     try {
-      if (!running.current) return;
+      if (!engine) return;
       // What was typed right before still belongs to the one that is open.
       await typedFirst(() => {});
       // It can stop meanwhile, and then this was not done.
@@ -839,17 +840,18 @@ export function Editor() {
       setBegins(false);
       return opened;
     } catch (error) {
-      refuse(error);
+      refuse(running.current === engine ? error : MISSING);
     }
   }
 
   async function startNew(kind: "3d" | "flat", color?: number[]) {
-    // Those in the browser count too. When nobody can read them, or it takes long, they do not.
-    const read = running.current?.keeps ? store.list().catch(() => []) : [];
-    const soon = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000));
-    const kept = (await Promise.race([read, soon])).map(({ name }) => name);
-    const name = untitled([...names.current, ...kept]);
-    const make = async (engine: Engine) => engine.create(kind, name, color);
+    const make = async (engine: Engine) => {
+      // Those in the browser count too. When nobody can read them, or it takes long, they do not.
+      const read = engine.keeps ? store.list().catch(() => []) : [];
+      const soon = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000));
+      const kept = (await Promise.race([read, soon])).map(({ name }) => name);
+      return engine.create(kind, untitled([...names.current, ...kept]), color);
+    };
     return open(async (engine, lose) => engine.open(await make(engine), lose));
   }
 

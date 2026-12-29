@@ -237,6 +237,26 @@ fn a_light_from_before_shines_through_everything() {
     }
 }
 
+/// The same for the sun that a scene has of its own.
+#[test]
+fn the_sun_of_a_scene_from_before_shines_through_everything() {
+    let files = Project::open(&with("\"locked\":false")).unwrap().0;
+    let mut files = files.to_files();
+    let scene = "{\"format\":\"scene/N\",\"id\":\"sc_00000000000000000000000001\",\"name\":\"\",\
+        \"number\":\"1\",\"order\":\"a0\",\"location\":\"lo_00000000000000000000000001\"}";
+    let mut shadows = |version: u32| {
+        let text = scene.replace("/N", &format!("/{version}"));
+        let path = "scenes/sc_00000000000000000000000001/scene.json";
+        files.insert(path.into(), text.into());
+        let project = Project::open(&files).unwrap().0;
+        let again = Project::open(&project.to_files()).unwrap().0;
+        let is = |of: &Project| of.scenes.values().next().unwrap().sun_shadows;
+        assert_eq!(is(&project), is(&again));
+        is(&project)
+    };
+    assert_eq!([1, 2, 3, 4].map(&mut shadows), [false, false, true, true]);
+}
+
 #[test]
 fn every_value_of_a_material_has_one_name() {
     let names: BTreeSet<&str> = OPENPBR.iter().map(|one| one.name).collect();

@@ -1570,6 +1570,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       scene: "The scene.",
       daylight: "1 is all of it, 0.5 half of it and 0 none. Without it it is all.",
+      shadows: "Whether things throw shadows in the sun that the scene has as long as none stands there. Without it that stays as it is.",
     },
   },
   "scene.setExposure": {

@@ -21,6 +21,33 @@ pub fn daylight_of(scene: &Scene) -> f64 {
     is.copied().map_or(1.0, |is| possible(is).max(0.0))
 }
 
+/// The light of the day in a scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Daylight {
+    /// 1 is all of it, and 0 is none.
+    pub much: f64,
+    /// Whether things throw shadows in the sun that a scene has as long as none stands there.
+    pub shadows: bool,
+}
+
+impl Default for Daylight {
+    fn default() -> Self {
+        Self {
+            much: 1.0,
+            shadows: true,
+        }
+    }
+}
+
+impl Daylight {
+    pub(crate) fn of(scene: &Scene) -> Self {
+        Self {
+            much: daylight_of(scene),
+            shadows: scene.sun_shadows,
+        }
+    }
+}
+
 pub(crate) fn scene_ev(project: &Project, scene: SceneId) -> f64 {
     project.scenes.get(&scene).map_or(Camera::SUNNY, ev_of)
 }
