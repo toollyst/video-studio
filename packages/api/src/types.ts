@@ -451,7 +451,7 @@ export type Args = {
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
   };
-  /** Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, only this moment of its path and of its angles is another one then. */
+  /** Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, its path and its angles get a point at this moment: those that are there already stay, and after the last one it goes on looking the way it looks here. */
   "camera.aim": {
     /** The camera in the scene. */
     camera: string;

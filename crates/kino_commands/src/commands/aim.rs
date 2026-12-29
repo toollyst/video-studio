@@ -12,7 +12,8 @@ use crate::work::{Done, Work};
 
 define! {
     /// Puts and turns a camera so that it sees this from there at a moment, whatever carries it.
-    /// When it moves, only this moment of its path and of its angles is another one then.
+    /// When it moves, its path and its angles get a point at this moment: those that are there
+    /// already stay, and after the last one it goes on looking the way it looks here.
     Command "camera.aim" => aim, Edit, Quick, ["구도 잡기", "Aim a camera"] when ["aimed"],
     Aim {
         /// The camera in the scene.
