@@ -14,6 +14,10 @@ export default defineConfig({
   updateSnapshots: "none",
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // Machines without a graphics card draw everything with the processor, and other tests say how
+  // fast it has to be.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: process.env.CI
     ? [
         ["github"],

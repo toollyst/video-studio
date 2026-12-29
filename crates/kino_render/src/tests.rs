@@ -36,11 +36,12 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
     let rest = &*crate::paints::REST;
     let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole
         + "struct Case { n: vec4f, v: vec4f, l: vec4f }
+        @group(0) @binding(9) var<storage, read> surfaces: array<kino_Row>;
         @group(0) @binding(6) var<storage, read> cases: array<Case>;
         @group(0) @binding(7) var<storage, read_write> sent: array<vec4f>;
         @compute @workgroup_size(1) fn all(@builtin(global_invocation_id) id: vec3u) {
             let one = cases[id.x];
-            let s = kino_own(kino_rows[id.x], vec3f());
+            let s = kino_own(surfaces[id.x], vec3f());
             let is = kino_ready(s, one.n.xyz, one.v.xyz, vec3f(one.l.w), vec2f());
             sent[id.x] = vec4f(is.rest + kino_from(is, one.l.xyz) * one.v.w, 1.0);
         }";
@@ -94,7 +95,7 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
         label: None,
         layout: &pipeline.get_bind_group_layout(0),
         entries: &[
-            entry(1, rows.as_entire_binding()),
+            entry(9, rows.as_entire_binding()),
             entry(2, wgpu::BindingResource::TextureView(&table)),
             entry(6, there.as_entire_binding()),
             entry(7, sent.as_entire_binding()),
@@ -1072,4 +1073,42 @@ fn there_is_room_for_any_number_of_lights() {
     moment.lights = vec![Light::Lamp(wrong), Light::Lamp(lamp)];
     moment.camera.ev = 5.0;
     assert_eq!(scene.draw(&moment).1.lights, 1);
+}
+
+/// `cargo test -p kino_render --release --lib what_stands_still -- --ignored --nocapture`
+#[test]
+#[ignore = "measures time"]
+#[allow(clippy::disallowed_methods)]
+fn what_stands_still_costs() {
+    for (count, lit) in [(0, false), (10_000, false), (10_000, true)] {
+        let Some(Scene(gpu, meshes, mut scene, pictures)) = Scene::new() else {
+            return;
+        };
+        let mut moment = boxes();
+        let one = moment.things[1].clone();
+        let still = (0..count).map(|n| {
+            let mut one = one.clone();
+            one.number = n + 100;
+            one.place.at = [f64::from(n % 100) - 50.0, 0.0, -f64::from(n / 100) - 5.0];
+            one
+        });
+        moment.still = Arc::new(still.collect());
+        for light in &mut moment.lights {
+            if let Light::Sun { shadows, .. } = light {
+                *shadows = lit;
+            }
+        }
+        let mut took = Vec::new();
+        for n in 0..60 {
+            moment.camera.place.at[0] = f64::from(n) * 0.01;
+            let picture = gpu.picture(320, 180, |view| {
+                let start = std::time::Instant::now();
+                scene.draw(&gpu, view, &moment, &meshes, &pictures);
+                took.push(start.elapsed().as_secs_f64() * 1e6);
+            });
+            pollster::block_on(picture).unwrap();
+        }
+        took.sort_by(f64::total_cmp);
+        println!("{count} still, shadows {lit}: {:.0} µs", took[30]);
+    }
 }

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
 import { again } from "./again.ts";
+import { inFull } from "./looks.ts";
 
 const PROJECT = "tests/projects/two-shots";
 const FILM = "fi_01kdvdna01e008000000000001";
@@ -17,6 +18,7 @@ const listen = (page: Page) => {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
 };
+test.beforeEach(({ context }) => inFull(context));
 test.use({
   viewport: { width: 1600, height: 1000 },
   // With DEBUG=pw:browser it says why a graphics card was lost.
@@ -248,6 +250,20 @@ test("four views always show the same moment, which is worked out once", async (
   }
   expect(said.map((views) => views?.evaluated)).toEqual(said.map((views) => views?.stamp));
   expect(said.map((views) => views?.stamp)).toEqual(said.map((_, n) => n + 2));
+});
+
+test("it says what is drawn, and what stands still is ready", async ({ page }) => {
+  const said = page.getByText(/^\d+ × \d+: [\d,]+ triangles in \d+ draws/);
+  await expect(said).toHaveCount(0);
+  await page.getByText("What is drawn", { exact: true }).click();
+  // The floor and the ball, and the box that drives.
+  await expect(said.first()).toContainText("2 standing still, 1 that may move");
+  const sent = async () => Number((await said.first().innerText()).match(/(\d+) bytes sent/)?.[1]);
+  await page.getByLabel("Frame", { exact: true }).fill("7");
+  await page.getByLabel("Frame", { exact: true }).press("Enter");
+  // A row has 176 bytes, and the box has one. The other two would have two more.
+  await expect.poll(sent).toBeLessThan(500);
+  expect(await sent()).toBeGreaterThan(176);
 });
 
 test("a view can get any size at any time", async ({ page }) => {

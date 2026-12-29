@@ -212,6 +212,27 @@ test("what stands on a floor goes to the end of it, and up in the air only in th
   }
 });
 
+test("what is up in the air comes to stand on what is pressed", async ({ page }) => {
+  await box(page, "3D");
+  await field(page, "Frame").fill("48");
+  const lands = async (y: string) => {
+    await field(page, "y").fill(y);
+    await field(page, "y").press("Enter");
+    await expect.poll(async () => (await place(page))?.[1]).toBe(Number(y));
+    await press(page, "Be here at 00:00:02:00");
+    await pull(page, [0.3, 0.85], [0, 0]);
+    await page.mouse.up();
+    await expect(points(page)).toHaveCount(2);
+    const is = await place(page);
+    await page.keyboard.press("Control+z");
+    await expect(points(page)).toHaveCount(0);
+    return is;
+  };
+  const stood = await lands("0.5");
+  expect(stood?.slice(1)).toEqual([0.5, 0.1]);
+  for (const y of ["0.8", "3"]) expect(await lands(y)).toEqual(stood);
+});
+
 test("among photos and texts everything goes along the picture, at any height", async ({
   page,
 }) => {

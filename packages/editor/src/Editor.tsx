@@ -129,9 +129,10 @@ import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { GUIDES } from "./view/guiding.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
+import { chooseQuality, chosenQuality, QUALITIES, type Quality } from "./view/quality.ts";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
-import { type Quality, View } from "./view/View.tsx";
+import { View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], overlays: [], camera: null, where: {} };
 
@@ -189,8 +190,6 @@ async function example() {
     throw new Error(`The example could not be loaded: ${why}`);
   }
 }
-
-const QUALITIES: Record<Quality, number> = { full: 1, half: 0.5, quarter: 0.25 };
 
 /** An engine that stops again so soon is not started again by itself, in milliseconds. */
 const SOON = 10_000;
@@ -254,7 +253,11 @@ export function Editor() {
   /** In which rooms the other picture is the big one. */
   const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
-  const [quality, setQuality] = useState<Quality>("full");
+  const [ownQuality, setOwnQuality] = useState(chosenQuality);
+  const setQuality = (quality: Quality) => {
+    chooseQuality(quality);
+    setOwnQuality(quality);
+  };
   const [allPaths, setAllPaths] = useState(false);
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   const [guides, setGuides] = useState(GUIDES);
@@ -396,6 +399,9 @@ export function Editor() {
   const adding = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
+  // Without a real card a quarter of the points is what still moves.
+  const isSlow = useWatch(engine, "engine.card")?.software;
+  const quality = ownQuality ?? (isSlow ? "half" : "full");
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
   const layered = theirs.find((id) => id === wanted?.placement) ?? theirs[0];
   const its = { placement: layered, t: 0 };
@@ -1540,13 +1546,35 @@ export function Editor() {
       return;
     }
     setHere(undefined);
+    putHere(touched);
+  }
+
+  /** What is chosen has to be where this was touched. */
+  async function putHere(touched: Touched) {
     const [first] = touched.where;
     if (!first || "refused" in first) return refuse(first?.refused.say ?? "it is not there");
     const { goes, by } = hold(touched, "here", touched.foot ?? first.p);
-    const way = by(touched.spot);
+    const way = (await wayOnto(touched, first.p)) ?? by(touched.spot);
     const name = `Be here at ${touched.moment.says}`;
     if (!way) return refuse("It is behind the camera, so nothing says how far away it has to be");
     run({ name: "batch", args: together(name, goes, way), seenShot: touched.moment.shot });
+  }
+
+  /**
+   * How far the first of these goes to stand on what is seen there. Nothing when nothing is, and
+   * for what has no body and floats anyway.
+   */
+  async function wayOnto({ moment, sight, spot, placements }: Touched, from: Point) {
+    const [first] = placements;
+    const kind = first && chosenIn(outline, first.id).entity?.kind;
+    if (!first || kind === "camera" || kind === "light") return undefined;
+    const aspect = Math.hypot(...sight.right) / Math.hypot(...sight.up);
+    const ask = { ...moment.ask, placement: first.id, point: spot, aspect };
+    const said = await running.current?.ask("view.step", ask);
+    // Those that go along with it are no place for it.
+    if (!said || "refused" in said || !said.on) return undefined;
+    if (placements.some(({ id }) => id === said.on)) return undefined;
+    return said.at.map((x, i) => Math.round((x - (from[i] ?? 0)) * 1e6) / 1e6) as Point;
   }
 
   /** Chooses all that is in a part of the picture and not pinned. */

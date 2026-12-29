@@ -367,6 +367,12 @@ impl Engine {
         store.map_or_else(Vec::new, |store| store.disk().take_writes())
     }
 
+    /// What it took to draw the last picture that is not on screen, as JSON, or `null`.
+    pub fn cost(&self) -> String {
+        let is = self.away.as_ref().map(|away| away.scene.report());
+        is.map_or_else(|| "null".into(), |is| line(&views::costs(is)))
+    }
+
     /// Answers a question about the open project as it looks now, which stays as it is. Both
     /// are JSON: see `ask.rs`.
     pub fn ask(&mut self, question: &str) -> String {
@@ -375,7 +381,10 @@ impl Engine {
             remarks: &self.remarks,
             lines: &self.lines,
             wrong: &|project| self.album.borrow().wrong(project),
-            card: &|| (self.gpu.card_name(), self.gpu.largest_side()),
+            card: &|| {
+                let gpu = &self.gpu;
+                (gpu.card_name(), gpu.largest_side(), gpu.is_software())
+            },
             play: &self.play,
             views: &|project| {
                 let pictures = self.album.borrow().answer(project);

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
-import { looksLike } from "./looks.ts";
+import { inFull, looksLike } from "./looks.ts";
 import { settled } from "./saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
+test.beforeEach(({ context }) => inFull(context));
 test.use({ viewport: { width: 1601, height: 1200 } });
 test.setTimeout(120_000);
 

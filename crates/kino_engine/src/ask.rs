@@ -52,7 +52,7 @@ pub struct Around<'a> {
     /// The files that are not what they were, as far as somebody has read them.
     pub wrong: &'a dyn Fn(&Project) -> Vec<(String, Broken)>,
     /// The name of the graphics card and the longest side of a picture.
-    pub card: &'a dyn Fn() -> (String, u32),
+    pub card: &'a dyn Fn() -> (String, u32, bool),
     pub play: &'a Play,
     /// What is on screen, see `engine/views.rs`.
     pub views: &'a dyn Fn(&Project) -> Json,
@@ -168,7 +168,7 @@ pub struct Around<'a> {
 /// {"all":100, "missing":1, "single":0, "where":[{"of":"li_…", "path":["says"]}]}
 ///
 /// {"name":"engine.card"}
-/// {"name":"…", "side":8192}
+/// {"name":"…", "side":8192, "software":false}
 ///
 /// {"name":"color.convert", "args":{"color":{"space":"srgb","v":[1,0,0]}, "to":"p3"}}
 /// {"color":{"space":"p3","v":[0.917488,0.200287,0.138561]}, "srgb":[1,0,0]}
@@ -334,8 +334,13 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "color.convert" => convert(Convert::read(args)?),
         "engine.card" => {
             args.end()?;
-            let (name, side) = (around.card)();
-            Ok(object([("name", text(name)), ("side", side.write())]))
+            let (name, side, software) = (around.card)();
+            let software = ("software", software.write());
+            Ok(object([
+                ("name", text(name)),
+                ("side", side.write()),
+                software,
+            ]))
         }
         "engine.views" => {
             args.end()?;
@@ -684,7 +689,7 @@ mod tests {
             remarks: &[],
             lines: &crate::problems::Lines::default(),
             wrong: &|_| Vec::new(),
-            card: &|| ("card".into(), 8192),
+            card: &|| ("card".into(), 8192, false),
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),
             picture: &|_| crate::engine::pictures::State::default(),
@@ -828,7 +833,10 @@ mod tests {
             assert!(said.starts_with(&format!("{{{expected}")), "{said}");
         }
         let card = ask(r#"{"name":"engine.card"}"#);
-        assert_eq!(card.trim_end(), r#"{"name":"card","side":8192}"#);
+        assert_eq!(
+            card.trim_end(),
+            r#"{"name":"card","side":8192,"software":false}"#
+        );
         for name in ["project.outline", "engine.card"] {
             let said = ask(&format!(r#"{{"name":"{name}","args":{{"of":1}}}}"#));
             let expected = r#"{"refused":{"code":"badValue","say":"\"of\" is not known"#;

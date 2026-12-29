@@ -1,7 +1,7 @@
 import { Choice } from "@kopfkino/ui";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Look, Onion, Outline } from "../bridge/messages.ts";
+import type { Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Snapping } from "../move/snap.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
@@ -10,8 +10,7 @@ import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
-
-export type Quality = Args["view.quality"]["quality"];
+import type { Quality } from "./quality.ts";
 
 type Props = {
   /** The picture itself. */
@@ -140,6 +139,7 @@ export function View(props: Props) {
         {props.drawing}
         {props.asks}
         <Surfaces engine={engine} />
+        <Drawn engine={engine} />
         {outline &&
           (film || scene) &&
           look.leftOut.map(({ placement, say, box }) => (
@@ -243,5 +243,32 @@ function Surfaces({ engine }: { engine: Engine | undefined }) {
   });
   return said && <p style={{ whiteSpace: "pre-line" }}>{said}</p>;
 }
+
+/** What it took to draw the last picture of each view. */
+function Drawn({ engine }: { engine: Engine | undefined }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
+      <summary data-do="engine.views">What is drawn</summary>
+      {open && <Costs engine={engine} />}
+    </details>
+  );
+}
+
+function Costs({ engine }: { engine: Engine | undefined }) {
+  const views = engine?.views;
+  const said = useSyncExternalStore(views?.subscribe ?? never, () => {
+    const all = (views?.value?.views ?? []).filter(({ stamp }) => stamp > 0);
+    const lines = all.map(({ size, cost: { uploaded, draws, triangles, moving, still } }) => {
+      const drawn = `${count(triangles)} triangles in ${count(draws)} draws`;
+      const things = `${count(still)} standing still, ${count(moving)} that may move`;
+      return `${size.join(" × ")}: ${drawn} · ${things} · ${count(uploaded)} bytes sent`;
+    });
+    return lines.join("\n");
+  });
+  return <p style={{ whiteSpace: "pre-line" }}>{said || "Nothing yet"}</p>;
+}
+
+const count = (of: number) => of.toLocaleString("en");
 
 const never = () => () => {};

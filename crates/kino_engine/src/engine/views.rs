@@ -14,7 +14,7 @@ use kino_evaluate::{
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Marked, Meshes, Pictures, Skipped, TestCard, WrongPaint};
+use kino_render::{Marked, Meshes, Pictures, Report, Skipped, TestCard, WrongPaint};
 
 use super::{Drawing, Engine, fitting, line_at};
 use crate::outline::{object, or_nothing, text};
@@ -220,20 +220,23 @@ impl<S> Views<S> {
     ///
     /// ```json
     /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
-    ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null}],
+    ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null,
+    ///            "cost":{"uploaded":244,"draws":5,"triangles":1200,"moving":1,"still":4}}],
     ///  "waiting":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
     ///  "badPictures":[{"name":"brick.jpg","why":"…"}]}
     /// ```
     pub fn answer(
         &self,
-        is: fn(&S) -> ([u32; 2], &Skipped),
+        is: fn(&S) -> ([u32; 2], &Skipped, Report),
         shapes: (usize, u64),
         pictures: [(&'static str, Json); 2],
     ) -> Json {
         let views = self.all.iter().map(|one| {
+            let (size, _, cost) = is(&one.on);
             object([
                 ("id", text(&one.view.id)),
-                ("size", is(&one.on).0.write()),
+                ("size", size.write()),
+                ("cost", costs(cost)),
                 ("stamp", one.stamp.write()),
                 ("drawn", one.drawn.write()),
                 ("say", or_nothing(one.say.as_ref())),
@@ -248,7 +251,7 @@ impl<S> Views<S> {
         });
         let seen = self.all.iter().filter(|one| !one.view.hidden);
         let (mut waiting, mut wrong) = (u32::from(self.looking), Vec::<&WrongPaint>::new());
-        for (_, skipped) in seen.map(|one| is(&one.on)) {
+        for (_, skipped, _) in seen.map(|one| is(&one.on)) {
             waiting = waiting.max(skipped.waiting);
             wrong.extend(&skipped.wrong);
         }
@@ -290,9 +293,9 @@ impl OnScreen {
         self.screen.size()
     }
 
-    /// How big it is, and what its last picture is not.
-    pub fn is(&self) -> ([u32; 2], &Skipped) {
-        (self.size(), &self.skipped)
+    /// How big it is, what its last picture is not, and what that took.
+    pub fn is(&self) -> ([u32; 2], &Skipped, Report) {
+        (self.size(), &self.skipped, self.drawing.scene.report())
     }
 
     fn draw(
@@ -327,6 +330,18 @@ impl Views<OnScreen> {
         let [width, height] = filmed.map_or([16, 9], |one| one.on.size()).map(f64::from);
         width / height
     }
+}
+
+/// What it took to draw a picture, as JSON.
+pub(super) fn costs(is: Report) -> Json {
+    let all = [
+        ("uploaded", is.uploaded),
+        ("draws", is.draws),
+        ("triangles", is.triangles),
+        ("moving", is.moving),
+        ("still", is.still),
+    ];
+    object(all.map(|(name, count)| (name, (count as i64).write())))
 }
 
 /// What is written and drawn over a plan, as JSON. `film` is the ratio of what its cameras take.
@@ -633,7 +648,7 @@ mod tests {
             wrong: Vec::new(),
         };
         let none = ["pictures", "badPictures"].map(|name| (name, 0_i64.write()));
-        let is = views.answer(|()| ([1, 1], &NOTHING), (0, 0), none);
+        let is = views.answer(|()| ([1, 1], &NOTHING, Report::default()), (0, 0), none);
         let Some(Is::List(all)) = is.get("views").map(|all| &all.is) else {
             panic!()
         };

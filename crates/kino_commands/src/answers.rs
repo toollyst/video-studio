@@ -1097,6 +1097,8 @@ pub(crate) const CARD: Shape = Group(group![
     name: Text,
     /// How many points a picture can have on its longer side.
     side: Whole,
+    /// Whether there is no real card, and the processor does all that one would do.
+    software: Yes,
 ]);
 
 pub(crate) const CONVERTED: Shape = Group(group![
@@ -1122,6 +1124,17 @@ pub(crate) const VIEWS: Shape = named!["Views":
         stamp: Whole,
         /// How often it was drawn.
         drawn: Whole,
+        /// What it took to draw it for the last time.
+        cost: Group(group![
+            /// How many bytes went to the graphics card.
+            uploaded: Whole,
+            /// How often something was drawn, however many times it stands there.
+            draws: Whole,
+            triangles: Whole,
+            /// How many things may move, and how many stand still in the whole scene.
+            moving: Whole,
+            still: Whole,
+        ]),
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),
         /// What is written and drawn over it when it shows a plan.
