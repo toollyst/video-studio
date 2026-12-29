@@ -816,6 +816,10 @@ export function Editor() {
     stop();
     try {
       if (!running.current) return;
+      // What was typed right before still belongs to the one that is open.
+      await typedFirst(() => {});
+      // It can stop meanwhile, and then this was not done.
+      if (!running.current) return void refuse(MISSING);
       let opened = await how(running.current, false);
       if (typeof opened === "string") {
         if (!window.confirm(QUESTIONS[opened])) return;
