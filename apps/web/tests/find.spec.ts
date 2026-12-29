@@ -273,6 +273,11 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     { level: "arm", t: 0, blend: undefined, values: undefined },
     ["arm", "0"],
   ],
+  "camera.aim": [
+    null,
+    { lens: 50, p: undefined, q: undefined, byHand: undefined, t: undefined },
+    ["50"],
+  ],
   "camera.follow": [aCamera, follows, ["Box", "0"]],
   "camera.deleteSpan": [
     both(aCamera, types("Arm length m", "2")),

@@ -181,6 +181,47 @@ fn what_moves_is_turned_only_now() {
     assert!(apart(before, seen(&world.project, BOX, at)) < 1e-6);
 }
 
+/// With all of its path it stays where it is at that moment, and the path turns around it.
+#[test]
+fn a_whole_path_turns_around_where_it_is_now() {
+    for (at, on) in [(0.0, false), (1.0, false), (3.5, false), (1.0, true)] {
+        let mut world = World::new();
+        if on {
+            let args = format!(r#"{{"placement":"{FLOOR}","e":[20,40,60],"order":"XYZ"}}"#);
+            world.run("placement.rotate", &args).unwrap();
+            let args = format!(r#"{{"placement":"{BOX}","parent":"{FLOOR}"}}"#);
+            world.run("placement.setParent", &args).unwrap();
+        }
+        let start = world.project.to_files();
+        let line = |project: &Project| -> Vec<[f64; 3]> {
+            let at = |i: i64| Time::from_flicks(seconds(4.0) * i / 16);
+            let there = |i| whereabouts(project, id(BOX), at(i)).unwrap().p;
+            (0..=16).map(there).collect()
+        };
+        let (at, was) = (seconds(at), line(&world.project));
+        let place = |project: &Project| {
+            let is = whereabouts(project, id(BOX), Time::from_flicks(at));
+            is.unwrap().p
+        };
+        let middle = place(&world.project);
+        turn(
+            &mut world,
+            BOX,
+            &format!(r#""by":90,"around":[0,1,0],"whole":true,"t":{at}"#),
+        );
+        assert!(length(subtract(place(&world.project), middle)) < 3e-6);
+        let turn = Quat::about([0.0, 1.0, 0.0], 90_f64.to_radians()).unwrap();
+        for (was, is) in was.iter().zip(line(&world.project)) {
+            let wanted = turn.turn(subtract(*was, middle));
+            let far = length(subtract(subtract(is, middle), wanted));
+            // A path in something that is tilted turns around the upright axis of that.
+            assert!(on || far < 1e-5, "{at}: {far}");
+        }
+        world.run("history.undo", "{}").unwrap();
+        assert_eq!(world.project.to_files(), start);
+    }
+}
+
 /// Twenty go around their middle together, and back again byte for byte.
 #[test]
 fn many_turn_around_one_place() {

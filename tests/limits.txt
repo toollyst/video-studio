@@ -84,6 +84,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | audio.setTrack | V-01 looks at the bus
 - | audio.trimClip | V-17 looks at the track, and nothing begins before its file
 - | batch | what is in it is looked at like everything else
+- | camera.aim | a lens as for entity.setBody, and places and angles as for the hand
 - | camera.addSpan | as for camera.setRig
 - | camera.deleteSpan | it only takes a part away
 - | camera.forkForShot | the new one is what the old one is
@@ -166,6 +167,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.trim | what it writes comes from the shot that was there
 - | value.set | it is the other way that is tried in every line above
 @ commands/again.rs | 1 | a shot so slow that nobody can count its length
+@ commands/aim.rs | 1 | how it is turned without a length, which is no direction
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large

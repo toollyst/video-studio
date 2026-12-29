@@ -5,6 +5,8 @@
 mod about;
 #[cfg(test)]
 mod again_tests;
+#[cfg(test)]
+mod aim_tests;
 mod answers;
 mod args;
 #[cfg(test)]

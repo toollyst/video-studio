@@ -376,7 +376,7 @@ fn delete(work: &mut Work, args: Remove) -> Done {
     work.delete(Place::Entity(id))
 }
 
-fn set_body(
+pub fn set_body(
     work: &mut Work,
     SetBody {
         entity: id,

@@ -886,6 +886,16 @@ define! {
         across: f64 => ["20"],
     }
 
+    /// Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns
+    /// it, with Shift it goes to the side and up and down, and with Alt around what is in the
+    /// middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another
+    /// lens. The arrow keys go one step.
+    App "view.aim" -> NOTHING, See, Quick, ["구도 잡기", "Aim the camera"] when ["aimed"],
+    AimByHand {
+        /// What a drag without any key does. Without it this begins, or ends.
+        with: Option<String> where ["turn", "shift", "nearer", "lean"],
+    }
+
     /// Says which shots change, when something is about a camera that several are taken with.
     App "camera.decide" -> NOTHING, Edit, Quick,
         ["어느 샷이 바뀌나", "Say which shots change with their camera"] when ["asked"],

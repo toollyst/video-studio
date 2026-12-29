@@ -34,13 +34,18 @@ export function handGoesInto(all: LayerRow[], moves: boolean, layer?: Chosen): b
 
 /** The same arguments, which also say that this layer is meant wherever that can be said. */
 export function into<Args extends object>(name: string, args: Args, layer?: Chosen): Args {
-  const is = args as { placement?: unknown; of?: unknown; commands?: One[] };
+  const is = args as {
+    placement?: unknown;
+    camera?: unknown;
+    of?: unknown;
+    commands?: One[];
+  };
   if (!layer) return args;
   if (name === "batch" && is.commands) {
     const inside = (one: One) => ({ ...one, args: into(one.name, one.args, layer) });
     return { ...args, commands: is.commands.map(inside) };
   }
   const can = about(name)?.args.some((arg) => arg.name === "into");
-  const isIts = (is.placement ?? is.of) === layer.placement;
+  const isIts = (is.placement ?? is.camera ?? is.of) === layer.placement;
   return can && isIts ? { into: layer.id, ...args } : args;
 }

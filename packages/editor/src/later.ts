@@ -6,6 +6,7 @@
  * come with it too.
  */
 export { HELP } from "@kopfkino/api/help";
+export { Aiming } from "./aim/Aiming.tsx";
 export { All } from "./all/All.tsx";
 export { Cameras } from "./cameras/Cameras.tsx";
 export { intoPlan, turnCamera } from "./cameras/turn.ts";
