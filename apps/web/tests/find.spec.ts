@@ -298,6 +298,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
   "scene.setSky": [null, picks("Behind everything", "hour"), ["The sky at an hour"]],
   "scene.setHour": [atHour, types("Hour", "18"), ["18"]],
+  "scene.applyLook": [null, presses("Night of a film"), ["night"]],
   "scene.setSkyPhoto": [inPhoto, types("Turned", "90"), ["90"]],
   "scene.deleteHour": [both(atHour, runsOver), clicks('button[data-do="scene.deleteHour"]'), ["0"]],
   "location.setEarth": [atHour, types("North of the equator", "50"), ["50 0"]],

@@ -56,7 +56,7 @@ pub fn answer_sky(project: &Project, around: &Around, args: &SkyOf) -> Result<Js
     let now = SkyAt::of(sky, t);
     let there = evaluate_scene(project, id, None, t);
     let stands = |light: &Light| matches!(light, Light::Sun { .. });
-    let own = there.moment.lights.iter().any(stands);
+    let own = there.moment.lights.iter().any(stands) && !there.moon;
     let sun = there.hour.or_else(|| hour_at(project, id, t));
     let sun = sun.map(|hour| hour.heaven.sun);
     let north = project.locations.get(&scene.location);
@@ -92,6 +92,7 @@ pub fn answer_sky(project: &Project, around: &Around, args: &SkyOf) -> Result<Js
         ("clouds", now.cover.write()),
         ("sun", toward.write()),
         ("own", own.write()),
+        ("ev", there.moment.ev.write()),
         ("photo", photo_of(around, sky).write()),
         ("keys", keys),
     ]))

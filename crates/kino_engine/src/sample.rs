@@ -68,7 +68,7 @@ pub fn sample(time: Time) -> Moment {
         },
         ..Moment::default()
     };
-    daylight(&mut moment, Daylight::default(), SkyIs::Day);
+    daylight(&mut moment, Daylight::default(), false, SkyIs::Day);
     moment
 }
 
@@ -82,45 +82,75 @@ pub enum SkyIs<'a> {
     Photo(&'a PhotoSky, Option<Sun>),
 }
 
-/// The sky and something behind everything, and a sun when there is none, as much as comes in.
-pub fn daylight(moment: &mut Moment, is: Daylight, sky: SkyIs<'_>) {
+/// How much light of a sun falls on a level floor, in lux.
+fn on_floor(light: &Light) -> f32 {
+    match light {
+        Light::Sun { toward, lux, .. } => lux * toward[1].max(0.0),
+        _ => 0.0,
+    }
+}
+
+/// The sky and something behind everything, and a sun when there is none, as much as comes in. With
+/// `moon` the one that is there is no sun, and only shines when it is brighter than that.
+pub fn daylight(moment: &mut Moment, is: Daylight, moon: bool, sky: SkyIs<'_>) {
+    let is_sun = |light: &Light| matches!(light, Light::Sun { .. });
     let much = is.much as f32;
-    let sun = |light: &Light| matches!(light, Light::Sun { .. });
     if much <= 0.0 {
         moment.background = Behind::Light([0.0; 3]);
         return;
     }
-    let has_sun = moment.lights.iter().any(sun);
-    if let SkyIs::Photo(photo, sun) = sky {
+    let has_sun = !moon && moment.lights.iter().any(is_sun);
+    let sun = |moment: &mut Moment, sun: Light| {
+        if moon
+            && moment
+                .lights
+                .iter()
+                .any(|moon| on_floor(moon) >= on_floor(&sun))
+        {
+            return;
+        }
+        moment.lights.retain(|light| !(moon && is_sun(light)));
+        moment.lights.push(sun);
+    };
+    if let SkyIs::Photo(photo, found) = sky {
         let one = |picture: PictureKey| Photo {
             picture,
             turn: photo.turn,
             lux: photo.lux as f32 * much,
         };
         let light = one(photo.light.key());
-        if let Some(sun) = sun.filter(|_| photo.sun && !has_sun) {
-            let (bright, color) = sun.split();
-            moment.lights.push(Light::Sun {
-                toward: light.in_world(sun.toward.map(f64::from)).map(|x| x as f32),
-                lux: bright * light.lux,
-                color,
-                shadows: is.shadows,
-            });
+        if let Some(is_there) = found.filter(|_| photo.sun && !has_sun) {
+            let (bright, color) = is_there.split();
+            sun(
+                moment,
+                Light::Sun {
+                    toward: light
+                        .in_world(is_there.toward.map(f64::from))
+                        .map(|x| x as f32),
+                    lux: bright * light.lux,
+                    color,
+                    shadows: is.shadows,
+                },
+            );
         }
         moment.lights.push(Light::Photo(light));
         let seen = photo.seen.as_ref().unwrap_or(&photo.light);
         moment.background = Behind::Photo(one(seen.key()));
         return;
     }
-    if let SkyIs::Hour(Shines { sky, sun, around }) = sky {
-        let (lux, color) = sun;
+    if let SkyIs::Hour(shines) = sky {
+        let Shines { sky, around, .. } = shines;
+        let (lux, color) = shines.sun;
         if !has_sun && lux > 0.0 {
-            moment.lights.push(Light::Sun {
-                toward: sky.sun,
-                lux: lux as f32 * much,
-                color,
-                shadows: is.shadows,
-            });
+            sun(
+                moment,
+                Light::Sun {
+                    toward: sky.sun,
+                    lux: lux as f32 * much,
+                    color,
+                    shadows: is.shadows,
+                },
+            );
         }
         let (lux, color) = around;
         let lux = lux as f32 * much;
@@ -129,12 +159,15 @@ pub fn daylight(moment: &mut Moment, is: Daylight, sky: SkyIs<'_>) {
         return;
     }
     if !has_sun {
-        moment.lights.push(Light::Sun {
-            toward: [0.5, 0.8, 0.6],
-            lux: 100_000.0 * much,
-            color: [1.0, 1.0, 1.0],
-            shadows: is.shadows,
-        });
+        sun(
+            moment,
+            Light::Sun {
+                toward: [0.5, 0.8, 0.6],
+                lux: 100_000.0 * much,
+                color: [1.0, 1.0, 1.0],
+                shadows: is.shadows,
+            },
+        );
     }
     moment.lights.push(Light::Around {
         lux: 15_000.0 * much,

@@ -99,7 +99,57 @@ export function Sky({ engine, outline, scene, now }: Props) {
       )}
       {why && <span role="alert">{why}</span>}
       {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
+      <p>
+        <Do name="scene.applyLook" given={{ scene: scene.id, look: "night" }}>
+          Night of a film
+        </Do>{" "}
+        <Do name="scene.applyLook" given={{ scene: scene.id, look: "dayForNight" }}>
+          Day for night
+        </Do>
+      </p>
+      <Exposed key={`exposed ${scene.id}`} {...{ engine, scene, now }} />
     </div>
+  );
+}
+
+/** Whether the scene is as bright as its sky says, or as somebody did. */
+function Exposed({ engine, scene, now }: Omit<Props, "outline">) {
+  const cells = use(CellsContext);
+  const isHere = now.scene === scene.id && now.moment !== undefined;
+  const t = isHere ? (now.t ?? 0) : 0;
+  const said = useWatch(engine, "scene.sky", { scene: scene.id, t });
+  if (!said || "refused" in said) return null;
+  const { ev } = said;
+  const does = "scene.setExposure";
+  const set = (to: object) =>
+    void cells?.run({ name: does, args: { scene: scene.id, ...to } } as Command);
+  // Once, and from then on it stays: a picture that sets itself would flicker.
+  const fit = async () => {
+    const ask = now.moment && { ...now.moment.ask, size: [480, 270] as [number, number] };
+    const meter = ask && (await engine?.ask("view.meter", ask));
+    if (meter && "stops" in meter && meter.stops !== null)
+      set({ ev: Number((ev + meter.stops).toFixed(2)) });
+  };
+  return (
+    <p data-exposed>
+      <label>
+        <input
+          type="checkbox"
+          data-do={does}
+          checked={scene.exposureAuto}
+          onChange={({ target }) =>
+            set(target.checked ? { auto: true } : { ev: Number(brief(ev, 2)) })
+          }
+        />
+        The exposure follows the sky
+      </label>{" "}
+      {scene.exposureAuto && `Now it is ${brief(ev, 1)} EV. `}
+      {isHere && (
+        <Do name={does} onClick={fit}>
+          Fit to this picture
+        </Do>
+      )}
+    </p>
   );
 }
 

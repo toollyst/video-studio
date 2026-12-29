@@ -751,7 +751,7 @@ impl Engine {
                 }
                 (None, None) => SkyIs::Day,
             };
-            daylight(&mut all.moment, is, sky);
+            daylight(&mut all.moment, is, all.moon, sky);
             // The light stays, so that what is put in front of a color is not black.
             if let Some(sky) = all.sky {
                 all.moment.background = Behind::Screen(sky);

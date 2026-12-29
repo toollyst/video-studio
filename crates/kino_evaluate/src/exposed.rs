@@ -1,17 +1,53 @@
 //! With which exposure a camera sees a scene.
 
-use kino_document::{PlacementId, Project, Scene, SceneId, ShotId};
+use kino_document::{Body, Entity, PlacementId, Project, Scene, SceneId, ShotId};
 use kino_frame::{Camera, possible};
 use kino_math::Time;
 
-use crate::Kept;
 use crate::color::film_of;
+use crate::sky::{Hour, Own, ev_for, hour_of, on_floor};
+use crate::{Kept, evaluate_scene};
 
-/// The exposure value that a scene is as bright as it should be with.
+/// The exposure value that somebody said for a scene, or that of a sunny day.
 #[must_use]
-pub fn ev_of(scene: &Scene) -> f64 {
+pub fn ev_said(scene: &Scene) -> f64 {
     let is = scene.exposure.as_ref().and_then(|is| is.fixed());
     is.copied().map_or(Camera::SUNNY, possible)
+}
+
+/// The one that a scene is as bright as it should be with, under a sky with these lights.
+pub(crate) fn ev_under(scene: &Scene, hour: Option<&Hour>, own: Own) -> f64 {
+    if !scene.exposure_auto {
+        return ev_said(scene);
+    }
+    match (hour, scene.sky.kind.as_deref(), &scene.sky.photo) {
+        (Some(hour), ..) => ev_for(on_floor(hour, own)),
+        (None, Some("photo"), Some(photo)) => ev_for(photo.lux),
+        _ => Camera::SUNNY,
+    }
+}
+
+/// The same for whoever only knows the scene and the moment.
+#[must_use]
+pub fn ev_at(project: &Project, id: SceneId, at: Time) -> f64 {
+    let Some(scene) = project.scenes.get(&id) else {
+        return Camera::SUNNY;
+    };
+    let is_sun = |entity| {
+        matches!(
+            project.entities.get(entity),
+            Some(Entity {
+                body: Body::Sun(_),
+                ..
+            })
+        )
+    };
+    let mut all = project.placements.values();
+    // One that stands there says itself how bright it is, and that can take a while to know.
+    if scene.exposure_auto && all.any(|(stands_in, is)| *stands_in == id && is_sun(&is.entity)) {
+        return evaluate_scene(project, id, None, at).moment.ev;
+    }
+    ev_under(scene, hour_of(project, scene, at).as_ref(), Own::default())
 }
 
 /// How much of the light of the day comes into a scene. 1 is all of it.
@@ -48,21 +84,13 @@ impl Daylight {
     }
 }
 
-pub(crate) fn scene_ev(project: &Project, scene: SceneId) -> f64 {
-    project.scenes.get(&scene).map_or(Camera::SUNNY, ev_of)
-}
-
-/// A camera with the exposure that it has in a scene, in the film of this shot. How long its
-/// shutter is open depends on how many frames that has.
+/// A camera with the exposure that it has in a scene with this exposure value, in the film of this
+/// shot. How long its shutter is open depends on how many frames that has.
 #[must_use]
-pub fn exposed(
-    project: &Project,
-    (scene, shot): (SceneId, Option<ShotId>),
-    camera: Camera,
-) -> Camera {
+pub fn exposed(project: &Project, shot: Option<ShotId>, ev: f64, camera: Camera) -> Camera {
     let [frames, seconds] = film_of(project, shot).map_or([24, 1], |film| film.fps);
     let fps = f64::from(frames) / f64::from(seconds.max(1));
-    camera.exposed(scene_ev(project, scene), fps)
+    camera.exposed(ev, fps)
 }
 
 /// A camera of a scene at `time` as this shot sees it, with the filter that it has then.
@@ -80,5 +108,6 @@ pub fn exposed_at(
     let mut kept = Kept::default();
     let (kept, seen) = kept.in_shot(project, shot);
     let camera = kept.camera_at(seen, scene, id, time)?;
-    Ok(exposed(project, (scene, shot), camera))
+    let ev = ev_at(seen, scene, time);
+    Ok(exposed(project, shot, ev, camera))
 }

@@ -93,6 +93,7 @@ export type CommandName =
   | "project.rename"
   | "project.setCalc"
   | "project.setShotNumbers"
+  | "scene.applyLook"
   | "scene.applySet"
   | "scene.create"
   | "scene.deleteHour"
@@ -2073,6 +2074,17 @@ export type Args = {
     /** The room. */
     room: "make" | "place" | "move" | "shoot" | "join" | "sound" | "color";
   };
+  /** Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light. */
+  "scene.applyLook": {
+    /** The scene. */
+    scene: string;
+    /** Which of them. */
+    look: "night" | "dayForNight";
+    /** The new light. */
+    entity: string;
+    /** The new light in the scene. */
+    placement: string;
+  };
   /** Puts everything in a set into a scene, as something new. */
   "scene.applySet": {
     /** The scene. */
@@ -2128,6 +2140,8 @@ export type Args = {
     scene: string;
     /** The exposure value. One less is twice as bright. Without it it is that of a sunny day. */
     ev?: number | null | undefined;
+    /** Whether it follows the light of the sky from now on: the hour and the clouds, or how bright the photo is. A night is a little darker than a day then. Not together with `ev`, which is only for as long as it does not follow anything. */
+    auto?: boolean | null | undefined;
   };
   /** Says which hour of which day it is in a scene, and how clear. From that follows where the sun stands, and how much light of which color comes from it and from the sky. Only what is given changes. The scene gets a sky at an hour if it has another one. */
   "scene.setHour": {
@@ -3056,6 +3070,7 @@ export type Answers = {
   "project.sleeping": Sleeping;
   "project.tryCalc": Differs | Refused;
   "room.enter": Record<string, never> | Refused;
+  "scene.applyLook": Done | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
   "scene.deleteHour": Done | Refused;
@@ -4207,8 +4222,10 @@ export type SceneRow = {
     shown: boolean;
     sun: boolean;
   } | null;
-  /** With which exposure value its pictures are as bright as they should be. */
+  /** With which exposure value its pictures are as bright as they should be, as somebody said. */
   exposure: number;
+  /** Whether that follows the light of the sky instead. `scene.sky` says what it is then. */
+  exposureAuto: boolean;
   daylight: number;
   /** Whether things throw shadows in the sun that it has as long as none stands there. */
   sunShadows: boolean;
@@ -4265,6 +4282,8 @@ export type SkyNow = {
   sun: [number, number] | null;
   /** Whether that is because a sun stands in the scene, which says itself where it is. */
   own: boolean;
+  /** With which exposure value the scene is as bright as it should be then. */
+  ev: number;
   /** The photo that it is instead, when it is one. */
   photo: {
     /** In points, and 0 until the file is read. */

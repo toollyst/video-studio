@@ -10,6 +10,8 @@ const behind = (page: Page) =>
   page.getByRole("combobox", { name: "Behind everything", exact: true });
 const hours = (page: Page) =>
   page.getByRole("list", { name: "Hours of the scene" }).getByRole("listitem");
+const rows = (page: Page) =>
+  page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
 const looks = async (page: Page) =>
   hash(
     await page.locator("[data-panel=view] canvas").screenshot({
@@ -163,4 +165,48 @@ test("a moment of the film can be written as the shot on screen shows it", async
   await expect(hours(page).filter({ hasText: "10:00" })).toHaveCount(1);
   await expect(hours(page).filter({ hasText: "20:00" })).toHaveCount(1);
   await expect(hours(page).last()).toContainText("20:00");
+});
+
+test("a scene is as bright as its sky says until somebody says it", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await open(page);
+  const follows = page.getByLabel("The exposure follows the sky");
+  const exposed = page.locator("[data-exposed]");
+  const said = field(page, "Exposure of the scene");
+  await expect(follows).not.toBeChecked();
+  await expect(said).toHaveValue("15");
+  const day = await another(page, "");
+  // The first hour comes with it, so that a night can be seen.
+  await behind(page).selectOption("hour");
+  await expect(follows).toBeChecked();
+  await expect(said).toHaveCount(0);
+  await expect(exposed).toContainText("Now it is 15.");
+  await types(page, "Hour", "23");
+  await expect(exposed).toContainText("Now it is -2 EV.");
+  const night = await another(page, day);
+  await page.screenshot({ path: info.outputPath("night.png") });
+
+  // Without it stays as it is now, whatever the hour is then.
+  await follows.click();
+  await expect(said).toHaveValue("-2.02");
+  await another(page, day);
+  await types(page, "Hour", "12");
+  await expect(said).toHaveValue("-2.02");
+  const white = await another(page, day, night);
+  await press(page, "Fit to this picture");
+  await expect.poll(async () => Number(await said.inputValue())).toBeGreaterThan(10);
+  const fitted = await another(page, white, night);
+
+  await press(page, "Night of a film");
+  await expect(follows).toBeChecked();
+  await expect(field(page, "Hour")).toHaveValue("23");
+  await expect(rows(page).filter({ hasText: "Moonlight" })).toHaveCount(1);
+  const film = await another(page, fitted, night);
+  await page.screenshot({ path: info.outputPath("film.png") });
+  await press(page, "Undo");
+  await expect.poll(() => looks(page)).toBe(fitted);
+  await press(page, "Day for night");
+  await expect(said).toHaveValue("15.5");
+  await another(page, film, fitted);
+  await page.screenshot({ path: info.outputPath("day-for-night.png") });
 });

@@ -7,7 +7,7 @@ use kino_document::{
 };
 
 use kino_evaluate::{
-    angles_of, daylight_of, ev_of, finish_of, goes_somewhere, only_follows, rig_shown, speed_of,
+    angles_of, daylight_of, ev_said, finish_of, goes_somewhere, only_follows, rig_shown, speed_of,
     written,
 };
 
@@ -261,7 +261,8 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
         ("skyPhoto", photo.write()),
-        ("exposure", ev_of(scene).write()),
+        ("exposure", ev_said(scene).write()),
+        ("exposureAuto", scene.exposure_auto.write()),
         ("daylight", daylight_of(scene).write()),
         ("sunShadows", scene.sun_shadows.write()),
     ])

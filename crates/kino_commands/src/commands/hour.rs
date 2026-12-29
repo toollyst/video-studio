@@ -100,7 +100,7 @@ fn set_hour(work: &mut Work, args: SetHour) -> Done {
         let clouds = sky.clouds.get_or_insert_with(Clouds::default);
         put(&mut clouds.cover, when.as_ref(), to)?;
     }
-    work.set(Place::Scene(id), &[Step::Field("sky")], &sky)
+    super::scene::put_sky(work, id, &sky)
 }
 
 /// Says what a value is, at one moment or all the time.
@@ -166,7 +166,7 @@ fn delete_hour(work: &mut Work, args: DeleteHour) -> Done {
             "nothing is said about the sky at this moment",
         ));
     }
-    work.set(Place::Scene(id), &[Step::Field("sky")], &sky)
+    super::scene::put_sky(work, id, &sky)
 }
 
 /// All of a sky that can change with time.

@@ -684,7 +684,7 @@ fn put_over(all: &mut Group, given: Group) {
 }
 
 /// Reads a body in which this version knows everything.
-fn known(kind: &str, json: Json) -> Done<Body> {
+pub fn known(kind: &str, json: Json) -> Done<Body> {
     let shape = json.get("shape").cloned();
     let body = Body::of(kind, json).map_err(|problem| {
         // A number that is not whole cannot even be read, so nothing else says how many there

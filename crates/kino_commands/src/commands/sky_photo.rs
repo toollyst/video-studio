@@ -1,5 +1,5 @@
 use kino_document::{Json, Map, Place, SceneId, SkyPhoto, Step, range};
-use kino_evaluate::ev_of;
+use kino_evaluate::ev_said;
 use kino_math::{log2, pow};
 
 use crate::about::define;
@@ -44,7 +44,7 @@ fn set_sky_photo(work: &mut Work, args: SetSkyPhoto) -> Done {
         (Some(old), _) => old,
         (None, Some(_)) => {
             // An exposure of 15 is for a sunny day with 82 000 lux.
-            let fits = 2.5 * pow(2.0, ev_of(scene));
+            let fits = 2.5 * pow(2.0, ev_said(scene));
             let two = pow(10.0, (log2(fits) * std::f64::consts::LOG10_2).floor() - 1.0);
             let lux = ((fits / two).round() * two).clamp(0.01, 1e6);
             SkyPhoto {

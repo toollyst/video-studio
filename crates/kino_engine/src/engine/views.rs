@@ -426,7 +426,7 @@ fn shows(
             let whole = project;
             let (kept, project) = kept.in_shot(project, shot);
             let camera = kept.camera_at(project, scene, *id, time);
-            camera.map(|camera| exposed(whole, (scene, shot), camera))
+            camera.map(|camera| exposed(whole, shot, is.moment.ev, camera))
         }
         (From::Camera(_), None) => Err("there is no scene now".into()),
         (From::Eye(eye), _) => {

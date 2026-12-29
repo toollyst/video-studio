@@ -14,13 +14,13 @@ use kino_frame::{
 use kino_math::{Quat, Time, subtract, unit};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
-use crate::exposed::{Daylight, exposed, scene_ev};
+use crate::exposed::{Daylight, ev_under, exposed};
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
 use crate::lit::{Lit, lit};
 use crate::shape::Shape;
-use crate::sky::{Hour, PhotoSky, hour_of};
+use crate::sky::{Hour, Own, PhotoSky, hour_of};
 use crate::stand::{Standing, Stands};
 use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
@@ -40,6 +40,8 @@ pub struct SceneMoment {
     pub photo: Option<PhotoSky>,
     /// The light of the day that comes in, when it is not the usual one.
     pub daylight: Option<Daylight>,
+    /// Whether the sun among its lights is only a moon.
+    pub moon: bool,
     /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
     /// other ones stand there it is the same `Arc`.
     pub numbers: Arc<Vec<PlacementId>>,
@@ -121,6 +123,7 @@ impl fmt::Debug for SceneMoment {
             hour,
             photo,
             daylight,
+            moon,
             numbers,
             shapes: _,
             pictures: _,
@@ -138,6 +141,7 @@ impl fmt::Debug for SceneMoment {
             .field("hour", hour)
             .field("photo", photo)
             .field("daylight", daylight)
+            .field("moon", moon)
             .field("numbers", numbers)
             .field("shapes", &kino_math::map(self.all_shapes()))
             .field("pictures", &kino_math::map(pictures))
@@ -156,6 +160,7 @@ impl PartialEq for SceneMoment {
             hour,
             photo,
             daylight,
+            moon,
             numbers,
             shapes: _,
             pictures: _,
@@ -171,6 +176,7 @@ impl PartialEq for SceneMoment {
             && *hour == other.hour
             && *photo == other.photo
             && *daylight == other.daylight
+            && *moon == other.moon
             && *numbers == other.numbers
             && kino_math::map(self.all_shapes()) == kino_math::map(other.all_shapes())
             && pictures(self) == pictures(other)
@@ -470,8 +476,6 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
     all.moment.still = Arc::clone(&stills.things);
-    all.moment.ev = scene_ev(project, scene);
-    all.moment.camera.ev = all.moment.ev;
     // A camera never counts as standing still.
     let mut seen_from = None;
     let mut seen = Seen::default();
@@ -503,20 +507,48 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     let mut lights = seen.lights;
     lights.extend(&stills.seen.lights);
     kino_math::sort_by(&mut lights, |(a, _), (b, _)| a.cmp(b));
+    // A sun that stands there says itself where it is. A moon does not.
+    let moon = of.and_then(|scene| scene.sky.moon);
+    let mut own = Own::default();
+    let mut toward = None;
+    for (id, light) in &lights {
+        let Light::Sun {
+            toward: way, lux, ..
+        } = light
+        else {
+            continue;
+        };
+        let floor = f64::from(*lux) * f64::from(way[1]).max(0.0);
+        if moon == Some(*id) {
+            own.moon = Some(floor);
+        } else {
+            own.sun = Some(own.sun.unwrap_or(0.0).max(floor));
+            toward = toward.or_else(|| unit(way.map(f64::from)));
+        }
+    }
+    if let (Some(hour), Some(toward)) = (&mut all.hour, toward) {
+        hour.heaven.sun = toward;
+    }
+    // Only the brighter one of both shines.
+    if let (Some(by_day), Some(by_night)) = (own.sun, own.moon) {
+        let is_night = by_night > by_day;
+        lights.retain(|(id, light)| {
+            !matches!(light, Light::Sun { .. }) || (moon == Some(*id)) == is_night
+        });
+        all.moon = is_night;
+    } else {
+        all.moon = own.moon.is_some();
+    }
     let lights = lights.into_iter().map(|(_, light)| light);
     all.moment.lights.extend(lights);
-    // A sun that stands there says itself where it is.
-    let sun = all.moment.lights.iter().find_map(|light| match light {
-        Light::Sun { toward, .. } => unit(toward.map(f64::from)),
-        _ => None,
+    all.moment.ev = of.map_or(Camera::SUNNY, |scene| {
+        ev_under(scene, all.hour.as_ref(), own)
     });
-    if let (Some(hour), Some(sun)) = (&mut all.hour, sun) {
-        hour.heaven.sun = sun;
-    }
+    all.moment.camera.ev = all.moment.ev;
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
     if let Some(Shows::Camera(camera, view)) = seen_from {
-        let camera = exposed(project, (scene, None), camera);
+        let camera = exposed(project, None, all.moment.ev, camera);
         (all.moment.camera, all.camera) = (camera, view);
     } else if let Some(id) = camera
         && !all.left_out.iter().any(|(left, _)| *left == id)

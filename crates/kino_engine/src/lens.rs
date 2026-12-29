@@ -3,7 +3,7 @@
 use kino_commands::Refusal;
 use kino_commands::others::{ExposureOf, LensOf};
 use kino_document::{Field, Json, Project};
-use kino_evaluate::{all_across, ev_of, exposed_at};
+use kino_evaluate::{all_across, ev_at, exposed_at};
 use kino_frame::Camera;
 
 use crate::outline::object;
@@ -82,7 +82,7 @@ pub fn answer_exposure(project: &Project, args: &ExposureOf) -> Result<Json, Ref
         ("brighter", is.brighter.write()),
         ("keep", is.keep.write()),
         ("ev100", ev100.write()),
-        ("scene", ev_of(&project.scenes[scene]).write()),
+        ("scene", ev_at(project, *scene, t).write()),
         ("ev", camera.ev.write()),
     ]))
 }

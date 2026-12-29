@@ -37,7 +37,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ("location.json", "sky releases"),
     (
         "scene.json",
-        "sky/sun sky/moon sky/clouds/height fog weather wind storyScene changes",
+        "sky/sun sky/clouds/height fog weather wind storyScene changes",
     ),
     (
         "placements.jsonl",
@@ -219,7 +219,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 177);
+    assert_eq!(wanted.len(), 176);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

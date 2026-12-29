@@ -92,7 +92,7 @@ pub use bake::{
 pub use color::{aspect_of, chosen_finish, finish_of, first_film};
 pub use differs::{Differs, Where, differs, end_of, marks_of, moments_of, says_a_moment};
 pub use drawn::as_drawn;
-pub use exposed::{Daylight, daylight_of, ev_of, exposed, exposed_at};
+pub use exposed::{Daylight, daylight_of, ev_at, ev_said, exposed, exposed_at};
 pub use facing::{Axes, Looks, apply, looks_back, turned_aside};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, pictures_at, scene_of,

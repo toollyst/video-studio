@@ -153,3 +153,45 @@ fn nothing_is_left_of_the_hour_before() {
     assert!(look(&mut stage, 18.0) == wanted);
     assert!(look(&mut stage, 14.0) == before[5]);
 }
+
+/// What it says about the exposure is what the picture has, and it is the same when it is said.
+#[test]
+fn a_scene_says_which_exposure_it_has() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let scene = stage.scene;
+    let run = |stage: &mut Stage, name: &str, args: &str| {
+        let line = format!("{name} {{\"scene\":\"{scene}\"{args}}}\n");
+        stage.files = run_file(&stage.files, &line).unwrap().files;
+        stage.engine.open(&stage.files).unwrap();
+    };
+    for (look, hours) in [
+        (None, [12.0, 19.75, 23.0]),
+        // By day the sun, by night the lamp that stands for the moon.
+        (Some("night"), [12.0, 19.75, 23.0]),
+    ] {
+        if let Some(look) = look {
+            let line = format!("scene.applyLook {{\"scene\":\"{scene}\",\"look\":\"{look}\"}}\n");
+            stage.files = run_file(&stage.files, &line).unwrap().files;
+        }
+        for hour in hours {
+            run(&mut stage, "scene.setExposure", r#","auto":true"#);
+            let time = format!(r#","time":{}"#, hour * 3600.0);
+            run(&mut stage, "scene.setHour", &time);
+            let ask = format!(r#"{{"name":"scene.sky","args":{{"scene":"{scene}","t":0}}}}"#);
+            let said = stage.engine.ask(&ask);
+            let (_, ev) = said.split_once(r#""ev":"#).unwrap();
+            let ev = ev.split([',', '}']).next().unwrap().to_owned();
+            let mut look = || stage.look([0.0, 2.0, 12.0], 0.0, 5.0, [160, 90]);
+            let by_itself = look();
+            // The floor is neither black nor white: it is in the lowest row.
+            let (points, _) = by_itself.rgba.as_chunks::<4>();
+            let green = points[160 * 88 + 5][1];
+            assert!((25..225).contains(&green), "{hour}: {green}");
+            run(&mut stage, "scene.setExposure", &format!(r#","ev":{ev}"#));
+            let as_said = stage.look([0.0, 2.0, 12.0], 0.0, 5.0, [160, 90]);
+            assert!(by_itself.rgba == as_said.rgba, "{hour}: {ev}");
+        }
+    }
+}

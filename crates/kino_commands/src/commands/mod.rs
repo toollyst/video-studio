@@ -23,6 +23,7 @@ mod hour;
 mod keys;
 mod layer;
 mod line_up;
+mod look;
 pub(crate) mod merge;
 mod motion;
 mod pace;
@@ -60,7 +61,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera aim expose hour sky_photo scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
+    film project entity camera aim expose hour look sky_photo scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
 }
 
 const _: () = all_different(ABOUT);

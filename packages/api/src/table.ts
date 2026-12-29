@@ -2167,6 +2167,18 @@ export const TABLE = [
     example: "{\"room\":\"make\"}",
   },
   {
+    name: "scene.applyLook", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "영화의 밤으로 바꾸기", en: "Make a night of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "look", is: "\"night\" or \"dayForNight\"", needed: true },
+      { name: "entity", is: "a new en_…", needed: true },
+      { name: "placement", is: "a new pl_…", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"look\":\"night\",\"entity\":\"en_…\",\"placement\":\"pl_…\"}",
+  },
+  {
     name: "scene.applySet", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "세트 놓기", en: "Put a set into a scene" },
     args: [
@@ -2229,9 +2241,10 @@ export const TABLE = [
     args: [
       { name: "scene", is: "sc_…", needed: true },
       { name: "ev", is: "a number", needed: false },
+      { name: "auto", is: "true or false", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"ev\":12}",
+    example: "{\"scene\":\"sc_…\",\"ev\":12,\"auto\":true}",
   },
   {
     name: "scene.setHour", kind: "command", permission: "edit", cost: "quick", cancel: false,

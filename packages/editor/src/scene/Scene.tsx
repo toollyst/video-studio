@@ -62,20 +62,24 @@ export function Scene(props: Props) {
       {sky}
       {now && (
         <p>
-          <Numbers
-            key={`exposure ${now.id}`}
-            as="number"
-            unit="EV"
-            step={0.05}
-            min={-6}
-            max={20}
-            labels={["Exposure of the scene"]}
-            values={[now.exposure]}
-            show={(x) => brief(x, 2)}
-            does="scene.setExposure"
-            args={([ev]) => ({ scene: now.id, ev })}
-          />{" "}
-          15 in the sun, 6 in a room, 2 in a street at night{" "}
+          {!now.exposureAuto && (
+            <>
+              <Numbers
+                key={`exposure ${now.id}`}
+                as="number"
+                unit="EV"
+                step={0.05}
+                min={-6}
+                max={20}
+                labels={["Exposure of the scene"]}
+                values={[now.exposure]}
+                show={(x) => brief(x, 2)}
+                does="scene.setExposure"
+                args={([ev]) => ({ scene: now.id, ev })}
+              />{" "}
+              15 in the sun, 6 in a room, 2 in a street at night{" "}
+            </>
+          )}
           <Numbers
             key={`daylight ${now.id}`}
             as="number"

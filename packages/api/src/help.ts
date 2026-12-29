@@ -1554,6 +1554,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       room: "The room.",
     },
   },
+  "scene.applyLook": {
+    help: "Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light.",
+    args: {
+      scene: "The scene.",
+      look: "Which of them.",
+      entity: "The new light.",
+      placement: "The new light in the scene.",
+    },
+  },
   "scene.applySet": {
     help: "Puts everything in a set into a scene, as something new.",
     args: {
@@ -1601,6 +1610,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       scene: "The scene.",
       ev: "The exposure value. One less is twice as bright. Without it it is that of a sunny day.",
+      auto: "Whether it follows the light of the sky from now on: the hour and the clouds, or how bright the photo is. A night is a little darker than a day then. Not together with `ev`, which is only for as long as it does not follow anything.",
     },
   },
   "scene.setHour": {

@@ -147,11 +147,13 @@ record! {
     /// `exposure` is in EV100. Of the light of the day comes in `daylight`: 1 is all of it and 0
     /// is none, as in a room without windows. As long as no sun stands in the scene it has one of
     /// its own, and `sun_shadows` is whether things throw shadows in that.
-    /// `changes` are what is different from its location only here.
+    /// With `exposure_auto` the exposure is what the light of the sky needs at each moment, and
+    /// `exposure` counts for nothing. `changes` are what is different from its location only here.
     Scene {
         id: SceneId, name: String, number: String, order: Order, location: LocationId,
         length: SceneLength = SceneLength::Auto, sky: Sky = Sky::default(),
         fog: Option<Fog> = None => asleep, exposure: Option<Value<f64>> = None,
+        exposure_auto as "exposureAuto": bool = false,
         daylight: Option<Value<f64>> = None, sun_shadows as "sunShadows": bool = true,
         weather: Vec<Weather> = vec![] => asleep, wind: Option<Wind> = None => asleep,
         story_scene as "storyScene": Option<StorySceneId> = None => asleep,

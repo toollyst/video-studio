@@ -160,3 +160,57 @@ fn clouds_take_the_sun_away() {
     let [r, g, b] = gray.around.1;
     assert!((r - g).abs() < 0.02 && (b - g).abs() < 0.02);
 }
+
+/// What is known of a sky without making it is as bright as the sky that is made.
+#[test]
+fn the_light_is_known_without_the_sky() {
+    let mut skies = Skies::default();
+    for (haze, most) in [(1.0, 0.1), (0.2, 0.15), (5.0, 0.25)] {
+        for step in -20..=90 {
+            let up = f64::from(step).to_radians();
+            for clouds in [0.0, 0.3, 1.0] {
+                let sun = [0.0, sin(up), -cos(up)];
+                let stars = Mat3::default();
+                let heaven = Heaven { sun, stars };
+                let hour = Hour {
+                    heaven,
+                    haze,
+                    clouds,
+                };
+                let is = skies.at(&hour);
+                let is = is.sun.0 * sin(up).max(0.0) + is.around.0;
+                let off = kino_math::log2(on_floor(&hour, Own::default()) / is).abs();
+                assert!(off < most, "{step} {haze} {clouds}: {off} stops");
+            }
+        }
+    }
+}
+
+/// A plate that is middle gray is neither black nor white at any minute, and never jumps.
+#[test]
+fn a_picture_can_be_seen_at_every_minute() {
+    for (latlong, date) in [([37.5, 0.0], "2026-06-21"), ([60.0, 10.0], "2026-12-21")] {
+        let earth = Earth::new(latlong, 0.0, None);
+        for clouds in [0.0, 1.0] {
+            let gray = |minute: i32| {
+                let heaven = Heaven::at(&earth, day_of(date).unwrap(), f64::from(minute) * 60.0);
+                let lux = on_floor(
+                    &Hour {
+                        heaven,
+                        haze: 1.0,
+                        clouds,
+                    },
+                    Own::default(),
+                );
+                0.18 * lux / PI / kino_frame::white_at(ev_for(lux))
+            };
+            for minute in 0..1440 {
+                let [is, next] = [gray(minute), gray(minute + 1)];
+                // These are 60 and 150 of 255 on a screen.
+                assert!((0.0452..0.305).contains(&is), "{latlong:?} {minute}: {is}");
+                let jump = kino_math::log2(next / is).abs();
+                assert!(jump < 0.04, "{latlong:?} {minute}: {jump} stops");
+            }
+        }
+    }
+}

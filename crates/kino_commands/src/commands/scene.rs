@@ -81,22 +81,24 @@ fn create(work: &mut Work, args: Create) -> Done {
     let all = work.project.scenes.values();
     let numbers = all.clone().filter_map(|scene| scene.number.parse().ok());
     let number: u32 = numbers.max().unwrap_or(0);
+    let sky = match args.sky {
+        Some(sky) => match known_sky(sky)? {
+            Sky { kind, .. } if kind.as_deref() == Some("photo") => {
+                let why = "a new scene has no photo of a sky yet";
+                return Err(Refusal::bad(why).fix("scene.setSkyPhoto gives it one"));
+            }
+            sky => sky,
+        },
+        None => Sky::default(),
+    };
     let scene = Scene {
         id,
         name,
         number: format!("{:03}", number.saturating_add(1)),
         order: at_the_end(all.map(|scene| &scene.order))?,
         location,
-        sky: match args.sky {
-            Some(sky) => match known_sky(sky)? {
-                Sky { kind, .. } if kind.as_deref() == Some("photo") => {
-                    let why = "a new scene has no photo of a sky yet";
-                    return Err(Refusal::bad(why).fix("scene.setSkyPhoto gives it one"));
-                }
-                sky => sky,
-            },
-            None => Sky::default(),
-        },
+        exposure_auto: sky.kind.as_deref() == Some("hour"),
+        sky,
         ..Scene::default()
     };
     work.create(Place::Scene(id), &scene)
@@ -119,7 +121,20 @@ fn set_sky(work: &mut Work, SetSky { scene: id, sky }: SetSky) -> Done {
         return Err(Refusal::bad(why).fix("scene.setSkyPhoto says which one"));
     }
     let sky = Sky { kind, color, ..old };
-    work.set(Place::Scene(id), &[Step::Field("sky")], &sky)
+    put_sky(work, id, &sky)
+}
+
+/// Gives a scene another sky. The first one with an hour is as bright as it needs to be from then
+/// on, as long as nobody said how bright the scene is: otherwise its night would be black.
+pub fn put_sky(work: &mut Work, id: SceneId, sky: &Sky) -> Done {
+    let scene = work.scene(id)?;
+    let is_hour = |sky: &Sky| sky.kind.as_deref() == Some("hour");
+    let first = scene.exposure.is_none() && !is_hour(&scene.sky) && is_hour(sky);
+    let at = Place::Scene(id);
+    if first && !scene.exposure_auto {
+        work.set(at, &[Step::Field("exposureAuto")], &true)?;
+    }
+    work.set(at, &[Step::Field("sky")], sky)
 }
 
 /// A sky of which this version knows everything.

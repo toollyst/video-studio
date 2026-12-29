@@ -378,8 +378,10 @@ const SCENE: Shape = named!["SceneRow":
         shown: Yes,
         sun: Yes,
     ])),
-    /// With which exposure value its pictures are as bright as they should be.
+    /// With which exposure value its pictures are as bright as they should be, as somebody said.
     exposure: Number,
+    /// Whether that follows the light of the sky instead. `scene.sky` says what it is then.
+    exposureAuto: Yes,
     daylight: Number,
     /// Whether things throw shadows in the sun that it has as long as none stands there.
     sunShadows: Yes,
@@ -1106,6 +1108,8 @@ pub(crate) const SKY_AT: Shape = named!["SkyNow":
     sun: OrNull(&PAIR),
     /// Whether that is because a sun stands in the scene, which says itself where it is.
     own: Yes,
+    /// With which exposure value the scene is as bright as it should be then.
+    ev: Number,
     /// The photo that it is instead, when it is one.
     photo: OrNull(&Group(group![
         /// In points, and 0 until the file is read.

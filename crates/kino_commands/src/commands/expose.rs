@@ -58,6 +58,10 @@ define! {
         scene: SceneId,
         /// The exposure value. One less is twice as bright. Without it it is that of a sunny day.
         ev: Option<f64> => ["12"],
+        /// Whether it follows the light of the sky from now on: the hour and the clouds, or how
+        /// bright the photo is. A night is a little darker than a day then. Not together with
+        /// `ev`, which is only for as long as it does not follow anything.
+        auto: Option<bool> => ["true"],
     }
 
     /// Says how much of the light of the day comes into a scene. As long as no sun stands there it
@@ -139,11 +143,17 @@ fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
 fn set_scene_exposure(work: &mut Work, args: SetSceneExposure) -> Done {
     work.scene(args.scene)?;
     args.ev.map_or(Ok(()), |is| within(range::ev(is)))?;
-    work.set(
-        Place::Scene(args.scene),
-        &[Step::Field("exposure")],
-        &args.ev,
-    )
+    let auto = args.auto.unwrap_or(false);
+    let at = Place::Scene(args.scene);
+    work.set(at, &[Step::Field("exposureAuto")], &auto)?;
+    match (auto, args.ev) {
+        (true, None) => Ok(()),
+        (true, Some(_)) => {
+            let why = "an exposure that follows the sky has no value of its own";
+            Err(Refusal::bad(why).fix("leave out \"ev\", or \"auto\""))
+        }
+        (false, ev) => work.set(at, &[Step::Field("exposure")], &ev),
+    }
 }
 
 fn set_daylight(work: &mut Work, args: SetDaylight) -> Done {

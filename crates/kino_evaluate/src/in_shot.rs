@@ -163,7 +163,7 @@ impl Kept {
         if all.camera.is_some() {
             // Only here is it known which film it is.
             let camera = all.moment.camera;
-            all.moment.camera = exposed(project, (scene, shot), camera);
+            all.moment.camera = exposed(project, shot, all.moment.ev, camera);
         }
         all
     }

@@ -53,6 +53,8 @@ mod limit_tests;
 #[cfg(test)]
 mod line_up_tests;
 #[cfg(test)]
+mod look_tests;
+#[cfg(test)]
 mod merge_tests;
 mod names;
 mod new_project;

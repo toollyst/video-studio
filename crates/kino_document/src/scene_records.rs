@@ -61,12 +61,12 @@ record! {
     /// hour, `{"kind":"hour"}`, or a `photo` of all that is around, `{"kind":"photo"}`. Anything
     /// else is a day. `time` is in seconds after midnight of the
     /// `date`, by the clocks of the place. With a `haze` of 1 it is a clear day, and with 0 nothing
-    /// floats in the air.
+    /// floats in the air. The `moon` is a sun of this scene that is not the one of the sky.
     Sky {
         kind: Option<String> = None, color: Option<Json> = None,
         time: Value<f64> = Value::Fixed(43_200.0), date: String = "2026-06-21".into(),
         haze: Value<f64> = Value::Fixed(1.0),
-        sun: Option<PlacementId> = None => asleep, moon: Option<PlacementId> = None => asleep,
+        sun: Option<PlacementId> = None => asleep, moon: Option<PlacementId> = None,
         clouds: Option<Clouds> = None, photo: Option<SkyPhoto> = None,
     }
     /// A photo of everything that is around: its middle is ahead, and its left and right edges are

@@ -220,6 +220,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const as = (kind: string) => skyOf(kind, skyColor);
     return [pick("sky", "Behind everything", SKIES, sky, as)];
   },
+  "scene.applyLook": () => [
+    pick("look", "Which night", [
+      ["night", "A night of a film, in the light of a moon"],
+      ["dayForNight", "A day that is filmed as a night"],
+    ]),
+  ],
   "scene.setHour": () => {
     const as = (hour: number) => hour * 3600;
     const label = "Hour of the day: 18.5 is half past six";
