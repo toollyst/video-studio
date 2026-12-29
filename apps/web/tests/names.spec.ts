@@ -36,8 +36,9 @@ async function call(page: Page, name: string, change?: (example: object) => obje
 /** Everything on the page that can be pressed or dragged: what it is, its name, how it is found. */
 const pressed = (page: Page) =>
   page.evaluate(() => {
+    // What opens another page does nothing in this one.
     const plain =
-      "button, input, select, textarea, summary, a[href], [role=menuitem], [role=option], [role=treeitem]";
+      "button, input, select, textarea, summary, a[href]:not([target=_blank]), [role=menuitem], [role=option], [role=treeitem]";
     const handler = /^on(Click|Change|Input|Pointer|Mouse|Key|Drag|Drop|Wheel|DoubleClick)/;
     return [...document.querySelectorAll<HTMLElement>("body *")].flatMap((one) => {
       // What React keeps on an element. When it calls this something else, nothing is found.
