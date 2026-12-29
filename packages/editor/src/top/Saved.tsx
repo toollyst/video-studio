@@ -19,7 +19,7 @@ export const Saved = memo(function Saved({ store, can, used }: Props) {
   const saving = useValue(store.saving);
   const loose = useValue(store.loose);
   if (!saving) return null;
-  const { state, why, folder, at, full, exported, left } = saving;
+  const { state, why, folder, at, full, exported, left, again } = saving;
   const words = {
     none: `Not saved: this browser does not let this page keep anything (${why}).`,
     saving: "Saving…",
@@ -55,6 +55,16 @@ export const Saved = memo(function Saved({ store, can, used }: Props) {
         </span>
       )}
       {about && <span data-used={`${used.project} ${used.browser}`}>{about.join(" · ")}</span>}
+      {again && (
+        <span data-notice="again">
+          Last time you worked in the folder {again.name}.{" "}
+          {again.folder ? (
+            <Do name="project.reopenFolder">Open it again</Do>
+          ) : (
+            can && "Open a folder and choose it to go on there."
+          )}
+        </span>
+      )}
       {left === "this" && (
         <span data-notice="left">
           This project {STAYS} {button}

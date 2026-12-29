@@ -1507,6 +1507,10 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       name: "What it is called from now on.",
     },
   },
+  "project.reopenFolder": {
+    help: "Opens the folder again that the last visit ended with, and goes on saving there. The browser can ask first whether it may. Nothing is changed when no project is there any more.",
+    args: {},
+  },
   "project.saved": {
     help: "Shows where and when the project was saved and how big it is, or hides it.",
     args: {},

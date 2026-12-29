@@ -62,6 +62,11 @@ test("a camera has a sensor and a lens, and says what it sees", async ({ page },
   await expect(field(page, "Length of the lens")).toHaveValue("25");
   await enter(page, "sensor width", "24");
   await expect(choice(page, "Sensor")).toHaveValue("");
+  // What is not 0 does not look like it.
+  await enter(page, "How much it sees", "0.01");
+  await expect(field(page, "How much it sees")).toHaveValue("0.01");
+  await enter(page, "Length of the lens", "0.004");
+  await expect(field(page, "Length of the lens")).toHaveValue("0.004");
 });
 
 test("every ratio is another picture, and none of it is black", async ({ page }, info) => {

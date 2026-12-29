@@ -2096,6 +2096,13 @@ export const TABLE = [
     example: "{\"name\":\"A\"}",
   },
   {
+    name: "project.reopenFolder", kind: "app", permission: "person", cost: "long", cancel: false,
+    title: { ko: "지난번 폴더 다시 열기", en: "Open the last folder again" },
+    args: [],
+    when: ["engine", "again"],
+    example: "{}",
+  },
+  {
     name: "project.saved", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "저장 상태 보기", en: "Show how it is saved" },
     args: [],

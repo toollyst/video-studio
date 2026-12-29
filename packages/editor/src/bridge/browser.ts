@@ -37,9 +37,12 @@ type Table = Turned & {
   exported: boolean;
   /** Which example this is a copy of. With the first change it is none any more. */
   example?: string | undefined;
+  /** Where it goes on, when this is only what was left behind. That ends with a change too. */
+  moved?: Project["moved"] | undefined;
   files: Record<string, number>;
 };
-type Last = Turned & { project: string | null };
+/** With the `folder` that something was done in later than in the `project`. */
+type Last = Turned & { project: string | null; folder?: string | undefined };
 const SIDES = ["a", "b"] as const;
 /** What is in both of the files that are written in turn. */
 type Sides = { a?: string | undefined; b?: string | undefined };
@@ -181,6 +184,21 @@ export class BrowserDisk implements Place {
     return this.#table.example;
   }
 
+  /** Whether it is only what was left behind when the project went to a folder. */
+  get isLeft(): boolean {
+    return this.#table.moved !== undefined;
+  }
+
+  /** Says in the one that is there that it goes on in this folder. Nobody may have it open. */
+  static async leave(root: FileSystemDirectoryHandle, id: string, folder: string): Promise<void> {
+    await navigator.locks.request(`kino:${id}`, { ifAvailable: true }, async (lock) => {
+      if (!lock) return;
+      const disk = await BrowserDisk.find(root, id);
+      disk.#table.moved = { folder, at: Date.now() };
+      await disk.#name();
+    });
+  }
+
   async read(): Promise<ProjectFile[]> {
     this.close();
     const all = Object.entries(this.#table.files);
@@ -227,7 +245,10 @@ export class BrowserDisk implements Place {
       if (part === this.#loose) this.#loose = undefined;
     } else if (what === "exported") {
       this.#table.exported = rest === "yes";
-      if (rest === "no") delete this.#table.example;
+      if (rest === "no") {
+        delete this.#table.example;
+        delete this.#table.moved;
+      }
       // Without a table nothing is there yet.
       if (this.#table.n > 0) await this.#name();
     } else throw new Error(`cannot ${what} ${path}`);
@@ -535,6 +556,7 @@ async function peekInto(folder: Folder, id: string, whole: boolean): Promise<See
     at: fileOf(JOURNAL)?.lastModified ?? 0,
     size: found.reduce((sum, { file }) => sum + file.size, 0),
     why: why || about.why,
+    ...(table?.moved && { moved: table.moved }),
     files: await forEach(files, async ({ path, file }) => {
       return { path, bytes: canChange(path) ? new Uint8Array(await file.arrayBuffer()) : file };
     }),
@@ -557,34 +579,56 @@ function nameIn(text: string | undefined): { name: string; why: string } {
 /** Every page hears it here when another project becomes the last, and only one writes it. */
 export const LAST = "kino-last";
 
-/** The project that was saved last, or why nobody knows. */
+/** The project that was saved last, or why nobody knows, and in which folder more was done. */
 export async function readLast(
   root: FileSystemDirectoryHandle,
-): Promise<{ project: string | null; why: string }> {
+): Promise<{ project: string | null; folder: string | undefined; why: string }> {
   const read = () => readTurned<Last>(root, "last");
   const { all, why } = await navigator.locks.request(LAST, read);
-  return { project: all[0]?.project ?? null, why: all[0] ? "" : why };
+  return { project: all[0]?.project ?? null, folder: all[0]?.folder, why: all[0] ? "" : why };
 }
 
 /**
- * Gives the project that was there before, when it was another one. Nothing changes when it is
- * not `from` that is written there.
+ * Gives the project that was there before, when it was another one.
  */
 export async function writeLast(
   root: FileSystemDirectoryHandle,
-  project: string | null,
-  from?: string,
+  project: string,
 ): Promise<string | null> {
+  const last = await writesLast(root, () => ({ project }));
+  return last?.project === project ? null : (last?.project ?? null);
+}
+
+/**
+ * The same for a folder. The project that was the last in this browser still opens the next time,
+ * unless it is the one that went there.
+ */
+export async function writeLastFolder(
+  root: FileSystemDirectoryHandle,
+  folder: string,
+  moved: string | undefined,
+): Promise<void> {
+  await writesLast(root, (last) => {
+    const project = last?.project ?? null;
+    return { project: project === moved ? null : project, folder };
+  });
+}
+
+/** Gives what was written there before. */
+async function writesLast(
+  root: FileSystemDirectoryHandle,
+  what: (last: Last | undefined) => Pick<Last, "project" | "folder">,
+): Promise<Last | undefined> {
   return navigator.locks.request(LAST, async () => {
     const [last] = (await readTurned<Last>(root, "last")).all;
-    if (from !== undefined && last?.project !== from) return null;
-    if (last?.project === project) return null;
+    const now = what(last);
+    if (last && last.project === now.project && last.folder === now.folder) return last;
     // Whoever hears this can only read it when it is written, or when this page is gone.
     const all = new BroadcastChannel(LAST);
     all.postMessage("");
     all.close();
-    await writeTurned(root, "last", { format: FORMAT, n: (last?.n ?? 0) + 1, project });
-    return last?.project ?? null;
+    await writeTurned(root, "last", { format: FORMAT, n: (last?.n ?? 0) + 1, ...now });
+    return last;
   });
 }
 

@@ -63,6 +63,7 @@ export const WHY: Record<When, string> = {
   small: "There is no small picture in this room",
   plan: "There is no plan on screen",
   folder: "This browser cannot write to a folder",
+  again: "No folder from an earlier visit is known",
   saved: "Nothing is saved",
   exporting: "Nothing is being exported",
   job: "There is no job in the list",

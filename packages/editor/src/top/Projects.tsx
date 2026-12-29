@@ -47,7 +47,10 @@ export function Projects({ store, title, open, close }: Props) {
         <ul aria-label="Projects">
           {all.map(now).map((one) => (
             <li key={one.id} data-project={one.id} aria-current={one.open === "here" || undefined}>
-              {about(one)} · {size(one.size)} <Way one={one} />
+              {about(one)} · {size(one.size)}{" "}
+              {one.moved &&
+                `· Old since ${WHEN.format(one.moved.at)}: it goes on in the folder ${one.moved.folder} `}
+              <Way one={one} />
             </li>
           ))}
         </ul>

@@ -8,7 +8,7 @@ import { byId, camerasIn, numbered } from "../names.ts";
 import { timeOf } from "../timeline/Blocks.tsx";
 import { lengthOf } from "../timeline/Strip.tsx";
 import { CellsContext } from "./cells.ts";
-import { fraction, Numbers, short } from "./Numbers.tsx";
+import { brief, fraction, Numbers } from "./Numbers.tsx";
 import { TimeField } from "./TimeField.tsx";
 import { ValueRows } from "./ValueRows.tsx";
 
@@ -53,7 +53,7 @@ export function ShotValues({ outline, shot, run }: Props) {
           as="number"
           labels={["Speed of the shot"]}
           values={[shot.rate ? (100 * shot.rate[0]) / shot.rate[1] : 100]}
-          show={(x) => short(x, 2)}
+          show={(x) => brief(x, 2)}
           step={1}
           unit="%"
           does="shot.setTimeMap"

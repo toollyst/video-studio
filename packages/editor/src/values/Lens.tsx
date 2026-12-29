@@ -5,7 +5,7 @@ import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { useWatch } from "../use.ts";
 import { CellsContext } from "./cells.ts";
-import { Numbers, short } from "./Numbers.tsx";
+import { brief, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
 /** By their size, because they are what cameras of many makers have. In millimeters. */
@@ -98,7 +98,7 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
           as="lens"
           labels={["Length of the lens"]}
           values={[lens]}
-          show={(x) => short(x, 2)}
+          show={(x) => brief(x, 2)}
           min={8}
           max={1000}
           does={does}
@@ -122,7 +122,7 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
             as="angle"
             labels={["How much it sees"]}
             values={[angles[SIDES.indexOf(side)] ?? 0]}
-            show={(x) => short(x, 1)}
+            show={(x) => brief(x, 1)}
             min={2}
             max={130}
             does={does}

@@ -460,6 +460,160 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
   expect(asked).toHaveLength(1);
 });
 
+const reopen = (page: Page) => page.getByRole("button", { name: "Open it again" });
+const projects = async (page: Page) => {
+  await page.locator('[data-do="project.list"]').click();
+  return page.getByRole("list", { name: "Projects" }).getByRole("listitem");
+};
+/** Where the open one is, whatever it is called. */
+const isIn = async (page: Page, where: string) => {
+  await saved(page).click();
+  await expect(page.locator("[data-used]")).toContainText(where);
+  await saved(page).click();
+};
+
+test("what was done in a folder is one press away the next time", async ({ page: first }, info) => {
+  let page = first;
+  await folders(page);
+  await begin(page);
+  await rename(page, "Before");
+  await choose(page, "one");
+  await rename(page, "After");
+  await expect(saved(page)).toHaveText("Saved");
+  await expect(notice(page, "again")).toHaveCount(0);
+
+  // Looking is no work, so it is still there after another visit.
+  for (let times = 0; times < 2; times++) {
+    page = await comeBack(page);
+    await expect(page.getByRole("status")).toHaveText("Untitled");
+    await expect(notice(page, "again")).toHaveText(
+      "Last time you worked in the folder one. Open it again",
+    );
+  }
+  const kept = await projects(page);
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toHaveText(/ KB · Old since .+: it goes on in the folder one Open$/);
+  await page.screenshot({ path: info.outputPath("again.png") });
+  await reopen(page).click();
+  await expect(entity(page)).toHaveText("After (prop)");
+  await expect(notice(page, "again")).toHaveCount(0);
+  await isIn(page, "in the folder one");
+  await rename(page, "Goes on");
+  await expect(saved(page)).toHaveText("Saved");
+
+  // The old one can still be opened. As soon as something is done in it, it is one of its own.
+  page = await comeBack(page);
+  const rows = await projects(page);
+  await rows.getByRole("button", { name: "Open" }).click();
+  await expect(entity(page)).toHaveText("Before (prop)");
+  await expect(rows).toHaveText(/Old since/);
+  await expect(reopen(page)).toBeVisible();
+  await rename(page, "Another way");
+  await expect(rows).not.toHaveText(/Old since/);
+  page = await comeBack(page);
+  await expect(entity(page)).toHaveText("Another way (prop)");
+  await expect(notice(page, "again")).toHaveCount(0);
+});
+
+test("a folder that cannot be opened again says why, and nothing goes there", async ({
+  page: first,
+}) => {
+  let page = first;
+  await folders(page);
+  await page.context().addInitScript(() => {
+    const all = FileSystemHandle.prototype as unknown as Record<string, unknown>;
+    all.queryPermission = async () => Reflect.get(window, "may") ?? "granted";
+    all.requestPermission = async () => {
+      // The browser only asks right after somebody pressed something.
+      if (!navigator.userActivation.isActive) throw new DOMException("no press", "SecurityError");
+      return Reflect.get(window, "says");
+    };
+  });
+  await begin(page);
+  await choose(page, "one");
+  await rename(page, "Far away");
+  await expect(saved(page)).toHaveText("Saved");
+  await read(page);
+  await rename(page, "Here");
+  // There is a project in it already, so nothing moves.
+  await choose(page, "one");
+  await expect(entity(page)).toHaveText("Far away (prop)");
+  await expect(saved(page)).toHaveText("Saved");
+
+  // The one in the browser opens as always, and the folder is only named.
+  page = await comeBack(page);
+  await expect(entity(page)).toHaveText("Here (prop)");
+  await expect(reopen(page)).toBeVisible();
+  await page.evaluate(() => Object.assign(window, { may: "prompt", says: "denied" }));
+  await reopen(page).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "the browser does not let this page into the folder one",
+  );
+  await expect(entity(page)).toHaveText("Here (prop)");
+  await page.evaluate(() => Object.assign(window, { says: "granted" }));
+  await reopen(page).click();
+  await expect(entity(page)).toHaveText("Far away (prop)");
+  await expect(saved(page)).toHaveText("Saved");
+
+  page = await comeBack(page);
+  await expect(reopen(page)).toBeVisible();
+  const empty = () =>
+    page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const one = await root.getDirectoryHandle("one");
+      const names: string[] = [];
+      for await (const name of (one as unknown as { keys(): AsyncIterable<string> }).keys()) {
+        names.push(name);
+      }
+      for (const name of names) await one.removeEntry(name, { recursive: true });
+      return names.length;
+    });
+  expect(await empty()).toBeGreaterThan(2);
+  await reopen(page).click();
+  await expect(page.getByRole("alert")).toHaveText("no project is in the folder one any more");
+  await expect(entity(page)).toHaveText("Here (prop)");
+  await isIn(page, "in this browser");
+  await rename(page, "Still here");
+  await expect(saved(page)).toHaveText("Saved");
+  expect(await empty()).toBe(0);
+});
+
+test("a browser that cannot keep a folder still says which one it was", async ({ page: first }) => {
+  await folders(first);
+  await inSaver(first, "IDBObjectStore.prototype.put=()=>{throw new Error('it cannot')};");
+  await begin(first);
+  await choose(first, "one");
+  await rename(first, "After");
+  await expect(saved(first)).toHaveText("Saved");
+  const page = await comeBack(first);
+  await expect(notice(page, "again")).toHaveText(
+    "Last time you worked in the folder one. Open a folder and choose it to go on there.",
+  );
+});
+
+test("of a folder and another tab, the one in which something was done last counts", async ({
+  page: first,
+}) => {
+  await folders(first);
+  await begin(first);
+  await rename(first, "In the browser");
+  await expect(saved(first)).toHaveText("Saved");
+  let second = await first.context().newPage();
+  await ready(second);
+  await choose(second, "one");
+  await isIn(second, "in the folder one");
+  await second.locator('[data-do="project.openExample"]').waitFor();
+  await expect(saved(second)).toHaveText("Saved");
+  second = await comeBack(second);
+  await expect(reopen(second)).toBeVisible();
+  await rename(first, "Later");
+  await expect(saved(first)).toHaveText("Saved");
+  await first.close();
+  second = await comeBack(second);
+  await expect(entity(second)).toHaveText("Later (prop)");
+  await expect(notice(second, "again")).toHaveCount(0);
+});
+
 for (const [to, way] of [
   ["another", "into another folder"],
   ["", "into the browser"],

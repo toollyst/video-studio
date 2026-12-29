@@ -8,7 +8,7 @@ import { typedAt } from "../hangul.ts";
 import { shortcut } from "../keys.ts";
 import { byId, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
-import { Numbers, short } from "../values/Numbers.tsx";
+import { brief, Numbers } from "../values/Numbers.tsx";
 import { ValueRows } from "../values/ValueRows.tsx";
 import { closedOf, foldedOf, headOf, type InShot, type Listed, listed } from "./groups.ts";
 
@@ -85,7 +85,7 @@ export function Scene(props: Props) {
             max={20}
             labels={["Exposure of the scene"]}
             values={[now.exposure]}
-            show={(x) => short(x, 2)}
+            show={(x) => brief(x, 2)}
             does="scene.setExposure"
             args={([ev]) => ({ scene: now.id, ev })}
           />{" "}
@@ -99,7 +99,7 @@ export function Scene(props: Props) {
             max={1}
             labels={["Daylight"]}
             values={[now.daylight]}
-            show={(x) => short(x, 4)}
+            show={(x) => brief(x, 4)}
             does="scene.setDaylight"
             args={([daylight]) => ({ scene: now.id, daylight })}
           />{" "}

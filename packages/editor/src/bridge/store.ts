@@ -58,7 +58,15 @@ export class Store {
       this.#show();
     };
     this.#worker.onerror = () => {
-      const none = { folder: "", project: "", at: 0, full: false, exported: true, heard: 0 };
+      const none = {
+        folder: "",
+        project: "",
+        at: 0,
+        full: false,
+        exported: true,
+        heard: 0,
+        again: undefined,
+      };
       const here = { editing: "here", turnWhy: "" } as const;
       this.isGone = true;
       for (const all of this.#forAssets.splice(0)) all(NONE);
