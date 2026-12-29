@@ -175,7 +175,8 @@ impl Model {
     }
 
     /// A cone that stands upright, with one face at the bottom and `around` pieces around (3 to
-    /// 1024).
+    /// 1024). The normals at its tip are very short, because it looks nowhere: what is in between
+    /// is then as at the bottom right below, which is what a cone is like.
     #[must_use]
     pub fn cone(radius: f64, height: f64, around: u32) -> Self {
         if !usable(radius) || !usable(height) {
@@ -188,8 +189,8 @@ impl Model {
         // Laid flat it is a part of a circle, whose middle is the tip.
         let long = sqrt(radius * radius + height * height);
         let angle = 2.0 * atan2(half, sqrt(long * long - half * half));
-        let normal = |at: f64| {
-            let [x, _, z] = turned(at, around);
+        let normal = |at: u32| {
+            let [x, _, z] = turned(at.into(), around);
             let normal = [x * height, radius, z * height];
             unit(normal).unwrap_or([0.0, 1.0, 0.0])
         };
@@ -197,9 +198,9 @@ impl Model {
             let foot = |at: u32| {
                 let turn = angle * (f64::from(at) - f64::from(around) / 2.0);
                 let uv = [long * sin(turn), long * cos(turn)];
-                (at % around, normal(at.into()), uv)
+                (at % around, normal(at), uv)
             };
-            let tip = (around, normal(f64::from(column) + 0.5), [0.0; 2]);
+            let tip = (around, [0.0, TIP, 0.0], [0.0; 2]);
             to.face([tip, foot(column), foot(column + 1)]);
         }
         to.lid(0, around, -1.0);
@@ -273,6 +274,10 @@ const SIDES: [[[f64; 3]; 3]; 6] = {
         [BACK, LEFT, Y],
     ]
 };
+
+/// How long the normal at the tip of a cone is. Without one nobody could say where it looks when a
+/// point of a picture is right on it.
+const TIP: f64 = 1e-6;
 
 /// The corners of a piece of something round, by how many rings it is down and how many pieces
 /// around.

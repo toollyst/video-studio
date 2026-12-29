@@ -224,7 +224,8 @@ fn every_shape_is_closed_and_as_large_as_a_formula_says() {
             }
             for corner in triangle {
                 let normal = drawn.mesh.normals[*corner as usize].map(f64::from);
-                assert!((length(normal) - 1.0).abs() < 1e-6, "{called}");
+                let is_tip = length(normal) < 1e-5 && called.starts_with("cone");
+                assert!(is_tip || (length(normal) - 1.0).abs() < 1e-6, "{called}");
                 assert!(
                     dot(normal, front) > 0.0 || area < 1e-6,
                     "{called}: {normal:?}"
@@ -288,11 +289,8 @@ fn the_side_of_a_cone_and_of_a_capsule_looks_where_it_should() {
                 assert!((f64::from(*is) - expected).abs() < 1e-6);
             }
         }
-        // At the tip it looks where the middle of the face does, but as steep as a round one.
-        let [front, tip] = [cone.face_normal(face), normals[0]].map(|n| n.map(f64::from));
-        assert!((front[0] * tip[2] - front[2] * tip[0]).abs() < 1e-6);
-        assert!((tip[1] - radius / sqrt(radius * radius + height * height)).abs() < 1e-6);
-        assert!(dot(front, tip) > 0.999);
+        // The tip looks nowhere, and counts for nothing in between.
+        assert!(length(normals[0].map(f64::from)) < 1e-5);
     }
     let capsule = Model::capsule(0.3, 1.2, 16, 8);
     for (point, normal) in capsule.corners.iter().zip(&capsule.normals) {
@@ -300,6 +298,34 @@ fn the_side_of_a_cone_and_of_a_capsule_looks_where_it_should() {
         let from = [x, y - y.clamp(-0.6, 0.6), z];
         let expected = from.map(|x| x / 0.3);
         assert!((0..3).all(|i| (f64::from(normal[i]) - expected[i]).abs() < 1e-5));
+    }
+}
+
+/// Light breaks off at a line where two faces meet when they do not agree there on where the
+/// surface looks. Only at a real edge they do not.
+#[test]
+fn what_is_round_looks_the_same_way_on_both_sides_of_a_line() {
+    // At the largest edge of these, or at one of 45 degrees and more, that is no mistake.
+    let edge = 2.0 * sin(PI / 8.0) - 1e-3;
+    for Known { called, model, .. } in all() {
+        let mesh = model.draw(0).mesh;
+        let bits = |at: u32| mesh.points[at as usize].map(|x| (x + 0.0).to_bits());
+        let mut seen: BTreeMap<_, [[f64; 3]; 3]> = BTreeMap::new();
+        for triangle in &mesh.triangles {
+            for (from, to) in [(0, 1), (1, 2), (2, 0)] {
+                let mut ends = [triangle[from], triangle[to]];
+                ends.sort_unstable_by_key(|at| bits(*at));
+                // As the graphics card has it, some way from one to the other.
+                let [a, b] = ends.map(|at| mesh.normals[at as usize].map(f64::from));
+                let on = |part: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * part);
+                let is = [0.05, 0.5, 0.95].map(|part| unit(on(part)).unwrap());
+                let other = seen.entry(ends.map(bits)).or_insert(is);
+                for (is, other) in is.iter().zip(other) {
+                    let apart = length(subtract(*is, *other));
+                    assert!(apart < 1e-4 || apart > edge, "{called}: {apart}");
+                }
+            }
+        }
     }
 }
 
