@@ -9,6 +9,7 @@ use kino_frame::{PaintKey, PictureKey, Repeat};
 use kino_gpu::{Gpu, wgpu};
 use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
 
+use crate::around::{self, Around};
 use crate::pictures::{Blank, Pictures, primaries};
 use crate::scene_pass::{INPUT, POINT, THING};
 use crate::shadows;
@@ -52,6 +53,8 @@ pub(crate) enum Sides {
 pub(crate) struct Way {
     /// Whether something throws a shadow. Without that it is a good deal less to calculate.
     pub(crate) shaded: bool,
+    /// Whether the light from all around is that of a sky.
+    pub(crate) under_sky: bool,
     pub(crate) sides: Sides,
     pub(crate) pictured: bool,
     /// Whether there can be holes in it.
@@ -93,13 +96,15 @@ struct Shared {
     split: wgpu::TextureView,
     /// What is looked up where there are no shadows, and how all of them are.
     unshaded: (wgpu::TextureView, wgpu::Sampler),
+    /// What is looked up where there is no sky, and how all of them are.
+    no_sky: (wgpu::TextureView, wgpu::Sampler),
     /// For a program without pictures, where the card would find none, and for one with them.
     bare: wgpu::PipelineLayout,
     pictured: wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     /// What is drawn while the card still reads a paint, and what when that is wrong, without
-    /// shadows and with them. These are always good.
-    fixed: RefCell<[[Option<wgpu::RenderPipeline>; 2]; 2]>,
+    /// shadows and with them, and each without a sky and with one. These are always good.
+    fixed: RefCell<[[Option<wgpu::RenderPipeline>; 4]; 2]>,
     places: RefCell<Vec<Place>>,
     all: RefCell<All>,
     bell: Arc<Bell>,
@@ -164,6 +169,9 @@ impl Paints {
             },
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            around::CUBE,
+            around::CUBE,
+            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -200,6 +208,7 @@ impl Paints {
                 shadows::whole(&shadows::map(gpu, 1, 1)),
                 gpu.device.create_sampler(&Default::default()),
             ),
+            no_sky: (around::none(gpu), around::evenly(gpu)),
             fixed: RefCell::default(),
             places: RefCell::default(),
             bindings,
@@ -244,7 +253,7 @@ impl Paints {
         let whole = shader(gpu, name, programs.whole.clone());
         let point = Some((point(paint.cuts()), Some(self.0.format)));
         let sides = first([paint.pushes(), paint.cuts()]);
-        let pipeline = pipeline(gpu, &self.0.bare, point, (&whole, false, sides));
+        let pipeline = pipeline(gpu, &self.0.bare, point, (&whole, [false; 2], sides));
         let failed = scope.pop();
         State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
     }
@@ -263,6 +272,7 @@ impl Paints {
                     Poll::Ready(None) => {
                         let way = Way {
                             shaded: false,
+                            under_sky: false,
                             sides: first(*does),
                             pictured: false,
                             holes: does[1],
@@ -298,13 +308,10 @@ impl Paints {
     /// One that was never put here is wrong too.
     pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, way: Way) -> Now {
         let All { names, made } = &mut *self.0.all.borrow_mut();
-        let shaded = way.shaded;
+        let light = [way.shaded, way.under_sky];
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
-            Now::Wrong(
-                self.fixed(gpu, true, shaded),
-                WrongPaint { name, line, why },
-            )
+            Now::Wrong(self.fixed(gpu, true, light), WrongPaint { name, line, why })
         };
         let Some((name, at)) = names.get(&key) else {
             let why = "there is no such paint".into();
@@ -320,21 +327,22 @@ impl Paints {
                 ready.push((way, new.clone()));
                 Now::Ready(new)
             }
-            State::Waiting(..) => Now::Waiting(self.fixed(gpu, false, shaded)),
+            State::Waiting(..) => Now::Waiting(self.fixed(gpu, false, light)),
             State::Wrong(why) => wrong(name, why.clone()),
         }
     }
 
     /// Grey, or squares when something is wrong.
-    fn fixed(&self, gpu: &Gpu, is_wrong: bool, shaded: bool) -> wgpu::RenderPipeline {
-        let there = &mut self.0.fixed.borrow_mut()[usize::from(is_wrong)][usize::from(shaded)];
+    fn fixed(&self, gpu: &Gpu, is_wrong: bool, light: [bool; 2]) -> wgpu::RenderPipeline {
+        let there = &mut self.0.fixed.borrow_mut()[usize::from(is_wrong)];
+        let there = &mut there[usize::from(light[0]) + 2 * usize::from(light[1])];
         let make = || {
-            let light = if is_wrong { CHECKS } else { PLAIN };
-            let programs = Paint::default().programs(light, &REST, false);
+            let how = if is_wrong { CHECKS } else { PLAIN };
+            let programs = Paint::default().programs(how, &REST, false);
             let whole = programs.map(|programs| programs.whole).unwrap_or_default();
             let point = Some((point(false), Some(self.0.format)));
             let shader = shader(gpu, "fixed", whole);
-            pipeline(gpu, &self.0.bare, point, (&shader, shaded, Sides::Both))
+            pipeline(gpu, &self.0.bare, point, (&shader, light, Sides::Both))
         };
         there.get_or_insert_with(make).clone()
     }
@@ -351,7 +359,12 @@ impl Paints {
             true => &self.0.pictured,
             false => &self.0.bare,
         };
-        pipeline(gpu, layout, point, (&shader, way.shaded, way.sides))
+        pipeline(
+            gpu,
+            layout,
+            point,
+            (&shader, [way.shaded, way.under_sky], way.sides),
+        )
     }
 
     /// What draws exactly the points that [`Paints::now`] draws of something with this paint, but
@@ -389,7 +402,7 @@ impl Paints {
             false => &self.0.bare,
         };
         let shader = shader(gpu, "places", whole);
-        let pipeline = pipeline(gpu, layout, point, (&shader, true, Sides::Both));
+        let pipeline = pipeline(gpu, layout, point, (&shader, [true, false], Sides::Both));
         places.push((which, pipeline.clone()));
         (pipeline, is_pictured)
     }
@@ -429,8 +442,10 @@ impl Paints {
         (input, offset): (&wgpu::Buffer, u64),
         [things, takes, lamps, cells, zones]: [&wgpu::Buffer; 5],
         shadows: Option<&wgpu::TextureView>,
+        around: Option<&Around>,
     ) -> wgpu::BindGroup {
         let (none, sampler) = &self.0.unshaded;
+        let (no_sky, evenly) = &self.0.no_sky;
         let input = wgpu::BufferBinding {
             buffer: input,
             offset,
@@ -446,6 +461,9 @@ impl Paints {
             wgpu::BindingResource::TextureView(shadows.unwrap_or(none)),
             wgpu::BindingResource::Sampler(sampler),
             zones.as_entire_binding(),
+            wgpu::BindingResource::TextureView(around.map_or(no_sky, |is| &is.mirrored)),
+            wgpu::BindingResource::TextureView(around.map_or(no_sky, |is| &is.even)),
+            wgpu::BindingResource::Sampler(evenly),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)
@@ -541,9 +559,12 @@ fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
     point: Option<(&str, Option<wgpu::TextureFormat>)>,
-    (shader, shaded, sides): (&wgpu::ShaderModule, bool, Sides),
+    (shader, [shaded, under_sky], sides): (&wgpu::ShaderModule, [bool; 2], Sides),
 ) -> wgpu::RenderPipeline {
-    let constants = [("kino_has_shadows", 0.0)];
+    let constants = [
+        ("kino_has_shadows", f64::from(u8::from(shaded))),
+        ("kino_has_sky", f64::from(u8::from(under_sky))),
+    ];
     let target = point.and_then(|(_, format)| format);
     let target = target.map(wgpu::ColorTargetState::from);
     let buffers = [
@@ -587,7 +608,7 @@ fn pipeline(
             module: shader,
             entry_point: Some(name),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: if shaded { &[] } else { &constants },
+                constants: &constants,
                 ..Default::default()
             },
             // Without a format there is none.

@@ -134,3 +134,22 @@ fn a_day_looks_as_it_did() {
         compare_filtered(&format!("sky-{name}"), &picture, 0, &card);
     }
 }
+
+/// The light of a sky is made again for each hour, and never later than the picture.
+#[test]
+fn nothing_is_left_of_the_hour_before() {
+    let [Some(mut stage), Some(mut fresh)] = [(); 2].map(|()| Stage::new()) else {
+        return;
+    };
+    let from = [0.0, 2.0, 12.0];
+    let look = |stage: &mut Stage, hour: f64| {
+        stage.set(13.0, &format!(r#""time":{}"#, hour * 3600.0));
+        stage.look(from, 0.0, 5.0, [160, 90]).rgba
+    };
+    let wanted = look(&mut fresh, 18.0);
+    // More of them than are kept.
+    let before = [6.0, 8.0, 18.0, 10.0, 12.0, 14.0].map(|hour| look(&mut stage, hour));
+    assert!(before[2] == wanted && before[1] != wanted);
+    assert!(look(&mut stage, 18.0) == wanted);
+    assert!(look(&mut stage, 14.0) == before[5]);
+}

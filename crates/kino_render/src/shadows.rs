@@ -851,7 +851,7 @@ impl OnCard {
                 if on != layer {
                     continue;
                 }
-                let bindings = paints.bind(gpu, (input, *at as u64 * APART), rows, None);
+                let bindings = paints.bind(gpu, (input, *at as u64 * APART), rows, None, None);
                 let [left, top, wide] = [x, y, size].map(|x| x as f32);
                 pass.set_viewport(left, top, wide, wide, 0.0, 1.0);
                 pass.set_scissor_rect(x, y, size, size);

@@ -6,6 +6,7 @@ use kino_gpu::{Gpu, wgpu};
 use kino_math::dot;
 use kino_shade::Paint;
 
+use crate::around::{self, Around};
 use crate::lamps::{self, lamps};
 use crate::marks::Marks;
 use crate::paints::{Now, Paints, Sides, Way};
@@ -75,6 +76,9 @@ pub struct ScenePass {
     pub(crate) depth: Option<wgpu::Texture>,
     pub(crate) marks: Marks,
     sky: sky::Drawn,
+    /// The light of the skies, which is there once for all, and that of the last picture.
+    skies: Rc<RefCell<around::Kept>>,
+    around: Option<Around>,
 }
 
 /// What it took to draw a picture.
@@ -103,6 +107,7 @@ impl ScenePass {
             shadows::Maps::default(),
             Rc::default(),
             sky::Drawn::default(),
+            Rc::default(),
         )
     }
 
@@ -117,6 +122,7 @@ impl ScenePass {
             self.shadows.maps.clone(),
             Rc::clone(&self.stills),
             self.sky.another(),
+            Rc::clone(&self.skies),
         )
     }
 
@@ -127,6 +133,7 @@ impl ScenePass {
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
         sky: sky::Drawn,
+        skies: Rc<RefCell<around::Kept>>,
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
@@ -150,6 +157,8 @@ impl ScenePass {
             depth: None,
             marks,
             sky,
+            skies,
+            around: None,
         }
     }
 
@@ -227,6 +236,7 @@ impl ScenePass {
         });
         if self.begins(&mut pass) {
             let shaded = self.plan.has_shadows();
+            let under_sky = self.around.is_some();
             let like = |run: &Run| self.list.get(run.like);
             let aspect = f64::from(size.width) / f64::from(size.height);
             let near = self.list.near(&Eye::of(&moment.camera, aspect), meshes);
@@ -246,6 +256,7 @@ impl ScenePass {
                     for run in pictured {
                         let way = Way {
                             shaded,
+                            under_sky,
                             sides: self.list.sides(run, &near, meshes, &self.paints),
                             pictured: !list.is_empty(),
                             holes: one.holes,
@@ -298,6 +309,26 @@ impl ScenePass {
         skipped
     }
 
+    /// What to multiply the light of the sky with, when there is one. Then it is on the card.
+    fn light_around(&mut self, gpu: &Gpu, moment: &Moment, is_picture: bool) -> Option<[f32; 3]> {
+        let new = match &moment.background {
+            Behind::Sky(sky, much) if is_picture => {
+                Some((self.skies.borrow_mut().of(gpu, sky), *much))
+            }
+            _ => None,
+        };
+        let place = |is: &Around| is.place;
+        if self.around.as_ref().map(place) != new.as_ref().map(|(is, _)| place(is)) {
+            self.bindings = None;
+        }
+        let more = new.as_ref().map(|(is, much)| {
+            let more = f64::from(*much) * f64::from(is.scale) / moment.camera.white();
+            [more.min(BRIGHTEST) as f32; 3]
+        });
+        self.around = new.map(|(is, _)| is);
+        more
+    }
+
     /// What draws the sky behind this moment, when there is one that can be seen.
     fn sky(
         &mut self,
@@ -313,7 +344,7 @@ impl ScenePass {
         let ([wide, high, _], _, axes) = lens(&moment.camera, aspect)?;
         let point = 2.0 / (high * texture.height() as f32);
         let more = (f64::from(*much) / moment.camera.white()) as f32;
-        let how = (&axes, [wide, high], point, more);
+        let how = (&axes, [wide, high], Some(point), more);
         Some(self.sky.ready(gpu, texture.format(), is, how))
     }
 
@@ -394,7 +425,9 @@ impl ScenePass {
             };
             let (lit, left_out) = lamps(&moment.lights, &seen);
             skipped.lights += left_out;
-            let [r, g, b] = lit.around;
+            let [r, g, b] = self
+                .light_around(gpu, moment, is_picture)
+                .unwrap_or(lit.around);
             let around = [r, g, b, lit.words as f32];
             let lens = [lens[0], lens[1], lens[2], white as f32];
             let [right, up, back] = axes.map(|[x, y, z]| [x as f32, y as f32, z as f32, 0.0]);
@@ -438,9 +471,10 @@ impl ScenePass {
             let [lamps, cells] = &self.lamps;
             let rows = [things, takes, lamps, cells, zones];
             let shadows = self.shadows.texture.as_ref().map(shadows::whole);
+            let around = self.around.as_ref();
             let bindings = self
                 .paints
-                .bind(gpu, (&self.input, 0), rows, shadows.as_ref());
+                .bind(gpu, (&self.input, 0), rows, shadows.as_ref(), around);
             self.bindings = Some(bindings);
         }
     }

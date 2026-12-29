@@ -23,6 +23,8 @@ pub(crate) struct Drawn {
     pipelines: Pipelines,
     /// Which sky is on the card.
     is: Option<Arc<Sky>>,
+    /// Whether there is nothing else in the picture.
+    alone: bool,
     on_card: Option<(wgpu::Buffer, wgpu::Texture, wgpu::BindGroup)>,
 }
 
@@ -35,18 +37,29 @@ impl Drawn {
         }
     }
 
+    /// One for pictures with nothing else in them.
+    pub fn alone() -> Self {
+        Self {
+            alone: true,
+            ..Self::default()
+        }
+    }
+
     /// Gets everything ready. `lens` is what one metre takes up of half the picture one metre
     /// ahead, `point` how wide a point of it is there, and `more` what light is multiplied by.
+    /// Without `point` neither the sun nor the stars are in it.
     pub fn ready(
         &mut self,
         gpu: &Gpu,
         format: wgpu::TextureFormat,
         sky: &Arc<Sky>,
-        (axes, lens, point, more): (&Axes, [f32; 2], f32, f32),
+        (axes, lens, point, more): (&Axes, [f32; 2], Option<f32>, f32),
     ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
-        let has_stars = sky.zenith() < DARK && sky.clear > 0.0;
+        let has_stars = point.is_some() && sky.zenith() < DARK && sky.clear > 0.0;
+        let disc = point.map_or([0.0; 3], |_| sky.disc);
+        let alone = self.alone;
         let pipeline = self.pipelines.borrow_mut()[usize::from(has_stars)]
-            .get_or_insert_with(|| pipeline(gpu, format, has_stars))
+            .get_or_insert_with(|| pipeline(gpu, format, has_stars, alone))
             .clone();
         let (input, texture, group) = self.on_card.get_or_insert_with(|| {
             let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -103,8 +116,8 @@ impl Drawn {
             with(right, lens[0]),
             with(up, lens[1]),
             with(back, more),
-            with(sky.sun, point),
-            with(sky.disc, sky.clear),
+            with(sky.sun, point.unwrap_or(1e-3)),
+            with(disc, sky.clear),
             with(x, 0.0),
             with(y, 0.0),
             with(z, 0.0),
@@ -152,7 +165,12 @@ fn layout(gpu: &Gpu) -> wgpu::BindGroupLayout {
         })
 }
 
-fn pipeline(gpu: &Gpu, format: wgpu::TextureFormat, has_stars: bool) -> wgpu::RenderPipeline {
+fn pipeline(
+    gpu: &Gpu,
+    format: wgpu::TextureFormat,
+    has_stars: bool,
+    alone: bool,
+) -> wgpu::RenderPipeline {
     let shader = wgpu::include_wgsl!("sky.wgsl");
     let shader = gpu.device.create_shader_module(shader);
     let layout = gpu
@@ -183,7 +201,7 @@ fn pipeline(gpu: &Gpu, format: wgpu::TextureFormat, has_stars: bool) -> wgpu::Re
             },
             primitive: wgpu::PrimitiveState::default(),
             // Only where nothing stands before it.
-            depth_stencil: Some(wgpu::DepthStencilState {
+            depth_stencil: (!alone).then(|| wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::Equal),

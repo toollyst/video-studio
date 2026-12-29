@@ -36,7 +36,7 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
     let rest = &*crate::paints::REST;
     let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole
         + "struct Case { n: vec4f, v: vec4f, l: vec4f }
-        @group(0) @binding(9) var<storage, read> surfaces: array<kino_Row>;
+        @group(0) @binding(19) var<storage, read> surfaces: array<kino_Row>;
         @group(0) @binding(6) var<storage, read> cases: array<Case>;
         @group(0) @binding(7) var<storage, read_write> sent: array<vec4f>;
         @compute @workgroup_size(1) fn all(@builtin(global_invocation_id) id: vec3u) {
@@ -70,6 +70,8 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
         gpu.queue.write_buffer(&buffer, 0, &bytes);
         buffer
     });
+    // Without a sky nothing is read from these.
+    let nothing = buffer(crate::scene_pass::INPUT, wgpu::BufferUsages::UNIFORM);
     let sent = buffer(
         size,
         wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
@@ -90,15 +92,20 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
             cache: None,
         });
     let table = crate::paints::split_table(gpu);
+    let (sky, evenly) = (crate::around::none(gpu), crate::around::evenly(gpu));
     let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
     let bindings = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &pipeline.get_bind_group_layout(0),
         entries: &[
-            entry(9, rows.as_entire_binding()),
+            entry(0, nothing.as_entire_binding()),
+            entry(19, rows.as_entire_binding()),
             entry(2, wgpu::BindingResource::TextureView(&table)),
             entry(6, there.as_entire_binding()),
             entry(7, sent.as_entire_binding()),
+            entry(9, wgpu::BindingResource::TextureView(&sky)),
+            entry(10, wgpu::BindingResource::TextureView(&sky)),
+            entry(11, wgpu::BindingResource::Sampler(&evenly)),
         ],
     });
     let mut work = gpu.device.create_command_encoder(&Default::default());

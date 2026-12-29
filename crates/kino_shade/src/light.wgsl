@@ -151,7 +151,9 @@ struct kino_Ready {
     rest: vec3f,
 }
 
-// `around` is what a white, matte surface sends of the light from all around.
+// `around` is what a white, matte surface sends of the light from all around. Whoever has this
+// knows how much more of it something gets that faces a way: `kino_evenly_lit` for what is matte,
+// and `kino_mirrored` for a mirror.
 fn kino_ready(s: Surface, n: vec3f, v: vec3f, around: vec3f, at: vec2f) -> kino_Ready {
     var is: kino_Ready;
     is.n = n;
@@ -180,9 +182,11 @@ fn kino_ready(s: Surface, n: vec3f, v: vec3f, around: vec3f, at: vec2f) -> kino_
     is.strong = min(s.specular_weight, 1.0);
     is.through = 1.0 - mirror_around.w;
     is.reaches = one;
+    let mirrored = kino_mirrored(n, v, r);
     var from_around = mix(
-        mirror_around.w + is.through * kino_matte_around(is.matte, is.once),
-        is.strong * mirror_around.xyz, s.metalness,
+        mirror_around.w * mirrored
+            + is.through * kino_matte_around(is.matte, is.once) * kino_evenly_lit(n),
+        is.strong * mirror_around.xyz * mirrored, s.metalness,
     );
     var glow = s.emission;
 
@@ -210,7 +214,8 @@ fn kino_ready(s: Surface, n: vec3f, v: vec3f, around: vec3f, at: vec2f) -> kino_
         );
         let through = 1.0 - c * coat_around;
         is.reaches = through * dark;
-        from_around = c * coat_around + is.reaches * from_around;
+        from_around = c * coat_around * kino_mirrored(n, v, s.coat_roughness)
+            + is.reaches * from_around;
         glow = through * glow;
     }
     is.rest = from_around * around + glow;

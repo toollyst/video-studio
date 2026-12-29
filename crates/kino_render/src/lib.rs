@@ -2,6 +2,9 @@
 //!
 //! Nothing here knows what a project file looks like.
 
+mod around;
+#[cfg(test)]
+mod around_tests;
 #[cfg(test)]
 #[path = "../../kino_shade/src/by_hand.rs"]
 mod by_hand;

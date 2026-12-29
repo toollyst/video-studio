@@ -94,6 +94,15 @@ struct kino_Thing {
 @group(0) @binding(6) var kino_near: texture_depth_2d_array;
 @group(0) @binding(7) var kino_exactly: sampler;
 
+// The light of the sky, where there is one: as mirrors of different roughness send it, each half
+// as large as the one before, and as something matte does. Both lie in it as the world does.
+@group(0) @binding(9) var kino_mirrors: texture_cube<f32>;
+@group(0) @binding(10) var kino_mattes: texture_cube<f32>;
+@group(0) @binding(11) var kino_evenly: sampler;
+override kino_has_sky = false;
+// Where the thing itself faces, without what a picture says about that.
+var<private> kino_faces: vec3f;
+
 struct kino_Corner {
     @builtin(position) position: vec4f,
     @location(0) here: vec3f,
@@ -355,6 +364,39 @@ fn kino_shadow(lamp: kino_Lamp, here: vec3f, faces: vec3f, turn: vec2f) -> f32 {
     return light;
 }
 
+// A way in the world, of one that the camera sees.
+fn kino_in_world(v: vec3f) -> vec3f {
+    return v.x * kino_input.right.xyz + v.y * kino_input.up.xyz + v.z * kino_input.back.xyz;
+}
+
+// How much more of the light from all around something matte gets that faces `n`.
+fn kino_evenly_lit(n: vec3f) -> vec3f {
+    if !kino_has_sky {
+        return vec3f(1.0);
+    }
+    return textureSampleLevel(kino_mattes, kino_evenly, kino_in_world(n), 0.0).rgb;
+}
+
+// The same for a mirror that is as rough as `r`.
+fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f {
+    if !kino_has_sky {
+        return vec3f(1.0);
+    }
+    // A rough one sends most of what comes from closer to where it faces (Lagarde and de
+    // Rousiers, "Moving Frostbite to physically based rendering", 2014).
+    let a = r * r;
+    let way = mix(n, reflect(-v, n), (1.0 - a) * (sqrt(1.0 - a) + a));
+    // Two that are there are mixed by how wide they blur, and next to one that does not blur at
+    // all by how much of the sky that is.
+    let first = min(floor(r * 4.0), 3.0);
+    let part = (r * r * 16.0 - first * first) / (2.0 * first + 1.0);
+    let level = first + select(part, part * part, first == 0.0);
+    let light = textureSampleLevel(kino_mirrors, kino_evenly, kino_in_world(way), level).rgb;
+    // Nothing comes through the thing itself.
+    let open = saturate(1.0 + dot(normalize(way), kino_faces));
+    return light * open * open;
+}
+
 // What all lights do with a point. The surface itself faces `faces`, or the other way.
 fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
     let words = u32(kino_input.around.w);
@@ -418,6 +460,8 @@ fn kino_colored(in: kino_Corner, front: bool, is_there: Surface) -> vec4f {
     let is_flat = kino_input.lens.z == 0.0;
     // Of a flat shape the faces from behind are there as well. See `Back` in `meshes.rs`.
     let is_behind = dot(in.normal, in.normal) > 2.0;
+    let own = normalize(in.normal);
+    kino_faces = select(-own, own, front != is_behind);
     let ready = kino_ready(
         s, select(-normal, normal, front != is_behind),
         normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)), kino_input.around.rgb,

@@ -6,7 +6,7 @@ struct kino_Ready {
 }
 
 fn kino_ready(s: Surface, n: vec3f, v: vec3f, around: vec3f, at: vec2f) -> kino_Ready {
-    return kino_Ready(n, s.base_color, s.base_color * around);
+    return kino_Ready(n, s.base_color, s.base_color * around * kino_evenly_lit(n));
 }
 
 fn kino_from(is: kino_Ready, toward: vec3f) -> vec3f {

@@ -96,9 +96,14 @@ fn nothing_makes_light_of_the_sun() {
     }
 }
 
+/// For light that is the same from all around.
+const EVEN: &str = "fn kino_evenly_lit(n: vec3f) -> vec3f { return vec3f(1.0); }
+fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f { return vec3f(1.0); }";
+
 /// What a graphics card would say.
 fn read(paint: &str) -> Result<(), Wrong> {
-    let rest = "const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();
+    let rest = &(EVEN.to_owned()
+        + "const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();
         @group(0) @binding(0) var<uniform> kino_sun: vec4f;
         @group(0) @binding(1) var<storage, read> kino_rows: array<vec4f>;
         @fragment fn kino_point() -> @location(0) vec4f {
@@ -106,7 +111,7 @@ fn read(paint: &str) -> Result<(), Wrong> {
             let n = kino_sun.xyz + push(Point());
             let is = kino_ready(s, n, n, n, n.xy);
             return vec4f(is.rest + kino_from(is, n), max(1.0, kino_rows[0].x));
-        }";
+        }");
     let paint = Paint {
         name: "Test".into(),
         text: paint.into(),
@@ -221,8 +226,9 @@ fn work(module: &naga::Module, function: &naga::Function) -> [usize; 2] {
 /// not have. A picture is as slow as this is long.
 #[test]
 fn the_light_does_nothing_twice() {
-    let rest = "@group(0) @binding(0) var<uniform> kino_sun: vec4f;
-        const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();";
+    let rest = &(EVEN.to_owned()
+        + "@group(0) @binding(0) var<uniform> kino_sun: vec4f;
+        const kino_SRGB = mat3x3f(); const kino_P3 = mat3x3f();");
     let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole;
     let module = naga::front::wgsl::parse_str(&program).unwrap();
     let [[once, reads], [each, again]] = ["kino_ready", "kino_from"].map(|name| {
