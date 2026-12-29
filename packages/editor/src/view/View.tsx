@@ -1,7 +1,7 @@
 import { Choice } from "@kopfkino/ui";
 import { type ReactNode, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Look, Onion, Outline } from "../bridge/messages.ts";
+import type { Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Snapping } from "../move/snap.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
@@ -10,8 +10,7 @@ import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
-
-export type Quality = Args["view.quality"]["quality"];
+import type { Quality } from "./quality.ts";
 
 type Props = {
   /** The picture itself. */

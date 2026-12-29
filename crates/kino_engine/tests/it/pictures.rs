@@ -31,9 +31,9 @@ fn the_same_time_gives_the_same_picture_in_any_order() {
 #[test]
 fn it_knows_its_card() {
     let Some(mut engine) = engine() else { return };
-    let side = format!(r#","side":{}}}"#, engine.largest_side());
+    let side = format!(r#","side":{},"software":"#, engine.largest_side());
     let said = engine.ask(r#"{"name":"engine.card"}"#);
-    assert!(said.trim_end().ends_with(&side), "{said}");
+    assert!(said.contains(&side), "{said}");
     assert!(engine.largest_side() > 0);
 }
 

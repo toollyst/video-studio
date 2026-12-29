@@ -1097,6 +1097,8 @@ pub(crate) const CARD: Shape = Group(group![
     name: Text,
     /// How many points a picture can have on its longer side.
     side: Whole,
+    /// Whether there is no real card, and the processor does all that one would do.
+    software: Yes,
 ]);
 
 pub(crate) const CONVERTED: Shape = Group(group![

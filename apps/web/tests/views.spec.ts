@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
 import { again } from "./again.ts";
+import { inFull } from "./looks.ts";
 
 const PROJECT = "tests/projects/two-shots";
 const FILM = "fi_01kdvdna01e008000000000001";
@@ -17,6 +18,7 @@ const listen = (page: Page) => {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
 };
+test.beforeEach(({ context }) => inFull(context));
 test.use({
   viewport: { width: 1600, height: 1000 },
   // With DEBUG=pw:browser it says why a graphics card was lost.

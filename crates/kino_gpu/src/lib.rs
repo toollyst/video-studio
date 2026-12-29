@@ -130,6 +130,12 @@ impl Gpu {
         self.adapter.get_info().name
     }
 
+    /// Whether there is no real card, and the processor does all that one would do.
+    #[must_use]
+    pub fn is_software(&self) -> bool {
+        self.adapter.get_info().device_type == wgpu::DeviceType::Cpu
+    }
+
     /// How many points a picture can have on its longer side.
     #[must_use]
     pub fn largest_side(&self) -> u32 {

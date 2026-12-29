@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { hash, listen } from "./film.ts";
+import { shaded } from "./looks.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1300 } });
@@ -31,7 +32,7 @@ test("a thing throws a shadow, unless it or the sun does not", async ({ page }, 
   test.setTimeout(90_000);
   await page.goto("/");
   await expect(field(page, "Open a project folder")).toBeEnabled();
-  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await field(page, "Open a project folder").setInputFiles(shaded(info));
   await expect(page.locator('[data-now-shot^="sh_"]')).toBeVisible();
   const tree = page.getByRole("tree", { name: "In this scene" });
   await tree.locator("[aria-selected]").filter({ hasText: "Ball" }).first().click();
