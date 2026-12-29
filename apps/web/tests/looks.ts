@@ -1,4 +1,21 @@
-import { expect } from "@playwright/test";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type BrowserContext, expect, type TestInfo } from "@playwright/test";
+
+/** The two shots with the shadows of all things. Nothing has one there, which is a lot quicker. */
+export function shaded(info: TestInfo): string {
+  const folder = info.outputPath("shaded");
+  cpSync("tests/projects/two-shots", folder, { recursive: true });
+  const file = join(folder, "scenes/sc_01kdvdna02e008000000000002/placements.jsonl");
+  const [text, none] = [readFileSync(file, "utf8"), ',"show":{"shadow":false}'];
+  expect(text).toContain(none);
+  writeFileSync(file, text.replaceAll(none, ""));
+  return folder;
+}
+
+/** Lets pages begin with all points, also where there is no graphics card. */
+export const inFull = (context: BrowserContext) =>
+  context.addInitScript(() => localStorage.setItem("kopfkino.quality", "full"));
 
 /**
  * Whether a picture is the one that is expected. A card decides at the edge of a thing whether a

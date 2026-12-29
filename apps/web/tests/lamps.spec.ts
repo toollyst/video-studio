@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { hash, listen } from "./film.ts";
+import { shaded } from "./looks.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1300 } });
@@ -35,10 +36,10 @@ async function another(page: Page, before: string) {
 }
 
 /** A scene into which no daylight comes. */
-async function night(page: Page) {
+async function night(page: Page, info: TestInfo) {
   await page.goto("/");
   await expect(field(page, "Open a project folder")).toBeEnabled();
-  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await field(page, "Open a project folder").setInputFiles(shaded(info));
   await expect(page.locator('[data-now-shot^="sh_"]')).toBeVisible();
   await expect(history(page).first()).toBeVisible();
   const day = await looks(page);
@@ -59,7 +60,7 @@ async function put(page: Page, kind: string) {
 
 test("a dark room is lit by a lamp and a spotlight", async ({ page }, info) => {
   test.setTimeout(90_000);
-  const dark = await night(page);
+  const dark = await night(page, info);
   await put(page, "Lamp");
   const lit = await another(page, dark);
   await expect(field(page, "Power")).toHaveValue("800");
@@ -117,7 +118,7 @@ test("a dark room is lit by a lamp and a spotlight", async ({ page }, info) => {
 
 test("whoever looks around sees where the lamps are", async ({ page }, info) => {
   test.setTimeout(60_000);
-  await night(page);
+  await night(page, info);
   await put(page, "Spotlight");
   await enter(page, "Power", "0");
   await expect(field(page, "Power")).toHaveValue("0");
@@ -136,9 +137,9 @@ test("whoever looks around sees where the lamps are", async ({ page }, info) => 
   await expect.poll(plan).not.toBe(before);
 });
 
-test("its power goes over time", async ({ page }) => {
+test("its power goes over time", async ({ page }, info) => {
   test.setTimeout(60_000);
-  await night(page);
+  await night(page, info);
   await put(page, "Lamp");
   await field(page, "Power over time").click();
   await expect(field(page, "Power over time")).toBeChecked();

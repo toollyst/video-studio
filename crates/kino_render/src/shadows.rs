@@ -79,6 +79,12 @@ pub(crate) struct Plan {
     pub(crate) left_out: u32,
 }
 
+impl Plan {
+    pub(crate) fn has_shadows(&self) -> bool {
+        self.layers > 0
+    }
+}
+
 /// Through what all of it is seen. The lens is as in the shader.
 pub(crate) struct Seen<'a> {
     pub(crate) axes: &'a Axes,
