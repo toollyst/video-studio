@@ -2,6 +2,7 @@
 //! that does it. Only a new file needs a line here.
 
 mod again;
+mod aim;
 mod arrange;
 mod audio;
 mod batch;
@@ -56,7 +57,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
+    film project entity camera aim scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
 }
 
 const _: () = all_different(ABOUT);

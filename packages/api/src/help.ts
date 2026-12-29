@@ -139,6 +139,23 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       layer: "Needed when nobody moved it by hand yet.",
     },
   },
+  "camera.aim": {
+    help: "Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, only this moment of its path and of its angles is another one then.",
+    args: {
+      camera: "The camera in the scene.",
+      p: "The place in the world from which it sees then, in meters. Without it, it stays there.",
+      q: "How it is turned in the world then. With `[0,0,0,1]` it looks along -z.",
+      lens: "How long its lens is, in mm. It is the same at all times, unless keys say it.",
+      byHand: "Whether one that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment.",
+      t: "The moment of the scene. Needed when it moves or is turned over time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+      point: "Needed when it goes to another place and there is no point at this moment yet.",
+      start: "Needed when the path begins earlier with this.",
+    },
+  },
   "camera.createFromView": {
     help: "Makes a camera that sees what is seen now, and puts it there.",
     args: {
@@ -1717,6 +1734,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       of: "The id of the record, `pl_…/motion` for how something moves, `cd_…` for the text of a program, or `project`.",
       path: "Names and numbers that lead to the field. The first entry of a list is 0.",
       to: "As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole.",
+    },
+  },
+  "view.aim": {
+    help: "Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. The arrow keys go one step.",
+    args: {
+      with: "What a drag without any key does. Without it this begins, or ends.",
     },
   },
   "view.back": {

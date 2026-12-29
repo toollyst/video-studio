@@ -337,6 +337,26 @@ impl Kept {
             _ => Err("it is not a camera".into()),
         }
     }
+
+    /// The same as a view: from where it sees, how it is turned, and its lens.
+    ///
+    /// # Errors
+    /// See [`camera_at`].
+    pub fn view_at(
+        &mut self,
+        project: &Project,
+        scene: SceneId,
+        id: PlacementId,
+        time: Time,
+    ) -> Result<View, String> {
+        let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
+        there.ok_or("this camera is not in the scene")?;
+        let stands = self.stands(project, id, time)?;
+        match stands.what {
+            What::Camera(lens) => Ok(seen_by(lens, &stands).1),
+            _ => Err("it is not a camera".into()),
+        }
+    }
 }
 
 /// The last two steps, for one of those that a part calculates.
@@ -374,7 +394,7 @@ pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
         }
         What::Camera(lens) => {
             let (camera, view) = seen_by(lens, &stands);
-            Shows::Camera(camera, view)
+            Shows::Camera(camera, Some(view))
         }
         What::Sun(lux) => Shows::Sun(Light::Sun {
             toward: stands.whereabouts.facing.map(|x| -x as f32),
@@ -493,7 +513,7 @@ impl SceneMoment {
 }
 
 /// A camera where it stands, and the same as a view.
-fn seen_by(lens: Camera, stands: &Stands) -> (Camera, Option<View>) {
+fn seen_by(lens: Camera, stands: &Stands) -> (Camera, View) {
     let place = stands.place;
     let view = View {
         p: place.at,
@@ -502,7 +522,7 @@ fn seen_by(lens: Camera, stands: &Stands) -> (Camera, Option<View>) {
         sensor: lens.sensor_mm,
         ..View::default()
     };
-    (Camera { place, ..lens }, Some(view))
+    (Camera { place, ..lens }, view)
 }
 
 /// A camera of `scene` at `time`, without the rest of the scene.

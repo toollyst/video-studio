@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Tool } from "./aim/aim.ts";
+import type { Hands } from "./aim/gesture.ts";
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
@@ -302,6 +304,8 @@ export function Editor() {
   const [trouble, setTrouble] = useState<Trouble>();
   /** The camera through which somebody only looks at the film, which is taken with another one. */
   const [preview, setPreview] = useState("");
+  /** What a hand does with the camera that is on screen, when that is what it moves. */
+  const [aims, setAims] = useState<Tool>();
   /** What waits until somebody says which shots change with their camera. */
   const [waits, setWaits] = useState<Waits>();
   /** The cameras that change for all of their shots, until another one is on screen. */
@@ -549,6 +553,10 @@ export function Editor() {
     const seen = found?.shot === shot.id ? found.seen : NONE_SEEN;
     return { seen, camera: shot.camera };
   }, [onlyInShot, found, shot]);
+  /** The camera that the picture is seen by. */
+  const through = isFree ? undefined : film ? (previewed ?? shot?.camera ?? undefined) : cameraId;
+  // Whoever looks from anywhere else is done with it.
+  if (aims && (isFree || !(through || look === NOTHING))) setAims(undefined);
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
@@ -895,11 +903,13 @@ export function Editor() {
       name === "placement.align" ||
       name === "placement.distribute" ||
       name === "placement.duplicate";
-    if (!isOne && !isSome && name !== "entity.delete") return inLayer(command);
+    const isAim = name === "camera.aim";
+    if (!isOne && !isSome && !isAim && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
-    const id = isSome ? args.placements[0] : isOne ? args.placement : args.entity;
+    const one = isOne ? args.placement : isAim ? args.camera : undefined;
+    const id = isSome ? args.placements[0] : (one ?? (args as { entity?: string }).entity);
     const isSeen = chosenIn(outline, id ?? "").placements.some(({ scene }) => scene === inView);
-    const its = isTurn ? inLayer(command) : command;
+    const its = isTurn || isAim ? inLayer(command) : command;
     if (!now || !isSeen || "t" in args || "T" in args) return its;
     return { ...its, args: { ...its.args, ...now.when }, seenShot: now.shot } as Command;
   });
@@ -1197,6 +1207,28 @@ export function Editor() {
     });
     return { turn, touched };
   }
+
+  /** A hand that takes hold of the camera which is on screen. */
+  const aimHands: Hands = {
+    now: useSteady(() => moment(atOnce())),
+    begin: useSteady(() => {
+      const [now, engine] = [moment(atOnce()), running.current];
+      if (!now || !engine || !through) return undefined;
+      if (placementsOf(outline, [through])[0]?.pinned) {
+        refuse("It is pinned");
+        return undefined;
+      }
+      standStill(now);
+      return { camera: through, now, engine, turn: newTurn() };
+    }),
+    drag: useSteady((shot, turn) => startDrag("camera.aim", shot, turn)),
+    ask: useSteady((why, { camera, now: { when, shot } }) => {
+      const ids = { take: newId("tk"), layer: newId("ly"), point: newId("pt"), start: newId("pt") };
+      choose(camera);
+      const args = { placement: camera, ...when, by: 0, axis: "y" as const, byHand: true, ...ids };
+      setByHand({ why, args, shot });
+    }),
+  };
 
   /** What plays stops at the moment in which a hand took something. */
   function standStill({ when }: Moment) {
@@ -2020,6 +2052,7 @@ export function Editor() {
       chooseShow({ show: id, camera: "" });
     },
     "camera.decide": decide,
+    "view.aim": ({ with: tool }) => setAims(tool ?? (aims ? undefined : "turn")),
     "film.choose": ({ id }) => (filmAt(id) < 0 ? unknownId(id) : chooseFilm(id)),
     "view.camera": ({ id }) => {
       if (id && !(outline && camerasIn(outline, inView).some((one) => one.id === id))) {
@@ -2224,6 +2257,7 @@ export function Editor() {
     dragging,
     drawing: drawing !== undefined,
     asked: waits !== undefined,
+    aimed: through !== undefined && look.camera !== null,
     list: listed,
     later: false,
   };
@@ -2448,6 +2482,17 @@ export function Editor() {
     filming: shot?.camera ?? cameraId,
     quiet: silent?.id,
     turnSight,
+    aiming: aims && through && look.camera && later && !(here || drawing || carrying) && (
+      <later.Aiming
+        engine={engine}
+        camera={through}
+        sight={look.camera}
+        tool={aims}
+        hands={aimHands}
+        run={run}
+        end={() => setAims(undefined)}
+      />
+    ),
     Marks: later?.Marks,
   };
   const library = outline && (
@@ -2704,6 +2749,7 @@ export function Editor() {
                 />
               )
             }
+            aims={aims !== undefined}
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
             {...{ precise, snapping }}

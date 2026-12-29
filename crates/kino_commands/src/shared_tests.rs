@@ -179,6 +179,11 @@ fn no_other_shot_changes_before_somebody_said_so() {
         *names.entry(name).or_default() += 1;
         assert!(world.project.to_files() == was.to_files(), "{name} {args}");
         let shared = refusal.shared.unwrap();
+        // Then one of them has another camera already.
+        if args.contains("camera.forkForShot") {
+            assert_eq!(shared.cameras, [camera], "{name} {args}");
+            continue;
+        }
         let its = |one: &&ShotId| was.shots[*one].1.camera == Some(camera);
         let its = was.shots.keys().filter(its).count();
         assert!(

@@ -22,6 +22,8 @@ type Props = {
   engine: Engine | undefined;
   outline: Outline | undefined;
   seen: Seen;
+  /** Whether a hand on it moves the camera. */
+  aims: boolean;
   /** Whether the paths of everything are seen in it, and not only of what is chosen. */
   allPaths: boolean;
   /** Whether what is before and after is seen in it, how often and how far apart. */
@@ -67,6 +69,9 @@ export function View(props: Props) {
           ]}
           choose={(quality) => setQuality(quality as Quality)}
         />{" "}
+        <Do name="view.aim" aria-pressed={props.aims}>
+          Aim
+        </Do>{" "}
         <Do name="view.paths" aria-pressed={props.allPaths}>
           All paths
         </Do>{" "}

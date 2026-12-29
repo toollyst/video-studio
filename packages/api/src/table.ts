@@ -200,6 +200,26 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"level\":\"base\",\"t\":705600000,\"blend\":352800000,\"values\":{\"length\":2,\"raise\":30},\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
   },
   {
+    name: "camera.aim", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "구도 잡기", en: "Aim a camera" },
+    args: [
+      { name: "camera", is: "pl_…", needed: true },
+      { name: "p", is: "a list of 3, each a number", needed: false },
+      { name: "q", is: "a list of 4, each a number", needed: false },
+      { name: "lens", is: "a number", needed: false },
+      { name: "byHand", is: "true or false", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+      { name: "point", is: "a new pt_…", needed: false },
+      { name: "start", is: "a new pt_…", needed: false },
+    ],
+    when: ["engine", "aimed"],
+    example: "{\"camera\":\"pl_…\",\"p\":[0,1.6,5],\"q\":[0,0,0,1],\"t\":705600000,\"take\":\"tk_…\",\"layer\":\"ly_…\",\"point\":\"pt_…\",\"start\":\"pt_…\"}",
+  },
+  {
     name: "camera.createFromView", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "보는 곳에 카메라 놓기", en: "Place a camera where you look from" },
     args: [
@@ -2402,6 +2422,15 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"of\":\"project\",\"path\":[\"name\"],\"to\":\"A\"}",
+  },
+  {
+    name: "view.aim", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "구도 잡기", en: "Aim the camera" },
+    args: [
+      { name: "with", is: "\"turn\" or \"shift\" or \"nearer\" or \"lean\"", needed: false },
+    ],
+    when: ["aimed"],
+    example: "{}",
   },
   {
     name: "view.back", kind: "app", permission: "see", cost: "quick", cancel: false,

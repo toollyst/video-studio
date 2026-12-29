@@ -10,6 +10,7 @@ export type CommandName =
   | "audio.trimClip"
   | "batch"
   | "camera.addSpan"
+  | "camera.aim"
   | "camera.createFromView"
   | "camera.deleteSpan"
   | "camera.follow"
@@ -240,6 +241,7 @@ export type AppName =
   | "room.enter"
   | "sound.add"
   | "sound.listen"
+  | "view.aim"
   | "view.back"
   | "view.camera"
   | "view.choose"
@@ -439,6 +441,33 @@ export type Args = {
     take?: string | null | undefined;
     /** Needed when nobody moved it by hand yet. */
     layer?: string | null | undefined;
+  };
+  /** Puts and turns a camera so that it sees this from there at a moment, whatever carries it. When it moves, only this moment of its path and of its angles is another one then. */
+  "camera.aim": {
+    /** The camera in the scene. */
+    camera: string;
+    /** The place in the world from which it sees then, in meters. Without it, it stays there. */
+    p?: [number, number, number] | null | undefined;
+    /** How it is turned in the world then. With `[0,0,0,1]` it looks along -z. */
+    q?: [number, number, number, number] | null | undefined;
+    /** How long its lens is, in mm. It is the same at all times, unless keys say it. */
+    lens?: number | null | undefined;
+    /** Whether one that looks where its path goes, or at something else, is turned by hand from now on. It begins as it is turned at this moment. */
+    byHand?: boolean | null | undefined;
+    /** The moment of the scene. Needed when it moves or is turned over time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+    /** Needed when it goes to another place and there is no point at this moment yet. */
+    point?: string | null | undefined;
+    /** Needed when the path begins earlier with this. */
+    start?: string | null | undefined;
   };
   /** Makes a camera that sees what is seen now, and puts it there. */
   "camera.createFromView": {
@@ -2217,6 +2246,11 @@ export type Args = {
     /** As it stands in the file. Without it the field has its usual value again. A list gets longer or shorter only as a whole. */
     to?: unknown;
   };
+  /** Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. The arrow keys go one step. */
+  "view.aim": {
+    /** What a drag without any key does. Without it this begins, or ends. */
+    with?: "turn" | "shift" | "nearer" | "lean" | null | undefined;
+  };
   /** Goes back to what was seen before somebody looked around. */
   "view.back": Record<string, never>;
   /** Looks through a camera of the scene. */
@@ -2601,6 +2635,7 @@ export type Answers = {
   "batch": Done | Refused;
   "calc.run": Record<string, never> | Refused;
   "camera.addSpan": Done | Refused;
+  "camera.aim": Done | Refused;
   "camera.createFromView": Done | Refused;
   "camera.decide": Record<string, never> | Refused;
   "camera.deleteSpan": Done | Refused;
@@ -2838,6 +2873,7 @@ export type Answers = {
   "value.fields": Fields | Refused;
   "value.overTime": ValuesOverTime | Refused;
   "value.set": Done | Refused;
+  "view.aim": Record<string, never> | Refused;
   "view.back": Record<string, never> | Refused;
   "view.camera": Record<string, never> | Refused;
   "view.choose": Record<string, never> | Refused;

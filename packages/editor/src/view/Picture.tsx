@@ -1,5 +1,12 @@
 import { useSteady } from "@kopfkino/ui";
-import { type PointerEvent, useEffect, useRef, useState, type WheelEvent } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  type WheelEvent,
+} from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Eye, Look, Name, Outline, Path, Point, What } from "../bridge/messages.ts";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
@@ -71,6 +78,8 @@ export type Shared = {
   quiet: string | undefined;
   /** Begins to turn a camera whose sight a hand holds in the plan. */
   turnSight: (camera: string, at: Point, from: globalThis.PointerEvent) => void;
+  /** What lies over what is filmed while somebody aims the camera. */
+  aiming: ReactNode;
   /** What says what is where in a plan. It comes later than the page. */
   Marks: typeof MarksOf | undefined;
 };
@@ -345,6 +354,7 @@ export function Picture(props: Props) {
           />
         )}
         {lines}
+        {what === "filmed" && sight && props.aiming}
       </Canvas>
     </div>
   );

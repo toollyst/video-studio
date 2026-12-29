@@ -30,6 +30,7 @@ export const KEYS = {
   "shot.join": "Delete",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "view.aim": "C",
   "view.full": "Ctrl+Shift+F",
   "view.setSnap": "N",
   "view.swap": "V",
@@ -124,6 +125,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     if (command) return { does: "shot.split" };
     return alone ? { does: "view.tool" } : undefined;
   }
+  if (is("c") && alone) return { does: "view.aim" };
   if (is("d") && alone) return { does: "placement.toGround" };
   if (is("f") && alone) return { does: "plan.fit" };
   if (is("g") && alone) return { does: "placement.pin" };

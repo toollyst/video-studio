@@ -1,0 +1,142 @@
+import { anglesOf, forwardOf, turnOf } from "../angles.ts";
+import type { Point, Sight, Turn } from "../bridge/messages.ts";
+import { meets, type Spot } from "../move/plane.ts";
+
+/** What a hand does with a camera when it drags the picture and holds no key. */
+export type Tool = "turn" | "shift" | "nearer" | "lean";
+export type Kind = Tool | "around" | "lens";
+
+/** Where a camera is and how it looks: how far up, to the side and over it leans, in degrees. */
+export type Aimed = { p: Point; e: Point; lens: number };
+
+/** What a hand began with: the camera, and where what is under the hand is, if anything is. */
+export type Start = { sight: Sight; is: Aimed; spot: Spot; hit: Point | undefined };
+
+/**
+ * So near it comes to something and no nearer, in meters ahead. What is nearer than 0.1 cannot be
+ * seen, and then the next turn of the wheel would go through it.
+ */
+export const STOPS = 0.11;
+/** Where there is nothing it goes as if something were so far away. */
+const NOTHING = 5;
+/** The shortest and the longest lens a hand comes to, in millimeters. */
+const LENSES = [8, 1000] as const;
+/** How far one point of the screen turns it around something, and lets it lean, in degrees. */
+const [AROUND, LEANS] = [0.3, 0.2];
+/** So near to level it is level, in degrees. */
+const LEVEL = 0.5;
+const DEGREES = 180 / Math.PI;
+
+const clamp = (x: number, least: number, most: number) => Math.min(Math.max(x, least), most);
+/** In whole micrometers, as the engine keeps them. */
+const tidy = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
+const ahead = ({ p }: Aimed, way: Point, far: number) =>
+  p.map((x, i) => tidy(x + far * (way[i] ?? 0))) as Point;
+
+/** What a camera sees through now. */
+export const aimedOf = ({ p, q, lens }: Sight): Aimed => ({ p, e: anglesOf(q), lens });
+
+/** Just how it is turned. */
+export const turnOfAimed = ({ e }: Aimed): Turn => turnOf(e);
+
+/**
+ * Turns the head. What was under the hand goes along with it, so to the right means that the
+ * camera looks further to the left. Straight up and down is the end, and nothing turns over.
+ */
+export function turned({ sight, is, spot }: Start, [x, y]: Spot): Aimed {
+  const [up, side, lean] = is.e;
+  const across = (x - spot[0]) * 2 * Math.hypot(...sight.right) * DEGREES;
+  const down = (y - spot[1]) * 2 * Math.hypot(...sight.up) * DEGREES;
+  const [c, s] = [Math.cos(lean / DEGREES), Math.sin(lean / DEGREES)];
+  // Looking up or down, the same way in the picture is a longer one around the upright axis.
+  const steep = Math.max(Math.cos(up / DEGREES), 0.2);
+  const e: Point = [
+    clamp(up + down * c - across * s, -90, 90),
+    side + (across * c + down * s) / steep,
+    lean,
+  ];
+  return { ...is, e };
+}
+
+/** Goes to the side and up and down, as far as what was under the hand is to go with it. */
+export function shifted({ sight, is, spot, hit }: Start, to: Spot): Aimed {
+  const through = hit ?? ahead(is, forwardOf(sight.q), NOTHING);
+  const plane = { through, normal: sight.back };
+  const [a, b] = [spot, to].map((at) => meets(sight, plane, at, Number.POSITIVE_INFINITY));
+  if (!a || !b) return is;
+  return { ...is, p: is.p.map((x, i) => tidy(x + (a[i] ?? 0) - (b[i] ?? 0))) as Point };
+}
+
+/**
+ * Goes towards what is under the hand, or away from it, by a part of how far that is. `by` below
+ * 0 is nearer, as with a wheel. It stops before it, unless it may go `through`.
+ */
+export function nearer({ sight, is, spot, hit }: Start, by: number, through = false): Aimed {
+  const plane = { through: ahead(is, forwardOf(sight.q), NOTHING), normal: sight.back };
+  const to = hit ?? meets(sight, plane, spot, Number.POSITIVE_INFINITY);
+  if (!to) return is;
+  const way = to.map((x, i) => x - (is.p[i] ?? 0)) as Point;
+  const far = Math.hypot(...way);
+  if (!(far > 0)) return is;
+  const unit = way.map((x) => x / far) as Point;
+  // One that is nearer than that already stays where it is.
+  const depth = -unit.reduce((sum, x, i) => sum + x * (sight.back[i] ?? 0), 0);
+  const least = Math.min(far, STOPS / Math.max(depth, 0.1));
+  const left = through ? far - (1 - Math.exp(by * 0.001)) * Math.max(far, 1) : far * 1.001 ** by;
+  return { ...is, p: ahead(is, unit, far - (through ? left : Math.max(left, least))) };
+}
+
+/** Goes around what is in the middle of the picture, and keeps looking at it. */
+export function around({ is, sight, hit }: Start, right: number, down: number): Aimed {
+  const forward = forwardOf(sight.q);
+  const far = hit ? Math.hypot(...hit.map((x, i) => x - (is.p[i] ?? 0))) : NOTHING;
+  const [up, side, lean] = is.e;
+  const e: Point = [clamp(up - down * AROUND, -90, 90), side - right * AROUND, lean];
+  const now = forwardOf(turnOf(e));
+  const p = is.p.map((x, i) => tidy(x + far * ((forward[i] ?? 0) - (now[i] ?? 0)))) as Point;
+  return { ...is, p, e };
+}
+
+/** Lets it lean to a side. Near to level it is level. */
+export function leaned({ is }: Start, right: number): Aimed {
+  const [up, side, was] = is.e;
+  const lean = ((was + right * LEANS + 540) % 360) - 180;
+  return { ...is, e: [up, side, Math.abs(lean) < LEVEL ? 0 : lean] };
+}
+
+/** Takes a longer lens, or a shorter one. `by` below 0 is longer, so that it looks nearer. */
+export function zoomed({ is }: Start, by: number): Aimed {
+  const [least, most] = [Math.min(LENSES[0], is.lens), Math.max(LENSES[1], is.lens)];
+  const lens = clamp(is.lens * 1.001 ** -by, least, most);
+  return { ...is, lens: Math.round(lens * 10) / 10 || is.lens };
+}
+
+/** One press of an arrow key, ten times as far with Shift. */
+export function nudged(start: Start, tool: Tool, right: number, up: number, much = 1): Aimed {
+  const { is, sight } = start;
+  const [high, side, lean] = is.e;
+  if (tool === "turn") {
+    return { ...is, e: [clamp(high + up * much, -90, 90), side - right * much, lean] };
+  }
+  if (tool === "lean") return { ...is, e: [high, side, lean - (right || up) * much] };
+  if (tool === "nearer") return nearer(start, -(up || right) * 100 * much);
+  const step = 0.1 * much;
+  const unit = (way: Point) => way.map((x) => x / Math.hypot(...way)) as Point;
+  const [r, u] = [unit(sight.right), unit(sight.up)];
+  const p = is.p.map((x, i) => tidy(x + step * (right * (r[i] ?? 0) + up * (u[i] ?? 0))));
+  return { ...is, p: p as Point };
+}
+
+const short = (x: number, places: number) => String(Number(x.toFixed(places)));
+
+/** Where a camera is and how it looks, for people. `far` is how far what is in the middle is. */
+export function saidOf({ p, e, lens }: Aimed, far?: number): string {
+  const [up, , lean] = e.map((x) => Math.round(x)) as Point;
+  const says = [`${short(p[1], 2)} m high`];
+  says.push(up ? `${Math.abs(up)}° ${up > 0 ? "up" : "down"}` : "level ahead");
+  if (far !== undefined) says.push(`${short(far, far < 10 ? 2 : 0)} m to the middle`);
+  says.push(`${short(lens, 1)} mm`);
+  if (Math.abs(e[2]) >= 0.05)
+    says.push(`leans ${lean ? Math.abs(lean) : "a bit"}${lean ? "°" : ""}`);
+  return says.join(" · ");
+}
