@@ -233,7 +233,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // with what is possible, and not cut, took 3.
 // Which layer covers a value, a direction or what a camera stands on, and
 // the points of a layer that adds took 3.
-const EVERYTHING_KB: usize = 2041;
+// That a project in a folder is one press away the next time took 1 of the page.
+const EVERYTHING_KB: usize = 2042;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

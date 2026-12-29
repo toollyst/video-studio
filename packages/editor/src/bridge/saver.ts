@@ -14,8 +14,10 @@ import {
   Taken,
   withRoom,
   writeLast,
+  writeLastFolder,
 } from "./browser.ts";
 import { assetsIn, FolderDisk, isAsset, NO_FILE, type Place, type Write, whatOf } from "./disk.ts";
+import { keepFolder, keptFolder } from "./folders.ts";
 import { newId } from "./id.ts";
 import type {
   Assets,
@@ -105,6 +107,7 @@ let saving: Saving = {
   full: false,
   exported: true,
   left,
+  again: undefined,
   heard: 0,
 };
 /** How much of what the engine told the page knows to be heard. */
@@ -462,12 +465,26 @@ function claim(): void {
   };
 }
 
+/** The next visit begins with this folder. What is missing for that keeps nobody from saving. */
+async function goesOn(root: FileSystemDirectoryHandle, disk: FolderDisk, moved?: string) {
+  await keepFolder(disk.root).catch(() => {});
+  const last = writeLastFolder(root, disk.folder, moved);
+  if (moved === undefined) return last.catch(() => {});
+  await last;
+  await BrowserDisk.leave(root, moved, disk.folder).catch(() => {});
+}
+
 /** Another page can have made its own project the last one. */
 async function hear(): Promise<void> {
   const disk = place;
   if (!root || !(disk instanceof BrowserDisk)) return;
   const said = await readLast(root).catch(() => undefined);
-  if (!said || !mine || place !== disk || said.project === disk.id) return;
+  if (!said || !mine || place !== disk) return;
+  if (said.project === disk.id) {
+    // It opens again, but more was done in a folder. The next change here is later than that.
+    mine = !said.folder;
+    return;
+  }
   [mine, left] = [false, "this"];
   say({});
 }
@@ -529,8 +546,9 @@ async function last(): Promise<Kept | undefined> {
   }
   const none = { ...kept, files: [], folder: "", editing: "here" as const };
   try {
-    const { project, why } = await readLast(root);
+    const { project, folder, why } = await readLast(root);
     if (why) throw new Error(why);
+    if (folder) saving.again = { name: folder, folder: await keptFolder(folder) };
     if (project) {
       const { files, disk, turn: its } = await openOne(root, project);
       use(disk, its);
@@ -695,9 +713,14 @@ async function answer(tell: Tell): Promise<Told | undefined> {
   }
   if (tell.do !== "look") return undefined;
   const disk = new FolderDisk(tell.folder);
-  const files = await disk.read();
+  const files = await disk.read().catch((error) => {
+    throw tell.again
+      ? new Error(`the folder ${disk.folder} cannot be read: ${whatOf(error)}`)
+      : error;
+  });
   // The same as `open_to_save` in the engine: where nothing is in this file, there is no project.
   const empty = !files.some(({ path, bytes }) => path === "project.json" && bytes.length > 0);
+  if (empty && tell.again) throw new Error(`no project is in the folder ${disk.folder} any more`);
   if (empty && tell.take) {
     // The open project is about to go there. All that its records name has to be there first.
     // What is gone already is not left behind.
@@ -768,10 +791,14 @@ async function follow(tell: Tell): Promise<void> {
     } else if (tell.place === "new" && root) await beginNew(root, more, tell.example);
     else if (tell.place === "folder" && looked) {
       const [all, from, { disk, empty }] = [root, place, looked];
-      use(disk, undefined, more);
       // It moved there from the browser, and what is left behind is an old one now.
-      if (empty && all && ours && from instanceof BrowserDisk) {
-        settle = async () => void (await writeLast(all, null, from.id));
+      const moved = empty && ours && from instanceof BrowserDisk ? from.id : undefined;
+      saving.again = undefined;
+      use(disk, undefined, more);
+      if (all) {
+        settle = () => goesOn(all, disk, moved);
+        // Also without anything to write it is the last one from now on.
+        safe = false;
       }
     } else use(undefined);
     write(marked(tell.writes));
@@ -790,7 +817,8 @@ async function follow(tell: Tell): Promise<void> {
     const exported = tell.do === "exported";
     // It has to be written down before the first thing that makes it wrong.
     const news: Write[] = [["exported", "", exported ? "yes" : "no"]];
-    const all = saving.exported === exported ? [] : news;
+    const isLeft = !exported && place instanceof BrowserDisk && place.isLeft;
+    const all = saving.exported === exported && !isLeft ? [] : news;
     saving.exported = exported;
     if (!exported) claim();
     if (tell.do !== "write") return write(all);

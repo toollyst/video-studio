@@ -123,12 +123,12 @@ export class FolderDisk implements Place {
   #sums = new Map<string, string>();
   /** The same for the journal, which can be long: how big it is and when it was written. */
   #journal: string | undefined;
-  #root: FileSystemDirectoryHandle;
+  readonly root: FileSystemDirectoryHandle;
   #next: Uint8Array | undefined;
   #sizes = new Map<string, number>();
 
   constructor(root: FileSystemDirectoryHandle) {
-    this.#root = root;
+    this.root = root;
     this.folder = root.name || "folder";
   }
 
@@ -149,7 +149,7 @@ export class FolderDisk implements Place {
         } else found.push({ path, handle: handle as FileSystemFileHandle });
       }
     };
-    await walk(this.#root, "");
+    await walk(this.root, "");
     const journal = await this.#file(JOURNAL, false).catch(() => undefined);
     if (journal) found.push({ path: JOURNAL, handle: journal });
     const [sums, stamp, size = 0] = [this.#sums, this.#journal, this.#sizes.get(JOURNAL)];
@@ -246,7 +246,7 @@ export class FolderDisk implements Place {
         else await walk(handle as FileSystemDirectoryHandle, `${inside}${name}/`);
       }
     };
-    const folder = await this.#root.getDirectoryHandle("assets").catch(missing);
+    const folder = await this.root.getDirectoryHandle("assets").catch(missing);
     if (folder) await walk(folder, "assets/");
     return all;
   }
@@ -268,7 +268,7 @@ export class FolderDisk implements Place {
   }
 
   async #folder(path: string, create: boolean): Promise<FileSystemDirectoryHandle> {
-    let folder = this.#root;
+    let folder = this.root;
     for (const part of path.split("/").slice(0, -1)) {
       folder = await folder.getDirectoryHandle(part, { create });
     }

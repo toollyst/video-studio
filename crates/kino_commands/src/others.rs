@@ -738,6 +738,12 @@ define! {
         ["폴더 열고 저장", "Open a folder to save in"] when ["engine", "folder"],
     OpenFolder {}
 
+    /// Opens the folder again that the last visit ended with, and goes on saving there. The
+    /// browser can ask first whether it may. Nothing is changed when no project is there any more.
+    App "project.reopenFolder" -> NOTHING, Person, Long,
+        ["지난번 폴더 다시 열기", "Open the last folder again"] when ["engine", "again"],
+    ReopenFolder {}
+
     /// Saves the project in this browser from then on, with all that was done to it. The folder
     /// it was in stays as it is, and so does what another tab made of it after it took it over.
     App "project.keepInBrowser" -> NOTHING, Edit, Quick,

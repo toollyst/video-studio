@@ -301,7 +301,8 @@ export type Ask =
   /** Keeps a file with the project. `asset` is what it is called there. */
   | { do: "keep"; asset: string; path: string; bytes: Blob }
   | { do: "openEarlier"; project: string; lose: boolean }
-  | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean }
+  /** With `again` only when there still is a project. */
+  | { do: "openToSave"; folder: FileSystemDirectoryHandle; lose: boolean; again: boolean }
   | { do: "keepInBrowser" }
   | { do: "run"; command: string }
   | { do: "ask"; question: string }
@@ -352,6 +353,9 @@ export type Lost = { lost: string } | { broken: string };
  */
 export type Editing = "here" | "tab" | "waiting" | "taken";
 
+/** Without a `folder` the browser could not keep it, and somebody has to choose it again. */
+export type LastFolder = { name: string; folder: FileSystemDirectoryHandle | undefined };
+
 /** Whether everything that was done is saved, and where. Said whenever it changes. */
 export type Saving = {
   editing: Editing;
@@ -376,6 +380,8 @@ export type Saving = {
    * later: `this` one, or the one that was open `before` in a page that is closed.
    */
   left: "" | "this" | "before";
+  /** The folder that the last visit ended with, until one is open. */
+  again: LastFolder | undefined;
   /** How much the engine had said when it was like this. */
   heard: number;
 };
@@ -414,9 +420,10 @@ export type Tell =
   | { do: "opened" }
   /**
    * For what is in a folder, which can be used after that. With `take` the open project goes there
-   * when no other is there, so all its files are brought there first.
+   * when no other is there, so all its files are brought there first. With `again` one has to be
+   * there.
    */
-  | { do: "look"; folder: FileSystemDirectoryHandle; take: boolean }
+  | { do: "look"; folder: FileSystemDirectoryHandle; take: boolean; again: boolean }
   /**
    * Puts these into a new place in the browser, which is the next one that is used, and all of them
    * or none. With an empty list the place that was made for others is gone. `ours` are those of the

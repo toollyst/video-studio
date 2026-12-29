@@ -60,7 +60,17 @@ import {
 import { Value } from "./bridge/watch.ts";
 import { pack, zip } from "./bridge/zip.ts";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
-import { type Facts, fill, type Given, goesAlone, type Here, meant, whichOf, why } from "./does.ts";
+import {
+  type Facts,
+  fill,
+  type Given,
+  goesAlone,
+  type Here,
+  meant,
+  WHY,
+  whichOf,
+  why,
+} from "./does.ts";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import { setShown, wasShown } from "./example/shown.ts";
@@ -161,6 +171,15 @@ const FIRST_SHOT = 10 * FLICKS_PER_SECOND;
 /** Not every browser can write to a folder. */
 type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
 const picker = () => (window as { showDirectoryPicker?: Picker }).showDirectoryPicker;
+
+type Asked = (how: { mode: "readwrite" }) => Promise<PermissionState>;
+/** Whether the page may write there. The browser asks the visitor, when it has to. */
+async function mayWrite(folder: FileSystemDirectoryHandle): Promise<boolean> {
+  const asks = folder as { queryPermission?: Asked; requestPermission?: Asked };
+  const how = { mode: "readwrite" } as const;
+  if (((await asks.queryPermission?.(how)) ?? "granted") === "granted") return true;
+  return (await asks.requestPermission?.(how).catch(() => "denied")) === "granted";
+}
 
 const QUESTIONS: Record<InTheWay, string> = {
   unsaved: "What you did here is not saved, and opening this project loses it. Open it?",
@@ -911,6 +930,18 @@ export function Editor() {
     // Nothing is said when nobody chose one.
     const folder = await picker()?.({ mode: "readwrite" }).catch(() => undefined);
     if (folder) return open((engine, lose) => engine.openToSave(folder, lose));
+  }
+
+  /** The folder of the last visit. The browser asks first, and only right after a press. */
+  async function reopenFolder() {
+    const { name, folder } = store.saving.value?.again ?? {};
+    if (!folder) return refused("badValue", WHY.again, "use project.openFolder");
+    if (!(await mayWrite(folder))) {
+      const no = refused("badValue", `the browser does not let this page into the folder ${name}`);
+      refuse(no.refused.say);
+      return no;
+    }
+    return opened(open((engine, lose) => engine.openToSave(folder, lose, true)));
   }
 
   /** With the layer that is chosen now. */
@@ -2048,6 +2079,7 @@ export function Editor() {
       picker()
         ? opened(openToSave())
         : refused("badValue", "this browser cannot write to a folder"),
+    "project.reopenFolder": reopenFolder,
     "project.list": () =>
       saying(async () => {
         const all = await store.list();
@@ -2340,7 +2372,7 @@ export function Editor() {
 
   const rows = meant({ outline, chosen, scene: inView, film: settings });
   const scenes = outline?.scenes.length ?? 0;
-  const isSo: Omit<Facts, "undo" | "redo" | "saved" | "exporting" | "job"> = {
+  const isSo: Omit<Facts, "undo" | "redo" | "saved" | "again" | "exporting" | "job"> = {
     engine: ready,
     entity: rows.entity !== undefined,
     placement: rows.placement !== undefined,
@@ -2369,7 +2401,7 @@ export function Editor() {
     list: listed,
     later: false,
   };
-  /** What is so now. The last five change by themselves, and then nothing else is drawn again. */
+  /** What is so now. The last six change by themselves, and then nothing else is drawn again. */
   const allSo = (): Facts => {
     const { undo, redo } = engine?.history.value ?? { undo: false, redo: false };
     return {
@@ -2377,6 +2409,7 @@ export function Editor() {
       undo,
       redo,
       saved: (store.saving.value?.state ?? "none") !== "none",
+      again: store.saving.value?.again?.folder !== undefined,
       exporting: list.value.some(({ kind, canCancel }) => kind === "export" && canCancel),
       job: list.value.some(({ state }) => state !== "done"),
     };

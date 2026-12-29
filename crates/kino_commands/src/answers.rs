@@ -1102,6 +1102,13 @@ pub(crate) const PROJECTS: Shape = Either(&[
             open: Word(&["", "here", "elsewhere"]),
             /// Why it cannot be opened, or nothing.
             why: Text,
+            /// Only when this is what stayed here of a project that went to a folder: which one,
+            /// and when that was. All that was done since is there.
+            moved: named!["Moved":
+                folder: Text,
+                /// In milliseconds since 1970.
+                at: Whole,
+            ] => maybe,
         ]),
     ],
     REFUSED,

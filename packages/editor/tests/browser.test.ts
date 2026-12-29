@@ -8,6 +8,7 @@ import {
   Taken,
   withRoom,
   writeLast,
+  writeLastFolder,
 } from "../src/bridge/browser.ts";
 import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/disk.ts";
 
@@ -329,20 +330,27 @@ test("when a new part is gone, the table before it still counts", async () => {
 test("what cannot be read is said, and only a first try that was never finished is not", async () => {
   const inside = new Inside();
   const root = inside.folder();
-  expect(await readLast(root)).toEqual({ project: null, why: "" });
+  expect(await readLast(root)).toEqual({ project: null, folder: undefined, why: "" });
   inside.all.set("last.a", bytes("half"));
-  expect(await readLast(root)).toEqual({ project: null, why: "" });
+  expect(await readLast(root)).toEqual({ project: null, folder: undefined, why: "" });
   expect(await writeLast(root, "br_1")).toBe(null);
   expect(await writeLast(root, "br_2")).toBe("br_1");
   expect(await writeLast(root, "br_2")).toBe(null);
-  expect(await readLast(root)).toEqual({ project: "br_2", why: "" });
+  expect(await readLast(root)).toEqual({ project: "br_2", folder: undefined, why: "" });
   // Another project is not forgotten because this one moved away.
-  await writeLast(root, null, "br_1");
-  expect((await readLast(root)).project).toBe("br_2");
-  inside.all.set("last.b", bytes("half"));
-  expect((await readLast(root)).project).toBe("br_1");
+  await writeLastFolder(root, "one", "br_1");
+  expect(await readLast(root)).toEqual({ project: "br_2", folder: "one", why: "" });
+  // What is done in it after that is the last again, and what goes to a folder is not.
+  expect(await writeLast(root, "br_2")).toBe(null);
+  expect(await readLast(root)).toEqual({ project: "br_2", folder: undefined, why: "" });
+  await writeLastFolder(root, "two", "br_2");
+  expect(await readLast(root)).toEqual({ project: null, folder: "two", why: "" });
+  expect(await writeLast(root, "br_1")).toBe(null);
+  expect(await writeLast(root, "br_2")).toBe("br_1");
   inside.all.set("last.a", bytes("half"));
-  expect(await readLast(root)).toEqual({ project: null, why: "it is damaged" });
+  expect((await readLast(root)).project).toBe("br_1");
+  inside.all.set("last.b", bytes("half"));
+  expect(await readLast(root)).toEqual({ project: null, folder: undefined, why: "it is damaged" });
   await expect(read(root)).rejects.toThrow("gone");
 });
 

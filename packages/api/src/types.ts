@@ -244,6 +244,7 @@ export type AppName =
   | "project.openEarlier"
   | "project.openExample"
   | "project.openFolder"
+  | "project.reopenFolder"
   | "project.saved"
   | "room.enter"
   | "sound.add"
@@ -2026,6 +2027,8 @@ export type Args = {
     /** What it is called from now on. */
     name: string;
   };
+  /** Opens the folder again that the last visit ended with, and goes on saving there. The browser can ask first whether it may. Nothing is changed when no project is there any more. */
+  "project.reopenFolder": Record<string, never>;
   /** Shows where and when the project was saved and how big it is, or hides it. */
   "project.saved": Record<string, never>;
   /** Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done. */
@@ -2977,6 +2980,7 @@ export type Answers = {
   "project.outline": Outline;
   "project.problems": Problems;
   "project.rename": Done | Refused;
+  "project.reopenFolder": Record<string, never> | Refused;
   "project.saved": Record<string, never> | Refused;
   "project.setCalc": Done | Refused;
   "project.setShotNumbers": Done | Refused;
@@ -3752,6 +3756,12 @@ export type Missing = {
   }[];
 };
 
+export type Moved = {
+  folder: string;
+  /** In milliseconds since 1970. */
+  at: number;
+};
+
 export type NotDrawn = {
   all: {
     entity: string;
@@ -3968,6 +3978,8 @@ export type Project = {
   open: "" | "here" | "elsewhere";
   /** Why it cannot be opened, or nothing. */
   why: string;
+  /** Only when this is what stayed here of a project that went to a folder: which one, and when that was. All that was done since is there. */
+  moved?: Moved;
 };
 
 export type Projects = {
