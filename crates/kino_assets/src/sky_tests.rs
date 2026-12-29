@@ -189,3 +189,31 @@ fn a_black_sky_is_one_too() {
     }
     assert!(prepare(&photo([2, 1], |_| [1.0; 3]), "sky-blue").is_err());
 }
+
+/// A sun that did not fit into the file is as bright there as nothing can be. It must not be all
+/// that is left of the photo.
+#[test]
+fn what_is_too_bright_is_the_brightest_that_fits() {
+    let size = [256, 128];
+    let there = way(size, [150, 30]);
+    let one = |sun: f64, rest: f64| {
+        let is_there = move |way: [f64; 3]| dot(way, there) > 1.0 - 1e-9;
+        let file = photo(size, |way| [if is_there(way) { sun } else { rest }; 3]);
+        let (found, levels) = prepare(&file, "sky").unwrap();
+        (found, points(&found, levels))
+    };
+    let (found, wanted) = one(65_504.0, 1.0);
+    assert!(
+        found.sun.is_some() && wanted[0][0] > 0.02,
+        "{:?}",
+        wanted[0]
+    );
+    for endless in [1.1e10, 1e30, 1e38] {
+        let (is, seen) = one(endless, 1.0);
+        let off = (seen[0][0] / wanted[0][0] - 1.0).abs();
+        assert!(is.sun.is_some() && off < 0.01, "{endless}: {:?}", seen[0]);
+    }
+    // What another program wrote in cd/m² stays, and next to that the sun is not weaker.
+    let (found, seen) = one(1.6e9, 5000.0);
+    assert!(found.sun.is_some() && seen[0][0] > 0.01, "{:?}", seen[0]);
+}

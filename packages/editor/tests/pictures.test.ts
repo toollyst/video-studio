@@ -13,7 +13,7 @@ import { Channel } from "./line.ts";
 
 afterEach(() => void vi.unstubAllGlobals());
 
-const LINE = "kino-picture/1 3000 2000 curved8 srgb said\n";
+const LINE = "kino-picture/2 3000 2000 curved8 srgb said\n";
 const LEVELS = levelsOf(LINE).map(({ rows, row }, level) => new Uint8Array(rows * row).fill(level));
 const [PNG, ORIGINAL] = ["assets/9f/9f.png", "assets/9f/9f.jpg"];
 const IS = {
@@ -43,7 +43,7 @@ function read(
     keep: (path, bytes) => {
       kept[path] = bytes;
     },
-    starts: (_, line) => (line.startsWith("kino-picture/1") ? wants() : undefined),
+    starts: (_, line) => (line.startsWith("kino-picture/2") ? wants() : undefined),
     rows: (_, level, first, bytes) => {
       if (levels.at(-1) !== level) levels.push(level);
       largest = Math.max(largest, bytes.length);

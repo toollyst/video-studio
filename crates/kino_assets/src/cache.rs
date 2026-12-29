@@ -5,7 +5,7 @@ use kino_frame::{PictureKind, PictureShape};
 use kino_math::color::Space;
 
 /// Changes with the way a picture is made ready.
-const FORMAT: &str = "kino-picture/1";
+const FORMAT: &str = "kino-picture/2";
 
 const KINDS: [(&str, PictureKind); 4] = [
     ("curved8", PictureKind::Curved8),

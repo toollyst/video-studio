@@ -539,7 +539,7 @@ fn a_file_that_is_not_what_it_was_is_told_and_not_drawn() {
         fs::create_dir_all(root.join(".cache/pictures")).unwrap();
         fs::write(
             root.join(old),
-            "kino-picture/1 1 1 curved8 srgb said\n\0\0\0\0",
+            "kino-picture/2 1 1 curved8 srgb said\n\0\0\0\0",
         )
         .unwrap();
         fs::write(root.join(path), bytes).unwrap();

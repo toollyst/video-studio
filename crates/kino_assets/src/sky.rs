@@ -25,6 +25,9 @@ const BESIDE: f64 = 4.5;
 const BRIGHTER: f64 = 10.0;
 const PART: f64 = 0.1;
 
+/// In cd/m² the sun has less than a fifth of this, so nothing is as bright as that.
+const TOO_BRIGHT: f32 = 1e10;
+
 type Rgb = [f64; 3];
 
 /// How bright eyes see it.
@@ -227,6 +230,13 @@ fn from_bits<T: Copy + Into<u32>>(
     points.iter().map(one).collect()
 }
 
+/// What a sun was that did not fit into the file, where it is endless then. That is the most that
+/// 16 bits can hold, or more when something else in the file is.
+fn brightest_there(points: &[[f32; 3]]) -> f32 {
+    let all = points.as_flattened().iter().copied();
+    all.filter(|x| *x < TOO_BRIGHT).fold(65_504.0, f32::max)
+}
+
 /// Gets it ready to be seen, or to light what is there. With `out` there is no sun in it.
 pub(crate) fn prepare(
     points: Points,
@@ -235,15 +245,17 @@ pub(crate) fn prepare(
     (seen, out): (bool, bool),
 ) -> (Found, Levels) {
     let rows = primaries(about, space);
+    let most = match &points {
+        Points::Light(points) => brightest_there(points),
+        _ => 1.0,
+    };
     let to_light = |c: [f32; 3]| {
-        // Nothing is darker than black, and half floats end somewhere.
-        let c = c.map(|x| {
-            if x.is_nan() {
-                0.0
-            } else {
-                f64::from(x.clamp(-1e12, 1e12))
-            }
+        let c = c.map(|x| match x {
+            x if x.is_nan() => 0.0,
+            x if x.abs() < TOO_BRIGHT => f64::from(x),
+            x => f64::from(most.copysign(x)),
         });
+        // Nothing is darker than black.
         through(&rows, c).map(|x| x.max(0.0) as f32)
     };
     let curved = !space.is_light();
